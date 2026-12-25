@@ -263,13 +263,13 @@ func TestExternalElsewhereNamesTheDirective(t *testing.T) {
 		t.Fatalf("labels = %v, want none outside third_party", got)
 	}
 	want := `third_party/maven_install.json provides it; add "# gazelle:dx_external maven third_party/maven_install.json maven" to BUILD.bazel`
-	if got := ExternalElsewhere(app, "maven", "com.google.common.base.Joiner"); got != want {
+	if got := ExternalElsewhere(app, "java", "maven", "com.google.common.base.Joiner"); got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
-	if got := ExternalElsewhere(app, "maven", "com.example.Nothing"); got != "" {
+	if got := ExternalElsewhere(app, "java", "maven", "com.example.Nothing"); got != "" {
 		t.Errorf("hint for an unknown import = %q, want none", got)
 	}
-	if got := ExternalElsewhere(lock, "maven", "com.google.common.base.Joiner"); got != "" {
+	if got := ExternalElsewhere(lock, "java", "maven", "com.google.common.base.Joiner"); got != "" {
 		t.Errorf("hint where the lock is in effect = %q, want none", got)
 	}
 }
@@ -702,6 +702,18 @@ func TestTaggedLockResolution(t *testing.T) {
 			imp:    "org.joda.time.DateTime", want: "@spark//:joda_time_joda_time,@flink//:joda_time_joda_time",
 		},
 		{
+			name:   "default hub wins over a nearer lock",
+			module: testMavenModule + `maven.install(lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//app:two.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
+			files:  map[string]string{"deps/one.json": guava, "app/two.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "@maven//:com_google_guava_guava",
+		},
+		{
+			name:   "nearest lock does not have the import",
+			module: testMavenModule + `maven.install(lock_file = "//app:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//third_party:spark.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
+			files:  map[string]string{"app/one.json": guava, "third_party/spark.json": joda},
+			imp:    "org.joda.time.DateTime", want: "@spark//:joda_time_joda_time",
+		},
+		{
 			name:   "tag through a second name of the extension",
 			module: testMavenModule + "m = maven\n" + `m.install(name = "one", lock_file = "//deps:one.json")` + "\nuse_repo(m, uno = \"one\")\n",
 			files:  map[string]string{"deps/one.json": guava},
@@ -926,5 +938,90 @@ use_repo(uv, "py")
 	}
 	if errs := Errors.Take(); errs != nil {
 		t.Errorf("errors = %v", errs)
+	}
+}
+
+func TestDefaultHubWithoutAReadableLock(t *testing.T) {
+	const spark = `maven.install(name = "spark", lock_file = "//deps:spark.json")` + "\n"
+	const suffix = `, so Gazelle cannot tell which hub to use; `
+	for _, tc := range []struct{ name, tags, imp, labels, hint string }{
+		{
+			"no lock", `maven.install(artifacts = ["joda-time:joda-time:2.14.0"])`, "org.joda.time.DateTime", "",
+			`@spark provides it, but the default hub "maven" (MODULE.bazel:2) has no lock` + suffix + `set lock_file in its maven.install tag`,
+		},
+		{
+			"lock in another repository", `maven.install(lock_file = "@other//:lock.json")`, "org.joda.time.DateTime", "",
+			`@spark provides it, but the lock of the default hub "maven" (MODULE.bazel:2) is in another repository` + suffix + `set lock_file in its maven.install tag to a file of this repository`,
+		},
+		{
+			"only an artifact tag", `maven.artifact(group = "joda-time", artifact = "joda-time", version = "2.14.0")`, "org.joda.time.DateTime", "",
+			`@spark provides it, but the default hub "maven" (MODULE.bazel:2) has no lock` + suffix + `set lock_file in its maven.install tag`,
+		},
+		{
+			"computed hub without a lock", `maven.install(name = HUB)`, "org.joda.time.DateTime", "",
+			`@spark provides it, but MODULE.bazel:2: cannot read name of maven.install, which is not a string literal; write the string there`,
+		},
+		{"import in no hub", `maven.install(artifacts = ["joda-time:joda-time:2.14.0"])`, "org.junit.Test", "", ""},
+		{"another hub without a lock", `maven.install(name = "flink")`, "org.joda.time.DateTime", "@spark//:joda_time_joda_time", ""},
+		{"lock in a second tag of the hub", "maven.install()\n" + `maven.install(lock_file = "//deps:maven.json")`, "org.joda.time.DateTime", "@spark//:joda_time_joda_time", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := taggedConfig(t, map[string]string{
+				"MODULE.bazel":    testMavenModule + tc.tags + "\n" + spark + "use_repo(maven, \"maven\", \"spark\")\n",
+				"deps/spark.json": `{"packages": {"joda-time:joda-time": ["org.joda.time"]}}`,
+				"deps/maven.json": `{"packages": {}}`,
+			})
+			got, hint := ExternalLabels(cfg, "maven", tc.imp)
+			if labelStrings(got) != tc.labels || hint != tc.hint {
+				t.Errorf("got %q, hint %q, want %q, hint %q", labelStrings(got), hint, tc.labels, tc.hint)
+			}
+			if errs := Errors.Take(); errs != nil {
+				t.Errorf("errors = %v", errs)
+			}
+		})
+	}
+}
+
+func TestNearestUVLockDoesNotHideOtherHubs(t *testing.T) {
+	cfg := taggedConfig(t, map[string]string{
+		"MODULE.bazel": `uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(hub_name = "py", lock = "//app:uv.lock")
+uv.project(hub_name = "py", lock = "//b:uv.lock")
+uv.project(hub_name = "tools", lock = "//tools:uv.lock")
+use_repo(uv, "py", "tools")
+`,
+		"app/uv.lock":   "version = 1\n\n[[package]]\nname = \"attrs\"\nversion = \"1\"\n",
+		"b/uv.lock":     "version = 1\n\n[[package]]\nname = \"idna\"\nversion = \"1\"\n",
+		"tools/uv.lock": "version = 1\n\n[[package]]\nname = \"attrs\"\nversion = \"1\"\n\n[[package]]\nname = \"black\"\nversion = \"1\"\n",
+	})
+	app := cfg.Clone()
+	if errs := ConfigureExternal(app, "app", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	for imp, want := range map[string]string{"attrs": "@py//attrs", "black": "@tools//black", "idna": ""} {
+		if got, _ := ExternalLabels(app, "python", imp); labelStrings(got) != want {
+			t.Errorf("%s = %q, want %q", imp, labelStrings(got), want)
+		}
+	}
+	if got := ExternalElsewhere(app, "python", "python", "idna"); got != "" {
+		t.Errorf("hint = %q, want none for a lock of the same hub", got)
+	}
+}
+
+func TestUnresolvedHintKeepsTheLocksInUse(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "app/maven_install.json", `{"packages": {"com.google.guava:guava": ["com.google.common.collect"]}}`)
+	dotFile(t, root, "third_party/maven_install.json", `{"packages": {"com.google.guava:guava": ["com.google.common.collect"], "joda-time:joda-time": ["org.joda.time"]}}`)
+	l := newExternalDotLang()
+	l.Before(context.Background())
+	cfg := resolveConfig(t, root, "")
+	l.Configure(cfg, "", nil)
+	l.Configure(cfg.Clone(), "third_party", nil)
+	app := cfg.Clone()
+	l.Configure(app, "app", nil)
+	l.Resolve(app, resolverIndex(l), nil, rule.NewRule(dotKind, "app"), WrapImportSet([]string{"org.joda.time.DateTime"}), label.New("", "app", "app"))
+	const want = `third_party/maven_install.json provides it; add "# gazelle:resolve dot org.joda.time.DateTime @maven//:joda_time_joda_time" to BUILD.bazel`
+	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, want) || strings.Contains(l.errors[0].Message, "# gazelle:dx_external") {
+		t.Errorf("errors = %v, want one with %q", l.errors, want)
 	}
 }

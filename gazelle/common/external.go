@@ -134,8 +134,9 @@ func (s externalSource) lookup(name string) ([]label.Label, string) {
 }
 
 type taggedSources struct {
-	sources  []externalSource
-	problems []lockProblem
+	sources        []externalSource
+	problems       []lockProblem
+	defaultUnknown string
 }
 
 func readTaggedSources(c *config.Config, eco string) taggedSources {
@@ -145,7 +146,7 @@ func readTaggedSources(c *config.Config, eco string) taggedSources {
 	}
 	return Cached(c, "module lock tags", eco, func() taggedSources {
 		locks := readHubLocks(c.RepoRoot, *parser.Tag)
-		tagged := taggedSources{problems: locks.problems}
+		tagged := taggedSources{problems: locks.problems, defaultUnknown: locks.defaultUnknown}
 		for _, lock := range locks.locks {
 			src, problem := lock.source(parser, absPath(c, lock.path))
 			if problem != "" {
@@ -377,54 +378,82 @@ func taggedAt(c *config.Config, eco, relPath string) ([]externalSource, string) 
 	return nil, ""
 }
 
-func sourcesFor(c *config.Config, ecosystem string) ([]externalSource, string) {
+type sourceOrder struct {
+	defaultHub     []externalSource
+	others         [][]externalSource
+	defaultUnknown string
+}
+
+func sourcesFor(c *config.Config, ecosystem string) (sourceOrder, string) {
 	idx := inheritedExternal(c)
 	if idx == nil {
-		return nil, ""
+		return sourceOrder{}, ""
 	}
-	sources := idx.sources[ecosystem]
+	parser := externalParsers[ecosystem]
+	nearest := idx.sources[ecosystem]
+	var tagged taggedSources
 	if !idx.directed[ecosystem] {
-		tagged := readTaggedSources(c, ecosystem)
+		tagged = readTaggedSources(c, ecosystem)
 		if len(tagged.problems) > 0 {
 			addModuleProblems(tagged.problems)
-			return nil, tagged.problems[0].text
-		}
-		if len(sources) == 0 {
-			sources = tagged.sources
+			return sourceOrder{}, tagged.problems[0].text
 		}
 	}
-	for _, src := range sources {
+	for _, src := range nearest {
 		if src.Problem != "" {
 			addModuleProblems([]lockProblem{{src.Path, src.Problem}})
-			return nil, src.Problem
+			return sourceOrder{}, src.Problem
 		}
 	}
-	return sources, ""
+	order := sourceOrder{defaultUnknown: tagged.defaultUnknown}
+	split := func(sources []externalSource) {
+		var others []externalSource
+		for _, src := range sources {
+			if parser.inDefaultHub(src) {
+				order.defaultHub = append(order.defaultHub, src)
+			} else {
+				others = append(others, src)
+			}
+		}
+		order.others = append(order.others, others)
+	}
+	split(nearest)
+	split(slices.DeleteFunc(slices.Clone(tagged.sources), func(src externalSource) bool { return parser.replacedBy(src, nearest) }))
+	return order, ""
+}
+
+func (p externalParser) replacedBy(src externalSource, nearest []externalSource) bool {
+	return slices.ContainsFunc(nearest, func(have externalSource) bool {
+		return have.Repo == src.Repo && (have.Path == src.Path || p.Tag != nil && p.Tag.SharedHub)
+	})
 }
 
 func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, string) {
-	sources, problem := sourcesFor(c, ecosystem)
+	order, problem := sourcesFor(c, ecosystem)
 	if problem != "" {
 		return nil, problem
 	}
-	parser := externalParsers[ecosystem]
-	var first, others []externalSource
-	for _, src := range sources {
-		if parser.inDefaultHub(src) {
-			first = append(first, src)
-		} else {
-			others = append(others, src)
-		}
-	}
-	labels, hint := lookupAll(first, name)
-	if len(labels) > 0 || slices.ContainsFunc(first, func(src externalSource) bool { return src.provides(name) }) {
+	labels, hint := lookupAll(order.defaultHub, name)
+	if anyProvides(order.defaultHub, name) {
 		return labels, hint
 	}
-	labels, otherHint := lookupAll(others, name)
-	if len(labels) > 0 || hint == "" {
-		hint = otherHint
+	for _, sources := range order.others {
+		found, otherHint := lookupAll(sources, name)
+		if i := slices.IndexFunc(sources, func(src externalSource) bool { return src.provides(name) }); i >= 0 {
+			if order.defaultUnknown != "" {
+				return nil, fmt.Sprintf("@%s provides it, but %s", sources[i].Repo, order.defaultUnknown)
+			}
+			return found, otherHint
+		}
+		if hint == "" {
+			hint = otherHint
+		}
 	}
-	return labels, hint
+	return nil, hint
+}
+
+func anyProvides(sources []externalSource, name string) bool {
+	return slices.ContainsFunc(sources, func(src externalSource) bool { return src.provides(name) })
 }
 
 func lookupAll(sources []externalSource, name string) ([]label.Label, string) {
@@ -450,14 +479,20 @@ func lookupAll(sources []externalSource, name string) ([]label.Label, string) {
 }
 
 func ExternalLabelsBeside(c *config.Config, ecosystem, repo, beside, name string) []label.Label {
-	sources, _ := sourcesFor(c, ecosystem)
+	order, _ := sourcesFor(c, ecosystem)
 	inRepo := func(src externalSource, name string) []label.Label {
 		labels, _ := src.lookup(name)
 		return slices.DeleteFunc(slices.Clone(labels), func(l label.Label) bool { return l.Repo != repo })
 	}
+	hasBeside := func(src externalSource) bool { return len(inRepo(src, beside)) > 0 }
+	groups := append([][]externalSource{order.defaultHub}, order.others...)
+	first := slices.IndexFunc(groups, func(sources []externalSource) bool { return slices.ContainsFunc(sources, hasBeside) })
+	if first < 0 {
+		return nil
+	}
 	var out []label.Label
-	for _, src := range sources {
-		if len(inRepo(src, beside)) == 0 {
+	for _, src := range groups[first] {
+		if !hasBeside(src) {
 			continue
 		}
 		labels := inRepo(src, name)
@@ -473,17 +508,28 @@ func ExternalLabelsBeside(c *config.Config, ecosystem, repo, beside, name string
 	return out
 }
 
-func ExternalElsewhere(c *config.Config, ecosystem, name string) string {
+func ExternalElsewhere(c *config.Config, language, ecosystem, name string) string {
 	idx := inheritedExternal(c)
 	if idx == nil {
 		return ""
 	}
+	parser, inUse := externalParsers[ecosystem], idx.sources[ecosystem]
 	for _, src := range idx.known.list(ecosystem) {
-		if slices.ContainsFunc(idx.sources[ecosystem], func(have externalSource) bool { return have.Path == src.Path }) {
+		if parser.replacedBy(src, inUse) {
 			continue
 		}
-		if labels, _ := src.lookup(name); len(labels) == 0 {
+		labels, _ := src.lookup(name)
+		if len(labels) == 0 {
 			continue
+		}
+		if len(inUse) > 0 {
+			target := labels[0].String()
+			if len(labels) > 1 {
+				target = "<label>\" with one of " + formatLabels(labels)
+			} else {
+				target += "\""
+			}
+			return fmt.Sprintf("%s provides it; add \"# gazelle:resolve %s %s %s to BUILD.bazel", src.Path, language, name, target)
 		}
 		directive := ExternalDirective + " " + ecosystem + " " + src.Path
 		if src.Repo != "" && src.Tag == nil {

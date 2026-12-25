@@ -100,7 +100,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 ## Imports
 
-- Extension tags in `MODULE.bazel` name locks and hubs. An import resolves through the nearest lock at or above it, else through every tagged lock. The extension's default hub goes first; two other hubs with it fail.
+- Extension tags in `MODULE.bazel` name locks and hubs. An import resolves through the extension's default hub, then the nearest lock at or above it, then the other hubs. Two hubs at one step fail, as does a default hub without a lock when another has the import.
 - `# gazelle:dx_external` chooses a lock or turns an ecosystem off.
 - `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
 - `imports` is `name` otherwise, and the language's Gazelle code maps an import to a package name.

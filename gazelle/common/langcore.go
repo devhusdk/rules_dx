@@ -1074,6 +1074,7 @@ type ResolveSpec struct {
 	MarkUsed            func(name string) bool
 	SkipDep             func(dep label.Label) bool
 	Optional            func(name string) bool
+	Derived             map[string]bool
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
@@ -1101,7 +1102,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		deps[dep.Rel(from.Repo, from.Pkg).String()] = true
 	}
 	optional := func(ref ImportRef) bool {
-		return ref.Optional || (spec.Optional != nil && spec.Optional(ref.Root))
+		return ref.Optional || spec.Derived[ref.Root] || (spec.Optional != nil && spec.Optional(ref.Root))
 	}
 	dependsOn := func(target label.Label) bool {
 		target = CanonicalLabel(from, target.String())
@@ -1170,6 +1171,9 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 					}
 					continue
 				case len(ext) > 1:
+					if spec.Derived[name] {
+						continue
+					}
 					spec.FailAmbiguous(from, name, formatLabels(ext))
 					continue
 				}

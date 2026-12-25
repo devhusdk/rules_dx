@@ -126,7 +126,7 @@ func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 				t.Errorf("%s = %q, want %q", tc.imp, labelStrings(got), tc.want)
 			}
 			directive := "dx_external " + eco + " " + lock + " " + HubName(eco) + "_tests.fixtures.my-app\""
-			if hint := ExternalElsewhere(cfg, eco, tc.imp); !strings.Contains(hint, directive) {
+			if hint := ExternalElsewhere(cfg, eco, eco, tc.imp); !strings.Contains(hint, directive) {
 				t.Errorf("hint outside the set = %q, want it to contain %q", hint, directive)
 			}
 		})

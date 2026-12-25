@@ -30,12 +30,14 @@ var npmLockTag = lockTag{
 }
 
 func (t lockTag) matches(tag ModuleTag) bool {
-	entry := registryEntry(t.Ecosystem)
-	class := t.Class
-	if class == "" {
-		class = entry.Tag
+	return tag.Class == t.class() && t.reads(tag.Extension)
+}
+
+func (t lockTag) class() string {
+	if t.Class != "" {
+		return t.Class
 	}
-	return tag.Class == class && t.reads(tag.Extension)
+	return registryEntry(t.Ecosystem).Tag
 }
 
 func (t lockTag) reads(extension ModuleExtension) bool {
@@ -64,15 +66,47 @@ type lockProblem struct {
 }
 
 type hubLocks struct {
-	locks    []hubLock
-	problems []lockProblem
+	locks          []hubLock
+	problems       []lockProblem
+	defaultUnknown string
+}
+
+type hubKey struct {
+	extension ModuleExtension
+	hub       string
+}
+
+func (t lockTag) unknownDefaultHub(tags []ModuleTag, locked map[hubKey]hubLock) string {
+	if t.DefaultHub == "" {
+		return ""
+	}
+	unlocked := ""
+	for _, tag := range tags {
+		if tag.Extension.Unread != "" || !t.reads(tag.Extension) {
+			continue
+		}
+		if _, known := locked[hubKey{tag.Extension, t.DefaultHub}]; known {
+			continue
+		}
+		hub, state := tag.String(t.Hub)
+		if state == TagStringComputed {
+			return tag.computed(t.Hub)
+		}
+		if state == TagStringRead && hub != t.DefaultHub {
+			continue
+		}
+		fix := fmt.Sprintf("so Gazelle cannot tell which hub to use; set %s in its %s.%s tag", t.Lock, tag.Proxy, t.class())
+		if _, state = tag.String(t.Lock); t.matches(tag) && state == TagStringRead {
+			return fmt.Sprintf("the lock of the default hub %q (%s) is in another repository, %s to a file of this repository", t.DefaultHub, tag.Position(), fix)
+		}
+		if unlocked == "" {
+			unlocked = fmt.Sprintf("the default hub %q (%s) has no lock, %s", t.DefaultHub, tag.Position(), fix)
+		}
+	}
+	return unlocked
 }
 
 func readHubLocks(repoRoot string, shape lockTag) hubLocks {
-	type hubKey struct {
-		extension ModuleExtension
-		hub       string
-	}
 	var found hubLocks
 	problem := func(path, text string) {
 		found.problems = append(found.problems, lockProblem{path, text})
@@ -83,7 +117,8 @@ func readHubLocks(repoRoot string, shape lockTag) hubLocks {
 		}
 	}
 	locked := map[hubKey]hubLock{}
-	for _, tag := range ModuleTags(repoRoot) {
+	tags := ModuleTags(repoRoot)
+	for _, tag := range tags {
 		if !shape.matches(tag) {
 			continue
 		}
@@ -127,6 +162,7 @@ func readHubLocks(repoRoot string, shape lockTag) hubLocks {
 		locked[key] = lock
 		found.locks = append(found.locks, lock)
 	}
+	found.defaultUnknown = shape.unknownDefaultHub(tags, locked)
 	return found
 }
 

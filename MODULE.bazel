@@ -770,6 +770,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/bazel_lib:windows_shell_runfiles.patch",
+        "//patches/bazel_lib:watch_patch_files.patch",
     ],
     version = "3.9.0",
 )
@@ -3329,7 +3330,11 @@ use_repo(pnpm, "pnpm")
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "dx_npm_tools",
-    patches = {"gplint": ["//patches/gplint:lint_files_in_order.patch"]},
+    patches = {
+        "gplint": ["//patches/gplint:lint_files_in_order.patch"],
+        "stylelint": ["//patches/stylelint:bundled_packages.patch"],
+        "typedoc": ["//patches/typedoc:relative_symbol_paths.patch"],
+    },
     pnpm_lock = "//javascript/private/quality:pnpm-lock.yaml",
 )
 use_repo(npm, "dx_npm_tools")

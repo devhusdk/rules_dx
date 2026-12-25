@@ -1,0 +1,14 @@
+Upstream: held (TypeStrong/TypeDoc)
+Why: Writes the path of a source file without a `package.json` relative to the working directory, as TypeDoc writes the other paths, so the JSON does not name the directory it was built in.
+
+--- dist/index.js
++++ dist/index.js
+@@ -2556,7 +2556,7 @@
+     packagePath = normalizePath(relative(packageDir, sourceFileName));
+   } else {
+     packageName = ReflectionSymbolId.UNKNOWN_PACKAGE;
+-    packagePath = normalizePath(sourceFileName);
++    packagePath = normalizePath(relative(process.cwd(), sourceFileName));
+   }
+   let qualifiedName;
+   if (symbol.declarations?.some(ts6.isSourceFile)) {

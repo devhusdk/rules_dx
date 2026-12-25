@@ -184,6 +184,7 @@ fn a_root_clippy_toml_is_bound_for_rust() {
         workspace
     );
     assert_eq!(bound(&["rust"], &[]), Vec::<String>::new());
+    assert_eq!(bound(&["rust"], &["a/clippy.toml"]), Vec::<String>::new());
     assert_eq!(bound(&["python"], &["clippy.toml"]), Vec::<String>::new());
 }
 

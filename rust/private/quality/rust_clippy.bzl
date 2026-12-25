@@ -85,14 +85,27 @@ dx_clippy_flags = rule(
     provides = [DxClippyFlagsInfo],
 )
 
-def _package_clippy_config(crate_info, label, default):
-    """Returns the clippy.toml a non-test crate lists in compile_data from its own workspace, else default."""
+def nearest_config(package, configs):
+    """Returns the config of the nearest folder at or above package, or None; configs maps folders to configs."""
+    folder = package
+    for _ in range(len(package.split("/"))):
+        if folder in configs:
+            return configs[folder]
+        folder = folder.rpartition("/")[0]
+    return None
+
+def _clippy_config(ctx, crate_info):
+    """Returns the config of a crate: its clippy_config, else for a non-test crate the clippy.toml in its compile_data or the nearest one above it, else the global one."""
+    explicit = getattr(ctx.rule.file, "clippy_config", None)
+    if explicit:
+        return explicit
     if crate_info.is_test:
-        return default
+        return ctx.file._config
     for f in crate_info.compile_data.to_list():
-        if f.basename == "clippy.toml" and f.is_source and f.owner.workspace_name == label.workspace_name:
+        if f.basename == "clippy.toml" and f.is_source and f.owner.workspace_name == ctx.label.workspace_name:
             return f
-    return default
+    nested = {f.owner.name.rpartition("/")[0]: f for f in ctx.files._nested_configs}
+    return nearest_config(ctx.label.package, nested) or ctx.file._config
 
 def forwarded_info(attrs, provider):
     """Returns provider from the upstream, target-configured proc macro or wasm_file target this wrapper forwards, else None."""
@@ -186,7 +199,7 @@ def _dx_clippy_aspect_impl(target, ctx):
         ctx = ctx,
         process_wrapper = ctx.executable._process_wrapper,
         crate_info = clippy_crate_info,
-        config = _package_clippy_config(clippy_crate_info, ctx.label, ctx.file._config),
+        config = _clippy_config(ctx, clippy_crate_info),
         cap_at_warnings = True,
         extra_clippy_flags = flags + [UNUSED_CRATE_DEPENDENCIES, PRINT_FULL_TYPES],
         error_format = error_format,
@@ -214,6 +227,7 @@ dx_clippy_aspect = aspect(
         "_extra_rustc_flag": attr.label(default = "@rules_rust//rust/settings:extra_rustc_flag"),
         "_flags": attr.label(default = "//rust/private/quality:clippy_flags"),
         "_incompatible_change_clippy_error_format": attr.label(default = "@rules_rust//rust/settings:incompatible_change_clippy_error_format"),
+        "_nested_configs": attr.label(allow_files = True, default = "//config:nested_clippy_configs"),
         "_per_crate_rustc_flag": attr.label(default = "@rules_rust//rust/settings:per_crate_rustc_flag"),
         "_process_wrapper": attr.label(default = "@rules_rust//util/process_wrapper", executable = True, cfg = "exec"),
     },

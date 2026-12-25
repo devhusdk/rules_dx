@@ -117,7 +117,8 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 - `clippy` turns warnings into errors. Tests skip some lints, such as `unwrap_used`.
 - `#[allow]` is a finding. Use `#[expect(<lint>, reason = "...")]`.
-- A `clippy.toml` or `.clippy.toml` at the workspace root applies to every crate.
+- A crate uses the nearest `clippy.toml` or `.clippy.toml` in its own folder or one above it. Files do not merge, and `.clippy.toml` wins in a folder with both. Test targets use only the file at the workspace root.
+- To give one target another file, set `clippy_config` on it.
 - `unsafe` code is a finding. Set `allow_unsafe_code = True` on the target that needs it, and write a `// SAFETY:` comment on each `unsafe` block. It can't be combined with `lint_config`.
 
 ### Go

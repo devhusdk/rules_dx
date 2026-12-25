@@ -1,0 +1,91 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_config_test", "linked_config")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+exports_files(
+    ["global/clippy.toml"],
+    visibility = ["//rust/tests:__subpackages__"],
+)
+
+rust_library(
+    name = "outer",
+    srcs = ["lib.rs"],
+    crate_name = "nearest_clippy_outer",
+    edition = "2024",
+)
+
+rust_test(
+    name = "outer_test",
+    size = "small",
+    crate = ":outer",
+    edition = "2024",
+)
+
+rust_library(
+    name = "compile_data",
+    srcs = ["lib.rs"],
+    compile_data = ["//cli:clippy.toml"],
+    crate_name = "nearest_clippy_compile_data",
+    edition = "2024",
+)
+
+rust_library(
+    name = "explicit",
+    srcs = ["lib.rs"],
+    clippy_config = "explicit/clippy.toml",
+    compile_data = ["//cli:clippy.toml"],
+    crate_name = "nearest_clippy_explicit",
+    edition = "2024",
+)
+
+rust_test(
+    name = "explicit_test",
+    size = "small",
+    clippy_config = "explicit/clippy.toml",
+    crate = ":outer",
+    edition = "2024",
+)
+
+[
+    clippy_config_test(
+        name = name + "_clippy_config_test",
+        size = "small",
+        config = config,
+        target_under_test = target,
+    )
+    for name, (target, config) in {
+        "compile_data": (":compile_data", "cli/clippy.toml"),
+        "deep": (
+            "//rust/tests/fixtures/nearest_clippy/plain/deep",
+            linked_config("rust/tests/fixtures/nearest_clippy/clippy.toml"),
+        ),
+        "explicit": (":explicit", "rust/tests/fixtures/nearest_clippy/explicit/clippy.toml"),
+        "explicit_test": (":explicit_test", "rust/tests/fixtures/nearest_clippy/explicit/clippy.toml"),
+        "external": ("@consumer_hub//:greeting", ""),
+        "inner": (
+            "//rust/tests/fixtures/nearest_clippy/inner",
+            linked_config("rust/tests/fixtures/nearest_clippy/inner/.clippy.toml"),
+        ),
+        "outer": (
+            ":outer",
+            linked_config("rust/tests/fixtures/nearest_clippy/clippy.toml"),
+        ),
+        "outer_test": (":outer_test", "rust/tests/fixtures/nearest_clippy/global/clippy.toml"),
+    }.items()
+]
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = [
+        "clippy.toml",
+        "explicit/clippy.toml",
+        "global/clippy.toml",
+    ],
+)

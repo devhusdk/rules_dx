@@ -743,13 +743,19 @@ mod tests {
         let root = scratch.path();
         workspace(root);
         write(root, "pkg/ruff.toml", "").unwrap();
+        write(root, "pkg/clippy.toml", "").unwrap();
         write(root, "pkg/typos.toml", "").unwrap();
         assert_eq!(
             bound_config_files(
-                &strings(&["pkg/ruff.toml", "pkg/typos.toml", "ruff.toml"]),
+                &strings(&[
+                    "pkg/clippy.toml",
+                    "pkg/ruff.toml",
+                    "pkg/typos.toml",
+                    "ruff.toml"
+                ]),
                 root
             ),
-            strings(&["pkg/ruff.toml", "ruff.toml"])
+            strings(&["pkg/clippy.toml", "pkg/ruff.toml", "ruff.toml"])
         );
     }
 

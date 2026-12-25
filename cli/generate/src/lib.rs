@@ -12,7 +12,9 @@ pub use dx_tool_configs as tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
-pub use crate::roots::{Detected, GITIGNORE, is_config_name, is_nested_config, made_by_dx};
+pub use crate::roots::{
+    Detected, GITIGNORE, is_clippy_name, is_config_name, is_nested_config, made_by_dx,
+};
 pub use crate::sync::{SyncError, SyncReport, plan, plan_changes, plan_with, sync, sync_files};
 use dx_audit_schema::ConfigSchema;
 use dx_error::DxError;

@@ -540,19 +540,44 @@ func TestImportDoesNotTakeACrateThatIsMappedToAnotherName(t *testing.T) {
 	}
 }
 
-func TestCrateWithAnotherNameStaysForAPathThatNothingElseProvides(t *testing.T) {
-	const zed = "@vendor//zed-1.0.9"
-	for name, line := range map[string]string{"a line": "# gazelle:resolve rust old ", "a pattern": "# gazelle:resolve_regexp rust ^old$ "} {
+func TestListedCrateProvidesBothItsNames(t *testing.T) {
+	const zed, tools = "@vendor//zed-1.0.9", "@tools//serde_json"
+	for name, c := range map[string]struct{ line, label, comma, code string }{
+		"an import from another hub":     {"resolve rust sj ", tools, "", "use serde_json::Value;\n"},
+		"a path from another hub":        {"resolve rust sj ", tools, "", "pub fn f() { serde_json::to_string(1); }\n"},
+		"an import":                      {"resolve rust old ", zed, "", "use zed::X;\n"},
+		"an import and a pattern":        {"resolve_regexp rust ^old$ ", zed, "", "use zed::X;\n"},
+		"an import of a kept label":      {"resolve rust old ", zed, ",  # keep\n", "use zed::X;\n"},
+		"a path":                         {"resolve rust old ", zed, "", "pub fn f() { zed::f(); }\n"},
+		"an import under both names":     {"resolve rust old ", zed, "", "use old::Y;\nuse zed::X;\n"},
+		"a kept import under both names": {"resolve rust old ", zed, ",  # keep\n", "use old::Y;\nuse zed::X;\n"},
+		"a path under both names":        {"resolve rust old ", zed, "", "use old::Y;\npub fn f() { zed::f(); }\n"},
+	} {
 		t.Run(name, func(t *testing.T) {
-			build := line + zed + "\n" + unitTestBuild("[\""+zed+"\"]", "[\""+zed+"\"]", false)
-			source := "use serde_json::Value;\npub fn f() { zed::to_string(1); }\n#[cfg(test)]\nmod tests;\n"
-			file := mergeUnitTest(t, false, source, "#[test]\nfn t() {}\n", build)
+			deps := "[\"" + c.label + "\"" + c.comma + "]"
+			file, errs := generateUnitTest(t, false, "# gazelle:"+c.line+c.label+"\n", c.code+"#[cfg(test)]\nmod tests;\n", "#[test]\nfn t() {}\n", unitTestBuild(deps, deps, false))
+			if len(errs) != 0 {
+				t.Fatalf("errors = %v", errs)
+			}
 			for _, r := range file.Rules {
-				if !slices.Contains(r.AttrStrings("deps"), zed) {
-					t.Errorf("%s deps = %q, want %q in it", r.Name(), r.AttrStrings("deps"), zed)
+				if got := r.AttrStrings("deps"); !slices.Equal(got, []string{c.label}) {
+					t.Errorf("%s deps = %q, want %q", r.Name(), got, c.label)
 				}
 			}
 		})
+	}
+}
+
+func TestUnlistedCrateWithAnotherNameGetsTheLineToAdd(t *testing.T) {
+	const line = "# gazelle:resolve rust zed @vendor//zed-1.0.9"
+	_, errs := generateUnitTest(t, false, "# gazelle:resolve rust old @vendor//zed-1.0.9\n", "use zed::X;\n#[cfg(test)]\nmod tests;\n", "#[test]\nfn t() {}\n", unitTestBuild("[]", "[]", false))
+	if len(errs) != 2 {
+		t.Fatalf("errors = %v, want one for each target", errs)
+	}
+	for _, err := range errs {
+		if !strings.Contains(err.Message, line) {
+			t.Errorf("error = %q, want %q in it", err.Message, line)
+		}
 	}
 }
 
@@ -674,6 +699,8 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		{"@main//:rand-0.9.1", "rand"},
 		{"@tools//rand-0.8.5", "rand"},
 		{"@tools//rand-0.9.1", "rand"},
+		{"@main//serde_json", "serde_json"},
+		{"@tools//serde_json", "serde_json"},
 		{"@vendor//zed-1.0.8", "zed"},
 		{"@vendor//zed-1.0.9", "zed"},
 	}
@@ -690,7 +717,7 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 	lines := func() []generatedLine {
 		var out []generatedLine
 		for _, crate := range some(2) {
-			out = append(out, generatedLine{name: []string{"rand", "zed", "old"}[random.IntN(3)], pattern: random.IntN(3) == 0, crate: crate})
+			out = append(out, generatedLine{name: []string{"rand", "zed", "old", "sj"}[random.IntN(4)], pattern: random.IntN(3) == 0, crate: crate})
 		}
 		return out
 	}
@@ -701,7 +728,7 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 	}
 	code := func() []string {
 		var out []string
-		for _, item := range []string{"rand", "rand::", "zed", "zed::", "old", "old::", "serde_json", "unknown_root::"} {
+		for _, item := range []string{"rand", "rand::", "zed", "zed::", "old", "old::", "sj", "sj::", "serde_json", "serde_json::", "unknown_root::"} {
 			if random.IntN(5) == 0 {
 				out = append(out, item)
 			}
@@ -718,6 +745,9 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		source, tests := c.code()
 		build := generatedDirectives(c.directives) + unitTestBuild(c.library.String(), c.test.String(), c.crateTest)
 		file, errs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, build)
+		for _, name := range c.rejectedCrates(errs) {
+			t.Errorf("case %d: %+v\nrejects %s, which is listed; errors = %v", i, c, name, errs)
+		}
 		if len(errs) != 0 {
 			continue
 		}
@@ -727,6 +757,15 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		if second := string(again.Format()); second != first || len(errs) != 0 {
 			t.Errorf("case %d: %+v\nthe second run reports %v and changed\n%s\nto\n%s", i, c, errs, first, second)
 		}
+		if !c.manifest && !c.crateTest {
+			paths := c
+			paths.source, paths.tests = asPaths(c.source), asPaths(c.tests)
+			librarySource, testSource := paths.code()
+			byPath, pathErrs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), librarySource, testSource, build)
+			if got := string(byPath.Format()); got != first || len(pathErrs) != 0 {
+				t.Errorf("case %d: %+v\npaths report %v and give\n%s\nbut imports give\n%s", i, c, pathErrs, got, first)
+			}
+		}
 		for _, lost := range c.lostCrates(file) {
 			t.Errorf("case %d: %+v\n%s without an error; from\n%s\nto\n%s", i, c, lost, build, first)
 		}
@@ -734,6 +773,33 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 	if settled < cases/3 {
 		t.Errorf("only %d of %d cases report no error", settled, cases)
 	}
+}
+
+func asPaths(code []string) []string {
+	var paths []string
+	for _, item := range code {
+		if path := strings.TrimSuffix(item, "::") + "::"; !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+func (c generatedCase) rejectedCrates(errs []common.GenerationError) []string {
+	if c.manifest {
+		return nil
+	}
+	var rejected []string
+	for _, err := range errs {
+		deps := c.library
+		if strings.Contains(err.Message, ":gen_test: ") {
+			deps = c.test
+		}
+		if err.Kind == common.KindUnresolvedImport && slices.ContainsFunc(slices.Concat(deps.list, deps.kept, deps.branch), func(crate generatedCrate) bool { return crate.name == err.Import }) {
+			rejected = append(rejected, err.Import)
+		}
+	}
+	return rejected
 }
 
 func (c generatedCase) lostCrates(file *rule.File) []string {
@@ -776,8 +842,14 @@ func (c generatedCase) lostCrates(file *rule.File) []string {
 			if c.manifest && !successor && !strings.HasPrefix(dep.label, "@main//") {
 				lost = append(lost, fmt.Sprintf("%s lost %s", kind, dep.label))
 			}
+			chosen := slices.ContainsFunc(slices.Concat(before.list, before.kept, before.branch), func(other generatedCrate) bool {
+				return other.name == dep.name && slices.Contains(left[kind], other.label)
+			}) || kind == testKind && slices.ContainsFunc(left[libraryKind], func(label string) bool { return crate(label).name == dep.name })
 			for _, item := range code {
 				name := strings.TrimSuffix(item, "::")
+				if _, isMapped := c.mapped(name); !c.manifest && !isMapped && dep.name == name && !chosen {
+					lost = append(lost, fmt.Sprintf("%s lost %s to a crate that nobody listed", kind, dep.label))
+				}
 				if c.provides(dep, name) && !calls[kind] && !slices.ContainsFunc(left[kind], func(label string) bool { return c.provides(crate(label), name) }) {
 					lost = append(lost, fmt.Sprintf("%s lost %s, which provides %s", kind, dep.label, name))
 				}

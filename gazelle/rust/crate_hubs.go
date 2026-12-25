@@ -211,11 +211,11 @@ func labelNamesCrate(from label.Label, dep, crate string) bool {
 }
 
 // externalsNaming returns one label for each external target in deps that provides the crate.
-func externalsNaming(c *config.Config, from label.Label, deps []string, crate string) []string {
+func externalsNaming(from label.Label, deps []string, crate string, taken func(label.Label) bool) []string {
 	seen := make(map[label.Label]bool)
 	var out []string
 	for _, dep := range deps {
-		if target := crateTarget(from, dep); target.Repo != "" && labelNamesCrate(from, dep, crate) && !seen[target] && !renamed(c, target) {
+		if target := crateTarget(from, dep); target.Repo != "" && labelNamesCrate(from, dep, crate) && !seen[target] && !taken(target) {
 			seen[target] = true
 			out = append(out, dep)
 		}
@@ -225,14 +225,14 @@ func externalsNaming(c *config.Config, from label.Label, deps []string, crate st
 
 // listedCrates returns the labels of other repositories that the rule already lists for the crate. The user may have
 // chosen them on purpose, so they win over every other source of the crate.
-func listedCrates(c *config.Config, from label.Label, imports targetImports, crate string) []string {
+func listedCrates(from label.Label, imports targetImports, crate string, taken func(label.Label) bool) []string {
 	if !imports.noManifest {
 		return nil
 	}
-	if listed := externalsNaming(c, from, slices.Concat(imports.listed, imports.fixedDeps, imports.inheritedDeps), crate); len(listed) > 0 {
+	if listed := externalsNaming(from, slices.Concat(imports.listed, imports.fixedDeps, imports.inheritedDeps), crate, taken); len(listed) > 0 {
 		return listed
 	}
-	return externalsNaming(c, from, imports.testedDeps, crate)
+	return externalsNaming(from, imports.testedDeps, crate, taken)
 }
 
 type testedLibrary struct {
@@ -281,18 +281,44 @@ func namesInUse(c *config.Config, target label.Label) []string {
 	return slices.DeleteFunc(slices.Clone(mappedImports(c)[target]), func(name string) bool { return name != "" && !resolvesTo(c, name, target) })
 }
 
-func renamed(c *config.Config, target label.Label) bool {
-	return !resolvesTo(c, crateOf(target), target) && len(namesInUse(c, target)) > 0
+func neverTaken(label.Label) bool { return false }
+
+func (imports *targetImports) names(test bool) []string {
+	names := slices.Concat(imports.production, imports.mirrorPaths, imports.pathRefs)
+	if test {
+		names = slices.Concat(names, imports.test, imports.pathRefsTest)
+	}
+	return names
 }
 
-func provides(c *config.Config, target label.Label, name string) bool {
+func (imports *targetImports) takenByAnotherName(c *config.Config, test bool) func(label.Label) bool {
+	names := slices.Concat(imports.names(test), imports.libraryUses, imports.libraryRefs)
+	return func(target label.Label) bool {
+		return slices.ContainsFunc(names, func(name string) bool {
+			return !labelNamesCrate(label.NoLabel, target.String(), name) && resolvesTo(c, name, target)
+		})
+	}
+}
+
+func linesForMappedCrate(c *config.Config, name string) []string {
+	var lines []string
+	for target := range mappedImports(c) {
+		if target.Repo != "" && labelNamesCrate(label.NoLabel, target.String(), name) && len(namesInUse(c, target)) > 0 {
+			lines = append(lines, fmt.Sprintf("\"# gazelle:resolve rust %s %s\"", name, target))
+		}
+	}
+	slices.Sort(lines)
+	return lines
+}
+
+func provides(c *config.Config, target label.Label, name string, taken func(label.Label) bool) bool {
 	if _, found := lookupOverride(c, name); found {
 		return resolvesTo(c, name, target)
 	}
-	return labelNamesCrate(label.NoLabel, target.String(), name) && !renamed(c, target)
+	return labelNamesCrate(label.NoLabel, target.String(), name) && !taken(target)
 }
 
-func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) func(dep, other string, used []string) bool {
+func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) func(dep, other string, test *targetImports) bool {
 	hubs := setOf(append(loadedHubs(f), cratesHub(c)))
 	if c.RepoRoot != "" {
 		// The import that needs a hub reports the error.
@@ -302,7 +328,7 @@ func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) 
 			}
 		}
 	}
-	return func(dep, other string, used []string) bool {
+	return func(dep, other string, test *targetImports) bool {
 		old, successor := crateTarget(from, dep), crateTarget(from, other)
 		for _, target := range []label.Label{old, successor} {
 			if target.Repo == "" || !hubs[target.Repo] || target.Pkg != target.Name {
@@ -316,13 +342,14 @@ func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) 
 		if len(names) == 0 {
 			names = []string{crateOf(old)}
 		}
-		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, used), func(name string) bool {
-			return name != "" && provides(c, old, name) && !provides(c, successor, name)
+		taken := test.takenByAnotherName(c, true)
+		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, test.names(true)), func(name string) bool {
+			return name != "" && provides(c, old, name, taken) && !provides(c, successor, name, taken)
 		})
 	}
 }
 
-func (imports *targetImports) followLibrary(library *testedLibrary, succeeds func(dep, other string, used []string) bool, stale func(string) bool, fixed []string) {
+func (imports *targetImports) followLibrary(library *testedLibrary, succeeds func(dep, other string, test *targetImports) bool, stale func(string) bool, fixed []string) {
 	deps, kept := library.depsAfterThisRun()
 	hand := splitDeps(library.file, deps)
 	if !library.inherit {
@@ -334,10 +361,9 @@ func (imports *targetImports) followLibrary(library *testedLibrary, succeeds fun
 		}
 	}
 	slices.Sort(imports.testedDeps)
-	used := slices.Concat(imports.production, imports.test, imports.mirrorPaths, imports.pathRefs, imports.pathRefsTest)
 	otherLabel := func(others []string) func(string) bool {
 		return func(dep string) bool {
-			return slices.ContainsFunc(others, func(other string) bool { return succeeds(dep, other, used) })
+			return slices.ContainsFunc(others, func(other string) bool { return succeeds(dep, other, imports) })
 		}
 	}
 	imports.testedDeps = slices.DeleteFunc(imports.testedDeps, otherLabel(fixed))

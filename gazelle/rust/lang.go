@@ -106,6 +106,7 @@ type targetImports struct {
 	pathRefs      []string
 	pathRefsTest  []string
 	libraryRefs   []string
+	libraryUses   []string
 	siblingLib    string
 	scriptDep     string
 	renames       map[string]string
@@ -491,7 +492,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 	if selfContained {
 		return imports
 	}
-	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, libraryRefs: imports.pathRefs, declared: imports.declared}
+	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, libraryRefs: imports.pathRefs, libraryUses: imports.production, declared: imports.declared}
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {

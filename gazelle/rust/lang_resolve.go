@@ -623,11 +623,12 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 		return len(labels) == 1
 	}
+	taken := imports.takenByAnotherName(c, r.Kind() == testKind)
 	addListed := func(name string) bool {
-		labels := listedCrates(c, from, imports, name)
+		labels := listedCrates(from, imports, name, taken)
 		if len(labels) == 0 {
 			// A test gets the deps of the crate it tests, and Gazelle never drops the fixed ones.
-			return imports.noManifest && len(externalsNaming(c, from, imports.testedFixed, name)) > 0
+			return imports.noManifest && len(externalsNaming(from, imports.testedFixed, name, taken)) > 0
 		}
 		if !slices.ContainsFunc(labels, func(dep string) bool { return !slices.Contains(imports.fixedDeps, dep) }) {
 			// The branches of a select may each name their own crate.
@@ -663,6 +664,16 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			addDep(name, dep)
 		}
 		return len(written) > 0
+	}
+	keepListed := func(name string) bool {
+		if !imports.noManifest {
+			return false
+		}
+		listed := externalsNaming(from, slices.Concat(imports.listed, imports.fixedDeps, imports.inheritedDeps), name, neverTaken)
+		for _, dep := range listed {
+			addDep(name, dep)
+		}
+		return len(listed) > 0 || len(externalsNaming(from, slices.Concat(imports.testedDeps, imports.testedFixed), name, neverTaken)) > 0
 	}
 	for _, name := range all {
 		spec := resolve.ImportSpec{Lang: languageName, Imp: name}
@@ -700,7 +711,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				deps[builtinLabel(c, from, name)] = true
 				continue
 			}
-			if imports.libNames[name] || addLocked(name) {
+			if imports.libNames[name] || addLocked(name) || keepListed(name) {
 				continue
 			}
 			if imports.deferred[name] {
@@ -712,7 +723,10 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				continue
 			}
 			hint := "add a local crate, Cargo mapping, or exact # gazelle:resolve"
-			if stale := externalsNaming(c, from, imports.staleDeps, name); len(stale) > 0 {
+			if lines := linesForMappedCrate(c, name); len(lines) > 0 {
+				hint = "add a local crate, or " + strings.Join(lines, " or ")
+			}
+			if stale := externalsNaming(from, imports.staleDeps, name, neverTaken); len(stale) > 0 {
 				hint = fmt.Sprintf("the Cargo.lock of the hub no longer offers %s from deps; add the crate to Cargo.toml, or map the import with an exact # gazelle:resolve", strings.Join(stale, ", "))
 			}
 			l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, hint))
@@ -753,7 +767,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		if !imports.declared[name] && addLocked(name) {
 			continue
 		}
-		if keepWritten(name) {
+		if kept := keepListed(name); keepWritten(name) || kept {
 			continue
 		}
 		if !imports.declared[name] {

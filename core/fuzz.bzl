@@ -3,7 +3,7 @@
 load("//core:platform_key.bzl", "except_on", "exe_name", "on_windows", "only_on")
 load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_with_siblings")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
-load(":fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
+load(":fuzz_bench.bzl", "dx_public_tags", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load(":no_coverage.bzl", "no_coverage_transition")
 
 visibility(["//cc/...", "//core/...", "//d/...", "//dotnet/...", "//go/...", "//java/...", "//javascript/...", "//ocaml/...", "//python/...", "//rust/...", "//swift/...", "//typescript/..."])
@@ -178,7 +178,7 @@ def dx_fuzz_test(
         name = name + "_bin",
         visibility = ["//visibility:private"],
         testonly = True,
-        tags = tags,
+        tags = dx_public_tags(name, tags),
         **build,
     )
     if fuzz_rule == None:

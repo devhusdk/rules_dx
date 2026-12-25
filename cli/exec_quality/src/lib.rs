@@ -53,7 +53,8 @@ use dx_path::host::Os;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
-    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, rules_dx_label,
+    BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, results_group,
+    rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::base::base_commit;
@@ -1047,8 +1048,10 @@ fn collect_run(
         Some(stream) => Ok(Rc::clone(stream)),
         None => read_output_events(bep).map(Rc::new),
     };
+    let group = results_group(request.unsafe_fixes);
     let collected = stream.and_then(|stream| {
-        collect_results(&stream, foreign, workspace, &repo_mapping).map(|done| (stream, done))
+        collect_results(&stream, foreign, group, workspace, &repo_mapping)
+            .map(|done| (stream, done))
     });
     let (output_events, mut collected) = match collected {
         Ok(collected) => collected,

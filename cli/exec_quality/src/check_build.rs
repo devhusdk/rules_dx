@@ -14,8 +14,8 @@ use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
 use dx_plan::args::{Command, Invocation, QualityRequest, UmbrellaRequest, with_tags_of};
 use dx_plan::plan::{
-    Consumer, OUTPUT_GROUP, QUALITY_COMMANDS, Selection, bundle_event_key, bundles,
-    plan_checks_with_tests, plan_shared_build,
+    Consumer, QUALITY_COMMANDS, Selection, bundle_event_key, bundles, plan_checks_with_tests,
+    plan_shared_build, results_group,
 };
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve_for_check,
@@ -612,7 +612,7 @@ impl SharedBuild {
         let failing = if stopped {
             None
         } else {
-            failing_targets(events.as_deref(), code, env)
+            failing_targets(events.as_deref(), code, request, env)
         };
         let failures = (code != 0i32)
             .then(|| read_build_failures(bep))
@@ -734,6 +734,7 @@ fn union_scope(members: &[(Command, ResolvedScope)]) -> Option<ResolvedScope> {
 fn failing_targets(
     events: Option<&dx_bep::OutputEvents>,
     code: i32,
+    request: &QualityRequest,
     env: &Env<'_>,
 ) -> Option<BTreeSet<Failing>> {
     if code == 0i32 {
@@ -742,7 +743,8 @@ fn failing_targets(
     if host_failed(code) || code == BAZEL_INTERRUPTED {
         return None;
     }
-    let account = own_account(events?, OUTPUT_GROUP, env.workspace, &Foreign::default()).ok()?;
+    let group = results_group(request.unsafe_fixes);
+    let account = own_account(events?, group, env.workspace, &Foreign::default()).ok()?;
     if account.problem.is_some() || !account.ended {
         return None;
     }

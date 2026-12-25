@@ -515,7 +515,7 @@ mod tests {
             )
         };
         let stream = [
-            aspect_event(r#"@@rules_dx+//q:f.bzl%real_lint_aspect[unsafe_fixes=\"false\"]"#, false),
+            aspect_event(r#"@@rules_dx+//q:f.bzl%real_lint_aspect[mode=\"fast\"]"#, false),
             aspect_event("@@rules_dx+//q:f.bzl%real_format_aspect", false),
             completed("//a:x", true, ""),
             r#"{"id": {"targetCompleted": {"label": "//a:y", "aspect": "//q:f.bzl%real_lint_aspect"}}, "aborted": {"reason": "ANALYSIS_FAILURE"}}"#.to_owned(),

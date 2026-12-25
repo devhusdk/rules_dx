@@ -144,7 +144,7 @@ fn a_repeated_command_runs_the_same_single_build() {
 
 #[test]
 fn unsafe_reaches_the_build_argv_and_the_started_event() {
-    const PARAMETER: &str = "--aspects_parameters=unsafe_fixes=true";
+    const GROUPS: &str = "--output_groups=dx_results_unsafe,dx_skips,dx_unrecognized";
     let harness = clean_harness("build-unsafe");
     let (code, out, _) = harness.run(&["lint", "--apply", "--unsafe", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
@@ -155,7 +155,7 @@ fn unsafe_reaches_the_build_argv_and_the_started_event() {
     assert!(
         harness.build_argv.borrow()[0]
             .iter()
-            .any(|arg| arg == PARAMETER)
+            .any(|arg| arg == GROUPS)
     );
 
     let harness_3 = clean_harness("build-safe");
@@ -167,7 +167,7 @@ fn unsafe_reaches_the_build_argv_and_the_started_event() {
     assert!(
         !harness_3.build_argv.borrow()[0]
             .iter()
-            .any(|arg| arg == PARAMETER)
+            .any(|arg| arg == GROUPS)
     );
 }
 

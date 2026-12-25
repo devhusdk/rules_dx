@@ -12,6 +12,7 @@ real_source_target(
         "codegen.bzl",
         "conform.bzl",
         "defs.bzl",
+        "library.bzl",
         "bitflags.BUILD.bazel",
         "java_runtime.BUILD.bazel",
         "providers.bzl",

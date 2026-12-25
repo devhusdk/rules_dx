@@ -11,6 +11,7 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "library.bzl",
         "provider_repo.bzl",
         "providers.bzl",
     ],

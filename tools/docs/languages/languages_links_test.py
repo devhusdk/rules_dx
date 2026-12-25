@@ -44,6 +44,41 @@ class TestConsumerModule:
         assert languages.consumer_module(self.root, "cc/tests/consumer") == "own\n"
 
 
+class TestDescribe:
+    """Check what a page shows for a macro."""
+
+    def test_macro_shows_the_attributes_of_the_rule_it_wraps(self) -> None:
+        """List the attributes of a loaded rule of the same name, and of no other."""
+        root = Path(tempfile.mkdtemp())
+        texts = {
+            "defs.bzl": (
+                'load(":library.bzl", _go_library = "go_library", _go_tool = "go_run")\n'
+                'load("@up//:defs.bzl", _go_test = "go_test")\n\n'
+                + "\n".join(
+                    f'def {name}(name, **kwargs):\n    """Owns {name}."""\n'
+                    for name in ("go_library", "go_tool", "go_test")
+                )
+            ),
+            "library.bzl": "\n".join(
+                f'{name} = rule(\n    attrs = {{\n        "srcs": attr.label_list('
+                'mandatory = True, doc = "Files."),\n    },\n)\n'
+                for name in ("go_library", "go_run")
+            ),
+        }
+        for name, text in texts.items():
+            (root / name).write_text(text, encoding="utf-8")
+        found = {
+            name: languages.describe(root, "defs.bzl", name)
+            for name in ("go_library", "go_tool", "go_test")
+        }
+        srcs = ("srcs", "label_list", True, "Files.")
+        assert found == {
+            "go_library": ("macro", "name, **kwargs", "Owns go_library.", [srcs]),
+            "go_tool": ("macro", "name, **kwargs", "Owns go_tool.", []),
+            "go_test": ("macro", "name, **kwargs", "Owns go_test.", []),
+        }
+
+
 class TestEntryPoints:
     """Check which rules a language page lists."""
 

@@ -376,14 +376,25 @@ def describe(root: Path, path: str, name: str, depth: int = 0) -> Info | None:
     text = read(root, path)
     if text is None:
         return None
-    found = (
-        describe_macro(text, name)
-        or describe_rule(text, name)
-        or describe_factory(text, name)
-    )
+    macro = describe_macro(text, name)
+    if macro is not None:
+        kind, signature, doc, _ = macro
+        return (kind, signature, doc, wrapped_attrs(root, path, text, name, depth))
+    found = describe_rule(text, name) or describe_factory(text, name)
     if found is not None:
         return found
     return describe_indirect(root, path, text, name, depth)
+
+
+def wrapped_attrs(
+    root: Path, path: str, text: str, name: str, depth: int
+) -> list[Attr]:
+    """Return the attrs of the rule that text loads as `_name` for its macro name."""
+    load = loads(text).get(f"_{name}")
+    if load is None or load[1] != name:
+        return []
+    info = imported_describe(root, path, load, depth)
+    return info[3] if info is not None else []
 
 
 def describe_indirect(

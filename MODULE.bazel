@@ -87,6 +87,7 @@ rules_rust.patch(
         "//patches/rules_rust:rust_check_action.patch",
         "//patches/rules_rust:build_script_extra_rustc_flags.patch",
         "//patches/rules_rust:extern_noprelude.patch",
+        "//patches/rules_rust:library_apple_deployment_target.patch",
     ],
     strip = 1,
 )
@@ -2116,6 +2117,7 @@ dx_pins.archive(
         "//patches/rules_ruby:share_package.patch",
         "//patches/rules_ruby:toolchains_hub.patch",
         "//patches/rules_ruby:runfiles_dir_launcher.patch",
+        "//patches/rules_ruby:macos_minimum_os.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

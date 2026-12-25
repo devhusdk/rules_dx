@@ -204,7 +204,7 @@ Expiry and the advisory cache day use today's UTC date. Set `DX_AUDIT_TODAY=YYYY
 
 `dx license` checks every dependency set and the Bazel modules. Every license finding is an error, so it fails the run at any `--fail-on`.
 
-The policy is `license.toml` in the workspace root. Without it, every scope is distributed, which means that you ship it to others. Then only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. A list you leave out of the file keeps its built-in value. A list you set replaces it. `[policy.sets.<set>]` tables add to the built-in ones. An unknown key fails the run. Every key is in [`license.toml`](config.md#licensetoml) of the config reference.
+The policy is `license.toml` in the workspace root. Without it, every scope is distributed, which means that you ship it to others. Then only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. A list you leave out of the file keeps its built-in value. A list you set replaces it. `[policy.families.<family>]` tables add to the built-in ones. An unknown key fails the run. Every key is in [`license.toml`](config.md#licensetoml) of the config reference.
 
 ```toml
 [policy]
@@ -215,7 +215,7 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unlicense"
 review = ["LGPL-3.0-only", "MPL-2.0"]
 deny = ["GPL-3.0-only", "GPL-3.0-or-later"]
 
-[policy.sets.ruby]
+[policy.families.ruby]
 review = ["Ruby"]
 
 [distribution]
@@ -223,20 +223,20 @@ internal = ["//..."]
 
 [[inventory]]
 package = "some-gem"
-set = "ruby"
+family = "ruby"
 license = "MIT"
 versions = ">=1.0.0, <3.0.0"
 text_present = true
 ```
 
-- In this file, `set` and `<set>` are the family, such as `npm` or `ruby`, not the set's name.
-- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<set>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
+- A family is the kind of a dependency set, such as `npm` or `ruby`. It is not the set's name.
+- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.families.<family>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
 - `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
-- `[[inventory]]` needs `package`, `set`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
+- `[[inventory]]` needs `package`, `family`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
 - dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. It also reads the licenses in a `package-lock.json`. A `pnpm-lock.yaml` holds none, so `npm` sets need `[[inventory]]`, as does everything else. A package without a license is `UNKNOWN`, which fails a distributed run. An `[[inventory]]` entry also overrides what dx reads.
-- `[[exception]]` needs `package`, `set`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `set`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
+- `[[exception]]` needs `package`, `family`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `family`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
 
 `license.toml` takes the same `#:schema` line and the same `DX_AUDIT_TODAY` as [`security.toml`](#securitytoml).
 

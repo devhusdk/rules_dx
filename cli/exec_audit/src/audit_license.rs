@@ -297,9 +297,9 @@ fn policy_problem(policy: &Policy) -> Option<DxError> {
         .err()
         .or_else(|| {
             policy
-                .sets
+                .families
                 .iter()
-                .find_map(|adjustment| policy.tables.validate_set(adjustment).err())
+                .find_map(|adjustment| policy.tables.validate_family(adjustment).err())
         })
         .or_else(|| {
             policy
@@ -317,12 +317,12 @@ fn finding_of(licensed: &Licensed) -> LicenseFinding {
     LicenseFinding {
         license: licensed.license.clone(),
         package: licensed.name.clone(),
-        set: licensed.set.clone(),
+        family: licensed.set.clone(),
         version: licensed.version.clone(),
     }
 }
 
-fn license_class(policy: &Policy, set: &str, id: &str) -> IdClass {
+fn license_class(policy: &Policy, family: &str, id: &str) -> IdClass {
     if policy.tables.blocked.contains(id) {
         return IdClass::Blocked;
     }
@@ -335,8 +335,8 @@ fn license_class(policy: &Policy, set: &str, id: &str) -> IdClass {
     if policy.tables.deny.contains(id) {
         return IdClass::Deny;
     }
-    for adjustment in &policy.sets {
-        if adjustment.set == set && adjustment.review.contains(id) {
+    for adjustment in &policy.families {
+        if adjustment.family == family && adjustment.review.contains(id) {
             return IdClass::Review;
         }
     }
@@ -422,7 +422,7 @@ fn evaluate_licenses(
             evaluation.candidates.push(LicenseCandidate {
                 license: finding.license,
                 package: finding.package,
-                set: finding.set,
+                family: finding.family,
                 version: finding.version,
             });
         }
@@ -460,7 +460,7 @@ fn exception_problems(
     licensed_all: &[Licensed],
     today: &str,
 ) -> Vec<DxError> {
-    let mut selected_sets: BTreeSet<&str> = BTreeSet::new();
+    let mut selected: BTreeSet<&str> = BTreeSet::new();
     for target in sets {
         let AuditTarget::Configured(set) = *target;
         let family = if set.ecosystem == Ecosystem::Bazel {
@@ -468,7 +468,7 @@ fn exception_problems(
         } else {
             set.ecosystem.name()
         };
-        selected_sets.extend([target.name(), family]);
+        selected.extend([target.name(), family]);
     }
     let mut problems: Vec<DxError> = Vec::new();
     for exception in &policy.exceptions {
@@ -484,7 +484,7 @@ fn exception_problems(
             problems.push(problem(&error));
             continue;
         }
-        if !selected_sets.contains(exception.set.as_str()) {
+        if !selected.contains(exception.family.as_str()) {
             continue;
         }
         let refs: Vec<LicenseFinding> = licensed_all.iter().map(finding_of).collect();

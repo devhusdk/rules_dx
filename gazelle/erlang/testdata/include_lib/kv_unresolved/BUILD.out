@@ -1,0 +1,14 @@
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
+
+erlang_test(
+    name = "kv_unresolved_test",
+    srcs = ["test/kv_unresolved_tests.erl"],
+    app = ":kv_unresolved",
+    deps = ["@hex//mapped"],
+)
+
+erlang_app(
+    name = "kv_unresolved",
+    srcs = ["src/kv_unresolved.erl"],
+    visibility = ["//visibility:public"],
+)

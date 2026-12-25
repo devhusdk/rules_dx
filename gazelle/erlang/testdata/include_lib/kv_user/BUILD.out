@@ -3,10 +3,15 @@ load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
 erlang_test(
     name = "kv_user_test",
     size = "small",
-    srcs = ["test/kv_user_tests.erl"],
+    srcs = [
+        "test/kv_user_tests.erl",
+        "test/support/expected.hrl",
+        "test/support/nested/limits.hrl",
+    ],
     app = ":kv_user",
     deps = [
         "//kv_check",
+        "//kv_probe",
         "@hex//meck",
     ],
 )

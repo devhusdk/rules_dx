@@ -1,0 +1,14 @@
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
+
+erlang_test(
+    name = "kv_ambiguous_test",
+    srcs = ["test/kv_ambiguous_tests.erl"],
+    app = ":kv_ambiguous",
+    deps = ["//kv_twin_a"],
+)
+
+erlang_app(
+    name = "kv_ambiguous",
+    srcs = ["src/kv_ambiguous.erl"],
+    visibility = ["//visibility:public"],
+)

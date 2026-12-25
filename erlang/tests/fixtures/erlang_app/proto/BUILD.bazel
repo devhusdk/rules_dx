@@ -29,7 +29,11 @@ erlang_app(
 
 erlang_test(
     name = "eunit",
-    srcs = ["test/kv_proto_tests.erl"],
+    srcs = [
+        "test/kv_proto_tests.erl",
+        "test/support/commands.hrl",
+        "test/support/nested/fruit.hrl",
+    ],
     app = ":kv_proto",
 )
 

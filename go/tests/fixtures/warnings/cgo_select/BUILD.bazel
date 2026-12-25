@@ -1,0 +1,61 @@
+load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "on_windows", "only_on")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//go:defs.bzl", "go_library", "go_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+_UNIX = only_on([
+    "@platforms//os:linux",
+    "@platforms//os:macos",
+])
+
+go_library(
+    name = "cgo_select",
+    srcs = ["select.go"],
+    cgo = on_windows(
+        False,
+        True,
+    ),
+    importpath = "rules_dx/go/tests/fixtures/warnings/cgo_select",
+    target_compatible_with = _UNIX,
+    warnings_as_errors = False,
+)
+
+go_test(
+    name = "cgo_select_test",
+    srcs = ["select_test.go"],
+    embed = [":cgo_select"],
+    pure = "off",
+    target_compatible_with = _UNIX,
+)
+
+go_library(
+    name = "strict",
+    srcs = ["select.go"],
+    cgo = on_windows(
+        False,
+        True,
+    ),
+    importpath = "rules_dx/go/tests/fixtures/warnings/strict",
+    tags = ["manual"],
+    target_compatible_with = _UNIX,
+    warnings_as_errors = True,
+)
+
+failure_test(
+    name = "strict_fails_test",
+    expected_failure_substring = "//go/tests/fixtures/warnings/cgo_select:strict: warnings_as_errors = True does not work when cgo is a select",
+    target = ":strict",
+    target_compatible_with = _UNIX,
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

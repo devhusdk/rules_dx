@@ -149,6 +149,7 @@ func staleCorpus(args language.GenerateArgs, gen []*rule.Rule) []*rule.Rule {
 
 var ownedAttrs = map[string][]string{
 	corpusKind:     {"javascript_srcs", "jsx_srcs", "typescript_srcs", "tsx_srcs", "json_srcs", "python_srcs", "python_stub_srcs", "rust_srcs", "starlark_srcs", "toml_srcs", "markdown_srcs"},
+	"json_library": {"srcs"},
 	"toml_library": {"srcs"},
 }
 

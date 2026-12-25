@@ -2367,6 +2367,13 @@ func TestCorpusLeavesFilesAHandWrittenTargetLists(t *testing.T) {
 			files: []string{"other.toml", "security.toml"},
 			want:  []string{"other.toml"},
 		},
+		{
+			name:  "a json_library",
+			build: "real_source_target(\n    name = \"corpus_sources\",\n    json_srcs = [\"other.json\", \"service.json\"],\n)\n\njson_library(\n    name = \"json_files\",\n    srcs = [\"service.json\"],\n    schemas = [\"own.schema.json\"],\n)\n",
+			attr:  "json_srcs",
+			files: []string{"other.json", "service.json"},
+			want:  []string{"other.json"},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()

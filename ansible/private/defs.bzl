@@ -1,5 +1,6 @@
 """Ansible source ownership for dx quality."""
 
+load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
 load("//core/quality:sources.bzl", "quality_sources_info")
 load(":layout.bzl", "ansible_layout_class")
 
@@ -29,7 +30,7 @@ def _ansible_library_impl(ctx):
 ansible_library = rule(
     implementation = _ansible_library_impl,
     doc = "Owns the Ansible and plain YAML files of one package for dx quality, split by Ansible layout.",
-    attrs = {
+    attrs = SCHEMAS_ATTRS | {
         "srcs": attr.label_list(allow_files = [".yaml", ".yml"], doc = "YAML files of this package."),
         "playbooks": attr.label_list(allow_files = [".yaml", ".yml"], doc = "Subset of srcs forced to the ansible class."),
         "deps": attr.label_list(providers = [DefaultInfo], doc = "Libraries this package depends on."),

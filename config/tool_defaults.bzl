@@ -84,6 +84,7 @@ TOOL_DEFAULTS = {
     "tool_ruff": "@dx_tools//:ruff",
     "tool_scalafix": "//java/private/quality/tools:scalafix",
     "tool_scalafmt": "@dx_tools//:scalafmt",
+    "tool_schema_check": "@dx_prebuilt//:quality_schema_check",
     "tool_selene": "//rust/private/quality/tools:selene_tool",
     "tool_shellcheck": "@dx_tools//:shellcheck",
     "tool_shfmt": "@dx_tools//:shfmt",

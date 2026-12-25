@@ -1,29 +1,18 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "flutter",
-  "title": "Flutter",
-  "family": "core",
-  "ecosystems": [
-    "pub"
-  ],
-  "manifests": [
-    "pubspec.yaml"
-  ],
-  "lockfiles": [
-    "pubspec.lock"
-  ],
-  "setup": {
-    "cc_toolchains": true
-  },
-  "tools": [],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_x86_64"
-  ],
-  "unsupported": {
-    "windows_arm64": "rules_flutter 0.4.1 and Flutter 3.50.0 ship no Windows arm64 host SDK (flutter/private/toolchains_repo.bzl HOST_PLATFORMS)"
-  },
-  "pins": []
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "flutter",
+	"title": "Flutter",
+	"family": "core",
+	"ecosystems": ["pub"],
+	"manifests": ["pubspec.yaml"],
+	"lockfiles": ["pubspec.lock"],
+	"setup": {
+		"cc_toolchains": true
+	},
+	"tools": [],
+	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+	"unsupported": {
+		"windows_arm64": "rules_flutter 0.4.1 and Flutter 3.50.0 ship no Windows arm64 host SDK (flutter/private/toolchains_repo.bzl HOST_PLATFORMS)"
+	},
+	"pins": []
 }

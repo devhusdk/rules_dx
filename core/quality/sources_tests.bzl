@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
-load(":carried_tools.bzl", "SchemaToolsInfo", "schema_tools_aspect")
 load(":families/core.bzl", "real_typecheck_aspect")
 load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
 
@@ -273,55 +272,73 @@ def sources_registry_tests(name):
         ],
     )
 
-def _toml_schemas_impl(env, target):
-    sources = target[QualitySourcesInfo].direct_sources
-    asserts.equals(env, ["toml"], sources.keys())
-    asserts.equals(env, ["real_clean.toml"], [f.basename for f in sources["toml"].to_list()])
-    asserts.equals(env, ["real_clean.toml"], [f.basename for f in target[DefaultInfo].files.to_list()])
-    runs = [a for a in target.actions if a.mnemonic == "DxRealQualityTypecheck"]
-    asserts.equals(env, 1, len(runs))
-    for run in runs:
-        asserts.true(env, "schema.json" in [f.basename for f in run.inputs.to_list()], "the typecheck action reads the schema")
-    asserts.equals(env, [], target[OutputGroupInfo].dx_skips.to_list(), "no tool is skipped")
+def _schema_library_test(classes, unchecked = [], owns_outputs = True):
+    def _impl(env, target):
+        sources = target[QualitySourcesInfo].direct_sources
+        asserts.equals(env, classes, {name: [f.basename for f in files.to_list()] for name, files in sources.items()})
+        if owns_outputs:
+            asserts.equals(env, [name for names in classes.values() for name in names], [f.basename for f in target[DefaultInfo].files.to_list()])
+        runs = [a for a in target.actions if a.mnemonic == "DxRealQualityTypecheck"]
+        asserts.true(env, len(runs) > 0, "the target is typechecked")
+        read = {f.basename: True for run in runs for f in run.inputs.to_list()}
+        asserts.true(env, "schema.json" in read, "the typecheck action reads the schema")
+        for name in [name for names in classes.values() for name in names]:
+            asserts.equals(env, name not in unchecked, name in read, name)
+        asserts.equals(env, [], target[OutputGroupInfo].dx_skips.to_list(), "no tool is skipped")
 
-def _toml_schemas_test(policy, flags = {}):
     return target_test(
-        _toml_schemas_impl,
+        _impl,
         config_settings = {
-            str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:" + policy)),
-        } | flags,
+            str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_schemas_policy")),
+        },
         extra_target_under_test_aspects = [real_typecheck_aspect],
     )
 
-_toml_typecheck_on_test = _toml_schemas_test("typecheck_toml_policy")
+_ansible_library_test = _schema_library_test({"ansible": ["clean.yaml"]})
 
-_toml_typecheck_off_test = _toml_schemas_test(
-    "no_taplo_policy",
-    flags = {str(Label("//config:tool_taplo")): str(Label("//config:off_tool"))},
-)
+_api_spec_library_test = _schema_library_test({"api_spec": ["clean.yaml"], "api_spec_ref": ["real_clean.json"]})
 
-def _schema_tools_test(tools):
-    def _impl(env, target):
-        found = sorted(target[SchemaToolsInfo].tools.keys()) if SchemaToolsInfo in target else []
-        asserts.equals(env, tools, found)
+_cloudformation_library_test = _schema_library_test({"cloudformation": ["clean.yaml"]})
 
-    return target_test(_impl, extra_target_under_test_aspects = [schema_tools_aspect])
+_github_workflow_test = _schema_library_test({"github_workflow": ["clean.yaml"]})
 
-_brings_taplo_test = _schema_tools_test(["taplo"])
+_helm_library_test = _schema_library_test({"helm": ["Chart.yaml", "cm.yaml", "values.yaml"]}, unchecked = ["cm.yaml"])
 
-_brings_nothing_test = _schema_tools_test([])
+_javascript_test = _schema_library_test({"javascript": ["settings.js"], "jsonc": ["settings.jsonc"]}, unchecked = ["settings.js"], owns_outputs = False)
 
-def toml_library_analysis_tests(name, size):
-    """Tests that a toml_library is checked with its schemas, which are never sources, also when the policy selects no TOML type checker, and that only a target whose schemas are checked brings taplo."""
-    for (suffix, test, subject) in [
-        ("", _toml_typecheck_on_test, "toml_schema_subject"),
-        ("_typecheck_off", _toml_typecheck_off_test, "toml_schema_subject"),
-        ("_brings_taplo", _brings_taplo_test, "toml_schema_subject"),
-        ("_no_schemas", _brings_nothing_test, "toml_plain_subject"),
-        ("_no_typecheck", _brings_nothing_test, "toml_schema_unchecked_subject"),
-    ]:
-        test(
-            name = name + suffix,
+_json_library_test = _schema_library_test({"json": ["real_clean.json"], "jsonc": ["real_clean.jsonc"]})
+
+_kubernetes_library_test = _schema_library_test({"kubernetes": ["clean.yaml"]})
+
+_toml_library_test = _schema_library_test({"toml": ["real_clean.toml"]})
+
+_yaml_library_test = _schema_library_test({"yaml": ["clean.yaml"]})
+
+def schema_library_analysis_tests(name, size):
+    """Tests that the library targets are checked with their schemas, which are never sources."""
+    _helm_library_test(
+        name = name + "_helm",
+        size = size,
+        target_under_test = "//helm/tests/fixtures/chart:schema_subject",
+    )
+    for kind in ["with_jsonc", "with_jsonc_bin"]:
+        _javascript_test(
+            name = "%s_%s" % (name, kind),
             size = size,
-            target_under_test = "//core/quality/testdata:" + subject,
+            target_under_test = "//javascript/tests:" + kind,
+        )
+    for language, test in {
+        "ansible": _ansible_library_test,
+        "api_spec": _api_spec_library_test,
+        "cloudformation": _cloudformation_library_test,
+        "github_workflow": _github_workflow_test,
+        "json": _json_library_test,
+        "kubernetes": _kubernetes_library_test,
+        "toml": _toml_library_test,
+        "yaml": _yaml_library_test,
+    }.items():
+        test(
+            name = "%s_%s" % (name, language),
+            size = size,
+            target_under_test = "//core/quality/testdata:%s_schema_subject" % language,
         )

@@ -7,8 +7,6 @@ edition = "2024"
 [dependencies]
 saphyr-parser = "0.2"
 serde_json = "1"
-toml_edit = "0.25"
-toml_parser = "1"
 
 [lib]
 name = "quality_preflight"

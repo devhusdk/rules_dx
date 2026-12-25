@@ -23,7 +23,6 @@ use quality_plan_types::{
 };
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
-use quality_preflight::toml_schema_preflight;
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -50,6 +49,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("redocly"),
     row("regal"),
     row("scalafix"),
+    row("schema_check"),
     row("spotbugs"),
     row("sqlfluff"),
     row("tflint"),
@@ -205,7 +205,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "opa"
                 | "pkl"
                 | "qmllint"
-                | "taplo"
+                | "schema_check"
                 | "terraform"
                 | "thrift"
                 | "ty"
@@ -297,7 +297,6 @@ pub(super) fn plan(
         "cue" => return cue(input, files, around),
         "opa" => vec![opa_check_step(input, files, around.resolves)],
         "pkl" => pkl_steps(input, files, around.sources)?,
-        "taplo" => return taplo(input, files, around.sources),
         "credo" => {
             let owned: Vec<PathBuf> = files
                 .iter()
@@ -340,7 +339,7 @@ pub(super) fn plan(
         "tflint" => return tflint(input, files),
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
-        "markdown_check" => vec![markdown_step(input, files)?],
+        "markdown_check" => vec![markdown_step(input, files, root, &mut made)?],
         "scalafix" => scalafix_steps(input, files, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
@@ -351,6 +350,17 @@ pub(super) fn plan(
             input.scratch_root,
             input.config,
         )?],
+        "schema_check" => {
+            let groups = serde_json::json!({"schemas": around.resolves, "sources": files});
+            vec![listed_files_step(
+                tool_id,
+                input,
+                &groups,
+                &[],
+                root,
+                &mut made,
+            )?]
+        }
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
         "helm" => return super::helm::plan(input, around.sources, root),
@@ -421,55 +431,6 @@ fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Expl
         }
     }
     Ok(explicit)
-}
-
-fn literal_glob(name: &str) -> String {
-    let mut pattern = String::with_capacity(name.len());
-    for each in name.chars() {
-        if matches!(each, '?' | '*' | '[' | ']') {
-            pattern.extend(['[', each, ']']);
-        } else {
-            pattern.push(each);
-        }
-    }
-    pattern
-}
-
-fn taplo(
-    input: &CheckInput<'_>,
-    files: &[String],
-    sources: &[FileInput],
-) -> Result<Explicit, RunnerError> {
-    const TOOL: &str = "taplo";
-    if input.config.is_some() {
-        let config = input
-            .tool
-            .bound_config()
-            .ok_or_else(|| execution(TOOL, "no file stages the config".to_owned()))?;
-        toml_schema_preflight::check_config(&text(TOOL, "config", config)?)
-            .map_err(|err| execution(TOOL, err))?;
-    }
-    let mut checked = Vec::with_capacity(files.len());
-    for name in files {
-        let content = source(TOOL, name, sources)?;
-        let staged = |path: &str| source(TOOL, path, sources).ok();
-        if toml_schema_preflight::check_schema(name, content, staged).is_none() {
-            checked.push(name.clone());
-        }
-    }
-    if checked.is_empty() {
-        return Ok(Explicit::default());
-    }
-    let staged: Vec<PathBuf> = checked
-        .iter()
-        .map(|name| staged_path(input.scratch_root, &literal_glob(name)))
-        .collect();
-    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
-    Ok(Explicit {
-        checked: vec![Some(checked)],
-        invocations: vec![commands::taplo_typecheck(&input.tool.binary, &refs)],
-        ..Explicit::default()
-    })
 }
 
 fn regal_steps(
@@ -983,28 +944,24 @@ fn pkl_steps(
     Ok(spawns)
 }
 
-fn markdown_step(input: &CheckInput<'_>, files: &[String]) -> Result<Invocation, RunnerError> {
+fn markdown_step(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Invocation, RunnerError> {
+    const TOOL: &str = "markdown_check";
     let kind_text = match input.tool.bound_config() {
-        Some(bytes) => text("markdown_check", "config", bytes)?,
+        Some(bytes) => text(TOOL, "config", bytes)?,
         None => super::web::MARKDOWN_CHECK_DEFAULT_KINDS.to_owned(),
     };
-    let kinds: Vec<&str> = kind_text
+    let options: Vec<&str> = kind_text
         .lines()
         .filter(|line| !line.trim().is_empty())
+        .flat_map(|kind| ["--kind", kind])
         .collect();
-    let owned_documents: Vec<(String, PathBuf)> = files
-        .iter()
-        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
-        .collect();
-    let documents: Vec<(&str, &Path)> = owned_documents
-        .iter()
-        .map(|entry| (entry.0.as_str(), entry.1.as_path()))
-        .collect();
-    Ok(commands::markdown_check(
-        &input.tool.binary,
-        &documents,
-        &kinds,
-    ))
+    let groups = serde_json::json!({"sources": files});
+    listed_files_step(TOOL, input, &groups, &options, root, made)
 }
 
 fn dialyzer_steps(
@@ -1023,6 +980,27 @@ fn dialyzer_steps(
         tokenized(TOOL, root, OsStr::new(&setup.input_text))?,
     ));
     Ok(vec![setup.invocation])
+}
+
+fn listed_files_step(
+    tool_id: &str,
+    input: &CheckInput<'_>,
+    groups: &Value,
+    options: &[&str],
+    root: &str,
+    made: &mut Made,
+) -> Result<Invocation, RunnerError> {
+    let list = staged_path(input.scratch_root, &format!(".dx-file-list/{tool_id}.json"));
+    made.files.push((
+        tokenized(tool_id, root, list.as_os_str())?,
+        groups.to_string(),
+    ));
+    Ok(commands::listed_files_check(
+        &input.tool.binary,
+        input.scratch_root,
+        &list,
+        options,
+    ))
 }
 
 pub(super) fn scalafix_extracts(
@@ -1467,20 +1445,4 @@ fn trivy_config(
         explicit.if_ok.push(false);
     }
     Ok(explicit)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::literal_glob;
-
-    #[test]
-    fn a_file_name_becomes_a_glob_that_matches_only_itself() {
-        for (name, pattern) in [
-            ("a/plain-1.toml", "a/plain-1.toml"),
-            ("a/[id].toml", "a/[[]id[]].toml"),
-            ("a/x*?.toml", "a/x[*][?].toml"),
-        ] {
-            assert_eq!(literal_glob(name), pattern);
-        }
-    }
 }

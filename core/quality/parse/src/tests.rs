@@ -1573,26 +1573,6 @@ fn ty_places_a_cell_script_finding_in_the_notebook_text() {
 }
 
 #[test]
-fn taplo_reports_a_schema_problem_only_for_a_file_no_run_checked() {
-    let staged = staged();
-    let declared = "#:schema https://example.com/s.json\na = 1\n";
-    let run = Run {
-        batch: batch(&["checked.toml"]),
-        code: Some(0),
-        ..Run::default()
-    };
-    let found = |other: &str| {
-        let files = texts(&[("checked.toml", declared), ("other.toml", other)]);
-        staged.diagnosed(&["taplo"], slice::from_ref(&run), &files)
-    };
-    assert_eq!(paths(found(declared)).unwrap(), ["other.toml"]);
-    assert!(matches!(
-        found("a = 1\n"),
-        Err(Failed { failure: Failure::Execution { detail, .. }, .. }) if detail.contains("other.toml")
-    ));
-}
-
-#[test]
 fn helm_places_rendered_findings_on_templates_and_subcharts_on_chart_yaml() {
     let staged = staged();
     let files = texts(&[

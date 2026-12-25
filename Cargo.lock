@@ -4541,6 +4541,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_file_list"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "serde_json",
+]
+
+[[package]]
 name = "quality_finding"
 version = "0.0.0"
 dependencies = [
@@ -4564,7 +4572,6 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
- "thiserror 2.0.20",
  "unicode-properties",
 ]
 
@@ -4608,8 +4615,6 @@ version = "0.0.0"
 dependencies = [
  "saphyr-parser",
  "serde_json",
- "toml_edit",
- "toml_parser",
 ]
 
 [[package]]
@@ -4637,6 +4642,22 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "quality_schema_check"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "jsonc-parser",
+ "jsonschema",
+ "percent-encoding",
+ "saphyr-parser",
+ "semver",
+ "serde",
+ "serde_json",
+ "toml_edit",
+ "toml_parser",
 ]
 
 [[package]]

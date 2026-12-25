@@ -232,6 +232,7 @@ real_source_target(
         "//core/quality/testdata/ruff_shipped:BUILD.bazel",
         "//core/quality/testdata/rust_generated:BUILD.bazel",
         "//core/quality/testdata/rust_owned:BUILD.bazel",
+        "//core/quality/testdata/schema_dirty:BUILD.bazel",
         "//core/quality/testdata/shipped_clean:BUILD.bazel",
         "//core/quality/testdata/shipped_dirty:BUILD.bazel",
         "//core/quality/testdata/split_sources:BUILD.bazel",

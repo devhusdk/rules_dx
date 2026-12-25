@@ -23,6 +23,7 @@ rust_library(
         "src/notebook_outputs.rs",
         "src/prettier.rs",
         "src/remark.rs",
+        "src/schema_check.rs",
         "src/stylelint.rs",
         "src/taplo.rs",
         "src/tinymist.rs",

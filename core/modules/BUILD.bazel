@@ -6,6 +6,7 @@ load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:source_libraries.bzl", "json_library")
 load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -109,9 +110,10 @@ rust_test(
     ],
 )
 
-filegroup(
+json_library(
     name = "lang_json",
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
+    schemas = ["lang.schema.json"],
 )
 
 TOOLCHAINS = sorted([
@@ -419,6 +421,7 @@ write_source_files(
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
         "//python/tests:update_stdlib_bytecode",
+        "//tools/ci/maintenance:update",
     ] + select({
         "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
         "//conditions:default": [],

@@ -1,0 +1,21 @@
+[package]
+license = "Apache-2.0"
+name = "quality_schema_check"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+jsonc-parser = "0.34"
+jsonschema = { version = "0.66", default-features = false }
+percent-encoding = "2"
+saphyr-parser = "0.2"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml_edit = "0.25"
+toml_parser = "1"
+
+[lib]
+name = "quality_schema_check"
+path = "src/lib.rs"

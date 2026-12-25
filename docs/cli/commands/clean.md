@@ -88,4 +88,4 @@ JSON emits one `notice` with code `clean_removed` per path, with `path` set and 
 | `0` | Success. |
 | `1` | `.cache/dx/` is also the shared dx cache, the commit lock stayed busy, a path vanished while dx deleted it, or `bazel clean` failed. |
 | `2` | Usage error, including any scope or `--apply`. |
-| `3` | A delete failed on an I/O error such as permission denied. |
+| `36` | A delete failed on an I/O error such as permission denied. |

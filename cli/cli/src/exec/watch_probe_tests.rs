@@ -533,7 +533,7 @@ fn removing_the_workspace_is_an_observer_failure() {
     fs::remove_dir_all(&probe.workspace).expect("remove workspace");
     let status = probe.exit();
     let stderr = probe.stderr();
-    assert_eq!(status.code(), Some(3i32), "{stderr}");
+    assert_eq!(status.code(), Some(36i32), "{stderr}");
     let detail = format!("watch failed: watch root removed: {}", root.display());
     assert_eq!(
         dx_testing::cli::stderr_diagnostics(&stderr),

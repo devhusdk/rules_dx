@@ -178,7 +178,6 @@ pub(crate) struct Flags {
     pub bundle: Option<String>,
     pub capabilities: bool,
     pub cases: bool,
-    pub check: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
     pub color: Option<String>,
@@ -322,7 +321,7 @@ impl NoScopeTail {
 #[command(
     name = "dx",
     about = "Run Bazel workflows",
-    long_about = "dx <command> [flags] [scope ...] [-- bazel-options ...]\n\nScopes: labels, patterns, files, or dirs. No scope means //... for commands that take scopes.\n\nExit codes: 0 success, 1 failed check, 2 usage error, 3 infrastructure failure, or failed tests (Bazel's code).",
+    long_about = "dx <command> [flags] [scope ...] [-- bazel-options ...]\n\nScopes: labels, patterns, files, or dirs. No scope means //... for commands that take scopes.\n\nExit codes: 0 success, 1 failed check, 2 usage error, 3 failed tests, 4 no tests in the scope you named, 36 infrastructure failure.",
     version = dx_adopt::DX_VERSION,
     disable_help_subcommand = true
 )]
@@ -703,13 +702,6 @@ flag_group! {
     CleanBazelFlag, {
         #[arg(long = "bazel", overrides_with = "clean_bazel", help = "Also run `bazel clean`")]
         clean_bazel: bool,
-    }
-}
-
-flag_group! {
-    CheckFlag, {
-        #[arg(long, overrides_with = "check", help = "Only check: exit 1 if the lock is stale; never write")]
-        check: bool,
     }
 }
 
@@ -1164,7 +1156,7 @@ command_args! {
         own: BuildModeArgs,
         here: HereFlag,
     };
-    Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
+    Lock => 26, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, };
     Explain => 27, ErrorCodeTail, {};
 }
 

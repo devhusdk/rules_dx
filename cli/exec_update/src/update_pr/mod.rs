@@ -335,7 +335,7 @@ fn run(
         if code == 0i32 {
             return Ok(());
         }
-        let kind = if code == EXIT_INFRA && !children.returned_infra_code() {
+        let kind = if code == EXIT_INFRA && !children.program_returned_infra_code() {
             ErrorKind::Infra
         } else {
             ErrorKind::Failure

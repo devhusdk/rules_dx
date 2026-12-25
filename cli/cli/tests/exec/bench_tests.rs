@@ -266,19 +266,31 @@ fn compare_adds_baseline_columns_to_the_table() {
 }
 
 #[test]
-fn regression_gate_needs_a_baseline() {
-    let harness = bench_harness("bench-cmp-none", None);
-    let (code, _, err) = harness.run(&["bench", "--max-regression=20"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("needs --compare"), "{err}");
+fn a_narrower_scope_without_benchmarks_is_no_tests() {
+    let harness = Harness::new("bench-none");
+    harness.write_source("app/BUILD.bazel", "");
+    harness.query.script_stdout("");
+    let (code, _, err) = harness.run(&["bench", "//app/..."]);
+    assert_eq!(code, 4i32, "{err}");
+    assert!(err.contains("no_tests"), "{err}");
+    assert!(harness.build_argv.borrow().is_empty());
 }
 
 #[test]
-fn bench_without_tagged_tests_is_no_tests() {
-    let harness = Harness::new("bench-none");
+fn a_workspace_without_benchmarks_passes_with_an_empty_document() {
+    let harness = Harness::new("bench-none-workspace");
     harness.query.script_stdout("");
-    let (code, _, err) = harness.run(&["bench"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("no_tests"), "{err}");
+    let (code, out, err) = harness.run(&["bench", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("no_tests"), "{err}");
+    let printed: serde_json::Value = serde_json::from_str(&out).expect("document");
+    assert_eq!(
+        printed,
+        serde_json::json!({"schema": "dx-bench/v1", "targets": []})
+    );
+    let last =
+        fs::read_to_string(harness.workspace.join(".cache/dx/bench/last.json")).expect("last.json");
+    let saved: serde_json::Value = serde_json::from_str(&last).expect("json");
+    assert_eq!(saved, printed);
     assert!(harness.build_argv.borrow().is_empty());
 }

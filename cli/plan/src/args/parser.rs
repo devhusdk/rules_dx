@@ -342,7 +342,6 @@ where
         outdated,
         prune,
         clean_bazel,
-        check,
         expunge,
         add_missing,
         pr,
@@ -635,6 +634,9 @@ where
     {
         return Err(unsupported(command, scope.clone()));
     }
+    if max_regression.is_some() && compare.is_none() {
+        return Err(unsupported(command, "--max-regression without --compare"));
+    }
     if command == Command::Docs {
         if port.is_some() && !serve {
             return Err(unsupported(command, "--port without --serve"));
@@ -794,7 +796,6 @@ where
         outdated,
         prune,
         clean_bazel,
-        check,
         expunge,
         add_missing,
         pr,

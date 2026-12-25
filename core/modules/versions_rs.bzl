@@ -1,15 +1,14 @@
 """Writes the versions dx init scaffolds as a Rust source file."""
 
+load(":cuda.bzl", "CUDA_VERSION", "RULES_CUDA_VERSION")
 load(
     ":versions.bzl",
     "ASPECT_RULES_JS_VERSION",
     "ASPECT_RULES_TS_VERSION",
     "AVRO_CPP_VERSION",
-    "CUDA_VERSION",
     "FMT_VERSION",
     "LLVM_VERSION",
     "RULES_CC_VERSION",
-    "RULES_CUDA_VERSION",
     "RULES_DART_VERSION",
     "RULES_PY_VERSION",
     "RULES_RS_VERSION",

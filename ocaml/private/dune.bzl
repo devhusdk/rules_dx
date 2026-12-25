@@ -258,12 +258,12 @@ _dx_dune_library = rule(
 
 def dx_dune_bootstrap(name, **kwargs):
     """Builds the dune executable; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_bootstrap(name = name, **dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH))
+    _dx_dune_bootstrap(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))
 
 def dx_dune_build(name, **kwargs):
     """Builds one dune workspace executable; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_build(name = name, **dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH))
+    _dx_dune_build(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))
 
 def ocaml_dune_library(name, **kwargs):
     """Builds a dune library package; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_library(name = name, **dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH))
+    _dx_dune_library(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))

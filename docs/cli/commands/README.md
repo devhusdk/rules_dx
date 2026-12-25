@@ -109,12 +109,12 @@ pages list the rest.
 | --- | --- | --- |
 | `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
-| `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
+| `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update --outdated`. |
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
 | `--offline` | Use no network. Commands that build use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `update`. |
-| `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
+| `--frozen` | Change no manifest or lock file. | `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `bench`, `run`, `deploy`, `fetch`, `watch`. |
 | `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `bench`, `run`. |
 | `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |

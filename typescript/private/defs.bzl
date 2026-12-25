@@ -9,7 +9,7 @@ load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_inputs", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript:defs.bzl", "javascript_binary")
@@ -18,7 +18,7 @@ load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOU
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
-load(":kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
+load(":kwargs.bzl", "typescript_inner_kwargs")
 
 visibility(["//..."])
 
@@ -175,14 +175,13 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
         name = name + "_upstream",
         **upstream_kwargs,
     )
-    forward_kwargs = typescript_forward_kwargs(scoped)
     dx_declare_library(
         _typescript_library_forward,
         name = name,
         upstream = name + "_upstream",
         srcs = list(srcs or []),
         visibility = visibility,
-        **forward_kwargs,
+        **dx_wrap_forward_kwargs(scoped),
     )
 
 def typescript_library(name, srcs = None, declaration_srcs = None, visibility = None, **kwargs):

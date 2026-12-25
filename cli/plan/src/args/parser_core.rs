@@ -486,7 +486,7 @@ fn verify_takes_a_repository_and_nothing_to_scan() {
             option: "--repo <owner/name>".to_owned(),
         })
     );
-    let scanning = "--verify with scopes, --here or --report";
+    let scanning = "--verify with scopes, --here, --fail-on or --report";
     for (words, option) in [
         (
             vec!["security", "--repo=owner/name"],
@@ -506,6 +506,7 @@ fn verify_takes_a_repository_and_nothing_to_scan() {
         ),
         ([&verify[..], &["//pkg:target"]].concat(), scanning),
         ([&verify[..], &["--here"]].concat(), scanning),
+        ([&verify[..], &["--fail-on=error"]].concat(), scanning),
         (
             [&verify[..], &["--report=sarif=out.sarif"]].concat(),
             scanning,

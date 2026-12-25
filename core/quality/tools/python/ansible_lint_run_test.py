@@ -3,7 +3,7 @@
 import pathlib
 
 import pytest
-from ansible_lint_runner import PLAYBOOK, TASKS, VIOLATIONS_FOUND, lint
+from ansible_lint_runner import PLAYBOOK, TASKS, VIOLATIONS_FOUND, lint, run_lint
 
 VAULT = """$ANSIBLE_VAULT;1.1;AES256
 63663964333362343066633137633261653463366463376535653862316235373264623662663063
@@ -125,6 +125,12 @@ class TestAnsibleLintRun:
             [],
         )
         assert sorted(log.read_text(encoding="utf-8").split()) == commands
+
+    def test_the_temporary_directory_does_not_change_stderr(self) -> None:
+        """A path that Python would warn about when it parses it prints nothing."""
+        files = {"site.yml": PLAYBOOK.format(method="ansible.builtin.sudo")}
+        plain, warned = (run_lint(files, scratch_name=name) for name in ("tmp", "1if"))
+        assert (warned.returncode, warned.stderr) == (0, plain.stderr)
 
     def test_valid_files_do_not_make_a_rule_raise(self) -> None:
         """Input that Ansible accepts does not end in an internal error."""

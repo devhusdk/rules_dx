@@ -7,7 +7,7 @@ load(":shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typedoc_inputs_f
 
 visibility(["//..."])
 
-_TYPEDOC = Label("//javascript/private/quality/bin:typedoc_tool")
+_TYPEDOC = Label("//javascript/private/quality/bin:typedoc")
 
 _RESERVED_OPTIONS = ["plugin", "options", "tsconfig", "entryPoints", "json", "out", "basePath", "disableGit", "sourceLinkTemplate"]
 

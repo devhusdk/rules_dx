@@ -1,6 +1,5 @@
 """Type-checks a typescript_library with its own tsc and records the diagnostics."""
 
-load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@aspect_rules_ts//ts:defs.bzl", "TsConfigInfo")
 load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
@@ -23,6 +22,8 @@ TscInfo = provider(
 
 _RULES_TS = "aspect_rules_ts 3.10.1"
 
+_SPAWN = "@bazel_lib//lib:spawn_binary_toolchain_type"
+
 _VERBOSE_FLAGS = ["--listFiles", "--listEmittedFiles", "--traceResolution", "--diagnostics", "--extendedDiagnostics"]
 
 def bin_relative(ctx, file):
@@ -44,12 +45,33 @@ _JS_EXTENSIONS = ("js", "jsx", "mjs", "cjs")
 _EXTENSIONS = _JS_EXTENSIONS + ("ts", "tsx", "mts", "cts")
 
 def _launcher(ctx, framework):
-    return {
-        "astro": ctx.executable._astro_tsc,
-        "mdx": ctx.executable._mdx_tsc,
-        "svelte": ctx.executable._svelte_tsc,
-        "vue": ctx.executable._vue_tsc,
-    }.get(framework, ctx.executable._tsc)
+    checker = {
+        "astro": ctx.attr._astro_tsc,
+        "mdx": ctx.attr._mdx_tsc,
+        "svelte": ctx.attr._svelte_tsc,
+        "vue": ctx.attr._vue_tsc,
+    }.get(framework, ctx.attr._tsc)
+    return checker[DefaultInfo].files_to_run
+
+def _run_tsc(ctx, tool, progress_message, inputs, stdout, status, args):
+    """Runs a js_binary and records its stdout and exit code; the action fails only if the program does not start."""
+    capture = ctx.actions.args()
+    capture.add("--stdout", stdout)
+    capture.add("--exit-code-out", status)
+    capture.add("--")
+    capture.add(tool.executable)
+    capture.add("--bazel-bindir", ctx.bin_dir.path)
+    ctx.actions.run(
+        mnemonic = "TscDiagnostics",
+        progress_message = progress_message,
+        executable = ctx.toolchains[_SPAWN].spawn_binary_info.bin,
+        tools = [tool],
+        inputs = inputs,
+        outputs = [stdout, status],
+        arguments = [capture, args],
+        resource_set = dx_node_resources,
+        toolchain = _SPAWN,
+    )
 
 def _project_tsconfigs(target, ctx):
     """Maps each project tsconfig that a js_library could mean to the files it extends: the deepest tsconfig.json of its sources, else those that its direct deps give, as a ts_config or as the tsconfig.json of its package. A ts_project also provides TsConfigInfo, but its files are its outputs, not a config."""
@@ -101,19 +123,14 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
     args = ctx.actions.args()
     args.add("--project", bin_relative(ctx, tsconfig))
     args.add("--pretty", "false")
-    js_binary_lib.run_binary_action(
+    _run_tsc(
         ctx,
-        mnemonic = "TscDiagnostics",
+        tool = _launcher(ctx, framework),
         progress_message = "tsc diagnostics (js) %{label}",
-        executable = _launcher(ctx, framework),
         inputs = depset([tsconfig, defaults, base] + extra, transitive = [base_deps, target[JsInfo].sources, target[JsInfo].transitive_sources, target[JsInfo].transitive_types, target[JsInfo].npm_sources]),
-        outputs = [stdout, status],
-        arguments = [args],
-        env = {
-            "JS_BINARY__STDOUT_OUTPUT_FILE": bin_relative(ctx, stdout),
-            "JS_BINARY__EXIT_CODE_OUTPUT_FILE": bin_relative(ctx, status),
-        },
-        resource_set = dx_node_resources,
+        stdout = stdout,
+        status = status,
+        args = args,
     )
     return stdout, status
 
@@ -167,19 +184,14 @@ def _tsc_impl(target, ctx):
     args.add("--project", tsconfig_path)
     args.add("--noEmit")
     args.add("--pretty", "false")
-    js_binary_lib.run_binary_action(
+    _run_tsc(
         ctx,
-        mnemonic = "TscDiagnostics",
+        tool = attrs.tsc[DefaultInfo].files_to_run,
         progress_message = "tsc diagnostics %{label}",
-        executable = attrs.tsc[DefaultInfo].files_to_run,
         inputs = inputs,
-        outputs = [stdout, status],
-        arguments = [args],
-        env = {
-            "JS_BINARY__STDOUT_OUTPUT_FILE": bin_relative(ctx, stdout),
-            "JS_BINARY__EXIT_CODE_OUTPUT_FILE": bin_relative(ctx, status),
-        },
-        resource_set = dx_node_resources,
+        stdout = stdout,
+        status = status,
+        args = args,
     )
     return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path, skipped = "")]
 
@@ -188,9 +200,10 @@ tsc_aspect = aspect(
     doc = "Runs the project's own tsc with --noEmit over a TypeScript library, test or binary and records stdout and the exit code without failing the build.",
     attr_aspects = _PROJECT_ATTRS,
     propagation_predicate = quality_helper_admits("javascript"),
+    toolchains = [_SPAWN],
     attrs = {
         "_astro_tsc": attr.label(
-            default = "//javascript/private/quality/bin:astro_tsc_tool",
+            default = "//javascript/private/quality/bin:astro_tsc",
             executable = True,
             cfg = "exec",
         ),
@@ -199,22 +212,22 @@ tsc_aspect = aspect(
             allow_single_file = True,
         ),
         "_mdx_tsc": attr.label(
-            default = "//javascript/private/quality/bin:mdx_tsc_tool",
+            default = "//javascript/private/quality/bin:mdx_tsc",
             executable = True,
             cfg = "exec",
         ),
         "_svelte_tsc": attr.label(
-            default = "//javascript/private/quality/bin:svelte_tsc_tool",
+            default = "//javascript/private/quality/bin:svelte_tsc",
             executable = True,
             cfg = "exec",
         ),
         "_tsc": attr.label(
-            default = "//typescript/private:tsc",
+            default = "//javascript/private/quality/typescript:tsc",
             executable = True,
             cfg = "exec",
         ),
         "_vue_tsc": attr.label(
-            default = "//javascript/private/quality/bin:vue_tsc_tool",
+            default = "//javascript/private/quality/bin:vue_tsc",
             executable = True,
             cfg = "exec",
         ),

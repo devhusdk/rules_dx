@@ -108,7 +108,7 @@ ts_proto_aspect = aspect(
             providers = [BuildSettingInfo],
         ),
         "_plugin": attr.label(
-            default = "//javascript/private/quality/bin:protoc_gen_es_tool",
+            default = "//javascript/private/quality/bin:protoc_gen_es",
             executable = True,
             cfg = "exec",
         ),

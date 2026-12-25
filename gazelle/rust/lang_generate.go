@@ -292,7 +292,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		used := importedCrates(imports, includeDev)
 		listed := existingDeps(args, manifest.edition, r)
 		pending := maps.Clone(used)
-		dropListedCrates(pending, listed, manifest, owned)
+		dropListedCrates(pending, args.File, listed, manifest, owned)
 		crateLabels := exactCrateLabels(manifest, includeDev, pending, libNameImports(args.Config, manifest, pending, includeDev), hub.repo, locked, false)
 		policy := setCargoAttrs(r, manifest, includeDev, pending, libNameImports(args.Config, manifest, pending, includeDev), owned, crateLabels != nil)
 		var resultImports targetImports
@@ -328,10 +328,10 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			}
 			setInitialAttrs(args, t, manifest.edition)
 			testUsed := importedCrates(imports, true)
-			dropListedCrates(testUsed, listed, manifest, owned)
+			dropListedCrates(testUsed, args.File, listed, manifest, owned)
 			if args.File != nil {
 				if old := matchingRule(args.File.Rules, t); old != nil {
-					dropListedCrates(testUsed, old.Attr("deps"), manifest, owned)
+					dropListedCrates(testUsed, args.File, old.Attr("deps"), manifest, owned)
 				}
 			}
 			testLibNames := libNameImports(args.Config, manifest, testUsed, true)
@@ -344,7 +344,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 					testImports.linkLib(lib, libName)
 				}
 			} else {
-				testImports = localCargoImports(args.Config, manifest, targetImports{test: imports.test}, true)
+				testImports = localCargoImports(args.Config, manifest, targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, shadowedTest: imports.shadowedTest, declared: imports.declared}, true)
 				testImports.mirrorPaths = nil
 			}
 			testImports.crateLabels = testLabels
@@ -1374,17 +1374,26 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 		}
 	}
 	refs := [2]map[string]bool{{}, {}}
+	shadowed := [2]map[string]bool{{}, {}}
 	declared := make(map[string]bool)
 	for _, facts := range tree {
 		names := fileNames(facts)
 		maps.Copy(declared, names)
 		for _, ref := range facts.PathRefs {
-			if pathRefCandidate(ref.Path, names) {
+			switch {
+			case !pathRefCandidate(ref.Path):
+			case names[ref.Path]:
+				addImport(shadowed, ref.Path, ref.CfgTest)
+			default:
 				addImport(refs, ref.Path, ref.CfgTest)
 			}
 		}
 	}
-	result := targetImports{declared: declared}
+	result := targetImports{
+		declared:     declared,
+		shadowedRefs: slices.Sorted(maps.Keys(shadowed[0])),
+		shadowedTest: slices.Sorted(maps.Keys(shadowed[1])),
+	}
 	for imp := range sets[0] {
 		result.production = append(result.production, imp)
 	}
@@ -1476,8 +1485,8 @@ func fileNames(facts *FileFacts) map[string]bool {
 	return names
 }
 
-func pathRefCandidate(root string, names map[string]bool) bool {
-	if builtinRoot(root) || names[root] || primitiveTypes[root] {
+func pathRefCandidate(root string) bool {
+	if builtinRoot(root) || primitiveTypes[root] {
 		return false
 	}
 	c := root[0]
@@ -1744,9 +1753,9 @@ func closestRule(args language.GenerateArgs, edition string, r *rule.Rule, match
 	return closest
 }
 
-func dropListedCrates(used map[string]bool, deps bzl.Expr, manifest *cargoManifest, owned hubCrates) {
+func dropListedCrates(used map[string]bool, file *rule.File, deps bzl.Expr, manifest *cargoManifest, owned hubCrates) {
 	listed := make(map[string]bool)
-	for _, dep := range owned.staying(deps) {
+	for _, dep := range owned.staying(file, deps) {
 		if strings.HasPrefix(dep, "@") {
 			// Hub crates are @hub//name; legacy hubs used @hub//:name.
 			listed[cratePackage(dep[strings.LastIndexAny(dep, ":/")+1:])] = true

@@ -6,7 +6,6 @@ use core::fmt::Write as _;
 use std::fs;
 
 use dx_output::{DiagnosticEvent, Origin, RelatedEvent, Severity, Snapshot};
-use dx_plan::plan::OUTPUT_GROUP;
 use std::path::{Path, PathBuf};
 
 use crate::quality_emit::equivalent;
@@ -620,15 +619,6 @@ fn name_external_repos(
     });
 }
 
-pub(crate) fn collect_results(
-    events: &dx_bep::OutputEvents,
-    foreign: &dx_bep::Foreign,
-    workspace: &Path,
-    repo_mapping: RepoMapping<'_>,
-) -> Result<Collected, dx_error::DxError> {
-    collect_results_in(events, foreign, OUTPUT_GROUP, workspace, repo_mapping)
-}
-
 fn account_problems(account: &dx_bep::OutputAccount) -> Vec<String> {
     let mut problems = Vec::new();
     if let Some(problem) = &account.problem {
@@ -706,7 +696,7 @@ fn mark_removals_fixable(
     }
 }
 
-pub(crate) fn collect_results_in(
+pub(crate) fn collect_results(
     events: &dx_bep::OutputEvents,
     foreign: &dx_bep::Foreign,
     group: &str,

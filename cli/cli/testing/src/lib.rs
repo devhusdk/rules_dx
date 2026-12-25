@@ -65,12 +65,9 @@ pub const RENDERED_E0308: &str =
 
 \u{1b}[0m\u{1b}[1m\u{1b}[38;5;9merror\u{1b}[0m\u{1b}[1m: aborting due to 1 previous error\u{1b}[0m
 ";
-pub const FORMAT_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%format[unsafe_fixes="false"]"#;
-pub const LINT_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%lint[unsafe_fixes="false"]"#;
-pub const TYPECHECK_ASPECT: &str =
-    r#"@@+dx_quality+dx_quality//:bundles.bzl%typecheck[unsafe_fixes="false"]"#;
+pub const FORMAT_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%format";
+pub const LINT_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%lint";
+pub const TYPECHECK_ASPECT: &str = "@@+dx_quality+dx_quality//:bundles.bzl%typecheck";
 
 pub type SeenEnv = Rc<RefCell<Vec<Vec<(String, String)>>>>;
 
@@ -680,7 +677,7 @@ impl<C: Cli> Harness<C> {
             lines.push(
                 serde_json::json!({
                     "id": {"targetCompleted": {"label": "//test:corpus"}},
-                    "completed": {"success": !self.fail_target, "outputGroup": [{"name": "dx_results", "fileSets": []}]},
+                    "completed": {"success": !self.fail_target, "outputGroup": result_groups(&[])},
                 })
                 .to_string(),
             );
@@ -701,7 +698,7 @@ impl<C: Cli> Harness<C> {
                     "id": {"targetCompleted": {"label": label}},
                     "completed": {
                         "success": !self.fail_target && !self.failed_labels.contains(label),
-                        "outputGroup": [{"name": "dx_results", "fileSets": [{"id": id}]}],
+                        "outputGroup": result_groups(&[&id]),
                     },
                 })
                 .to_string(),
@@ -1653,6 +1650,17 @@ pub fn build_labels(argv: &[String]) -> Vec<String> {
         .collect()
 }
 
+#[must_use]
+pub fn result_groups(sets: &[&str]) -> Vec<serde_json::Value> {
+    let file_sets: Vec<serde_json::Value> = sets
+        .iter()
+        .map(|id| serde_json::json!({"id": id}))
+        .collect();
+    ["dx_results", "dx_results_unsafe"]
+        .map(|name| serde_json::json!({"name": name, "fileSets": file_sets}))
+        .to_vec()
+}
+
 pub fn aspect_events<C: Cli>(
     harness: &Harness<C>,
     aspect: &'static str,
@@ -1713,12 +1721,13 @@ pub fn target_aspect_events<C: Cli>(
         serde_json::json!({"id": {"namedSet": {"id": id}}, "namedSetOfFiles": {"files": [{"uri": uri}]}})
             .to_string()
     };
+    let mut groups = result_groups(&[&format!("{name_2}-r")]);
+    groups.push(serde_json::json!({
+        "name": "dx_skips", "fileSets": [{"id": format!("{name_2}-s")}],
+    }));
     let completed = serde_json::json!({
         "id": {"targetCompleted": {"label": label, "aspect": aspect}},
-        "completed": {"success": success, "outputGroup": [
-            {"name": "dx_results", "fileSets": [{"id": format!("{name_2}-r")}]},
-            {"name": "dx_skips", "fileSets": [{"id": format!("{name_2}-s")}]},
-        ]},
+        "completed": {"success": success, "outputGroup": groups},
     })
     .to_string();
     let mut events = vec![

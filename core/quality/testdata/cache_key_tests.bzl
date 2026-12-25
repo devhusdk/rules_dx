@@ -86,11 +86,12 @@ def _basenames(files):
     return [f.basename for f in files.to_list()]
 
 def _shard(plan, actions):
-    """Returns the exec mnemonics a plan feeds and the tools its requests run, which together name one shard."""
+    """Returns the exec mnemonics a plan feeds the tools its requests run and whether they take unsafe fixes, which together name one run of a shard."""
     plan_file = _basenames(plan.outputs)[0]
     execs = sorted([a.mnemonic for a in actions if a.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(a.inputs)])
-    tools = sorted([tool for request in action_requests(plan) for tool in request.doc["tools"]])
-    return (execs, tools)
+    docs = [request.doc for request in action_requests(plan)]
+    tools = sorted([tool for doc in docs for tool in doc["tools"]])
+    return (execs, tools, any([doc.get("unsafe_fixes", False) for doc in docs]))
 
 def _runfiles_trees(action):
     """Returns the runfiles trees an action stages, which only the tools it declares bring."""
@@ -119,7 +120,7 @@ def _exec_key_impl(ctx):
     parses = [a for a in actions if a.mnemonic == "DxQualityParse" and not action_requests(a)]
     asserts.true(env, len(plans) > 0, "no DxQualityPlan action on the target")
     shards = [_shard(plan, actions) for plan in plans]
-    asserts.equals(env, [], [shard for i, shard in enumerate(shards) if shard in shards[:i]], "a split shard plans more than once: %s" % shards)
+    asserts.equals(env, [], [shard for i, shard in enumerate(shards) if shard in shards[:i]], "a run of a split shard plans more than once: %s" % shards)
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]

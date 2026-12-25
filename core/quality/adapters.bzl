@@ -11,6 +11,8 @@ REAL_ADAPTERS = {tool.id: tool.adapters for tool in TOOLS}
 
 REAL_CLASS_TO_FAMILY = CLASS_TO_FAMILY
 
+UNSAFE_FIX_TOOLS = [tool.id for tool in TOOLS if tool.unsafe_fixes]
+
 def family_tools(adapters, class_to_family):
     """Maps each family to the sorted tools with an adapter for one of its classes, per capability."""
     families = {

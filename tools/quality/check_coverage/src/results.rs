@@ -2,7 +2,7 @@ use alloc::collections::BTreeSet;
 use std::path::Path;
 
 use dx_exec_core::common::{own_account, read_output_events};
-use dx_plan::plan::{OUTPUT_GROUP, SKIP_OUTPUT_GROUP};
+use dx_plan::plan::{SKIP_OUTPUT_GROUP, results_group};
 
 use crate::list::Check;
 
@@ -38,7 +38,7 @@ pub(crate) fn read_results(
     let read_group = |group| {
         own_account(&events, group, workspace, &<_>::default()).map_err(|error| error.to_string())
     };
-    let account = read_group(OUTPUT_GROUP)?;
+    let account = read_group(results_group(false))?;
     if let Some(problem) = &account.problem {
         return Err(format!("build events cut off at {problem}"));
     }

@@ -1432,21 +1432,21 @@ func TestDropListedCrates(t *testing.T) {
 		devDeps:    map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
 	}
 	used := map[string]bool{"serde_json": true, "quick_xml": true, "tempfile": true, "dx_testing": true}
-	dropListedCrates(used, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest, hubCrates{})
+	dropListedCrates(used, nil, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest, hubCrates{})
 	if strings.Join(slices.Sorted(maps.Keys(used)), ",") != "dx_testing,tempfile" {
 		t.Errorf("used = %v, want the listed crates dropped", slices.Sorted(maps.Keys(used)))
 	}
-	dropListedCrates(used, nil, manifest, hubCrates{})
+	dropListedCrates(used, nil, nil, manifest, hubCrates{})
 	if len(used) != 2 {
 		t.Errorf("used = %v, want no change without deps", slices.Sorted(maps.Keys(used)))
 	}
-	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest, hubCrates{})
+	dropListedCrates(used, nil, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest, hubCrates{})
 	if strings.Join(slices.Sorted(maps.Keys(used)), ",") != "dx_testing" {
 		t.Errorf("used = %v, want the package-form hub label dropped", slices.Sorted(maps.Keys(used)))
 	}
 	libName := &cargoManifest{normalDeps: map[string]cargoDependency{"md_5": {external: true, label: "md-5"}}}
 	used = map[string]bool{"md5": true}
-	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//md-5"}), libName, hubCrates{})
+	dropListedCrates(used, nil, rule.ExprFromValue([]string{"@crates//md-5"}), libName, hubCrates{})
 	if len(used) != 0 {
 		t.Errorf("used = %v, want the crate imported under its lib name dropped", slices.Sorted(maps.Keys(used)))
 	}

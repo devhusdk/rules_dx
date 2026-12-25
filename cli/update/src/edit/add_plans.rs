@@ -345,17 +345,19 @@ pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<
     let statements =
         gemfile::statements(content).map_err(|error| DxError::failure(error.to_string()))?;
     let lines: Vec<&str> = content.split_inclusive('\n').collect();
-    let at = statements
-        .iter()
-        .filter(|statement| statement.word == "gem")
-        .filter_map(|statement| {
-            let first = statement.line.checked_sub(1)?;
-            let last = first.saturating_add(statement.text.trim_end().matches('\n').count());
-            let own = lines.get(first)?.starts_with("gem");
-            own.then(|| lines.iter().take(last.saturating_add(1)))
-        })
-        .next_back()
-        .map_or(content.len(), |taken| taken.map(|line| line.len()).sum());
+    let mut depth = 0usize;
+    let mut at = content.len();
+    for statement in &statements {
+        if statement.word == "end" {
+            depth = depth.saturating_sub(1);
+        } else if statement.block {
+            depth = depth.saturating_add(1);
+        } else if statement.word == "gem" && depth == 0 {
+            let breaks = statement.text.trim_end().matches('\n').count();
+            let through = statement.line.saturating_add(breaks);
+            at = lines.iter().take(through).map(|line| line.len()).sum();
+        }
+    }
     let mut entry = String::new();
     if at == content.len() && !content.is_empty() && !content.ends_with('\n') {
         entry.push_str(eol);

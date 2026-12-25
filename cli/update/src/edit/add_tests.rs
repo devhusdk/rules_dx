@@ -440,6 +440,25 @@ fn ruby_inserts_after_a_gem_that_spans_lines() {
 }
 
 #[test]
+fn ruby_never_inserts_inside_a_block() {
+    let new = "gem \"rails\", \"~> 7.0\"\n";
+    let group = "group :test do\ngem \"rspec\"\nend\n";
+    let nested = "if ENV[\"CI\"]\ngroup :test do\ngem \"rspec\"\nend\ngem \"rake\"\nend\n";
+    let braces = "group(:test) {\ngem \"rspec\"\n}\n";
+    for block in [group, nested, braces] {
+        let after = format!("gem \"rake\" if true\n{block}");
+        assert_eq!(
+            add("ruby:rails", "7.0.8.1", &after).expect(block),
+            format!("gem \"rake\" if true\n{new}{block}")
+        );
+        assert_eq!(
+            add("ruby:rails", "7.0.8.1", block).expect(block),
+            format!("{block}{new}")
+        );
+    }
+}
+
+#[test]
 fn ruby_appends_when_no_gem_exists() {
     let after = add("ruby:rails", "7", "source \"https://rubygems.org\"").expect("insert");
     assert_eq!(

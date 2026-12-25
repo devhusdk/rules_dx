@@ -93,12 +93,13 @@ pub(crate) fn satisfies_paket(spec: &str, locked: &str) -> bool {
     });
     bounds.join(" ").split(',').all(|bound| {
         let version = bound.trim();
-        let lowest = [">=", "~>", "=="]
+        let lowest = [">=", "~>"]
             .iter()
             .find_map(|op| version.strip_prefix(op))
-            .unwrap_or_else(|| version.trim_start_matches('='));
+            .unwrap_or_else(|| version.strip_prefix('=').unwrap_or(version));
         satisfies_non_semver(bound, locked)
-            || release.is_some_and(|release| same_version(lowest.trim(), release))
+            || !version.starts_with("==")
+                && release.is_some_and(|release| same_version(lowest.trim(), release))
     })
 }
 

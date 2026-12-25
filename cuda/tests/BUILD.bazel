@@ -419,6 +419,36 @@ strict_flags_test(
     target_under_test = ":warnings_allowed",
 )
 
+strict_flags_test(
+    name = "msvc_dynamic_runtime_flags_test",
+    size = "small",
+    absent = ["/MT"],
+    present = ["/MD"],
+    target_compatible_with = platform_constraints("windows_x86_64"),
+    target_under_test = "//cuda/tests/fixtures/saxpy",
+)
+
+cuda_library(
+    name = "static_msvc_runtime",
+    srcs = ["//cuda/tests/fixtures/saxpy:saxpy.cu"],
+    hdrs = [
+        "//cuda/tests/fixtures/saxpy:saxpy.cuh",
+        "//cuda/tests/fixtures/saxpy:saxpy.h",
+    ],
+    features = ["static_link_msvcrt"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
+strict_flags_test(
+    name = "msvc_static_runtime_flags_test",
+    size = "small",
+    absent = ["/MD"],
+    present = ["/MT"],
+    target_compatible_with = platform_constraints("windows_x86_64"),
+    target_under_test = ":static_msvc_runtime",
+)
+
 [
     (
         cuda_library(

@@ -649,6 +649,7 @@ single_version_override(
         "//patches/protobuf:upb_encoder_clang_cl_arm64.patch",
         "//patches/protobuf:edition_defaults_python_reset.patch",
         "//patches/protobuf:descriptor_set_path_mapping.patch",
+        "//patches/protobuf:clang_cl_diagnostics.patch",
     ],
     version = "37.1",
 )

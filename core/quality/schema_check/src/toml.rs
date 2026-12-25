@@ -6,7 +6,8 @@ use toml_edit::{Item, Key, TableLike, Value as TomlValue};
 use toml_parser::Source;
 use toml_parser::lexer::TokenKind;
 
-use crate::node::{At, Content, Declared, Document, Entry, Node, Offsets, Problem, SYNTAX, UNREAD};
+use crate::lookalike;
+use crate::node::{At, Content, Declared, Document, Entry, Node, Offsets, Problem, SYNTAX};
 
 pub(crate) fn read(text: &str) -> Result<Vec<Document>, Problem> {
     let offsets = Offsets::new(text);
@@ -34,8 +35,11 @@ fn key_line(path: &str) -> String {
 }
 
 fn schema_path(comment: &str) -> Option<&str> {
-    let mut words = comment.strip_prefix("#:")?.split_whitespace();
-    (words.next() == Some("schema")).then(|| words.next().unwrap_or_default())
+    let mut words = comment.split_whitespace();
+    match (words.next(), words.next(), words.next()) {
+        (Some("#:schema"), Some(path), None) => Some(path),
+        _ => None,
+    }
 }
 
 fn directive(text: &str, offsets: &Offsets<'_>) -> Result<Option<Declared>, Problem> {
@@ -48,22 +52,23 @@ fn directive(text: &str, offsets: &Offsets<'_>) -> Result<Option<Declared>, Prob
                 let span = token.span();
                 let comment = text.get(span.start()..span.end()).unwrap_or_default();
                 let at = offsets.at(span.start());
+                if !lookalike::is_comment(comment) {
+                    continue;
+                }
                 match schema_path(comment) {
-                    None => {}
-                    Some(path) if in_header && declared.is_none() && !path.is_empty() => {
+                    Some(path) if in_header && declared.is_none() => {
                         declared = Some(Declared {
                             at,
                             line: directive_line,
                             path: path.to_owned(),
                         });
                     }
-                    Some(_) => {
-                        return Err(Problem::new(
+                    _ => {
+                        return Err(lookalike::unread(
                             at,
-                            UNREAD,
-                            format!(
-                                "not validated: `{}` is not read; name one schema, in a line `{}` above the first key or table",
-                                comment.trim_end(),
+                            comment,
+                            &format!(
+                                "name one schema, in a line `{}` above the first key or table",
                                 directive_line("path/to/schema.json")
                             ),
                         ));

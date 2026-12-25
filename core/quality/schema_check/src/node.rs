@@ -3,6 +3,8 @@ use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
+use crate::lookalike;
+
 pub(crate) const INVALID: &str = "schema-invalid";
 pub(crate) const MISMATCH: &str = "schema-mismatch";
 pub(crate) const MISSING: &str = "schema-missing";
@@ -51,6 +53,7 @@ pub(crate) enum Content {
     Leaf(Value),
     Map(Vec<Entry>),
     NoJson(String),
+    OddMap(Vec<Entry>),
     Seq(Vec<Rc<Node>>),
 }
 
@@ -88,12 +91,19 @@ impl Document {
 }
 
 fn root_key(root: &Node, line: fn(&str) -> String) -> Result<Option<Declared>, Problem> {
-    let Content::Map(ref entries) = root.content else {
+    let (Content::Map(ref entries) | Content::OddMap(ref entries)) = root.content else {
         return Ok(None);
     };
-    let Some(entry) = entries.iter().find(|entry| entry.key == "$schema") else {
+    let Some(entry) = entries.iter().find(|entry| lookalike::is_key(&entry.key)) else {
         return Ok(None);
     };
+    if entry.key != "$schema" {
+        return Err(lookalike::unread(
+            entry.at,
+            &entry.key,
+            &format!("name the schema with `{}`", line("path/to/schema.json")),
+        ));
+    }
     let found = match entry.node.content {
         Content::Leaf(Value::String(ref path)) => {
             return Ok(Some(Declared {
@@ -103,7 +113,7 @@ fn root_key(root: &Node, line: fn(&str) -> String) -> Result<Option<Declared>, P
             }));
         }
         Content::Leaf(ref value) => value.to_string(),
-        Content::Map(_) => "an object".to_owned(),
+        Content::Map(_) | Content::OddMap(_) => "an object".to_owned(),
         Content::NoJson(ref what) => what.clone(),
         Content::Seq(_) => "a list".to_owned(),
     };
@@ -172,6 +182,14 @@ impl Flat {
     }
 }
 
+fn no_json(at: At, what: &str) -> Problem {
+    Problem::new(
+        at,
+        UNREAD,
+        format!("not validated: {what} has no JSON form"),
+    )
+}
+
 fn flatten(
     node: &Node,
     pointer: &str,
@@ -186,11 +204,8 @@ fn flatten(
     }
     match node.content {
         Content::Leaf(ref value) => Ok(value.clone()),
-        Content::NoJson(ref what) => Err(Problem::new(
-            node.at,
-            UNREAD,
-            format!("not validated: {what} has no JSON form"),
-        )),
+        Content::NoJson(ref what) => Err(no_json(node.at, what)),
+        Content::OddMap(_) => Err(no_json(node.at, "a mapping key that is not a scalar")),
         Content::Seq(ref items) => items
             .iter()
             .enumerate()

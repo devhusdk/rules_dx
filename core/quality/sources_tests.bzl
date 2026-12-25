@@ -272,11 +272,12 @@ def sources_registry_tests(name):
         ],
     )
 
-def _schema_library_test(classes, unchecked = []):
+def _schema_library_test(classes, unchecked = [], owns_outputs = True):
     def _impl(env, target):
         sources = target[QualitySourcesInfo].direct_sources
         asserts.equals(env, classes, {name: [f.basename for f in files.to_list()] for name, files in sources.items()})
-        asserts.equals(env, [name for names in classes.values() for name in names], [f.basename for f in target[DefaultInfo].files.to_list()])
+        if owns_outputs:
+            asserts.equals(env, [name for names in classes.values() for name in names], [f.basename for f in target[DefaultInfo].files.to_list()])
         runs = [a for a in target.actions if a.mnemonic == "DxRealQualityTypecheck"]
         asserts.true(env, len(runs) > 0, "the target is typechecked")
         read = {f.basename: True for run in runs for f in run.inputs.to_list()}
@@ -303,6 +304,8 @@ _github_workflow_test = _schema_library_test({"github_workflow": ["clean.yaml"]}
 
 _helm_library_test = _schema_library_test({"helm": ["Chart.yaml", "cm.yaml", "values.yaml"]}, unchecked = ["cm.yaml"])
 
+_javascript_test = _schema_library_test({"javascript": ["settings.js"], "jsonc": ["settings.jsonc"]}, unchecked = ["settings.js"], owns_outputs = False)
+
 _json_library_test = _schema_library_test({"json": ["real_clean.json"], "jsonc": ["real_clean.jsonc"]})
 
 _kubernetes_library_test = _schema_library_test({"kubernetes": ["clean.yaml"]})
@@ -318,6 +321,12 @@ def schema_library_analysis_tests(name, size):
         size = size,
         target_under_test = "//helm/tests/fixtures/chart:schema_subject",
     )
+    for kind in ["with_jsonc", "with_jsonc_bin"]:
+        _javascript_test(
+            name = "%s_%s" % (name, kind),
+            size = size,
+            target_under_test = "//javascript/tests:" + kind,
+        )
     for language, test in {
         "ansible": _ansible_library_test,
         "api_spec": _api_spec_library_test,

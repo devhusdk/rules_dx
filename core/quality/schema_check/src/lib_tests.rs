@@ -33,7 +33,7 @@ const SCHEMAS: &[(&str, &str)] = &[
     ),
     (
         "shared/tree.json",
-        r##"{"$dynamicAnchor": "node", "properties": {"kids": {"items": {"$dynamicRef": "#node"}}, "name": {"type": "string"}}}"##,
+        r##"{"$schema": "https://json-schema.org/draft/2020-12/schema", "$dynamicAnchor": "node", "properties": {"kids": {"items": {"$dynamicRef": "#node"}}, "name": {"type": "string"}}}"##,
     ),
     (
         "shared/gone_ref.json",
@@ -520,6 +520,285 @@ fn a_schema_may_refer_to_every_listed_schema_and_to_nothing_else() {
                 "#:schema ../shared/no_schema.json\n",
                 &[(INVALID, 1, 1, "shared/no_schema.json")],
             ),
+        ],
+    );
+}
+
+const DRAFT_4: &str = "http://json-schema.org/draft-04/schema#";
+const DRAFT_6: &str = "http://json-schema.org/draft-06/schema#";
+const DRAFT_7: &str = "http://json-schema.org/draft-07/schema#";
+const DRAFT_2019: &str = "https://json-schema.org/draft/2019-09/schema";
+const DRAFT_2020: &str = "https://json-schema.org/draft/2020-12/schema";
+
+const ALL: &[Option<&str>] = &[
+    None,
+    Some(DRAFT_4),
+    Some(DRAFT_6),
+    Some(DRAFT_7),
+    Some(DRAFT_2019),
+    Some(DRAFT_2020),
+];
+
+const NOT_2020: &[Option<&str>] = &[
+    None,
+    Some(DRAFT_4),
+    Some(DRAFT_6),
+    Some(DRAFT_7),
+    Some(DRAFT_2019),
+];
+
+const SINCE_7: &[Option<&str>] = &[None, Some(DRAFT_7), Some(DRAFT_2019), Some(DRAFT_2020)];
+
+const SINCE_2019: &[Option<&str>] = &[None, Some(DRAFT_2019), Some(DRAFT_2020)];
+
+#[test]
+fn every_draft_checks_its_keywords_and_formats() {
+    for (body, drafts, good, bad) in [
+        (
+            r#""format": "date""#,
+            ALL,
+            r#""2024-02-29""#,
+            r#""notadate""#,
+        ),
+        (
+            r#""format": "date-time""#,
+            ALL,
+            r#""2024-02-29T10:00:00Z""#,
+            r#""2024-02-29""#,
+        ),
+        (r#""format": "email""#, ALL, r#""a@e.test""#, r#""a""#),
+        (
+            r#""format": "ipv4""#,
+            ALL,
+            r#""10.0.0.1""#,
+            r#""10.0.0.256""#,
+        ),
+        (r#""format": "regex""#, ALL, r#""a+""#, r#""(""#),
+        (
+            r#""format": "uri""#,
+            ALL,
+            r#""https://e.test/a""#,
+            r#""a b""#,
+        ),
+        (r#""format": "semver""#, ALL, r#""1.2.3-rc.1""#, r#""1.2""#),
+        (
+            r#""format": "semver-requirement""#,
+            ALL,
+            r#"">=1.2, <2""#,
+            r#""latest""#,
+        ),
+        (
+            r#""format": "uuid""#,
+            SINCE_2019,
+            r#""00000000-0000-0000-0000-000000000000""#,
+            r#""0""#,
+        ),
+        (
+            r#""format": "duration""#,
+            SINCE_2019,
+            r#""P1D""#,
+            r#""1 day""#,
+        ),
+        (
+            r#""type": "array", "items": [{"type": "string"}]"#,
+            NOT_2020,
+            r#"["a", 1]"#,
+            "[1]",
+        ),
+        (
+            r#""items": [{}], "additionalItems": false"#,
+            NOT_2020,
+            "[1]",
+            "[1, 2]",
+        ),
+        (
+            r#""prefixItems": [{"type": "string"}]"#,
+            &[Some(DRAFT_2020)],
+            r#"["a", 1]"#,
+            "[1]",
+        ),
+        (
+            r#""dependencies": {"a": ["b"]}"#,
+            ALL,
+            r#"{"a": 1, "b": 1}"#,
+            r#"{"a": 1}"#,
+        ),
+        (
+            r#""if": {"type": "string"}, "then": {"minLength": 2}"#,
+            SINCE_7,
+            r#""ab""#,
+            r#""a""#,
+        ),
+        (
+            r#""$ref": "text.json", "minLength": 2"#,
+            SINCE_2019,
+            r#""ab""#,
+            r#""a""#,
+        ),
+        (
+            r#""allOf": [{"properties": {"a": {}}}], "unevaluatedProperties": false"#,
+            SINCE_2019,
+            r#"{"a": 1}"#,
+            r#"{"b": 1}"#,
+        ),
+    ] {
+        for draft in drafts {
+            let head = draft.map_or_else(String::new, |uri| format!("\"$schema\": \"{uri}\", "));
+            let split = br#"{"properties": {"v": {"$ref": "s.json"}}}"#.to_vec();
+            let schemas = Schemas::new(&BTreeMap::from([
+                (
+                    "s.json".to_owned(),
+                    format!("{{{head}{body}}}").into_bytes(),
+                ),
+                ("split.json".to_owned(), split),
+                ("text.json".to_owned(), br#"{"type": "string"}"#.to_vec()),
+                (
+                    "whole.json".to_owned(),
+                    format!("{{{head}\"properties\": {{\"v\": {{{body}}}}}}}").into_bytes(),
+                ),
+            ]));
+            for schema in ["split.json", "whole.json"] {
+                for (value, wanted) in [(good, None), (bad, Some(MISMATCH))] {
+                    let text = format!("{{\"$schema\": \"{schema}\", \"v\": {value}}}");
+                    let found = check_file("f.json", text.as_bytes(), &schemas);
+                    assert_eq!(
+                        found.first().map(|problem| problem.kind),
+                        wanted,
+                        "{schema} {draft:?} {body} {value}: {found:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_schema_line_that_is_not_read_is_reported() {
+    for (file, lines, body) in [
+        (
+            "a/f.toml",
+            &[
+                "#:schema=./own.json",
+                "#:schema: ./own.json",
+                "#:schema",
+                "#:schema own.json any.json",
+                "#:Schema ./own.json",
+                "#: schema ./own.json",
+                "# :schema ./own.json",
+                "#:$schema ./own.json",
+                "#:schemas ./own.json",
+                "# $schema: ./own.json",
+                "# \"$schema\" = \"own.json\"",
+                "# yaml-language-server: $schema=own.json",
+                "\"$Schema\" = \"own.json\"",
+                "\"$schema=own.json\" = 1",
+                "\"$schema\".path = \"own.json\"",
+            ][..],
+            "name = 1\n",
+        ),
+        (
+            "a/f.yaml",
+            &[
+                "# yaml-language-server: $schema: ./own.json",
+                "# yaml-language-server: $schema = ./own.json",
+                "# yaml-language-server: $schema ./own.json",
+                "# yaml-language-server: $schema=",
+                "# yaml-language-server: $schema=own.json $schema=any.json",
+                "# yaml-language-server: $Schema=own.json",
+                "# yaml-language-server: schema=own.json",
+                "# yaml-language-server $schema=own.json",
+                "# YAML-Language-Server: $schema=own.json",
+                "# yaml-lang-server: $schema=own.json",
+                "# $schema: own.json",
+                "#$schema=own.json",
+                "#:schema own.json",
+                "$Schema: own.json",
+                "\"$schema=own.json\": 1",
+                "$schema: [own.json]",
+            ][..],
+            "name: 1\n",
+        ),
+        (
+            "a/f.yaml",
+            &["$schema: 5", "$schema: {a: own.json}"][..],
+            "? [a, b]\n: 1\n",
+        ),
+        (
+            "a/f.jsonc",
+            &[
+                "// \"$schema\": \"own.json\",",
+                "/* $schema: own.json */",
+                "/* why */ // $schema: own.json",
+                "//:schema own.json",
+                "// yaml-language-server: $schema=own.json",
+            ][..],
+            "{\"name\": 1}\n",
+        ),
+    ] {
+        for line in lines {
+            let first = if body.starts_with('{') { "" } else { "# why\n" };
+            let text = format!("{first}{line}\n{body}");
+            let found = check(file, text.as_bytes());
+            let at = first.lines().count() as u64 + 1;
+            assert!(
+                matches!(found.as_slice(), [only] if only.kind == UNREAD && only.at.line == at),
+                "{line}: {found:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn text_that_only_mentions_a_schema_is_not_a_schema_line() {
+    assert_found(
+        "a/f.toml",
+        &[(
+            "comments and strings",
+            "# schema: the shape of the table\n# The editor reads `$schema = x`.\n# See the $schema key: it names a file.\na = \"#:schema=own.json\"\n[b]\n\"$schema\" = 5\n",
+            &[],
+        )],
+    );
+    assert_found(
+        "a/f.yaml",
+        &[
+            (
+                "comments and scalars",
+                "# schema: the shape\n# yaml-language-server reads the schema below\na: '# $schema: own.json'\nb: |\n  # $schema: own.json\nc:\n  $schema: 5\n",
+                &[],
+            ),
+            (
+                "no schema line in a broken file",
+                "# the schema\na: [\n",
+                &[],
+            ),
+        ],
+    );
+    assert_found(
+        "a/f.jsonc",
+        &[(
+            "comments and strings",
+            "// the $schema key is not set\n{\"a\": \"// $schema: own.json\"}",
+            &[],
+        )],
+    );
+}
+
+#[test]
+fn a_root_schema_key_beside_a_key_that_is_not_a_scalar_is_used() {
+    assert_found(
+        "a/f.yaml",
+        &[
+            (
+                "list as key",
+                "$schema: own.json\n? [a, b]\n: 1\n",
+                &[(UNREAD, 1, 1, "a mapping key")],
+            ),
+            (
+                "schema that is missing",
+                "? {a: b}\n: 1\n$schema: gone.json\n",
+                &[(MISSING, 3, 1, "a/gone.json")],
+            ),
+            ("no schema", "? [a, b]\n: 1\n# $schema\n", &[]),
         ],
     );
 }

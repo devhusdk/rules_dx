@@ -340,7 +340,6 @@ pub(super) fn plan(
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files)?],
-        "schema_check" => vec![schema_step(input, files, around.resolves, root, &mut made)?],
         "scalafix" => scalafix_steps(input, files, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
@@ -351,6 +350,17 @@ pub(super) fn plan(
             input.scratch_root,
             input.config,
         )?],
+        "schema_check" => {
+            let groups = serde_json::json!({"schemas": around.resolves, "sources": files});
+            vec![listed_files_step(
+                tool_id,
+                input,
+                &groups,
+                &[],
+                root,
+                &mut made,
+            )?]
+        }
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
         "helm" => return super::helm::plan(input, around.sources, root),
@@ -943,33 +953,18 @@ fn markdown_step(input: &CheckInput<'_>, files: &[String]) -> Result<Invocation,
         .lines()
         .filter(|line| !line.trim().is_empty())
         .collect();
-    let sources: Vec<(&str, PathBuf)> = files
+    let owned_documents: Vec<(String, PathBuf)> = files
         .iter()
-        .map(|name| (name.as_str(), staged_path(input.scratch_root, name)))
+        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
+        .collect();
+    let documents: Vec<(&str, &Path)> = owned_documents
+        .iter()
+        .map(|entry| (entry.0.as_str(), entry.1.as_path()))
         .collect();
     Ok(commands::markdown_check(
         &input.tool.binary,
-        &sources,
+        &documents,
         &kinds,
-    ))
-}
-
-fn schema_step(
-    input: &CheckInput<'_>,
-    files: &[String],
-    schemas: &[String],
-    root: &str,
-    made: &mut Made,
-) -> Result<Invocation, RunnerError> {
-    let list = staged_path(input.scratch_root, ".dx-schema-check/files.json");
-    made.files.push((
-        tokenized("schema_check", root, list.as_os_str())?,
-        serde_json::json!({"schemas": schemas, "sources": files}).to_string(),
-    ));
-    Ok(commands::schema_check(
-        &input.tool.binary,
-        input.scratch_root,
-        &list,
     ))
 }
 
@@ -989,6 +984,27 @@ fn dialyzer_steps(
         tokenized(TOOL, root, OsStr::new(&setup.input_text))?,
     ));
     Ok(vec![setup.invocation])
+}
+
+fn listed_files_step(
+    tool_id: &str,
+    input: &CheckInput<'_>,
+    groups: &Value,
+    options: &[&str],
+    root: &str,
+    made: &mut Made,
+) -> Result<Invocation, RunnerError> {
+    let list = staged_path(input.scratch_root, &format!(".dx-file-list/{tool_id}.json"));
+    made.files.push((
+        tokenized(tool_id, root, list.as_os_str())?,
+        groups.to_string(),
+    ));
+    Ok(commands::listed_files_check(
+        &input.tool.binary,
+        input.scratch_root,
+        &list,
+        options,
+    ))
 }
 
 pub(super) fn scalafix_extracts(

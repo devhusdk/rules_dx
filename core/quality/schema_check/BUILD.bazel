@@ -14,6 +14,7 @@ rust_library(
         "src/entry.rs",
         "src/json.rs",
         "src/lib.rs",
+        "src/lookalike.rs",
         "src/node.rs",
         "src/schemas.rs",
         "src/toml.rs",
@@ -22,6 +23,7 @@ rust_library(
     crate_name = "quality_schema_check",
     deps = all_crate_deps(normal = True) + [
         "//cli/output:dx_clap_errors",
+        "//core/quality/file_list:quality_file_list",
     ],
 )
 
@@ -29,6 +31,7 @@ check_binary(
     name = "quality_schema_check",
     crates = [
         "dx_clap_errors",
+        "quality_file_list",
         "quality_schema_check",
     ],
     entry = "quality_schema_check::entry::run_process",
@@ -49,6 +52,7 @@ rust_test(
         "src/json.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
+        "src/lookalike.rs",
         "src/node.rs",
         "src/schemas.rs",
         "src/toml.rs",
@@ -62,6 +66,7 @@ rust_test(
     ) + [
         "//cli/output:dx_clap_errors",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/file_list:quality_file_list",
     ],
 )
 

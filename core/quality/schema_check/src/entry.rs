@@ -1,28 +1,14 @@
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::{Path, PathBuf};
-
 use clap::Parser;
-use serde::{Deserialize, Serialize};
+use quality_file_list::{FileList, USAGE};
+use serde::Serialize;
 
 use crate::{Schemas, check_file};
-
-const USAGE: &str = "usage: quality_schema_check --root DIR --files LIST_JSON";
 
 #[derive(Parser)]
 #[command(disable_help_flag = true)]
 struct Cli {
-    #[arg(long)]
-    files: PathBuf,
-    #[arg(long)]
-    root: PathBuf,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Listed {
-    schemas: Vec<String>,
-    sources: Vec<String>,
+    #[command(flatten)]
+    files: FileList,
 }
 
 #[derive(Serialize)]
@@ -34,31 +20,19 @@ struct FindingLine<'line> {
     path: &'line str,
 }
 
-fn read(root: &Path, names: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    names
-        .iter()
-        .map(|name| {
-            let mut path = root.to_path_buf();
-            path.extend(name.split('/'));
-            fs::read(path)
-                .map(|bytes| (name.clone(), bytes))
-                .map_err(|err| format!("cannot read {name}: {err}"))
-        })
-        .collect()
-}
-
 fn run(args: &[String]) -> Result<Vec<String>, String> {
     let cli = Cli::try_parse_from(
         core::iter::once("quality_schema_check").chain(args.iter().map(String::as_str)),
     )
-    .map_err(|err| format!("{}\n{USAGE}", dx_clap_errors::first_line(&err)))?;
-    let listed: Listed = fs::read(&cli.files)
-        .map_err(|err| err.to_string())
-        .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|err| err.to_string()))
-        .map_err(|err| format!("cannot read {}: {err}", cli.files.display()))?;
-    let schemas = Schemas::new(&read(&cli.root, &listed.schemas)?);
+    .map_err(|err| {
+        format!(
+            "{}\nusage: quality_schema_check {USAGE}",
+            dx_clap_errors::first_line(&err)
+        )
+    })?;
+    let schemas = Schemas::new(&cli.files.read("schemas")?);
     let mut lines = Vec::new();
-    for (path, bytes) in read(&cli.root, &listed.sources)? {
+    for (path, bytes) in cli.files.read("sources")? {
         for problem in check_file(&path, &bytes, &schemas) {
             let line = FindingLine {
                 column: problem.at.column,
@@ -92,6 +66,8 @@ pub fn run_process(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::path::Path;
 
     fn listed(dir: &Path, sources: &[&str], schemas: &[&str]) -> [String; 4] {
         let list = dir.join("files.json");

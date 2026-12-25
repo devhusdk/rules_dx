@@ -5,7 +5,8 @@ use std::rc::Rc;
 use saphyr_parser::{Event, Marker, Parser, ScalarStyle, Tag};
 use serde_json::{Number, Value};
 
-use crate::node::{At, Content, Declared, Document, Entry, Node, Problem, SYNTAX, UNREAD};
+use crate::lookalike;
+use crate::node::{At, Content, Declared, Document, Entry, Node, Problem, SYNTAX};
 
 const MODELINE: &str = "yaml-language-server:";
 
@@ -16,7 +17,7 @@ enum Frame {
         entries: Vec<Entry>,
         key: Option<(At, Key)>,
         merged: Vec<Rc<Node>>,
-        no_json: bool,
+        odd: bool,
     },
     Seq {
         anchor: usize,
@@ -63,7 +64,7 @@ pub(crate) fn read(text: &str) -> Result<Vec<Document>, Problem> {
         })?;
         reader.take(event, span.start, span.end);
     }
-    let mut modelines = modelines(text, &reader.scalars).into_iter().peekable();
+    let mut modelines = modelines(text, &reader.scalars)?.into_iter().peekable();
     let mut starts: Vec<usize> = reader
         .documents
         .iter()
@@ -78,16 +79,8 @@ pub(crate) fn read(text: &str) -> Result<Vec<Document>, Problem> {
         .map(|(raw, end)| {
             let mut declared: Option<Declared> = None;
             while let Some(line) = modelines.next_if(|line| line.char_index < end) {
-                if declared.is_some() || line.path.is_empty() {
-                    return Err(Problem::new(
-                        line.at,
-                        UNREAD,
-                        format!(
-                            "not validated: `{}` is not read; name one schema per document, in a line `{}`",
-                            line.text,
-                            modeline("path/to/schema.json")
-                        ),
-                    ));
+                if declared.is_some() {
+                    return Err(unread(line.at, &line.text));
                 }
                 declared = Some(Declared {
                     at: line.at,
@@ -98,6 +91,17 @@ pub(crate) fn read(text: &str) -> Result<Vec<Document>, Problem> {
             Document::new(declared, raw.root, key_line)
         })
         .collect()
+}
+
+fn unread(at: At, line: &str) -> Problem {
+    lookalike::unread(
+        at,
+        line,
+        &format!(
+            "name one schema per document, in a line `{}`",
+            modeline("path/to/schema.json")
+        ),
+    )
 }
 
 fn modeline(path: &str) -> String {
@@ -122,7 +126,7 @@ struct Modeline {
     text: String,
 }
 
-fn modelines(text: &str, scalars: &[Range<usize>]) -> Vec<Modeline> {
+fn modelines(text: &str, scalars: &[Range<usize>]) -> Result<Vec<Modeline>, Problem> {
     let mut found = Vec::new();
     let mut start = 0;
     for (index, line) in text.split_inclusive('\n').enumerate() {
@@ -134,12 +138,14 @@ fn modelines(text: &str, scalars: &[Range<usize>]) -> Vec<Modeline> {
                 && previous.is_whitespace()
                 && !scalars.iter().any(|scalar| scalar.contains(&char_index))
             {
-                if let Some(path) = schema_path(comment) {
+                if lookalike::is_comment(comment) {
+                    let at = At {
+                        line: index as u64 + 1,
+                        column: column as u64 + 1,
+                    };
+                    let path = schema_path(comment).ok_or_else(|| unread(at, comment))?;
                     found.push(Modeline {
-                        at: At {
-                            line: index as u64 + 1,
-                            column: column as u64 + 1,
-                        },
+                        at,
                         char_index,
                         path: path.to_owned(),
                         text: comment.to_owned(),
@@ -151,16 +157,23 @@ fn modelines(text: &str, scalars: &[Range<usize>]) -> Vec<Modeline> {
         }
         start += line.chars().count();
     }
-    found
+    Ok(found)
 }
 
 fn schema_path(comment: &str) -> Option<&str> {
-    comment
+    let settings = comment
         .trim_start_matches('#')
         .trim_start()
-        .strip_prefix(MODELINE)?
+        .strip_prefix(MODELINE)?;
+    let mut named = settings
         .split_whitespace()
-        .find_map(|word| word.strip_prefix("$schema="))
+        .filter(|word| word.contains("$schema"));
+    match (named.next(), named.next()) {
+        (Some(only), None) => only
+            .strip_prefix("$schema=")
+            .filter(|path| !path.is_empty()),
+        _ => None,
+    }
 }
 
 impl Reader {
@@ -216,7 +229,7 @@ impl Reader {
                 entries: Vec::new(),
                 key: None,
                 merged: Vec::new(),
-                no_json: false,
+                odd: false,
             }),
             Event::SequenceStart(anchor, _) => self.stack.push(Frame::Seq {
                 anchor,
@@ -241,13 +254,14 @@ impl Reader {
                 at,
                 entries,
                 merged,
-                no_json,
+                odd,
                 ..
             }) => {
-                let content = if no_json {
-                    Content::NoJson("a mapping key that is not a scalar".to_owned())
+                let fields = merge(entries, &merged);
+                let content = if odd {
+                    Content::OddMap(fields)
                 } else {
-                    Content::Map(merge(entries, &merged))
+                    Content::Map(fields)
                 };
                 self.push(anchor, Node { at, content });
             }
@@ -278,7 +292,7 @@ impl Reader {
                 ref mut entries,
                 ref mut key,
                 ref mut merged,
-                ref mut no_json,
+                ref mut odd,
                 ..
             }) => match key.take() {
                 Some((at, Key::Name(name))) => entries.push(Entry {
@@ -289,13 +303,15 @@ impl Reader {
                 Some((at, Key::Merge)) => match node.content {
                     Content::Seq(ref items) => merged.extend(items.iter().cloned()),
                     Content::Map(_) => merged.push(node),
-                    Content::Leaf(_) | Content::NoJson(_) => entries.push(Entry {
-                        at,
-                        key: "<<".to_owned(),
-                        node,
-                    }),
+                    Content::Leaf(_) | Content::NoJson(_) | Content::OddMap(_) => {
+                        entries.push(Entry {
+                            at,
+                            key: "<<".to_owned(),
+                            node,
+                        });
+                    }
                 },
-                Some((_, Key::NoJson)) => *no_json = true,
+                Some((_, Key::NoJson)) => *odd = true,
                 None => *key = Some((node.at, Key::NoJson)),
             },
         }
@@ -306,7 +322,7 @@ fn alias_key(node: &Node) -> Key {
     match node.content {
         Content::Leaf(Value::String(ref text)) => Key::Name(text.clone()),
         Content::Leaf(ref value) => Key::Name(value.to_string()),
-        Content::Map(_) | Content::NoJson(_) | Content::Seq(_) => Key::NoJson,
+        Content::Map(_) | Content::NoJson(_) | Content::OddMap(_) | Content::Seq(_) => Key::NoJson,
     }
 }
 

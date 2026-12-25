@@ -4,9 +4,7 @@ use serde_json::Value;
 
 use crate::node::{At, Declared, Document, Flat, MISMATCH, Problem, REMOTE, SYNTAX, UNREAD, child};
 use crate::schemas::{Schemas, located};
-use crate::{json, toml, yaml};
-
-const MARKS: &[&str] = &["$schema", "#:schema"];
+use crate::{json, lookalike, toml, yaml};
 
 const DRAFT_HOST: &str = "json-schema.org/";
 
@@ -30,7 +28,7 @@ pub fn check_file(path: &str, bytes: &[u8], schemas: &Schemas) -> Vec<Problem> {
         )];
     };
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    if !MARKS.iter().any(|mark| text.contains(mark)) {
+    if !lookalike::may_name_a_schema(text) {
         return Vec::new();
     }
     let read = match path.rsplit_once('.').map(|(_, extension)| extension) {

@@ -187,6 +187,7 @@ members = [
   "core/quality/adapter",
   "core/quality/adapter/commands",
   "core/quality/adapter/common",
+  "core/quality/file_list",
   "core/quality/manifest",
   "core/quality/markdown",
   "core/quality/schema_check",

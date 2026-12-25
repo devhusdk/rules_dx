@@ -3,13 +3,17 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use jsonschema::error::ValidationErrorKind;
-use jsonschema::{ReferencingError, Retrieve, Uri, ValidationError, Validator};
+use jsonschema::{Draft, ReferencingError, Retrieve, Uri, ValidationError, Validator};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use semver::{Version, VersionReq};
 use serde_json::Value;
 
 use crate::node::{INVALID, MISSING, REMOTE};
 
 const ROOT: &str = "file:///";
+
+// Why: Draft 2019-09 checks every keyword of Draft 7, the default of the YAML and TOML editors, and also the keywords beside a `$ref`, `unevaluated*` and `dependentRequired`.
+const DEFAULT_DRAFT: Draft = Draft::Draft201909;
 
 const PATH: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -93,14 +97,21 @@ impl Schemas {
                 ),
             });
         };
-        jsonschema::options()
-            .with_base_uri(base)
-            .with_retriever(self.listed.clone())
-            .build(schema)
-            .map_err(|err| {
-                self.unusable(&err, path, owner)
-                    .unwrap_or_else(|| invalid(&located(&err)))
+        let mut options = jsonschema::options()
+            .should_validate_formats(true)
+            .with_format("semver", |text: &str| Version::parse(text).is_ok())
+            .with_format("semver-requirement", |text: &str| {
+                VersionReq::parse(text).is_ok()
             })
+            .with_base_uri(base)
+            .with_retriever(self.listed.clone());
+        if schema.get("$schema").is_none() {
+            options = options.with_draft(DEFAULT_DRAFT);
+        }
+        options.build(schema).map_err(|err| {
+            self.unusable(&err, path, owner)
+                .unwrap_or_else(|| invalid(&located(&err)))
+        })
     }
 
     fn unusable(&self, err: &ValidationError<'_>, path: &str, owner: &str) -> Option<Refused> {

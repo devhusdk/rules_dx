@@ -105,6 +105,7 @@ exports_files(
         "//core/quality:__pkg__",
         "//core/quality:__subpackages__",
         "//helm/tests/fixtures/chart:__pkg__",
+        "//javascript/tests:__pkg__",
         "//javascript/tests/fixtures/node_app/diagnostics:__pkg__",
         "//tools/ci:__pkg__",
     ],

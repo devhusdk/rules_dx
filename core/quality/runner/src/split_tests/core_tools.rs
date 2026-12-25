@@ -108,6 +108,18 @@ fn paths(edits: &[FileEdits]) -> Vec<&str> {
     edits.iter().map(|edit| edit.path.as_str()).collect()
 }
 
+fn file_list(planned: &Plan) -> serde_json::Value {
+    let command = &planned.stages[0].checks[0].command;
+    let [(path, text)] = command.make_files.as_slice() else {
+        panic!("{command:?}");
+    };
+    let argv = check_argv(planned);
+    for pair in [["--root", SCRATCH], ["--files", path]] {
+        assert!(argv.windows(2).any(|args| *args == pair), "{argv:?}");
+    }
+    serde_json::from_str(text).unwrap()
+}
+
 pub(super) fn refused(made: &Request) -> String {
     let output = made.1.join("plan.json");
     let error = plan(&made.2, output.to_str().unwrap()).unwrap_err();
@@ -436,18 +448,6 @@ fn markdown_check_reports_workspace_keyed_findings_without_rewriting() {
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
 }
 
-fn schema_files(planned: &Plan) -> serde_json::Value {
-    let command = &planned.stages[0].checks[0].command;
-    let [(path, text)] = command.make_files.as_slice() else {
-        panic!("{command:?}");
-    };
-    let argv = check_argv(planned);
-    for pair in [["--root", SCRATCH], ["--files", path]] {
-        assert!(argv.windows(2).any(|args| *args == pair), "{argv:?}");
-    }
-    serde_json::from_str(text).unwrap()
-}
-
 #[test]
 fn schema_check_passes_any_number_of_files_in_one_short_command() {
     const WINDOWS_COMMAND: usize = 32_000;
@@ -460,7 +460,7 @@ fn schema_check_passes_any_number_of_files_in_one_short_command() {
         .collect();
     let (_fixture, planned) = plan_fixture(batched_request(&SCHEMA_CHECK, "typecheck", &files));
     assert!(check_argv(&planned).concat().len() < WINDOWS_COMMAND);
-    let list = schema_files(&planned);
+    let list = file_list(&planned);
     assert_eq!(list["sources"].as_array().unwrap().len(), names.len());
 }
 
@@ -484,7 +484,7 @@ fn schema_check_reads_every_listed_schema_and_reports_one_position() {
     });
     let (fixture, planned) = plan_fixture(made);
     assert!(planned.stages[0].fix.is_none());
-    let list = schema_files(&planned);
+    let list = file_list(&planned);
     assert_eq!(list["sources"], json!(["a/[id].toml", "date=2024/x.toml"]));
     assert_eq!(list["schemas"], json!(["s.json", "v=1/s.json"]));
     let finding = json!({

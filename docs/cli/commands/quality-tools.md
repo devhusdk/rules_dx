@@ -346,7 +346,7 @@ yaml_library(
 )
 ```
 
-`ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. Put `*.jsonc` files in a `json_library`; a `javascript_library` does not check them.
+`ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.jsonc` files in their `srcs`. Put `*.json` files in a `json_library`, because the JavaScript targets do not check them.
 
 List every file the schema refers to with `$ref` as well.
 
@@ -356,10 +356,14 @@ List every file the schema refers to with `$ref` as well.
 | `schema_check/schema-missing` | Add the file to `schemas`, or correct the path. |
 | `schema_check/schema-remote` | dx downloads no schema. Save a copy next to the file, name it with the line the finding shows, and add it to `schemas`. |
 | `schema_check/schema-invalid` | Correct the schema, which is not a usable JSON Schema. |
-| `schema_check/schema-unread` | Name one schema, by the path of a file and not another value, in the place the table above shows. |
+| `schema_check/schema-unread` | Name one schema, written exactly as the table above shows. |
 | `schema_check/syntax` | Correct the syntax of the file. |
 
 A schema that names a JSON Schema draft in `$schema` is checked against that draft.
+
+A schema without `$schema` is read as draft 2019-09. Name draft 2020-12 to use `prefixItems` or `$dynamicRef`, and draft 4 to use `exclusiveMinimum: true`.
+
+Every `format` that the draft defines is checked, and so are `semver` and `semver-requirement`.
 
 To turn the check off for one target, give it the tag `no-typecheck`. For one language, set this in `MODULE.bazel`:
 

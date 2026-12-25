@@ -7,14 +7,26 @@ use English qw(-no_match_vars);
 our $VERSION = '1.0';
 
 my %hits;
+my $owner;
 
 BEGIN {
+    $owner      = $PID;
     $DB::single = 1;
 }
 
 sub DB::DB {
     my ( undef, $file, $line ) = caller;
+    _drop_inherited();
     $hits{$file}{$line}++;
+    return;
+}
+
+# Why: a forked child starts with the counts of its parent, and the parent reports those itself.
+sub _drop_inherited {
+    if ( $owner != $PID ) {
+        %hits  = ();
+        $owner = $PID;
+    }
     return;
 }
 
@@ -81,6 +93,7 @@ sub write_report {
 
 END {
     $DB::single = 0;
+    _drop_inherited();
     write_report();
 }
 

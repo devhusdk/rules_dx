@@ -1,0 +1,6 @@
+include(ARGS[1])
+fixed_heap_addresses!()
+r = Ref(1)
+println("ADDR ", pointer_from_objref(r), " objectid ", objectid(r), " personality ", string(ccall(:personality, Cint, (Culong,), typemax(UInt32)); base = 16))
+println("GC ", Base.gc_num().pause, " page ", ccall(:jl_getpagesize, Clong, ()))
+foreach(l -> println("MAP ", l), eachline("/proc/self/maps"))

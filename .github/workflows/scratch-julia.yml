@@ -13,14 +13,12 @@ defaults:
   run:
     shell: bash
 jobs:
-  macos:
-    runs-on: macos-15
-    timeout-minutes: 350
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: {persist-credentials: false}
-      - run: python3 fetch.py macos "$RUNNER_TEMP/w"
-      - run: python3 build.py macos "$RUNNER_TEMP/w" all internal && python3 build.py macos "$RUNNER_TEMP/w" fix codegen && python3 measure.py macos "$RUNNER_TEMP/w" fix+all smoke,preserve,packages
-      - run: for p in deterministic_image_fields deterministic_objectid zeroed_image_allocations zeroed_image_padding uncached_clock_boxes; do python3 build.py macos "$RUNNER_TEMP/w" no-$p internal && python3 measure.py macos "$RUNNER_TEMP/w" fix+no-$p packages; done; python3 measure.py macos "$RUNNER_TEMP/w" stock+all packages
-      - if: always()
-        run: for v in fix+all stock stock+all fix+no-deterministic_image_fields fix+no-deterministic_objectid fix+no-zeroed_image_allocations fix+no-zeroed_image_padding fix+no-uncached_clock_boxes; do python3 measure.py macos "$RUNNER_TEMP/w" $v fixed-random; done; true
+      - run: mkdir -p "$RUNNER_TEMP/w" && cd "$RUNNER_TEMP/w" && curl -fsSL -o j.tgz https://julialang-s3.julialang.org/bin/linux/aarch64/1.13/julia-1.13.5-linux-aarch64.tar.gz && echo "eba63bd364782ad96fe27444ca9ae2b04f5d09d0fb81dd750404c5176929a21d  j.tgz" | sha256sum -c && tar xzf j.tgz
+      - run: for o in 0 1 2 3; do for i in 1 2 3 4 5; do echo "preserve -O$o $("$RUNNER_TEMP"/w/julia-1.13.5/bin/julia --startup-file=no -O$o nested_preserve.jl | tr '\n' ' ')"; done; done
+      - run: bash probe.sh "$RUNNER_TEMP/w"

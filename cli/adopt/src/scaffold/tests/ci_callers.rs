@@ -11,6 +11,7 @@ use crate::scaffold::workflow::remote_is_gitlab;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::scaffold::workflow::render_consumer_caller_for;
 use crate::scaffold::workflow::render_gitlab_caller;
+use dx_module_bazel::RULES_DX;
 use std::fs;
 use std::path::Path;
 
@@ -51,10 +52,57 @@ fn gitlab_init_writes_one_ci_file_that_includes_the_pinned_template() {
     let paths = paths_for(CiProvider::Gitlab);
     assert!(paths.contains(&".gitlab-ci.yml".to_owned()));
     assert!(!paths.iter().any(|item| item.starts_with(".github/")));
-    let caller = render_gitlab_caller();
+    let caller = render_gitlab_caller(RULES_DX);
     assert!(caller.contains(&format!(
         "- remote: https://raw.githubusercontent.com/devhusdk/rules_dx/{CONSUMER_WORKFLOW_PIN}/ci/gitlab/dx.gitlab-ci.yml\n"
     )));
+}
+
+#[test]
+fn ci_callers_pass_on_the_name_the_workspace_gives_rules_dx() {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-ci-repo-name-");
+    let root = scratch.path();
+    let callers = |repo: &str, repo_name: &str| -> Vec<String> {
+        fs::write(
+            root.join("BUILD.bazel"),
+            format!(
+                "load(\"@{repo}//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"npm\")\n"
+            ),
+        )
+        .expect("build file");
+        fs::write(
+            root.join("MODULE.bazel"),
+            format!("bazel_dep(name = \"rules_dx\", version = \"0.0.0\"{repo_name})\n"),
+        )
+        .expect("module file");
+        [
+            (CiProvider::Github, ".github/workflows/ci.yml"),
+            (CiProvider::Github, ".github/workflows/release.yml"),
+            (CiProvider::Gitlab, ".gitlab-ci.yml"),
+        ]
+        .into_iter()
+        .map(|(ci, path)| {
+            plan_init_files_at(root, "demo", Some(ci))
+                .expect("plans")
+                .into_iter()
+                .find(|file| file.path == path)
+                .expect(path)
+                .content
+        })
+        .collect()
+    };
+    let own = callers(RULES_DX, "");
+    let renamed = callers("dx", ", repo_name = \"dx\"");
+    let input = "      rules_dx_repo: \"dx\"\n";
+    for ((plain, named), added) in
+        own.iter()
+            .zip(&renamed)
+            .zip([input, input, &format!("    inputs:\n{input}")])
+    {
+        assert_eq!(&named.replacen(added, "", 1), plain);
+        assert_ne!(named, plain);
+    }
+    scratch.close().expect("cleanup");
 }
 
 #[test]
@@ -221,7 +269,7 @@ fn detects_default_branch_from_git_config_and_falls_back() {
     dx_test_git::init_main(dir, dir);
     let _config = dx_test_git::git_ok(dir, dir, &["config", "init.defaultBranch", "trunk"]);
     assert_eq!(detect_default_branch(dir), "trunk");
-    assert!(render_consumer_caller_for("trunk").contains("branches: [trunk]"));
+    assert!(render_consumer_caller_for(RULES_DX, "trunk").contains("branches: [trunk]"));
     scratch.close().expect("cleanup");
     assert_eq!(
         detect_default_branch(Path::new("/nonexistent-dx-dir")),

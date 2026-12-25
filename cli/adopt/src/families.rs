@@ -334,13 +334,16 @@ fn extensions_of<'path>(paths: impl IntoIterator<Item = &'path str>) -> BTreeSet
 pub fn quality_marks(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
     let root = tree.root();
     let mut marks = file_extensions(tree).map_err(|error| AdoptError::path_io(root, &error))?;
-    marks.extend(license_marks(&module_deps::module_text(root)?));
+    marks.extend(license_marks(
+        &module_deps::module_text(root)?,
+        &module_deps::rules_dx_repo(root)?,
+    ));
     Ok(marks)
 }
 
-fn license_marks(module: &str) -> impl Iterator<Item = String> {
+fn license_marks(module: &str, repo: &str) -> impl Iterator<Item = String> {
     dx_module_bazel::ModuleFile::parse(module)
-        .map(|file| licenses::accepted_license_ids(&file))
+        .map(|file| licenses::accepted_license_ids(&file, repo))
         .unwrap_or_default()
         .into_iter()
         .map(|id| dx_families::license_mark(&id))
@@ -390,6 +393,7 @@ pub fn owned_quality_marks(
 fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks, AdoptError> {
     let root = tree.root();
     let module = module_deps::module_text(root)?;
+    let repo = module_deps::rules_dx_repo(root)?;
     let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
     let mut marks = content_marks_of(tree, files, &listed_text)?;
     let (paths, unread) =
@@ -398,7 +402,7 @@ fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks,
     marks.unread.extend(unread);
     marks
         .found
-        .extend(project_quality_marks(paths, &module, &settings));
+        .extend(project_quality_marks(paths, &module, &repo, &settings));
     Ok(marks)
 }
 
@@ -506,10 +510,11 @@ fn under_tree(dir: &str, path: &str) -> bool {
 pub fn project_quality_marks<'path>(
     paths: impl IntoIterator<Item = &'path str>,
     module: &str,
+    repo: &str,
     settings: &Settings,
 ) -> BTreeSet<String> {
     let mut marks = extensions_of(paths);
-    marks.extend(license_marks(module));
+    marks.extend(license_marks(module, repo));
     marks.extend(
         settings
             .families
@@ -597,6 +602,7 @@ mod tests {
         let marks = project_quality_marks(
             paths.iter().map(String::as_str),
             "",
+            dx_module_bazel::RULES_DX,
             &settings("dx.tools(language = \"go\", lint = [], format = [], typecheck = [])"),
         );
         assert!(
@@ -607,8 +613,12 @@ mod tests {
             !marks.contains(&dx_families::disabled_mark("rust")),
             "{marks:?}"
         );
-        let plain_marks =
-            project_quality_marks(paths.iter().map(String::as_str), "", &settings(""));
+        let plain_marks = project_quality_marks(
+            paths.iter().map(String::as_str),
+            "",
+            dx_module_bazel::RULES_DX,
+            &settings(""),
+        );
         assert!(
             !plain_marks.contains(&dx_families::disabled_mark("go")),
             "{plain_marks:?}"

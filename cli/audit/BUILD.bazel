@@ -66,6 +66,7 @@ rust_library(
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
+        "//deploy/private/release/notice:__pkg__",
         "//tools/prebuilt:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [

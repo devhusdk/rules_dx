@@ -23,7 +23,7 @@ dx_wrapper_contract_tests(
     extra_checks = [
         expect_equal(
             "wrappers carry zig_ast_check and zig_fmt",
-            sorted(ZIG_QUALITY_TOOLS.keys()),
+            sorted(ZIG_QUALITY_TOOLS),
             [
                 "zig_ast_check",
                 "zig_fmt",

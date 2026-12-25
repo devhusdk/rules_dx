@@ -9,6 +9,11 @@ bool_flag(
     build_setting_default = False,
 )
 
+config_setting(
+    name = "static_runtime_enabled",
+    flag_values = {":static_runtime": "True"},
+)
+
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],

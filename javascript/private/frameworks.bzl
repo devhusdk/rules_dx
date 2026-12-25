@@ -10,7 +10,6 @@ load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":defs.bzl", "javascript_forward_test", "javascript_test_rejection")
-load(":windows_tool.bzl", "js_build_tool")
 
 visibility(["//..."])
 
@@ -140,14 +139,7 @@ def _dx_framework_tool(name, tags, testonly):
         testonly = testonly,
         visibility = ["//visibility:private"],
     )
-    js_build_tool(
-        name = tool + "_build",
-        tool = ":" + tool,
-        tags = upstream,
-        testonly = testonly,
-        visibility = ["//visibility:private"],
-    )
-    return ":" + tool + "_build"
+    return ":" + tool
 
 def _bin_path(file):
     """Returns the path in the bin directory of an input, or for a file of an npm package the entry of `node_modules` that holds it."""

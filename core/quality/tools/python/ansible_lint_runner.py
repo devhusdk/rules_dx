@@ -27,22 +27,23 @@ TASKS = """---
 """
 
 
-def lint(
+def run_lint(
     files: Mapping[str, str],
     args: Sequence[str] = (),
     targets: Sequence[str] = ("site.yml",),
     environ: Mapping[str, str] = types.MappingProxyType({}),
-) -> tuple[int, list[tuple[str, str, str]]]:
-    """Lint targets among files and return the exit code and (rule, path, text) findings."""
+    scratch_name: str = "scratch",
+) -> subprocess.CompletedProcess[str]:
+    """Lint targets among files with a temporary directory of the given name."""
     with tempfile.TemporaryDirectory() as root:
         for name, text in files.items():
             path = pathlib.Path(root, name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        scratch = pathlib.Path(root, "scratch")
+        scratch = pathlib.Path(root, scratch_name)
         scratch.mkdir()
         tool = pathlib.Path(os.environ["TEST_SRCDIR"], os.environ["ANSIBLE_LINT"])
-        run = subprocess.run(
+        return subprocess.run(
             [
                 tool,
                 "--offline",
@@ -66,6 +67,16 @@ def lint(
             check=False,
             encoding="utf-8",
         )
+
+
+def lint(
+    files: Mapping[str, str],
+    args: Sequence[str] = (),
+    targets: Sequence[str] = ("site.yml",),
+    environ: Mapping[str, str] = types.MappingProxyType({}),
+) -> tuple[int, list[tuple[str, str, str]]]:
+    """Lint targets among files and return the exit code and (rule, path, text) findings."""
+    run = run_lint(files, args, targets, environ)
     if not run.stdout:
         raise RuntimeError(run.stderr)
     return run.returncode, [

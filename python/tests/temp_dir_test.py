@@ -1,4 +1,4 @@
-"""python_test points tempfile at TEST_TMPDIR under both runners."""
+"""python_test points tempfile at TEST_TMPDIR under pytest."""
 
 import os
 import tempfile
@@ -10,7 +10,3 @@ def test_temp_files_land_in_test_tmpdir() -> None:
     with tempfile.NamedTemporaryFile() as handle:
         created = Path(handle.name).resolve()
     assert created.is_relative_to(Path(os.environ["TEST_TMPDIR"]).resolve()), created
-
-
-if __name__ == "__main__":
-    test_temp_files_land_in_test_tmpdir()

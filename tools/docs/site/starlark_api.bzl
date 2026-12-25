@@ -12,6 +12,7 @@ def _starlark_api_impl(ctx):
     args = ctx.actions.args()
     args.add("starlark_api")
     args.add_all(ctx.files.modules, before_each = "--module")
+    args.add_all(ctx.files.wrapped, before_each = "--wrapped")
     args.add_all(["%s=%s" % title for title in ctx.attr.languages.items()], before_each = "--guide")
     args.add_all(["%s=%s" % title for title in ctx.attr.areas.items()], before_each = "--group")
     args.add("--common", ctx.file.common_attributes)
@@ -25,7 +26,7 @@ def _starlark_api_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._tool,
         arguments = [args],
-        inputs = ctx.files.modules + [ctx.file.common_attributes, ctx.file.upstream, ctx.file.upstream_map, ctx.file.upstream_notes],
+        inputs = ctx.files.modules + ctx.files.wrapped + [ctx.file.common_attributes, ctx.file.upstream, ctx.file.upstream_map, ctx.file.upstream_notes],
         outputs = [tree, summary, api],
         mnemonic = "DxStarlarkApi",
         progress_message = "Rendering the Starlark API reference of %{label}",
@@ -48,6 +49,7 @@ starlark_api = rule(
         "upstream": attr.label(doc = "starlark_doc_extract output of the rules that public rules pass attributes on to.", allow_single_file = [".binaryproto"], mandatory = True),
         "upstream_map": attr.label(doc = "Which public rule each upstream rule becomes.", allow_single_file = [".json"], mandatory = True),
         "upstream_notes": attr.label(doc = "Which upstream attributes a public rule does not take.", allow_single_file = [".json"], mandatory = True),
+        "wrapped": attr.label_list(doc = "starlark_doc_extract outputs of the rules that public macros of the same name wrap.", allow_files = [".binaryproto"]),
         "_tool": attr.label(cfg = "exec", default = Label("//tools/docs/starlark:starlark_api"), executable = True),
     },
 )

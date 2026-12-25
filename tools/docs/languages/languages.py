@@ -1,5 +1,6 @@
 """Generate docs/languages/<lang>.md from lang.json, defs.bzl and README.md."""
 
+import ast
 import json
 import os
 import posixpath
@@ -281,7 +282,7 @@ def dedent(text: str) -> str:
 
 
 def attrs_of(call: str) -> list[Attr]:
-    """Return the (name, type, mandatory, doc) of each attr declared in a rule call."""
+    """Return the (name, type, mandatory, doc) of each public attr of a rule call."""
     start = call.find("attrs")
     if start == -1:
         return []
@@ -291,7 +292,7 @@ def attrs_of(call: str) -> list[Attr]:
     block = call[brace : balanced(call, brace, "{", "}")]
     found: list[Attr] = []
     for item in re.finditer(
-        r"^\s{1,12}\"(\w+)\":\s*attr\.(\w+)\(", block, re.MULTILINE
+        r"^\s{1,12}\"([a-zA-Z]\w*)\":\s*attr\.(\w+)\(", block, re.MULTILINE
     ):
         end = balanced(block, item.end() - 1, "(", ")")
         body = block[item.end() : end]
@@ -324,6 +325,16 @@ def describe_macro(text: str, name: str) -> Info | None:
     after = re.match(rf"\s*:\s*\n\s*{STRING_LITERAL}", text[end:], re.DOTALL)
     doc = dedent(parts(_string(after.group(1)))) if after else ""
     return ("macro", signature, doc, [])
+
+
+def parameters(signature: str) -> set[str]:
+    """Return the names of the parameters that a macro signature declares itself."""
+    args = next(
+        node
+        for node in ast.walk(ast.parse(f"lambda {signature}: None"))
+        if isinstance(node, ast.arguments)
+    )
+    return {arg.arg for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs)}
 
 
 def describe_rule(text: str, name: str) -> Info | None:
@@ -379,7 +390,9 @@ def describe(root: Path, path: str, name: str, depth: int = 0) -> Info | None:
     macro = describe_macro(text, name)
     if macro is not None:
         kind, signature, doc, _ = macro
-        return (kind, signature, doc, wrapped_attrs(root, path, text, name, depth))
+        own = parameters(signature)
+        attrs = wrapped_attrs(root, path, text, name, depth)
+        return (kind, signature, doc, [attr for attr in attrs if attr[0] not in own])
     found = describe_rule(text, name) or describe_factory(text, name)
     if found is not None:
         return found

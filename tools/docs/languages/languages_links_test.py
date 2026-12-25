@@ -78,6 +78,38 @@ class TestDescribe:
             "go_test": ("macro", "name, **kwargs", "Owns go_test.", []),
         }
 
+    def test_macro_table_leaves_out_its_own_parameters(self) -> None:
+        """List an attribute that the macro takes itself only in the signature."""
+        root = Path(tempfile.mkdtemp())
+        texts = {
+            "defs.bzl": (
+                'load(":rules.bzl", _go_binary = "go_binary")\n\n'
+                'def go_binary(name, *, main = None, tags = ["a", "b"], **kwargs):\n'
+                '    """Owns it."""\n'
+            ),
+            "rules.bzl": (
+                "go_binary = rule(\n    attrs = {\n"
+                '        "main": attr.label(mandatory = True),\n'
+                '        "b": attr.string(),\n    },\n)\n'
+            ),
+        }
+        for name, text in texts.items():
+            (root / name).write_text(text, encoding="utf-8")
+        assert languages.describe(root, "defs.bzl", "go_binary") == (
+            "macro",
+            'name, *, main = None, tags = ["a", "b"], **kwargs',
+            "Owns it.",
+            [("b", "string", False, "")],
+        )
+
+    def test_private_attributes_are_not_shown(self) -> None:
+        """Leave out the attributes that no user can set."""
+        call = (
+            '(\n    attrs = {\n        "_tool": attr.label(),\n'
+            '        "srcs": attr.label_list(),\n    },\n)'
+        )
+        assert languages.attrs_of(call) == [("srcs", "label_list", False, "")]
+
 
 class TestEntryPoints:
     """Check which rules a language page lists."""

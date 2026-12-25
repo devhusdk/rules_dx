@@ -653,12 +653,11 @@ mod tests {
     }
 
     #[test]
-    fn only_the_launcher_the_runtime_and_the_shim_ship_without_a_licence() {
+    fn only_gazelle_the_launcher_the_runtime_and_the_shim_ship_without_a_licence() {
         let CellAssets {
             binaries,
             licenses,
             notices,
-            ..
         } = assets("dx-linux-x86_64");
         let stems: Vec<&str> = notices
             .iter()
@@ -676,7 +675,8 @@ mod tests {
             [
                 "dx-launcher-linux-x86_64",
                 "dx-runtime-linux-x86_64",
-                "dx-shim-linux-x86_64"
+                "dx-shim-linux-x86_64",
+                "dx-gazelle-linux-x86_64"
             ]
         );
     }

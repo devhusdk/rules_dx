@@ -1,6 +1,7 @@
 package erlang
 
 import (
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -105,22 +106,24 @@ func (l *erlangLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.R
 	if generated == nil {
 		generated = &build.ListExpr{}
 	}
-	dropped := l.labels(c, ix, r, written.left, from)
-	for needed := range l.labels(c, ix, r, written.needs, from) {
-		delete(dropped, needed)
+	needed, complete := l.labels(c, ix, r, written.needs, from)
+	var dropped map[label.Label]bool
+	if complete {
+		dropped, _ = l.labels(c, ix, r, written.left, from)
+		maps.DeleteFunc(dropped, func(dep label.Label, _ bool) bool { return needed[dep] })
 	}
 	r.SetAttr("deps", common.KeepListedExcept(from, written.file, "deps", generated, dropped))
 }
 
-func (l *erlangLang) labels(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs []common.ImportRef, from label.Label) map[label.Label]bool {
-	found := rule.NewRule(r.Kind(), r.Name())
-	spec := l.ResolveSpecFor(c, found, from)
-	spec.MarkUsed = func(name string) bool { return common.MatchingIgnore(c, languageName, name) != nil }
-	spec.FailConflict = func(label.Label, string) {}
-	spec.FailUnresolved = func(label.Label, string, string) {}
-	spec.FailAmbiguous = func(label.Label, string, string) {}
-	common.ResolveSingle(c, ix, found, common.WrapRefImportSet(refs), from, spec)
-	return common.ExprLabels(from, found.Attr("deps"))
+func (l *erlangLang) labels(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs []common.ImportRef, from label.Label) (found map[label.Label]bool, complete bool) {
+	resolved := rule.NewRule(r.Kind(), r.Name())
+	complete = true
+	spec := l.ResolveSpecFor(c, resolved, from)
+	spec.MarkUsed = func(string) bool { return false }
+	spec.FailUnresolved = func(label.Label, string, string) { complete = false }
+	spec.FailAmbiguous = func(label.Label, string, string) { complete = false }
+	common.ResolveSingle(c, ix, resolved, common.WrapRefImportSet(refs), from, spec)
+	return common.ExprLabels(from, resolved.Attr("deps")), complete
 }
 
 func matching(files []string, keep func(string) bool) []string {
@@ -278,7 +281,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		written.left = append(written.left, appRef(a))
 	}
 	for _, m := range testRefs.Modules {
-		written.needs = append(written.needs, common.ImportRef{Spec: m, Root: m})
+		own := slices.ContainsFunc(tests, func(src string) bool { return IsErlSource(src) && ModuleName(src) == m })
+		if !own && !defined[m] {
+			written.needs = append(written.needs, common.ImportRef{Spec: m, Root: m})
+		}
 	}
 	for a := range apps {
 		if !implicitApp(a) {

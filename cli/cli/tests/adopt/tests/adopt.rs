@@ -2,9 +2,9 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use core::str;
-use dx_plan::args::parse_with;
 use dx_test_scratch::{TempDir, tempdir};
 use dx_testing::CommandExt as _;
+use dx_testing::cli::{events_of_kind, json_events};
 use dx_testing::{dx_binary, env_file, resolve_runfiles};
 use dx_testing::{read, write};
 use std::env;
@@ -15,6 +15,7 @@ use std::process::Command;
 struct Out {
     code: i32,
     stderr: String,
+    stdout: String,
 }
 
 fn dx(root: &Path, home: &Path, args: &[&str]) -> Out {
@@ -60,6 +61,7 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
     Out {
         code: output.status.code().unwrap_or(-1),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
     }
 }
 
@@ -136,19 +138,22 @@ fn init_in_an_empty_dir() {
 }
 
 #[test]
-fn init_apply_works_with_the_agent_json_default() {
-    let agent = |name: &str| (name == "CLAUDECODE").then(|| "1".to_owned());
-    let words = ["init", "--apply"];
-    let invocation = parse_with(&words, &agent).expect("init --apply parses under an agent");
-    assert_eq!(invocation.output.name(), "text", "dx {words:?}");
+fn init_apply_streams_events_in_an_agent_session() {
     let (_guard, root, home) = setup("adopt-agent");
-    let json = dx_with_env(
-        &root,
-        &home,
-        &["init", "--apply", "--output=json"],
-        &[("CLAUDECODE", "1")],
-    );
-    assert_eq!(json.code, 2i32, "{}", json.stderr);
+    let agent = [("CLAUDECODE", "1")];
+    let first = dx_with_env(&root, &home, &["init", "--apply"], &agent);
+    assert_eq!(first.code, 0i32, "{}", first.stderr);
+    let events = json_events(&first.stdout);
+    assert_eq!(events[0]["event"], "command_started");
+    let phases: Vec<&str> = events_of_kind(&events, "phase_finished")
+        .iter()
+        .filter_map(|event| event["phase"].as_str())
+        .collect();
+    assert_eq!(phases, ["files", "generate"]);
+    assert_eq!(events_of_kind(&events, "command_finished").len(), 1usize);
+    let finished = events.last().expect("last event");
+    assert_eq!(finished["event"], "command_finished");
+    assert_eq!(finished["exit_code"], 0i32);
 }
 
 #[test]

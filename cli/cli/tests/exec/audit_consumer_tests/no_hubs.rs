@@ -81,7 +81,7 @@ fn assert_uncovered_at(harness: &Harness, named: &str, place: (&str, Option<u64>
             .find(|event| event["event"] == "error")
             .expect("error event");
         let found = (
-            event["file"].as_str().expect("file"),
+            event["path"].as_str().expect("path"),
             event.get("line").and_then(serde_json::Value::as_u64),
         );
         assert_eq!(found, place, "{family}: {out}");

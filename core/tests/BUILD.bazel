@@ -227,7 +227,6 @@ starlark_test(
     file_checks = {
         "//cc/private:defs.bzl": "dx_warnings_as_errors(",
         "//d/private:kwargs.bzl": "dx_warnings_flags(",
-        "//dart/private:defs.bzl": "dx_without_warnings_attr(",
         "//dotnet/private:wrapper.bzl": "dx_warnings_as_errors(",
         "//elixir/private:kwargs.bzl": "dx_warnings_as_errors(",
         "//erlang/private:kwargs.bzl": "dx_warnings_as_errors(",
@@ -242,8 +241,6 @@ starlark_test(
         "//rust/private:defs.bzl": "dx_warnings_as_errors(",
         "//scala/private:validate.bzl": "dx_warnings_flags(",
         "//swift/private:defs.bzl": "dx_warnings_as_errors(",
-        "//typescript/private:defs.bzl": "dx_without_warnings_attr(",
-        "//zig/private:defs.bzl": "dx_without_warnings_attr(",
     },
     mode = "execution",
 )

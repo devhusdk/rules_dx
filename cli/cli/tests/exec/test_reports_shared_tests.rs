@@ -214,7 +214,7 @@ pub(super) fn evidence_run(harness: &Harness, words: &[&str]) -> EvidenceRun {
         .into_iter()
         .map(|coverage| {
             (
-                text(&coverage["result"]),
+                text(&coverage["status"]),
                 coverage["covered_lines"].as_u64().unwrap_or_default(),
                 coverage["eligible_lines"].as_u64().unwrap_or_default(),
                 coverage["minimum"].as_u64(),

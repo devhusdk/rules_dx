@@ -4,6 +4,7 @@ Use `dx bench` to run your benchmarks, see their numbers, and catch a change tha
 
 ```sh
 dx bench //...
+dx bench --release //app:parse_bench
 dx bench //app:parse_bench --output=json
 dx bench --compare main --max-regression=20
 dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=1
@@ -14,14 +15,18 @@ dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=1
 ## Usage
 
 ```text
-dx bench [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-- bazel-options ...]
+dx bench [--offline] [--platform <name>] [--debug|--release] [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
-| `--compare <path\|ref>` | Compare with a `dx-bench/v1` file, or with the `dx-bench` artifact of the latest CI run on a git ref. |
+| `--offline` | Download nothing. Use only what [`dx fetch`](fetch.md) fetched. |
+| `--platform <name>` | Build for this [platform](build.md#platforms). Your machine must be able to run the benchmark. |
+| `--debug` | Compile with the `dx_build_debug` [build mode](build.md#build-modes). |
+| `--release` | Compile with the `dx_build_release` [build mode](build.md#build-modes). No flag uses `dx_build_dev`. |
+| `--compare <path\|ref>` | Compare with a `dx-bench/v1` file, or with the `dx-bench` artifact of the latest CI run on a git ref. With `--offline`, only a file. |
 | `--max-regression <pct>` | With `--compare`: exit `1` when a result is slower than its baseline by more than this percent. |
 | `--here` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
 | `-o, --output text\|json` | Choose the output format. |
@@ -30,6 +35,8 @@ dx bench [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+
+`dx bench` has no `--timings`. To see where the build time goes, run the same tests with `dx test --timings`.
 
 ## Scopes
 
@@ -97,21 +104,23 @@ dx bench --compare .cache/dx/bench/last.json
 dx bench --compare main --max-regression=20
 ```
 
+Compare runs of the same build mode. A baseline does not record its mode.
+
 `--compare <path|ref>` reads a `dx-bench/v1` file: one test's `dx-bench.json` or a merged `last.json`. A relative path starts at the workspace root.
 
-A value that is not a file is a git ref. `dx bench` asks the GitHub API for the latest workflow run on that branch and downloads its `dx-bench-<platform>` artifact. It reads `last.json` from the artifact, else the first JSON file in it. Set `GITHUB_TOKEN` or `GH_TOKEN`. The repository comes from `GITHUB_REPOSITORY` or the `origin` remote. When GitHub refuses a request, dx exits `36` with `bench_compare`.
+A value that is not a file is a git ref. `dx bench` asks the GitHub API for the latest workflow run on that branch and downloads its `dx-bench-<platform>` artifact. It reads `last.json` from the artifact, else the first JSON file in it. Set `GITHUB_TOKEN` or `GH_TOKEN`. The repository comes from `GITHUB_REPOSITORY` or the `origin` remote. When GitHub refuses a request, dx exits `36` with `bench_compare`. With `--offline`, a git ref exits `2`, because the artifact is a download.
 
-With a baseline, the text table gains `baseline` and `delta %` columns. JSON adds `baseline` and `delta_pct` to each result the baseline covers.
+With a baseline, the text table gains `baseline` and `delta %` columns. JSON adds `baseline` and `delta_pct` to each result of a `benchmark` event that the baseline covers.
 
 `--max-regression <pct>` needs `--compare`. Without it, dx exits `2`. A result is a regression when it is slower than its baseline by more than `<pct>` percent and by more than two standard deviations (the larger stddev of the two). Each regression prints a `bench_regression` line on stderr, and the run exits `1`.
 
 ## Output
 
 - Text prints one table per target with `name`, `mean`, `stddev` and `unit`.
-- `--output=json` prints the merged document, one entry per target.
+- `--output=json` prints one event per line: `command_started`, one `benchmark` event per target, and `command_finished`. A `benchmark` event has `target` and `results`, with `name`, `mean`, `stddev`, `unit` and `iterations` for each result. The [stream rules](README.md#output) apply.
 - Both modes write the merged document to `.cache/dx/bench/last.json`.
-- A missing or invalid `dx-bench.json` prints a line on stderr.
-- In a workspace without benchmarks, text prints `the workspace has no test tagged dx-bench` on stderr. Both modes write a document without targets, and dx exits `0`. A narrower scope without benchmarks fails with `no_tests`.
+- A missing or invalid `dx-bench.json` prints a `bench_results` line on stderr. JSON also has an `error` event for it, as for each `bench_regression`.
+- In a workspace without benchmarks, text prints `the workspace has no test tagged dx-bench` on stderr and JSON has a `workspace_without_benchmarks` notice. Both modes write a document without targets, and dx exits `0`. A narrower scope without benchmarks fails with `no_tests`.
 - `dx bench` writes no reports.
 
 ## Exit codes

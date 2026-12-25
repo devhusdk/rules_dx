@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
@@ -43,6 +44,18 @@ def proto_package_tests(name):
             deps = ["//:node_modules/@bufbuild/protobuf"],
         )
         modules.append(":" + name + "_ts" + suffix)
+    starlark_test(
+        name = name + "_py_srcs_private_test",
+        size = "small",
+        checks = [
+            expect_equal(
+                "only the package of python_grpc_library sees its generated sources",
+                list(native.existing_rule(name + "_py_srcs")["visibility"]),
+                ["//visibility:private"],
+            ),
+        ],
+        mode = "unit",
+    )
     python_test(
         name = name + "_py_test",
         size = "small",
@@ -74,6 +87,7 @@ def proto_package_tests(name):
         name = name,
         tests = [
             ":" + name + "_cs_test",
+            ":" + name + "_py_srcs_private_test",
             ":" + name + "_py_test",
             ":" + name + "_ts_test",
         ],

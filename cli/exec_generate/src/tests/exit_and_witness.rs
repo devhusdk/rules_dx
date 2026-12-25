@@ -370,7 +370,7 @@ fn generate_partial_default_reports_attempted_prefix() {
         changes.iter().all(|change| change["effect"] != "proposed"),
         "{out}"
     );
-    assert_eq!(events.with_code("bazel_failed")["status"], 2i32, "{out}");
+    assert_eq!(events.with_code("bazel_failed")["exit_code"], 2i32, "{out}");
     let finished = events.finished();
     assert_eq!(finished["results_complete"], false, "{out}");
     assert_eq!(finished["exit_code"], 2i32, "{out}");

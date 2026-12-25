@@ -69,11 +69,11 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
         ),
         (
             "deploy build",
-            dx_plan::plan::plan_deploy_build(&label, build_mode, &[]),
+            dx_plan::plan::plan_deploy_build(&label, &[], build_mode, &[]),
         ),
         (
             "deploy run",
-            dx_plan::plan::plan_deploy_run(&label, &[], build_mode, &[]),
+            dx_plan::plan::plan_deploy_run(&label, &[], &[], build_mode, &[]),
         ),
     ];
     for (name, plan) in planned {

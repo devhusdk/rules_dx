@@ -93,7 +93,7 @@ fn a_bad_value_names_its_flag() {
             &["worktree", "prune", "--download-age=36501"],
             "--download-age",
         ),
-        (&["lint", "--platforms=plan9_x86_64"], "--platforms"),
+        (&["lint", "--hosts=plan9_x86_64"], "--hosts"),
     ] {
         assert_usage(words, parse(&strings(words)).unwrap_err(), &[flag]);
     }

@@ -87,6 +87,14 @@ julia_src_gen(
 )
 
 cc_library(
+    name = "support_headers",
+    hdrs = glob(["src/support/*.h"]),
+    includes = ["src/support"],
+    textual_hdrs = glob(["src/support/*.inc"]) + ["src/support/MurmurHash3.c"],
+    deps = ["@julia_src_libuv//:headers"],
+)
+
+cc_library(
     name = "support",
     srcs = glob(
         ["src/support/*.c"],
@@ -96,16 +104,13 @@ cc_library(
             "src/support/MurmurHash3.c",
         ],
     ),
-    hdrs = glob(["src/support/*.h"]),
     copts = _C_SHIPFLAGS + _WARNINGS + [
         "-fPIC",
         "-DJL_LIBRARY_EXPORTS_INTERNAL",
         "-DUTF8PROC_EXPORTS",
     ],
-    includes = ["src/support"],
-    textual_hdrs = glob(["src/support/*.inc"]) + ["src/support/MurmurHash3.c"],
     deps = [
-        "@julia_src_libuv//:headers",
+        ":support_headers",
         "@julia_src_utf8proc//:utf8proc",
     ],
     alwayslink = True,
@@ -259,6 +264,59 @@ _RUNTIME_CXX_SRCS = [
     "gc-heap-snapshot",
 ]
 
+_CODEGEN_SRCS = [
+    "aotcompile",
+    "cgmemmgr",
+    "codegen",
+    "debuginfo",
+    "disasm",
+    "jitlayers",
+    "llvm-alloc-helpers",
+    "llvm-alloc-opt",
+    "llvm-cpufeatures",
+    "llvm-demote-float16",
+    "llvm-expand-atomic-modify",
+    "llvm-final-gc-lowering",
+    "llvm-gc-invariant-verifier",
+    "llvm-julia-licm",
+    "llvm-late-gc-lowering",
+    "llvm-late-gc-lowering-stock",
+    "llvm-linker",
+    "llvm-multiversioning",
+    "llvm-pass-helpers",
+    "llvm-propagate-addrspaces",
+    "llvm-ptls",
+    "llvm-remove-addrspaces",
+    "llvm-remove-ni",
+    "llvm-simdloop",
+    "llvm_api",
+    "pipeline",
+]
+
+_CXX_SHIPFLAGS = _CPPFLAGS + [
+    "-std=c++17",
+    "-O3",
+] + _MARCH + [
+    "-fno-exceptions",
+    "-funwind-tables",
+    "-fasynchronous-unwind-tables",
+    "-fno-rtti",
+    "-fno-strict-aliasing",
+    "-falign-functions",
+    "-fvisibility=hidden",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-pedantic",
+    "-D__STDC_CONSTANT_MACROS",
+    "-D__STDC_FORMAT_MACROS",
+    "-D__STDC_LIMIT_MACROS",
+    "-DNDEBUG",
+    "-DJL_NDEBUG",
+    "-Wformat",
+    "-Wformat-security",
+    "-Wno-unused-result",
+] + _WARNINGS
+
 _RUNTIME_FLAGS = [
     "-fno-omit-frame-pointer",
     "-fno-common",
@@ -269,7 +327,6 @@ _RUNTIME_FLAGS = [
     "-DJL_SYSTEM_IMAGE_PATH='\"../lib/julia/sys.so\"'",
     "-DJL_LIBJULIA_SONAME='\"libjulia.so.1\"'",
     "-DLLVM_SHLIB",
-    "-DJL_LIBRARY_EXPORTS_INTERNAL",
     "-fPIC",
 ]
 
@@ -298,6 +355,7 @@ cc_library(
     name = "runtime_c",
     srcs = ["src/{}.c".format(s) for s in _RUNTIME_SRCS],
     copts = _C_SHIPFLAGS + _WARNINGS + _RUNTIME_FLAGS + [
+        "-DJL_LIBRARY_EXPORTS_INTERNAL",
         "-Wold-style-definition",
         "-Wstrict-prototypes",
         "-Wc++-compat",
@@ -318,29 +376,7 @@ cc_library(
 cc_library(
     name = "runtime_cxx",
     srcs = ["src/{}.cpp".format(s) for s in _RUNTIME_CXX_SRCS],
-    copts = _CPPFLAGS + [
-        "-std=c++17",
-        "-O3",
-    ] + _MARCH + [
-        "-fno-exceptions",
-        "-funwind-tables",
-        "-fasynchronous-unwind-tables",
-        "-fno-rtti",
-        "-fno-strict-aliasing",
-        "-falign-functions",
-        "-fvisibility=hidden",
-        "-ffunction-sections",
-        "-fdata-sections",
-        "-pedantic",
-        "-D__STDC_CONSTANT_MACROS",
-        "-D__STDC_FORMAT_MACROS",
-        "-D__STDC_LIMIT_MACROS",
-        "-DNDEBUG",
-        "-DJL_NDEBUG",
-        "-Wformat",
-        "-Wformat-security",
-        "-Wno-unused-result",
-    ] + _WARNINGS + _RUNTIME_FLAGS,
+    copts = _CXX_SHIPFLAGS + _RUNTIME_FLAGS + ["-DJL_LIBRARY_EXPORTS_INTERNAL"],
     deps = [
         ":runtime_headers",
         ":support",
@@ -362,4 +398,27 @@ cc_library(
         "@julia_src_libuv//:libuv",
         "@julia_src_utf8proc//:utf8proc",
     ],
+)
+
+cc_library(
+    name = "libjulia_codegen_objects",
+    srcs = ["src/{}.cpp".format(s) for s in _CODEGEN_SRCS],
+    copts = _CXX_SHIPFLAGS + _RUNTIME_FLAGS + [
+        "-DJL_LIBRARY_EXPORTS_CODEGEN",
+        "-DUSING_UV_SHARED",
+    ],
+    textual_hdrs = glob(["src/abi_*.cpp"]) + [
+        "src/ccall.cpp",
+        "src/cgutils.cpp",
+        "src/intrinsics.cpp",
+    ],
+    deps = [
+        ":runtime_headers",
+        ":support_headers",
+        "@julia_src_libllvm//:headers",
+        "@julia_src_libunwind//:headers",
+        "@julia_src_libuv//:headers",
+        "@julia_src_zstd//:headers",
+    ],
+    alwayslink = True,
 )

@@ -84,7 +84,7 @@ With `--files`, text adds one `file <path> <owns> <state>` line per file `dx ini
 
 JSON streams `command_started`, one `status` event per check (`name`, `severity`, `detail`, `hint`), where `severity` is `info`, `warning` or `error`, then `command_finished`. With `--capabilities` it adds one `capability` event per command (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`). `source` is `cli-grammar` or `workspace-record`. `availability` is `available`, `unavailable` or `unknown`.
 
-JSON adds one `config_file` event (`tool`, `file`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
+JSON adds one `config_file` event (`tool`, `path`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
 
 With `--files` JSON adds one `owned_file` event per file (`path`, `owns`, `state`).
 
@@ -106,4 +106,4 @@ next: follow the hint of each failed check and run `dx status` again.
 | `0` | All checks pass. |
 | `1` | A check failed, or `--files` could not plan the files dx init owns, for example when a `dx` tag in `MODULE.bazel` is not valid. |
 | `2` | Usage error. |
-| `36` | `--files` could not read a file it needs to plan the files dx init owns. |
+| `36` | dx could not create its temporary or profile directory, or `--files` could not read a file it needs to plan the files dx init owns. |

@@ -6,6 +6,9 @@ go/taken/main.go gets no go_binary "taken" and is in no other target: existing f
 java/taken/Tool.java gets no java_binary "Tool_bin": existing filegroup "Tool_bin" in java/taken/BUILD.bazel has that name; rename or delete it to get the target
 javascript/planned/main.js gets no javascript_binary "main_bin": generated javascript_library "main_bin" (main_bin.js) has that name; rename one of the files
 javascript/taken/main.js gets no javascript_binary "main_bin": existing filegroup "main_bin" in javascript/taken/BUILD.bazel has that name; rename or delete it to get the target
+perl/other_main/app.pl gets no perl_binary "app_bin" and is in no other target: existing perl_binary "app_bin" in perl/other_main/BUILD.bazel has that name; rename or delete it to get the target
+perl/taken/tool.pl gets no perl_binary "tool_bin" and is in no other target: existing filegroup "tool_bin" in perl/taken/BUILD.bazel has that name; rename or delete it to get the target
+perl/two_mains/bin/app.pl gets no perl_binary "app_bin" and is in no other target: generated perl_binary "app_bin" (perl/two_mains/bin/app) has that name; rename one of the files
 python/other_main/main.py gets no python_binary "main_bin": existing python_binary "main_bin" in python/other_main/BUILD.bazel has that name; rename or delete it to get the target
 python/planned/main.py gets no python_binary "main_bin": generated python_library "main_bin" (main_bin.py) has that name; rename one of the files
 python/taken/main.py gets no python_binary "main_bin": existing filegroup "main_bin" in python/taken/BUILD.bazel has that name; rename or delete it to get the target

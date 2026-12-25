@@ -1,6 +1,8 @@
 package common
 
 import (
+	"slices"
+
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
@@ -9,6 +11,7 @@ type PlannedRule struct {
 	Rule        *rule.Rule
 	Source      string
 	Handwritten bool
+	Holder      *rule.Rule
 	Reads       []string
 	Parse       func(content []byte) []string
 }
@@ -32,6 +35,7 @@ type PackagePlan struct {
 	Sources   func() (srcs, tests []string, err error)
 	Libraries func(libName string, srcs []string) []PlannedRule
 	Test      func(src string) (PlannedRule, error)
+	Programs  func() ([]PlannedRule, error)
 }
 
 func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter, plan PackagePlan) language.GenerateResult {
@@ -43,7 +47,13 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if err != nil {
 		return fail(err)
 	}
-	if len(srcs) == 0 && len(tests) == 0 {
+	var programs []PlannedRule
+	if plan.Programs != nil {
+		if programs, err = plan.Programs(); err != nil {
+			return fail(err)
+		}
+	}
+	if len(srcs) == 0 && len(tests) == 0 && len(programs) == 0 {
 		return MergeStaleOwned(args, language.GenerateResult{}, kinds, OwnsByName(args, ""))
 	}
 	libName, err := PackageTargetName(args)
@@ -64,11 +74,17 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
 		}
 	}
-	if claimErr := CheckClaims(args.File, args.OtherGen, claimants); claimErr != nil {
+	yielded := make(map[string]bool)
+	for _, p := range programs {
+		claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind(), Holder: p.Holder, Sole: true, Yield: func() { yielded[p.Source] = true }})
+	}
+	left := WithoutStale(args, kinds, OwnsByName(args, libName))
+	if claimErr := CheckClaims(left.File, args.OtherGen, YieldClaims(left, plan.Language, claimants)); claimErr != nil {
 		return fail(claimErr)
 	}
+	programs = slices.DeleteFunc(programs, func(p PlannedRule) bool { return yielded[p.Source] })
 	var result language.GenerateResult
-	for _, p := range planned {
+	for _, p := range slices.Concat(planned, programs) {
 		result.Gen = append(result.Gen, p.Rule)
 		result.Imports = append(result.Imports, WrapImportSet(ReadImports(args, plan.Language, p.Reads, p.Parse, rep)))
 	}

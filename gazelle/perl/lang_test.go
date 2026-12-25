@@ -71,12 +71,13 @@ func TestGenerateNestedPackageOwnsItsModules(t *testing.T) {
 	}
 }
 
-func TestGenerateNeverEmitsBinaries(t *testing.T) {
-	result := fixture.GenerateAt(t, NewLanguage(), "pkg/tool", map[string]string{
-		"pkg/tool/run.pl": "use strict;\n",
-	}, []string{"run.pl"})
-	if len(result.Gen) != 0 {
-		t.Errorf("generated %d rules for a script-only directory, want none", len(result.Gen))
+func TestGenerateReportsScriptsThatCannotBeRead(t *testing.T) {
+	l := common.MustAs[*perlLang](NewLanguage())
+	l.Before(context.Background())
+	root := t.TempDir()
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "bin"), Rel: "bin", RegularFiles: []string{"app"}})
+	if len(result.Gen) != 0 || !l.Failed() {
+		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())
 	}
 }
 

@@ -8,3 +8,5 @@ PERL_QUALITY_TOOLS = {
 }
 
 PERL_SOURCE_SPECS = [("perl", ["pl", "pm", "t"])]
+
+PERL_PROGRAM_SPECS = PERL_SOURCE_SPECS + [("perl", "")]

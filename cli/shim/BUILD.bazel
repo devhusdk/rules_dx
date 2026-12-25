@@ -154,13 +154,6 @@ rust_test(
     ),
 )
 
-exports_files(["Cargo.toml"])
-
-exports_files(
-    ["src/fetch.rs"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
@@ -173,14 +166,6 @@ rust_binary(
     name = "fake_dx",
     srcs = ["fake/fake_dx.rs"],
     deps = [],
-)
-
-exports_files(
-    [
-        "src/lib.rs",
-        "src/main.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

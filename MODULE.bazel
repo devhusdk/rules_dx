@@ -88,6 +88,7 @@ rules_rust.patch(
         "//patches/rules_rust:build_script_extra_rustc_flags.patch",
         "//patches/rules_rust:extern_noprelude.patch",
         "//patches/rules_rust:library_apple_deployment_target.patch",
+        "//patches/rules_rust:clippy_nested_configs.patch",
     ],
     strip = 1,
 )
@@ -95,6 +96,9 @@ use_repo(rules_rust, "rules_rust")
 
 rules_rust_prost = use_extension("@rules_rs//rs:rules_rust_prost.bzl", "rules_rust_prost")
 use_repo(rules_rust_prost, "rules_rust_prost")
+
+rules_rust_bindgen = use_extension("@rules_rs//rs:rules_rust_bindgen.bzl", "rules_rust_bindgen")
+use_repo(rules_rust_bindgen, "rules_rust_bindgen")
 
 rules_rust_wasm_bindgen = use_extension("@rules_rs//rs:rules_rust_wasm_bindgen.bzl", "rules_rust_wasm_bindgen")
 use_repo(rules_rust_wasm_bindgen, "rules_rust_wasm_bindgen")
@@ -222,6 +226,7 @@ _LLVM_PATCHES = [
     "//patches/llvm:unused_runtime_link_args.patch",
     "//patches/llvm:with_cfg_no_java_rules.patch",
     "//patches/llvm:clang_cl_runtime_flags.patch",
+    "//patches/llvm:tools_no_rules_python.patch",
 ]
 
 # floor: equals tested
@@ -1159,7 +1164,6 @@ dx.tools(
         "taplo",
         "typos",
     ],
-    typecheck = ["taplo"],
 )
 dx.tools(language = "xml")
 use_repo(dx, "dx_workspace")

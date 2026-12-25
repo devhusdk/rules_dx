@@ -1,71 +1,50 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "dart",
-  "title": "Dart",
-  "family": "core",
-  "ecosystems": [
-    "pub"
-  ],
-  "semver": true,
-  "manifests": [
-    "pubspec.yaml"
-  ],
-  "lockfiles": [
-    "pubspec.lock"
-  ],
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "pub",
-        "manifest": "pubspec.yaml",
-        "lock": "pubspec.lock",
-        "state": null,
-        "extension": "@rules_dx//dart:extensions.bzl",
-        "tag": "from_lock",
-        "hub": "pub_deps",
-        "resolver": "@rules_dx//dart/private/tools/lock",
-        "imports": "name"
-      }
-    ]
-  },
-  "commands": {
-    "dart": "@rules_dx//dart/private/tools:dart"
-  },
-  "tools": [
-    "dart"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "dart/private/quality:dart.bzl",
-    "defaults": {
-      "format": [
-        "dart"
-      ],
-      "lint": [
-        "dart",
-        "typos"
-      ],
-      "typecheck": [
-        "dart"
-      ]
-    },
-    "file_extensions": [
-      ".dart"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/dart:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "dart",
+	"title": "Dart",
+	"family": "core",
+	"ecosystems": ["pub"],
+	"semver": true,
+	"manifests": ["pubspec.yaml"],
+	"lockfiles": ["pubspec.lock"],
+	"setup": {
+		"hubs": [
+			{
+				"ecosystem": "pub",
+				"manifest": "pubspec.yaml",
+				"lock": "pubspec.lock",
+				"state": null,
+				"extension": "@rules_dx//dart:extensions.bzl",
+				"tag": "from_lock",
+				"hub": "pub_deps",
+				"resolver": "@rules_dx//dart/private/tools/lock",
+				"imports": "name"
+			}
+		]
+	},
+	"commands": {
+		"dart": "@rules_dx//dart/private/tools:dart"
+	},
+	"tools": ["dart"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "dart/private/quality:dart.bzl",
+		"defaults": {
+			"format": ["dart"],
+			"lint": ["dart", "typos"],
+			"typecheck": ["dart"]
+		},
+		"file_extensions": [".dart"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/dart:aspect.bzl"
+	}
 }

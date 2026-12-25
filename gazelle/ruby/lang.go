@@ -149,7 +149,7 @@ func setSpecMain(c *config.Config, r *rule.Rule, src string, imports []string, w
 
 func gemRepo(c *config.Config, name string) string {
 	if common.MappedByOverride(c, languageName, name) {
-		mapped, _ := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
+		mapped, _ := common.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
 		return mapped.Repo
 	}
 	labels, _ := common.ExternalLabels(c, languageName, name)

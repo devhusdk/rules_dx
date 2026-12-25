@@ -1,0 +1,36 @@
+load("//cli:rust.bzl", "rust_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
+
+package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
+
+rust_library(
+    name = "dx_lock_testing",
+    testonly = True,
+    srcs = ["src/lib.rs"],
+    deps = [
+        "//cli/digest:dx_digest",
+        "//cli/lock:dx_lock",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "dx_lock_testing_test",
+    crate = ":dx_lock_testing",
+    data = ["//cli/lock:testdata/registry/alpha-1.2.0.pkg"],
+    env = {
+        "DX_LOCK_TESTING_FIXTURE": "$(rootpath //cli/lock:testdata/registry/alpha-1.2.0.pkg)",
+    },
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

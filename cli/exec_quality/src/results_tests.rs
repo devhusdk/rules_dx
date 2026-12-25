@@ -1,5 +1,5 @@
 use super::{
-    BuildFiles, Collected, Unstable, collect_results_in, fold_diagnostics, map_diagnostic,
+    BuildFiles, Collected, Unstable, collect_results, fold_diagnostics, map_diagnostic,
     map_severity, stage_artifact, stage_result,
 };
 use crate::quality_apply;
@@ -213,7 +213,7 @@ fn invalid_output_group_rejected() {
     let dir = dx_test_scratch::tempdir("dx-exec-quality-test-group-tmp-");
     let bep = dir.path().join("empty.bin");
     fs::write(&bep, "").expect("bep");
-    let Err(error) = collect_results_in(
+    let Err(error) = collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "",
@@ -278,7 +278,7 @@ fn collect(harness: &QualityWorkspace, lines: &[String]) -> Collected {
 fn collect_bytes(harness: &QualityWorkspace, bytes: &[u8]) -> Collected {
     let bep = harness.temp().join("events.bin");
     fs::write(&bep, bytes).expect("bep");
-    collect_results_in(
+    collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "dx_results",
@@ -368,6 +368,101 @@ fn skipped_targets_are_not_missing_results() {
     lines.push(LAST_EVENT.to_owned());
     let collected = collect(&harness, &lines);
     assert!(collected.complete, "{:?}", collected.problems);
+}
+
+#[test]
+fn a_skipped_check_is_kept_under_its_owner_and_other_skips_are_not() {
+    let harness = QualityWorkspace::new("producers-skipped-check");
+    let skipped = |label: &str| {
+        serde_json::json!({
+            "id": {"targetCompleted": {"label": label, "configuration": {"id": "cfg1"}}},
+            "aborted": {"reason": "SKIPPED"},
+        })
+        .to_string()
+    };
+    let bep = harness.temp().join("events.bin");
+    let lines = [
+        skipped("//a:x.lint"),
+        skipped("//a:other"),
+        LAST_EVENT.to_owned(),
+    ];
+    fs::write(&bep, encode(&lines)).expect("bep");
+    let mut foreign = dx_bep::Foreign::default();
+    drop(
+        foreign
+            .owners
+            .insert("//a:x.lint".to_owned(), "//a:x".to_owned()),
+    );
+    let collected = collect_results(
+        &events(&bep),
+        &foreign,
+        "dx_results",
+        harness.workspace(),
+        &|| None,
+    )
+    .expect("collected");
+    let labels: Vec<Option<&str>> = collected
+        .skipped
+        .iter()
+        .map(|(_, gap)| gap.label.as_deref())
+        .collect();
+    assert_eq!(labels, [Some("//a:x")]);
+}
+
+#[test]
+fn a_check_that_a_filter_left_out_is_kept_under_its_owner() {
+    let harness = QualityWorkspace::new("producers-filtered");
+    let expanded = |labels: &[&str]| {
+        let children: Vec<serde_json::Value> = labels
+            .iter()
+            .map(|label| serde_json::json!({"targetConfigured": {"label": label}}))
+            .collect();
+        serde_json::json!({
+            "id": {"pattern": {"pattern": ["//..."]}},
+            "children": children,
+            "expanded": {},
+        })
+        .to_string()
+    };
+    let unloaded = serde_json::json!({
+        "id": {"pattern": {"pattern": ["//..."]}},
+        "aborted": {"reason": "LOADING_FAILURE"},
+    })
+    .to_string();
+    let foreign = dx_bep::Foreign {
+        owners: ["cpu", "gpu"]
+            .map(|name| (format!("//a:{name}.lint"), format!("//a:{name}")))
+            .into(),
+        ..dx_bep::Foreign::default()
+    };
+    for (case, event, filtered) in [
+        (
+            "-gpu",
+            expanded(&["//a:cpu", "//a:cpu.lint"]),
+            &["//a:gpu"][..],
+        ),
+        ("gpu", expanded(&["//a:gpu", "//a:gpu.lint"]), &["//a:cpu"]),
+        (
+            "-manual",
+            expanded(&["//a:cpu", "//a:gpu"]),
+            &["//a:cpu", "//a:gpu"],
+        ),
+        ("none", expanded(&["//a:cpu.lint", "//a:gpu.lint"]), &[]),
+        ("unloaded", unloaded, &[]),
+    ] {
+        let bep = harness.temp().join("events.bin");
+        fs::write(&bep, encode(&[event, LAST_EVENT.to_owned()])).expect("bep");
+        let collected = collect_results(
+            &events(&bep),
+            &foreign,
+            "dx_results",
+            harness.workspace(),
+            &|| None,
+        )
+        .expect("collected");
+        let got: Vec<&str> = collected.filtered.iter().map(String::as_str).collect();
+        assert_eq!(got, filtered, "{case}");
+    }
 }
 
 #[test]
@@ -522,7 +617,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
     bytes.extend(encode(&lines));
     let bep = harness.temp().join("events.bin");
     fs::write(&bep, bytes).expect("bep");
-    let collected = collect_results_in(
+    let collected = collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "dx_results",

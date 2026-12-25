@@ -23,7 +23,7 @@ pub fn is_rules_dx_root(root: &Path) -> bool {
 }
 
 pub(crate) fn rules_dx_repo(root: &Path) -> Result<String, AdoptError> {
-    dx_module_bazel::rules_dx_repo(root).map_err(|error| unreadable(root, &error))
+    dx_module_bazel::rules_dx_repo(root).map_err(|detail| AdoptError::LoadModuleFile { detail })
 }
 
 #[inline]

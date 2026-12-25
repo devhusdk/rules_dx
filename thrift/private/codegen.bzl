@@ -5,7 +5,7 @@ load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
 load("//core/codegen:schema_rust.bzl", "SCHEMA_RUST_ATTRS", "schema_rust_crate_info", "schema_rust_crates", "schema_rust_includes", "schema_rust_library", "schema_rust_module", "schema_rust_modules", "schema_rust_reexports")
-load(":defs.bzl", "ThriftInfo")
+load(":providers.bzl", "ThriftInfo")
 
 visibility(["//thrift", "//thrift/tests"])
 

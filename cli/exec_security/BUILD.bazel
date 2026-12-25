@@ -15,6 +15,7 @@ rust_library(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
@@ -33,21 +34,17 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/cli:dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//tools/testing:dx_testing",
     ],
-)
-
-filegroup(
-    name = "rust_srcs",
-    srcs = glob(["src/**/*.rs"]),
 )
 
 real_source_target(
@@ -56,11 +53,6 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
     visibility = ["//tools/ci:__pkg__"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

@@ -24,10 +24,6 @@ subcommand_binary(
     entry = "release_tree::run_process",
     lib = ":release_tree",
     subcommand = "release_tree",
-    test_args = [
-        ".",
-        "--dx-unknown-flag",
-    ],
 )
 
 rust_test(
@@ -53,8 +49,3 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
-
-exports_files(
-    ["src/lib.rs"],
-    visibility = ["//core/quality:__pkg__"],
-)

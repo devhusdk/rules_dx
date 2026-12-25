@@ -1,0 +1,50 @@
+load("//cli:rust.bzl", "rust_library")
+load("//core:platform_key.bzl", "on_windows")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_cli_testing",
+    testonly = True,
+    srcs = [
+        "src/delivery_sink.rs",
+        "src/lib.rs",
+    ],
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/bep:dx_bep",
+        "//cli/bep/testing:dx_bep_testing",
+        "//cli/codegen:dx_codegen",
+        "//cli/env_plan:dx_env_plan",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/exec_quality:dx_exec_quality",
+        "//cli/exec_quality:dx_exec_quality_testing",
+        "//cli/families:dx_families",
+        "//cli/path:dx_path",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
+        "//cli/setup:dx_setup",
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/result:quality_result",
+        "//tools/testing:dx_testing",
+        "@dx_crates//base64",
+        "@dx_crates//serde_json",
+    ] + on_windows(
+        [],
+        ["//cli/os_sys:dx_os_sys"],
+    ),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

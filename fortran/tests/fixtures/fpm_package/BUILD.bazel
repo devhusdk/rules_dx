@@ -5,10 +5,11 @@ load("//fortran/private:defs.bzl", "fpm_package")
 
 fpm_package(
     name = "fpm_package",
+    source_dir = "src",
 )
 
 fortran_test(
-    name = "fpm_package_test",
+    name = "source_dir_test",
     srcs = ["fpm_package_test.f90"],
     deps = [":fpm_package"],
 )

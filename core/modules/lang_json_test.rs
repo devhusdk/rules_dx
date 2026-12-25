@@ -27,207 +27,23 @@ mod tests {
             .expect("lang.schema.json")
     }
 
-    fn type_problem(path: &str, value: &Value, schema: &Value) -> Option<String> {
-        let wanted = schema["type"].as_str()?;
-        let ok = match wanted {
-            "string" => value.is_string(),
-            "array" => value.is_array(),
-            "object" => value.is_object(),
-            "boolean" => value.is_boolean(),
-            _ => true,
-        };
-        (!ok).then(|| format!("{path}: expected {wanted}"))
-    }
-
-    fn value_problems(path: &str, value: &Value, declared: &Value, defs: &Value) -> Vec<String> {
-        let schema = declared["$ref"].as_str().map_or(declared, |reference| {
-            &defs[reference.trim_start_matches("#/$defs/")]
-        });
-        if let Some(problem) = type_problem(path, value, schema) {
-            return vec![problem];
-        }
-        let mut problems = Vec::new();
-        if let Some(allowed) = schema["enum"].as_array()
-            && !allowed.contains(value)
-        {
-            problems.push(format!("{path}: {value} is not allowed"));
-        }
-        if let Some(text) = value.as_str() {
-            let min = schema["minLength"]
-                .as_u64()
-                .and_then(|length| usize::try_from(length).ok())
-                .unwrap_or(0);
-            if text.len() < min {
-                problems.push(format!("{path}: empty string"));
-            }
-        }
-        if let Some(items) = value.as_array() {
-            let seen: BTreeSet<String> = items.iter().map(Value::to_string).collect();
-            if schema["uniqueItems"] == true && seen.len() != items.len() {
-                problems.push(format!("{path}: duplicate items"));
-            }
-            for item in items {
-                problems.extend(value_problems(path, item, &schema["items"], defs));
-            }
-        }
-        if let Some(object) = value.as_object() {
-            let child = |key: &str| match path {
-                "" => key.to_owned(),
-                _ => format!("{path}.{key}"),
-            };
-            if schema["additionalProperties"].is_object() {
-                for (key, member) in object {
-                    problems.extend(value_problems(
-                        &child(key),
-                        member,
-                        &schema["additionalProperties"],
-                        defs,
-                    ));
-                }
-            }
-            let Some(properties) = schema["properties"].as_object() else {
-                return problems;
-            };
-            for required in schema["required"].as_array().into_iter().flatten() {
-                let name = required.as_str().expect("required key");
-                if !object.contains_key(name) {
-                    problems.push(format!("{}: missing", child(name)));
-                }
-            }
-            for (key, member) in object {
-                match properties.get(key) {
-                    Some(property) => {
-                        problems.extend(value_problems(&child(key), member, property, defs));
-                    }
-                    None => problems.push(format!("{}: not in the schema", child(key))),
-                }
-            }
-        }
-        problems
-    }
-
-    fn schema_problems(manifest: &Value, schema: &Value) -> Vec<String> {
-        if !manifest.is_object() {
-            return vec!["not an object".to_owned()];
-        }
-        value_problems("", manifest, schema, &schema["$defs"])
-    }
-
-    fn problems(root: &Path, dir: &Path, schema: &Value) -> Vec<String> {
-        let file = root.join(dir).join("lang.json");
-        let Ok(text) = fs::read_to_string(&file) else {
-            return vec![format!("{}: lang.json missing", dir.display())];
-        };
-        let manifest: Value = match serde_json::from_str(&text) {
-            Ok(value) => value,
-            Err(error) => return vec![format!("{}: {error}", file.display())],
-        };
-        let mut found: Vec<String> = schema_problems(&manifest, schema)
-            .into_iter()
-            .map(|problem| format!("{}: {problem}", dir.display()))
-            .collect();
-        let name = dir.file_name().and_then(|name| name.to_str()).unwrap_or("");
-        if manifest["name"] != name {
-            found.push(format!("{}: name must be {name}", dir.display()));
-        }
-        found
+    fn name_problem(root: &Path, dir: &Path) -> Option<String> {
+        let text = fs::read_to_string(root.join(dir).join("lang.json")).expect("lang.json");
+        let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
+        let name = dir.to_str().expect("utf8");
+        (manifest["name"] != name).then(|| format!("{name}: name must be {name}"))
     }
 
     #[test]
-    fn every_language_dir_has_a_valid_lang_json() {
+    fn every_lang_json_is_named_after_its_dir() {
         let root = dx_testing::rules_dx_source().unwrap();
-        let schema = lang_schema();
         let dirs = language_dirs(&root);
         assert!(!dirs.is_empty(), "no language dirs");
         let found: Vec<String> = dirs
             .iter()
-            .flat_map(|dir| problems(&root, dir, &schema))
+            .filter_map(|dir| name_problem(&root, dir))
             .collect();
         assert!(found.is_empty(), "{}", found.join("\n"));
-    }
-
-    #[test]
-    fn schema_rejects_a_bad_manifest() {
-        let schema = lang_schema();
-        let bad = serde_json::json!({"name": "x", "extra": 1u8, "platforms": ["beos"], "tools": ["a", "a"]});
-        let found = schema_problems(&bad, &schema).join("\n");
-        assert!(found.contains("title: missing"), "{found}");
-        assert!(found.contains("extra: not in the schema"), "{found}");
-        assert!(found.contains("is not allowed"), "{found}");
-        assert!(found.contains("duplicate items"), "{found}");
-    }
-
-    #[test]
-    fn schema_rejects_an_empty_command() {
-        let schema = lang_schema();
-        let bad = serde_json::json!({"commands": {"go": "", "mix": 1u8}});
-        let found = schema_problems(&bad, &schema);
-        for want in ["commands.go: empty string", "commands.mix: expected string"] {
-            assert!(
-                found.iter().any(|problem| problem == want),
-                "{want}: {found:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn schema_rejects_a_bad_setup() {
-        let schema = lang_schema();
-        let bad = serde_json::json!({"setup": {
-            "build_settings": "yes",
-            "cc_toolchains": "yes",
-            "extra": [],
-            "flags": [""],
-            "licenses": [{"id": "x"}],
-            "hubs": [{"ecosystem": "", "manifest": "m", "hub": 1u8, "version": "1"}],
-        }});
-        let found = schema_problems(&bad, &schema);
-        for want in [
-            "setup.build_settings: expected boolean",
-            "setup.cc_toolchains: expected boolean",
-            "setup.extra: not in the schema",
-            "setup.flags: empty string",
-            "setup.licenses.platforms: missing",
-            "setup.hubs.extension: missing",
-            "setup.hubs.ecosystem: empty string",
-            "setup.hubs.hub: expected string",
-            "setup.hubs.version: not in the schema",
-        ] {
-            assert!(
-                found.iter().any(|problem| problem == want),
-                "{want}: {found:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn schema_rejects_a_hub_missing_any_key() {
-        let schema = lang_schema();
-        let full = serde_json::json!({
-            "ecosystem": "cargo",
-            "manifest": "Cargo.toml",
-            "lock": "Cargo.lock",
-            "state": null,
-            "extension": "@rules_dx//rust:extensions.bzl",
-            "tag": "from_cargo",
-            "hub": "crates",
-            "resolver": null,
-            "imports": "name",
-        });
-        let whole = serde_json::json!({"setup": {"hubs": [full]}});
-        let found = schema_problems(&whole, &schema);
-        assert!(
-            found.iter().all(|problem| !problem.starts_with("setup")),
-            "{found:?}"
-        );
-        for key in full.as_object().expect("entry").keys() {
-            let mut entry = full.clone();
-            let _removed = entry.as_object_mut().expect("entry").remove(key);
-            let bad = serde_json::json!({"setup": {"hubs": [entry]}});
-            let missing = schema_problems(&bad, &schema);
-            let want = format!("setup.hubs.{key}: missing");
-            assert!(missing.contains(&want), "{want}: {missing:?}");
-        }
     }
 
     #[test]

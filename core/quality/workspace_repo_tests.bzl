@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "config_candidates", "flag_tools", "folder_files", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -52,6 +52,14 @@ unbound_reference(
 filegroup(
     name = "clippy_config",
     srcs = ["clippy.toml"],
+)
+
+filegroup(
+    name = "nested_clippy_configs",
+    srcs = [
+        ":@b/.clippy.toml",
+        "a/clippy.toml",
+    ],
 )
 
 dx_generated_policy(
@@ -211,6 +219,11 @@ def workspace_repo_unit_tests(name):
                 ["ruff.toml", None, {"a": "a/.ruff.toml", "b/c": "b/c/ruff.toml"}],
             ),
             expect_equal(
+                "a folder with both clippy names takes the one with the dot, as clippy does",
+                owned_folders(CLIPPY_FILES, ["a/clippy.toml", "a/.clippy.toml", "b/c/clippy.toml", "clippy.toml"]),
+                {"a": "a/.clippy.toml", "b/c": "b/c/clippy.toml"},
+            ),
+            expect_equal(
                 "a file bound for every folder is not bound per folder",
                 folder_files(_NESTED, ["lint/base.toml"]),
                 {"a/b.toml": ["a", "c"], "a/ruff.toml": ["a"], "c/ruff.toml": ["c"]},
@@ -253,6 +266,7 @@ def workspace_repo_unit_tests(name):
                     },
                     {"families": {"python": {"lint": ["ruff"]}}},
                     "clippy.toml",
+                    ["@b/.clippy.toml", "a/clippy.toml"],
                 ),
                 _BUILD,
             ),

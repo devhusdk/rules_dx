@@ -12,6 +12,7 @@ load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
 load(":binary_check_tests.bzl", "binary_check_tests")
 load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
+load(":check_targets_tests.bzl", "check_targets_tests")
 load(":config_tests.bzl", "config_subject_tests")
 load(":entry_tests.bzl", "entry_tests")
 load(":exec_tests.bzl", "exec_gate_tests")
@@ -48,6 +49,8 @@ load(":wrapper_forward_fixture.bzl", "wrapper_forward_fixtures", "wrapper_forwar
 load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
 
 fuzz_binary_tests(name = "fuzz_binary_tests")
+
+check_targets_tests(name = "check_targets")
 
 example_subject(
     name = "subject_under_test",
@@ -101,21 +104,24 @@ duplicate_hub(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "duplicate_hub_test",
-    expected_failure_substring = 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")',
-    target = ":duplicate_hub",
-)
+[failure_test(
+    name = target + "_test",
+    expected_failure_substring = substring,
+    target = target,
+) for target, substring in {
+    "duplicate_hub": 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")',
+    "foreign_tag": 'fixture.pick is only for owner; found struct(name = "mine", values = [])',
+    "lcov_merger_env": "env sets LCOV_MERGER",
+    "repeated_hub": 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")',
+    "repeated_name": 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])',
+    "repeated_tag": 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])',
+    "thin_demo_missing_executable": "upstream target has no executable",
+    "thin_demo_missing_provider": "upstream target has no QualitySourcesInfo",
+}.items()]
 
 repeated_hub(
     name = "repeated_hub",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "repeated_hub_test",
-    expected_failure_substring = 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")',
-    target = ":repeated_hub",
 )
 
 module_tags_tests(
@@ -128,32 +134,14 @@ repeated_tag(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "repeated_tag_test",
-    expected_failure_substring = 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])',
-    target = ":repeated_tag",
-)
-
 repeated_name(
     name = "repeated_name",
     tags = ["manual"],
 )
 
-failure_test(
-    name = "repeated_name_test",
-    expected_failure_substring = 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])',
-    target = ":repeated_name",
-)
-
 foreign_tag(
     name = "foreign_tag",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "foreign_tag_test",
-    expected_failure_substring = 'fixture.pick is only for owner; found struct(name = "mine", values = [])',
-    target = ":foreign_tag",
 )
 
 entry_tests(name = "entry")
@@ -281,18 +269,6 @@ thin_demo_executable_forward(
     upstream = ":thin_demo_plain",
 )
 
-failure_test(
-    name = "thin_demo_missing_provider_test",
-    expected_failure_substring = "upstream target has no QualitySourcesInfo",
-    target = ":thin_demo_missing_provider",
-)
-
-failure_test(
-    name = "thin_demo_missing_executable_test",
-    expected_failure_substring = "upstream target has no executable",
-    target = ":thin_demo_missing_executable",
-)
-
 filegroup(
     name = "wrapper_forward_hint",
     srcs = [],
@@ -344,6 +320,7 @@ real_source_target(
         "binary_check_tests.bzl",
         "build_text_tests.bzl",
         "cells_tests.bzl",
+        "check_targets_tests.bzl",
         "config_tests.bzl",
         "direct_sources.bzl",
         "entry_point.bzl",
@@ -430,12 +407,6 @@ cc_test(
     srcs = [":exec_group_forwarder_src"],
     env = {"LCOV_MERGER": "merger"},
     tags = ["manual"],
-)
-
-failure_test(
-    name = "lcov_merger_env_test",
-    expected_failure_substring = "env sets LCOV_MERGER",
-    target = ":lcov_merger_env",
 )
 
 module_srcs(name = "module_srcs")

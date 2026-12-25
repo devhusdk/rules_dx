@@ -282,19 +282,19 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 			name:  "the fallback name held by another binary",
 			build: library + `rust_binary(name = "demo_bin", srcs = ["tools/x.rs"])`,
 			files: []string{"src/bin/demo.rs", "src/lib.rs", "tools/x.rs"},
-			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+			want:  map[string]string{"demo": "src/lib.rs"},
 		},
 		{
 			name:  "the fallback name held by a binary of selected sources",
 			build: library + `rust_binary(name = "demo_bin", srcs = select({"//conditions:default": ["tools/x.rs", "tools/y.rs"]}))`,
 			files: []string{"src/bin/demo.rs", "src/lib.rs", "tools/x.rs"},
-			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+			want:  map[string]string{"demo": "src/lib.rs"},
 		},
 		{
 			name:  "the fallback name held by a binary of generated sources",
 			build: library + `rust_binary(name = "demo_bin", srcs = [":main_src"])`,
 			files: []string{"src/bin/demo.rs", "src/lib.rs"},
-			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+			want:  map[string]string{"demo": "src/lib.rs"},
 		},
 		{
 			name:  "the fallback name held by a kept binary",
@@ -318,7 +318,7 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 			name:  "a found binary whose name another one holds",
 			build: `rust_binary(name = "report", srcs = ["tools/report.rs"])`,
 			files: []string{"src/bin/report.rs", "tools/report.rs"},
-			fail:  `"report" claimed by demo/src/bin/report.rs, handwritten:rust_binary:report`,
+			want:  map[string]string{},
 		},
 		{
 			name:     "a declared binary with a new path",
@@ -427,10 +427,10 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 }
 
 func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
-	for _, tc := range []struct{ name, root, source, build, want string }{
-		{"integration test", "tests/api.rs", "#[test]\nfn works() {}\n", `py_test(name = "api_test", srcs = ["api_test.py"])`, `"api_test"`},
-		{"binary", "src/bin/tool.rs", "fn main() {}\n", `sh_binary(name = "tool", srcs = ["tool.sh"])`, `"tool"`},
-		{"unit test", "src/bin/tool.rs", "fn main() {}\n#[test]\nfn works() {}\n", `py_test(name = "tool_bin_test", srcs = ["check.py"])`, `"tool_bin_test"`},
+	for _, tc := range []struct{ name, root, source, build, want, notice string }{
+		{"integration test", "tests/api.rs", "#[test]\nfn works() {}\n", `py_test(name = "api_test", srcs = ["api_test.py"])`, `"api_test"`, ""},
+		{"binary", "src/bin/tool.rs", "fn main() {}\n", `sh_binary(name = "tool", srcs = ["tool.sh"])`, "", `demo/src/bin/tool.rs gets no rust_binary "tool" and is in no other target: existing sh_binary "tool" in demo/BUILD.bazel has that name; rename or delete it to get the target`},
+		{"unit test", "src/bin/tool.rs", "fn main() {}\n#[test]\nfn works() {}\n", `py_test(name = "tool_bin_test", srcs = ["check.py"])`, `"tool_bin_test"`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := fixture.Args(t, "demo", map[string]string{
@@ -445,9 +445,17 @@ func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
 			args.File = file
 			l := &rustLang{}
 			l.Configure(args.Config, args.Rel, file)
+			common.TakeNamesTaken()
 			l.GenerateRules(withSubdirs(args))
-			if len(l.errors) != 1 || !strings.Contains(fmt.Sprint(l.errors[0]), tc.want) {
-				t.Fatalf("errors = %v, want one about %s", l.errors, tc.want)
+			if tc.want == "" && len(l.errors) > 0 || tc.want != "" && (len(l.errors) != 1 || !strings.Contains(fmt.Sprint(l.errors[0]), tc.want)) {
+				t.Fatalf("errors = %v, want one about %q", l.errors, tc.want)
+			}
+			var notices []string
+			for _, taken := range common.TakeNamesTaken() {
+				notices = append(notices, taken.Message)
+			}
+			if got := strings.Join(notices, "\n"); got != tc.notice {
+				t.Errorf("notices = %q, want %q", got, tc.notice)
 			}
 		})
 	}
@@ -2366,6 +2374,13 @@ func TestCorpusLeavesFilesAHandWrittenTargetLists(t *testing.T) {
 			attr:  "toml_srcs",
 			files: []string{"other.toml", "security.toml"},
 			want:  []string{"other.toml"},
+		},
+		{
+			name:  "a json_library",
+			build: "real_source_target(\n    name = \"corpus_sources\",\n    json_srcs = [\"other.json\", \"service.json\"],\n)\n\njson_library(\n    name = \"json_files\",\n    srcs = [\"service.json\"],\n    schemas = [\"own.schema.json\"],\n)\n",
+			attr:  "json_srcs",
+			files: []string{"other.json", "service.json"},
+			want:  []string{"other.json"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

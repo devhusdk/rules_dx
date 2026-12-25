@@ -7,10 +7,6 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_QUALITY_CLI")
 
 package(default_visibility = VIS_CLI)
 
-exports_files([
-    "src/lib.rs",
-])
-
 rust_library(
     name = "dx_plan",
     srcs = [
@@ -50,6 +46,7 @@ rust_library(
         "src/reports/sarif.rs",
         "src/resolve.rs",
         "src/resolve/base.rs",
+        "src/resolve/checks.rs",
         "src/resolve/classify.rs",
         "src/resolve/codegen_expand.rs",
         "src/resolve/config_scope.rs",
@@ -83,6 +80,7 @@ rust_library(
     visibility = VIS_QUALITY_CLI + [
         "//tools/bazelrc:__pkg__",
         "//tools/ci:__pkg__",
+        "//tools/quality/check_coverage:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -165,6 +163,8 @@ rust_test(
         "src/reports/sarif.rs",
         "src/resolve.rs",
         "src/resolve/base.rs",
+        "src/resolve/checks.rs",
+        "src/resolve/checks_tests.rs",
         "src/resolve/classify.rs",
         "src/resolve/codegen_expand.rs",
         "src/resolve/config_scope.rs",
@@ -269,11 +269,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

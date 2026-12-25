@@ -4,24 +4,29 @@
 # `<repo> <scope>:<lang>...  # reason`, or `<repo> *  # reason` for any scope.
 # build is <lang>/defs.bzl, for `dx build` and `dx test`. check and docs are the
 # quality.bzl and docs.bzl files that <lang>/lang.json names. The label of a
-# target that dx adds to a command (COMMAND_TARGETS) is a scope of no language.
+# target that dx adds to a command (COMMAND_TARGETS) is a scope of no language,
+# as are reset:<package>, which every C++ build loads because the llvm runtime
+# transitions reset a setting in it, and toolchains:<lang>, the types and
+# settings of the toolchains that rules_dx registers in every build.
 apple_support *  # every build fetches it, see go.txt
 aspect_rules_jest build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # the test rule of these languages runs Jest
 aspect_rules_js build:astro build:mdx build:svelte build:typescript build:vue check:astro check:mdx check:svelte check:typescript check:vue docs:astro docs:mdx docs:svelte docs:typescript docs:vue  # their targets are JavaScript libraries
-aspect_rules_ts check:astro check:javascript check:mdx check:svelte check:vue  # tsc checks these languages too
 bazel_skylib *  # every build fetches it, see go.txt
+bazel_tools *  # part of Bazel
 dx_apple_xcode build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
 dx_lang_settings *  # generated from the languages of the repo, no download
 dx_langs *  # generated from the lang.json files, no download
 dx_platforms *  # generated from the host, no download
+dx_workspace *  # generated from the policy of the repo, no download
+llvm *  # every build fetches it, see go.txt
 protobuf docs:api_spec  # an api_spec library can be a proto_library
 rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
 rules_cc *  # every build fetches it, see go.txt
 rules_dart build:flutter  # Flutter is Dart
 rules_dotnet build:csharp build:fsharp check:csharp check:fsharp  # the rule set of both languages
-rules_java *  # every build fetches it, see go.txt
+rules_java build:android build:avro build:capnproto build:flatbuffers build:kotlin build:scala build:thrift check:kotlin check:scala docs:kotlin docs:scala  # these languages compile for the JVM or generate Java code
 rules_kotlin build:android  # android_library compiles Kotlin sources
 rules_powershell build:msix  # msix_package runs a PowerShell script
-rules_py *  # every build fetches it, see go.txt
-rules_rust *  # every build fetches it, see go.txt
+rules_py build:api_spec build:astro build:javascript build:mdx build:svelte build:typescript build:vue @rules_dx//core/quality/artifacts:gitleaks @rules_dx//core/quality/artifacts:trivy  # api_spec generates Python code, and the others load //python:defs.bzl for a Python program
+rules_rust build:capnproto build:flatbuffers build:qt build:thrift  # these rules generate or build Rust code
 rules_rust_wasm_bindgen build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # these rules take wasm_bindgen targets

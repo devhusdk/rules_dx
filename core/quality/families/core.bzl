@@ -1,6 +1,5 @@
 """Core real quality aspects."""
 
-load("//core/quality:carried_tools.bzl", "schema_tools_aspect")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_target_tool")
@@ -54,6 +53,11 @@ TOOLS = {
         "resources": "light",
         "shard": "core",
     },
+    "schema_check": {
+        "kind": "file",
+        "resources": "light",
+        "shard": "core",
+    },
     "taplo": {
         "kind": "file",
         "resources": "tiny",
@@ -95,7 +99,6 @@ SHARD_SPECS = {
     },
     "real_typecheck": {
         "capability": "typecheck",
-        "requires": [schema_tools_aspect],
         "shard": "core",
         "suffix": "",
     },
@@ -140,19 +143,38 @@ def _actionlint_hook(_target, ctx, _resolved, _capability, _what, _shared):
 _TAPLO_LINT_SCHEMA = "dx-taplo-lint/schema.json"
 
 def _taplo_hook(_target, ctx, _resolved, capability, _what, _shared):
-    if capability == "lint":
-        tool_files = []
-        inputs = []
-        stage(tool_files, inputs, _TAPLO_LINT_SCHEMA, ctx.file._taplo_lint_schema)
-        return real_context(tool_files = tool_files, inputs = inputs)
-    if capability == "typecheck" and hasattr(ctx.rule.attr, "schemas"):
-        return real_context(resolve_lists = [real_resolve_list(depset(ctx.rule.files.schemas), ["json"])])
-    return real_context()
+    if capability != "lint":
+        return real_context()
+    tool_files = []
+    inputs = []
+    stage(tool_files, inputs, _TAPLO_LINT_SCHEMA, ctx.file._taplo_lint_schema)
+    return real_context(tool_files = tool_files, inputs = inputs)
 
-HOOK_ORDER = ["actionlint", "taplo", "vale"]
+def _is_helm_data(path, chart):
+    """Whether a chart file is plain YAML or JSON. Files under the chart's templates hold Go template text."""
+    if path.rpartition(".")[2] not in ["json", "yaml", "yml"]:
+        return False
+    return not path.startswith(chart) or "templates" not in path[len(chart):].split("/")[:-1]
+
+def _schema_check_hook(target, ctx, resolved, _capability, _what, shared):
+    chart = target.label.package + "/" if target.label.package else ""
+    skipped = {f.short_path: True for f in shared.direct_files.get("helm", []) if not _is_helm_data(f.short_path, chart)}
+    kept = []
+    for stage in resolved:
+        if stage["tool"] == "schema_check":
+            sources = [path for path in stage["sources"] if path not in skipped]
+            if len(sources) == 0:
+                continue
+            stage = dict(stage, sources = sources)
+        kept.append(stage)
+    schemas = getattr(ctx.rule.files, "schemas", [])
+    return real_context(resolved = kept, resolve_lists = [real_resolve_list(depset(schemas), ["json"])])
+
+HOOK_ORDER = ["actionlint", "schema_check", "taplo", "vale"]
 
 HOOKS = {
     "actionlint": _actionlint_hook,
+    "schema_check": _schema_check_hook,
     "taplo": _taplo_hook,
     "vale": _vale_hook,
 }

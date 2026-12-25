@@ -1,90 +1,58 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "java",
-  "title": "Java",
-  "family": "core",
-  "ecosystems": [
-    "maven"
-  ],
-  "semver": false,
-  "manifests": [
-    "libs.versions.toml"
-  ],
-  "lockfiles": [
-    "maven_install.json"
-  ],
-  "unmanaged_lockfiles": {
-    "gradle.lockfile": "maven"
-  },
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "maven",
-        "manifest": "libs.versions.toml",
-        "lock": "maven_install.json",
-        "state": null,
-        "extension": "@rules_dx//java:extensions.bzl",
-        "tag": "from_toml",
-        "hub": "maven",
-        "resolver": "@rules_dx//java/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "commands": {
-    "java_tool": "@rules_dx//java/private/ide:java_tool"
-  },
-  "tools": [
-    "google_java_format",
-    "javac",
-    "pmd",
-    "spotbugs"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "java/private/quality:jvm.bzl",
-    "defaults": {
-      "format": [
-        "google_java_format"
-      ],
-      "lint": [
-        "pmd",
-        "spotbugs",
-        "typos"
-      ],
-      "typecheck": [
-        "javac"
-      ]
-    },
-    "file_extensions": [
-      ".java"
-    ],
-    "aspects": {
-      "format": [
-        "real_jvm_format_aspect"
-      ],
-      "lint": [
-        "real_jvm_lint_aspect",
-        "real_pkl_lint_aspect"
-      ],
-      "typecheck": [
-        "real_jvm_typecheck_aspect"
-      ]
-    }
-  },
-  "docs": {
-    "bzl": "tools/docs/jvm:aspect.bzl",
-    "aspects": [
-      "real_jvm_docs_aspect"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "java",
+	"title": "Java",
+	"family": "core",
+	"ecosystems": ["maven"],
+	"semver": false,
+	"manifests": ["libs.versions.toml"],
+	"lockfiles": ["maven_install.json"],
+	"unmanaged_lockfiles": {
+		"gradle.lockfile": "maven"
+	},
+	"setup": {
+		"hubs": [
+			{
+				"ecosystem": "maven",
+				"manifest": "libs.versions.toml",
+				"lock": "maven_install.json",
+				"state": null,
+				"extension": "@rules_dx//java:extensions.bzl",
+				"tag": "from_toml",
+				"hub": "maven",
+				"resolver": "@rules_dx//java/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"commands": {
+		"java_tool": "@rules_dx//java/private/ide:java_tool"
+	},
+	"tools": ["google_java_format", "javac", "pmd", "spotbugs"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "java/private/quality:jvm.bzl",
+		"defaults": {
+			"format": ["google_java_format"],
+			"lint": ["pmd", "spotbugs", "typos"],
+			"typecheck": ["javac"]
+		},
+		"file_extensions": [".java"],
+		"aspects": {
+			"format": ["real_jvm_format_aspect"],
+			"lint": ["real_jvm_lint_aspect", "real_pkl_lint_aspect"],
+			"typecheck": ["real_jvm_typecheck_aspect"]
+		}
+	},
+	"docs": {
+		"bzl": "tools/docs/jvm:aspect.bzl",
+		"aspects": ["real_jvm_docs_aspect"]
+	}
 }

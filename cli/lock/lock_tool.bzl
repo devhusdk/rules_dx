@@ -27,7 +27,6 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
         name = name,
         entry = name + "::run_process",
         lib = ":" + lib,
-        stderr = list(path_args)[0] + " is missing" if path_args else None,
     )
     dx_subcommand(
         name = "lock",
@@ -51,7 +50,7 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
             ":" + lib,
             Label("//cli/families:dx_families"),
             Label("//cli/lock:dx_lock"),
-            Label("//cli/lock:dx_lock_testing"),
+            Label("//cli/lock/testing:dx_lock_testing"),
         ] + test_deps + (all_crate_deps(
             normal = True,
             normal_dev = True,

@@ -10,14 +10,14 @@ exports_files(["Cargo.toml"])
 rust_binary(
     name = "doctor",
     testonly = False,
-    srcs = ["src/bin_doctor.rs"],
+    srcs = ["src/bin/doctor.rs"],
     deps = [],
 )
 
 rust_binary(
     name = "tool_sh",
     testonly = False,
-    srcs = ["src/bin_tool.rs"],
+    srcs = ["src/bin/tool.rs"],
     deps = [],
 )
 

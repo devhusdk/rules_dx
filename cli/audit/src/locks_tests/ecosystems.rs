@@ -264,6 +264,21 @@ fn paket_http_files_keep_the_address_of_each_file() {
 }
 
 #[test]
+fn a_paket_git_commit_makes_the_query_of_its_remote_irrelevant() {
+    let unassessed = |query: &str, commit: &str| {
+        let text =
+            format!("GIT\n  remote: https://git.example.com/lib.git?{query}\n     ({commit})\n");
+        let packages = parse_paket_lock(&text).expect("parses");
+        vuln::match_packages(&packages, &[]).1
+    };
+    let commit = "4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e";
+    let found = unassessed("a=1", commit);
+    assert_eq!(found[0].revision.as_deref(), Some(commit));
+    assert_eq!(found, unassessed("a=2", commit));
+    assert_ne!(unassessed("a=1", "4f2c1e0"), unassessed("a=2", "4f2c1e0"));
+}
+
+#[test]
 fn paket_lock_ignores_dependency_lines_in_nuget_and_git() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Foo (1.0.0)\n      NETStandard.Library (>= 1.6.1) - restriction: >= net45\n      Bar (>= 2.0)\nGIT\n  remote: https://example.com/x.git\n    Baz (abc123)\n      Qux (>= 1.0)\n";
     let packages = parse_paket_lock(text).expect("parses");

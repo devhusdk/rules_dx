@@ -59,7 +59,7 @@ pub use load_graph::bazelrc_flag_targets;
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
     LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_lock_hubs_over,
-    plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests,
+    plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests, wires_npm_folder,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};
 pub use module_pin::{
@@ -75,7 +75,7 @@ pub use preset::{
 pub use scaffold::{
     Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS, owned_file_drift,
     plan_init_files, plan_init_files_at, preflight_destinations, refresh_scaffold,
-    render_consumer_caller, render_gitlab_caller,
+    render_consumer_caller,
 };
 pub use source_tree::SourceTree;
 pub use status::platform_key;

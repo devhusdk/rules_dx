@@ -39,7 +39,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/lock:dx_conflict",
+        "//cli/lock/conflict:dx_conflict",
     ],
 )
 
@@ -81,11 +81,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

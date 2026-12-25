@@ -83,7 +83,11 @@ Text starts with `Running generate for <scope>`. `--quiet` hides it. Then it pri
 
 Each ignored import prints `Ignored import '<import>' in <path> [<language>]: ...`.
 
+Each binary that gets no target because its name is taken prints one line: `<source> gets no <kind> "<name>": ...`. The line names the other target and says what to rename. `and is in no other target` means that nothing builds the source until you do.
+
 dx creates no `BUILD` file in a directory whose files a target in a parent package lists. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
+
+A `# gazelle:resolve` or `resolve_regexp` line that no longer does anything prints ``<path>:<line>: `<line text>` does nothing; delete the line``. An `exclude` or `ignore` line prints ``<path>:<line>: `<line text>` does nothing in this checkout``. See [Unused directives](#unused-directives).
 
 With `--output json`:
 
@@ -91,11 +95,35 @@ With `--output json`:
 - One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
 - Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - Each directory without a `BUILD` file because a parent package lists its files emits an `info` notice `ancestor_owned` with `path`. `message` names the target.
+- Each binary that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
+- Each [unused directive](#unused-directives) emits an `info` notice `unused_directive` with `path`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `path` of the `BUILD` file and the `directive` to add. `message` holds the same text.
 - `command_finished` has `results_complete`, `exit_code` and `changes` counts.
 
 Reports: none.
+
+## Unused directives
+
+A run over the whole repository names each `# gazelle:resolve`, `resolve_regexp`, `exclude` or `ignore` line that no longer does anything. It does not change the exit code, and dx does not delete the line. With `--apply`, the line number is the one from before dx wrote the file.
+
+| Line | Named when |
+| --- | --- |
+| `resolve`, `resolve_regexp` | No import uses it: none matches, or another line wins for each that does. |
+| `exclude` | It matches no file, directory or declared output, or an earlier `exclude` matches them all. |
+| `ignore` | The directory, with its subdirectories that have no `BUILD` file, holds only `BUILD` and `.bzl` files, and the `BUILD` file has no rule that dx manages and no declared output. |
+
+`exclude` and `ignore` lines act on files. Before you delete one, check that nobody has those files in another checkout.
+
+dx does not name:
+
+- any line, when you give a scope smaller than `//...` or a language extension fails.
+- `resolve` and `resolve_regexp` lines of Rust, or of a language dx does not generate.
+- lines in the `BUILD` files at or above a directory that your configuration leaves out of the default scope.
+- `exclude` lines in or above a directory with `# gazelle:generation_mode update_only`.
+- `exclude` lines with a wildcard or braces, such as `*.js`.
+- `exclude` and `ignore` lines for a path that Git ignores, or when Git fails. A fresh clone without `.venv` does not name `# gazelle:exclude .venv`.
+- lines that come from a `# gazelle:directive_file`.
 
 ## Exit codes
 
@@ -150,6 +178,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - For any other manifest, such as `Gemfile` or `build.zig.zon`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
 - A `zig.lock.json`, `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
 - In another directory, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
+- The npm hub of another directory is named after it, such as `@npm_apps_web` for `apps/web`. When another npm lock already has that name, dx adds a number, such as `@npm_2`.
 - A stanza you wrote is left alone.
 - When `MODULE.bazel` already has another repository with the name in the Hub column, dx adds no hub and prints which name is taken. Remove or rename that repository, then run `dx generate --apply` again.
 - Without `--apply`, dx prints what it would create or add, such as `dx: would create <lock>; run dx generate --apply`, and exits `1`.
@@ -323,6 +352,7 @@ Gazelle sets these attributes only when the rule lacks them. Set one yourself to
 
 When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds only the dependencies it lacks. Gazelle reads a constant only when the same BUILD file assigns it once. For any other constant or call it adds nothing and prints the dependencies to check.
 
+- When another target in the package already has the name of a new binary, generate leaves that target as it is and adds no binary. Every run prints both targets until you rename or delete the target, or rename the file. A Rust binary without a target gets no unit test either. A target that generate removes in the same run does not keep its name. When another language removes it, the binary can take one more run.
 - Java and Kotlin: each `*Test.java` or `*Test.kt` gets its own test named in snake case, such as `greet_test`. A handwritten rule that lists a test source in `srcs` owns it. Mark a dependency no import gives with `# keep`.
 - Java and Kotlin: an `android.*` or `dalvik.*` import sets `platforms = ["android"]` on the library. Gazelle never derives resources, the `R` class, or manifests.
 - C and C++: each source with a `main` gets its own `cc_binary` or `qt_cc_binary`, named after the file. When the library of the directory has that name, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A `main` inside `#if` or `#ifdef` does not count.

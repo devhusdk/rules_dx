@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_jsonc_typecheck_outer_ref_fail
+capability TYPECHECK
+stages 1
+stage schema_check classes=jsonc sources=matrix/jsonc_schema_outer_ref_fail.jsonc
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR schema_check schema-mismatch matrix/jsonc_schema_outer_ref_fail.jsonc 88 88 fixable=false "/a: value is not of type \"integer\""
+terminal 1
+terminal ERROR schema_check schema-mismatch matrix/jsonc_schema_outer_ref_fail.jsonc 88 88 fixable=false "/a: value is not of type \"integer\""
+replacements 0

@@ -378,11 +378,12 @@ func TestGenerateEntryCollision(t *testing.T) {
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"main.py", "main_bin.py"},
 	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want none", len(result.Gen))
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name())
 	}
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
-		t.Errorf("errors = %v, want main_bin collision", l.Errors())
+	if want := []string{libraryKind + " main", libraryKind + " main_bin"}; !slices.Equal(got, want) || len(l.Errors()) != 0 {
+		t.Errorf("generated %q (errors %v), want %q", got, l.Errors(), want)
 	}
 }
 
@@ -399,11 +400,12 @@ func TestGenerateEntryHandwrittenMismatch(t *testing.T) {
 		RegularFiles: []string{"main.py"},
 		File:         f,
 	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want none", len(result.Gen))
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name())
 	}
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
-		t.Errorf("errors = %v, want main_bin kind mismatch", l.Errors())
+	if want := []string{libraryKind + " main"}; !slices.Equal(got, want) || len(l.Errors()) != 0 {
+		t.Errorf("generated %q (errors %v), want %q", got, l.Errors(), want)
 	}
 }
 
@@ -563,13 +565,17 @@ func TestGeneratePlainTestInOtherGen(t *testing.T) {
 
 func TestGeneratePlainTestNameCollisionsStillFail(t *testing.T) {
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
-	file.Rules = append(file.Rules, rule.NewRule(testKind, "smoke"))
+	plain := rule.NewRule(testKind, "smoke")
+	plain.SetAttr("runner", "plain")
+	plain.Insert(file)
+	file.Sync()
 	l, _ := generatePlain(t, file, nil, []string{"smoke.py"})
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "smoke") {
 		t.Fatalf("library over python_test: errors = %v, want collision", l.Errors())
 	}
 	file = rule.EmptyFile("BUILD.bazel", "pkg/demo")
-	file.Rules = append(file.Rules, rule.NewRule("filegroup", "smoke_test"))
+	rule.NewRule("filegroup", "smoke_test").Insert(file)
+	file.Sync()
 	l, _ = generatePlain(t, file, nil, []string{"smoke_test.py"})
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "smoke_test") {
 		t.Fatalf("test over filegroup: errors = %v, want collision", l.Errors())

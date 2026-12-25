@@ -81,7 +81,7 @@ cuda_component_library(
 alias(
     name = "clang_tidy_headers",
     actual = select({
-        "//cuda/private/toolchain:static_runtime_enabled": "@cuda//:curand_headers",
+        "//cuda/private/settings:static_runtime_enabled": "@cuda//:curand_headers",
         "//conditions:default": ":no_clang_tidy_headers",
     }),
     visibility = ["//cc:__subpackages__"],

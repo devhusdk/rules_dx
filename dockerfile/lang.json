@@ -1,45 +1,29 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "dockerfile",
-  "title": "Dockerfile",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [],
-  "lockfiles": [],
-  "tools": [
-    "hadolint",
-    "prettier",
-    "trivy_config"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "dockerfile/private/quality:dockerfile.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "hadolint",
-        "trivy_config",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".containerfile",
-      ".dockerfile"
-    ],
-    "file_names": [
-      "Containerfile",
-      "Dockerfile"
-    ],
-    "capabilities": [
-      "lint"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "dockerfile",
+	"title": "Dockerfile",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"tools": ["hadolint", "prettier", "trivy_config"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "dockerfile/private/quality:dockerfile.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["hadolint", "trivy_config", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".containerfile", ".dockerfile"],
+		"file_names": ["Containerfile", "Dockerfile"],
+		"capabilities": ["lint"]
+	}
 }

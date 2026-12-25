@@ -11,6 +11,7 @@ pub(crate) enum FileKind {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Unchecked {
+    npm_step: Option<String>,
     packages: BTreeMap<&'static str, usize>,
     unowned: BTreeSet<String>,
     unused: BTreeMap<String, (FileKind, usize)>,
@@ -29,6 +30,10 @@ impl Unchecked {
 
     pub(crate) fn add_unowned(&mut self, path: &str, owner: &str) {
         self.unowned.extend([format!("{path} ({owner})")]);
+    }
+
+    pub(crate) fn set_npm_step(&mut self, path: &str, step: &str) {
+        self.npm_step = Some(format!("; to check {path}, {step}"));
     }
 
     pub(crate) fn add_unused(&mut self, path: &str, note: &str, kind: FileKind) {
@@ -77,6 +82,7 @@ impl Unchecked {
             .chain(listed("no dependency set", self.unowned.iter()))
             .chain(unused)
             .collect();
-        (!parts.is_empty()).then(|| format!("not checked: {}", parts.join("; ")))
+        let step = self.npm_step.as_deref().unwrap_or_default();
+        (!parts.is_empty()).then(|| format!("not checked: {}{step}", parts.join("; ")))
     }
 }

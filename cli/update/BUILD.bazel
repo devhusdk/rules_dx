@@ -10,10 +10,6 @@ package(default_visibility = VIS_CLI + ["//deploy/private:__pkg__"])
 
 UV_RUSTC_ENV = {"DX_UV_VERSION": UV_VERSION}
 
-exports_files([
-    "src/lib.rs",
-])
-
 rust_library(
     name = "dx_update",
     srcs = [
@@ -91,7 +87,6 @@ rust_library(
     rustc_env = UV_RUSTC_ENV,
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
-        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -211,7 +206,6 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
-        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -234,11 +228,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

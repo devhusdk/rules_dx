@@ -16,6 +16,7 @@ exports_files(
         "testdata/grpc_py/MODULE.bazel",
         "testdata/grpc_rust/MODULE.bazel",
         "testdata/grpc_rust_dx/MODULE.bazel",
+        "testdata/grpc_rust_renamed/MODULE.bazel",
         "testdata/roundtrip/MODULE.bazel",
     ],
     visibility = [

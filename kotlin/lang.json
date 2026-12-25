@@ -1,59 +1,33 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "kotlin",
-  "title": "Kotlin",
-  "family": "core",
-  "ecosystems": [
-    "maven"
-  ],
-  "semver": false,
-  "manifests": [
-    "libs.versions.toml"
-  ],
-  "lockfiles": [
-    "maven_install.json"
-  ],
-  "tools": [
-    "detekt",
-    "kotlinc",
-    "ktfmt"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "kotlin/private/quality:kotlin.bzl",
-    "defaults": {
-      "format": [
-        "ktfmt"
-      ],
-      "lint": [
-        "detekt",
-        "typos"
-      ],
-      "typecheck": [
-        "kotlinc"
-      ]
-    },
-    "file_extensions": [
-      ".kt",
-      ".kts"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/kotlin:aspect.bzl",
-    "file_extensions": [
-      ".kt"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "kotlin",
+	"title": "Kotlin",
+	"family": "core",
+	"ecosystems": ["maven"],
+	"semver": false,
+	"manifests": ["libs.versions.toml"],
+	"lockfiles": ["maven_install.json"],
+	"tools": ["detekt", "kotlinc", "ktfmt"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "kotlin/private/quality:kotlin.bzl",
+		"defaults": {
+			"format": ["ktfmt"],
+			"lint": ["detekt", "typos"],
+			"typecheck": ["kotlinc"]
+		},
+		"file_extensions": [".kt", ".kts"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/kotlin:aspect.bzl",
+		"file_extensions": [".kt"]
+	}
 }

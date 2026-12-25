@@ -1,8 +1,8 @@
 use super::{
-    ActionCounts, ArtifactReader, BTreeMap, Invocation, JunitCase, JunitMessage, NoticeEvent,
-    OutputLocations, OutputMode, Path, PlannedReport, QueryRunner, ReportError, TestCase,
-    TestEvents, TestOutcome, TestResultFile, TestResultRecord, WorkflowVerb, Write, emit_built,
-    notice_event, parse_test_xml, test_result_record,
+    ActionCounts, ArtifactReader, BTreeMap, Foreign, Invocation, JunitCase, JunitMessage,
+    NoticeEvent, OutputLocations, OutputMode, Path, PlannedReport, QueryRunner, ReportError,
+    TestCase, TestEvents, TestOutcome, TestResultFile, TestResultRecord, WorkflowVerb, Write,
+    emit_built, notice_event, parse_test_xml, test_result_record,
 };
 use core::fmt::Write as _;
 use dx_error::notice::NoticeCode;
@@ -63,7 +63,7 @@ pub struct TestReportsRequest<'input> {
     pub err: &'input mut dyn Write,
     pub failure_reports: &'input [PlannedReport],
     pub invocation: &'input Invocation,
-    pub joined: bool,
+    pub joined: Option<&'input Foreign>,
     pub out: &'input mut dyn Write,
     pub planned_reports: &'input [PlannedReport],
     pub query_runner: &'input dyn QueryRunner,

@@ -1,4 +1,5 @@
 use super::{Kind, OPT_IN_TAG, Record};
+use crate::resolve::checks::CHECK_TAG;
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
@@ -53,6 +54,9 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         });
     }
     let tags = tags_of(rule);
+    if tags.iter().any(|tag| tag == CHECK_TAG) {
+        return None;
+    }
     let opt_in = tags.iter().any(|tag| tag == OPT_IN_TAG);
     let manual = has_tag(rule, "manual") || opt_in;
     let kind = rule.class.text().map(|class| Kind {

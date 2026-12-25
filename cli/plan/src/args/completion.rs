@@ -13,6 +13,7 @@ use clap_complete::engine::{ArgValueCompleter, CompletionCandidate, ValueComplet
 use super::ArgsError;
 use super::command::{COMMANDS, Command, FirstSlot};
 use super::grammar::option_at;
+use crate::resolve::exclude::without_checks;
 use core::str;
 use dx_adopt::dependency_sets;
 use dx_ecosystems::UpdateSet;
@@ -294,7 +295,7 @@ fn package_of_current(current: &str) -> Option<String> {
 }
 
 fn query_expression(package: &str) -> String {
-    format!("kind(rule, {package}:*)")
+    without_checks(&format!("kind(rule, {package}:*)"))
 }
 
 fn query_spec(workspace: &Path, startup: &[String], package: &str) -> SpawnSpec {
@@ -1255,9 +1256,10 @@ mod tests {
 
     #[test]
     fn query_expression_never_covers_the_workspace() {
-        assert_eq!(query_expression("//pkg"), "kind(rule, //pkg:*)");
-        assert_eq!(query_expression("//pkg/sub"), "kind(rule, //pkg/sub:*)");
-        assert_eq!(query_expression("//"), "kind(rule, //:*)");
+        assert_eq!(
+            query_expression("//pkg"),
+            r#"kind(rule, //pkg:*) except attr(tags, "[\[ ]dx-check[,\]]", kind(rule, //pkg:*))"#
+        );
         for expression in [
             query_expression("//pkg"),
             query_expression("//pkg/sub"),
@@ -1476,7 +1478,7 @@ mod tests {
                 "--output_user_root=/tmp/u",
                 "query",
                 "--output=label",
-                "kind(rule, //pkg:*)",
+                r#"kind(rule, //pkg:*) except attr(tags, "[\[ ]dx-check[,\]]", kind(rule, //pkg:*))"#,
             ]
         );
         assert_eq!(spec.cwd, start.path());

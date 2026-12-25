@@ -154,7 +154,7 @@ func onlyImpliesCoverage(raw any) bool {
 }
 
 func pytestHubs(c *config.Config, lookup func(string) ([]label.Label, string)) []string {
-	if mapped, ok := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: pytestImport}, languageName); ok {
+	if mapped, ok := common.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: pytestImport}, languageName); ok {
 		return []string{mapped.Repo}
 	}
 	var hubs []string
@@ -172,7 +172,7 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 	}
 	for {
 		imp := resolve.ImportSpec{Lang: languageName, Imp: name}
-		if override, ok := resolve.FindRuleWithOverride(c, imp, languageName); ok {
+		if override, ok := common.FindRuleWithOverride(c, imp, languageName); ok {
 			return common.JSLookup{Override: override, HasOverride: true, Matched: name}
 		}
 		if matches := ix.FindRulesByImportWithConfig(c, imp, languageName); len(matches) > 0 {
@@ -401,17 +401,25 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	claimants := make([]Claimant, 0, len(plans)*2)
-	for _, p := range plans {
+	for i := range plans {
+		p := &plans[i]
 		kind := libraryKind
 		if p.test {
 			kind = testKind
 		}
+		binary := common.BinaryName(p.name)
+		p.entry = p.entry && !common.CoveredBinary(args.File, binaryKind, binary, servesMain(p.main))
 		claimants = append(claimants, Claimant{Name: p.name, Source: p.srcs[0], Kind: kind})
 		if p.entry {
-			claimants = append(claimants, Claimant{Name: common.BinaryName(p.name), Source: p.main, Kind: binaryKind})
+			holder, covered := common.OwnMain(args, pythonKinds, common.ExistingRule(args.File, binaryKind, binary), p.main, IsEntryFile)
+			if p.entry = !covered; covered {
+				continue
+			}
+			claimants = append(claimants, Claimant{Name: binary, Source: path.Join(args.Rel, p.main), Kind: binaryKind, Holder: holder, Yield: func() { p.entry = false }})
 		}
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
+	left := common.WithoutStale(args, pythonKinds, staleRules(args))
+	if err := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
@@ -454,7 +462,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		keepIgnoredDeps(args, r, refs)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(refs)))
-		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesMain(p.main)) && !common.HasOwnMain(args, pythonKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
+		if p.entry {
 			bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
 			bin.SetAttr("main", p.main)
 			bin.SetAttr("imports", imports)
@@ -626,12 +634,16 @@ func ownerName(file *rule.File, kind, src string) string {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, pythonKinds, staleRules(args))
+}
+
+func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	lostOwnFile := common.LostRule(args, pythonKinds, func(file string) bool { return strings.HasSuffix(file, ".py") }, func(r *rule.Rule, files []string) bool {
 		module := strings.TrimSuffix(files[0], "i")
 		name, err := TargetName(module)
 		return err == nil && name == r.Name() && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
 	})
-	return common.MergeStaleOwned(args, result, pythonKinds, func(r *rule.Rule) bool {
+	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case libraryKind:
 			return common.OwnsByName(args, "")(r) || lostOwnFile(r)
@@ -643,7 +655,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 			return generatedRuffRule(r)
 		}
 		return true
-	})
+	}
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

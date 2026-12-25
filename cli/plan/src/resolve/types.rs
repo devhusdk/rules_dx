@@ -146,6 +146,7 @@ mod tests {
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
             | ResolveError::Config(_)
+            | ResolveError::MissingCheck { .. }
             | ResolveError::AllExcluded { .. }) => panic!("{other}"),
         }
     }
@@ -281,6 +282,8 @@ pub enum ResolveError {
         scopes = scopes.join(" ")
     )]
     AllExcluded { scopes: Vec<String> },
+    #[error("{label} is tagged dx-has-checks but has no {kind} check; remove the tag")]
+    MissingCheck { kind: &'static str, label: String },
     #[error(
         "multiple executable targets own the scope ({candidates}): pass one explicit runnable label",
         candidates = candidates.join(" ")

@@ -303,7 +303,9 @@ fn all_languages_bzl_rewrites_only_the_generated_blocks() {
              real_py_format_aspect = _real_py_format_aspect\n\n\
              real_py_lint_aspect = _real_py_lint_aspect\n\
              {EXPORTS_END}\n{TABLES_BEGIN}\
-             _FAMILY_MEMBERS = [_PY_MEMBER]\n\
+             FAMILY_MEMBERS = {{\n    \
+             \"@rules_dx//py/private/quality:py.bzl\": _PY_MEMBER,\n\
+             }}\n\
              {TABLES_END}\n{SHARDS_BEGIN}\
              _SHARD_ASPECTS = {{\n    \
              \"real_py_format\": _real_py_format_aspect,\n    \
@@ -340,7 +342,9 @@ fn helper_aspects_get_no_shard_and_no_conformance_subject() {
              {LOADS_END}{EXPORTS_BEGIN}\
              sdk_aspect = _sdk_aspect\n\
              {EXPORTS_END}{TABLES_BEGIN}\
-             _FAMILY_MEMBERS = [_SDK_MEMBER]\n\
+             FAMILY_MEMBERS = {{\n    \
+             \"@rules_dx//sdk/private/quality:sdk.bzl\": _SDK_MEMBER,\n\
+             }}\n\
              {TABLES_END}{SHARDS_BEGIN}\
              _SHARD_ASPECTS = {{\n}}\n\
              {SHARDS_END}"
@@ -408,7 +412,10 @@ fn core_rows_join_the_generated_blocks() {
              real_py_lint_aspect = _real_py_lint_aspect\n\n\
              real_docs_aspect = _real_docs_aspect\n\
              {EXPORTS_END}{TABLES_BEGIN}\
-             _FAMILY_MEMBERS = [_CORE_MEMBER, _PY_MEMBER]\n\
+             FAMILY_MEMBERS = {{\n    \
+             \"@rules_dx//core/quality:families/core.bzl\": _CORE_MEMBER,\n    \
+             \"@rules_dx//py/private/quality:py.bzl\": _PY_MEMBER,\n\
+             }}\n\
              {TABLES_END}{SHARDS_BEGIN}\
              _SHARD_ASPECTS = {{\n    \
              \"real_lint\": _real_lint_aspect,\n    \

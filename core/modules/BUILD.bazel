@@ -6,6 +6,7 @@ load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:source_libraries.bzl", "json_library")
 load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -109,9 +110,10 @@ rust_test(
     ],
 )
 
-filegroup(
+json_library(
     name = "lang_json",
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
+    schemas = ["lang.schema.json"],
 )
 
 TOOLCHAINS = sorted([
@@ -164,7 +166,7 @@ rust_test(
         "lang_projections/tests.rs",
         "lang_projections/toolchains_tests.rs",
     ],
-    crate_name = "lang_projections",
+    crate_name = "lang_projections_test",
     crate_root = "lang_projections.rs",
     data = [
         "//platforms:platforms.json",
@@ -174,10 +176,10 @@ rust_test(
         "DX_LANGUAGES_JSON": "$(rlocationpath @dx_langs//:languages.json)",
         "DX_PLATFORMS_JSON": "$(rlocationpath //platforms:platforms.json)",
     },
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
 genquery(

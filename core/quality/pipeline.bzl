@@ -8,6 +8,8 @@ _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 
 _UPSTREAM_SKIP_PREFIX = "dx:"
 
+HAS_CHECKS_TAG = "dx-has-checks"
+
 def stage_sources(direct_sources, effective_classes):
     """Unions direct-source paths over the effective classes, sorted."""
     seen = {}

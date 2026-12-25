@@ -180,6 +180,16 @@ alias(
 )
 
 alias(
+    name = "nested_clippy_configs",
+    actual = "@rules_rust//rust/settings:nested_clippy_configs",
+)
+
+alias(
+    name = "workspace_nested_clippy_configs",
+    actual = "@dx_workspace//:nested_clippy_configs",
+)
+
+alias(
     name = "transitive_srcs_in_inputs",
     actual = "@rules_rust//rust/settings:transitive_srcs_in_inputs",
 )

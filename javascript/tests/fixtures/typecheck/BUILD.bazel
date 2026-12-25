@@ -39,6 +39,40 @@ typescript_config(
     src = "typed.tsconfig.json",
 )
 
+typescript_config(
+    name = "loose_config",
+    src = "tsconfig.json",
+)
+
+typescript_config(
+    name = "extending_file",
+    src = "extending.tsconfig.json",
+    deps = ["tsconfig.json"],
+)
+
+typescript_config(
+    name = "extending_target",
+    src = "extending.tsconfig.json",
+    deps = [":loose_config"],
+)
+
+alias(
+    name = "extending_alias",
+    actual = ":extending_file",
+)
+
+javascript_library(
+    name = "extending_file_config",
+    srcs = ["implicit_any.js"],
+    deps = [":extending_alias"],
+)
+
+js_library(
+    name = "extending_target_config",
+    srcs = ["implicit_any.js"],
+    deps = [":extending_target"],
+)
+
 vue_library(
     name = "several_configs",
     srcs = ["PlainLabel.vue"],
@@ -251,6 +285,8 @@ js_library(
     for case in [
         "clean_ts_dep",
         "clean_ts_dep_and_config",
+        "extending_file_config",
+        "extending_target_config",
     ]
     for kind in [
         "stdout",
@@ -268,6 +304,8 @@ js_library(
     for case in [
         "clean_ts_dep",
         "clean_ts_dep_and_config",
+        "extending_file_config",
+        "extending_target_config",
     ]
     for kind in [
         "stdout",

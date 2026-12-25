@@ -1,72 +1,52 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "lua",
-  "title": "Lua",
-  "family": "core",
-  "ecosystems": [
-    "luarocks"
-  ],
-  "semver": false,
-  "manifests": [
-    "*.rockspec"
-  ],
-  "lockfiles": [],
-  "setup": {
-    "cc_toolchains": true,
-    "hubs": [
-      {
-        "ecosystem": "luarocks",
-        "manifest": "*.rockspec",
-        "lock": "luarocks.lock.json",
-        "state": null,
-        "extension": "@rules_dx//lua:extensions.bzl",
-        "tag": "lock",
-        "hub": "rocks",
-        "resolver": "@rules_dx//lua/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "tools": [
-    "selene",
-    "stylua"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "toolchains": {
-    "type": "@rules_dx//lua:toolchain_type",
-    "target": "@rules_dx//lua/private/toolchain:lua"
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "lua/private/quality:lua.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "selene",
-        "typos"
-      ],
-      "typecheck": [
-        "luals"
-      ]
-    },
-    "file_extensions": [
-      ".lua"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/lua:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "lua",
+	"title": "Lua",
+	"family": "core",
+	"ecosystems": ["luarocks"],
+	"semver": false,
+	"manifests": ["*.rockspec"],
+	"lockfiles": [],
+	"setup": {
+		"cc_toolchains": true,
+		"hubs": [
+			{
+				"ecosystem": "luarocks",
+				"manifest": "*.rockspec",
+				"lock": "luarocks.lock.json",
+				"state": null,
+				"extension": "@rules_dx//lua:extensions.bzl",
+				"tag": "lock",
+				"hub": "rocks",
+				"resolver": "@rules_dx//lua/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"tools": ["selene", "stylua"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"toolchains": {
+		"type": "@rules_dx//lua:toolchain_type",
+		"target": "@rules_dx//lua/private/toolchain:lua"
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "lua/private/quality:lua.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["selene", "typos"],
+			"typecheck": ["luals"]
+		},
+		"file_extensions": [".lua"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/lua:aspect.bzl"
+	}
 }

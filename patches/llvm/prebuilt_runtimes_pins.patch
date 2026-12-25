@@ -1,5 +1,5 @@
 Upstream: none (rules_dx only: the runtimes pins live in rules_dx's cli/prebuilt/prebuilt.json with the prebuilt tools, and --@rules_dx//config:prebuilt=false builds the runtimes from source too)
-Why: The index is the `llvm_runtimes` tool of `cli/prebuilt/prebuilt.json`, one key, one prebuilt release and one sha256 per platform, and each archive's URLs are the file's `urls` with that release and `dx-llvm-runtimes-<platform>.tar.zst` filled in, so `.github/workflows/prebuilt.yml` builds, uploads and pins the archives with the prebuilt tools. The prebuilt runtimes are taken only while `//config:prebuilt` is `true`, so `--@rules_dx//config:prebuilt=false` builds them from source. Stays rules_dx only: the pins format is rules_dx's
+Why: The index is the `llvm_runtimes` tool of `cli/prebuilt/prebuilt.json`, one `inputs_sha256` that holds the key, one prebuilt release and one sha256 per platform, and each archive's URLs are the file's `urls` with that release and `dx-llvm-runtimes-<platform>.tar.zst` filled in, so `.github/workflows/prebuilt.yml` builds, uploads and pins the archives with the prebuilt tools. The prebuilt runtimes are taken only while `//config:prebuilt` is `true`, so `--@rules_dx//config:prebuilt=false` builds them from source. Stays rules_dx only: the pins format is rules_dx's
 
 diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 --- a/extensions/llvm.bzl
@@ -21,8 +21,8 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 +    entry = pins["tools"].get(_PINNED_RUNTIMES)
 +    if entry == None:
 +        return {}
-+    if type(entry) != "dict" or sorted(entry.keys()) != ["key", "release", "sha256"] or type(entry["sha256"]) != "dict":
-+        fail("Invalid '{}' entry of '{}': expected keys 'key', 'release' and 'sha256', a sha256 by platform".format(_PINNED_RUNTIMES, tag.index))
++    if type(entry) != "dict" or sorted(entry.keys()) != ["inputs_sha256", "release", "sha256"] or type(entry["sha256"]) != "dict":
++        fail("Invalid '{}' entry of '{}': expected keys 'inputs_sha256', 'release' and 'sha256', a sha256 by platform".format(_PINNED_RUNTIMES, tag.index))
 +    for platform in entry["sha256"]:
          if platform not in PREBUILT_RUNTIMES_PLATFORMS:
 -            fail("Prebuilt runtimes index '{}' has unknown platform '{}', expected one of {}".format(tag.index, platform, PREBUILT_RUNTIMES_PLATFORMS))
@@ -30,7 +30,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 -            fail("Invalid prebuilt runtimes index entry for '{}': expected keys 'key', 'sha256' and 'url'".format(platform))
 -    return {platform: archive for platform, archive in index.items() if archive["key"] == key}
 +            fail("Prebuilt pins '{}' have unknown runtimes platform '{}', expected one of {}".format(tag.index, platform, PREBUILT_RUNTIMES_PLATFORMS))
-+    if entry["key"] != key:
++    if entry["inputs_sha256"] != key:
 +        return {}
 +    return {
 +        platform: {

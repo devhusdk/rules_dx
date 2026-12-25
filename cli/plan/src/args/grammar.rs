@@ -193,7 +193,6 @@ pub(crate) struct Flags {
     pub fail_on: Option<String>,
     pub files: bool,
     pub force: bool,
-    pub frozen: bool,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -684,15 +683,8 @@ flag_group! {
 }
 
 flag_group! {
-    FrozenFlag, {
-        #[arg(long, overrides_with = "frozen", help = "Keep manifest and lock resolution unchanged (not with --outdated or --pr)")]
-        frozen: bool,
-    }
-}
-
-flag_group! {
     OutdatedFlag, {
-        #[arg(long, overrides_with = "outdated", help = "List packages whose newest stable version is outside the declared range (not with --apply, --frozen, --pr or a version)")]
+        #[arg(long, overrides_with = "outdated", help = "List packages whose newest stable version is outside the declared range (not with --apply, --pr or a version)")]
         outdated: bool,
     }
 }
@@ -713,21 +705,21 @@ flag_group! {
 
 flag_group! {
     PruneFlag, {
-        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply; not with --frozen)")]
+        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply)")]
         prune: bool,
     }
 }
 
 flag_group! {
     AddMissingFlag, {
-        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest stable version (needs --apply; not with --frozen or --offline)")]
+        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest stable version (needs --apply; not with --offline)")]
         add_missing: bool,
     }
 }
 
 flag_group! {
     PrFlag, {
-        #[arg(long, overrides_with = "pr", help = "Open or refresh one pull request per group of updates (not with --apply, --outdated, --offline, --frozen or a version)")]
+        #[arg(long, overrides_with = "pr", help = "Open or refresh one pull request per group of updates (not with --apply, --outdated, --offline or a version)")]
         pr: bool,
     }
 }
@@ -1097,7 +1089,6 @@ command_args! {
         output: OutputFlag,
         fail_on: FailOnFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         apply: ApplyFlag,
         outdated: OutdatedFlag,
         prune: PruneFlag,

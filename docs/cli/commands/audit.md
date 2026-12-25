@@ -121,7 +121,7 @@ Both commands share these.
   - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
   - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
   - `vuln/unlocked-hub`: a hub without a lock file, such as `maven.install` without `lock_file`.
-- An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, the file path, or a pattern that matches the path. The search is the one in [Scopes](#scopes). A manifest that belongs to the workspace of an audited lock is not reported, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`. dx does not recognise these, so accept them: a Cargo path dependency that `members` does not list, a Go module reached by `replace`, a local Swift package, a path package of `composer.json`, and an umbrella app whose `apps_path` or `apps` is not a literal. Members of a set in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are reported too. A link counts only if dx does not already audit or report the file it points to.
+- An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, or its `path` is the file path or a pattern that matches it. The search is the one in [Scopes](#scopes). A manifest that belongs to the workspace of an audited lock is not reported, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`. dx does not recognise these, so accept them: a Cargo path dependency that `members` does not list, a Go module reached by `replace`, a local Swift package, a path package of `composer.json`, and an umbrella app whose `apps_path` or `apps` is not a literal. Members of a set in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are reported too. A link counts only if dx does not already audit or report the file it points to.
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
 
@@ -158,7 +158,7 @@ When the scope holds `oci_deploy` targets, the rule that publishes a container i
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
 - Images in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped.
 - Findings take the severities of [lock file advisories](#vulnerabilities).
-- An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
+- An `[[exception]]` covers an image finding when its `scanner` is `oci`, or its `path` is a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
 - Options after `--` go to that image build, such as `dx security -- --config=ci`. They do not combine with `--verify`.
 - Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `audit_failed`.
@@ -180,12 +180,18 @@ expires = "2027-03-01"
 set = "rocks"
 reason = "LuaRocks publishes no advisories."
 expires = "2027-04-24"
+
+[[uncovered]]
+path = "**/testdata/**"
+reason = "Test inputs; never installed."
+expires = "2027-04-24"
 ```
 
-- An `[[exception]]` needs `advisory`, `package`, `set`, `versions`, `reason` and `expires`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `versions` uses the range syntax of the set's ecosystem.
-- An `[[uncovered]]` entry needs `set`, `reason` and `expires`. `set` is a set or hub name, a file path, or a path pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`. A pattern never matches a set or hub name.
+- An `[[exception]]` needs `advisory`, `package`, `versions`, `reason`, `expires` and exactly one of `set`, `path` and `scanner`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `path` and `scanner` accept [image](#container-images) and [lint](quality.md) findings. `versions` uses the range syntax of the set's ecosystem.
+- An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is a set or hub name. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
 - An expired entry fails the run.
 - On `//...`, an `[[uncovered]]` entry that matches no uncovered set, hub or file fails `dx security`. Remove the entry.
+- On `//...`, an `[[exception]]` whose `set` is not the name of an audited set fails `dx security`. Use `path` for image targets and `scanner` for a scanner.
 - An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
 - Bad entries print as `<file>:<line>: <entry>: <problem>`.
 
@@ -197,7 +203,7 @@ Expiry and the advisory cache day use today's UTC date. Set `DX_AUDIT_TODAY=YYYY
 
 `dx license` checks every dependency set and the Bazel modules. Every license finding is an error, so it fails the run at any `--fail-on`.
 
-The policy is `license.toml` in the workspace root. Without it, every scope is distributed, which means that you ship it to others. Then only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. A list you leave out of the file keeps its built-in value. A list you set replaces it. `[policy.sets.<set>]` tables add to the built-in ones. An unknown key fails the run. Every key is in [`license.toml`](config.md#licensetoml) of the config reference.
+The policy is `license.toml` in the workspace root. Without it, every scope is distributed, which means that you ship it to others. Then only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. A list you leave out of the file keeps its built-in value. A list you set replaces it. `[policy.families.<family>]` tables add to the built-in ones. An unknown key fails the run. Every key is in [`license.toml`](config.md#licensetoml) of the config reference.
 
 ```toml
 [policy]
@@ -208,7 +214,7 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unlicense"
 review = ["LGPL-3.0-only", "MPL-2.0"]
 deny = ["GPL-3.0-only", "GPL-3.0-or-later"]
 
-[policy.sets.ruby]
+[policy.families.ruby]
 review = ["Ruby"]
 
 [distribution]
@@ -216,20 +222,20 @@ internal = ["//..."]
 
 [[inventory]]
 package = "some-gem"
-set = "ruby"
+family = "ruby"
 license = "MIT"
 versions = ">=1.0.0, <3.0.0"
 text_present = true
 ```
 
-- In this file, `set` and `<family>` are the family, such as `npm` or `ruby`, not the set's name.
-- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<family>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
+- A family is the kind of a dependency set, such as `npm` or `ruby`. It is not the set's name.
+- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.families.<family>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
 - `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
-- `[[inventory]]` needs `package`, `set`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
+- `[[inventory]]` needs `package`, `family`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
 - dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. It also reads the licenses in a `package-lock.json`. A `pnpm-lock.yaml` holds none, so `npm` sets need `[[inventory]]`, as does everything else. A package without a license is `UNKNOWN`, which fails a distributed run. An `[[inventory]]` entry also overrides what dx reads.
-- `[[exception]]` needs `package`, `set`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `set`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
+- `[[exception]]` needs `package`, `family`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `family`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
 
 `license.toml` takes the same `#:schema` line and the same `DX_AUDIT_TODAY` as [`security.toml`](#securitytoml).
 

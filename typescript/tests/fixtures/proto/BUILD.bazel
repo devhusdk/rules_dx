@@ -72,7 +72,6 @@ typescript_proto_library(
 typescript_test(
     name = "event_test",
     srcs = ["event_test.ts"],
-    declaration = True,
     main = "event_test.js",
     package_json = "//:package_json",
     runner = "node",
@@ -123,7 +122,6 @@ typescript_proto_library(
 typescript_test(
     name = "external_proto_test",
     srcs = ["external_proto_test.ts"],
-    declaration = True,
     main = "external_proto_test.js",
     package_json = "//:package_json",
     runner = "node",

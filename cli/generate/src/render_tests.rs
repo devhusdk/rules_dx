@@ -103,7 +103,7 @@ fn the_bases_are_those_of_the_tools_the_detected_families_run() {
             &["markdown"],
         ),
         (
-            "dx.tools(language = \"python\", disabled = True)\n",
+            "dx.tools(language = \"python\", lint = [], format = [], typecheck = [])\n",
             &["python", "core"],
         ),
     ] {
@@ -152,9 +152,9 @@ fn the_rc_names_the_detected_and_the_tagged_families() {
             "lua",
         ),
         (
-            "dx.tools(language = \"python\", disabled = True)\n",
+            "dx.tools(language = \"python\", lint = [], format = [], typecheck = [])\n",
             &["python", "core"],
-            "core",
+            "core,python",
         ),
     ] {
         let out = rendered(&inputs(tags, detected, &[]));

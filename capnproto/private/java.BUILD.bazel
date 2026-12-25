@@ -1,4 +1,5 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_dx//core:cc_driver.bzl", "on_cl")
 load("@rules_java//java:java_library.bzl", "java_library")
 
 exports_files(["compiler/src/main/schema/capnp/java.capnp"])
@@ -6,10 +7,10 @@ exports_files(["compiler/src/main/schema/capnp/java.capnp"])
 cc_binary(
     name = "capnpc-java",
     srcs = ["compiler/src/main/cpp/capnpc-java.c++"],
-    copts = [
-        "-std=c++17",
-        "-w",
-    ],
+    copts = on_cl(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ) + ["-w"],
     visibility = ["//visibility:public"],
     deps = ["@dx_capnproto//src/capnp:capnpc"],
 )

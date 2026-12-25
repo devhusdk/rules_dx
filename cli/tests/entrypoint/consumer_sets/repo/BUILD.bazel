@@ -107,28 +107,28 @@ allow = ["Artistic-1.0-Perl", "ISC", "MIT"]
 
 [[inventory]]
 package = "inspect"
-set = "luarocks"
+family = "luarocks"
 license = "MIT"
 versions = "3.1.3-0"
 text_present = true
 
 [[inventory]]
 package = "anyio"
-set = "uv"
+family = "uv"
 license = "MIT"
 versions = "=4.0.0"
 text_present = true
 
 [[inventory]]
 package = "Text-CSV"
-set = "cpan"
+family = "cpan"
 license = "Artistic-1.0-Perl OR GPL-1.0-or-later"
 versions = "=2.06"
 text_present = true
 
 [[inventory]]
 package = "astring"
-set = "opam"
+family = "opam"
 license = "ISC"
 versions = "=0.8.5"
 text_present = true

@@ -338,7 +338,6 @@ where
         open,
         offline,
         vendor,
-        frozen,
         outdated,
         prune,
         clean_bazel,
@@ -501,8 +500,6 @@ where
     if command == Command::Update && outdated {
         let culprit = if apply {
             Some("--apply")
-        } else if frozen {
-            Some("--frozen")
         } else if matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version))
         {
             Some("<version>")
@@ -513,25 +510,16 @@ where
             return Err(unsupported(command, option));
         }
     }
-    if command == Command::Update && prune && (!apply || frozen) {
+    if command == Command::Update && prune && !apply {
+        return Err(unsupported(command, "--prune without --apply"));
+    }
+    if command == Command::Update && add_missing && (!apply || offline) {
         return Err(unsupported(
             command,
             if apply {
-                "--prune with --frozen"
-            } else {
-                "--prune without --apply"
-            },
-        ));
-    }
-    if command == Command::Update && add_missing && (!apply || frozen || offline) {
-        return Err(unsupported(
-            command,
-            if !apply {
-                "--add-missing without --apply"
-            } else if frozen {
-                "--add-missing with --frozen"
-            } else {
                 "--add-missing with --offline"
+            } else {
+                "--add-missing without --apply"
             },
         ));
     }
@@ -546,8 +534,6 @@ where
             Some("--apply")
         } else if offline {
             Some("--offline")
-        } else if frozen {
-            Some("--frozen")
         } else if matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version))
         {
             Some("<version>")
@@ -794,7 +780,6 @@ where
         open,
         offline,
         vendor,
-        frozen,
         outdated,
         prune,
         clean_bazel,

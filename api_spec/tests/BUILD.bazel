@@ -46,7 +46,6 @@ typescript_library(
     name = "client_ts",
     testonly = True,
     srcs = [":client"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
 )
@@ -54,7 +53,6 @@ typescript_library(
 typescript_test(
     name = "client_ts_test",
     srcs = ["client_ts_test.ts"],
-    declaration = True,
     main = "client_ts_test.js",
     package_json = "//:package_json",
     runner = "node",

@@ -223,6 +223,17 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a test with deps goes with its app", lang: "erlang",
+			build: "erlang_test(\n    name = \"demo_test\",\n    size = \"small\",\n    srcs = [\"test/demo_tests.erl\"],\n    app = \":demo\",\n    deps = [\"@hex//meck\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
+					Want:  files{"demo_test.deps": `["@hex//meck"]`},
+				},
+				{Remove: []string{"src/demo.erl"}, Want: files{"demo": "", "demo_test": ""}},
+			},
+		},
+		{
 			name: "a test that someone changed outlives its last source", lang: "erlang",
 			steps: []fixture.Step{
 				{
@@ -439,7 +450,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Write: files{"../../tsconfig.json": "{}\n", "tsconfig.json": "{\"extends\": \"../../tsconfig.json\"}\n", "a.ts": "export const a = 1;\n", "src/tool.ts": "export {};\n"},
 					Want:  files{"tsconfig.deps": `["//:tsconfig"]`, "a.tsconfig": `":tsconfig"`},
 				},
-				{Remove: []string{"tsconfig.json"}, Want: files{"tsconfig": "", "a.tsconfig": `"//:tsconfig"`, "tool.tsconfig": `"//:tsconfig"`, "other.tsconfig": `":special"`}},
+				{Remove: []string{"tsconfig.json"}, Want: files{"tsconfig": "", "a.tsconfig": "", "tool.tsconfig": "", "other.tsconfig": `":special"`}},
 				{Remove: []string{"a.ts"}, Want: files{"a": "", "tool": "typescript_binary"}},
 			},
 		},
@@ -451,7 +462,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Write: files{"../../tsconfig.json": "{}\n", "../tsconfig.json": "{}\n", "a.ts": "export const a = 1;\n", "../BUILD.bazel": "typescript_config(\n    name = \"tsconfig\",\n    src = \"tsconfig.json\",\n    visibility = [\"//visibility:public\"],\n)\n"},
 					Want:  files{"a.tsconfig": `"//pkg:tsconfig"`},
 				},
-				{Remove: []string{"../tsconfig.json"}, Want: files{"a.tsconfig": `"//:tsconfig"`}},
+				{Remove: []string{"../tsconfig.json"}, Want: files{"a": "typescript_library", "a.tsconfig": ""}},
 			},
 		},
 		{
@@ -954,6 +965,7 @@ func TestDeletedSources(t *testing.T) {
 		{"java", "demo", "java_library", `srcs = ["Gone.java"], platforms = ["android"]`, `srcs = ["Gone.java"], platforms = ["jvm"]`},
 		{"haskell", "Gone", "haskell_binary", `srcs = ["Gone.hs"], main_function = "Gone.main"`, `srcs = ["Gone.hs"], main_function = "Gone.run"`},
 		{"swift", "demo", "swift_library", `srcs = ["Gone.swift"], module_name = "demo"`, `srcs = ["Gone.swift"], module_name = "Other"`},
+		{"typescript", "gone", "typescript_library", `srcs = ["gone.ts"]`, `srcs = ["gone.ts"], declaration = False`},
 		{"typescript", "gone", "typescript_library", `srcs = ["gone.ts"], declaration = True, tsconfig = "//:tsconfig"`, `srcs = ["gone.ts"], declaration = True, tsconfig = "//:strict"`},
 		{"typescript", "gone", "typescript_library", `declaration_srcs = ["gone.d.ts"]`, `declaration_srcs = ["gone.d.ts"], tags = ["manual"]`},
 		{"javascript", "gone_test", "javascript_test", `srcs = ["gone.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"`, `srcs = ["gone.test.js"], node_modules = "//web:node_modules", package_json = "//:package_json"`},

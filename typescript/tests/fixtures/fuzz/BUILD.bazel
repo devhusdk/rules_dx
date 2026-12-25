@@ -12,8 +12,6 @@ package(
 typescript_fuzz_test(
     name = "parse_fuzz",
     srcs = ["parse_fuzz.ts"],
-    declaration = True,
-    node_modules = "//:node_modules",
     tsconfig = "tsconfig.json",
 )
 

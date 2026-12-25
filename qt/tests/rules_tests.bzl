@@ -12,14 +12,14 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//qt/private:bundle.bzl", "QT_CONF", "qt_bundle_members", "qt_runtime_members")
+load("//qt/private:bundle.bzl", "QT_CONF", "qt_bundle_members", "qt_display_rejection", "qt_plugins_rejection", "qt_runtime_members")
 load("//qt/private:cells.bzl", "qt_consumer_identity")
 load("//qt/private:defs.bzl", "QT_BUNDLE_MACOS_RUNPATH", "qt_library_stem")
 load("//qt/private:platform.bzl", "QT_PLATFORMS", "qt_host_cell", "qt_platform_labels", "qt_platform_settings", "qt_platforms")
 load("//qt/private:providers.bzl", "QtInfo")
 load("//qt/private:text.bzl", "qt_framework_path", "qt_identifier", "qt_module_path", "qt_package_path", "qt_qmldir", "qt_qrc")
 load("//qt/private:validate.bzl", "qt_uri_error")
-load("//qt/private/toolchain:pins.bzl", "CELLS")
+load("//qt/private/toolchain:pins.bzl", "CELLS", "RUNTIME_PLUGINS")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
 visibility("private")
@@ -81,6 +81,9 @@ def _unit_checks():
         expect_equal("linux qt platform keeps compiler", qt_platform_settings({_TARGET_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_TARGET_COMPILER: "gcc", _FEATURES: []}),
         expect_equal("current platform keeps compiler", qt_platform_settings({_TARGET_COMPILER: "clang", _FEATURES: []}, []), {_TARGET_COMPILER: "clang", _FEATURES: []}),
         expect_equal("qt platform restores static cpp runtimes", qt_platform_settings({_TARGET_COMPILER: "", _FEATURES: ["a", "-static_link_cpp_runtimes", "b"]}, []), {_TARGET_COMPILER: "", _FEATURES: ["a", "b"]}),
+        expect_equal("unknown plugins are rejected with the target", qt_plugins_rejection("k", "t", ["nope"] + RUNTIME_PLUGINS.keys()), "k //qt/tests:t has unknown plugins nope; use " + " or ".join(sorted(RUNTIME_PLUGINS.keys())) + "."),
+        expect_equal("only a Linux display platform is accepted", [qt_display_rejection("k", "t", display) for display in [["cocoa"], ["wayland", "xcb"]]], ["k //qt/tests:t has unknown display cocoa; use wayland or xcb.", None]),
+        expect_equal("known plugins are accepted", qt_plugins_rejection("k", "t", RUNTIME_PLUGINS.keys()), None),
         expect_equal("consumer identity linux_arm64", qt_consumer_identity("linux_arm64"), struct(arch = "aarch64", os = "linux", min_runtime = "glibc-2.39")),
         expect_equal("consumer identity linux_x86_64", qt_consumer_identity("linux_x86_64"), struct(arch = "x86_64", os = "linux", min_runtime = "glibc-2.34")),
         expect_equal("consumer identity macos_arm64", qt_consumer_identity("macos_arm64"), struct(arch = "aarch64", os = "macos", min_runtime = "macos-14.4")),
@@ -128,6 +131,7 @@ def _unit_checks():
         expect_equal(
             "bundle members",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/tasks",
                     "_solib_k8/qt/libQt6Core.so.6",
@@ -163,6 +167,7 @@ def _unit_checks():
         expect_equal(
             "macos bundle members",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/tasks",
                     "app/qt_frameworks/QtGui.framework/Versions/A/QtGui",
@@ -187,12 +192,13 @@ def _unit_checks():
         ),
         expect_equal(
             "bundle root package licenses",
-            qt_bundle_members(["app/tool"], ["licenses/fmt/LICENSE", "fake_pkg/licenses/zlib/LICENSE"], [], CELLS["linux_x86_64"].needs),
+            qt_bundle_members("//qt/tests:t", ["app/tool"], ["licenses/fmt/LICENSE", "fake_pkg/licenses/zlib/LICENSE"], [], CELLS["linux_x86_64"].needs),
             [("licenses/fmt/LICENSE", "licenses/fmt/LICENSE"), ("licenses/zlib/LICENSE", "fake_pkg/licenses/zlib/LICENSE")],
         ),
         expect_equal(
             "bundle stages macos frameworks",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/tool",
                     "app/frames/QtGui.framework/Versions/A/QtGui",
@@ -218,6 +224,7 @@ def _unit_checks():
         expect_equal(
             "bundle skips framework headers and stages the cocoa plugin",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/tool",
                     "../qt/lib/QtCore.framework/Headers/qglobal.h",
@@ -240,6 +247,7 @@ def _unit_checks():
         expect_equal(
             "bundle stages linked macos dylibs",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/tool",
                     "app/_solib_darwin_arm64/libapp_Smodel_Slibmodel_Uupstream.dylib",
@@ -258,6 +266,7 @@ def _unit_checks():
         expect_equal(
             "bundle stages windows dlls",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/tool.exe",
                     "app/Qt6Gui.dll",
@@ -289,17 +298,18 @@ def _unit_checks():
         expect_equal("qt.conf points at resources", QT_CONF, "[Paths]\nPrefix = resources\n"),
         expect_equal(
             "bundle without linked windows dlls",
-            qt_bundle_members(["app/tool.exe", "../qt/bin/Qt6Core.dll", "../qt/bin/Qt6Gui.dll"], [], [], struct(library = {}, plugin = {}, runtime_plugin = {})),
+            qt_bundle_members("//qt/tests:t", ["app/tool.exe", "../qt/bin/Qt6Core.dll", "../qt/bin/Qt6Gui.dll"], [], [], struct(library = {}, plugin = {}, runtime_plugin = {})),
             [],
         ),
         expect_equal(
             "bundle without QML",
-            qt_bundle_members(["app/tool", "_solib_k8/qt/libQt6Core.so.6", "../qt/lib/libQt6Core.so.6", "../qt/lib/libQt6Gui.so.6"], [], [], CELLS["linux_x86_64"].needs),
+            qt_bundle_members("//qt/tests:t", ["app/tool", "_solib_k8/qt/libQt6Core.so.6", "../qt/lib/libQt6Core.so.6", "../qt/lib/libQt6Gui.so.6"], [], [], CELLS["linux_x86_64"].needs),
             [("lib/libQt6Core.so.6", "../qt/lib/libQt6Core.so.6")],
         ),
         expect_equal(
             "bundle with Gui",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/viewer",
                     "_solib_k8/qt/libQt6Gui.so.6",
@@ -329,6 +339,7 @@ def _unit_checks():
         expect_equal(
             "bundle with display plugins",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/viewer",
                     "_solib_k8/qt/libQt6Gui.so.6",
@@ -386,6 +397,7 @@ def _unit_checks():
         expect_equal(
             "a lone xcb glx library is not staged without a plugin that needs it",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/viewer",
                     "../qt/lib/libQt6Gui.so.6",
@@ -404,6 +416,7 @@ def _unit_checks():
         expect_equal(
             "bundle with runtime plugins",
             qt_bundle_members(
+                "//qt/tests:t",
                 [
                     "app/viewer",
                     "_solib_k8/qt/libQt6Core.so.6",
@@ -860,8 +873,8 @@ def qt_rules_tests(name):
     failures = {
         "bad_depends": "qml_depends uri 'QtQml.2Models' segment '2Models' must start with a letter",
         "bad_uri": "uri '1Bad' segment '1Bad' must start with a letter",
-        "bundle_bad_license": "qt_bundle: license 'qt/tests/probe.cc' is not below a licenses directory",
-        "bundle_unknown_module": "qt_bundle: QML module 'Tasks.Missing' is not in the import tree",
+        "bundle_bad_license": "//qt/tests:bundle_bad_license: license 'qt/tests/probe.cc' is not below a licenses directory",
+        "bundle_unknown_module": "//qt/tests:bundle_unknown_module: QML module 'Tasks.Missing' is not in the import tree",
         "clashing_translations": "translated_other both embed :/i18n/de.qm",
         "twin_translations": "both produce de.qm",
         "foreign": "shared.h' must be in package qt/tests; give it its own target",

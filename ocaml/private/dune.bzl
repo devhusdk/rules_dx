@@ -95,6 +95,7 @@ def _env(ctx, tree):
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
         path = ":".join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
         macos = macos,
+        macos_minimum_os = ctx.fragments.apple.macos_minimum_os_flag,
         link_env = link_env,
         lld = not xcode,
         reproducible = cc_common.is_enabled(feature_configuration = features, feature_name = "reproducible_linker_flag"),
@@ -144,7 +145,7 @@ _dx_dune_bootstrap = rule(
     },
     executable = True,
     toolchains = _TOOLCHAINS,
-    fragments = ["cpp"],
+    fragments = ["apple", "cpp"],
 )
 
 def _dune_build_impl(ctx):
@@ -172,7 +173,7 @@ _dx_dune_build = rule(
     },
     executable = True,
     toolchains = _TOOLCHAINS,
-    fragments = ["cpp"],
+    fragments = ["apple", "cpp"],
 )
 
 def _dune_library_impl(ctx):
@@ -253,7 +254,7 @@ _dx_dune_library = rule(
         "_emitter": attr.label(default = "//ocaml/private/toolchain:emitter"),
     },
     toolchains = _TOOLCHAINS,
-    fragments = ["cpp"],
+    fragments = ["apple", "cpp"],
 )
 
 def dx_dune_bootstrap(name, **kwargs):

@@ -27,13 +27,14 @@ def rust_wrapper_registry_tests(name, size):
         extra_checks = [
             expect_equal("rust is a known class", RUST in KNOWN_SEMANTIC_FILE_CLASSES, True),
         ] + [
-            expect_equal(case, rust_wasm_bindgen_test_rejection("t", srcs, crate), rejection)
-            for case, srcs, crate, rejection in [
-                ("browser test srcs are accepted", ["a.rs"], None, None),
-                ("a browser test crate is accepted", None, ":a", None),
-                ("empty browser test srcs name the test", [], None, "rust_wasm_bindgen_test //rust/tests:t needs srcs."),
-                ("a browser test without inputs is rejected", None, None, "rust_wasm_bindgen_test //rust/tests:t needs exactly one of srcs or crate."),
-                ("a browser test with both inputs is rejected", ["a.rs"], ":a", "rust_wasm_bindgen_test //rust/tests:t needs exactly one of srcs or crate."),
+            expect_equal(case, rust_wasm_bindgen_test_rejection("t", srcs, crate, kwargs), rejection)
+            for case, srcs, crate, kwargs, rejection in [
+                ("browser test srcs are accepted", ["a.rs"], None, {"lint_config": ":l"}, None),
+                ("a browser test crate is accepted", None, ":a", {}, None),
+                ("lint settings beside a crate are rejected", None, ":a", {"lint_config": ":l"}, "rust_wasm_bindgen_test //rust/tests:t has a crate; set allow_unsafe_code or lint_config on the crate."),
+                ("empty browser test srcs name the test", [], None, {}, "rust_wasm_bindgen_test //rust/tests:t needs srcs."),
+                ("a browser test without inputs is rejected", None, None, {}, "rust_wasm_bindgen_test //rust/tests:t needs exactly one of srcs or crate."),
+                ("a browser test with both inputs is rejected", ["a.rs"], ":a", {}, "rust_wasm_bindgen_test //rust/tests:t needs exactly one of srcs or crate."),
             ]
         ] + [
             expect_equal(case, rust_wasi_test_rejection("t", coverage_lib, runtime_dlls), rejection)

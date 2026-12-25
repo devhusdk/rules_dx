@@ -9,8 +9,8 @@ use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Se
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
-    Env, check_stdout_write, dependency_sets_failed, emit_built, frozen_summary, network_env,
-    offline_summary, windows_env,
+    Env, check_stdout_write, dependency_sets_failed, emit_built, network_env, offline_summary,
+    windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
@@ -65,10 +65,7 @@ pub(super) fn execute_configured(
         Ok(resolved) => resolved,
         Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
     };
-    let summary = frozen_summary(
-        offline_summary(display_summary(&resolved, mode), invocation.offline),
-        invocation.frozen,
-    );
+    let summary = offline_summary(display_summary(&resolved, mode), invocation.offline);
     if invocation.output == dx_output::OutputMode::Json {
         if let Err(exit) = emit_built(
             out,
@@ -164,7 +161,7 @@ fn settle_root_lock(
         super::report_restored(err, &guard.restore_root(workspace));
         return None;
     }
-    if invocation.offline || invocation.frozen {
+    if invocation.offline {
         return None;
     }
     let head = lock_refresh_head(invocation);
@@ -221,7 +218,7 @@ fn run_configured_target(
         record_backend_error(attempted, details, &error, verb, &set.name);
         return;
     }
-    let rejected = mode == RunMode::Update && (invocation.offline || invocation.frozen);
+    let rejected = mode == RunMode::Update && invocation.offline;
     let closure = closure_for(set.ecosystem, tools, rejected, workspace, invocation);
     let planned = plan_target(workspace, target, invocation, mode, &closure);
     let runs = match planned {
@@ -354,7 +351,6 @@ fn plan_target(
             set: &target.set,
             selection: &target.request,
             offline: invocation.offline,
-            frozen: invocation.frozen,
             head: &head,
             closure,
         })
@@ -369,7 +365,6 @@ fn plan_target(
             set: &target.set,
             selection: &target.request,
             offline: invocation.offline,
-            frozen: invocation.frozen,
             head: &head,
             closure,
         }),

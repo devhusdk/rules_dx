@@ -20,11 +20,6 @@ fn backend_error_names_its_code_once() {
             "offline_required: cannot update go without network (re-run without --offline once connected)",
         ),
         (
-            BackendError::FrozenLocked { set: set() },
-            ErrorCode::FrozenLocked,
-            "frozen_locked: cannot change go resolution while frozen (re-run without --frozen to allow resolver changes)",
-        ),
-        (
             BackendError::NonUtf8Path {
                 set: set(),
                 path: "p".to_owned(),
@@ -84,10 +79,6 @@ fn backend_error_maps_to_a_dx_error_kind() {
         ),
         (
             BackendError::OfflineRequired { set: set() },
-            ErrorKind::Failure,
-        ),
-        (
-            BackendError::FrozenLocked { set: set() },
             ErrorKind::Failure,
         ),
         (

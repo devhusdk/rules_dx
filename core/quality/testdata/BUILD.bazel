@@ -29,6 +29,7 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":attribute_shapes.bzl", "attribute_shapes")
+load(":build_tools.bzl", "build_tools_test", "tool_carrier")
 load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_closure_resolves_avro_test", "quality_closure_resolves_capnp_test", "quality_closure_resolves_thrift_test", "quality_exec_key_family_test", "quality_exec_key_latex_lint_test", "quality_exec_key_lua_lint_test", "quality_exec_key_nix_lint_test", "quality_exec_key_python_format_test", "quality_exec_key_python_lint_test", "quality_exec_key_rust_format_test", "quality_exec_key_rust_lint_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_exec_key_xml_test", "quality_parse_inputs_capnp_test", "quality_plan_tool_files_dotnet_test", "quality_plan_tool_files_kubernetes_test", "quality_requirements_test", "quality_step_key_test", "quality_typecheck_runner_test", "quality_typecheck_split_erlang_test", "quality_typecheck_split_graphql_test", "quality_typecheck_split_rego_test", "quality_typecheck_split_terraform_test")
 load(":dll_tool.bzl", "dll_dirs_fallback_test", "dll_dirs_test", "dll_tool")
 load(":foreign_exec_tool.bzl", "foreign_exec_tool")
@@ -1366,6 +1367,47 @@ target_tool_runfiles_test(
     size = "small",
     target_under_test = "//dart/tests/fixtures/runtime:greet",
 )
+
+tool_carrier(name = "shfmt_carrier")
+
+build_tools_test(
+    name = "build_tools_carried_test",
+    size = "small",
+    expected = ["tool_shfmt"],
+    target_under_test = ":shfmt_carrier",
+)
+
+[
+    build_tools_test(
+        name = "build_tools_%s_%s_test" % (language, target),
+        size = "small",
+        target_under_test = "//%s/tests/conformance:%s" % (language, target),
+    )
+    for language, targets in {
+        "dart": [
+            "hello",
+            "pass_subject_test",
+        ],
+        "flutter": ["pass_subject_test"],
+        "julia": [
+            "hello",
+            "pass_subject_test",
+        ],
+        "perl": [
+            "hello",
+            "pass_subject_test",
+        ],
+        "swift": [
+            "hello",
+            "pass_subject_test",
+        ],
+        "zig": [
+            "hello",
+            "pass_subject_test",
+        ],
+    }.items()
+    for target in targets
+]
 
 genrule(
     name = "alternate_ruff",

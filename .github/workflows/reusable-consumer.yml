@@ -429,7 +429,7 @@ jobs:
         run: |
           events="${RUNNER_TEMP}/dx-reports/coverage/coverage.ndjson"
           if [ -s "$events" ]; then
-            jq -rR 'fromjson? | select(.event=="changed_line_coverage") | "changed-line coverage \(.result): \(.covered_lines)/\(.eligible_lines) lines, minimum \(.minimum)%, merge base \(.merge_base)", (.uncovered[]? | "changed_line_uncovered: \(.path):\(.line)")' "$events" > "${RUNNER_TEMP}/dx_changed_lines.txt" 2>/dev/null || true
+            jq -rR 'fromjson? | select(.event=="changed_line_coverage") | "changed-line coverage \(.status): \(.covered_lines)/\(.eligible_lines) lines, minimum \(.minimum)%, merge base \(.merge_base)", (.uncovered[]? | "changed_line_uncovered: \(.path):\(.line)")' "$events" > "${RUNNER_TEMP}/dx_changed_lines.txt" 2>/dev/null || true
           fi
           [ -s "${RUNNER_TEMP}/dx_changed_lines.txt" ] || exit 0
           {

@@ -607,7 +607,7 @@ fn deploy_json_reports_a_publish_and_its_failure() {
     assert_eq!(exit, 7i32);
     let error = event(&failed, "error");
     assert_eq!(error["code"], "application_failed");
-    assert_eq!(error["status"], json!(7i32));
+    assert_eq!(error["exit_code"], json!(7i32));
     assert_eq!(
         error["correlation"],
         event(&failed, "operation")["correlation"]
@@ -621,7 +621,7 @@ fn deploy_json_reports_a_failed_build() {
     assert_eq!(code, 1i32);
     let error = event(&events, "error");
     assert_eq!(error["code"], "bazel_failed");
-    assert_eq!(error["status"], json!(1i32));
+    assert_eq!(error["exit_code"], json!(1i32));
 }
 
 #[test]

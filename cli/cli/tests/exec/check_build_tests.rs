@@ -810,7 +810,7 @@ fn outcomes(events: &[Value]) -> Vec<(&str, &str)> {
         .map(|event| {
             (
                 event["target"].as_str().unwrap_or_default(),
-                event["outcome"].as_str().unwrap_or_default(),
+                event["status"].as_str().unwrap_or_default(),
             )
         })
         .collect()

@@ -162,10 +162,12 @@ dx lint //... --output=json
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
-- An `error` event has a `file` when the problem is in one, such as a `MODULE.bazel`
-  or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
-  is relative to the workspace root. A file outside the workspace has its
-  absolute path.
+- An `error` event has a `path` when the problem is in a file or directory, such
+  as a `MODULE.bazel` or `BUILD.bazel` that does not parse, and a `line` when dx
+  knows it. The path is relative to the workspace root. A file outside the
+  workspace has its absolute path.
+- An `error` event has an `exit_code` when a program dx ran failed: the exit code
+  of that program. The one of dx is in `command_finished`.
 - Accept added fields and any `minor`. Reject a `major` you do not know.
 
 The schema is

@@ -111,7 +111,7 @@ Text prints a summary line, then the build and the launcher output as they run. 
 - `command_started` has `mode` `check` for a dry run and `default` with `--apply`.
 - `operation` names each deploy target in `scope`. The events about that target have the same `correlation`.
 - `notice` carries the dry-run lines above. Its `code` is `deploy_size`, `deploy_sbom`, `deploy_dry_run` or `deploy_validated`. The last two put the publish command in `related_command`. A pattern without a release deployment gives `no_release_deployments`.
-- `error` names a failure. Its `code` is `application_failed` when the launcher exits nonzero, with the exit code in `status`, and `query_failed` when a package in the pattern does not load.
+- `error` names a failure. Its `code` is `application_failed` when the launcher exits nonzero, with the exit code in `exit_code`, and `query_failed` when a package in the pattern does not load.
 
 `dx deploy` writes no reports.
 

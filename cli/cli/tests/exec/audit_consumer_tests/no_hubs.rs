@@ -639,6 +639,13 @@ fn a_used_manifest_dx_cannot_parse_is_an_error_at_its_line() {
     assert_uncovered_at(&harness, "app/package.json", ("app/package.json", Some(2)));
 }
 
+#[test]
+fn a_vcpkg_manifest_of_the_wrong_shape_is_named() {
+    let harness = hubless("vcpkg-shape");
+    harness.write_source("app/vcpkg.json", "{\"dependencies\": {\"fmt\": \"1\"}}");
+    assert_not_checked(&harness, "not used by MODULE.bazel: app/vcpkg.json (vcpkg)");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_used_link_to_a_lock_is_an_error() {

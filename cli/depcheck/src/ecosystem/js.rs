@@ -8,7 +8,7 @@ use crate::version::satisfies_for;
 use crate::{DepInfo, DepcheckError};
 use dx_ecosystems::Language;
 
-use super::{manifest_json, normalize_lower};
+use super::{manifest_json, manifest_section, normalize_lower};
 
 const CONCRETE_FIELDS: [(&str, &str, bool); 3] = [
     ("dependencies", "prod", false),
@@ -57,19 +57,6 @@ impl PnpmLock {
     pub fn package_names(&self) -> BTreeSet<String> {
         self.packages.iter().map(|entry| entry.0.clone()).collect()
     }
-}
-
-fn manifest_section<'data>(
-    data: &'data Value,
-    field: &str,
-) -> Result<Option<&'data serde_json::Map<String, Value>>, DepcheckError> {
-    let Some(section) = data.get(field).filter(|found| !found.is_null()) else {
-        return Ok(None);
-    };
-    section
-        .as_object()
-        .map(Some)
-        .ok_or_else(|| DepcheckError::ManifestParse(format!("{field} must be an object")))
 }
 
 fn manifest_spec(field: &str, name: &str, spec: &Value) -> Result<String, DepcheckError> {

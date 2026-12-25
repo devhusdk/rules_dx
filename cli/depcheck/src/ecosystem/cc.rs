@@ -5,23 +5,34 @@ use std::path::Path;
 use crate::toml_util::{toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError};
 
-use super::{keyed_strings, lock_json, manifest_json, normalize_snake};
+use super::{
+    keyed_strings, lock_json, manifest_json, manifest_section, normalize_snake, wrong_shape,
+};
 
 pub(crate) const VCPKG: &str = "vcpkg";
 
 pub(crate) fn vcpkg_declares(path: &Path) -> Result<bool, DepcheckError> {
     let data = manifest_json(path)?;
-    let lists_any = |owner: &Value| {
-        owner
-            .get("dependencies")
-            .and_then(Value::as_array)
-            .is_some_and(|found| !found.is_empty())
-    };
-    Ok(lists_any(&data)
-        || data
-            .get("features")
-            .and_then(Value::as_object)
-            .is_some_and(|features| features.values().any(lists_any)))
+    if !data.is_object() {
+        return Err(wrong_shape("the top level", "an object"));
+    }
+    let mut declares = lists_any(&data, "")?;
+    for (name, feature) in manifest_section(&data, "features")?.into_iter().flatten() {
+        let field = format!("features.{name}");
+        if !feature.is_object() {
+            return Err(wrong_shape(&field, "an object"));
+        }
+        declares |= lists_any(feature, &format!("{field}."))?;
+    }
+    Ok(declares)
+}
+
+fn lists_any(owner: &Value, prefix: &str) -> Result<bool, DepcheckError> {
+    match owner.get("dependencies") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Array(found)) => Ok(!found.is_empty()),
+        Some(_) => Err(wrong_shape(&format!("{prefix}dependencies"), "an array")),
+    }
 }
 
 #[inline]

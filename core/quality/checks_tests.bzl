@@ -1,14 +1,19 @@
 """Tests that a check target gives the results its target would get from the bundles, which then skip that target."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//ansible/private/quality:ansible.bzl", _ANSIBLE_MEMBER = "MEMBER")
+load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:wrapper.bzl", "dx_declare_checked")
 load("//core/testing:defs.bzl", "target_test")
+load("//dockerfile/private/quality:dockerfile.bzl", _DOCKERFILE_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER")
+load("//terraform/private/quality:terraform.bzl", _TERRAFORM_MEMBER = "MEMBER")
 load(":checks.bzl", "dx_check_aspect", "dx_check_rule")
 load(":families/core.bzl", _CORE_MEMBER = "MEMBER")
 load(":families/text.bzl", _TEXT_MEMBER = "MEMBER")
+load(":families/yaml.bzl", _YAML_MEMBER = "MEMBER")
 load(":fixtures.bzl", "real_source_target")
 load(":real_core.bzl", "real_make_bundle_aspect", "real_make_guard_aspect")
 
@@ -28,6 +33,29 @@ _CHECKS = {"format": _format_check, "lint": _lint_check, "typecheck": _typecheck
 
 _text_format_check_aspect = dx_check_aspect("format", [_TEXT_MEMBER])
 _text_format_check = dx_check_rule("format", _text_format_check_aspect)
+
+_yaml_aspect = dx_check_aspect("format", [_YAML_MEMBER])
+_yaml_check = dx_check_rule("format", _yaml_aspect)
+_ansible_aspect = dx_check_aspect("format", [_ANSIBLE_MEMBER])
+_ansible_check = dx_check_rule("format", _ansible_aspect)
+_yaml_and_ansible_aspect = dx_check_aspect("format", [_ANSIBLE_MEMBER, _YAML_MEMBER])
+_yaml_and_ansible_check = dx_check_rule("format", _yaml_and_ansible_aspect)
+_terraform_aspect = dx_check_aspect("lint", [_TERRAFORM_MEMBER, _TEXT_MEMBER])
+_terraform_check = dx_check_rule("lint", _terraform_aspect)
+_dockerfile_aspect = dx_check_aspect("lint", [_DOCKERFILE_MEMBER, _TEXT_MEMBER])
+_dockerfile_check = dx_check_rule("lint", _dockerfile_aspect)
+
+_SPLIT_SETTINGS = {str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:shared_policy"))}
+
+_default_failure_test = failure_test_rule()
+_opted_in_failure_test = failure_test_rule(_SPLIT_SETTINGS)
+
+_SPLIT_FILES = {"ansible": "play.yml", "dockerfile": "Dockerfile", "terraform": "main.tf", "yaml": "plain.yaml"}
+
+_SPLIT_CASES = [
+    ("format", "yamlfmt", ["ansible", "yaml"], {"ansible": (_yaml_check, _opted_in_failure_test), "yaml": (_ansible_check, _default_failure_test)}),
+    ("lint", "trivy_config", ["dockerfile", "terraform"], {"dockerfile": (_terraform_check, _default_failure_test), "terraform": (_dockerfile_check, _opted_in_failure_test)}),
+]
 
 _GUARD = real_make_guard_aspect(_MEMBERS)
 _FORMAT_BUNDLE = real_make_bundle_aspect("format", _MEMBERS, _GUARD, skip_tagged = True)
@@ -50,6 +78,8 @@ def _results_test(want, groups = _GROUPS, builds_nothing = False, **kwargs):
 
 _OWNER = "checks_analysis_owner"
 _CRATE = "checks_analysis_crate"
+_TEST = "checks_analysis_test"
+_YAMLFMT = "checks_analysis_yamlfmt"
 
 _LINT_RESULTS = [_OWNER + "-real-lint-rust.pb", _OWNER + "-real-lint-text.pb"]
 
@@ -57,18 +87,21 @@ _owner_format_test = _results_test([_OWNER + "-real-format-rust.pb"])
 _owner_lint_test = _results_test(_LINT_RESULTS, builds_nothing = True)
 _owner_typecheck_test = _results_test([_OWNER + "-real-typecheck-rust.pb"])
 _crate_format_test = _results_test([_CRATE + "-real-format-rust.pb"])
+_test_format_test = _results_test([_TEST + "-real-format-rust.pb"])
 _empty_test = _results_test([])
+_split_test = _results_test([_YAMLFMT + "-real-format-ansible.pb", _YAMLFMT + "-real-format-yaml.pb"], config_settings = _SPLIT_SETTINGS)
 _bundle_skips_test = _results_test([], groups = [], extra_target_under_test_aspects = [_LINT_BUNDLE])
 _bundle_leaves_crate_test = _results_test([], extra_target_under_test_aspects = [_FORMAT_BUNDLE])
 _bundle_leaves_check_test = _results_test(_LINT_RESULTS, extra_target_under_test_aspects = [_LINT_BUNDLE])
 
 def checks_analysis_tests(name):
-    """Instantiates the tests over one owner of sources, one plain crate with a test, and checks that lack a tool."""
+    """Instantiates the tests over one owner of sources, one plain crate with a test, and checks that lack a tool or a class of its sources."""
     sources = ["//core/quality/testdata:plain"]
     if [name + "_owner", name + "_crate"] != [_OWNER, _CRATE]:
         fail("checks_analysis_tests: the expected result files are those of the name checks_analysis")
     dx_declare_checked(real_source_target, name = _OWNER, checks = _CHECKS, rust_srcs = sources, tags = ["manual"])
     dx_declare_checked(rust_library, name = _CRATE, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
+    dx_declare_checked(rust_test, name = _TEST, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
     rust_test(name = name + "_raw", crate = ":" + _CRATE, edition = "2021", tags = ["manual"])
     for case, target in {
         "empty": "//core/quality/testdata:fixture_real_text",
@@ -76,6 +109,24 @@ def checks_analysis_tests(name):
         "plain": "//core/quality/testdata:fixture_unrecognized_js",
     }.items():
         _text_format_check(name = name + "_" + case + "_check", owner = name + "_" + case, tags = ["manual"], target = target)
+    failures = {
+        "owned": "the policy selects rustfmt for core/quality/testdata/clean.rs, but no member of the format check runs it",
+        "plain": "the policy selects biome for core/quality/testdata/real_dirty.js, but no member of the format check runs it",
+    }
+    for class_id, file in _SPLIT_FILES.items():
+        write_file(name = name + "_" + class_id + "_file", out = name + "_files/" + file, content = [], tags = ["manual"])
+    for kind, tool, classes, checks in _SPLIT_CASES:
+        owner = name + "_" + tool
+        real_source_target(name = owner, tags = ["manual"], **{class_id + "_srcs": [":" + name + "_" + class_id + "_file"] for class_id in classes})
+        for class_id, (check, fails) in checks.items():
+            check(name = name + "_" + class_id + "_check", owner = owner, tags = ["manual"], target = ":" + owner)
+            fails(
+                name = name + "_lacks_class_" + class_id,
+                size = "small",
+                expected_failure_substring = tool + " for " + native.package_name() + "/" + name + "_files/" + _SPLIT_FILES[class_id] + ", but no member of the " + kind + " check runs it",
+                target_under_test = ":" + name + "_" + class_id + "_check",
+            )
+    _yaml_and_ansible_check(name = name + "_split_check", owner = _YAMLFMT, tags = ["manual"], target = ":" + _YAMLFMT)
     cases = {
         "bundle_leaves_check": (_bundle_leaves_check_test, _OWNER + ".lint"),
         "bundle_leaves_crate": (_bundle_leaves_crate_test, name + "_raw"),
@@ -85,13 +136,11 @@ def checks_analysis_tests(name):
         "owner_format": (_owner_format_test, _OWNER + ".format"),
         "owner_lint": (_owner_lint_test, _OWNER + ".lint"),
         "owner_typecheck": (_owner_typecheck_test, _OWNER + ".typecheck"),
+        "split_format": (_split_test, name + "_split_check"),
+        "test_format": (_test_format_test, _TEST + ".format"),
     }
     for case, (test, target) in cases.items():
         test(name = name + "_" + case, size = "small", target_under_test = ":" + target)
-    failures = {
-        "owned": "the policy selects rustfmt for core/quality/testdata/clean.rs, but no member of the format check runs it",
-        "plain": "the policy selects biome for core/quality/testdata/real_dirty.js, but no member of the format check runs it",
-    }
     for case, problem in failures.items():
         failure_test(name = name + "_lacks_tool_" + case, expected_failure_substring = problem, target = ":" + name + "_" + case + "_check")
-    native.test_suite(name = name, tests = [":" + name + "_" + case for case in cases] + [":" + name + "_lacks_tool_" + case for case in failures])
+    native.test_suite(name = name, tests = [":" + name + "_" + case for case in cases] + [":" + name + "_lacks_tool_" + case for case in failures] + [":" + name + "_lacks_class_" + class_id for class_id in _SPLIT_FILES])

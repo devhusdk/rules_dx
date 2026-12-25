@@ -825,7 +825,7 @@ def _checked_owner_kwargs(name, checks, kwargs):
     return kwargs | {"tags": dx_with_tag(kwargs.get("tags"), HAS_CHECKS_TAG)}
 
 def _declare_checks(owner, target, checks, kwargs):
-    """Declares the check targets of an owner from the kwargs its user gave, without the kinds that a no-<kind> tag turns off."""
+    """Declares the check targets of an owner from the kwargs its user gave, without the kinds that a no-<kind> tag turns off. They are testonly, because a test rule is testonly without saying so and nothing depends on them."""
     if checks == None:
         return
     tags = kwargs.get("tags") or []
@@ -836,8 +836,8 @@ def _declare_checks(owner, target, checks, kwargs):
                 owner = owner,
                 target = ":" + target,
                 tags = _check_tags(kind, tags),
+                testonly = True,
                 visibility = ["//visibility:private"],
-                **dx_pick_kwargs(kwargs, ("testonly",)),
             )
 
 def dx_declare_checked(owner_rule, name, checks = None, **kwargs):

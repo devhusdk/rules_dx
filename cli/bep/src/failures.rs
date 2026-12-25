@@ -15,6 +15,7 @@ use super::{Events, file_uri_to_path};
 
 const CANCELLED: &str = "cancelled";
 const MESSAGE_LIMIT: usize = 1000;
+const TRACEBACK: &str = "Traceback ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureStage {
@@ -117,8 +118,15 @@ struct TargetFailure {
     stage: FailureStage,
 }
 
-fn first_line(text: &str) -> Option<String> {
-    let line = text.lines().next()?.trim();
+fn summary_line(text: &str) -> Option<String> {
+    let mut lines = text.lines();
+    let first = lines.next()?;
+    let line = if first.starts_with(TRACEBACK) {
+        lines.next_back().unwrap_or(first)
+    } else {
+        first
+    }
+    .trim();
     if line.is_empty() {
         return None;
     }
@@ -190,26 +198,24 @@ const fn aborted_class(reason: AbortReason) -> Option<(FailureStage, &'static st
     }
 }
 
-fn target_of(id: &Id) -> Option<(&str, Option<String>)> {
-    if let Id::TargetCompleted(ref target) = *id {
-        return Some((
-            &target.label,
+fn target_of(id: &Id) -> Option<(String, Option<String>)> {
+    match *id {
+        Id::TargetCompleted(ref target) => Some((
+            target.label.clone(),
             configuration_id(target.configuration.as_ref()),
-        ));
-    }
-    if let Id::ConfiguredLabel(ref target) = *id {
-        return Some((
-            &target.label,
+        )),
+        Id::ConfiguredLabel(ref target) => Some((
+            target.label.clone(),
             configuration_id(target.configuration.as_ref()),
-        ));
+        )),
+        Id::UnconfiguredLabel(ref target) => Some((target.label.clone(), None)),
+        Id::TargetConfigured(ref target) => Some((target.label.clone(), None)),
+        Id::Package(ref package) => Some((package.name.clone(), None)),
+        Id::Pattern(ref expanded) | Id::PatternSkipped(ref expanded) => {
+            Some((expanded.pattern.join(" "), None))
+        }
+        _ => None,
     }
-    if let Id::UnconfiguredLabel(ref target) = *id {
-        return Some((&target.label, None));
-    }
-    if let Id::TargetConfigured(ref target) = *id {
-        return Some((&target.label, None));
-    }
-    None
 }
 
 fn record_configured(
@@ -256,14 +262,18 @@ fn record_aborted(id: &Id, aborted: &Aborted, targets: &mut Vec<TargetFailure>) 
     let Some((label, configuration)) = target_of(id) else {
         return;
     };
-    let Some((stage, category)) = aborted_class(aborted.reason()) else {
+    let reason = aborted.reason();
+    if matches!(*id, Id::Pattern(_) | Id::PatternSkipped(_)) && reason == AbortReason::Incomplete {
+        return;
+    }
+    let Some((stage, category)) = aborted_class(reason) else {
         return;
     };
     targets.push(TargetFailure {
         category,
         configuration,
-        label: label.to_owned(),
-        message: first_line(&aborted.description),
+        label,
+        message: summary_line(&aborted.description),
         stage,
     });
 }
@@ -285,7 +295,7 @@ fn record_completed(id: &Id, completed: &TargetComplete, targets: &mut Vec<Targe
         label: target.label.clone(),
         message: detail
             .filter(|_| stage != FailureStage::Unknown)
-            .and_then(|found| first_line(&found.message)),
+            .and_then(|found| summary_line(&found.message)),
         stage,
     });
 }
@@ -675,6 +685,46 @@ mod tests {
                 "{reason}"
             );
         }
+    }
+
+    #[test]
+    fn packages_and_patterns_that_do_not_load_are_failures() {
+        let syntax = r#"{"id":{"package":{"name":"//broken"}},"aborted":{"reason":"LOADING_FAILURE","description":"syntax error at 'newline': expected ,"}}"#;
+        let target = r#"{"id":{"pattern":{"pattern":["//broken:t"]}},"aborted":{"reason":"LOADING_FAILURE","description":"no such target '//broken:t'"}}"#;
+        let glob = r#"{"id":{"package":{"name":"//globs"}},"aborted":{"reason":"LOADING_FAILURE","description":"Traceback (most recent call last):\n\tFile \"/w/globs/BUILD.bazel\", line 1, column 30, in <toplevel>\n\t\tfilegroup(name = \"x\", srcs = glob([\"*.none\"]))\nError in glob: no match"}}"#;
+        let rest = r#"{"id":{"pattern":{"pattern":["//a:b","//broken:t"]}},"aborted":{"reason":"INCOMPLETE"}}"#;
+        let found = collect(&[syntax, target, glob, rest]);
+        let reported: Vec<_> = found
+            .failures
+            .iter()
+            .map(|failure| {
+                (
+                    failure.target.as_deref(),
+                    failure.category,
+                    failure.message.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            reported,
+            [
+                (
+                    Some("//broken"),
+                    "loading_failed",
+                    Some("syntax error at 'newline': expected ,")
+                ),
+                (
+                    Some("//broken:t"),
+                    "loading_failed",
+                    Some("no such target '//broken:t'")
+                ),
+                (
+                    Some("//globs"),
+                    "loading_failed",
+                    Some("Error in glob: no match")
+                ),
+            ]
+        );
     }
 
     #[test]

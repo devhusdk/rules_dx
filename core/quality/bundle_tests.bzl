@@ -170,7 +170,7 @@ def _rows_impl(rows, bundle):
         asserts.equals(env, _results_of(rows), _results(env))
         if bundle:
             actions = analysistest.target_under_test(env).actions
-            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality") and a.argv[1] == "quality_exec"])
+            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality") and "--plan" in a.argv])
             for mnemonic in ["DxQualityPlan", "DxQualityParse"]:
                 asserts.equals(env, toolchains, len([a for a in actions if a.mnemonic == mnemonic]), "the bundle runs the split shards of each toolchain in one " + mnemonic)
         return analysistest.end(env)

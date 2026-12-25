@@ -1,0 +1,1 @@
+{"type": "record", "name": "Point", "namespace": "dx.b", "fields": [{"name": "flat", "type": "dx.a.Point"}, {"name": "z", "type": "int"}]}

@@ -40,6 +40,12 @@ javascript_library(
     visibility = ["//javascript/tests:__pkg__"],
 )
 
+javascript_library(
+    name = "stylelint_mjs",
+    srcs = ["stylelint.mjs"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
 js_library(
     name = "eslint_packages",
     deps = [
@@ -188,15 +194,21 @@ js_binary(
 
 gplint_bin.gplint_binary(name = "gplint")
 
-js_binary(
-    name = "stylelint",
-    data = [
+js_library(
+    name = "stylelint_packages",
+    visibility = ["//javascript/tests:__pkg__"],
+    deps = [
         "//javascript/private/quality:node_modules/stylelint",
         "//javascript/private/quality:node_modules/stylelint-config-recess-order",
         "//javascript/private/quality:node_modules/stylelint-config-standard",
         "//javascript/private/quality:node_modules/stylelint-order",
         "//javascript/private/quality:node_modules/stylelint-scss",
     ],
+)
+
+js_binary(
+    name = "stylelint",
+    data = [":stylelint_packages"],
     entry_point = "stylelint.mjs",
 )
 

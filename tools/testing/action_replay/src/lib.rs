@@ -165,26 +165,14 @@ fn argv_of(action: &Value) -> Vec<String> {
     list(&action["argv"]).iter().map(text).collect()
 }
 
-// Why: an aspect cannot read the execution requirements of an action, so an action of the same mnemonic that is mapped shows that Bazel maps them.
-fn maps_paths(manifest: &Value, mnemonic: &Value) -> bool {
-    list(&manifest["actions"])
-        .iter()
-        .chain(
-            list(&manifest["builds"])
-                .iter()
-                .map(|build| &build["action"]),
-        )
-        .any(|action| {
-            action["mnemonic"] == *mnemonic && is_path_mapped(&argv_of(action), &action["outputs"])
-        })
-}
-
 // Why: Bazel maps an action whose inputs share a mapped path only after it has compared their digests, so its arguments still name the configurations during analysis.
 fn is_mapped_at_execution(
     action: &Value,
-    manifest: &Value,
     staged: impl Fn(&str) -> Result<PathBuf, String>,
 ) -> Result<bool, String> {
+    if !action["maps_paths"].as_bool().unwrap_or_default() {
+        return Ok(false);
+    }
     let contents = |path: &str| {
         let mut files = Outputs::new();
         read_output(&staged(path)?, String::new(), &mut files)
@@ -214,7 +202,7 @@ fn is_mapped_at_execution(
         }
         shares_a_path = true;
     }
-    Ok(shares_a_path && maps_paths(manifest, &action["mnemonic"]))
+    Ok(shares_a_path)
 }
 
 fn zip_entries(root: &Path, argv: Vec<String>) -> io::Result<Vec<String>> {
@@ -441,7 +429,7 @@ pub fn replay(
     let tools = &manifest["tools"];
     let staged = text(&manifest["staged"]);
     let analyzed = argv_of(action);
-    let is_mapped_late = is_mapped_at_execution(action, manifest, |path| {
+    let is_mapped_late = is_mapped_at_execution(action, |path| {
         dx_testing_base::rlocation(&format!("{staged}/{path}")).map_err(|err| err.to_string())
     })?;
     let strip = is_mapped_late || is_path_mapped(&analyzed, &action["outputs"]);

@@ -274,6 +274,9 @@ common --local_resources=memory=HOST_RAM*.25
 # Leave a quarter of the CPUs for the rest of the machine.
 common --local_resources=cpu=HOST_CPUS*.75
 
+# Give each local action its CPUs and memory in the order the actions asked, so one that needs several CPUs is not passed over by small ones.
+build --experimental_prevent_local_action_starvation
+
 # Stop an idle Bazel server when the host runs low on memory.
 startup --shutdown_on_low_sys_mem
 

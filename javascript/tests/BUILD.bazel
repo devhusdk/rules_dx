@@ -1,9 +1,8 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//javascript:defs.bzl", "javascript_test")
+load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
@@ -72,6 +71,17 @@ javascript_test(
         "//javascript/private/quality/bin:mdx_tsc_mjs",
     ],
     main = "mdx_tsc_test.mjs",
+    runner = "node",
+)
+
+javascript_test(
+    name = "stylelint_packages_test",
+    size = "small",
+    data = [
+        "//javascript/private/quality/bin:stylelint_mjs",
+        "//javascript/private/quality/bin:stylelint_packages",
+    ],
+    main = "stylelint_packages_test.mjs",
     runner = "node",
 )
 

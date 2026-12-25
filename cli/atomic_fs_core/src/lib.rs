@@ -108,7 +108,7 @@ impl StagedFile {
 }
 
 fn staging_for(path: &Path) -> io::Result<tempfile::NamedTempFile> {
-    staging_with(path, &|staging| open_staging(staging, 0o600))
+    staging_with(path, &open_private_staging)
 }
 
 fn staging_with(
@@ -144,26 +144,31 @@ pub(crate) fn create_dirs(dir: &Path) -> io::Result<()> {
 
 #[cfg(unix)]
 fn open_staging_with(path: &Path, permissions: &fs::Permissions) -> io::Result<File> {
-    use std::os::unix::fs::PermissionsExt as _;
-    open_staging(path, permissions.mode() & 0o777)
+    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+    open_staging(
+        path,
+        fs::OpenOptions::new().mode(permissions.mode() & 0o777),
+    )
 }
 
 #[cfg(not(unix))]
 fn open_staging_with(path: &Path, _permissions: &fs::Permissions) -> io::Result<File> {
-    open_staging(path, 0o600)
+    open_private_staging(path)
 }
 
-fn open_staging(path: &Path, mode: u32) -> io::Result<File> {
-    let mut options = fs::OpenOptions::new();
-    let staging = options.read(true).write(true).create_new(true);
-    #[cfg(unix)]
-    let staging = {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        staging.mode(mode)
-    };
-    #[cfg(not(unix))]
-    let _unix_only = mode;
-    staging.open(path)
+#[cfg(unix)]
+fn open_private_staging(path: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    open_staging(path, fs::OpenOptions::new().mode(0o600))
+}
+
+#[cfg(not(unix))]
+fn open_private_staging(path: &Path) -> io::Result<File> {
+    open_staging(path, &mut fs::OpenOptions::new())
+}
+
+fn open_staging(path: &Path, options: &mut fs::OpenOptions) -> io::Result<File> {
+    options.read(true).write(true).create_new(true).open(path)
 }
 
 fn truncated_name(path: &Path) -> String {

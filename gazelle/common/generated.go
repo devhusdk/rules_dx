@@ -170,8 +170,12 @@ var writtenAttrs = map[string]attrCheck{
 	"app_module":      anyValue,
 	"app_name":        anyValue,
 	"app_version":     anyValue,
-	"bundle_id":       anyValue,
-	"compile_data":    ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
+	"args": ofKinds(func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		srcs := ExprSources(args.File, r.Attr("srcs"))
+		return len(srcs) == 1 && SameExpr(value, rule.ExprFromValue([]string{"$(rootpath " + srcs[0] + ")"}))
+	}, "ruby_test"),
+	"bundle_id":    anyValue,
+	"compile_data": ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
 	"config": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
 	}),
@@ -246,7 +250,19 @@ func (e *Entries) EditedAttrs(r *rule.Rule) []string {
 func (e *Entries) Unedited(r *rule.Rule) bool { return !e.editedAttrs(r, e.written(r)) }
 
 func (e *Entries) outlivesSources(r *rule.Rule) bool {
-	return !HasSourceOnDisk(e.args, r) && (e.namesLabel(ruleSources(e.args.File, r)) || !e.Unedited(r))
+	return !HasSourceOnDisk(e.args, r) && (e.namesLabel(e.ownSources(r)) || !e.Unedited(r))
+}
+
+func (e *Entries) ownSources(r *rule.Rule) []string {
+	files := ruleSources(e.args.File, r)
+	if len(ExprSources(e.args.File, r.Attr("srcs"))) == 0 {
+		return files
+	}
+	runner := r.AttrString("main")
+	if runner == "" || CanonicalLabel(e.from(), runner).Repo == "" {
+		return files
+	}
+	return slices.DeleteFunc(files, func(file string) bool { return file == runner })
 }
 
 func (e *Entries) namesLabel(srcs []string) bool {
@@ -275,7 +291,7 @@ func (e *Entries) AllGone(r *rule.Rule, attrs []string, isEntry func(file string
 func LostRule(args language.GenerateArgs, kinds map[string]rule.KindInfo, isEntry func(file string) bool, couldWrite func(r *rule.Rule, files []string) bool) func(*rule.Rule) bool {
 	entries := NewEntries(args, kinds)
 	return func(r *rule.Rule) bool {
-		files := ruleSources(args.File, r)
+		files := entries.ownSources(r)
 		return !entries.namesLabel(files) && entries.AllGone(r, sourceAttrs, isEntry) && entries.Unedited(r) && couldWrite(r, files)
 	}
 }
@@ -329,7 +345,7 @@ func (e *Entries) brokenLibrary(r *rule.Rule, kind, name string) bool {
 
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
 	entries := NewEntries(args, nil)
-	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(args.File, r), entries.generated) }
+	return func(r *rule.Rule) bool { return slices.ContainsFunc(entries.ownSources(r), entries.generated) }
 }
 
 func consumesUndeclared(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {

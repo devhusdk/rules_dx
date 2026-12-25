@@ -2,7 +2,6 @@ use core::fmt::Display;
 use dx_bep::{Foreign, OutputAccount, OutputEvents};
 use dx_exec_core::common::own_account;
 use dx_plan::plan::{DOCS_SHARD_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP};
-use dx_plan::resolve::QueryRunner;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -43,33 +42,7 @@ pub(crate) fn built_shards(
     Ok(shards)
 }
 
-fn tool_path(workspace: &Path, execution_root: Option<&Path>, path: &str) -> PathBuf {
-    match execution_root {
-        Some(root) if path.starts_with("external/") => {
-            dx_tool_resolve::join_under(&root.to_string_lossy(), path)
-        }
-        _ => workspace.join(path),
-    }
-}
-
-pub(crate) fn execution_root(
-    query_runner: &dyn QueryRunner,
-    workspace: &Path,
-    startup: &[String],
-) -> Option<PathBuf> {
-    let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Info, startup);
-    argv.push("execution_root".to_owned());
-    let result = query_runner.run_info(&argv, workspace).ok()?;
-    let text = String::from_utf8_lossy(&result.stdout);
-    let line = text.trim();
-    (result.code == Some(0) && !line.is_empty()).then(|| PathBuf::from(line))
-}
-
-fn built_mdbook(
-    events: &OutputEvents,
-    workspace: &Path,
-    execution_root: Option<&Path>,
-) -> Result<PathBuf, dx_error::DxError> {
+fn built_mdbook(events: &OutputEvents, workspace: &Path) -> Result<PathBuf, dx_error::DxError> {
     let account = group_account(events, DOCS_TOOLS_OUTPUT_GROUP, workspace)?;
     let mut tools = BTreeMap::new();
     for artifact in account
@@ -79,8 +52,7 @@ fn built_mdbook(
     {
         for line in String::from_utf8_lossy(&artifact.bytes).lines() {
             if let Some((name, path)) = line.split_once('\t') {
-                let _unused =
-                    tools.insert(name.to_owned(), tool_path(workspace, execution_root, path));
+                let _unused = tools.insert(name.to_owned(), workspace.join(path));
             }
         }
     }
@@ -126,10 +98,9 @@ where
 pub(crate) fn build_index(
     events: &OutputEvents,
     workspace: &Path,
-    execution_root: Option<&Path>,
     shards: &[PathBuf],
 ) -> Result<PathBuf, dx_error::DxError> {
-    let mdbook = built_mdbook(events, workspace, execution_root)?;
+    let mdbook = built_mdbook(events, workspace)?;
     let root = workspace.join(INDEX_DIR);
     let work = root.join("work");
     let out = root.join("index");
@@ -172,21 +143,6 @@ pub(crate) fn build_index(
 mod tests {
     use super::*;
     use dx_path::posix_str;
-
-    #[test]
-    fn external_tools_resolve_under_the_execution_root() {
-        let root = Path::new("/out/execroot/_main");
-        let path = tool_path(Path::new("/w"), Some(root), "external/mdbook+/bin/mdbook");
-        assert_eq!(
-            path,
-            root.join("external")
-                .join("mdbook+")
-                .join("bin")
-                .join("mdbook")
-        );
-        let agg = tool_path(Path::new("/w"), Some(root), "bazel-out/k8/bin/agg");
-        assert_eq!(agg, Path::new("/w").join("bazel-out/k8/bin/agg"));
-    }
 
     #[test]
     fn aggregate_gets_every_shard_once_in_order() {

@@ -10,6 +10,7 @@ load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bcr.bzl", "bcr_check")
 load(":bcr_tests.bzl", "bcr_unit_tests")
+load(":inventory.bzl", "shipped_inventory")
 load(":inventory_tests.bzl", "inventory_file_tests", "inventory_runtime_file_tests", "inventory_unit_tests")
 load(":matrix.bzl", "release_cells", "release_matrix_cell", "release_matrix_file")
 load(":matrix_tests.bzl", "matrix_unit_tests")
@@ -718,6 +719,18 @@ sbom_file_tests(
     name = "runtime_sbom_demo_lists_runtime",
     spdx = ":runtime_sbom_demo_spdx",
     want = "39c6c01f30d6b5e3bc7f2e2bed8aebac8bfb8dba43d5359a9ca00f7a26c37419",
+)
+
+shipped_inventory(
+    name = "quality_exec_inventory",
+    app = "//core/quality/exec:quality_exec",
+)
+
+notice_bundle(
+    name = "quality_exec",
+    inventory = ":quality_exec_inventory",
+    root = "//core/quality/exec:quality_exec",
+    texts = [":quality_exec_inventory_texts"],
 )
 
 notice_bundle(

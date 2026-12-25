@@ -22,6 +22,10 @@ func IsTestSource(name string) bool {
 	return common.IsTestSource(name, SupportedExts, TestSourceSuffixes)
 }
 
+func isSpec(name string) bool {
+	return common.IsTestSource(name, SupportedExts, []string{"_spec"})
+}
+
 func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
 
 func ClassIdentity(name string) string { return common.ClassIdentity(name, SupportedExts) }

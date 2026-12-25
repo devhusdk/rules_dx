@@ -177,7 +177,6 @@ fn the_binary_asks_its_host_on_stdin_and_stdout() {
     let capture_path = root.join("capture.json");
     let mut child = dx_test_scratch::KillOnDrop::new(
         Command::new(dx_testing::env_file("DX_QUALITY_EXEC"))
-            .arg("quality_exec")
             .arg("--hosted")
             .arg("--plan")
             .arg(&plan_path)

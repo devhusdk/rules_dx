@@ -193,7 +193,7 @@ _REAL_BASE_ATTRS = {
         allow_files = True,
     ),
     "_quality_exec": attr.label(
-        default = "@dx_prebuilt//dx:quality_exec",
+        default = "@dx_prebuilt//:quality_exec",
         executable = True,
         cfg = "exec",
         allow_files = True,
@@ -391,9 +391,9 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
         for (plan, capture) in pairs:
             args.add("--plan", plan)
             args.add("--capture", capture)
-        return struct(executable = ctx.executable._quality_exec, args = ["quality_exec", args], tools = tools, env = {})
+        return struct(executable = ctx.executable._quality_exec, args = [args], tools = tools, env = {})
     args.add(ctx.executable._quality_exec, format = "exec=%s")
-    args.add_all(["quality_exec", "--hosted"], format_each = "arg=%s")
+    args.add("--hosted", format = "arg=%s")
     for (plan, capture) in pairs:
         args.add_all(["--plan", plan, "--capture", capture], format_each = "arg=%s")
     for tool in sorted(hosted.keys()):

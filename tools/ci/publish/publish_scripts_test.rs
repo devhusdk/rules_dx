@@ -220,6 +220,11 @@ mod tests {
         let (dx, others): (Vec<&[&str; 3]>, Vec<_>) =
             entries.iter().partition(|entry| entry[0] == "dx");
         let platforms: Vec<&str> = dx.iter().map(|entry| entry[1]).collect();
+        let licences: Vec<String> = platforms
+            .iter()
+            .map(|platform| format!("dx-quality-exec-{}-LICENSE", platform.replacen('_', "-", 1)))
+            .chain(["dx-ldoc-main-LICENSE".to_owned()])
+            .collect();
         let mut harness = release(&platforms);
         for [_, platform, asset] in dx {
             let cell = platform.replacen('_', "-", 1);
@@ -232,13 +237,17 @@ mod tests {
                 harness = harness.file(&format!("out/dx-shim-{cell}"), RELEASED_DX_SHA256);
             }
         }
-        for asset in others.iter().map(|entry| entry[2]).chain([
-            "dx-haskell-gmp-LICENSE",
-            "dx-haskell-gmp-ghc-source.tar.xz",
-            "dx-haskell-gmp-source.patch",
-            "dx-haskell-gmp-source.tar.xz",
-            "dx-ldoc-main-LICENSE",
-        ]) {
+        for asset in others
+            .iter()
+            .map(|entry| entry[2])
+            .chain([
+                "dx-haskell-gmp-LICENSE",
+                "dx-haskell-gmp-ghc-source.tar.xz",
+                "dx-haskell-gmp-source.patch",
+                "dx-haskell-gmp-source.tar.xz",
+            ])
+            .chain(licences.iter().map(String::as_str))
+        {
             harness = harness.file(&format!("out/{asset}"), asset);
         }
 
@@ -253,14 +262,18 @@ mod tests {
             .map(|(_, file)| file)
             .collect();
         let uploaded = harness.read("out/files.list");
-        for [_, _, asset] in &entries {
+        for asset in entries
+            .iter()
+            .map(|entry| entry[2])
+            .chain(licences.iter().map(String::as_str))
+        {
             assert_eq!(
-                listed.iter().filter(|file| *file == asset).count(),
+                listed.iter().filter(|file| **file == asset).count(),
                 1,
                 "{asset} in the checksum manifests"
             );
             assert!(
-                uploaded.lines().any(|file| file == *asset),
+                uploaded.lines().any(|file| file == asset),
                 "{asset} in files.list"
             );
         }

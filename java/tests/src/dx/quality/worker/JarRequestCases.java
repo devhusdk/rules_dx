@@ -59,20 +59,15 @@ final class JarRequestCases {
 
   static void jarsWithoutDigestsAreCopied(final Path dir) throws IOException {
     final JarCopies jars = JarCopies.in(dir);
-    final String mapped = write(dir, "bazel-out/cfg/bin/a.jar", FIRST).toString();
-    final String unmapped = dir.resolve("bazel-out/k8-opt-exec/bin/a.jar").toString();
-    final List<String> lines = List.of("classpath=" + mapped);
-    final String copy = jars.request(lines, List.of(input(unmapped, FIRST))).get(0);
-    expect(!copy.equals(lines.get(0)), "a jar at a mapped path is copied", copy);
-    for (final List<Object> inputs : List.of(List.of(), List.<Object>of(input(mapped, "")))) {
-      final String same = jars.request(lines, inputs).get(0);
-      expect(same.equals(copy), "equal content without a digest uses the same copy", same);
-    }
-    write(dir, "bazel-out/cfg/bin/a.jar", "second");
-    final String changed = jars.request(lines, List.of(input(unmapped, "2"))).get(0);
-    final Path opened = Path.of(changed.substring(changed.indexOf('=') + 1));
+    final String jar = write(dir, JAR, FIRST).toString();
+    final String copy = copied(jars, jar, "");
+    expect(!copy.equals(jar), "a jar with an empty digest is copied", copy);
+    final String same = jars.request(List.of("classpath=" + jar), List.of()).get(0);
+    expect(same.equals("classpath=" + copy), "a jar that is no input uses the same copy", same);
+    write(dir, JAR, "second");
+    final String changed = copied(jars, jar, "");
     expect(
-        !changed.equals(copy) && Files.readString(opened).equals("second"),
+        !changed.equals(copy) && Files.readString(Path.of(changed)).equals("second"),
         "changed content without a digest gets its own copy",
         changed);
   }

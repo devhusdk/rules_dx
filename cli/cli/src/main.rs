@@ -61,7 +61,6 @@ use quality_xml_check as xml_check;
 use std::env;
 use std::env::ArgsOs;
 use std::ffi::OsString;
-use std::fs;
 use std::io::ErrorKind;
 use std::process;
 use std::sync::Arc;
@@ -289,7 +288,6 @@ fn run_as_tool() -> Option<i32> {
     };
     Some(match tool {
         Tool::Runner => quality_upstream_only::run_cli(&lossy(args)),
-        Tool::QualityExec => quality_exec::run_cli(&lossy(args)),
         Tool::QualityParse => quality_parse::action::parse_cli(&lossy(args)),
         Tool::QualityPlan => quality_runner::split::plan_cli(&lossy(args)),
         Tool::Markdown => quality_markdown::entry::run_process(&lossy(args)),
@@ -365,31 +363,24 @@ fn run_as_tool() -> Option<i32> {
 }
 
 fn apply_bazel_sh(invocation: &Invocation) {
-    use dx_process::bazel_sh::{BazelSh, explicit};
-    use dx_process_core::EnvChange;
-    if !(cfg!(windows) && help::runs_bazel(invocation.command)) {
+    let get = |name: &str| env::var_os(name);
+    if !(cfg!(windows) && help::runs_bazel(invocation.command))
+        || get("BAZEL_SH").is_some_and(|value| !value.is_empty())
+    {
         return;
     }
-    let get = |name: &str| env::var_os(name);
-    let read = |path: &Path| fs::read(path).ok();
-    match explicit(&get, &read) {
-        Some(BazelSh::Unset) => {
-            dx_process_core::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)]);
+    match portable_git::provision(&get).and_then(|git| {
+        let env = git.bazel_env(get("PATH"))?;
+        Ok((git, env))
+    }) {
+        Ok((git, env)) => {
+            dx_process_core::capture::init_git_program(git.git());
+            dx_process_core::init_bazel_env(env);
         }
-        Some(BazelSh::Keep | _) => {}
-        None => match portable_git::provision(&get).and_then(|git| {
-            let env = git.bazel_env(get("PATH"))?;
-            Ok((git, env))
-        }) {
-            Ok((git, env)) => {
-                dx_process_core::capture::init_git_program(git.git());
-                dx_process_core::init_bazel_env(env);
-            }
-            Err(message) => write_stderr(
-                &mut io::stderr(),
-                format_args!("dx: warning: cannot provide PortableGit ({message})\n"),
-            ),
-        },
+        Err(message) => write_stderr(
+            &mut io::stderr(),
+            format_args!("dx: warning: cannot provide PortableGit ({message})\n"),
+        ),
     }
 }
 

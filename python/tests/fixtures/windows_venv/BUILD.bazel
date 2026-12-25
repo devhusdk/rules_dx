@@ -1,6 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
-load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 # gazelle:resolve python first_party //python/tests/fixtures/windows_venv:first_party

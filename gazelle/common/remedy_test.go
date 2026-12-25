@@ -1,6 +1,7 @@
 package common
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"

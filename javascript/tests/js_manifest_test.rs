@@ -159,7 +159,11 @@ fn an_unusable_runfiles_environment_is_an_error_that_names_the_value() {
         let run = from_the_enclosing_tree("DX_JS_SOURCE_PROGRAM", &[(name, &missing)]);
         assert!(!run.status.success(), "{name}: {}", run.combined());
         let named = format!("{name}={missing}");
-        assert!(run.combined().contains(&named), "{named}: {}", run.combined());
+        assert!(
+            run.combined().contains(&named),
+            "{named}: {}",
+            run.combined()
+        );
     }
     scratch.close().expect("cleanup");
 }

@@ -109,12 +109,11 @@ pages list the rest.
 | --- | --- | --- |
 | `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
-| `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
+| `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update --outdated`. |
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
 | `--offline` | Use no network. Commands that build use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `update`. |
-| `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `bench`, `run`, `deploy`, `fetch`, `watch`. |
 | `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `bench`, `run`. |
 | `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
@@ -296,6 +295,14 @@ A flag on the command line wins over these.
 | `DX_OUTPUT=<mode>` | Default for `--output`. |
 | `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per `dx worktree` lane. Default `8g`. |
 | `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB. |
+| `DX_CACHE_DIR=<dir>` | Absolute path of the dx cache root. Default `$XDG_CACHE_HOME/dx`, else `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows). |
+| `DX_PROFILE_DIR=<dir>` | Keeps a trace of each Bazel `build`, `test`, `coverage` and `run` call dx makes. See [Timings](build.md#timings). |
+| `DX_WORKTREE_MAX_SLOTS=<n>` | Most slots `dx worktree` makes. Default `24`, `0` for no limit. |
+| `DX_REMOTE_CACHE_KEY=<key>` | Key of the [remote cache](../../remote-cache.md). Wins over the key files. |
+| `DX_REMOTE_CACHE_OFF=1` | Turns the remote cache off for one run. |
+| `DX_REMOTE_CACHE_READ_ONLY=1` | Turns remote cache uploads off for one run. `0` turns them on in a `dx worktree` slot. |
+| `DX_AUDIT_TODAY=<YYYY-MM-DD>` | The date `dx security` and `dx license` use for expiry and the advisory cache. Default today in UTC. |
+| `DX_ADVISORY_BASE=<url>` | Mirror that `dx security` reads advisory downloads from. See [Advisory data](audit.md#advisory-data). |
 | `DX_STOP_AT=<seconds>` | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results, and exits non-zero. |
 | `DX_AGENT_BYPASS=1` | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |
 | `NO_COLOR=<non-empty>` | Turn off color in `auto` mode. |

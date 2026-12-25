@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 mod tests;
 
 const TRIVY: PinnedTool<'static> = PinnedTool {
-    var: "DX_TRIVY",
+    var: "DX_TRIVY_BIN",
     label: dx_families::TRIVY,
 };
 

@@ -22,7 +22,7 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 12] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 13] = [
     (
         "--offline",
         &["--offline"],
@@ -56,6 +56,7 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 12] = [
         &["build", "test", "coverage", "bench", "run"],
     ),
     ("--hosts", &["--hosts=linux_x86_64"], &["lint"]),
+    ("--unsafe", &["--diff", "--unsafe"], &["lint", "check"]),
     (
         "--include-edits",
         &["--include-edits", "--output=json"],
@@ -167,7 +168,7 @@ fn include_edits_needs_json_output() {
 
 #[test]
 fn unsafe_needs_apply_or_diff() {
-    for command in ["lint", "typecheck", "format", "check"] {
+    for command in ["lint", "check"] {
         match parse(&strings(&[command, "--unsafe"])) {
             Err(ArgsError::UnsafeNeedsFixes) => {}
             other => panic!("dx {command} --unsafe gave {other:?} instead of UnsafeNeedsFixes"),
@@ -191,7 +192,10 @@ fn a_global_gate_is_accepted_exactly_where_the_registry_declares() {
     for command in Command::value_variants() {
         let command_second = *command;
         for (flag, supported, argv) in REGISTRY_GATES {
-            let words = owned_option_words(command_second, argv);
+            let mut words = owned_option_words(command_second, argv);
+            if command_second == Command::Update {
+                words.push("--outdated".to_owned());
+            }
             match parse(&words) {
                 Ok(_) => assert!(
                     supported(command_second),
@@ -599,28 +603,16 @@ fn fetch_takes_scopes_and_an_optional_vendor_dir() {
 }
 
 #[test]
-fn offline_and_frozen_are_independent_policies_on_audit_and_update() {
+fn offline_goes_only_with_commands_that_take_it() {
     for command in ["security", "license", "update"] {
         let got = parse(&strings(&[command, "--offline"])).expect("offline parses");
         assert!(got.offline, "command: {command}");
-        assert!(!got.frozen, "command: {command}");
-        let frozen = parse(&strings(&[command, "--frozen"])).expect("frozen parses");
-        assert!(frozen.frozen, "command: {command}");
-        assert!(!frozen.offline, "command: {command}");
-        let both = parse(&strings(&[command, "--offline", "--frozen"])).expect("combined parses");
-        assert!(both.offline && both.frozen, "command: {command}");
         let bare = parse(&strings(&[command])).expect("bare parses");
         assert!(!bare.offline, "command: {command}");
-        assert!(!bare.frozen, "command: {command}");
     }
     let update = parse(&strings(&["update", "cargo:anyhow", "1.2.3", "--offline"]))
         .expect("version offline");
     assert!(update.offline);
-    assert!(!update.frozen);
-    let update_frozen =
-        parse(&strings(&["update", "cargo:anyhow", "1.2.3", "--frozen"])).expect("version frozen");
-    assert!(update_frozen.frozen);
-    assert!(!update_frozen.offline);
     for words in [
         vec!["deploy", "//a:one", "--offline"],
         vec!["generate", "--offline"],
@@ -636,22 +628,6 @@ fn offline_and_frozen_are_independent_policies_on_audit_and_update() {
             Err(ArgsError::UnsupportedOption {
                 command: words[0],
                 option: "--offline".to_owned(),
-            }),
-            "words: {words:?}"
-        );
-    }
-    for words in [
-        vec!["lint", "--frozen"],
-        vec!["build", "//a:one", "--frozen"],
-        vec!["clean", "--frozen"],
-        vec!["status", "--frozen"],
-        vec!["docs", "--frozen"],
-    ] {
-        assert_eq!(
-            parse(&strings(&words)),
-            Err(ArgsError::UnsupportedOption {
-                command: words[0],
-                option: "--frozen".to_owned(),
             }),
             "words: {words:?}"
         );
@@ -896,6 +872,56 @@ fn unsupported_flag_names_the_commands_that_take_it() {
 }
 
 #[test]
+fn update_refuses_flags_its_mode_does_not_read() {
+    let got = parse(&strings(&["update", "--outdated", "--fail-on=error"])).expect("outdated");
+    assert!(got.outdated);
+    assert_eq!(got.fail_on, Threshold::Error);
+    for (words, option) in [
+        (
+            &["update", "--fail-on=error"][..],
+            "--fail-on without --outdated",
+        ),
+        (
+            &["update", "--apply", "--fail-on=warning"],
+            "--fail-on without --outdated",
+        ),
+        (
+            &["update", "--pr", "--fail-on=error"],
+            "--fail-on without --outdated",
+        ),
+    ] {
+        assert_unsupported(words, option);
+    }
+}
+
+#[test]
+fn accept_refuses_a_threshold_and_a_report() {
+    let accept = ["--accept=x", "--reason=r", "--expires=2999-01-01"];
+    for command in ["security", "license"] {
+        let words = [&[command][..], &accept].concat();
+        assert_eq!(parse(&strings(&words)).expect("accept").accept, ["x"]);
+        for (flag, option) in [
+            ("--fail-on=error", "--accept with --fail-on"),
+            ("--report=sarif=out.sarif", "--accept with --report"),
+        ] {
+            assert_unsupported(&[words.as_slice(), &[flag]].concat(), option);
+        }
+    }
+}
+
+#[test]
+fn clean_takes_bazel_or_expunge() {
+    for flags in [["--bazel", "--expunge"], ["--expunge", "--bazel"]] {
+        let words = ["clean", flags[0], flags[1]];
+        assert_usage(
+            words,
+            parse(&strings(&words)).expect_err("must be rejected"),
+            &["--bazel", "--expunge", "cannot be used with"],
+        );
+    }
+}
+
+#[test]
 fn update_prune_needs_apply() {
     let got = parse(&strings(&["update", "--apply", "--prune", "cargo"])).expect("prune");
     assert!(got.prune && got.apply);
@@ -906,10 +932,6 @@ fn update_prune_needs_apply() {
     );
     for (words, option) in [
         (&["update", "--prune"][..], "--prune without --apply"),
-        (
-            &["update", "--apply", "--prune", "--frozen"],
-            "--prune with --frozen",
-        ),
         (&["update", "--pr", "--apply", "--prune"], "--prune"),
         (&["build", "--prune"], "--prune"),
     ] {
@@ -937,10 +959,6 @@ fn update_add_missing_needs_apply_and_network() {
         (
             &["update", "--add-missing"][..],
             "--add-missing without --apply",
-        ),
-        (
-            &["update", "--apply", "--add-missing", "--frozen"],
-            "--add-missing with --frozen",
         ),
         (
             &["update", "--apply", "--add-missing", "--offline"],

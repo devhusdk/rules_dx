@@ -103,24 +103,14 @@ def pipeline_tool_error(family_selections, adapters):
                 return "pipeline: unknown tool '" + tool + "': not in the ruleset adapter registry"
     return ""
 
-def merge_policy(base, sections, disabled, has_base):
+def merge_policy(base, sections):
     """Merges family sections over a base policy."""
-    if disabled and not has_base:
-        return {}, "workspace_policy: 'disabled' needs 'extends'"
     seen = {}
     for family_id, _ in sections:
         if family_id in seen:
             return {}, "workspace_policy: family '" + family_id + "' is provided twice"
         seen[family_id] = True
-    for family_id in disabled:
-        if family_id not in base:
-            return {}, "workspace_policy: cannot disable family '" + family_id + "', which the base policy does not have"
-        if family_id in seen:
-            return {}, "workspace_policy: family '" + family_id + "' is both disabled and provided"
-    families = {k: v for k, v in base.items() if k not in disabled}
-    for family_id, value in sections:
-        families[family_id] = value
-    return families, ""
+    return base | dict(sections), ""
 
 def merge_configs(base, entries):
     """Merges native configs over a base policy's configs."""
@@ -149,7 +139,7 @@ def _workspace_policy_impl(ctx):
     for section in ctx.attr.families:
         info = section[FamilyPolicyInfo]
         sections.append((info.family_id, info))
-    families, error = merge_policy(base, sections, ctx.attr.disabled, bool(ctx.attr.extends))
+    families, error = merge_policy(base, sections)
     if error:
         fail(error)
     base_entries = [(config[DxNativeConfigInfo].tool_id, config) for config in ctx.attr.bases]
@@ -188,10 +178,6 @@ workspace_policy = rule(
         "configs": attr.label_list(
             doc = "dx_tool_config targets bound for every target. A config in a target's aspect_hints wins; a config here wins over the one in `extends`.",
             providers = [DxNativeConfigInfo],
-            default = [],
-        ),
-        "disabled": attr.string_list(
-            doc = "Family IDs to drop from the policy named by `extends`.",
             default = [],
         ),
         "extends": attr.label(

@@ -8,6 +8,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
+load("//rust/private:defs.bzl", "rust_wasi_test_rejection")
 load("//rust/private:wasm_bindgen.bzl", "rust_wasm_bindgen_test_rejection")
 load("//rust/private/quality:target_lint.bzl", "compile_data")
 
@@ -34,6 +35,13 @@ def rust_wrapper_registry_tests(name, size):
                 ("empty browser test srcs name the test", [], None, {}, "rust_wasm_bindgen_test //rust/tests:t needs srcs."),
                 ("a browser test without inputs is rejected", None, None, {}, "rust_wasm_bindgen_test //rust/tests:t needs exactly one of srcs or crate."),
                 ("a browser test with both inputs is rejected", ["a.rs"], ":a", {}, "rust_wasm_bindgen_test //rust/tests:t needs exactly one of srcs or crate."),
+            ]
+        ] + [
+            expect_equal(case, rust_wasi_test_rejection("t", coverage_lib, runtime_dlls), rejection)
+            for case, coverage_lib, runtime_dlls, rejection in [
+                ("a WASI test needs neither attribute", None, None, None),
+                ("a WASI test takes no coverage_lib", ":lib", None, "rust_test t: a WASI test cannot use coverage_lib; remove it"),
+                ("a WASI test takes no runtime_dlls", None, [":dll"], "rust_test t: a WASI test cannot use runtime_dlls; remove it"),
             ]
         ],
     )

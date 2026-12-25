@@ -12,6 +12,12 @@ def api_compat_unit_tests(name):
         checks = [
             expect_equal("api_compat_error accepts the defaults", api_compat_error("x_deploy", "fail", "registry"), ""),
             expect_equal("api_compat_error accepts warn", api_compat_error("x_deploy", "warn", "git"), ""),
+            expect_equal("api_compat_error accepts an unset baseline", api_compat_error("x_deploy", "off", None), ""),
+            expect_equal(
+                "api_compat_error rejects a baseline without a check",
+                api_compat_error("x_deploy", "off", "registry"),
+                "x_deploy: api_baseline has no effect with api_compat = \"off\"; remove it",
+            ),
             expect_equal(
                 "api_compat_error rejects a bool",
                 api_compat_error("x_deploy", True, "git"),

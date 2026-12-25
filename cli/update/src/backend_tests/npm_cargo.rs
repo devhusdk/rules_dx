@@ -61,7 +61,6 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
         set: &set,
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -83,7 +82,6 @@ fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
         set: &set,
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &head,
         closure: &UvClosure::default(),
     })
@@ -105,7 +103,6 @@ fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
         set: &set,
         selection: &Selection::Packages(vec!["@types/node".to_owned(), "react".to_owned()]),
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -127,36 +124,31 @@ fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
 #[test]
 fn configured_npm_check_verifies_the_lock_without_writing() {
     let set = npm_set("frontend", "apps/web");
-    for frozen in [false, true] {
-        assert_eq!(
-            check_configured(&Request {
-                workspace: ws(),
-                set: &set,
-                selection: &Selection::Full,
-                offline: false,
-                frozen,
-                head: &no_head(),
-                closure: &UvClosure::default(),
-            })
-            .expect("npm check"),
-            CheckPlan::Run {
-                argv: npm_run(
-                    &no_head(),
-                    &[],
-                    "apps/web",
-                    &["install", "--lockfile-only", "--frozen-lockfile"]
-                ),
-                env: npm_env_expected(),
-            },
-            "frozen {frozen}"
-        );
-    }
+    assert_eq!(
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
+        .expect("npm check"),
+        CheckPlan::Run {
+            argv: npm_run(
+                &no_head(),
+                &[],
+                "apps/web",
+                &["install", "--lockfile-only", "--frozen-lockfile"]
+            ),
+            env: npm_env_expected(),
+        }
+    );
     let checked = check_configured(&Request {
         workspace: ws(),
         set: &set,
         selection: &Selection::Full,
         offline: true,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -187,7 +179,6 @@ fn configured_npm_check_verifies_the_lock_without_writing() {
         set: &set,
         selection: &Selection::Packages(vec!["react".to_owned()]),
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -199,7 +190,7 @@ fn configured_npm_check_verifies_the_lock_without_writing() {
 }
 
 #[test]
-fn configured_npm_offline_and_frozen_updates_refuse_before_running() {
+fn configured_npm_offline_updates_refuse_before_running() {
     let set = npm_set("frontend", "apps/web");
     for request in [
         Selection::Full,
@@ -210,7 +201,6 @@ fn configured_npm_offline_and_frozen_updates_refuse_before_running() {
             set: &set,
             selection: &request,
             offline: true,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         })
@@ -218,22 +208,6 @@ fn configured_npm_offline_and_frozen_updates_refuse_before_running() {
         assert_eq!(
             error,
             BackendError::OfflineRequired {
-                set: "frontend".to_owned()
-            }
-        );
-        let error_2 = plan_configured(&Request {
-            workspace: ws(),
-            set: &set,
-            selection: &request,
-            offline: false,
-            frozen: true,
-            head: &no_head(),
-            closure: &UvClosure::default(),
-        })
-        .expect_err("frozen update");
-        assert_eq!(
-            error_2,
-            BackendError::FrozenLocked {
                 set: "frontend".to_owned()
             }
         );
@@ -248,7 +222,6 @@ fn configured_npm_root_set_runs_in_the_workspace_root() {
         set: &set,
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     }) {
@@ -328,7 +301,6 @@ fn configured_cargo_update_runs_the_toolchain_cargo_without_loading_the_hub() {
             set: &set,
             selection: &Selection::Full,
             offline: false,
-            frozen: false,
             head: &no_head(),
             closure: &cargo_tools(),
         })
@@ -356,7 +328,6 @@ fn configured_cargo_update_without_resolved_tools_names_the_missing_cargo() {
         set: &cargo_set("crates", ".", "crates"),
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure {
             cargo_detail: Some("exit 1: no toolchain".to_owned()),
@@ -390,32 +361,27 @@ fn cargo_tool_labels_name_the_consumer_rules_dx_repo() {
 #[test]
 fn configured_cargo_check_fetches_the_hub() {
     let set = cargo_set("tools", "tools/rs", "tool_crates");
-    for frozen in [false, true] {
-        assert_eq!(
-            check_configured(&Request {
-                workspace: ws(),
-                set: &set,
-                selection: &Selection::Full,
-                offline: false,
-                frozen,
-                head: &no_head(),
-                closure: &UvClosure::default(),
-            })
-            .expect("cargo check"),
-            CheckPlan::Run {
-                argv: cargo_fetch(&no_head(), &["--repo=@tool_crates"]),
-                env: Vec::new(),
-            },
-            "frozen {frozen}"
-        );
-    }
+    assert_eq!(
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
+        .expect("cargo check"),
+        CheckPlan::Run {
+            argv: cargo_fetch(&no_head(), &["--repo=@tool_crates"]),
+            env: Vec::new(),
+        }
+    );
     assert_eq!(
         check_configured(&Request {
             workspace: ws(),
             set: &set,
             selection: &Selection::Full,
             offline: true,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         })
@@ -431,74 +397,41 @@ fn configured_cargo_check_fetches_the_hub() {
 }
 
 #[test]
-fn configured_cargo_refuses_offline_frozen_and_package_updates() {
+fn configured_cargo_refuses_offline_and_package_updates() {
     let set = cargo_set("crates", "apps/rs", "crates");
-    for (offline, frozen, want) in [
-        (
-            true,
-            false,
-            BackendError::OfflineRequired {
-                set: "crates".to_owned(),
-            },
-        ),
-        (
-            false,
-            true,
-            BackendError::FrozenLocked {
-                set: "crates".to_owned(),
-            },
-        ),
-    ] {
-        assert_eq!(
-            plan_configured(&Request {
-                workspace: ws(),
-                set: &set,
-                selection: &Selection::Full,
-                offline,
-                frozen,
-                head: &no_head(),
-                closure: &UvClosure::default(),
-            }),
-            Err(want)
-        );
-    }
+    assert_eq!(
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: true,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        }),
+        Err(BackendError::OfflineRequired {
+            set: "crates".to_owned(),
+        })
+    );
     let packages = Selection::Packages(vec!["serde".to_owned()]);
-    for (offline, frozen, want) in [
-        (
-            true,
-            false,
-            BackendError::OfflineRequired {
-                set: "crates".to_owned(),
-            },
-        ),
-        (
-            false,
-            true,
-            BackendError::FrozenLocked {
-                set: "crates".to_owned(),
-            },
-        ),
-    ] {
-        assert_eq!(
-            plan_configured(&Request {
-                workspace: ws(),
-                set: &set,
-                selection: &packages,
-                offline,
-                frozen,
-                head: &no_head(),
-                closure: &UvClosure::default(),
-            }),
-            Err(want)
-        );
-    }
+    assert_eq!(
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &packages,
+            offline: true,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        }),
+        Err(BackendError::OfflineRequired {
+            set: "crates".to_owned(),
+        })
+    );
     assert_eq!(
         check_configured(&Request {
             workspace: ws(),
             set: &set,
             selection: &packages,
             offline: false,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         }),
@@ -518,7 +451,6 @@ fn configured_cargo_package_update_names_each_crate() {
             set: &set,
             selection: &Selection::Packages(vec!["serde".to_owned(), "full".to_owned()]),
             offline: false,
-            frozen: false,
             head: &no_head(),
             closure: &cargo_tools(),
         })

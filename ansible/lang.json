@@ -1,63 +1,42 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "ansible",
-  "title": "Ansible",
-  "family": "core",
-  "ecosystems": [
-    "ansible"
-  ],
-  "semver": false,
-  "manifests": [
-    "requirements.yml"
-  ],
-  "lockfiles": [
-    "ansible.lock.json"
-  ],
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "ansible",
-        "manifest": "requirements.yml",
-        "lock": "ansible.lock.json",
-        "state": null,
-        "extension": "@rules_dx//ansible:extensions.bzl",
-        "tag": "lock",
-        "hub": "ansible_collections",
-        "resolver": "@rules_dx//ansible/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "tools": [
-    "ansible_lint",
-    "yamlfmt"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64"
-  ],
-  "unsupported": {
-    "windows_arm64": "cryptography, which ansible-core needs, ships no Windows arm64 wheel",
-    "windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
-  },
-  "pins": [],
-  "quality": {
-    "bzl": "ansible/private/quality:ansible.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [],
-      "typecheck": [
-        "schema_check"
-      ]
-    },
-    "file_extensions": [
-      ".yaml",
-      ".yml"
-    ],
-    "capabilities": [
-      "format",
-      "lint"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "ansible",
+	"title": "Ansible",
+	"family": "core",
+	"ecosystems": ["ansible"],
+	"semver": false,
+	"manifests": ["requirements.yml"],
+	"lockfiles": ["ansible.lock.json"],
+	"setup": {
+		"hubs": [
+			{
+				"ecosystem": "ansible",
+				"manifest": "requirements.yml",
+				"lock": "ansible.lock.json",
+				"state": null,
+				"extension": "@rules_dx//ansible:extensions.bzl",
+				"tag": "lock",
+				"hub": "ansible_collections",
+				"resolver": "@rules_dx//ansible/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"tools": ["ansible_lint", "yamlfmt"],
+	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+	"unsupported": {
+		"windows_arm64": "cryptography, which ansible-core needs, ships no Windows arm64 wheel",
+		"windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
+	},
+	"pins": [],
+	"quality": {
+		"bzl": "ansible/private/quality:ansible.bzl",
+		"defaults": {
+			"format": [],
+			"lint": [],
+			"typecheck": ["schema_check"]
+		},
+		"file_extensions": [".yaml", ".yml"],
+		"capabilities": ["format", "lint"]
+	}
 }

@@ -1,82 +1,60 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "powershell",
-  "title": "PowerShell",
-  "family": "core",
-  "ecosystems": [
-    "powershell"
-  ],
-  "semver": false,
-  "manifests": [
-    "PSGallery.requirements.psd1"
-  ],
-  "lockfiles": [
-    "powershell.lock.json"
-  ],
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "powershell",
-        "manifest": "PSGallery.requirements.psd1",
-        "lock": "powershell.lock.json",
-        "state": null,
-        "extension": "@rules_dx//powershell:extensions.bzl",
-        "tag": "lock",
-        "hub": "psgallery",
-        "resolver": "@rules_dx//powershell/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "tools": [
-    "psscriptanalyzer"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "toolchains": {
-    "type": "@rules_dx//powershell:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "macos_x86_64",
-      "windows_arm64",
-      "windows_x86_64"
-    ],
-    "target": "@dx_powershell_toolchains__{platform}//:toolchain",
-    "side": "target"
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "powershell/private/quality:powershell.bzl",
-    "defaults": {
-      "format": [
-        "psscriptanalyzer"
-      ],
-      "lint": [
-        "psscriptanalyzer",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".ps1",
-      ".psd1",
-      ".psm1"
-    ],
-    "capabilities": [
-      "format",
-      "lint"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/powershell:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "powershell",
+	"title": "PowerShell",
+	"family": "core",
+	"ecosystems": ["powershell"],
+	"semver": false,
+	"manifests": ["PSGallery.requirements.psd1"],
+	"lockfiles": ["powershell.lock.json"],
+	"setup": {
+		"hubs": [
+			{
+				"ecosystem": "powershell",
+				"manifest": "PSGallery.requirements.psd1",
+				"lock": "powershell.lock.json",
+				"state": null,
+				"extension": "@rules_dx//powershell:extensions.bzl",
+				"tag": "lock",
+				"hub": "psgallery",
+				"resolver": "@rules_dx//powershell/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"tools": ["psscriptanalyzer"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"toolchains": {
+		"type": "@rules_dx//powershell:toolchain_type",
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"macos_x86_64",
+			"windows_arm64",
+			"windows_x86_64"
+		],
+		"target": "@dx_powershell_toolchains__{platform}//:toolchain",
+		"side": "target"
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "powershell/private/quality:powershell.bzl",
+		"defaults": {
+			"format": ["psscriptanalyzer"],
+			"lint": ["psscriptanalyzer", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".ps1", ".psd1", ".psm1"],
+		"capabilities": ["format", "lint"]
+	},
+	"docs": {
+		"bzl": "tools/docs/powershell:aspect.bzl"
+	}
 }

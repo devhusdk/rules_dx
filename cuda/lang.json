@@ -1,75 +1,61 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "cuda",
-  "title": "CUDA",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [],
-  "lockfiles": [],
-  "setup": {
-    "cc_toolchains": true,
-    "flags": [
-      "common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime"
-    ],
-    "licenses": [
-      {
-        "id": "cuda-eula",
-        "platforms": [
-          "linux_arm64",
-          "linux_x86_64",
-          "windows_arm64",
-          "windows_x86_64"
-        ]
-      }
-    ]
-  },
-  "tools": [
-    "clang_format",
-    "clang_tidy",
-    "nvcc_syntax"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "unsupported": {
-    "macos_arm64": "NVIDIA ships no CUDA toolkit for macOS"
-  },
-  "limits": {
-    "cuda_windows": {
-      "title": "CUDA for Windows",
-      "platforms": [
-        "windows_arm64",
-        "windows_x86_64"
-      ],
-      "reason": "nvcc compiles CUDA for Windows with Microsoft cl.exe, which runs on Windows only"
-    },
-    "cuda_library_without_msvc": {
-      "title": "A cuda_library or cuda_objects target built without MSVC",
-      "reason": "on Windows its objects link only into programs built with Microsoft cl.exe; build the cuda_binary or cuda_test that uses it, or pass --@rules_dx//cc:compiler=msvc"
-    },
-    "cuda_without_gpu": {
-      "title": "A GPU cuda_test without a declared GPU",
-      "reason": "the flags that declare the GPU are not set; pass --@rules_dx//cuda:gpu_compute_capability=<X.Y> and --@rules_dx//cuda:gpu_driver=<X.Y>"
-    }
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "cc/private/quality:cc.bzl",
-    "defaults": {
-      "format": [
-        "clang_format"
-      ],
-      "lint": [
-        "clang_tidy",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": []
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "cuda",
+	"title": "CUDA",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"setup": {
+		"cc_toolchains": true,
+		"flags": [
+			"common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime"
+		],
+		"licenses": [
+			{
+				"id": "cuda-eula",
+				"platforms": [
+					"linux_arm64",
+					"linux_x86_64",
+					"windows_arm64",
+					"windows_x86_64"
+				]
+			}
+		]
+	},
+	"tools": ["clang_format", "clang_tidy", "nvcc_syntax"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"unsupported": {
+		"macos_arm64": "NVIDIA ships no CUDA toolkit for macOS"
+	},
+	"limits": {
+		"cuda_windows": {
+			"title": "CUDA for Windows",
+			"platforms": ["windows_arm64", "windows_x86_64"],
+			"reason": "nvcc compiles CUDA for Windows with Microsoft cl.exe, which runs on Windows only"
+		},
+		"cuda_library_without_msvc": {
+			"title": "A cuda_library or cuda_objects target built without MSVC",
+			"reason": "on Windows its objects link only into programs built with Microsoft cl.exe; build the cuda_binary or cuda_test that uses it, or pass --@rules_dx//cc:compiler=msvc"
+		},
+		"cuda_without_gpu": {
+			"title": "A GPU cuda_test without a declared GPU",
+			"reason": "the flags that declare the GPU are not set; pass --@rules_dx//cuda:gpu_compute_capability=<X.Y> and --@rules_dx//cuda:gpu_driver=<X.Y>"
+		}
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "cc/private/quality:cc.bzl",
+		"defaults": {
+			"format": ["clang_format"],
+			"lint": ["clang_tidy", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": []
+	}
 }

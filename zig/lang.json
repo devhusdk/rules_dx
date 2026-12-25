@@ -1,171 +1,126 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "zig",
-  "title": "Zig",
-  "family": "core",
-  "ecosystems": [
-    "zig"
-  ],
-  "semver": false,
-  "manifests": [
-    "build.zig.zon"
-  ],
-  "lockfiles": [],
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "zig",
-        "manifest": "build.zig.zon",
-        "lock": "zig.lock.json",
-        "state": null,
-        "extension": "@rules_dx//zig:extensions.bzl",
-        "tag": "lock",
-        "hub": "zig",
-        "resolver": "@rules_dx//zig/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "tools": [
-    "zig_fmt"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "toolchains": {
-    "type": "@rules_dx//zig:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "macos_x86_64",
-      "windows_arm64",
-      "windows_x86_64"
-    ],
-    "target": "@zig_0.17.1_{zig}//:zig_toolchain",
-    "target_settings": [
-      "@rules_dx//config:toolchains_on"
-    ],
-    "extra": [
-      {
-        "name": "default",
-        "type": "@rules_dx//zig:target_toolchain_type",
-        "side": "target",
-        "target": "@rules_zig//zig/target:{zig}-{zig_abi}"
-      },
-      {
-        "name": "abi_linux",
-        "type": "@rules_dx//zig:target_toolchain_type",
-        "side": "target",
-        "platforms": [
-          "linux_arm64",
-          "linux_x86_64"
-        ],
-        "target": "@rules_zig//zig/target:{zig}-{abi}",
-        "variants": {
-          "abi": {
-            "gnu": {
-              "constraints": [
-                "@rules_dx//zig:abi_gnu"
-              ]
-            },
-            "musl": {
-              "constraints": [
-                "@rules_dx//zig:abi_musl"
-              ]
-            },
-            "none": {
-              "constraints": [
-                "@rules_dx//zig:abi_none"
-              ]
-            }
-          }
-        }
-      },
-      {
-        "name": "abi_macos",
-        "type": "@rules_dx//zig:target_toolchain_type",
-        "side": "target",
-        "platforms": [
-          "macos_arm64",
-          "macos_x86_64"
-        ],
-        "target": "@rules_zig//zig/target:{zig}-{abi}",
-        "variants": {
-          "abi": {
-            "none": {
-              "constraints": [
-                "@rules_dx//zig:abi_none"
-              ]
-            }
-          }
-        }
-      },
-      {
-        "name": "abi_windows",
-        "type": "@rules_dx//zig:target_toolchain_type",
-        "side": "target",
-        "platforms": [
-          "windows_arm64",
-          "windows_x86_64"
-        ],
-        "target": "@rules_zig//zig/target:{zig}-{abi}",
-        "variants": {
-          "abi": {
-            "gnu": {
-              "constraints": [
-                "@rules_dx//zig:abi_gnu"
-              ]
-            },
-            "none": {
-              "constraints": [
-                "@rules_dx//zig:abi_none"
-              ]
-            }
-          }
-        }
-      },
-      {
-        "name": "wasm",
-        "type": "@rules_dx//zig:target_toolchain_type",
-        "side": "target",
-        "platforms": [
-          "wasip1_wasm32",
-          "web_wasm32"
-        ],
-        "target": "@rules_dx//zig/private/wasm:{platform}"
-      }
-    ]
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "zig/private/quality:zig.bzl",
-    "defaults": {
-      "format": [
-        "zig_fmt"
-      ],
-      "lint": [
-        "typos",
-        "zig_ast_check"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".zig"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/zig:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "zig",
+	"title": "Zig",
+	"family": "core",
+	"ecosystems": ["zig"],
+	"semver": false,
+	"manifests": ["build.zig.zon"],
+	"lockfiles": [],
+	"setup": {
+		"hubs": [
+			{
+				"ecosystem": "zig",
+				"manifest": "build.zig.zon",
+				"lock": "zig.lock.json",
+				"state": null,
+				"extension": "@rules_dx//zig:extensions.bzl",
+				"tag": "lock",
+				"hub": "zig",
+				"resolver": "@rules_dx//zig/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"tools": ["zig_fmt"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"toolchains": {
+		"type": "@rules_dx//zig:toolchain_type",
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"macos_x86_64",
+			"windows_arm64",
+			"windows_x86_64"
+		],
+		"target": "@zig_0.17.1_{zig}//:zig_toolchain",
+		"target_settings": ["@rules_dx//config:toolchains_on"],
+		"extra": [
+			{
+				"name": "default",
+				"type": "@rules_dx//zig:target_toolchain_type",
+				"side": "target",
+				"target": "@rules_zig//zig/target:{zig}-{zig_abi}"
+			},
+			{
+				"name": "abi_linux",
+				"type": "@rules_dx//zig:target_toolchain_type",
+				"side": "target",
+				"platforms": ["linux_arm64", "linux_x86_64"],
+				"target": "@rules_zig//zig/target:{zig}-{abi}",
+				"variants": {
+					"abi": {
+						"gnu": {
+							"constraints": ["@rules_dx//zig:abi_gnu"]
+						},
+						"musl": {
+							"constraints": ["@rules_dx//zig:abi_musl"]
+						},
+						"none": {
+							"constraints": ["@rules_dx//zig:abi_none"]
+						}
+					}
+				}
+			},
+			{
+				"name": "abi_macos",
+				"type": "@rules_dx//zig:target_toolchain_type",
+				"side": "target",
+				"platforms": ["macos_arm64", "macos_x86_64"],
+				"target": "@rules_zig//zig/target:{zig}-{abi}",
+				"variants": {
+					"abi": {
+						"none": {
+							"constraints": ["@rules_dx//zig:abi_none"]
+						}
+					}
+				}
+			},
+			{
+				"name": "abi_windows",
+				"type": "@rules_dx//zig:target_toolchain_type",
+				"side": "target",
+				"platforms": ["windows_arm64", "windows_x86_64"],
+				"target": "@rules_zig//zig/target:{zig}-{abi}",
+				"variants": {
+					"abi": {
+						"gnu": {
+							"constraints": ["@rules_dx//zig:abi_gnu"]
+						},
+						"none": {
+							"constraints": ["@rules_dx//zig:abi_none"]
+						}
+					}
+				}
+			},
+			{
+				"name": "wasm",
+				"type": "@rules_dx//zig:target_toolchain_type",
+				"side": "target",
+				"platforms": ["wasip1_wasm32", "web_wasm32"],
+				"target": "@rules_dx//zig/private/wasm:{platform}"
+			}
+		]
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "zig/private/quality:zig.bzl",
+		"defaults": {
+			"format": ["zig_fmt"],
+			"lint": ["typos", "zig_ast_check"],
+			"typecheck": []
+		},
+		"file_extensions": [".zig"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/zig:aspect.bzl"
+	}
 }

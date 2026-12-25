@@ -1,48 +1,29 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "kubernetes",
-  "title": "Kubernetes",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [],
-  "lockfiles": [],
-  "tools": [
-    "kubeconform",
-    "trivy_config",
-    "yamlfmt"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "aspect_yaml_keys": [
-      "apiVersion",
-      "kind"
-    ],
-    "bzl": "kubernetes/private/quality:kubernetes.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "kubeconform",
-        "trivy_config",
-        "typos"
-      ],
-      "typecheck": [
-        "schema_check"
-      ]
-    },
-    "file_extensions": [
-      ".json",
-      ".yaml",
-      ".yml"
-    ],
-    "capabilities": [
-      "lint"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "kubernetes",
+	"title": "Kubernetes",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"tools": ["kubeconform", "trivy_config", "yamlfmt"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"aspect_yaml_keys": ["apiVersion", "kind"],
+		"bzl": "kubernetes/private/quality:kubernetes.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["kubeconform", "trivy_config", "typos"],
+			"typecheck": ["schema_check"]
+		},
+		"file_extensions": [".json", ".yaml", ".yml"],
+		"capabilities": ["lint"]
+	}
 }

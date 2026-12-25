@@ -1,0 +1,1 @@
+{"type": "record", "name": "Path", "namespace": "dx.c", "fields": [{"name": "start", "type": "dx.a.Point"}, {"name": "end", "type": ["null", "dx.b.Point"]}]}

@@ -1,0 +1,1 @@
+{"type": "record", "name": "Pair", "namespace": "dx.both", "fields": [{"name": "first", "type": {"type": "record", "name": "Point", "namespace": "dx.a", "fields": [{"name": "x", "type": "int"}]}}, {"name": "points", "type": {"type": "array", "items": ["null", "dx.a.Point", {"type": "record", "name": "Point", "namespace": "dx.b", "fields": [{"name": "z", "type": "int"}]}]}}]}

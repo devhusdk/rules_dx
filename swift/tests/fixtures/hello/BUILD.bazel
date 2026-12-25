@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
 load("//swift/private/lock:package.bzl", "swift_package_library")
+load("//swift/tests:apple_compiler_tests.bzl", "swift_apple_compiler_tests")
 load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_package_language_test", "swift_package_linkopts_test", "swift_package_release_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
 
 package(
@@ -48,6 +49,12 @@ swift_test(
     srcs = ["greet_testing.swift"],
     target_compatible_with = _TESTING,
     deps = [":greet"],
+)
+
+swift_apple_compiler_tests(
+    name = "apple_compiler_tests",
+    library = ":greet_upstream",
+    test = ":testing_upstream",
 )
 
 swift_test_coverage_test(

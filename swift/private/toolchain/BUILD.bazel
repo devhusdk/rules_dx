@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -21,7 +22,7 @@ toolchain_type(name = "sdk_toolchain_type")
 [
     toolchain(
         name = "%s_%s" % (prefix, arch),
-        exec_compatible_with = ["@platforms//os:osx"],
+        exec_compatible_with = platform_constraints("macos_arm64"),
         target_compatible_with = apple_constraints(arch),
         toolchain = "@rules_swift//swift/toolchains:" + toolchain_name,
         toolchain_type = toolchain_type_name,
@@ -32,6 +33,11 @@ toolchain_type(name = "sdk_toolchain_type")
     ]
     for arch in APPLE_PLATFORMS
 ]
+
+alias(
+    name = "apple_tools",
+    actual = "@dx_swift_toolchain_impl//:swift_apple_tools",
+)
 
 filegroup(
     name = "runtime_libs",

@@ -130,5 +130,5 @@ def swift_linux_stub_build(cpu):
 
 def swift_macos_stub_build():
     """Returns the BUILD file of the macOS toolchain repository on any other host; the names are those of rules_swift's repository."""
-    tools = ["usr/bin/" + tool for tool in SWIFT_DRIVER_TOOLS]
-    return _stub_build({"files": tools, "swift_sdk_compiler_inputs": tools})
+    tools = ["usr/bin/" + tool for tool in SWIFT_DRIVER_TOOLS + ["llvm-cov", "swift", "swift-synthesize-interface"]]
+    return _stub_build({"files": tools, "swift_apple_compiler_inputs": tools, "swift_sdk_compiler_inputs": tools})

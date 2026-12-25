@@ -63,14 +63,14 @@ pub fn run(args: &[String]) -> u8 {
                 spawn::run(&tools, &binary, &directory, rest, env::vars_os())
             }),
         ),
-        "swift" | "llvm-cov" | "llvm-profdata" => report(
+        "xcrun" => report(
             swift::PREFIX,
             xcode::for_launcher(&process_env).and_then(|developer_dir| {
                 let tools = Tools {
                     developer_dir: Some(developer_dir),
                     runner: &System,
                 };
-                swift::run(&tools, name, rest)
+                swift::run(&tools, rest)
             }),
         ),
         "export" | "codesign" | "notarize" => report(
@@ -133,7 +133,7 @@ pub fn run(args: &[String]) -> u8 {
         _ => report(
             "dx-apple-ops",
             Err(usage(
-                "usage: apple_ops <simctl|spawn-test|swift|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|create-test-simulator|delete-test-simulator> ...",
+                "usage: apple_ops <simctl|spawn-test|xcrun|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|create-test-simulator|delete-test-simulator> ...",
             )),
         ),
     }

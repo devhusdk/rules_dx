@@ -20,11 +20,13 @@ _LINUX_TOOLCHAIN = """swift_linux_toolchain(
 """
 
 def swift_toolchain_build():
-    """Returns the BUILD file of the repository that declares the toolchains for Linux targets that //toolchains/swift registers."""
+    """Returns the BUILD file of the repository that declares the tools of the Xcode toolchains and the toolchains for Linux targets that //toolchains/swift registers."""
     return "\n".join([
-        'load("{}", "swift_linux_toolchain")'.format(Label(":toolchain.bzl")),
+        'load("{}", "swift_apple_tools", "swift_linux_toolchain")'.format(Label(":toolchain.bzl")),
         "",
         'package(default_visibility = ["//visibility:public"])',
+        "",
+        'swift_apple_tools(name = "swift_apple_tools")',
         "",
     ] + [
         _LINUX_TOOLCHAIN.format(

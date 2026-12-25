@@ -192,7 +192,7 @@ swift_windows_repo_test = load_tests(_windows_checks)
 def _macos_checks():
     pins = PINS["dx_swift_format"]["swift_macos"]
     stub = swift_macos_stub_build()
-    targets = ["files", "swift_sdk_compiler_inputs", "usr/bin/swift-autolink-extract", "usr/bin/swift-symbolgraph-extract", "usr/bin/swiftc"]
+    targets = ["files", "swift_apple_compiler_inputs", "swift_sdk_compiler_inputs"] + ["usr/bin/" + tool for tool in ["llvm-cov", "swift", "swift-autolink-extract", "swift-symbolgraph-extract", "swift-synthesize-interface", "swiftc"]]
     return [
         expect_equal("macos pin is the package rules_swift downloads", {cell: pin["urls"] for cell, pin in pins["cells"].items()}, {"macos_arm64": [get_download_url(pins["version"], "xcode")]}),
         expect_equal("macos stub missing targets", [target for target in targets if repr(target) not in stub], []),

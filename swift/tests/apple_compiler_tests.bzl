@@ -1,0 +1,66 @@
+"""Analysis tests of the Swift compiler that macOS and iOS builds run."""
+
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:platform_analysistest.bzl", "platform_actions_test")
+
+visibility(["//swift/tests/..."])
+
+_USR = Label("@dx_swift_macos_aarch64//:files").repo_root + "/usr/"
+
+def _xcode_swift(action):
+    """Returns the arguments that name the Swift toolchain of Xcode, other than its macros."""
+    return [arg for arg in action.argv if "XcodeDefault.xctoolchain" in arg and not arg.endswith("/swift-plugin-server")]
+
+def _apple_compiler_check(env, actions):
+    compiles = [action for action in actions if action.mnemonic == "SwiftCompile"]
+    asserts.true(env, compiles, "no SwiftCompile action")
+    for action in compiles:
+        asserts.equals(env, _USR + "bin/swiftc", action.argv[1], "the compiler SwiftCompile runs")
+        asserts.true(env, _USR + "bin/swiftc" in [file.path for file in action.inputs.to_list()], "SwiftCompile does not take the compiler as an input")
+        asserts.equals(env, _USR + "lib/swift", action.argv[action.argv.index("-resource-dir") + 1] if "-resource-dir" in action.argv else None, "the resource directory of SwiftCompile")
+        asserts.equals(env, [], _xcode_swift(action), "arguments of SwiftCompile that name the Swift of Xcode")
+
+def _macos_test_check(env, actions):
+    _apple_compiler_check(env, actions)
+    testing = _USR + "lib/swift/macosx/testing"
+    for action in actions:
+        if action.mnemonic == "SwiftCompile":
+            asserts.true(env, "-I" + testing in action.argv, "SwiftCompile does not find the pinned Swift Testing")
+    links = [action for action in actions if action.mnemonic == "CppLink"]
+    asserts.true(env, links, "no CppLink action")
+    for action in links:
+        asserts.equals(env, [], [flag for flag in ["-L" + testing, "-L" + _USR + "lib/swift/macosx", "-Wl,-rpath,@loader_path/../Frameworks"] if flag not in action.argv], "flags the link lacks")
+        asserts.equals(env, [], _xcode_swift(action), "arguments of CppLink that name the Swift of Xcode")
+
+def _apple_test(check, platform):
+    return platform_actions_test(
+        check,
+        config_settings = {
+            "//command_line_option:extra_execution_platforms": [str(Label("//tools/platforms:macos_arm64"))],
+            "//command_line_option:platforms": [str(platform)],
+            "//command_line_option:xcode_version_config": str(Label("//apple/private/provisioning:managed_xcodes")),
+        },
+        cross_tests = True,
+    )
+
+_macos_test = _apple_test(_macos_test_check, Label("//tools/platforms:macos_arm64"))
+
+_ios_test = _apple_test(_apple_compiler_check, Label("@apple_support//platforms:ios_arm64"))
+
+def swift_apple_compiler_tests(name, library, test):
+    """Asserts the iOS build of a swift_library and the macOS build of a swift_test run the pinned compiler, on macOS or under --//config:cross_tests."""
+    compatible_with = cross_tests_compatible_with(host = "macos_arm64")
+    _ios_test(
+        name = name + "_ios",
+        size = "small",
+        target_compatible_with = compatible_with,
+        target_under_test = library,
+    )
+    _macos_test(
+        name = name + "_macos",
+        size = "small",
+        target_compatible_with = compatible_with,
+        target_under_test = test,
+    )
+    native.test_suite(name = name, tests = [name + "_ios", name + "_macos"])

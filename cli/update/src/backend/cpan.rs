@@ -27,7 +27,12 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
                     argv: bazel(
                         head,
                         "run",
-                        &[resolver(set)?, "--", "--dir", &dir.to_string_lossy()],
+                        &[
+                            &resolver(workspace, set)?,
+                            "--",
+                            "--dir",
+                            &dir.to_string_lossy(),
+                        ],
                     ),
                     env: carton_env(set)?,
                 },

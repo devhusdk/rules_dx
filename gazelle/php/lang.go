@@ -22,8 +22,6 @@ const languageName = "php"
 
 const runfilesClass = `Bazel\Runfiles\Runfiles`
 
-var runfilesLabel = label.New("rules_dx", "php", "runfiles")
-
 var phpKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	TestKind:    common.LibraryKindInfo(),
@@ -55,7 +53,7 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
 		if name == runfilesClass {
-			return []label.Label{runfilesLabel}, ""
+			return []label.Label{common.RulesDxLabel(c, "php", "runfiles")}, ""
 		}
 		if external == nil {
 			return nil, ""

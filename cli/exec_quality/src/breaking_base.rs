@@ -1,5 +1,6 @@
 use dx_error::DxError;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
+use dx_module_bazel::workspace_label;
 use dx_plan::args::BREAKING_AGAINST_OPTION;
 use dx_plan::resolve::{QueryRunner, commit_of, merge_base};
 use dx_process_core::capture;
@@ -37,7 +38,8 @@ pub(crate) fn resolve_options(
                     "--inject_repository={BASE_REPO}={}",
                     repo.display()
                 ));
-                resolved.push(format!("{prefix}@{BASE_REPO}//:{IMAGE}"));
+                let flag = workspace_label(context.workspace, &prefix)?;
+                resolved.push(format!("{flag}@{BASE_REPO}//:{IMAGE}"));
             }
             None => resolved.push(option.clone()),
         }
@@ -218,6 +220,36 @@ mod tests {
         assert_eq!(
             fs::read_to_string(repo.join("REPO.bazel")).expect("REPO.bazel"),
             ""
+        );
+    }
+
+    #[test]
+    fn the_flag_takes_the_name_the_workspace_gives_rules_dx() {
+        let temp = dx_test_scratch::tempdir("dx-exec-quality-");
+        fs::write(
+            temp.path().join("MODULE.bazel"),
+            "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n",
+        )
+        .expect("module");
+        let fake = Fake {
+            calls: RefCell::new(Vec::new()),
+            buf_code: 0,
+            merge_base: COMMIT,
+            rev_parse: COMMIT,
+        };
+        let context = Context {
+            workspace: temp.path(),
+            runner: &BufVar,
+            query_runner: &fake,
+            startup: &[],
+            temp_dir: temp.path(),
+        };
+        let options = [format!("{BREAKING_AGAINST_OPTION}=origin/main")];
+        let resolved = resolve_options(&options, &context).expect("resolved");
+        let flag = BREAKING_AGAINST_OPTION.replace("@rules_dx//", "@dx//");
+        assert_eq!(
+            resolved.last(),
+            Some(&format!("{flag}=@dx_buf_base//:image.binpb"))
         );
     }
 

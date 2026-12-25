@@ -91,5 +91,5 @@ func readCargoHubs(repoRoot string) ([]CargoHub, error) {
 func (e ModuleExtension) readsCargo() bool {
 	return e.Unread != "" ||
 		e.Module == "rules_rs" && e.File == "//rs:extensions.bzl" && e.Name == "crate" ||
-		e.Module == "rules_dx" && e.File == "//rust:extensions.bzl" && e.Name == "cargo"
+		e.Module == rulesDxModule && e.File == "//rust:extensions.bzl" && e.Name == "cargo"
 }

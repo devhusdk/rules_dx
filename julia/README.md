@@ -163,9 +163,8 @@ The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.htm
 
 On Linux x86_64 and arm64, Julia runs on a source-built `libjulia-internal`
 and `libjulia-codegen`. Consumers download each as a prebuilt release asset,
-such as `dx-julia-internal-linux-x86_64.so`, once it is published. With
-both downloads, a Linux target gets the source-built libraries from any exec
-host. A source build of either library needs a Linux exec host. With the dx
+such as `dx-julia-internal-linux-x86_64.so`, so a Linux target gets them from
+any exec host. A source build of either library needs a Linux exec host. With the dx
 preset, toolchain resolution fails without one, so a Linux target never falls
 back to stock Julia.
 

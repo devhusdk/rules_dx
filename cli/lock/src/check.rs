@@ -130,7 +130,7 @@ pub fn fresh(ecosystem: &str, lock: Option<&[u8]>, inputs: &[PathBuf]) -> Result
         _ => core::str::from_utf8(bytes)
             .ok()
             .and_then(|text| Lock::from_json(text).ok())
-            .is_some_and(|recorded| recorded.ecosystem == ecosystem && recorded.inputs == now),
+            .is_some_and(|recorded| recorded.is_fresh(ecosystem, &now)),
     })
 }
 
@@ -223,6 +223,32 @@ mod tests {
             Ok(false)
         );
         assert_eq!(fresh("composer", Some(b"not json"), &[manifest]), Ok(false));
+    }
+
+    #[test]
+    fn a_swiftpm_lock_is_stale_until_each_package_records_its_language_standards() {
+        let dir = dx_test_scratch::tempdir("lock-check-");
+        let inputs = [write(dir.path(), "Package.swift", b"manifest")];
+        let mut lock: serde_json::Value =
+            serde_json::from_slice(&json_lock("swiftpm", &[("Package.swift", b"manifest")]))
+                .expect("json");
+        for (extra, want) in [
+            (serde_json::json!({}), false),
+            (serde_json::json!({"swift_cxx_standard": "c++20"}), false),
+            (
+                serde_json::json!({"swift_c_standard": null, "swift_cxx_standard": "c++20"}),
+                true,
+            ),
+        ] {
+            lock["packages"] = serde_json::json!([{
+                "archives": [{"sha256": "a".repeat(64), "urls": ["https://example.com/a.tar.gz"]}],
+                "extra": extra,
+                "name": "a",
+                "version": "1.0.0",
+            }]);
+            let bytes = serde_json::to_vec(&lock).expect("json");
+            assert_eq!(fresh("swiftpm", Some(&bytes), &inputs), Ok(want), "{extra}");
+        }
     }
 
     #[test]

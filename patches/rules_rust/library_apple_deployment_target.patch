@@ -1,0 +1,25 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: rustc gets the deployment target of the C++ toolchain for a crate that it does not link too, so the objects of a `rust_library` have the same minimum OS version as the C++ objects and the binary around them. Without it they get the default version of rustc
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -1724,6 +1724,19 @@
+         if crate_info.type == "dylib" and toolchain.target_os in ["macos", "darwin"]:
+             rustc_flags.add("--codegen=link-arg=-Wl,-install_name,@rpath/" + crate_info.output.basename)
+ 
++    elif toolchain.target_os in _APPLE_DEPLOYMENT_TARGET_ENV and cc_toolchain:
++        # rustc also records the deployment target in the objects of a library.
++        for key, value in apple_deployment_target_env(cc_common.get_memory_inefficient_command_line(
++            feature_configuration = feature_configuration,
++            action_name = ACTION_NAMES.c_compile,
++            variables = cc_common.create_compile_variables(
++                feature_configuration = feature_configuration,
++                cc_toolchain = cc_toolchain,
++            ),
++        )).items():
++            if key not in ctx.configuration.default_shell_env:
++                env[key] = value
++
+     use_metadata = _depend_on_metadata(crate_info, depend_on_metadata)
+ 
+     # These always need to be added, even if not linking this crate.

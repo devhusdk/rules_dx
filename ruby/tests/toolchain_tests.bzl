@@ -2,10 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install")
+load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem_install")
 load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:pins_data.bzl", "DATA", "PINS")
+load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
@@ -126,6 +127,48 @@ def ruby_generated_path_env_tests(name, size):
         target_under_test = name + "_install",
         size = size,
     )
+
+def _macos_minimum_impl(env, actions):
+    installs = {action.mnemonic: action.env.get("MACOSX_DEPLOYMENT_TARGET") for action in actions if action.mnemonic.endswith("Install")}
+    asserts.equals(env, {env.ctx.attr.mnemonic: "13.5"}, installs)
+
+_macos_minimum_test = platform_actions_test(
+    _macos_minimum_impl,
+    attrs = {"mnemonic": attr.string(mandatory = True)},
+    config_settings = {
+        "//command_line_option:macos_minimum_os": "13.5",
+        "//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64")),
+    },
+)
+
+def ruby_macos_minimum_tests(name, size):
+    """Asserts the installs for macOS build native gems for the minimum macOS version of the build."""
+    rb_bundle_install(
+        name = name + "_bundle",
+        testonly = True,
+        gemfile = "//ruby/private/deps:Gemfile",
+        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+        gems = [],
+        tags = ["manual"],
+    )
+    write_file(
+        name = name + "_gem_file",
+        out = name + "-1.0.0.gem",
+        tags = ["manual"],
+    )
+    rb_gem_install(
+        name = name + "_gem",
+        testonly = True,
+        gem = name + "_gem_file",
+        tags = ["manual"],
+    )
+    for kind, mnemonic in [("bundle", "BundleInstall"), ("gem", "GemInstall")]:
+        _macos_minimum_test(
+            name = "%s_%s_test" % (name, kind),
+            size = size,
+            mnemonic = mnemonic,
+            target_under_test = "%s_%s" % (name, kind),
+        )
 
 _SEVEN_ZIP = "@dx_ruby_seven_zip//:7z.exe"
 

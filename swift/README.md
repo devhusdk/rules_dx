@@ -32,7 +32,11 @@ A package must be on github.com and must not depend on other packages.
 A package compiles with the Swift settings its `Package.swift` declares: language
 mode (4, 4.2, 5 or 6), upcoming and experimental features, default isolation, C++
 interoperability, strict memory safety, defines, and linked libraries and
-frameworks. A setting with a condition applies on the platforms, in the
+frameworks. The C and C++ language standards it declares apply to its C and C++
+targets, and the C++ one also to Swift targets with C++ interoperability. With
+`--@rules_dx//cc:compiler=msvc`, a standard older than C11 or C++14 has no effect,
+because `cl` has no option for it, and a GNU standard has no GNU extensions. A
+setting with a condition applies on the platforms, in the
 configuration (`release` is `-c opt`) and with the traits it names. Settings that
 only change warnings have no effect.
 

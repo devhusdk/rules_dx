@@ -65,7 +65,32 @@ impl Resolution {
     }
 }
 
+fn required_extra(ecosystem: &str) -> &'static [&'static str] {
+    match ecosystem {
+        "swiftpm" => &["swift_c_standard", "swift_cxx_standard"],
+        _ => &[],
+    }
+}
+
 impl Lock {
+    fn is_complete(&self, package: &Package) -> bool {
+        required_extra(&self.ecosystem)
+            .iter()
+            .all(|key| package.extra.contains_key(*key))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn is_fresh(&self, ecosystem: &str, inputs: &BTreeMap<String, String>) -> bool {
+        self.ecosystem == ecosystem
+            && self.inputs == *inputs
+            && self
+                .packages
+                .iter()
+                .chain(self.groups.values().flatten())
+                .all(|package| self.is_complete(package))
+    }
+
     #[inline]
     pub fn from_json(text: &str) -> Result<Self, Error> {
         let lock: Self =
@@ -84,6 +109,7 @@ impl Lock {
         self.packages.iter().find(|package| {
             package.name == name
                 && package.version == version
+                && self.is_complete(package)
                 && matches!(package.archives.as_slice(), [archive] if archive.urls == [url])
         })
     }

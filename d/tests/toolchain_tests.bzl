@@ -13,9 +13,13 @@ def _cross_toolchain(cross):
     return build_targets(cross_build(cross))["toolchain"].kwargs
 
 def _cross_labels(name):
-    """Returns the compiler and runtime a cross cell called <host>_to_<target> must use."""
+    """Returns the compilers, upstream's while ours is built and ours otherwise, and the runtime a cross cell called <host>_to_<target> must use."""
     host, _, target = name.partition("_to_")
-    return "@{}//:dmd".format(ldc_repository_name(host)), "@{}//:druntime".format(ldc_repository_name(target))
+    compilers = {
+        str(Label("//d/private/toolchain:bootstrapping")): "@{}//:bootstrap_dmd".format(ldc_repository_name(host)),
+        "//conditions:default": "@{}//:dmd".format(ldc_repository_name(host)),
+    }
+    return compilers, "@{}//:druntime".format(ldc_repository_name(target))
 
 def _seven_zip_hosts(cell):
     """Returns the hosts the LDC rule of one cell gets a 7-Zip extractor for."""
@@ -49,7 +53,7 @@ def _checks():
             "lib/druntime-ldc.lib",
         ]), ["bin/rdmd.exe", "lib/druntime-ldc-shared.dll", "lib/druntime-ldc.lib"]),
         expect_equal("a cross compiler gets only its own triple", {name: [flag for flag in _cross_toolchain(cross)["compiler_flags"] if flag.startswith("-mtriple=")] for name, cross in LDC_CROSS_CELLS.items()}, {name: ["-mtriple=" + cross.triple] for name, cross in LDC_CROSS_CELLS.items()}),
-        expect_equal("a cross cell runs its host's compiler and links its target's runtime", {name: (_cross_toolchain(cross)["d_compiler"], _cross_toolchain(cross)["druntime"]) for name, cross in LDC_CROSS_CELLS.items()}, {name: _cross_labels(name) for name in LDC_CROSS_CELLS}),
+        expect_equal("a cross cell runs its host's compiler and links its target's runtime", {name: (_cross_toolchain(cross)["d_compiler"].args[0], _cross_toolchain(cross)["druntime"]) for name, cross in LDC_CROSS_CELLS.items()}, {name: _cross_labels(name) for name in LDC_CROSS_CELLS}),
         expect_equal("descriptor with closure", ldmd2_descriptor("k", "c"), "program=k\ncwd=-fdebug-prefix-map=\t=.\nenv_dir=LD_LIBRARY_PATH\tc\n"),
         expect_equal("descriptor without closure", ldmd2_descriptor("k", ""), "program=k\ncwd=-fdebug-prefix-map=\t=.\n"),
     ]

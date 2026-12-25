@@ -2,6 +2,8 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@llvm-project//:vars.bzl", "LLVM_VERSION", "LLVM_VERSION_MAJOR")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_d//d:defs.bzl", "d_binary")
+load("@rules_dx//core:cc_driver.bzl", "on_cl")
+load("@rules_dx//core:platform_key.bzl", "on_os", "on_windows")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -50,11 +52,16 @@ cc_library(
             "driver/response.cpp",
         ],
     ) + [":version_cc"],
-    copts = [
-        "-fno-exceptions",
-        "-fno-rtti",
-        "-w",
-    ],
+    copts = ["-w"] + on_cl(
+        [
+            "/EHs-c-",
+            "/GR-",
+        ],
+        [
+            "-fno-exceptions",
+            "-fno-rtti",
+        ],
+    ),
     includes = [
         ".",
         "dmd",
@@ -62,13 +69,15 @@ cc_library(
     local_defines = [
         "DMDV2",
         "IN_LLVM",
-        "LDC_POSIX",
         "NDEBUG",
         "LDC_HOST_LDMD=1",
         "LDC_HOST_FE_VER=%s" % "".join(_DMD_VERSION.split(".")[:2]),
         'LDC_INSTALL_PREFIX=\\"/nonexistent\\"',
         'LDC_LIBDIR_SUFFIX=\\"\\"',
-    ],
+    ] + on_windows(
+        [],
+        ["LDC_POSIX"],
+    ),
     deps = [
         "@llvm-project//llvm:%s" % library
         for library in [
@@ -126,7 +135,11 @@ d_binary(
         "-wi",
         "-linkonce-templates",
     ],
-    linkopts = ["-ldl"],
+    linkopts = on_os(
+        [],
+        linux = ["-ldl"],
+        windows = ["/STACK:16777216"],
+    ),
     string_imports = ["dmd/res"],
     string_srcs = [":resources"],
     versions = ["IN_LLVM"],

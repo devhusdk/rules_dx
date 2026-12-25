@@ -34,55 +34,20 @@ def ldc_unused(cell, paths):
         if path not in used and not (path.endswith(".dll") and path.rpartition("/")[0] + "/*.dll" in cell.data_globs)
     ]
 
-DMD_FILEGROUP = """filegroup(
-    name = "dmd",
-    srcs = ["{compiler}"],
-    data = [":compiler_files"],
+FILEGROUP_DRIVER = """filegroup(
+    name = "{name}",
+    srcs = ["{ldmd2}"],
+    data = {data},
 )"""
 
-DMD_LAUNCHER = """dx_ldmd2(
-    name = "dmd",
+LAUNCHER_DRIVER = """dx_ldmd2(
+    name = "{name}",
     closure_marker = {closure_marker},
-    compiler = "{compiler}",
-    data = [":compiler_files"],
+    compiler = "{ldmd2}",
+    data = {data},
 )"""
 
-PATCHED_DMD = """
-copy_file(
-    name = "patched_ldc2",
-    src = "{patched_ldc}",
-    out = "patched/{ldc}",
-    is_executable = True,
-)
-
-copy_file(
-    name = "patched_ldmd2",
-    src = "{compiler}",
-    out = "patched/{compiler}",
-    is_executable = True,
-)
-
-_CONFIG = glob(["etc/ldc2.conf/**"])
-
-[
-    copy_file(
-        name = "patched_" + path,
-        src = path,
-        out = "patched/" + path,
-    )
-    for path in _CONFIG
-]
-
-dx_ldmd2(
-    name = "patched_dmd",
-    closure_marker = {closure_marker},
-    compiler = "patched/{compiler}",
-    data = [
-        ":compiler_files",
-        ":patched_ldc2",
-    ] + ["patched/" + path for path in _CONFIG],
-)
-"""
+COMPILER_DIR = "dx_ldc"
 
 LDC_BUILD = """load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
@@ -95,14 +60,12 @@ exports_files(["{version_file}"])
 
 _RUNTIME_LINKOPTS = {linkopts}
 
+_CONFIG = glob(["etc/ldc2.conf/**"])
+
 filegroup(
     name = "compiler_files",
-    srcs = [
-        "{ldc}",
-        "{compiler}",
-    ] + glob([
-{closure_glob}{data_globs}        "etc/ldc2.conf/**",
-        "import/**",
+    srcs = glob([
+{closure_glob}{data_globs}        "import/**",
     ]),
 )
 
@@ -123,7 +86,26 @@ cc_import(
     static_library = "{phobos}",
 )
 
-{dmd}
+copy_file(
+    name = "ldc2",
+    src = "{built_ldc}",
+    out = "{compiler_dir}/{ldc}",
+    is_executable = True,
+)
+
+[
+    copy_file(
+        name = "{compiler_dir}_" + path,
+        src = path,
+        out = "{compiler_dir}/" + path,
+        is_executable = path == "{compiler}",
+    )
+    for path in ["{compiler}"] + _CONFIG
+]
+
+{driver}
+
+{bootstrap_driver}
 
 filegroup(
     name = "dub",
@@ -197,30 +179,31 @@ def _ldc_impl(rctx):
     rctx.file("BUILD.bazel", ldc_build(cell))
     return rctx.repo_metadata(reproducible = True)
 
+def d_compiler(repo):
+    """Renders the d_compiler of a toolchain on the host whose LDC is in repo: ours, or upstream's to build ours."""
+    return render_select([(str(Label(":bootstrapping")), repo + "//:bootstrap_dmd")], repo + "//:dmd")
+
+def _driver(cell, name, ldmd2, data):
+    """Renders the target that runs ldmd2, which starts the ldc2 beside it."""
+    return (LAUNCHER_DRIVER if cell.wrapper else FILEGROUP_DRIVER).format(
+        name = name,
+        closure_marker = repr(CLOSURE_MARKER) if cell.runtime else "None",
+        data = data,
+        ldmd2 = ldmd2,
+    )
+
 def ldc_build(cell):
     """Renders the BUILD file of one LDC cell."""
-    if cell.wrapper:
-        dmd = DMD_LAUNCHER.format(
-            compiler = cell.compiler,
-            closure_marker = repr(CLOSURE_MARKER) if cell.runtime else "None",
-        )
-    else:
-        dmd = DMD_FILEGROUP.format(compiler = cell.compiler)
-    d_compiler = repr(":dmd")
-    if cell.runtime:
-        dmd += "\n" + PATCHED_DMD.format(
-            closure_marker = repr(CLOSURE_MARKER),
-            compiler = cell.compiler,
-            ldc = cell.ldc,
-            patched_ldc = Label("@dx_prebuilt//:ldc2"),
-        )
-        d_compiler = render_select([(str(Label(":patched_ldc_on")), ":patched_dmd")], ":dmd")
     return LDC_BUILD.format(
+        bootstrap_driver = _driver(cell, "bootstrap_dmd", cell.compiler, '["{}", ":compiler_files"] + _CONFIG'.format(cell.ldc)),
+        driver = _driver(cell, "dmd", COMPILER_DIR + "/" + cell.compiler, '[":ldc2", ":compiler_files"] + ["{}/" + path for path in _CONFIG]'.format(COMPILER_DIR)),
+        built_ldc = Label("@dx_prebuilt//:ldc2"),
         closure_glob = '        "' + CLOSURE_DIR + '/lib/**",\n' if cell.runtime else "",
         compiler = cell.compiler,
+        compiler_dir = COMPILER_DIR,
         compiler_flags = repr(cell.compiler_flags + IMPORT_FLAGS),
-        d_compiler = d_compiler,
         data_globs = "".join(['        "' + glob + '",\n' for glob in cell.data_globs]),
+        d_compiler = d_compiler(""),
         druntime = cell.druntime,
         dub = cell.dub,
         ldc = cell.ldc,
@@ -228,7 +211,6 @@ def ldc_build(cell):
         phobos = cell.phobos,
         runtime_deps = repr([str(Label(dep)) for dep in cell.runtime_deps]),
         version_file = VERSION_FILE,
-        dmd = dmd,
     )
 
 ldc_repo = repository_rule(

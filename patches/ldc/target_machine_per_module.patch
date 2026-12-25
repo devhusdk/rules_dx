@@ -1,27 +1,42 @@
-Upstream: held (ldc-developers/ldc)
+Upstream: https://github.com/ldc-developers/ldc/pull/5341
 Why: LDC writes all modules of a command with one TargetMachine. LLVM (issue 252121) keeps the addresses of the `llvm.used` globals of each module in it and never clears them, so a later global at a reused address gets `SHF_GNU_RETAIN` and its own section, and the archive differs from run to run. The patch gives each module its own TargetMachine.
 --- a/driver/toobj.cpp
 +++ b/driver/toobj.cpp
-@@ -31,6 +31,7 @@
- #include "llvm/Support/Program.h"
- #include "llvm/Support/Path.h"
- #include "llvm/Support/ToolOutputFile.h"
+@@ -25,6 +25,7 @@
+ #include "llvm/Analysis/ProfileSummaryInfo.h"
+ #include "llvm/Bitcode/BitcodeWriter.h"
+ #include "llvm/IR/LegacyPassManager.h"
 +#include "llvm/MC/TargetRegistry.h"
- #include "llvm/Target/TargetMachine.h"
- #include "llvm/Analysis/TargetLibraryInfo.h"
- #include "llvm/Analysis/TargetTransformInfo.h"
-@@ -86,19 +87,29 @@
+ #include "llvm/Support/CommandLine.h"
+ #include "llvm/Support/FileSystem.h"
+ #include "llvm/Support/FormattedStream.h"
+@@ -39,6 +40,7 @@
+ #include "llvm/IR/Module.h"
+ #include <cstddef>
+ #include <fstream>
++#include <memory>
+ 
+ namespace llvm {
+ namespace codegen {
+@@ -86,19 +88,36 @@
    // FIXME: Introduce new command line switch default-data-layout to
    // override the module data layout
  
-+  // The object file lowering of a TargetMachine remembers the llvm.used globals
-+  // of every module by address, and a global of a later module can have the
-+  // address of a freed one. Emit each module with its own TargetMachine.
++  // Emit each module with its own TargetMachine: LLVM's ELF object file
++  // lowering remembers the addresses of all llvm.used globals it has seen and
++  // never forgets them. With a shared TargetMachine, a global of a later module
++  // which happens to be allocated at the address of an already freed llvm.used
++  // global would be emitted with the SHF_GNU_RETAIN flag, depending on the
++  // memory layout of the compiler process.
 +  const std::unique_ptr<TargetMachine> moduleTarget(
 +      Target.getTarget().createTargetMachine(
-+          Target.getTargetTriple(), Target.getTargetCPU(),
-+          Target.getTargetFeatureString(), Target.Options,
-+          Target.getRelocationModel(), Target.getCodeModel(),
++#if LLVM_VERSION_MAJOR >= 21
++          Target.getTargetTriple(),
++#else
++          Target.getTargetTriple().str(),
++#endif
++          Target.getTargetCPU(), Target.getTargetFeatureString(),
++          Target.Options, Target.getRelocationModel(), Target.getCodeModel(),
 +          Target.getOptLevel()));
 +
    // Create a PassManager to hold and optimize the collection of passes we are

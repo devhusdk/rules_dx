@@ -2,11 +2,16 @@ extern crate alloc;
 
 use alloc::rc::Rc;
 use core::cell::Cell;
-use std::path::PathBuf;
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
-use dx_apple_ops::test_sim::{create, delete, owner};
-use dx_apple_ops::xcode::Tools;
+use dx_apple_ops::sim_lock::hold;
+use dx_apple_ops::test_sim::{claim, create, delete, lock_file, owner, release};
+use dx_apple_ops::xcode::{GETCONF, Tools};
 use dx_apple_ops_fake::{Fake, env, fail, ok};
+use dx_test_scratch::KillOnDrop;
 
 const RUNTIMES: &str = "== Runtimes ==
 iOS 17.5 (17.5 - 21F79) - com.apple.CoreSimulator.SimRuntime.iOS-17-5
@@ -216,5 +221,193 @@ fn a_failed_delete_does_not_fail_the_test() {
     assert_eq!(
         delete(&tools(&fake), &env(&[("SIMULATOR_UDID", CREATED)])),
         Ok(0)
+    );
+}
+
+const APPS: &str = r#"{
+    "com.apple.Bridge" =     {
+        ApplicationType = System;
+        CFBundleDisplayName = Watch;
+        CFBundleIdentifier = "com.apple.Bridge";
+        GroupContainers =         {
+            "group.com.apple.bridge" = "file:///groups/bridge/";
+        };
+        SBAppTags =         (
+        );
+    };
+    "dev.example.ledger" =     {
+        ApplicationType = User;
+        CFBundleIdentifier = "dev.example.ledger";
+        GroupContainers =         {
+            ApplicationType = User;
+        };
+    };
+    ledger =     {
+        ApplicationType = User;
+    };
+}
+"#;
+
+const HOLDER: &str = "//app:ledger_test (pid 4242, in /base/runfiles)";
+
+fn declared(cache: &Path, apps: &'static str, broken: &'static str) -> Fake {
+    let cache = format!("{}\n", cache.display());
+    Fake::new(move |cmd| {
+        if cmd.program == GETCONF {
+            return ok(&cache);
+        }
+        match cmd.args[1].as_str() {
+            op if op == broken => fail(4, "busy"),
+            "list" => ok(&format!(
+                "== Devices ==\n-- iOS 18.5 --\n    dx-template iPhone 16 iOS 18.5 ({KEEP}) (Booted)\n"
+            )),
+            "listapps" => ok(apps),
+            _ => ok(""),
+        }
+    })
+}
+
+fn runner() -> impl Fn(&str) -> Option<String> {
+    env(&[
+        ("SIMULATOR_DEVICE_TYPE", "iPhone 16"),
+        ("SIMULATOR_OS_VERSION", "18.5"),
+        ("TEST_SRCDIR", "/base/runfiles"),
+        ("TEST_TARGET", "//app:ledger_test"),
+        ("XCTESTRUN_RUNNER_PID", "4242"),
+    ])
+}
+
+fn opened(fake: &Fake) -> File {
+    let path = lock_file(&tools(fake), &runner()).unwrap();
+    File::options()
+        .append(true)
+        .create(true)
+        .open(path)
+        .unwrap()
+}
+
+fn cleaned() -> [String; 4] {
+    [
+        format!("simctl listapps {KEEP}"),
+        format!("simctl uninstall {KEEP} dev.example.ledger"),
+        format!("simctl uninstall {KEEP} ledger"),
+        format!("simctl keychain {KEEP} reset"),
+    ]
+}
+
+#[test]
+fn the_declared_simulator_is_claimed_without_the_apps_and_keychain_of_earlier_tests() {
+    let cache = dx_test_scratch::tempdir("claim");
+    let lock = opened(&declared(cache.path(), APPS, ""));
+    let fake = declared(cache.path(), APPS, "");
+    assert_eq!(claim(&tools(&fake), &runner(), Ok(lock)).unwrap(), KEEP);
+    let log = fake.log();
+    assert_eq!(log[..2], ["simctl list devices", "DARWIN_USER_CACHE_DIR"]);
+    assert_eq!(log[2..], cleaned());
+}
+
+#[test]
+fn a_simulator_in_use_is_left_alone_until_the_process_that_holds_it_dies() {
+    let cache = dx_test_scratch::tempdir("claim_held");
+    let first = declared(cache.path(), APPS, "");
+    let lock = opened(&first);
+    let _udid = claim(&tools(&first), &runner(), lock.try_clone()).unwrap();
+    let mut holding = KillOnDrop::new(
+        Command::new(dx_testing::process_probe())
+            .arg("--hold")
+            .stdin(lock)
+            .spawn()
+            .unwrap(),
+    );
+
+    let second = declared(cache.path(), APPS, "");
+    let busy = claim(&tools(&second), &runner(), Ok(opened(&second))).unwrap_err();
+    assert_eq!(
+        busy.message,
+        format!(
+            "simulator {KEEP} is in use by {HOLDER}; one app test at a time runs in it on this machine, so run this test again when that one has ended"
+        )
+    );
+    assert!(!second.log().iter().any(|line| cleaned().contains(line)));
+    let smoke = hold(&tools(&second), KEEP, "a smoke test").unwrap_err();
+    assert_eq!(smoke, busy);
+    let other = hold(&tools(&second), OLD, "a test on another simulator");
+    assert!(other.is_ok(), "{other:?}");
+
+    holding.stop().unwrap();
+    let after = claim(&tools(&second), &runner(), Ok(opened(&second)));
+    assert_eq!(after.unwrap(), KEEP);
+}
+
+#[test]
+fn a_claim_needs_the_lock_file_of_its_simulator() {
+    let cache = dx_test_scratch::tempdir("claim_unlocked");
+    let fake = declared(cache.path(), APPS, "");
+    let closed = claim(
+        &tools(&fake),
+        &runner(),
+        Err(io::Error::other("not an open file")),
+    )
+    .unwrap_err();
+    assert_eq!(
+        closed.message,
+        "the test runner opened no simulator lock on descriptor 9: not an open file"
+    );
+    let _lock = opened(&fake);
+    let other = File::create(cache.path().join("other")).unwrap();
+    let wrong = claim(&tools(&fake), &runner(), Ok(other)).unwrap_err();
+    assert!(
+        wrong
+            .message
+            .starts_with("the test runner opened another file than the simulator lock "),
+        "{}",
+        wrong.message
+    );
+    assert!(!fake.log().iter().any(|line| cleaned().contains(line)));
+}
+
+#[test]
+fn a_claim_fails_when_the_simulator_is_missing_or_cannot_be_cleaned() {
+    let failure = lock_file(&tools(&simulator()), &runner()).unwrap_err();
+    assert!(
+        failure
+            .message
+            .starts_with("no simulator named \"dx-template iPhone 16 iOS 18.5\""),
+        "{}",
+        failure.message
+    );
+    let cache = dx_test_scratch::tempdir("claim_unclean");
+    let refused = |apps, broken| {
+        let fake = declared(cache.path(), apps, broken);
+        claim(&tools(&fake), &runner(), Ok(opened(&fake))).unwrap_err()
+    };
+    assert_eq!(
+        refused("{\n}\n", "").message,
+        "xcrun simctl listapps names no application, so the installed apps are unknown"
+    );
+    let busy = refused(APPS, "uninstall");
+    assert_eq!(busy.code, 4);
+    assert_eq!(
+        busy.message,
+        format!("xcrun simctl uninstall {KEEP} dev.example.ledger failed: busy")
+    );
+    assert_eq!(
+        refused(APPS, "keychain").message,
+        format!("xcrun simctl keychain {KEEP} reset failed: busy")
+    );
+}
+
+#[test]
+fn a_released_simulator_stays_booted_without_the_app_and_its_keychain() {
+    let cache = dx_test_scratch::tempdir("release");
+    let fake = declared(cache.path(), APPS, "");
+    let used = env(&[("SIMULATOR_UDID", KEEP)]);
+    assert_eq!(release(&tools(&fake), &used), Ok(0));
+    assert_eq!(fake.log(), cleaned());
+    let broken = declared(cache.path(), APPS, "keychain");
+    assert_eq!(release(&tools(&broken), &used), Ok(0));
+    assert_eq!(
+        release(&tools(&fake), &env(&[])).unwrap_err().message,
+        "SIMULATOR_UDID names the simulator to release"
     );
 }

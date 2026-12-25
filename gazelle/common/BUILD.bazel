@@ -19,6 +19,12 @@ copy_file(
     out = "lock_registry.json",
 )
 
+copy_file(
+    name = "lock_files",
+    src = "//core/modules:generated/lock_files.json",
+    out = "lock_files.json",
+)
+
 exports_files(
     [
         "dotnet_namespaces.txt",
@@ -96,6 +102,7 @@ go_library(
     embedsrcs = [
         "dotnet_namespaces.txt",
         "fsharp_core_namespaces.txt",
+        "lock_files.json",
         "lock_registry.json",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common",

@@ -129,7 +129,7 @@ func isHTMLTemplate(name string) bool {
 	return hasExtension("html_template")(name)
 }
 
-func isLeftoverYAML(name string) bool { return isYAML(name) && name != "pnpm-lock.yaml" }
+func isLeftoverYAML(name string) bool { return isYAML(name) && !common.IsLockFile(name) }
 
 func isDockerfile(name string) bool {
 	if strings.HasSuffix(name, ".dockerignore") {

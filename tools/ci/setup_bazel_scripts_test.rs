@@ -480,6 +480,29 @@ mod tests {
     }
 
     #[test]
+    fn a_runtime_is_declared_only_when_its_simulator_booted() {
+        let scratch = dx_test_scratch::tempdir("ios_simulator");
+        let work = scratch.path();
+        dx_testing::shell_script(
+            &work.join("bin/xcrun"),
+            "echo \"$*\" >> calls\ncase \"$2\" in\n  create) echo UDID-1 ;;\n  bootstatus) exit \"$BOOT\" ;;\nesac\n",
+        );
+        let boot = |code: &str| run("DX_BOOT_SIMULATOR_SH", &["18.5"], work, &[("BOOT", code)]);
+        assert_eq!(boot("5").status.code(), Some(5));
+        assert!(!work.join("user.bazelrc").exists());
+        fs::remove_file(work.join("calls")).expect("forget the failed boot");
+        dx_testing::assert_success(&boot("0"));
+        assert_eq!(
+            dx_testing::read(&work.join("calls")),
+            "simctl create dx-template iPhone 16 iOS 18.5 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-5\nsimctl bootstatus UDID-1 -b\n"
+        );
+        assert_eq!(
+            dx_testing::read(&work.join("user.bazelrc")),
+            "common --@rules_dx//apple:simulator_runtime=18.5\n"
+        );
+    }
+
+    #[test]
     fn a_report_without_a_cleanup_prints_nothing() {
         let scratch = dx_test_scratch::tempdir("free_disk_report_idle");
         let (done, lines) = report(scratch.path(), "error");

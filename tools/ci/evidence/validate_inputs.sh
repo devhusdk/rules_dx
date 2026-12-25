@@ -51,9 +51,11 @@ timeout="${DX_TEST_TIMEOUT-}"
 [[ "${timeout}" =~ ^[0-9]+$ ]] || reject "test_timeout must be whole seconds, got '${timeout}'"
 
 flags=
+simulator_runtime=
 for word in ${DX_FLAGS-}; do
   [[ "${word}" =~ ${flag} ]] || reject "flags holds '${word}'; only --//label=value and --config=name are accepted"
   flags="${flags:+${flags} }${word}"
+  [[ "${word}" != --//apple:simulator_runtime=* ]] || simulator_runtime="${word#*=}"
 done
 
 relocate="${DX_RELOCATE:-false}"
@@ -69,5 +71,6 @@ one_of relocate "${relocate}" true false
   echo "test_timeout=${timeout}"
   echo "flags=${flags}"
   echo "relocate=${relocate}"
+  echo "simulator_runtime=${simulator_runtime}"
 } >> "${GITHUB_OUTPUT:?}"
 echo "evidence inputs accepted: ${task} ${scope} on ${platforms}"

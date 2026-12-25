@@ -424,10 +424,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 
 	trees := make(map[string]map[string]*FileFacts)
 	owners := make(map[string]sourceOwner)
-	for _, root := range append(append([]string{}, roots.LibRoot, roots.BinRoot), roots.TestRoots...) {
-		if root == "" {
-			continue
-		}
+	for _, root := range roots.all() {
 		tree, loadErr := sources.load(root, exists)
 		if loadErr != nil {
 			l.fail(common.InPackage(args.Rel), "%v", loadErr)
@@ -464,16 +461,22 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			result.Imports = append(result.Imports, sourceOnlyTestImports(tree, split))
 		}
 	}
-	if shape.BinTarget != "" {
-		tree := trees[roots.BinRoot]
+	for _, bin := range shape.Binaries {
+		tree := trees[bin.Root]
 		split := hasTestOnly(tree)
-		r := crateRule(binaryKind, shape.BinTarget, shape.Name, roots.BinRoot, tree, args.Rel, split)
-		result.Gen = append(result.Gen, r)
+		gen := []*rule.Rule{crateRule(binaryKind, bin.Name, bin.Crate, bin.Root, tree, args.Rel, split)}
 		result.Imports = append(result.Imports, importsFor(tree))
-		if needsUnitTest(args, r, tree) {
-			result.Gen = append(result.Gen, unitTestRule(common.UnitTestName(shape.BinTarget), shape.BinTarget, shape.Name, roots.BinRoot, tree, args.Rel, split))
+		if needsUnitTest(args, gen[0], tree) {
+			gen = append(gen, unitTestRule(bin.Test, bin.Name, bin.Crate, bin.Root, tree, args.Rel, split))
 			result.Imports = append(result.Imports, sourceOnlyTestImports(tree, split))
 		}
+		if bin.Found {
+			gen[0].SetPrivateAttr(derivedNameAttr, true)
+			for _, r := range gen {
+				r.SetPrivateAttr(yieldingAttr, true)
+			}
+		}
+		result.Gen = append(result.Gen, gen...)
 	}
 	for _, test := range append(shape.Tests, packageTests...) {
 		if !mayHoldTests(trees[test.Root]) {
@@ -958,9 +961,24 @@ func ownedByAncestorCrate(c *config.Config, rel string) bool {
 				return true
 			}
 		}
+		if hasFoundBinary(c, dir) {
+			return true
+		}
 		if common.HasBuildFile(c, dir) {
 			return false
 		}
 	}
 	return false
+}
+
+func hasFoundBinary(c *config.Config, dir string) bool {
+	return common.Cached(c, "rust-found-binary", dir, func() bool {
+		bins := path.Join(dir, cargoRootDirs[binaryKind])
+		if !common.Exists(c, bins) || common.HasBuildFile(c, path.Dir(bins)) || common.HasBuildFile(c, bins) {
+			return false
+		}
+		files, err := sourceFiles(c, bins, func(func(string) bool) bool { return false })
+		visible := slices.DeleteFunc(files, func(name string) bool { return common.Excluded(c, name) })
+		return err == nil && len(rootsIn(dir, cargoRootDirs[binaryKind], visible)) > 0
+	})
 }

@@ -150,10 +150,8 @@ func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool,
 		return taken
 	}
 	regenerated := make(map[string]bool)
-	for _, root := range append([]string{crates.LibRoot, crates.BinRoot}, crates.TestRoots...) {
-		if root != "" {
-			regenerated[relativeTo(args.Rel, root)] = true
-		}
+	for _, root := range crates.all() {
+		regenerated[relativeTo(args.Rel, root)] = true
 	}
 	take := func(src string) {
 		if name, local := common.LocalSource(args.Rel, src); local {

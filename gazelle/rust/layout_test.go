@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"reflect"
 	"fmt"
 	"sort"
 	"strings"
@@ -16,7 +17,11 @@ func TestDiscoverCrateRoots(t *testing.T) {
 		"tools/parser/tests/login_test.rs",
 		"tools/parser/tests/common/mod.rs",
 		"tools/parser/tests/common.rs",
+		"tools/parser/src/bin/serve/main.rs",
+		"tools/parser/src/bin/serve/routes.rs",
+		"tools/parser/src/bin/serve.rs",
 		"tools/parser/src/bin/tool.rs",
+		"tools/parser/src/bin/.hidden.rs",
 		"tools/parser/examples/demo.rs",
 		"tools/parser/benches/speed.rs",
 		"tools/parser/build.rs",
@@ -28,6 +33,10 @@ func TestDiscoverCrateRoots(t *testing.T) {
 	}
 	if roots.BinRoot != "tools/parser/src/main.rs" {
 		t.Errorf("BinRoot = %q", roots.BinRoot)
+	}
+	bins := []cargoRoot{{"serve", "src/bin/serve.rs"}, {"serve", "src/bin/serve/main.rs"}, {"tool", "src/bin/tool.rs"}}
+	if !reflect.DeepEqual(roots.FoundBins, bins) {
+		t.Errorf("FoundBins = %v, want %v", roots.FoundBins, bins)
 	}
 	want := []string{
 		"tools/parser/tests/common.rs",
@@ -59,7 +68,8 @@ func TestShapeLibAndBin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.Name != "parser" || shape.LibTarget != "parser" || shape.BinTarget != "parser_bin" {
+	want := []BinaryTarget{{Name: "parser_bin", Crate: "parser", Test: "parser_bin_test", Root: "tools/parser/src/main.rs"}}
+	if shape.Name != "parser" || shape.LibTarget != "parser" || !reflect.DeepEqual(shape.Binaries, want) {
 		t.Errorf("shape = %+v", shape)
 	}
 	if len(shape.Tests) != 0 {
@@ -73,8 +83,36 @@ func TestShapeBinOnlyOwnsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.BinTarget != "tool" || shape.LibTarget != "" {
+	want := []BinaryTarget{{Name: "tool", Crate: "tool", Test: "tool_test", Root: "tools/tool/src/main.rs"}}
+	if !reflect.DeepEqual(shape.Binaries, want) || shape.LibTarget != "" {
 		t.Errorf("shape = %+v", shape)
+	}
+}
+
+func TestShapeFoundBinaries(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dir  string
+		lib  string
+		bin  cargoRoot
+		want BinaryTarget
+	}{
+		{"named after the file", "tools/parser", "", cargoRoot{"dx-tool", "src/bin/dx-tool.rs"}, BinaryTarget{Name: "dx-tool", Crate: "dx_tool", Test: "dx-tool_bin_test", Root: "tools/parser/src/bin/dx-tool.rs", Found: true}},
+		{"beside a library of its name", "tools/parser", "tools/parser/src/lib.rs", cargoRoot{"parser", "src/bin/parser/main.rs"}, BinaryTarget{Name: "parser_bin", Crate: "parser", Test: "parser_bin_test", Root: "tools/parser/src/bin/parser/main.rs", Found: true}},
+		{"at a workspace root without a module name", "", "", cargoRoot{"tool", "src/bin/tool.rs"}, BinaryTarget{Name: "tool", Crate: "tool", Test: "tool_bin_test", Root: "src/bin/tool.rs", Found: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shape, err := ShapeCrate(CrateRoots{Dir: tc.dir, LibRoot: tc.lib, FoundBins: []cargoRoot{tc.bin}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(shape.Binaries, []BinaryTarget{tc.want}) {
+				t.Errorf("binaries = %+v, want %+v", shape.Binaries, tc.want)
+			}
+		})
+	}
+	if _, err := ShapeCrate(CrateRoots{Dir: "tools/parser", FoundBins: []cargoRoot{{"---", "src/bin/---.rs"}}}); err == nil {
+		t.Error("invalid binary name accepted")
 	}
 }
 
@@ -124,7 +162,7 @@ func TestShapeEmptyDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.LibTarget != "" || shape.BinTarget != "" || len(shape.Tests) != 0 {
+	if shape.LibTarget != "" || len(shape.Binaries) != 0 || len(shape.Tests) != 0 {
 		t.Errorf("empty dir must shape to nothing: %+v", shape)
 	}
 }

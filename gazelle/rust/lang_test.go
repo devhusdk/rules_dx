@@ -363,6 +363,27 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 	}
 }
 
+type manifestCase struct {
+	name  string
+	files []string
+}
+
+func manifestsFor(root string) []manifestCase {
+	cases := []manifestCase{{"", []string{"Cargo.toml"}}}
+	if strings.HasPrefix(root, "src/bin/") {
+		cases = append(cases, manifestCase{name: " without Cargo.toml"})
+	}
+	return cases
+}
+
+func (m manifestCase) with(root, source string) map[string]string {
+	files := map[string]string{"demo/" + root: source}
+	for _, name := range m.files {
+		files["demo/"+name] = "[package]\nname = \"demo\"\nedition = \"2021\"\n"
+	}
+	return files
+}
+
 func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 	const tool = "src/bin/tool.rs"
 	full := `rust_binary(name = "tool_full", srcs = ["src/bin/tool.rs"], crate_features = ["full"], crate_root = "src/bin/tool.rs", deps = ["//hand:dep"])` + "\n"
@@ -383,46 +404,45 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 		{"a macro around the tested source", tool, "fn main() {}\n#[test]\nfn works() {}\n", `my_test(name = "tool_bin_test", srcs = ["src/bin/tool.rs"])`, []string{"my_test tool_bin_test", "rust_binary tool"}},
 		{"one binary under its own name", tool, "fn main() {}\n", full, []string{"rust_binary tool_full"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			args := fixture.Args(t, "demo", map[string]string{
-				"demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2021\"\n",
-				"demo/" + tc.root: tc.source,
-			}, []string{"Cargo.toml"})
-			args.Config.Exts = map[string]any{}
-			var runs []string
-			for range 3 {
-				content := tc.build
-				if len(runs) > 0 {
-					content = runs[len(runs)-1]
-				}
-				file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(content))
-				if err != nil {
-					t.Fatal(err)
-				}
-				args.File = file
-				l := &rustLang{}
-				l.Configure(args.Config, args.Rel, file)
-				result := l.GenerateRules(withSubdirs(args))
-				if len(l.errors) != 0 {
-					t.Fatalf("run %d stopped: %v", len(runs)+1, l.errors)
-				}
-				merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
-				var got []string
-				for _, r := range file.Rules {
-					got = append(got, r.Kind()+" "+r.Name())
-					if r.Name() == "tool_full" && r.Attr("crate_features") == nil {
-						t.Errorf("run %d removed crate_features of tool_full", len(runs)+1)
+		for _, manifest := range manifestsFor(tc.root) {
+			t.Run(tc.name+manifest.name, func(t *testing.T) {
+				args := fixture.Args(t, "demo", manifest.with(tc.root, tc.source), manifest.files)
+				args.Config.Exts = map[string]any{}
+				var runs []string
+				for range 3 {
+					content := tc.build
+					if len(runs) > 0 {
+						content = runs[len(runs)-1]
 					}
+					file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(content))
+					if err != nil {
+						t.Fatal(err)
+					}
+					args.File = file
+					l := &rustLang{}
+					l.Configure(args.Config, args.Rel, file)
+					result := l.GenerateRules(withSubdirs(args))
+					if len(l.errors) != 0 {
+						t.Fatalf("run %d stopped: %v", len(runs)+1, l.errors)
+					}
+					merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
+					var got []string
+					for _, r := range file.Rules {
+						got = append(got, r.Kind()+" "+r.Name())
+						if r.Name() == "tool_full" && r.Attr("crate_features") == nil {
+							t.Errorf("run %d removed crate_features of tool_full", len(runs)+1)
+						}
+					}
+					if !reflect.DeepEqual(got, tc.want) {
+						t.Fatalf("run %d left %q, want %q", len(runs)+1, got, tc.want)
+					}
+					runs = append(runs, string(file.Format()))
 				}
-				if !reflect.DeepEqual(got, tc.want) {
-					t.Fatalf("run %d left %q, want %q", len(runs)+1, got, tc.want)
+				if runs[1] != runs[0] || runs[2] != runs[1] {
+					t.Errorf("later runs changed the file:\n%s", strings.Join(runs, "\n---\n"))
 				}
-				runs = append(runs, string(file.Format()))
-			}
-			if runs[1] != runs[0] || runs[2] != runs[1] {
-				t.Errorf("later runs changed the file:\n%s", strings.Join(runs, "\n---\n"))
-			}
-		})
+			})
+		}
 	}
 }
 
@@ -432,32 +452,31 @@ func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
 		{"binary", "src/bin/tool.rs", "fn main() {}\n", `sh_binary(name = "tool", srcs = ["tool.sh"])`, "", `demo/src/bin/tool.rs gets no rust_binary "tool" and is in no other target: existing sh_binary "tool" in demo/BUILD.bazel has that name; rename or delete it to get the target`},
 		{"unit test", "src/bin/tool.rs", "fn main() {}\n#[test]\nfn works() {}\n", `py_test(name = "tool_bin_test", srcs = ["check.py"])`, `"tool_bin_test"`, ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			args := fixture.Args(t, "demo", map[string]string{
-				"demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2021\"\n",
-				"demo/" + tc.root: tc.source,
-			}, []string{"Cargo.toml"})
-			args.Config.Exts = map[string]any{}
-			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
-			if err != nil {
-				t.Fatal(err)
-			}
-			args.File = file
-			l := &rustLang{}
-			l.Configure(args.Config, args.Rel, file)
-			common.TakeNamesTaken()
-			l.GenerateRules(withSubdirs(args))
-			if tc.want == "" && len(l.errors) > 0 || tc.want != "" && (len(l.errors) != 1 || !strings.Contains(fmt.Sprint(l.errors[0]), tc.want)) {
-				t.Fatalf("errors = %v, want one about %q", l.errors, tc.want)
-			}
-			var notices []string
-			for _, taken := range common.TakeNamesTaken() {
-				notices = append(notices, taken.Message)
-			}
-			if got := strings.Join(notices, "\n"); got != tc.notice {
-				t.Errorf("notices = %q, want %q", got, tc.notice)
-			}
-		})
+		for _, manifest := range manifestsFor(tc.root) {
+			t.Run(tc.name+manifest.name, func(t *testing.T) {
+				args := fixture.Args(t, "demo", manifest.with(tc.root, tc.source), manifest.files)
+				args.Config.Exts = map[string]any{}
+				file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+				if err != nil {
+					t.Fatal(err)
+				}
+				args.File = file
+				l := &rustLang{}
+				l.Configure(args.Config, args.Rel, file)
+				common.TakeNamesTaken()
+				l.GenerateRules(withSubdirs(args))
+				if tc.want == "" && len(l.errors) > 0 || tc.want != "" && (len(l.errors) != 1 || !strings.Contains(fmt.Sprint(l.errors[0]), tc.want)) {
+					t.Fatalf("errors = %v, want one about %q", l.errors, tc.want)
+				}
+				var notices []string
+				for _, taken := range common.TakeNamesTaken() {
+					notices = append(notices, taken.Message)
+				}
+				if got := strings.Join(notices, "\n"); got != tc.notice {
+					t.Errorf("notices = %q, want %q", got, tc.notice)
+				}
+			})
+		}
 	}
 }
 

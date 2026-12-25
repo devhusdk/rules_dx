@@ -113,7 +113,7 @@ ENTRY_MACROS = {
     "erlang_test_app": _takes(erlang_test_app, app_name = "a_erlang_test", srcs = ["src/a.erl"]),
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),
     "flatbuffers_rust_library": _refuses(flatbuffers_rust_library, library = ":a"),
-    "flutter_android_app": _refuses(flutter_android_app, application = ":a", application_id = "a.b"),
+    "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", application = ":a"),
     "flutter_application": _takes(flutter_application, main = "lib/a.dart", package = ":a"),
     "flutter_ios_app": _refuses(flutter_ios_app, application = ":flutter_application", bundle_id = "a.b", launch_storyboard = "a.storyboard"),
     "flutter_library": _takes(flutter_library, srcs = ["lib/a.dart"], package = ":a"),

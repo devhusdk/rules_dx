@@ -68,6 +68,9 @@ at or above it.
   `# gazelle:dx_external julia <path> <hub>` to a `BUILD.bazel` above the
   package.
 
+A `julia_test` that loads `Test` and runs no `@test` fails. A script that does
+not load `Test` is one test: its exit code.
+
 ## Quality
 
 `julia_binary` and `julia_test` run with `--depwarn=error` and

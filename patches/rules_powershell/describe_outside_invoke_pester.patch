@@ -1,0 +1,124 @@
+Upstream: held (periareon/rules_powershell)
+Why: a pwsh_test whose main script has a Pester block at its top level runs without Invoke-Pester and passes when it has no tests
+diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process_wrapper.ps1
+--- a/powershell/private/process_wrapper.ps1
++++ b/powershell/private/process_wrapper.ps1
+@@ -16,6 +16,9 @@
+ 
+ $ErrorActionPreference = 'Stop'
+ 
++# Whether the target is a `pwsh_test`, read from the config file.
++$script:RulesPowerShellIsTest = $false
++
+ # The parsed runfiles manifest, loaded lazily and at most once.
+ $script:RulesPowerShellManifest = $null
+ 
+@@ -129,6 +132,7 @@ function Initialize-RulesPowerShellEnvironment {
+     }
+ 
+     $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
++    $script:RulesPowerShellIsTest = $config.test
+ 
+     # Each import is `<parent>/<ModuleName>/<ModuleName>.psm1`; `<parent>` is what
+     # belongs on PSModulePath. Preserve order and avoid duplicates.
+@@ -158,6 +162,45 @@ function Initialize-RulesPowerShellEnvironment {
+     return $mainPath
+ }
+ 
++function Find-RulesPowerShellPesterBlock {
++    <#
++    .SYNOPSIS
++        Find a Pester block that a script runs itself, outside `Invoke-Pester`.
++    .DESCRIPTION
++        Pester runs a script that starts with a block on its own, as an editor would. The
++        script then ends with the number of failed tests as its exit code, so a script
++        without tests passes, and so does one where a multiple of 256 tests fail.
++    #>
++    param(
++        [Parameter(Mandatory)]
++        [string]$Path
++    )
++
++    if (-not (Get-Module -Name Pester)) {
++        return
++    }
++
++    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
++    $runsPester = $ast.Find({
++            param($node)
++            $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Invoke-Pester'
++        }, $true)
++    if ($runsPester) {
++        return
++    }
++
++    foreach ($statement in $ast.EndBlock.Statements) {
++        if ($statement -isnot [System.Management.Automation.Language.PipelineAst]) {
++            continue
++        }
++        $command = $statement.PipelineElements[0]
++        if ($command -is [System.Management.Automation.Language.CommandAst] -and
++            $command.GetCommandName() -in @('Describe', 'Context')) {
++            return $command
++        }
++    }
++}
++
+ $RulesPowerShellMain = Initialize-RulesPowerShellEnvironment
+ 
+ # Restore PowerShell's default so the user's script runs with the same preferences
+@@ -180,6 +223,14 @@ $RulesPowerShellErrorCount = $Error.Count
+ & $RulesPowerShellMain @args
+ $RulesPowerShellSucceeded = $?
+ 
++if ($script:RulesPowerShellIsTest) {
++    $RulesPowerShellBlock = Find-RulesPowerShellPesterBlock $RulesPowerShellMain
++    if ($RulesPowerShellBlock) {
++        [Console]::Error.WriteLine("${RulesPowerShellMain}:$($RulesPowerShellBlock.Extent.StartLineNumber): '$($RulesPowerShellBlock.GetCommandName())' must run through Invoke-Pester. Move the tests to another file and pass it to Invoke-Pester.")
++        exit 1
++    }
++}
++
+ if (-not $RulesPowerShellSucceeded) {
+     if ($Error.Count -gt $RulesPowerShellErrorCount -and
+         $Error[0].Exception -is [System.Management.Automation.ParseException]) {
+diff --git a/powershell/private/pwsh_executable.bzl b/powershell/private/pwsh_executable.bzl
+--- a/powershell/private/pwsh_executable.bzl
++++ b/powershell/private/pwsh_executable.bzl
+@@ -64,7 +64,7 @@ def _create_run_environment_info(ctx, env, env_inherit, targets):
+         inherited_environment = env_inherit,
+     )
+ 
+-def _pwsh_binary_impl(ctx):
++def _create_pwsh_executable(ctx, *, test):
+     toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
+ 
+     is_windows = ctx.file._entrypoint.basename.endswith(".bat")
+@@ -92,7 +92,7 @@ def _pwsh_binary_impl(ctx):
+     ctx.actions.write(
+         output = config_file,
+         content = json.encode_indent(
+-            {"imports": all_imports.to_list()},
++            {"imports": all_imports.to_list(), "test": test},
+             indent = " " * 4,
+         ),
+     )
+@@ -149,6 +149,9 @@ def _pwsh_binary_impl(ctx):
+         ),
+     ]
+ 
++def _pwsh_binary_impl(ctx):
++    return _create_pwsh_executable(ctx, test = False)
++
+ pwsh_binary = rule(
+     doc = """\
+ The `pwsh_binary` rule is used to declare executable powershell scripts.
+@@ -181,7 +184,7 @@ pwsh_binary(
+ )
+ 
+ def _pwsh_test_impl(ctx):
+-    return _pwsh_binary_impl(ctx)
++    return _create_pwsh_executable(ctx, test = True)
+ 
+ pwsh_test = rule(
+     doc = """\

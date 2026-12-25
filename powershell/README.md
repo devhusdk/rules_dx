@@ -66,12 +66,23 @@ modules and a `powershell_test` per `*.Tests.ps1` script. The
 
 ### Pester
 
-To test with the pinned Pester 5.7.1, add `@rules_dx//powershell:pester` to
-the `deps` of a `powershell_test` and import it by version:
+A Pester test is two files: one holds the `Describe` blocks, and the test's
+script runs it with the pinned Pester 5.7.1:
 
 ```powershell
-Import-Module Pester -RequiredVersion 5.7.1
+Import-Module DxCoverage
+
+Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')
 ```
+
+Put the first file in `data`, the script in `srcs` and
+`@rules_dx//powershell:dx_coverage` in `deps` of the `powershell_test`.
+
+- `Invoke-DxPester` ends the script with exit code 1 when a test fails, or
+  when the files hold no test. Skipped tests count as tests.
+- A script with `Describe` or `Context` at its top level fails: Pester does
+  not report an empty file there.
+- A script that does not use Pester is one test: its exit code.
 
 ### Formatting and linting
 
@@ -93,15 +104,12 @@ extra rules.
 
 ## Coverage
 
-Pester tests write LCOV under `bazel coverage` and `dx coverage`:
-
-1. Add `@rules_dx//powershell:dx_coverage` to the test's `deps`.
-2. Build the Pester configuration with `Get-DxPesterConfiguration`.
-3. After `Invoke-Pester`, call `Write-DxPesterCoverage -Result $result`.
+A test that runs `Invoke-DxPester` writes LCOV under `bazel coverage` and
+`dx coverage`.
 
 Only the first-party `.ps1` and `.psm1` sources the test depends on are
 measured. A line counts as covered when Pester ran a command on it. A test
-that does not call these functions writes no coverage.
+that does not call `Invoke-DxPester` writes no coverage.
 
 ## Platforms
 

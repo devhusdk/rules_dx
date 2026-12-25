@@ -70,6 +70,13 @@ julia_test(
     deps = [":Greet"],
 )
 
+julia_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.jl"],
+    tags = ["manual"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -77,6 +84,7 @@ dx_conformance_suite(
     covered_source = "Greet.jl",
     cross_runfile = "julia",
     cross_runfile_platforms = EMULATED_BY,
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing case",
     failing_pattern = "{case}: Test Failed",

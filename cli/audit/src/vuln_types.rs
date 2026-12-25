@@ -37,6 +37,15 @@ impl LockedPackage {
             version: version.into(),
         }
     }
+
+    #[inline]
+    #[must_use]
+    pub fn displayed_version(&self) -> String {
+        match self.platform {
+            Some(ref platform) => format!("{}-{platform}", self.version),
+            None => self.version.clone(),
+        }
+    }
 }
 
 #[derive(

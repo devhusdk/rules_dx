@@ -174,7 +174,7 @@ dx_conformance_suite(
     covered_source = "greet.py",
     empty = {
         "subject": ":empty_subject_test",
-        "text": "collected 0 items",
+        "text": "no tests ran in",
     },
     expected = "hello world",
     failing_case = "test_failing_case",

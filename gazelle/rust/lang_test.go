@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -151,6 +152,7 @@ func TestGenerateDoesNotWalkDirectoriesOfAncestorCrate(t *testing.T) {
 func TestGenerateSkipsModulesOfAncestorCrate(t *testing.T) {
 	cases := []struct {
 		name     string
+		rel      string
 		files    map[string]string
 		existing bool
 		want     []string
@@ -188,6 +190,50 @@ func TestGenerateSkipsModulesOfAncestorCrate(t *testing.T) {
 			existing: true,
 			want:     []string{"common_test"},
 		},
+		{
+			name: "library beside a source-only library",
+			rel:  "crates/demo/parser",
+			files: map[string]string{
+				"crates/demo/src/lib.rs":        "",
+				"crates/demo/parser/src/lib.rs": "",
+			},
+			want: []string{"parser"},
+		},
+		{
+			name: "library beside a source-only main binary",
+			rel:  "crates/demo/parser",
+			files: map[string]string{
+				"crates/demo/src/main.rs":       "fn main() {}\n",
+				"crates/demo/parser/src/lib.rs": "",
+			},
+			want: []string{"parser"},
+		},
+		{
+			name: "library beside a found binary",
+			rel:  "crates/demo/parser",
+			files: map[string]string{
+				"crates/demo/BUILD.bazel":       "",
+				"crates/demo/src/bin/tool.rs":   "fn main() {}\n",
+				"crates/demo/parser/src/lib.rs": "",
+			},
+			want: []string{"parser"},
+		},
+		{
+			name: "module outside src",
+			rel:  "crates/demo/parser",
+			files: map[string]string{
+				"crates/demo/src/lib.rs":        "#[path = \"../parser/src/lib.rs\"]\nmod parser;\n",
+				"crates/demo/parser/src/lib.rs": "",
+			},
+		},
+		{
+			name: "integration tests of a source-only crate",
+			rel:  "crates/demo/tests/suite",
+			files: map[string]string{
+				"crates/demo/src/lib.rs":                  "",
+				"crates/demo/tests/suite/tests/common.rs": "#[test]\nfn t() {}\n",
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -195,7 +241,8 @@ func TestGenerateSkipsModulesOfAncestorCrate(t *testing.T) {
 			for name, content := range tc.files {
 				fixture.Write(t, root, name, content)
 			}
-			args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, Dir: filepath.Join(root, "crates/demo/src/real"), Rel: "crates/demo/src/real"}
+			rel := cmp.Or(tc.rel, "crates/demo/src/real")
+			args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}}, Dir: filepath.Join(root, rel), Rel: rel}
 			if tc.existing {
 				args.File = rule.EmptyFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
 			}
@@ -447,32 +494,56 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 }
 
 func TestTwoFilesOfOneBinaryName(t *testing.T) {
-	const file, dir = "src/bin/tool.rs", "src/bin/tool/main.rs"
-	for _, tc := range []struct{ name, build, kept, lost string }{
-		{"a new package", "", file, dir},
-		{"a binary of the file", `rust_binary(name = "tool", srcs = ["src/bin/tool.rs"])`, file, dir},
-		{"a binary of the directory", `rust_binary(name = "tool", srcs = ["src/bin/tool/main.rs"])`, dir, file},
+	const file, dir, main, named = "src/bin/tool.rs", "src/bin/tool/main.rs", "src/main.rs", "src/bin/demo.rs"
+	for _, tc := range []struct{ name, build, binary, kept, keptTest, lost, lostTest string }{
+		{"a new package", "", "tool", file, "tool_bin_test", dir, "tool_bin_test"},
+		{"a binary of the file", `rust_binary(name = "tool", srcs = ["src/bin/tool.rs"])`, "tool", file, "tool_bin_test", dir, "tool_bin_test"},
+		{"a binary of the directory", `rust_binary(name = "tool", srcs = ["src/bin/tool/main.rs"])`, "tool", dir, "tool_bin_test", file, "tool_bin_test"},
+		{"a new package with a main binary", "", "demo", main, "demo_test", named, "demo_bin_test"},
+		{"a binary of the main file", `rust_binary(name = "demo", srcs = ["src/main.rs"])`, "demo", main, "demo_test", named, "demo_bin_test"},
+		{"a binary of the file named like the package", `rust_binary(name = "demo", srcs = ["src/bin/demo.rs"])`, "demo", named, "demo_bin_test", main, "demo_test"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			args := fixture.Args(t, "demo", map[string]string{"demo/" + file: "fn main() {}\n", "demo/" + dir: "fn main() {}\n"}, nil)
-			args.Config.Exts = map[string]any{}
-			build, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
-			if err != nil {
-				t.Fatal(err)
-			}
-			args.File = build
-			l := &rustLang{}
-			l.Configure(args.Config, args.Rel, build)
-			common.TakeNamesTaken()
-			result := l.GenerateRules(withSubdirs(args))
-			if len(l.errors) != 0 || len(result.Gen) != 1 || effectiveCrateRoot(result.Gen[0]) != tc.kept {
-				t.Fatalf("generated %v (errors %v), want one binary of %s", result.Gen, l.errors, tc.kept)
-			}
-			want := fmt.Sprintf(`demo/%s gets no rust_binary "tool" and is in no other target: generated rust_binary "tool" (demo/%s) has that name; rename one of the files`, tc.lost, tc.kept)
-			if notices := common.TakeNamesTaken(); len(notices) != 1 || notices[0].Message != want {
-				t.Errorf("notices = %v, want %q", notices, want)
-			}
-		})
+		for _, tested := range [][]string{nil, {tc.kept}, {tc.lost}, {tc.kept, tc.lost}} {
+			t.Run(fmt.Sprintf("%s with tests in %v", tc.name, tested), func(t *testing.T) {
+				files := map[string]string{}
+				for _, src := range []string{tc.kept, tc.lost} {
+					files["demo/"+src] = "fn main() {}\n"
+					if slices.Contains(tested, src) {
+						files["demo/"+src] += "#[test]\nfn works() {}\n"
+					}
+				}
+				args := fixture.Args(t, "demo", files, nil)
+				args.Config.Exts = map[string]any{}
+				build, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+				if err != nil {
+					t.Fatal(err)
+				}
+				args.File = build
+				l := &rustLang{}
+				l.Configure(args.Config, args.Rel, build)
+				common.TakeNamesTaken()
+				result := l.GenerateRules(withSubdirs(args))
+				var got []string
+				for _, r := range result.Gen {
+					got = append(got, r.Name())
+				}
+				want := []string{tc.binary}
+				if slices.Contains(tested, tc.kept) {
+					want = append(want, tc.keptTest)
+				}
+				if len(l.errors) != 0 || !slices.Equal(got, want) || effectiveCrateRoot(result.Gen[0]) != tc.kept {
+					t.Fatalf("generated %v (errors %v), want %v of %s", got, l.errors, want, tc.kept)
+				}
+				noTest := ""
+				if slices.Contains(tested, tc.lost) {
+					noTest = fmt.Sprintf(" and no rust_test %q", tc.lostTest)
+				}
+				notice := fmt.Sprintf(`demo/%s gets no rust_binary %q%s and is in no other target: generated rust_binary %q (demo/%s) has that name; rename one of the files`, tc.lost, tc.binary, noTest, tc.binary, tc.kept)
+				if notices := common.TakeNamesTaken(); len(notices) != 1 || notices[0].Message != notice {
+					t.Errorf("notices = %v, want %q", notices, notice)
+				}
+			})
+		}
 	}
 }
 

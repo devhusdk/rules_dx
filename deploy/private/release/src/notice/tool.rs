@@ -20,10 +20,7 @@ mod tests {
             for count in [0, exact - 1] {
                 assert_eq!(
                     parse(&argv_for(name, count)),
-                    Err(ParseError::Arity {
-                        name,
-                        usage: spec_for(name).expect("kind").usage,
-                    }),
+                    Err(ARGS.spec(name).expect("kind").arity_error()),
                     "{name} {count}"
                 );
             }
@@ -34,8 +31,10 @@ mod tests {
     #[test]
     fn every_kind_in_the_table_is_reachable() {
         for spec in KINDS {
-            assert_eq!(spec_for(spec.name).map(|found| found.kind), Some(spec.kind));
-            assert!(all_kinds_usage().contains(spec.usage));
+            let argv = argv_for(spec.name, spec.min);
+            let (found, rest) = ARGS.split(&argv).expect("kind");
+            assert_eq!((found.kind, rest.len()), (spec.kind, spec.min));
+            assert!(ARGS.usage().contains(spec.usage));
         }
     }
 
@@ -217,11 +216,17 @@ use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
 
+use crate::args::{KindSpec, ParseError, ToolArgs};
 use crate::inventory::InventoryError;
 
 const PROG: &str = "notice_tool";
 
-const KINDS: &[KindSpec] = &[
+const ARGS: ToolArgs<Kind> = ToolArgs {
+    kinds: KINDS,
+    prog: PROG,
+};
+
+const KINDS: &[KindSpec<Kind>] = &[
     KindSpec {
         kind: Kind::Notice,
         name: "notice",
@@ -242,14 +247,6 @@ const KINDS: &[KindSpec] = &[
 enum Kind {
     Inventory,
     Notice,
-}
-
-struct KindSpec {
-    kind: Kind,
-    max: Option<usize>,
-    min: usize,
-    name: &'static str,
-    usage: &'static str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -285,15 +282,6 @@ impl Invocation {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum ParseError {
-    Arity {
-        name: &'static str,
-        usage: &'static str,
-    },
-    UnknownKind,
-}
-
 #[derive(Debug, thiserror::Error)]
 enum ToolError {
     #[error("{0}")]
@@ -304,27 +292,12 @@ enum ToolError {
     TextList(#[source] PathIoError),
 }
 
-fn spec_for(name: &str) -> Option<&'static KindSpec> {
-    KINDS.iter().find(|spec| spec.name == name)
-}
-
 fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
-    let spec = argv
-        .get(1)
-        .and_then(|name| spec_for(name))
-        .ok_or(ParseError::UnknownKind)?;
-    let rest = argv.get(2..).ok_or(ParseError::UnknownKind)?;
-    let arity_error = || ParseError::Arity {
-        name: spec.name,
-        usage: spec.usage,
-    };
-    if rest.len() < spec.min || spec.max.is_some_and(|max| rest.len() > max) {
-        return Err(arity_error());
-    }
+    let (spec, rest) = ARGS.split(argv)?;
     Ok(match spec.kind {
         Kind::Notice => {
             let [manifest, dst, root, third, ..] = rest else {
-                return Err(arity_error());
+                return Err(spec.arity_error());
             };
             let runtimes = third.strip_prefix("--runtimes=").map(PathBuf::from);
             let texts_from = if runtimes.is_some() { 4 } else { 3 };
@@ -343,7 +316,7 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
         }
         Kind::Inventory => {
             let [shipped, licenses, dst, texts, extra @ ..] = rest else {
-                return Err(arity_error());
+                return Err(spec.arity_error());
             };
             Invocation::Inventory {
                 shipped: PathBuf::from(shipped),
@@ -354,21 +327,6 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
             }
         }
     })
-}
-
-fn all_kinds_usage() -> String {
-    KINDS
-        .iter()
-        .map(|spec| format!("{PROG} {} {}", spec.name, spec.usage))
-        .collect::<Vec<_>>()
-        .join("\n       ")
-}
-
-fn usage_for(error: &ParseError) -> i32 {
-    match *error {
-        ParseError::UnknownKind => crate::bin_error(format!("usage: {}", all_kinds_usage())),
-        ParseError::Arity { name, usage } => crate::bin_usage(&format!("{PROG} {name}"), usage),
-    }
 }
 
 fn expand_text_lists(texts: &[PathBuf]) -> Result<Vec<PathBuf>, PathIoError> {
@@ -418,7 +376,7 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
 pub fn notice_tool_run(argv: &[String]) -> i32 {
     let invocation = match parse(argv) {
         Ok(invocation) => invocation,
-        Err(error) => return usage_for(&error),
+        Err(error) => return ARGS.report(&error),
     };
     match execute(&invocation) {
         Ok(()) => 0,

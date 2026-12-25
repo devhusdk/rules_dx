@@ -319,6 +319,31 @@ fn compare_adds_baseline_columns_to_the_table() {
 }
 
 #[test]
+fn an_offline_compare_takes_a_file_and_refuses_a_git_ref() {
+    let harness = bench_harness(
+        "bench-cmp-offline",
+        Some(zip_with("dx-bench.json", doc(13.0).as_bytes())),
+    );
+    let (code, out, err) =
+        harness.run(&["bench", "--compare", "main", "--offline", "--output=json"]);
+    assert_eq!(code, 2i32, "{out}{err}");
+    assert_eq!(
+        cli::event_codes(&cli::json_events(&out)),
+        ["invalid_arguments"]
+    );
+    assert!(
+        err.contains("--compare \"main\"") && err.contains("--offline"),
+        "{err}"
+    );
+    assert!(harness.build_argv.borrow().is_empty());
+
+    fs::write(harness.workspace.join("a.json"), doc(10.0)).expect("baseline");
+    let (code_2, out_2, err_2) = harness.run(&["bench", "--compare", "a.json", "--offline"]);
+    assert_eq!(code_2, 0i32, "{err_2}");
+    assert!(out_2.contains("+30.0"), "{out_2}");
+}
+
+#[test]
 fn a_narrower_scope_without_benchmarks_is_no_tests() {
     let harness = Harness::new("bench-none");
     harness.write_source("app/BUILD.bazel", "");

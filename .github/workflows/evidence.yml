@@ -77,30 +77,9 @@ env:
   DX_ANDROID_ABI: "x86_64"
 
 jobs:
-  pending:
-    name: evidence status (pending)
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      statuses: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          sparse-checkout: tools/ci/evidence
-      - name: Post pending statuses
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DX_SCOPE: ${{ inputs.scope }}
-          DX_TASK: ${{ inputs.task }}
-          DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
-          DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
-        run: bash tools/ci/evidence/post_status.sh pending
-
   evidence:
-    name: evidence (${{ matrix.platform }})
-    timeout-minutes: ${{ inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}
+    name: clang-cl measurement (${{ matrix.platform }})
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash
@@ -108,142 +87,22 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platforms) }}
-    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] || 'ubuntu-latest' }}
-    env:
-      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
-      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    runs-on: ${{ matrix.platform == 'windows_arm64' && 'windows-11-arm' || 'windows-latest' }}
     permissions:
       contents: read
     steps:
-      - name: Free disk space
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - if: ${{ inputs.task != 'check' }}
-        uses: ./.github/actions/setup-bazel
+      - uses: ./.github/actions/setup-bazel
         with:
-          build-dx: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-          windows-symlinks: ${{ inputs.windows_symlinks }}
-      - if: ${{ inputs.task == 'check' }}
-        uses: ./.github/actions/setup-check
-        with:
-          windows-symlinks: ${{ inputs.windows_symlinks }}
-      - name: Validate workflow inputs
-        id: inputs
-        env:
-          DX_SCOPE: ${{ inputs.scope }}
-          DX_TASK: ${{ inputs.task }}
-          DX_PLATFORMS: ${{ inputs.platforms }}
-          DX_DISPLAYS: ${{ inputs.displays }}
-          DX_TEST_TIMEOUT: ${{ inputs.test_timeout }}
-          DX_FLAGS: ${{ inputs.flags }}
-          DX_RELOCATE: ${{ inputs.relocate }}
-          DX_WINDOWS_SYMLINKS: ${{ inputs.windows_symlinks }}
-        run: bash tools/ci/evidence/validate_inputs.sh
-      - name: Build and qualify the release cell
-        if: ${{ inputs.release_cell }}
-        env:
-          DX_PLATFORM: ${{ matrix.platform }}
-          WORKFLOW_REF: ${{ github.workflow_ref }}
-          WORKFLOW_SHA: ${{ github.workflow_sha }}
-          RUN_ID: ${{ github.run_id }}
-          JOB: ${{ github.job }}
-          SHA: ${{ github.sha }}
-          ACCEPT_LICENSES: ${{ inputs.accept_licenses }}
-        run: bash tools/ci/evidence/release_cell.sh
-      - name: Use the BuildBuddy remote cache
-        run: bash tools/ci/remote_cache_rc.sh
-      - name: Enable KVM
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: bash tools/ci/evidence/android/enable_kvm.sh
-      - name: Boot the emulator
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: bash tools/ci/evidence/android/boot_emulator.sh
-      - name: Start virtual displays
-        if: ${{ inputs.displays != '' && startsWith(matrix.platform, 'linux') }}
-        env:
-          DX_DISPLAYS: ${{ inputs.displays }}
-        run: bash tools/ci/evidence/displays.sh
-      - name: Create the iOS simulator template
-        if: ${{ runner.os == 'macOS' && contains(steps.inputs.outputs.flags, 'simulator_runtime=') }}
-        env:
-          DX_FLAGS: ${{ steps.inputs.outputs.flags }}
-        run: bash tools/ci/evidence/ios_template.sh
-      - name: Run evidence task
-        id: task
-        env:
-          DX_SCOPE: ${{ steps.inputs.outputs.scope }}
-          DX_TASK: ${{ steps.inputs.outputs.task }}
-          DX_TEST_TIMEOUT: ${{ steps.inputs.outputs.test_timeout }}
-          DX_FLAGS: ${{ steps.inputs.outputs.flags }}
-          DX_RELOCATE: ${{ steps.inputs.outputs.relocate }}
-        run: bash tools/ci/evidence/run_task.sh
-      - name: Print the failing test log tails
-        if: ${{ failure() && steps.task.outcome == 'failure' && steps.inputs.outputs.task == 'test' }}
-        run: bazel run --noshow_progress //tools/ci/producers:producers_bin -- --test-log-tails --bep "$RUNNER_TEMP/bep/evidence.bin" --bep "$RUNNER_TEMP/bep/relocated.bin"
-      - name: Record the Apple executor
-        if: ${{ always() && runner.os == 'macOS' }}
-        run: bash tools/ci/evidence/apple_executor.sh
-      - name: Qualify cc/private/tools/context exports
-        if: ${{ inputs.qualify && matrix.platform == 'windows_x86_64' }}
-        run: bash tools/ci/evidence/qualify_windows.sh
-      - name: Qualify cc/private/tools/context exports with a custom toolchain
-        if: ${{ inputs.qualify && matrix.platform == 'linux_x86_64' }}
-        run: bash tools/ci/evidence/qualify_linux.sh
-      - name: Build the APKs for the inspect tests
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: bazel build --noshow_progress //examples/shared-rust:tasks_apk_file @shared_consumer//:consumer_apk_file
-      - name: Run the APK inspect tests
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: bazel test --noshow_progress --test_output=errors --test_timeout=120 //rust/tests/fixtures/shared_rust_checks:inspect_apk_test //rust/tests/fixtures/shared_rust_checks:inspect_consumer_apk_test
-      - name: Wait for the emulator to boot
-        id: boot
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: bash tools/ci/evidence/android/wait_for_boot.sh
-      - name: Run the device scenario
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: sh android/tests/fixtures/rust_apk/device_run.sh emulator-5554 "$RUNNER_TEMP/evidence"
-      - name: Run the rust-android fixture on the emulator
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: bash tools/ci/evidence/android/starter.sh 2>&1 | tee "$RUNNER_TEMP/evidence/rust-android-starter.log"
-      - name: Run shared-rust on the emulator
-        if: ${{ !cancelled() && inputs.android && matrix.platform == 'linux_x86_64' && steps.boot.outcome == 'success' }}
-        run: bash tools/ci/evidence/android/shared_rust.sh
-      - name: Run the flutter_app interaction test on the emulator
-        if: ${{ !cancelled() && inputs.android && matrix.platform == 'linux_x86_64' && steps.boot.outcome == 'success' }}
-        run: bazel test --noshow_progress --test_output=all --strategy=TestRunner=sandboxed,local --//android:emulator_serial=emulator-5554 //flutter/tests/fixtures/flutter_app/apk:interaction_test
-      - name: Collect test logs
-        if: ${{ always() && steps.inputs.outcome == 'success' }}
-        run: bash tools/ci/evidence/collect_test_logs.sh
-      - name: Upload the evidence
-        if: ${{ always() && steps.inputs.outcome == 'success' }}
+          remote-repo-contents-cache: "false"
+      - name: Measure
+        run: python -u .measure/measure.py 2>&1 | tee "$RUNNER_TEMP/measure.log"
+      - name: Upload the profiles
+        if: ${{ always() }}
         uses: ./.github/actions/upload-scanned
         with:
-          name: evidence-${{ matrix.platform }}
+          name: clang-cl-measure-${{ matrix.platform }}
           path: ${{ runner.temp }}/evidence
           retention-days: "3"
-  finish:
-    name: evidence status (final)
-    needs: [pending, evidence]
-    if: ${{ always() && needs.pending.result == 'success' }}
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
-      statuses: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          sparse-checkout: tools/ci/evidence
-      - name: Post final statuses
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DX_SCOPE: ${{ inputs.scope }}
-          DX_TASK: ${{ inputs.task }}
-          DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
-          DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
-        run: bash tools/ci/evidence/post_status.sh final

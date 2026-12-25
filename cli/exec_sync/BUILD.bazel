@@ -48,7 +48,7 @@ rust_test(
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
-        "//cli/cli:dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/codegen:dx_codegen",
         "//cli/env_plan:dx_env_plan",
         "//cli/error:dx_error",

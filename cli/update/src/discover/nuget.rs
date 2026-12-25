@@ -1,7 +1,7 @@
 use dx_error::DxError;
 use dx_lockfiles::paket;
 
-use super::{Fetch, Findings, Latest, compare_declared, release_cmp, semver_cmp};
+use super::{Fetch, Findings, Latest, Scope, compare_declared, release_cmp, semver_cmp};
 use core::cmp::Ordering;
 use serde_json::Value;
 
@@ -11,7 +11,7 @@ pub const DEFAULT_BASE: &str = "https://api.nuget.org/v3-flatcontainer";
 pub fn outdated(
     set: &str,
     files: &[String],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -20,7 +20,7 @@ pub fn outdated(
         .iter()
         .flat_map(|text| text.lines())
         .filter_map(declaration);
-    compare_declared(set, declared, only, release_cmp, |id| {
+    compare_declared(set, declared, scope, release_cmp, |id| {
         let url = format!("{base}/{}/index.json", id.to_ascii_lowercase());
         let latest = fetch
             .get(&url)
@@ -101,7 +101,7 @@ mod tests {
         outdated(
             "nuget",
             &[PAKET.to_owned()],
-            only,
+            Scope::public(only),
             false,
             DEFAULT_BASE,
             &feed,
@@ -114,7 +114,7 @@ mod tests {
         let found = outdated(
             "nuget",
             &[PAKET.to_owned()],
-            &only,
+            Scope::public(&only),
             true,
             DEFAULT_BASE,
             &feed,
@@ -174,7 +174,7 @@ mod tests {
         drop(outdated(
             "nuget",
             &[PAKET.to_owned()],
-            &["Gone".to_owned()],
+            Scope::public(&["Gone".to_owned()]),
             false,
             "https://n",
             &|url: &str| {

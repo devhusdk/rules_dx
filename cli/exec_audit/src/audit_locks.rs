@@ -166,16 +166,22 @@ fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     })
 }
 
-fn npm_registries(workspace: &Path, lock: &str) -> Result<Vec<NpmRegistry>, AuditError> {
-    let beside = |name: &str| match lock_folder(lock) {
-        "" => name.to_owned(),
-        folder => format!("{folder}/{name}"),
-    };
-    let npmrc = audit_policy::read_policy_text(workspace, &beside(".npmrc"))?;
+pub(crate) fn beside(folder: &str, name: &str) -> String {
+    match folder {
+        "" | "." => name.to_owned(),
+        _ => format!("{folder}/{name}"),
+    }
+}
+
+pub(crate) fn npm_registries(
+    workspace: &Path,
+    folder: &str,
+) -> Result<Vec<NpmRegistry>, AuditError> {
+    let npmrc = audit_policy::read_policy_text(workspace, &beside(folder, ".npmrc"))?;
     let mut found = npmrc
         .as_deref()
         .map_or_else(Vec::new, npm_registries::npmrc);
-    let settings = beside(dependency_sets::PNPM_WORKSPACE);
+    let settings = beside(folder, dependency_sets::PNPM_WORKSPACE);
     if let Some(text) = audit_policy::read_policy_text(workspace, &settings)? {
         let listed =
             npm_registries::pnpm_workspace(&text).map_err(|error| AuditError::LockParse {
@@ -187,7 +193,7 @@ fn npm_registries(workspace: &Path, lock: &str) -> Result<Vec<NpmRegistry>, Audi
     Ok(found)
 }
 
-fn parse_one_lock(
+pub(crate) fn parse_one_lock(
     workspace: &Path,
     ecosystem: Ecosystem,
     rel: &str,
@@ -195,7 +201,9 @@ fn parse_one_lock(
 ) -> Result<Vec<LockedPackage>, AuditError> {
     match ecosystem {
         Ecosystem::Uv => locks::parse_uv_lock_with_members(text),
-        Ecosystem::Npm => locks::parse_pnpm_lock(text, &npm_registries(workspace, rel)?),
+        Ecosystem::Npm => {
+            locks::parse_pnpm_lock(text, &npm_registries(workspace, lock_folder(rel))?)
+        }
         Ecosystem::Ruby => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::gemfile_lock()? => {
                 locks::parse_gemfile_lock(text)

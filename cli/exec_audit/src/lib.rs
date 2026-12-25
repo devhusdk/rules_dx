@@ -19,12 +19,14 @@ mod audit_security;
 mod audit_spdx;
 mod audit_thresholds;
 mod audit_uncovered;
+mod package_origins;
 
 pub use audit_error::AuditError;
 pub use audit_locks::resolve_configured_audit_sets;
 pub use audit_reports::audit_clean_code;
 pub use audit_secrets::{SecretsScan, excluded_dirs, run_secrets};
 pub use audit_thresholds::{load_license_policy, tier_for_roots};
+pub use package_origins::{origin_of_addition, package_origins};
 
 #[cfg(test)]
 use audit_locks::parse_locked_for_configured;

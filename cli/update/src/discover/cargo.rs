@@ -1,4 +1,4 @@
-use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
+use super::{Candidate, Fetch, Findings, LookupError, Scope, github_repo, wanted};
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
 use semver::{Version, VersionReq};
@@ -27,7 +27,7 @@ pub struct IndexEntry {
 pub fn outdated(
     set: &str,
     manifests: &[String],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     api: &str,
@@ -42,7 +42,7 @@ pub fn outdated(
         collect(doc.as_table(), &mut wanted_reqs);
     }
     for (name, reqs) in wanted_reqs {
-        if !wanted(only, &name) {
+        if !wanted(scope.only, &name) || !scope.may_look_up(set, &name, &mut found) {
             continue;
         }
         let error = |reason: String| LookupError {
@@ -274,7 +274,7 @@ wsdep = "1.0"
         outdated(
             "cargo",
             &[MANIFEST.to_owned()],
-            only,
+            Scope::public(only),
             prereleases,
             DEFAULT_BASE,
             API_BASE,

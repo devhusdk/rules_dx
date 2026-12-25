@@ -1,4 +1,4 @@
-use super::{Fetch, Findings, Latest, list_outdated};
+use super::{Fetch, Findings, Latest, Scope, list_outdated};
 use core::str::FromStr as _;
 use dx_ecosystems::pep503_name;
 use dx_error::DxError;
@@ -12,7 +12,7 @@ pub const DEFAULT_BASE: &str = "https://pypi.org/pypi";
 pub fn outdated(
     set: &str,
     manifests: &[String],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -43,7 +43,7 @@ pub fn outdated(
     list_outdated(
         set,
         declared,
-        only,
+        scope,
         |latest: &Version, current| {
             let specifiers = VersionSpecifiers::from_str(current)
                 .map_err(|_error| DxError::failure(format!("invalid specifier {current}")))?;
@@ -238,7 +238,7 @@ test = ["grouped<3", { include-group = "dev" }]
         outdated(
             "pypi",
             &[MANIFEST.to_owned()],
-            only,
+            Scope::public(only),
             prereleases,
             DEFAULT_BASE,
             &|url: &str| {

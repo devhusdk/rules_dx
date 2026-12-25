@@ -25,6 +25,7 @@ rust_library(
         "src/audit_thresholds.rs",
         "src/audit_uncovered.rs",
         "src/lib.rs",
+        "src/package_origins.rs",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
@@ -72,6 +73,7 @@ rust_test(
         "src/audit_thresholds.rs",
         "src/audit_uncovered.rs",
         "src/lib.rs",
+        "src/package_origins.rs",
     ],
     coverage_lib = ":dx_exec_audit",
     crate_name = "dx_exec_audit",

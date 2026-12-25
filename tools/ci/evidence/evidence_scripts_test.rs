@@ -284,11 +284,20 @@ mod tests {
             assert_eq!(
                 harness.read("output"),
                 format!(
-                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\n"
+                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\nsimulator_runtime=\n"
                 )
             );
             assert!(harness.calls().is_empty(), "{inputs:?}");
         }
+    }
+
+    #[test]
+    fn the_declared_simulator_runtime_is_a_step_output() {
+        let harness = Harness::new("bazel", PASS);
+        let flags = "--config=ci --//apple:simulator_runtime=18.5 --//cc:compiler=msvc";
+        dx_testing::assert_success(&validate(&harness, &[("DX_FLAGS", flags)]));
+        let outputs = harness.read("output");
+        assert!(outputs.ends_with("\nsimulator_runtime=18.5\n"), "{outputs}");
     }
 
     #[test]

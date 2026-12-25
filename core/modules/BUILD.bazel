@@ -242,6 +242,7 @@ run_binary(
     name = "lang_projections_generated",
     srcs = [
         "//core/quality:core_aspects.json",
+        "//core/quality/configs/typos:config.toml",
         "//platforms:platforms.json",
         "@dx_langs//:languages.json",
     ],
@@ -249,12 +250,14 @@ run_binary(
         "generated/conformance_quality.bzl",
         "generated/ecosystems_languages.json",
         "generated/families_languages.json",
+        "generated/lock_files.json",
         "generated/lock_registry.bzl",
         "generated/lock_registry.json",
         "generated/platform_keys.bzl",
         "generated/platforms.bzl",
         "generated/platforms.rs",
         "generated/quality_members.bzl",
+        "generated/typos_config.toml",
     ] + ["generated/toolchains_{}.BUILD.bazel".format(name) for name in TOOLCHAINS],
     args = [
         "conformance_quality.bzl=$(execpath generated/conformance_quality.bzl)",
@@ -262,6 +265,7 @@ run_binary(
         "ecosystems_languages.json=$(execpath generated/ecosystems_languages.json)",
         "families_languages.json=$(execpath generated/families_languages.json)",
         "languages_json=$(execpath @dx_langs//:languages.json)",
+        "lock_files.json=$(execpath generated/lock_files.json)",
         "lock_registry.bzl=$(execpath generated/lock_registry.bzl)",
         "lock_registry.json=$(execpath generated/lock_registry.json)",
         "quality_members.bzl=$(execpath generated/quality_members.bzl)",
@@ -269,6 +273,8 @@ run_binary(
         "platforms.bzl=$(execpath generated/platforms.bzl)",
         "platforms.rs=$(execpath generated/platforms.rs)",
         "platforms_json=$(execpath //platforms:platforms.json)",
+        "typos_config.toml=$(execpath generated/typos_config.toml)",
+        "typos_config_src=$(execpath //core/quality/configs/typos:config.toml)",
     ] + ["toolchains/{0}=$(execpath generated/toolchains_{0}.BUILD.bazel)".format(name) for name in TOOLCHAINS],
     tool = ":lang_projections",
 )
@@ -397,6 +403,7 @@ write_source_files(
     testonly = True,
     additional_update_targets = [
         ":update_pins_data",
+        "//core/quality/configs/typos:update_config",
         "//core/quality/testdata:update_all_languages",
         "//core/quality/testdata:update_prebuilt_guard",
         ":update_toolchains",

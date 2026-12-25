@@ -7,7 +7,7 @@
 	"semver": false,
 	"manifests": [],
 	"lockfiles": [],
-	"unmanaged_lockfiles": {
+	"unmanaged_manifests": {
 		"vcpkg.json": "vcpkg"
 	},
 	"setup": {

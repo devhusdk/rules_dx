@@ -700,7 +700,7 @@ single_version_override(
         "//patches/grpc-java:proto_lang_toolchain.patch",
         "//patches/grpc-java:prebuilt_plugin.patch",
         "//patches/grpc-java:register_toolchains_dev.patch",
-        "//patches/grpc-java:noop_ssl_session_removed_method.patch",
+        "//patches/grpc-java:noop_ssl_session_removal_warning.patch",
     ],
     version = "1.84.0",
 )

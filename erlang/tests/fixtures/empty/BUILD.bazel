@@ -154,6 +154,12 @@ erlang_ct_test(
 )
 
 erlang_ct_test(
+    name = "own_logs_test",
+    srcs = ["test/own_logs_SUITE.erl"],
+    app = ":dx_inline",
+)
+
+erlang_ct_test(
     name = "same_group_name_test",
     size = "small",
     srcs = ["test/same_group_name_SUITE.erl"],

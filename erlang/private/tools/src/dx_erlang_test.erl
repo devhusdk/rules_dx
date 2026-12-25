@@ -210,29 +210,26 @@ filter(Suite, Cases, Flags) ->
 with_logdir(Logdir, Fun) ->
     case os:type() of
         {win32, _} ->
-            Drive = subst_drive(filename:nativename(Logdir), "BHIJKLMNOPQRSTUVWXYZ"),
+            Link = filename:join(os:getenv("TEST_TMPDIR"), "ct." ++ os:getpid()),
+            ok = make_junction(Link, Logdir),
             try
-                Fun([Drive, $:])
+                Fun(Link)
             after
-                system_tool("subst", [[Drive, $:], "/d"])
+                ok = file:del_dir(Link)
             end;
         _ ->
             Fun(Logdir)
     end.
 
-subst_drive(_, []) ->
-    io:format(standard_error, "no free drive letter for the ct log directory~n", []),
-    halt(1);
-subst_drive(Logdir, [Drive | Rest]) ->
-    case system_tool("subst", [[Drive, $:], Logdir]) of
-        0 -> Drive;
-        _ -> subst_drive(Logdir, Rest)
+make_junction(Link, Target) ->
+    Cmd = filename:join([os:getenv("SystemRoot", "C:/Windows"), "System32", "cmd.exe"]),
+    Quoted = [["\"", filename:nativename(Path), "\""] || Path <- [Cmd, Link, Target]],
+    Line = lists:flatten(io_lib:format("~ts /d /c mklink /J ~ts ~ts", Quoted)),
+    Port = open_port({spawn, Line}, [exit_status, hide, stderr_to_stdout]),
+    case collect(Port, false) of
+        0 -> ok;
+        Status -> {error, {Status, Line}}
     end.
-
-system_tool(Name, Args) ->
-    Exe = filename:join([os:getenv("SystemRoot", "C:/Windows"), "System32", Name ++ ".exe"]),
-    Port = open_port({spawn_executable, Exe}, [{args, Args}, exit_status, hide, stderr_to_stdout]),
-    collect(Port, false).
 
 ct_run(Root, Filter, Logdir, Flags) ->
     App = value("cover_app", Flags),

@@ -9,7 +9,7 @@ load("//core/testing:defs.bzl", "starlark_test")
 load("//go:defs.bzl", "go_library")
 load("//python:defs.bzl", "python_test")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 load(":codegen_tests.bzl", "go_client_action_test", "python_client_config_test")
@@ -328,7 +328,4 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

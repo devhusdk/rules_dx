@@ -2,7 +2,7 @@ load("@dx_crates//csharp_roslyn_fixture:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//csharp:defs.bzl", "csharp_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(
     default_testonly = True,
@@ -58,7 +58,4 @@ rust_test(
     ) + ["//tools/testing:dx_testing"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

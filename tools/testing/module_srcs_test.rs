@@ -63,7 +63,7 @@ fn module_srcs_carry_the_load_closure_of_every_shipped_bzl_file() {
     let report = missing_from_runfiles(entries);
     assert!(
         report.is_empty(),
-        "nested consumers load files //:module_srcs lacks; give their package a module_srcs, or list a test package in _MODULE_SRCS_TEST_PACKAGES in //:BUILD.bazel:\n{}",
+        "nested consumers load files //:module_srcs lacks; give their package a module_srcs, or add the module_srcs of a test package to the data of this test:\n{}",
         report.join("\n")
     );
 }

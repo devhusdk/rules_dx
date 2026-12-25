@@ -428,14 +428,19 @@ write_source_files(
     visibility = ["//visibility:private"],
 )
 
+UPDATER_TEST_SRCS = [
+    "//core/quality/testdata:module_srcs",
+    "//python/tests:module_srcs",
+]
+
 genquery(
     name = "updaters_outside_update_all",
     testonly = True,
-    expression = "kind('write_source_file rule', siblings(deps(//:module_srcs))) except deps(//core/modules:update_all)",
+    expression = "kind('write_source_file rule', siblings(deps(set(//:module_srcs {})))) except deps(//core/modules:update_all)".format(" ".join(UPDATER_TEST_SRCS)),
     scope = [
         ":update_all",
         "//:module_srcs",
-    ],
+    ] + UPDATER_TEST_SRCS,
 )
 
 write_file(
@@ -460,7 +465,7 @@ CHECKED_FILES = "kind('source file', labels(data, attr(args, '--check', kind('.*
 
 GENERATED_FILES = "({} + {} + labels(file1, //go/tests:gopls_current_test) + kind('source file', labels(data, //gazelle/php:builtins_test)))".format(UPDATED_FILES, CHECKED_FILES)
 
-GENERATED_FILES_SCOPE = [
+GENERATED_FILES_SCOPE = UPDATER_TEST_SRCS + [
     ":update_all",
     "//:module_srcs",
     "//gazelle/php:builtins_test",

@@ -1,5 +1,4 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":runtime_reset_tests.bzl", "exec_roots", "root_probe", "runtime_reset_forward", "runtime_reset_root_test", "runtime_reset_tests")
 
 runtime_reset_tests(name = "runtime_reset")
@@ -36,5 +35,3 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

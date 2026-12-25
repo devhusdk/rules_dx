@@ -1,7 +1,7 @@
 load("@dx_crates//cli_entrypoint_tests:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":target_dx_tests.bzl", "target_dx_tests")
 
 package(default_testonly = True)
@@ -157,7 +157,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

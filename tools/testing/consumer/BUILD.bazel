@@ -1,6 +1,7 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_crates//:packages.bzl", CARGO_MEMBERS = "PACKAGES")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
@@ -215,7 +216,7 @@ rust_test(
 analysis_srcs(
     name = "guard_module_srcs",
     testonly = True,
-    srcs = ["//:module_srcs"],
+    srcs = ["//:module_srcs"] + ["//{}:module_srcs".format(member) for member in CARGO_MEMBERS],
     visibility = ANALYSIS_TEST_PACKAGES + ["//patches/llvm/tests:__pkg__"],
 )
 
@@ -233,6 +234,7 @@ PREBUILT_GUARD_DATA = [
     "prebuilt_guard_allowlist.txt",
     ":guard_module_srcs",
     ":guard_placeholder",
+    "//core/quality/testdata:module_srcs",
     "//cli/prebuilt:dx_hub_targets",
     "//cli/prebuilt:go_hub_targets",
     "//cli/prebuilt:python_hub_targets",

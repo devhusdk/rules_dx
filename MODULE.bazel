@@ -2865,7 +2865,7 @@ julia_pkg.from_manifest(
 )
 julia_pkg.from_manifest(
     name = "dx_julia_package_test",
-    lockfile = "//julia/private/package_test:Manifest.bazel.json",
+    lockfile = "//julia/private/package_checks:Manifest.bazel.json",
     platforms = JULIA_PLATFORMS,
 )
 julia_pkg.pkg_annotation(

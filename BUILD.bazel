@@ -114,53 +114,6 @@ filegroup(
     srcs = ["license.toml"],
 )
 
-_MODULE_SRCS_TEST_PACKAGES = [
-    "api_spec/tests",
-    "appimage/tests",
-    "apple/tests",
-    "capnproto/tests",
-    "cc/tests",
-    "cc/tests/fixtures/c_app",
-    "cc/tests/fixtures/cpp_app",
-    "cc/tests/fixtures/hello_main",
-    "cc/tests/gcc_linux_arm64",
-    "cc/tests/gcc_linux_x86_64",
-    "cc/tests/msvc_x86_64",
-    "cli/tests/entrypoint",
-    "core/quality/artifacts/tests",
-    "core/quality/artifacts/tests/hub",
-    "core/quality/testdata",
-    "core/quality/tests",
-    "core/quality/tests/adapters",
-    "core/quality/tests/all_languages",
-    "core/quality/tests/testdata",
-    "core/quality/tests/testdata/scalafix_aux",
-    "core/quality/tests/testdata/spotbugs_owned",
-    "core/tests",
-    "core/tests/fixtures/fuzz",
-    "core/tests/negative",
-    "csharp/tests/fixtures/roslyn",
-    "cuda/tests",
-    "deploy/tests/cross",
-    "deploy/tests/runfiles",
-    "flatbuffers/tests",
-    "gazelle/protobuf/tests/grpc",
-    "java/tests",
-    "java/tests/fixtures/java_app/cli",
-    "julia/private/package_test",
-    "kotlin/tests/fixtures/kotlin_app/cli",
-    "platforms/tests",
-    "python/tests",
-    "qt/tests",
-    "rego/tests",
-    "rust/tests",
-    "rust/tests/tonic",
-    "scala/tests",
-    "thrift/tests",
-    "typescript/tests",
-    "typescript/tests/fixtures/scoped",
-]
-
 module_srcs(
     name = "module_srcs",
     srcs = [
@@ -174,7 +127,7 @@ module_srcs(
         "license.toml",
         "security.toml",
         "//core/modules:lang_json",
-    ] + ["//{}:module_srcs".format(package) for package in _MODULE_SRCS_TEST_PACKAGES],
+    ],
 )
 
 filegroup(

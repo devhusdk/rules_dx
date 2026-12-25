@@ -7,7 +7,7 @@ load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rego/private:defs.bzl", "rego_exec")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs_tests.bzl", "test_descriptor_test", "test_sources_test", "transitive_context_test")
 
 rego_library(
@@ -168,7 +168,4 @@ no_coverage_build_scripts_test(
     target_under_test = ":pass_test",
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

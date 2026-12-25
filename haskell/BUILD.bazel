@@ -34,43 +34,16 @@ module_srcs(
     ],
 )
 
-alias(
-    name = "base",
-    actual = "@dx_haskell_toolchains//lib:base",
-)
-
 [
     alias(
         name = name,
         actual = "@dx_haskell_toolchains//lib:" + name,
     )
     for name in [
-        "array",
-        "binary",
-        "bytestring",
         "cabal",
-        "containers",
-        "deepseq",
-        "directory",
-        "exceptions",
-        "filepath",
-        "ghc-bignum",
-        "ghc-internal",
-        "ghc-prim",
         "ghc_exe",
         "ghc_files",
         "licenses",
-        "mtl",
-        "parsec",
-        "pretty",
-        "process",
-        "stm",
-        "template-haskell",
-        "text",
-        "time",
-        "transformers",
-        "unix",
-        "Win32",
     ]
 ]
 

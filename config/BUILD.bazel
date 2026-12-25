@@ -200,18 +200,8 @@ alias(
 )
 
 alias(
-    name = "pipelined_compilation",
-    actual = "@rules_rust//rust/settings:pipelined_compilation",
-)
-
-alias(
     name = "transitive_srcs_in_inputs",
     actual = "@rules_rust//rust/settings:transitive_srcs_in_inputs",
-)
-
-alias(
-    name = "extra_rustc_flag",
-    actual = "@rules_rust//rust/settings:extra_rustc_flag",
 )
 
 alias(

@@ -303,7 +303,7 @@ mod tests {
                 "{\"quality\": {\"bzl\": \"go/private:quality.bzl\"}}",
             ),
         ]);
-        let command_targets = ["@rules_dx//:dx", "@rules_dx//go:env"];
+        let command_targets = ["@rules_dx//:lsp", "@rules_dx//go:env"];
         let sources = text(&[
             ("BUILD.bazel", "load(\"//cuda:defs.bzl\", \"x\")\n"),
             ("core/BUILD.bazel", ""),
@@ -325,7 +325,7 @@ mod tests {
                 "load(\"//core:shared/all.bzl\", \"x\")\n",
             ),
         ]);
-        let by_command = "@rules_dx//:dx fetches @nvcc (cuda): BUILD.bazel -> cuda/defs.bzl -> core/shared/all.bzl -> @nvcc";
+        let by_command = "@rules_dx//:lsp fetches @nvcc (cuda): BUILD.bazel -> cuda/defs.bzl -> core/shared/all.bzl -> @nvcc";
         let by_check =
             "check:go fetches @nvcc (cuda): go/private/quality.bzl -> core/shared/all.bzl -> @nvcc";
         assert_eq!(
@@ -342,7 +342,7 @@ mod tests {
             [
                 "limits.txt: nvcc names no scope docs:go",
                 by_command,
-                "@rules_dx//:dx fetches @plain (no language owns it): BUILD.bazel -> cuda/defs.bzl -> core/shared/all.bzl -> core/other.bzl -> @plain",
+                "@rules_dx//:lsp fetches @plain (no language owns it): BUILD.bazel -> cuda/defs.bzl -> core/shared/all.bzl -> core/other.bzl -> @plain",
                 by_check,
                 "check:go fetches @plain (no language owns it): go/private/quality.bzl -> core/shared/all.bzl -> core/other.bzl -> @plain",
             ]
@@ -352,7 +352,7 @@ mod tests {
                 &files,
                 &sources,
                 &command_targets,
-                "nvcc check:go @rules_dx//:dx  # why\nplain *  # any\nunused build:go  # a ceiling, not a count\n"
+                "nvcc check:go @rules_dx//:lsp  # why\nplain *  # any\nunused build:go  # a ceiling, not a count\n"
             ),
             Vec::<String>::new()
         );

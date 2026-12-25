@@ -18,3 +18,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "env"
 path = "src/main.rs"
+
+[[test]]
+name = "bootstrap_test"
+path = "bootstrap_test.rs"

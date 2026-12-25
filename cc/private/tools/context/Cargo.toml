@@ -20,3 +20,7 @@ path = "qualify/main.rs"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+
+[[test]]
+name = "binaries_test"
+path = "binaries_test.rs"

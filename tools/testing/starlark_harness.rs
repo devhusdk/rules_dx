@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use dx_path_resolve::Resolver;
+use dx_testing_base::contains_bytes;
 use std::env;
 use std::fs;
 use std::io;
@@ -137,18 +138,6 @@ fn evaluate_check(check: &serde_json::Value, report: &mut Report) -> Result<()> 
         }
     }
     Ok(())
-}
-
-fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    if needle.len() > haystack.len() {
-        return false;
-    }
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
 }
 
 fn longest_prefix_match(haystack: &[u8], needle: &[u8]) -> usize {

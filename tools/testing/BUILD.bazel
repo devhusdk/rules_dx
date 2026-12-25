@@ -589,6 +589,7 @@ rust_binary(
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/path_resolve:dx_path_resolve",
+        "//tools/testing/base:dx_testing_base",
         "@dx_crates//serde_json",
     ],
 )

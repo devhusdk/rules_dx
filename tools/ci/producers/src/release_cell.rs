@@ -1,8 +1,6 @@
 use core::time::Duration;
 use std::env;
 use std::fs;
-#[cfg(unix)]
-use std::fs::Permissions;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -208,7 +206,7 @@ fn release_copy(cell: &str, from: &Path, to: &Path) -> Result<(), String> {
     if !is_macos_arm64(cell) || codesign(&["--verify", "--strict"], to)? {
         return Ok(());
     }
-    make_writable(to)?;
+    dx_testing::make_writable(to)?;
     if !codesign(&["--sign", "-"], to)? || !codesign(&["--verify", "--strict"], to)? {
         return Err(format!("ad-hoc signing {} failed", to.display()));
     }
@@ -217,22 +215,6 @@ fn release_copy(cell: &str, from: &Path, to: &Path) -> Result<(), String> {
 
 fn is_macos_arm64(cell: &str) -> bool {
     cell == "dx-macos-arm64"
-}
-
-#[cfg(unix)]
-fn make_writable(path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let mode = fs::metadata(path)
-        .map_err(|error| format!("stat {}: {error}", path.display()))?
-        .permissions()
-        .mode();
-    fs::set_permissions(path, Permissions::from_mode(mode | 0o200))
-        .map_err(|error| format!("chmod u+w {}: {error}", path.display()))
-}
-
-#[cfg(not(unix))]
-fn make_writable(_path: &Path) -> Result<(), String> {
-    Err("ad-hoc signing runs only on a macOS cell".to_owned())
 }
 
 fn codesign(args: &[&str], path: &Path) -> Result<bool, String> {

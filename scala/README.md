@@ -60,6 +60,9 @@ at the workspace root. See the
 | --- | --- | --- |
 | Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
 
+The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no
+`SynchronizedValueBasedClasses` wart, so it is not checked there.
+
 ## Bench and fuzz
 
 ### Fuzzing
@@ -123,9 +126,10 @@ use_repo(scala, "rules_scala_config")
 sets up a compiler and a test toolchain for each one. Only your root module's
 `toolchain` tag counts, and it may appear once.
 
-These versions work: 2.12.21, 2.13.18, 3.3.9, 3.4.3, 3.5.2, 3.6.4, 3.7.4, 3.8.4,
-3.9.0 and 3.10.0. Any other version is an error. Scala 3.1 and 3.2 cannot read
-the class files of the JDK rules_dx uses.
+rules_dx accepts one exact version of each release line it supports. With any
+other version, such as `2.13.0`, the build stops and the error lists the accepted
+ones.
+Scala 3.1 and 3.2 cannot read the class files of the JDK rules_dx uses.
 
 To build one target with another version, set its `scala_version`:
 

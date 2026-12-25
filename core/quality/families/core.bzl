@@ -150,10 +150,25 @@ def _taplo_hook(_target, ctx, _resolved, capability, _what, _shared):
     stage(tool_files, inputs, _TAPLO_LINT_SCHEMA, ctx.file._taplo_lint_schema)
     return real_context(tool_files = tool_files, inputs = inputs)
 
-def _schema_check_hook(_target, ctx, _resolved, _capability, _what, _shared):
-    if not hasattr(ctx.rule.attr, "schemas"):
-        return real_context()
-    return real_context(resolve_lists = [real_resolve_list(depset(ctx.rule.files.schemas), ["json"])])
+def _is_helm_data(path, chart):
+    """Whether a chart file is plain YAML or JSON. Files under the chart's templates hold Go template text."""
+    if path.rpartition(".")[2] not in ["json", "yaml", "yml"]:
+        return False
+    return not path.startswith(chart) or "templates" not in path[len(chart):].split("/")[:-1]
+
+def _schema_check_hook(target, ctx, resolved, _capability, _what, shared):
+    chart = target.label.package + "/" if target.label.package else ""
+    skipped = {f.short_path: True for f in shared.direct_files.get("helm", []) if not _is_helm_data(f.short_path, chart)}
+    kept = []
+    for stage in resolved:
+        if stage["tool"] == "schema_check":
+            sources = [path for path in stage["sources"] if path not in skipped]
+            if len(sources) == 0:
+                continue
+            stage = dict(stage, sources = sources)
+        kept.append(stage)
+    schemas = getattr(ctx.rule.files, "schemas", [])
+    return real_context(resolved = kept, resolve_lists = [real_resolve_list(depset(schemas), ["json"])])
 
 HOOK_ORDER = ["actionlint", "schema_check", "taplo", "vale"]
 

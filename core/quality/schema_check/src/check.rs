@@ -1,5 +1,6 @@
 use jsonschema::error::ValidationErrorKind;
-use jsonschema::{Draft, ValidationError};
+use jsonschema::{ValidationError, draft4, draft6, draft7, draft201909, draft202012};
+use serde_json::Value;
 
 use crate::node::{At, Declared, Document, Flat, MISMATCH, Problem, REMOTE, SYNTAX, UNREAD, child};
 use crate::schemas::{Schemas, located};
@@ -7,7 +8,17 @@ use crate::{json, toml, yaml};
 
 const MARKS: &[&str] = &["$schema", "#:schema"];
 
-const DRAFTS: &[&str] = &["http://json-schema.org/", "https://json-schema.org/"];
+const DRAFT_HOST: &str = "json-schema.org/";
+
+type DraftCheck = for<'value> fn(&'value Value) -> Result<(), ValidationError<'value>>;
+
+const DRAFTS: &[(&str, DraftCheck)] = &[
+    ("draft-04/schema", draft4::meta::validate),
+    ("draft-06/schema", draft6::meta::validate),
+    ("draft-07/schema", draft7::meta::validate),
+    ("draft/2019-09/schema", draft201909::meta::validate),
+    ("draft/2020-12/schema", draft202012::meta::validate),
+];
 
 #[must_use]
 pub fn check_file(path: &str, bytes: &[u8], schemas: &Schemas) -> Vec<Problem> {
@@ -24,8 +35,10 @@ pub fn check_file(path: &str, bytes: &[u8], schemas: &Schemas) -> Vec<Problem> {
     }
     let read = match path.rsplit_once('.').map(|(_, extension)| extension) {
         Some("toml") => toml::read(text),
+        Some("json" | "jsonc") => json::read(text),
         Some("yaml" | "yml") => yaml::read(text),
-        _ => json::read(text),
+        _ if text.trim_start().starts_with('{') => json::read(text),
+        _ => yaml::read(text),
     };
     let documents = match read {
         Ok(documents) => documents,
@@ -50,16 +63,12 @@ fn check_document(
     let Some(declared) = document.declared.as_ref() else {
         return Ok(Vec::new());
     };
-    if DRAFTS.iter().any(|host| declared.path.starts_with(host)) {
+    if let Some(validate) = draft_check(&declared.path) {
         let flat = Flat::new(&document.root)?;
-        return Ok(if Draft::default().detect(&flat.value) == Draft::Unknown {
-            Vec::new()
-        } else {
-            jsonschema::meta::validate(&flat.value)
-                .err()
-                .map(|err| reported(&err, &flat))
-                .unwrap_or_default()
-        });
+        return Ok(validate(&flat.value)
+            .err()
+            .map(|err| reported(&err, &flat))
+            .unwrap_or_default());
     }
     let named = beside(path, declared)?;
     let validator = schemas
@@ -72,19 +81,68 @@ fn check_document(
         .collect())
 }
 
+fn on_draft_host(path: &str) -> Option<&str> {
+    path.strip_prefix("https://")
+        .or_else(|| path.strip_prefix("http://"))?
+        .strip_prefix(DRAFT_HOST)
+}
+
+fn draft_check(path: &str) -> Option<DraftCheck> {
+    let rest = on_draft_host(path)?;
+    let name = rest.strip_suffix('#').unwrap_or(rest);
+    DRAFTS
+        .iter()
+        .find(|draft| draft.0 == name)
+        .map(|draft| draft.1)
+}
+
+fn copy_name(path: &str) -> String {
+    let address = path.split_once("://").map_or(path, |(_, rest)| rest);
+    let whole = address.split(['?', '#']).next().unwrap_or(address);
+    let last = whole.trim_end_matches('/').rsplit('/').next();
+    let name = last.unwrap_or_default();
+    let name = name.strip_suffix(".json").unwrap_or(name);
+    let stem: String = name
+        .strip_suffix(".schema")
+        .unwrap_or(name)
+        .trim_start_matches('.')
+        .chars()
+        .map(|letter| match letter {
+            '-' | '.' | '_' => letter,
+            _ if letter.is_ascii_alphanumeric() => letter,
+            _ => '-',
+        })
+        .collect();
+    let stem = if stem.is_empty() { "schema" } else { &stem };
+    format!("{stem}.schema.json")
+}
+
+fn remote(file: &str, declared: &Declared) -> Problem {
+    let path = declared.path.as_str();
+    let name = copy_name(path);
+    let copy = file.rsplit_once('/').map_or_else(
+        || name.clone(),
+        |(directory, _)| format!("{directory}/{name}"),
+    );
+    let line = (declared.line)(&format!("./{name}"));
+    let mut message = format!(
+        "not validated: {path} is not a file of this repository, and dx downloads no schema; save a copy as `{copy}`, name it with `{line}` and add it to the schemas of the target that owns {file}, or put the tag no-typecheck on that target"
+    );
+    if on_draft_host(path).is_some() {
+        let known: Vec<String> = DRAFTS
+            .iter()
+            .map(|draft| format!("https://{DRAFT_HOST}{}", draft.0))
+            .collect();
+        message.push_str("; the schema drafts that need no copy are ");
+        message.push_str(&known.join(", "));
+    }
+    Problem::new(declared.at, REMOTE, message)
+}
+
 fn beside(file: &str, declared: &Declared) -> Result<String, Problem> {
     let path = declared.path.as_str();
-    let remote = || {
-        Problem::new(
-            declared.at,
-            REMOTE,
-            format!(
-                "not validated: the schema {path} is not a file of this repository; check in a copy and name it by its relative path"
-            ),
-        )
-    };
     if path.contains("://") || path.starts_with('/') {
-        return Err(remote());
+        return Err(remote(file, declared));
     }
     if path.is_empty() || path.contains('#') {
         return Err(Problem::new(
@@ -99,7 +157,7 @@ fn beside(file: &str, declared: &Declared) -> Result<String, Problem> {
         match part {
             "" | "." => {}
             ".." => {
-                let _parent = parts.pop().ok_or_else(remote)?;
+                let _parent = parts.pop().ok_or_else(|| remote(file, declared))?;
             }
             name => parts.push(name),
         }

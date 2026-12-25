@@ -1,6 +1,6 @@
 """Kubernetes manifest ownership and schema staging for dx lint."""
 
-load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core:wrapper.bzl", "SCHEMAS_ATTRS", "dx_quality_sources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 
 visibility(["//kubernetes"])
@@ -26,7 +26,7 @@ def _kubernetes_library_impl(ctx):
 kubernetes_library = rule(
     implementation = _kubernetes_library_impl,
     doc = "Owns the Kubernetes manifests of one package for dx lint (kubeconform).",
-    attrs = {
+    attrs = SCHEMAS_ATTRS | {
         "srcs": attr.label_list(
             allow_files = [".yaml", ".yml", ".json"],
             doc = "Kubernetes manifest files of this package; every document needs apiVersion and kind.",

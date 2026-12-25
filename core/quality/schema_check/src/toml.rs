@@ -22,7 +22,15 @@ pub(crate) fn read(text: &str) -> Result<Vec<Document>, Problem> {
         at: At::START,
         content: table(doc.as_table(), At::START, &offsets),
     });
-    Ok(vec![Document::new(directive, root)])
+    Ok(vec![Document::new(directive, root, key_line)?])
+}
+
+fn directive_line(path: &str) -> String {
+    format!("#:schema {path}")
+}
+
+fn key_line(path: &str) -> String {
+    format!("\"$schema\" = \"{path}\"")
 }
 
 fn schema_path(comment: &str) -> Option<&str> {
@@ -45,6 +53,7 @@ fn directive(text: &str, offsets: &Offsets<'_>) -> Result<Option<Declared>, Prob
                     Some(path) if in_header && declared.is_none() && !path.is_empty() => {
                         declared = Some(Declared {
                             at,
+                            line: directive_line,
                             path: path.to_owned(),
                         });
                     }
@@ -53,8 +62,9 @@ fn directive(text: &str, offsets: &Offsets<'_>) -> Result<Option<Declared>, Prob
                             at,
                             UNREAD,
                             format!(
-                                "not validated: `{}` is not read; name one schema, in a line `#:schema path/to/schema.json` above the first key or table",
-                                comment.trim_end()
+                                "not validated: `{}` is not read; name one schema, in a line `{}` above the first key or table",
+                                comment.trim_end(),
+                                directive_line("path/to/schema.json")
                             ),
                         ));
                     }

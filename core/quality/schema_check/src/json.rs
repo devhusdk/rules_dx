@@ -29,11 +29,15 @@ pub(crate) fn read(text: &str) -> Result<Vec<Document>, Problem> {
             format!("not validated: {}", err.kind()),
         )
     })?;
-    Ok(parsed
+    parsed
         .value
-        .map(|value| Document::new(None, node(&value, &offsets)))
+        .map(|value| Document::new(None, node(&value, &offsets), key_line))
         .into_iter()
-        .collect())
+        .collect()
+}
+
+fn key_line(path: &str) -> String {
+    format!("\"$schema\": \"{path}\"")
 }
 
 fn node(value: &Ast<'_>, offsets: &Offsets<'_>) -> Rc<Node> {

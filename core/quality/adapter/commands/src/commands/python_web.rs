@@ -321,7 +321,13 @@ pub fn markdown_check(binary: &Path, sources: &[(&str, PathBuf)], kinds: &[&str]
         argv.push(OsString::from("--kind"));
         argv.push(OsString::from(kind));
     }
-    argv.extend(mappings("--source", sources));
+    for (workspace, absolute) in sources {
+        let mut mapping = OsString::from(*workspace);
+        mapping.push("=");
+        mapping.push(absolute);
+        argv.push(OsString::from("--source"));
+        argv.push(mapping);
+    }
     Invocation {
         argv,
         cwd_rel: String::new(),
@@ -329,28 +335,15 @@ pub fn markdown_check(binary: &Path, sources: &[(&str, PathBuf)], kinds: &[&str]
 }
 
 #[must_use]
-pub fn schema_check(
-    binary: &Path,
-    sources: &[(&str, PathBuf)],
-    schemas: &[(&str, PathBuf)],
-) -> Invocation {
-    let mut argv = vec![binary.as_os_str().to_owned()];
-    argv.extend(mappings("--source", sources));
-    argv.extend(mappings("--schema", schemas));
+pub fn schema_check(binary: &Path, root: &Path, files: &Path) -> Invocation {
     Invocation {
-        argv,
+        argv: vec![
+            binary.as_os_str().to_owned(),
+            OsString::from("--root"),
+            root.as_os_str().to_owned(),
+            OsString::from("--files"),
+            files.as_os_str().to_owned(),
+        ],
         cwd_rel: String::new(),
     }
-}
-
-fn mappings<'pairs>(
-    flag: &'pairs str,
-    pairs: &'pairs [(&'pairs str, PathBuf)],
-) -> impl Iterator<Item = OsString> + 'pairs {
-    pairs.iter().flat_map(move |(workspace, absolute)| {
-        let mut mapping = OsString::from(*workspace);
-        mapping.push("=");
-        mapping.push(absolute);
-        [OsString::from(flag), mapping]
-    })
 }

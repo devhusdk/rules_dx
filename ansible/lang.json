@@ -44,6 +44,13 @@
   "pins": [],
   "quality": {
     "bzl": "ansible/private/quality:ansible.bzl",
+    "defaults": {
+      "format": [],
+      "lint": [],
+      "typecheck": [
+        "schema_check"
+      ]
+    },
     "file_extensions": [
       ".yaml",
       ".yml"

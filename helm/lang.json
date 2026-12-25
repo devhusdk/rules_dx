@@ -30,7 +30,9 @@
         "trivy_config",
         "typos"
       ],
-      "typecheck": []
+      "typecheck": [
+        "schema_check"
+      ]
     },
     "file_extensions": [],
     "file_names": [

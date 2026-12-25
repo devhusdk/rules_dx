@@ -139,8 +139,38 @@ fn json_files_are_checked_against_the_schema_in_their_root_key() {
                 &[],
             ),
             (
+                "schema draft without its s",
+                r#"{"$schema": "http://json-schema.org/draft/2019-09/schema#", "type": "string"}"#,
+                &[],
+            ),
+            (
                 "unknown schema draft",
                 r#"{"$schema": "https://json-schema.org/draft/2099-01/schema", "type": 1}"#,
+                &[(REMOTE, 1, 2, "https://json-schema.org/draft/2020-12/schema")],
+            ),
+            (
+                "schema draft with a typing error",
+                r#"{"$schema": "https://json-schema.org/draft/2020-12/shema"}"#,
+                &[(REMOTE, 1, 2, "https://json-schema.org/draft/2020-12/schema")],
+            ),
+            (
+                "another file at the host of the drafts",
+                r#"{"$schema": "https://json-schema.org/learn/card.schema.json"}"#,
+                &[(REMOTE, 1, 2, "`a/card.schema.json`")],
+            ),
+            (
+                "schema that is a number",
+                "{\n \"$schema\": 5}",
+                &[(UNREAD, 2, 2, "`$schema` is 5")],
+            ),
+            (
+                "schema that is an object",
+                r#"{"$schema": {"a": 1}}"#,
+                &[(UNREAD, 1, 2, "`$schema` is an object")],
+            ),
+            (
+                "a $schema key below the top level",
+                r#"{"properties": {"$schema": {"type": "string"}}}"#,
                 &[],
             ),
             (
@@ -219,6 +249,11 @@ fn toml_files_are_checked_against_the_schema_in_their_directive_or_root_key() {
                 "directive without a path",
                 "#:schema\na = 1\n",
                 &[(UNREAD, 1, 1, "`#:schema`")],
+            ),
+            (
+                "schema that is a number",
+                "\"$schema\" = 5\n",
+                &[(UNREAD, 1, 1, "`$schema` is 5")],
             ),
             (
                 "directive in a string",
@@ -310,6 +345,16 @@ fn yaml_documents_are_checked_against_the_schema_in_their_modeline_or_root_key()
                 &[(UNREAD, 1, 1, "$schema=")],
             ),
             (
+                "schema that is empty",
+                "$schema:\na: 1\n",
+                &[(UNREAD, 1, 1, "`$schema` is null")],
+            ),
+            (
+                "the draft that the modeline names decides",
+                "# yaml-language-server: $schema=http://json-schema.org/draft-04/schema#\nminimum: 1\nexclusiveMinimum: true\n---\n# yaml-language-server: $schema=http://json-schema.org/draft-07/schema#\nminimum: 1\nexclusiveMinimum: true\n",
+                &[(MISMATCH, 7, 1, "/exclusiveMinimum: ")],
+            ),
+            (
                 "number without a JSON form",
                 "$schema: own.json\nname: .inf\n",
                 &[(UNREAD, 2, 7, ".inf")],
@@ -341,6 +386,93 @@ fn yaml_documents_are_checked_against_the_schema_in_their_modeline_or_root_key()
             ),
         ],
     );
+}
+
+#[test]
+fn a_template_is_read_as_json_or_as_yaml() {
+    assert_found(
+        "a/f.template",
+        &[
+            (
+                "JSON",
+                "\n{\"$schema\": \"own.json\",\n\t\"name\": 1}",
+                &[(MISMATCH, 3, 2, "/name: ")],
+            ),
+            (
+                "YAML",
+                "# yaml-language-server: $schema=own.json\nname: 1\n",
+                &[(MISMATCH, 2, 1, "/name: ")],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn the_fix_that_a_remote_schema_names_works_in_one_step() {
+    for (file, text, named) in [
+        (
+            "a/f.json",
+            "{\n  \"$schema\": \"https://e.test/v1/unit.json\",\n  \"a\": 1\n}\n",
+            "\"$schema\": \"https://e.test/v1/unit.json\"",
+        ),
+        (
+            "f.jsonc",
+            "{\"$schema\": \"https://e.test/unit.schema.json?v=1#\", \"a\": 1}",
+            "\"$schema\": \"https://e.test/unit.schema.json?v=1#\"",
+        ),
+        (
+            "a/b/f.template",
+            "{\"$schema\": \"/etc/unit\", \"a\": 1}",
+            "\"$schema\": \"/etc/unit\"",
+        ),
+        (
+            "a/f.yaml",
+            "# yaml-language-server: $schema=https://e.test/unit.json\na: 1\n",
+            "# yaml-language-server: $schema=https://e.test/unit.json",
+        ),
+        (
+            "a/f.yml",
+            "$schema: https://e.test/a%20b/\na: 1\n",
+            "$schema: https://e.test/a%20b/",
+        ),
+        (
+            "a/f.toml",
+            "#:schema https://e.test/unit.json\na = 1\n",
+            "#:schema https://e.test/unit.json",
+        ),
+        (
+            "a/f.toml",
+            "\"$schema\" = \"../../unit.json\"\na = 1\n",
+            "\"$schema\" = \"../../unit.json\"",
+        ),
+        (
+            "a/f.json",
+            "{\"$schema\": \"https://\", \"a\": 1}",
+            "\"$schema\": \"https://\"",
+        ),
+    ] {
+        let found = check(file, text.as_bytes());
+        let [problem] = found.as_slice() else {
+            panic!("{file}: {found:?}");
+        };
+        assert_eq!(problem.kind, REMOTE);
+        for words in ["schemas of the target that owns", file, "no-typecheck"] {
+            assert!(problem.message.contains(words), "{words}: {problem:?}");
+        }
+        let quoted: Vec<&str> = problem.message.split('`').skip(1).step_by(2).collect();
+        let [copy, line] = *quoted.as_slice() else {
+            panic!("{file}: {problem:?}");
+        };
+        let schema = br#"{"properties": {"a": {"type": "string"}}}"#.to_vec();
+        let schemas = Schemas::new(&BTreeMap::from([(copy.to_owned(), schema)]));
+        let edited = text.replace(named, line);
+        assert_ne!(edited, text, "{file}");
+        let checked = check_file(file, edited.as_bytes(), &schemas);
+        assert!(
+            matches!(checked.as_slice(), [only] if only.kind == MISMATCH && only.message.starts_with("/a: ")),
+            "{copy}: {edited}: {checked:?}"
+        );
+    }
 }
 
 #[test]

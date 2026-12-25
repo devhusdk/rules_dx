@@ -340,7 +340,7 @@ pub(super) fn plan(
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
         "markdown_check" => vec![markdown_step(input, files)?],
-        "schema_check" => vec![schema_step(input, files, around.resolves)],
+        "schema_check" => vec![schema_step(input, files, around.resolves, root, &mut made)?],
         "scalafix" => scalafix_steps(input, files, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
@@ -943,26 +943,34 @@ fn markdown_step(input: &CheckInput<'_>, files: &[String]) -> Result<Invocation,
         .lines()
         .filter(|line| !line.trim().is_empty())
         .collect();
+    let sources: Vec<(&str, PathBuf)> = files
+        .iter()
+        .map(|name| (name.as_str(), staged_path(input.scratch_root, name)))
+        .collect();
     Ok(commands::markdown_check(
         &input.tool.binary,
-        &staged_pairs(input.scratch_root, files),
+        &sources,
         &kinds,
     ))
 }
 
-fn schema_step(input: &CheckInput<'_>, files: &[String], schemas: &[String]) -> Invocation {
-    commands::schema_check(
+fn schema_step(
+    input: &CheckInput<'_>,
+    files: &[String],
+    schemas: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Invocation, RunnerError> {
+    let list = staged_path(input.scratch_root, ".dx-schema-check/files.json");
+    made.files.push((
+        tokenized("schema_check", root, list.as_os_str())?,
+        serde_json::json!({"schemas": schemas, "sources": files}).to_string(),
+    ));
+    Ok(commands::schema_check(
         &input.tool.binary,
-        &staged_pairs(input.scratch_root, files),
-        &staged_pairs(input.scratch_root, schemas),
-    )
-}
-
-fn staged_pairs<'name>(root: &Path, names: &'name [String]) -> Vec<(&'name str, PathBuf)> {
-    names
-        .iter()
-        .map(|name| (name.as_str(), staged_path(root, name)))
-        .collect()
+        input.scratch_root,
+        &list,
+    ))
 }
 
 fn dialyzer_steps(

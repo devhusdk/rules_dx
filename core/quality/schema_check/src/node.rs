@@ -63,6 +63,7 @@ pub(crate) struct Node {
 #[derive(Debug)]
 pub(crate) struct Declared {
     pub at: At,
+    pub line: fn(&str) -> String,
     pub path: String,
 }
 
@@ -73,24 +74,44 @@ pub(crate) struct Document {
 }
 
 impl Document {
-    pub(crate) fn new(directive: Option<Declared>, root: Rc<Node>) -> Self {
-        let declared = directive.or_else(|| root_key(&root));
-        Self { declared, root }
+    pub(crate) fn new(
+        directive: Option<Declared>,
+        root: Rc<Node>,
+        key_line: fn(&str) -> String,
+    ) -> Result<Self, Problem> {
+        let declared = match directive {
+            Some(directive) => Some(directive),
+            None => root_key(&root, key_line)?,
+        };
+        Ok(Self { declared, root })
     }
 }
 
-fn root_key(root: &Node) -> Option<Declared> {
+fn root_key(root: &Node, line: fn(&str) -> String) -> Result<Option<Declared>, Problem> {
     let Content::Map(ref entries) = root.content else {
-        return None;
+        return Ok(None);
     };
-    let entry = entries.iter().find(|entry| entry.key == "$schema")?;
-    match entry.node.content {
-        Content::Leaf(Value::String(ref path)) => Some(Declared {
-            at: entry.at,
-            path: path.clone(),
-        }),
-        _ => None,
-    }
+    let Some(entry) = entries.iter().find(|entry| entry.key == "$schema") else {
+        return Ok(None);
+    };
+    let found = match entry.node.content {
+        Content::Leaf(Value::String(ref path)) => {
+            return Ok(Some(Declared {
+                at: entry.at,
+                line,
+                path: path.clone(),
+            }));
+        }
+        Content::Leaf(ref value) => value.to_string(),
+        Content::Map(_) => "an object".to_owned(),
+        Content::NoJson(ref what) => what.clone(),
+        Content::Seq(_) => "a list".to_owned(),
+    };
+    Err(Problem::new(
+        entry.at,
+        UNREAD,
+        format!("not validated: `$schema` is {found}, not the path of a schema file"),
+    ))
 }
 
 pub(crate) struct Offsets<'text> {

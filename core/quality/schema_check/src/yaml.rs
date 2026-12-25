@@ -83,19 +83,29 @@ pub(crate) fn read(text: &str) -> Result<Vec<Document>, Problem> {
                         line.at,
                         UNREAD,
                         format!(
-                            "not validated: `{}` is not read; name one schema per document, in a line `# {MODELINE} $schema=path/to/schema.json`",
-                            line.text
+                            "not validated: `{}` is not read; name one schema per document, in a line `{}`",
+                            line.text,
+                            modeline("path/to/schema.json")
                         ),
                     ));
                 }
                 declared = Some(Declared {
                     at: line.at,
+                    line: modeline,
                     path: line.path,
                 });
             }
-            Ok(Document::new(declared, raw.root))
+            Document::new(declared, raw.root, key_line)
         })
         .collect()
+}
+
+fn modeline(path: &str) -> String {
+    format!("# {MODELINE} $schema={path}")
+}
+
+fn key_line(path: &str) -> String {
+    format!("$schema: {path}")
 }
 
 fn position(marker: &Marker) -> At {

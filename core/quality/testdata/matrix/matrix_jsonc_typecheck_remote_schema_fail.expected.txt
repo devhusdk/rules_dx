@@ -5,7 +5,7 @@ stage schema_check classes=jsonc sources=matrix/jsonc_schema_remote_schema_fail.
 completed_rounds 1
 convergence STABLE
 initial 1
-initial ERROR schema_check schema-remote matrix/jsonc_schema_remote_schema_fail.jsonc 14 14 fixable=false "not validated: the schema https://schemas.invalid/never-fetched.json is not a file of this repository; check in a copy and name it by its relative path"
+initial ERROR schema_check schema-remote matrix/jsonc_schema_remote_schema_fail.jsonc 14 14 fixable=false "not validated: https://schemas.invalid/never-fetched.json is not a file of this repository, and dx downloads no schema; save a copy as `matrix/never-fetched.schema.json`, name it with `\"$schema\": \"./never-fetched.schema.json\"` and add it to the schemas of the target that owns matrix/jsonc_schema_remote_schema_fail.jsonc, or put the tag no-typecheck on that target"
 terminal 1
-terminal ERROR schema_check schema-remote matrix/jsonc_schema_remote_schema_fail.jsonc 14 14 fixable=false "not validated: the schema https://schemas.invalid/never-fetched.json is not a file of this repository; check in a copy and name it by its relative path"
+terminal ERROR schema_check schema-remote matrix/jsonc_schema_remote_schema_fail.jsonc 14 14 fixable=false "not validated: https://schemas.invalid/never-fetched.json is not a file of this repository, and dx downloads no schema; save a copy as `matrix/never-fetched.schema.json`, name it with `\"$schema\": \"./never-fetched.schema.json\"` and add it to the schemas of the target that owns matrix/jsonc_schema_remote_schema_fail.jsonc, or put the tag no-typecheck on that target"
 replacements 0

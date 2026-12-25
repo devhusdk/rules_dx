@@ -32,7 +32,9 @@
         "trivy_config",
         "typos"
       ],
-      "typecheck": []
+      "typecheck": [
+        "schema_check"
+      ]
     },
     "file_extensions": [
       ".json",

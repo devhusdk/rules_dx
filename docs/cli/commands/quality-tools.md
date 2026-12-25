@@ -317,8 +317,10 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | File | How it names a schema |
 | --- | --- |
 | `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object |
-| `*.yaml`, `*.yml` | `# yaml-language-server: $schema=./service.schema.json` above the document |
-| `*.toml` | `#:schema ./service.schema.json` above the first key or table |
+| `*.yaml`, `*.yml` | `# yaml-language-server: $schema=./service.schema.json` above the document, or a top-level `$schema` key |
+| `*.toml` | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"` key |
+
+Files under the `templates/` directory of a Helm chart are not checked, because they are not YAML until Helm renders them.
 
 The schema is a file of your repo, named by its path relative to the file. List both in one library target:
 
@@ -344,20 +346,22 @@ yaml_library(
 )
 ```
 
+`ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. Put `*.jsonc` files in a `json_library`; a `javascript_library` does not check them.
+
 List every file the schema refers to with `$ref` as well.
 
 | Rule | Fix |
 | --- | --- |
 | `schema_check/schema-mismatch` | Change the file so it follows the schema. |
 | `schema_check/schema-missing` | Add the file to `schemas`, or correct the path. |
-| `schema_check/schema-remote` | dx downloads no schema. Check in a copy and name it by its relative path. |
+| `schema_check/schema-remote` | dx downloads no schema. Save a copy next to the file, name it with the line the finding shows, and add it to `schemas`. |
 | `schema_check/schema-invalid` | Correct the schema, which is not a usable JSON Schema. |
-| `schema_check/schema-unread` | Name one schema, by the path of a file, in the place the table above shows. |
+| `schema_check/schema-unread` | Name one schema, by the path of a file and not another value, in the place the table above shows. |
 | `schema_check/syntax` | Correct the syntax of the file. |
 
 A schema that names a JSON Schema draft in `$schema` is checked against that draft.
 
-To turn the check off for one language, set this in `MODULE.bazel`:
+To turn the check off for one target, give it the tag `no-typecheck`. For one language, set this in `MODULE.bazel`:
 
 ```starlark
 dx.tools(language = "json", typecheck = [])

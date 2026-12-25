@@ -398,7 +398,7 @@ TOOLS = [
     ),
     tool(
         id = "schema_check",
-        adapters = {"typecheck": ["json", "jsonc", "toml", "yaml"]},
+        adapters = {"typecheck": ["ansible", "api_spec", "api_spec_ref", "cloudformation", "github_workflow", "helm", "json", "jsonc", "kubernetes", "toml", "yaml"]},
         support = [
             row(
                 capability = "typecheck",
@@ -407,7 +407,13 @@ TOOLS = [
                 fix = "check_only",
             )
             for family, classes in [
+                ("ansible", ["ansible"]),
+                ("api_spec", ["api_spec", "api_spec_ref"]),
+                ("cloudformation", ["cloudformation"]),
+                ("core", ["github_workflow"]),
+                ("helm", ["helm"]),
                 ("json", ["json", "jsonc"]),
+                ("kubernetes", ["kubernetes"]),
                 ("toml", ["toml"]),
                 ("yaml", ["yaml"]),
             ]

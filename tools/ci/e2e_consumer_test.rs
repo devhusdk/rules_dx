@@ -57,10 +57,24 @@ genrule(
 )
 "#;
 
-    const SCHEMA_FILES: [(&str, &str); 5] = [
+    const SCHEMA_FILES: [(&str, &str); 7] = [
         (
             "schema_check/BUILD.bazel",
-            r#"load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
+            r#"load("@rules_dx//cloudformation:defs.bzl", "cloudformation_library")
+load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
+load("@rules_dx//kubernetes:defs.bzl", "kubernetes_library")
+
+cloudformation_library(
+    name = "cloudformation",
+    srcs = ["named.template"],
+    schemas = ["named.schema.json"],
+)
+
+kubernetes_library(
+    name = "kubernetes",
+    srcs = ["manifest.yaml"],
+    schemas = ["named.schema.json"],
+)
 
 json_library(
     name = "json",
@@ -96,6 +110,14 @@ yaml_library(
         (
             "schema_check/named.yaml",
             "# yaml-language-server: $schema=./named.schema.json\na: x\n",
+        ),
+        (
+            "schema_check/named.template",
+            "# yaml-language-server: $schema=./named.schema.json\na: x\n",
+        ),
+        (
+            "schema_check/manifest.yaml",
+            "# yaml-language-server: $schema=./named.schema.json\napiVersion: v1\nkind: ConfigMap\na: x\n",
         ),
     ];
 
@@ -365,7 +387,13 @@ yaml_library(
         let output = checked.combined();
         assert!(!checked.status.success(), "the bad files pass:\n{output}");
         assert!(output.contains("is not of type"), "{output}");
-        for name in ["named.json", "named.toml", "named.yaml"] {
+        for name in [
+            "named.json",
+            "named.toml",
+            "named.yaml",
+            "named.template",
+            "manifest.yaml",
+        ] {
             assert!(output.contains(name), "{name} is not reported:\n{output}");
         }
         for (analyzed, needs) in builds {

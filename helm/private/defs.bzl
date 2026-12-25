@@ -1,6 +1,7 @@
 """Helm chart ownership for dx lint."""
 
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
 load("//core/quality:sources.bzl", "quality_sources_info")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
@@ -82,7 +83,7 @@ def _helm_chart_impl(ctx):
 helm_library = rule(
     implementation = _helm_chart_impl,
     doc = "Owns one Helm chart, the package holding Chart.yaml, for dx lint.",
-    attrs = {
+    attrs = SCHEMAS_ATTRS | {
         "subcharts": attr.label_list(
             allow_files = [".tgz"],
             doc = "Vendored subchart archives under charts/; never fetched.",

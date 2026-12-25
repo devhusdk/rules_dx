@@ -114,11 +114,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "schema check",
-            schema_check(
-                bin,
-                &[("a/[id].json", PathBuf::from("/scratch/a/[id].json"))],
-                &[("s.json", PathBuf::from("/scratch/s.json"))],
-            ),
+            schema_check(bin, Path::new("/scratch"), Path::new("/scratch/files.json")),
         ),
         (
             "vale check",
@@ -569,13 +565,7 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
         ),
         (
             "schema check",
-            vec![
-                BIN,
-                "--source",
-                "a/[id].json=/scratch/a/[id].json",
-                "--schema",
-                "s.json=/scratch/s.json",
-            ],
+            vec![BIN, "--root", "/scratch", "--files", "/scratch/files.json"],
             "",
         ),
         (

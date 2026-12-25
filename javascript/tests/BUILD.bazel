@@ -2,6 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -19,6 +20,20 @@ javascript_wrapper_contract_tests(name = "wrapper_contract_tests")
 dev_hub_tests(
     name = "dev_hub_test",
     size = "small",
+)
+
+javascript_library(
+    name = "with_jsonc",
+    srcs = [
+        "fixtures/jsonc/settings.js",
+        "fixtures/jsonc/settings.jsonc",
+    ],
+)
+
+dx_direct_sources_test(
+    name = "jsonc_belongs_to_json_library_test",
+    expected = {"javascript": ["settings.js"]},
+    target_under_test = ":with_jsonc",
 )
 
 libc_select_tests(

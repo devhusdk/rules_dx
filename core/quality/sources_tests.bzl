@@ -272,15 +272,17 @@ def sources_registry_tests(name):
         ],
     )
 
-def _schema_library_test(classes):
+def _schema_library_test(classes, unchecked = []):
     def _impl(env, target):
         sources = target[QualitySourcesInfo].direct_sources
         asserts.equals(env, classes, {name: [f.basename for f in files.to_list()] for name, files in sources.items()})
         asserts.equals(env, [name for names in classes.values() for name in names], [f.basename for f in target[DefaultInfo].files.to_list()])
         runs = [a for a in target.actions if a.mnemonic == "DxRealQualityTypecheck"]
         asserts.true(env, len(runs) > 0, "the target is typechecked")
-        for run in runs:
-            asserts.true(env, "schema.json" in [f.basename for f in run.inputs.to_list()], "the typecheck action reads the schema")
+        read = {f.basename: True for run in runs for f in run.inputs.to_list()}
+        asserts.true(env, "schema.json" in read, "the typecheck action reads the schema")
+        for name in [name for names in classes.values() for name in names]:
+            asserts.equals(env, name not in unchecked, name in read, name)
         asserts.equals(env, [], target[OutputGroupInfo].dx_skips.to_list(), "no tool is skipped")
 
     return target_test(
@@ -291,7 +293,19 @@ def _schema_library_test(classes):
         extra_target_under_test_aspects = [real_typecheck_aspect],
     )
 
+_ansible_library_test = _schema_library_test({"ansible": ["clean.yaml"]})
+
+_api_spec_library_test = _schema_library_test({"api_spec": ["clean.yaml"], "api_spec_ref": ["real_clean.json"]})
+
+_cloudformation_library_test = _schema_library_test({"cloudformation": ["clean.yaml"]})
+
+_github_workflow_test = _schema_library_test({"github_workflow": ["clean.yaml"]})
+
+_helm_library_test = _schema_library_test({"helm": ["Chart.yaml", "cm.yaml", "values.yaml"]}, unchecked = ["cm.yaml"])
+
 _json_library_test = _schema_library_test({"json": ["real_clean.json"], "jsonc": ["real_clean.jsonc"]})
+
+_kubernetes_library_test = _schema_library_test({"kubernetes": ["clean.yaml"]})
 
 _toml_library_test = _schema_library_test({"toml": ["real_clean.toml"]})
 
@@ -299,7 +313,21 @@ _yaml_library_test = _schema_library_test({"yaml": ["clean.yaml"]})
 
 def schema_library_analysis_tests(name, size):
     """Tests that the library targets are checked with their schemas, which are never sources."""
-    for language, test in {"json": _json_library_test, "toml": _toml_library_test, "yaml": _yaml_library_test}.items():
+    _helm_library_test(
+        name = name + "_helm",
+        size = size,
+        target_under_test = "//helm/tests/fixtures/chart:schema_subject",
+    )
+    for language, test in {
+        "ansible": _ansible_library_test,
+        "api_spec": _api_spec_library_test,
+        "cloudformation": _cloudformation_library_test,
+        "github_workflow": _github_workflow_test,
+        "json": _json_library_test,
+        "kubernetes": _kubernetes_library_test,
+        "toml": _toml_library_test,
+        "yaml": _yaml_library_test,
+    }.items():
         test(
             name = "%s_%s" % (name, language),
             size = size,

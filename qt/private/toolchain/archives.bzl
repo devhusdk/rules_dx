@@ -299,7 +299,7 @@ def _library(name, spec, layout, closures, prefix):
     ]
 
 def _count_tests(version):
-    private = ", ".join(['"include/%s/%s"' % (headers, version) for headers in ["QtCore", "QtTest"]])
+    private = ", ".join(['"include/%s/%s%s"' % (headers, version, inner) for headers in ["QtCore", "QtTest"] for inner in ["", "/" + headers]])
     return [
         "cc_library(",
         '    name = "test_private_headers",',

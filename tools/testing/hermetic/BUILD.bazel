@@ -33,10 +33,7 @@ WINDOWS = ["@platforms//os:windows"]
 
 rust_test(
     name = "cuda_gpu_facts_test",
-    size = "small",
     srcs = ["cuda_gpu_test.rs"],
-    crate_name = "cuda_gpu_facts_test",
-    crate_root = "cuda_gpu_test.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -61,7 +58,6 @@ rust_binary(
 
 rust_test(
     name = "consumer_maven_pin_test",
-    size = "small",
     crate = ":consumer_maven_pin",
     deps = [
         "//cli/families:dx_families",

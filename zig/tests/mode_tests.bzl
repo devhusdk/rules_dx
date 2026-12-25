@@ -120,15 +120,6 @@ _release_fast_failure_test = analysistest.make(
 
 _zigopts_failure_test = analysistest.make(_failure_impl, attrs = _failure_attrs, expect_failure = True)
 
-def _make_variables_impl(ctx):
-    return [platform_common.TemplateVariableInfo(ctx.attr.variables)]
-
-zig_make_variables = rule(
-    implementation = _make_variables_impl,
-    doc = "Supplies make variables to a target through its toolchains attribute.",
-    attrs = {"variables": attr.string_dict(doc = "Make variable names and values.")},
-)
-
 def zig_mode_test(name, target, mode, size, opt = False):
     """Asserts that every Zig compile action under target passes `-O mode`, under -c opt when opt is set."""
     rule = _mode_opt_test if opt else _mode_test
@@ -136,7 +127,7 @@ def zig_mode_test(name, target, mode, size, opt = False):
 
 def zig_release_fast_failure_test(name, target, size):
     """Asserts that target fails analysis under mode release_fast without allow_release_fast."""
-    _release_fast_failure_test(name = name, size = size, target_under_test = target, message = "Zig mode release_fast drops safety checks")
+    _release_fast_failure_test(name = name, size = size, target_under_test = target, message = "{}: Zig mode release_fast drops safety checks".format(native.package_relative_label(target)))
 
 def zig_zigopts_failure_test(name, target, size, message = "zigopts set ReleaseFast"):
     """Asserts that target fails analysis on ReleaseFast from zigopts without allow_release_fast."""

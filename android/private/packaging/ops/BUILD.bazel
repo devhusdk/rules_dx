@@ -16,7 +16,6 @@ rust_library(
         "src/util.rs",
     ],
     crate_name = "dx_android_ops",
-    crate_root = "src/lib.rs",
     visibility = [
         "//android:__subpackages__",
         "//cli/cli:__pkg__",

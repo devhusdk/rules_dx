@@ -8,7 +8,7 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
-load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources")
+load("//ocaml/private:defs.bzl", "launcher_descriptor", "ocaml_warnings_rejection", "owned_sources")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
@@ -60,9 +60,7 @@ test_suite(
 
 rust_test(
     name = "collect_test",
-    size = "small",
     srcs = ["collect_test.rs"],
-    crate_root = "collect_test.rs",
     data = [
         "//ocaml/private/coverage:collect",
         "//ocaml/private/coverage:collect_test_upstream",
@@ -76,9 +74,7 @@ rust_test(
 
 rust_test(
     name = "elf_needed_test",
-    size = "small",
     srcs = ["elf_needed_test.rs"],
-    crate_root = "elf_needed_test.rs",
     data = [
         "//ocaml/coverage:bisect_driver_exe",
         "//ocaml/private/coverage:bisect_report",
@@ -99,9 +95,7 @@ rust_test(
 
 rust_test(
     name = "zanuda_test",
-    size = "small",
     srcs = ["zanuda_test.rs"],
-    crate_root = "zanuda_test.rs",
     data = [
         "//core/quality/configs/zanuda:config.txt",
         "//ocaml/private/quality:clean_cmts",
@@ -123,9 +117,7 @@ rust_test(
 
 rust_test(
     name = "cmt_builddir_test",
-    size = "small",
     srcs = ["cmt_builddir_test.rs"],
-    crate_root = "cmt_builddir_test.rs",
     data = [
         ":ocamlc",
         "//ocaml/tests/fixtures/runtime:typed_trees",
@@ -143,9 +135,7 @@ rust_test(
 
 rust_test(
     name = "dune_stub_paths_test",
-    size = "small",
     srcs = ["dune_stub_paths_test.rs"],
-    crate_root = "dune_stub_paths_test.rs",
     data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
     env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
     tags = ["no-coverage"],
@@ -168,10 +158,7 @@ dx_dune_bootstrap(
 
 rust_test(
     name = "dune_bootstrap_test",
-    size = "small",
     srcs = ["dune_bootstrap_test.rs"],
-    crate_name = "dune_bootstrap_test",
-    crate_root = "dune_bootstrap_test.rs",
     data = [
         ":dune_first",
         ":dune_second",
@@ -234,10 +221,7 @@ write_file(
 
 rust_test(
     name = "ocaml_warnings_test",
-    size = "small",
     srcs = ["ocaml_warnings_test.rs"],
-    crate_name = "ocaml_warnings_test",
-    crate_root = "ocaml_warnings_test.rs",
     data = [
         ":ocamlc",
         ":warning_opts_json",
@@ -472,6 +456,40 @@ dx_wrapper_contract_tests(
             WARNING_OPTS + [
                 "-w",
                 "-27",
+            ],
+        ),
+        expect_equal(
+            "only a target that opts out of warnings_as_errors may set the warnings",
+            [
+                ocaml_warnings_rejection("ocaml_test", "t", opts, warnings_as_errors)
+                for opts, warnings_as_errors in [
+                    (
+                        [
+                            "-g",
+                            "-w",
+                            "-27",
+                        ],
+                        None,
+                    ),
+                    (
+                        [
+                            "-w",
+                            "-27",
+                        ],
+                        False,
+                    ),
+                    (
+                        ["-g"],
+                        None,
+                    ),
+                    (None, None),
+                ]
+            ],
+            [
+                "ocaml_test //ocaml/tests:t sets -w in opts, but rules_dx sets the OCaml warnings. Fix the warning in the source, or set warnings_as_errors = False to use your own warning flags.",
+                None,
+                None,
+                None,
             ],
         ),
         expect_equal(

@@ -52,7 +52,7 @@ def _checks():
         ),
         expect_equal(
             "macOS links plugins against the host executable and archives through libtool",
-            native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, link_env = {"LLVM_CLANGXX": "x/clang++"}),
+            native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, macos_minimum_os = "14.0", link_env = {"LLVM_CLANGXX": "x/clang++"}),
             {
                 "CONDA_OCAML_AR": "conda-ocaml-ar",
                 "CONDA_OCAML_AS": "as-clang -x assembler -c",
@@ -61,6 +61,7 @@ def _checks():
                 "CONDA_OCAML_MKEXE": "ld-clang",
                 "DX_OCAML_LIBTOOL": "x/libtool",
                 "LLVM_CLANGXX": "x/clang++",
+                "MACOSX_DEPLOYMENT_TARGET": "14.0",
                 "PATH": "bin/tc_cc",
             },
         ),

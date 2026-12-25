@@ -9,11 +9,10 @@ load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forwa
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load("//java/private:kwargs.bzl", "junit_console_kwargs", "jvm_android_kwargs")
+load(":javac_opts.bzl", "kotlin_javac_options")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
-
-_GENERATED_LIBRARY_KWARGS = {"javac_opts": Label("//kotlin/private:javac_warnings_off")}
 
 _DX_KOTLIN_SOURCE_SPECS = [("kotlin", ["kt", "kts"]), ("java", "java")]
 
@@ -26,7 +25,10 @@ _kotlin_binary_forward = jvm_binary_forward_rule(_KOTLIN)
 _kotlin_forward_test = jvm_test_forward_rule(_KOTLIN)
 
 def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
-    """Declares the per-target options rule when kotlinc_opts or warnings_as_errors is set."""
+    """Declares the per-target options rules: javac's when javac_opts is set, kotlinc's when kotlinc_opts or warnings_as_errors is."""
+    common = dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with"))
+    if kwargs.get("javac_opts") != None:
+        kotlin_javac_options(name = name + "_javac_opts", base = kwargs["javac_opts"], visibility = ["//visibility:private"], **common)
     if not kotlin_has_own_opts(kwargs):
         return
     kt_kotlinc_options(
@@ -34,7 +36,7 @@ def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
         base = kwargs.get("kotlinc_opts") or Label("//kotlin/private:base_opts"),
         visibility = ["//visibility:private"],
         warn = dx_warnings_as_errors(kwargs, "error", None)[1],
-        **dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with")),
+        **common,
     )
 
 def kotlin_library(name, srcs = None, visibility = None, **kwargs):
@@ -68,9 +70,9 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
 
 def kotlin_bench(name, *, srcs, deps = None, tags = None, **kwargs):
     """Runs the JMH benchmarks in Kotlin srcs and writes dx-bench.json for dx bench."""
-    jmh_bench_generated(name, kotlin_library, java_jmh_test, srcs, deps or [], tags or [], kwargs, _GENERATED_LIBRARY_KWARGS)
+    jmh_bench_generated(name, kotlin_library, java_jmh_test, srcs, deps or [], tags or [], kwargs)
 
 def kotlin_fuzz_test(name, *, srcs = None, target_class = None, deps = None, visibility = None, tags = None, **kwargs):
     """A Jazzer fuzz target plus a `<name>_run` runner for `dx fuzz`."""
     target_class = jazzer_target_class("kotlin_fuzz_test", name, srcs, target_class, native.package_name(), ".kt")
-    jazzer_fuzz(name, kotlin_library, srcs, deps, target_class, visibility, tags, kwargs, _GENERATED_LIBRARY_KWARGS)
+    jazzer_fuzz(name, kotlin_library, srcs, deps, target_class, visibility, tags, kwargs)

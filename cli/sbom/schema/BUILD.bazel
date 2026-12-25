@@ -28,15 +28,12 @@ rust_library(
         "@dx_sbom_schemas//:spdx-schema.json",
         "@dx_sbom_schemas//:spdx.schema.json",
     ],
-    crate_name = "dx_sbom_schema",
-    crate_root = "src/lib.rs",
     rustc_env = _SCHEMA_ENV,
     deps = all_crate_deps(normal = True) + ["//cli/sbom:dx_sbom"],
 )
 
 rust_test(
     name = "dx_sbom_schema_test",
-    size = "small",
     testonly = True,
     srcs = [
         "src/lib.rs",
@@ -50,7 +47,6 @@ rust_test(
     ],
     coverage_lib = ":dx_sbom_schema",
     crate_name = "dx_sbom_schema",
-    crate_root = "src/lib.rs",
     rustc_env = _SCHEMA_ENV,
     deps = all_crate_deps(
         normal = True,

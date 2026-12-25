@@ -11,7 +11,6 @@ rust_library(
 [
     rust_test(
         name = name,
-        size = "small",
         crate = ":inspect_apk_test_crate",
         data = [apk],
         env = {
@@ -35,9 +34,7 @@ rust_library(
 
 rust_test(
     name = "interaction_test",
-    size = "small",
     srcs = ["interaction_test.rs"],
-    crate_root = "interaction_test.rs",
     data = [
         "//android:declared_emulator",
         "//flutter/tests/fixtures/flutter_app/android:apk",

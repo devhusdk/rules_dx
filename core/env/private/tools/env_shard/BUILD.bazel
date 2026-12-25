@@ -16,8 +16,6 @@ rust_library(
         "src/lib.rs",
         "src/writer.rs",
     ],
-    crate_name = "env_shard",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/path:dx_path",
         "//cli/shard_writer:dx_shard_writer",
@@ -35,7 +33,6 @@ subcommand_binary(
 
 rust_test(
     name = "env_shard_test",
-    size = "small",
     crate = ":env_shard",
     data = [":env_shard_writer"],
     env = {"DX_ENV_SHARD_WRITER": "$(rlocationpath :env_shard_writer)"},

@@ -4,8 +4,6 @@ load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_libra
 rust_library(
     name = "scripted_lib",
     srcs = ["source/lib.rs"],
-    crate_name = "scripted_lib",
-    crate_root = "source/lib.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True) + [":scripted_build_script"],
@@ -13,7 +11,6 @@ rust_library(
 
 rust_test(
     name = "scripted_lib_test",
-    size = "small",
     crate = ":scripted_lib",
     deps = all_crate_deps(
         normal = True,
@@ -24,8 +21,6 @@ rust_test(
 rust_binary(
     name = "scripted_tool",
     srcs = ["source/main.rs"],
-    crate_name = "scripted_tool",
-    crate_root = "source/main.rs",
     edition = "2021",
     deps = all_crate_deps(normal = True) + [
         ":scripted_build_script",
@@ -36,11 +31,7 @@ rust_binary(
 rust_build_script(
     name = "scripted_build_script",
     srcs = ["build/script.rs"],
-    crate_features = [],
-    crate_name = "scripted_build_script",
-    crate_root = "build/script.rs",
     edition = "2021",
-    emit_warnings = True,
     pkg_name = "scripted",
     use_cc_toolchain = 1,
     use_default_shell_env = 0,

@@ -51,8 +51,6 @@ pub use crate::failure::{
 
 const OFFLINE_MARKER: &str = " (offline, cache-only)";
 
-const FROZEN_MARKER: &str = " (frozen, no resolution changes)";
-
 pub const REASON_STALE_SOURCE: &str = "stale_source";
 
 pub const REASON_UNREADABLE_SOURCE: &str = "unreadable_source";
@@ -444,16 +442,6 @@ pub fn check_stdout_write(result: io::Result<()>) -> Result<(), i32> {
 pub fn offline_summary(summary: String, offline: bool) -> String {
     if offline {
         format!("{summary}{OFFLINE_MARKER}")
-    } else {
-        summary
-    }
-}
-
-#[inline]
-#[must_use]
-pub fn frozen_summary(summary: String, frozen: bool) -> String {
-    if frozen {
-        format!("{summary}{FROZEN_MARKER}")
     } else {
         summary
     }

@@ -26,7 +26,6 @@ javascript_test(
         ":greet",
         ":jest_config",
     ],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "package.json",
 )

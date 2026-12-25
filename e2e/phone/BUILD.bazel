@@ -4,7 +4,6 @@ load("@rules_dx//swift:defs.bzl", "swift_library")
 swift_library(
     name = "phone",
     srcs = ["PhoneApp.swift"],
-    module_name = "phone",
     target_compatible_with = ["@platforms//os:ios"],
     visibility = ["//visibility:public"],
 )

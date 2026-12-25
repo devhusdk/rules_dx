@@ -39,7 +39,6 @@ kotlin_binary(
 
 kotlin_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["PassTest.kt"],
     main_class = "conformance.PassTestKt",
     tags = ["manual"],
@@ -48,7 +47,6 @@ kotlin_test(
 
 kotlin_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["FailTest.kt"],
     main_class = "conformance.FailTestKt",
     tags = ["manual"],
@@ -57,7 +55,6 @@ kotlin_test(
 
 kotlin_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["EmptyTest.kt"],
     main_class = "org.junit.platform.console.ConsoleLauncher",
     tags = ["manual"],

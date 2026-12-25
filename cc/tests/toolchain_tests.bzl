@@ -1,6 +1,7 @@
 """Identity tests pinning the hermetic C++ toolchain binding."""
 
 load("@llvm//constraints/libc:libc_versions.bzl", "default_libc")
+load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_compiler_identity", "cc_toolchain_identity")
 load("//cc/private/toolchain:pins.bzl", "GCC_GLIBC", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
@@ -11,9 +12,13 @@ visibility("private")
 
 _CLANG_MAJOR = LLVM_CLANG_VERSION.split(".")[0]
 
-EXPECTED_IDENTITY_OBSERVATIONS = """subject //cc/tests:identity_under_test
+_COMPILER_RT_FROM_SOURCE = "external/llvm++llvm+llvm-project/compiler-rt/include"
+_COMPILER_RT_PREBUILT = "external/llvm++llvm+llvm_prebuilt_runtimes_linux_x86_64_gnu_2_28/include/compiler-rt"
+_COMPILER_RT = _COMPILER_RT_PREBUILT if "linux_x86_64_gnu.2.28" in PREBUILT_RUNTIMES else _COMPILER_RT_FROM_SOURCE
+
+_IDENTITY_OBSERVATIONS = """subject //cc/tests:identity_under_test
 field cc.abi=itanium
-field cc.builtin_includes=external/llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28/include | external/llvm++kernel_headers+linux_kernel_headers_x86.4.19.325/include | external/llvm++llvm+llvm-project/compiler-rt/include | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s/include
+field cc.builtin_includes=external/llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28/include | external/llvm++kernel_headers+linux_kernel_headers_x86.4.19.325/include | @COMPILER_RT@ | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s/include
 field cc.compiler=clang
 field cc.coverage=llvm
 field cc.driver=gnu
@@ -22,6 +27,11 @@ field cc.libc=glibc
 field cc.syntax_only=-fsyntax-only
 field cc.sysroot=None
 field cc.target=x86_64-unknown-linux-gnu""" % (_CLANG_MAJOR, _CLANG_MAJOR)
+
+EXPECTED_IDENTITY_OBSERVATIONS = select({
+    "@llvm//runtimes:prebuilt_eligible": _IDENTITY_OBSERVATIONS.replace("@COMPILER_RT@", _COMPILER_RT),
+    "//conditions:default": _IDENTITY_OBSERVATIONS.replace("@COMPILER_RT@", _COMPILER_RT_FROM_SOURCE),
+})
 
 def _gcc(template):
     return template.replace("@GCCU@", GCC_VERSION.replace(".", "_")).replace("@GCC@", GCC_VERSION).replace("@GLIBC@", GCC_GLIBC)

@@ -8,7 +8,6 @@ package(default_testonly = True)
 
 zig_test(
     name = "failing_subject_test",
-    size = "small",
     main = "failing_test.zig",
     tags = ["manual"],
 )
@@ -21,7 +20,6 @@ dx_conformance_fail_test(
 
 zig_test(
     name = "leaking_subject_test",
-    size = "small",
     main = "leaking_test.zig",
     tags = ["manual"],
 )
@@ -34,7 +32,6 @@ dx_conformance_fail_test(
 
 zig_test(
     name = "logging_subject_test",
-    size = "small",
     main = "logging_test.zig",
     tags = ["manual"],
 )
@@ -47,24 +44,20 @@ dx_conformance_fail_test(
 
 zig_test(
     name = "fuzzing_test",
-    size = "small",
 )
 
 zig_test(
     name = "skipped_test",
-    size = "small",
 )
 
 zig_test(
     name = "unmatched_filter_test",
-    size = "small",
     env = {"TESTBRIDGE_TEST_ONLY": "no_such_test"},
     main = "warning_test.zig",
 )
 
 zig_test(
     name = "warning_test",
-    size = "small",
 )
 
 real_source_target(

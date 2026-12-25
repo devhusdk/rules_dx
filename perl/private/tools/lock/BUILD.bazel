@@ -22,10 +22,7 @@ lock_tool(
 
 rust_test(
     name = "subcommand_test",
-    size = "small",
     srcs = ["subcommand_test.rs"],
-    crate_name = "subcommand_test",
-    crate_root = "subcommand_test.rs",
     data = [":lock"],
     env = {"LOCK": "$(rlocationpath :lock)"},
     tags = ["block-network"],

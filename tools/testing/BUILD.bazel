@@ -80,8 +80,6 @@ rust_library(
         "src/snapshot.rs",
         "src/web_serve.rs",
     ],
-    crate_name = "dx_testing",
-    crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -101,7 +99,6 @@ rust_library(
 
 rust_test(
     name = "dx_testing_test",
-    size = "small",
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
@@ -125,7 +122,6 @@ rust_test(
     ],
     coverage_lib = ":dx_testing",
     crate_name = "dx_testing",
-    crate_root = "src/lib.rs",
     data = [
         ":process_probe_child",
         "//:.bazelversion",
@@ -161,8 +157,6 @@ rust_library(
         "artifacts/macho.rs",
         "artifacts/package.rs",
     ],
-    crate_name = "dx_testing_artifacts",
-    crate_root = "artifacts/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/archive:dx_archive",
@@ -175,8 +169,6 @@ rust_library(
     name = "dx_starlark_source",
     testonly = True,
     srcs = ["starlark_source.rs"],
-    crate_name = "dx_starlark_source",
-    crate_root = "starlark_source.rs",
     visibility = ["//tools/api/entry_macros:__pkg__"],
     deps = ["@dx_crates//starlark_syntax"],
 )
@@ -225,8 +217,6 @@ rust_binary(
     name = "nested_bazel_probe",
     testonly = True,
     srcs = ["nested_bazel_probe.rs"],
-    crate_name = "nested_bazel_probe",
-    crate_root = "nested_bazel_probe.rs",
     deps = ["//tools/testing/nested:dx_nested_core"],
 )
 
@@ -234,8 +224,6 @@ rust_binary(
     name = "nested_remote_probe",
     testonly = True,
     srcs = ["nested_remote_probe.rs"],
-    crate_name = "nested_remote_probe",
-    crate_root = "nested_remote_probe.rs",
     deps = [],
 )
 
@@ -243,8 +231,6 @@ rust_binary(
     name = "nested_bazel_shim",
     testonly = True,
     srcs = ["nested_bazel_shim.rs"],
-    crate_name = "nested_bazel_shim",
-    crate_root = "nested_bazel_shim.rs",
     visibility = VIS_TOOLS_PUBLIC,
     deps = ["//tools/testing/nested:dx_nested_core"],
 )
@@ -335,10 +321,7 @@ genquery(
 
 rust_test(
     name = "cc_windows_facts_test",
-    size = "small",
     srcs = ["cc_windows_facts_test.rs"],
-    crate_name = "cc_windows_facts_test",
-    crate_root = "cc_windows_facts_test.rs",
     data = ["//:MODULE.bazel.lock"],
     env = {"DX_ROOT_LOCK": "$(rlocationpath //:MODULE.bazel.lock)"},
     deps = [
@@ -349,12 +332,10 @@ rust_test(
 
 rust_test(
     name = "module_extension_srcs_test",
-    size = "small",
     srcs = [
         "module_extension_srcs_test.rs",
         "module_srcs_closure.rs",
     ],
-    crate_name = "module_extension_srcs_test",
     crate_root = "module_extension_srcs_test.rs",
     data = [
         ":dx_source_closure",
@@ -380,12 +361,10 @@ genquery(
 
 rust_test(
     name = "module_srcs_test",
-    size = "small",
     srcs = [
         "module_srcs_closure.rs",
         "module_srcs_test.rs",
     ],
-    crate_name = "module_srcs_test",
     crate_root = "module_srcs_test.rs",
     data = [
         ":module_srcs_starlark",
@@ -397,10 +376,7 @@ rust_test(
 
 rust_test(
     name = "consumer_maven_lock_test",
-    size = "small",
     srcs = ["consumer_maven_lock_test.rs"],
-    crate_name = "consumer_maven_lock_test",
-    crate_root = "consumer_maven_lock_test.rs",
     data = CONSUMER_MAVEN_DATA,
     env = CONSUMER_MAVEN_ENV,
     deps = [
@@ -489,8 +465,6 @@ rust_binary(
     name = "determinism_check",
     testonly = True,
     srcs = ["determinism_check.rs"],
-    crate_name = "determinism_check",
-    crate_root = "determinism_check.rs",
     deps = [
         "//cli/host_env:dx_host_env",
         "//cli/process_core:dx_process_core",
@@ -503,8 +477,6 @@ rust_binary(
     name = "bench_json_check",
     testonly = True,
     srcs = ["bench_json_check.rs"],
-    crate_name = "bench_json_check",
-    crate_root = "bench_json_check.rs",
     deps = [
         "@dx_crates//serde",
         "@dx_crates//serde_json",
@@ -513,7 +485,6 @@ rust_binary(
 
 rust_test(
     name = "determinism_check_test",
-    size = "small",
     compile_data = ["//tools/testing/exec_log:fixtures"],
     crate = ":determinism_check",
     deps = ["//cli/test_scratch:dx_test_scratch"],
@@ -523,8 +494,6 @@ rust_binary(
     name = "rebuilt_identical_check",
     testonly = True,
     srcs = ["rebuilt_identical_check.rs"],
-    crate_name = "rebuilt_identical_check",
-    crate_root = "rebuilt_identical_check.rs",
     visibility = VIS_TOOLS_PUBLIC,
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -536,7 +505,6 @@ rust_binary(
 
 rust_test(
     name = "rebuilt_identical_check_test",
-    size = "small",
     crate = ":rebuilt_identical_check",
     deps = [":dx_testing"],
 )
@@ -545,22 +513,17 @@ rust_binary(
     name = "rebuilt_identical_links",
     testonly = True,
     srcs = ["rebuilt_identical_links.rs"],
-    crate_name = "rebuilt_identical_links",
-    crate_root = "rebuilt_identical_links.rs",
     visibility = VIS_TOOLS_PUBLIC,
 )
 
 rust_test(
     name = "rebuilt_identical_links_test",
-    size = "small",
     crate = ":rebuilt_identical_links",
 )
 
 rust_binary(
     name = "rebuilt_identical_toy",
     srcs = ["rebuilt_identical_toy.rs"],
-    crate_name = "rebuilt_identical_toy",
-    crate_root = "rebuilt_identical_toy.rs",
 )
 
 rebuilt_identical_behaviour_test(name = "rebuilt_identical_behaviour_test")
@@ -568,14 +531,11 @@ rebuilt_identical_behaviour_test(name = "rebuilt_identical_behaviour_test")
 rust_binary(
     name = "locks",
     srcs = ["locks.rs"],
-    crate_name = "locks",
-    crate_root = "locks.rs",
     deps = ["//cli/process_core:dx_process_core"],
 )
 
 rust_test(
     name = "locks_test",
-    size = "small",
     crate = ":locks",
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )
@@ -584,8 +544,6 @@ rust_binary(
     name = "starlark_harness",
     testonly = True,
     srcs = ["starlark_harness.rs"],
-    crate_name = "starlark_harness",
-    crate_root = "starlark_harness.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/path_resolve:dx_path_resolve",
@@ -596,7 +554,6 @@ rust_binary(
 
 rust_test(
     name = "starlark_harness_test",
-    size = "small",
     crate = ":starlark_harness",
     deps = [
         ":dx_testing",
@@ -607,10 +564,7 @@ rust_test(
 
 rust_test(
     name = "starlark_harness_exit_test",
-    size = "small",
     srcs = ["starlark_harness_exit_test.rs"],
-    crate_name = "starlark_harness_exit_test",
-    crate_root = "starlark_harness_exit_test.rs",
     data = [":starlark_harness"],
     env = {"STARLARK_HARNESS_BIN": "$(rootpath :starlark_harness)"},
     deps = [
@@ -623,10 +577,7 @@ rust_test(
 
 rust_test(
     name = "preflight_smoke_test",
-    size = "small",
     srcs = ["preflight_smoke_test.rs"],
-    crate_name = "preflight_smoke_test",
-    crate_root = "preflight_smoke_test.rs",
     data = [
         "//cc/tests/fixtures/hello",
         "//cli/cli:dx",
@@ -669,8 +620,10 @@ real_source_target(
         "crate_tests.bzl",
         "hello_output.bzl",
         "host_build_test.bzl",
+        "javac_lint.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
+        "nested_sources.bzl",
         "extensions.bzl",
         "action_input.bzl",
         "analysis_actions.bzl",

@@ -51,21 +51,25 @@ fn consumer_maven_set_refusals_write_nothing_and_launch_nothing() {
         ("MODULE.bazel", MAVEN_MODULE),
         ("third_party/maven_install.json", "{}\n"),
     ];
-    for (flag, want) in [
-        ("--offline", "offline_required"),
-        ("--frozen", "frozen_locked"),
-    ] {
-        let (code, _, err) =
-            harness.run(&["update", "maven:junit:junit", "4.13.3", flag, "--apply"]);
-        assert_eq!(code, 1i32, "{err}");
-        assert!(err.contains(want), "{err}");
-    }
+    let (code, _, err) = harness.run(&[
+        "update",
+        "maven:junit:junit",
+        "4.13.3",
+        "--offline",
+        "--apply",
+    ]);
+    assert_eq!(code, 1i32, "{err}");
+    assert!(err.contains("offline_required"), "{err}");
     assert_unchanged(&harness, &files);
     let module = MAVEN_MODULE.replace("//third_party:maven_install.json", "//:other.json");
     harness.write_source("MODULE.bazel", &module);
-    let (code, _, err) = harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("no widen performed"), "{err}");
+    let (unlocked_code, _, unlocked_err) =
+        harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
+    assert_eq!(unlocked_code, 1i32, "{unlocked_err}");
+    assert!(
+        unlocked_err.contains("no widen performed"),
+        "{unlocked_err}"
+    );
     assert_unchanged(&harness, &[("MODULE.bazel", &module), files[1]]);
     assert!(harness.build_argv.borrow().is_empty());
     assert!(harness.seen_env.borrow().is_empty());
@@ -180,16 +184,6 @@ fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
     for (rel, text) in files {
         harness.write_source(rel, text);
     }
-    let (code, _, err) = harness.run(&[
-        "update",
-        "nuget:Newtonsoft.Json",
-        "13.0.3",
-        "--frozen",
-        "--apply",
-    ]);
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
-    assert_unchanged(&harness, &[("dotnet/paket.dependencies", PAKET_DEPS)]);
     let (code_11, out, err_10) = harness.run(&[
         "update",
         "nuget:Newtonsoft.Json",

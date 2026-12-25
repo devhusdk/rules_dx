@@ -60,7 +60,6 @@ native_binary(
 
 powershell_test(
     name = "swift_format_windows_test",
-    size = "small",
     srcs = ["swift_format_windows_test.ps1"],
     data = [":swift_format"],
     env = {"DX_SWIFT_FORMAT": "$(rlocationpath :swift_format)"},

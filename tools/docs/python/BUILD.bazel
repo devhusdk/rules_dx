@@ -12,10 +12,7 @@ exports_files(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         "//tools/docs/python/fixture:mylib_docs",
         "//tools/docs/python/fixture:npylib_docs",

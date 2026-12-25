@@ -4,8 +4,6 @@ load("@rules_dx//rust:defs.bzl", "rust_binary")
 rust_binary(
     name = "lib_name_tool",
     srcs = ["main.rs"],
-    crate_name = "lib_name_tool",
-    crate_root = "main.rs",
     edition = "2021",
     deps = all_crate_deps(normal = True),
 )

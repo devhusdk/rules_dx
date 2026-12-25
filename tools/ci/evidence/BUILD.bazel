@@ -1,7 +1,11 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//python:defs.bzl", "python_library", "python_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+# gazelle:resolve python link_directory //core/quality/tools/python:link_directory
+# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
 package(default_visibility = VIS_TOOLS)
 
@@ -12,13 +16,9 @@ filegroup(
 
 rust_test(
     name = "evidence_scripts_test",
-    size = "small",
     srcs = ["evidence_scripts_test.rs"],
-    crate_name = "evidence_scripts_test",
-    crate_root = "evidence_scripts_test.rs",
     data = [
         "build_scripts.sh",
-        "collect_test_logs.sh",
         "dispatch.sh",
         "post_status.sh",
         "run_task.sh",
@@ -26,7 +26,6 @@ rust_test(
         "//tools/ci:remote_cache_rc.sh",
     ],
     env = {
-        "DX_COLLECT_TEST_LOGS_SH": "$(rootpath collect_test_logs.sh)",
         "DX_DISPATCH_SH": "$(rootpath dispatch.sh)",
         "DX_POST_STATUS_SH": "$(rootpath post_status.sh)",
         "DX_REMOTE_CACHE_RC_SH": "$(rootpath //tools/ci:remote_cache_rc.sh)",
@@ -40,12 +39,42 @@ rust_test(
     ],
 )
 
+python_library(
+    name = "collect_test_logs",
+    srcs = ["collect_test_logs.py"],
+    imports = ["."],
+)
+
+python_test(
+    name = "collect_test_logs_test",
+    srcs = ["collect_test_logs_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        ":collect_test_logs",
+        "//core/quality/tools/python:link_directory",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+python_test(
+    name = "collect_test_logs_denied_test",
+    srcs = ["collect_test_logs_denied_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":collect_test_logs",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
 rust_test(
     name = "starter_test",
-    size = "small",
     srcs = ["android/starter_test.rs"],
-    crate_name = "starter_test",
-    crate_root = "android/starter_test.rs",
     data = [
         "android/starter.sh",
         "//cli/cli:dx",

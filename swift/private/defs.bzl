@@ -18,11 +18,12 @@ load("//core:platform_key.bzl", "on_os")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
+load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
-load("//swift/private/platforms:support.bzl", _SWIFT_COMPATIBLE_WITH = "SWIFT_COMPATIBLE_WITH", _SWIFT_FUZZ_COMPATIBLE_WITH = "SWIFT_FUZZ_COMPATIBLE_WITH")
+load("//swift/private/platforms:support.bzl", "SWIFT_COMPATIBLE_WITH", "SWIFT_FUZZ_COMPATIBLE_WITH")
 
-visibility(["//swift", "//swift/private/quality", "//swift/tests"])
+visibility(["//swift", "//swift/private/lock", "//swift/private/quality", "//swift/tests"])
 
 swift_interop_hint = _swift_interop_hint
 swift_library_group = _swift_library_group
@@ -48,8 +49,6 @@ SWIFT_WINDOWS_RUNTIME_DLLS = select({
     Label("//swift/private/platforms:is_windows_x86_64"): [Label("@dx_swift_windows_x86_64//:runtime_dlls")],
     "//conditions:default": [],
 })
-SWIFT_COMPATIBLE_WITH = _SWIFT_COMPATIBLE_WITH
-SWIFT_FUZZ_COMPATIBLE_WITH = _SWIFT_FUZZ_COMPATIBLE_WITH
 _STATIC = ["swift.static_stdlib", "-static_link_cpp_runtimes"]
 _INDEX = ["swift.disable_system_index", "-swift.index_store_compress"]
 _LANGUAGE = ["swift.enable_v6"] + ["swift.upcoming." + name for name in [
@@ -71,7 +70,8 @@ SWIFT_QUALITY_TOOLS = {
 }
 _EXEC_PROVIDES = DX_EXEC_PROVIDES + [QualityToolsInfo]
 
-def _swift_docs_providers(ctx, upstream):
+def _swift_library_providers(ctx, upstream):
+    check_swift_module_names(ctx, upstream)
     graphs = upstream[SwiftSymbolGraphInfo].direct_symbol_graphs if SwiftSymbolGraphInfo in upstream else []
     return [SwiftDocsInfo(graphs = graphs, srcs = [f for f in ctx.files.srcs if f.extension == "swift"])]
 
@@ -81,8 +81,8 @@ _swift_library_forward = dx_library_forward_rule(
     _SWIFT,
     dx_forward_spec(
         provides = [SwiftInfo, CcInfo, DefaultInfo, QualitySourcesInfo, QualityToolsInfo, SwiftDocsInfo],
-        extra_providers = _swift_docs_providers,
-        upstream_aspects = [swift_symbol_graph_aspect],
+        extra_providers = _swift_library_providers,
+        upstream_aspects = [swift_modules_aspect, swift_symbol_graph_aspect],
         required_providers = [(SwiftInfo, "SwiftInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[SwiftInfo]],
         extra_attrs = SWIFT_PLATFORM_ATTRS,
@@ -103,7 +103,8 @@ def _swift_profile_tool_runfiles(ctx):
         ctx.attr._swift_llvm_profdata[DefaultInfo].default_runfiles,
     ])
 
-def _swift_profile_tools(ctx, upstream):
+def _swift_executable_providers(ctx, upstream):
+    check_swift_module_names(ctx, upstream)
     return [DxProfileToolsInfo(
         executable = upstream[DefaultInfo].files_to_run.executable,
         llvm_cov = ctx.executable._swift_llvm_cov,
@@ -117,7 +118,8 @@ _swift_binary_forward = dx_executable_forward_rule(
     dx_forward_spec(
         provides = _EXEC_PROVIDES,
         extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | _swift_profile_tool_attrs("exec"),
-        extra_providers = _swift_profile_tools,
+        extra_providers = _swift_executable_providers,
+        upstream_aspects = [swift_modules_aspect],
         upstream_cfg = swift_platforms_transition,
         toolchains = binary_check_toolchains(),
         cfg = dx_msvc_crt_reset_transition,
@@ -140,7 +142,8 @@ _swift_forward_test = dx_executable_forward_rule(
     dx_forward_spec(
         provides = _EXEC_PROVIDES,
         extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
-        extra_providers = _swift_profile_tools,
+        extra_providers = _swift_executable_providers,
+        upstream_aspects = [swift_modules_aspect],
         upstream_cfg = swift_platforms_transition,
         coverage_providers = _swift_test_coverage,
         coverage_tools = dx_native_coverage_tools(),
@@ -152,7 +155,7 @@ _swift_forward_test = dx_executable_forward_rule(
 
 def swift_kwargs(kwargs):
     """Returns kwargs with the Swift platform guard appended."""
-    return dx_language_kwargs(kwargs, [], SWIFT_COMPATIBLE_WITH)
+    return dx_language_kwargs(kwargs, SWIFT_COMPATIBLE_WITH)
 
 def _swift_upstream_kwargs(kwargs):
     """Returns the swift upstream kwargs with the static, index, Swift 6 and warnings-as-errors settings."""
@@ -168,7 +171,49 @@ def _swift_upstream_kwargs(kwargs):
 def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it for Linux, or with Xcode on macOS."""
     kwargs = swift_kwargs(kwargs)
-    dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = _swift_upstream_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
+    kwargs["module_name"] = kwargs.get("module_name") or swift_module_name(name)
+    _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs)
+
+_LANGUAGE_MODES = {
+    "4": struct(copts = ["-swift-version", "4"], features = []),
+    "4.2": struct(copts = ["-swift-version", "4.2"], features = []),
+    "5": struct(copts = [], features = []),
+    "6": struct(copts = [], features = ["swift.enable_v6"]),
+}
+
+def _package_copts(settings):
+    return _LANGUAGE_MODES[settings["language_mode"]].copts + settings.get("copts", []) + ["-D" + define for define in settings.get("defines", [])]
+
+def _package_linkopts(settings):
+    return settings.get("linkopts", [])
+
+def _package_features(settings):
+    return (
+        _LANGUAGE_MODES[settings["language_mode"]].features +
+        ["swift.upcoming." + feature for feature in settings.get("upcoming_features", [])] +
+        ["swift.experimental." + feature for feature in settings.get("experimental_features", [])]
+    )
+
+def _package_flags(settings, flags):
+    variants = settings.get("variants")
+    if not variants:
+        return flags(settings)
+    return select({
+        Label("//swift/private/platforms:" + variant): flags(variant_settings)
+        for variant, variant_settings in variants.items()
+    })
+
+def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
+    """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
+    kwargs = swift_kwargs(kwargs)
+    upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "linkopts", _package_flags(settings, _package_linkopts))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
+    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
+
+def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs):
+    dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it for Linux, or with Xcode on macOS."""

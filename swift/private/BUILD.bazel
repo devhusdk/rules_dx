@@ -13,6 +13,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "module_name.bzl",
         "providers.bzl",
         "swift_format.BUILD.bazel",
     ],

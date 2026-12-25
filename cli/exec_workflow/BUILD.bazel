@@ -15,8 +15,6 @@ rust_library(
         "src/run.rs",
         "src/test_filter.rs",
     ],
-    crate_name = "dx_exec_workflow",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -38,7 +36,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_workflow_test",
-    size = "small",
     srcs = [
         "src/filter_tests.rs",
         "src/lib.rs",
@@ -57,7 +54,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_workflow",
     crate_name = "dx_exec_workflow",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

@@ -6,6 +6,7 @@ load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_dx//core:platform_key.bzl", "on_os")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
+load("//core:cc_driver.bzl", "on_cl")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
@@ -165,11 +166,7 @@ _cc_wasi_forward_test = dx_wasi_test_rule(
     quiet_providers = [CcInfo],
 )
 
-_CC_WARNINGS = select({
-    Label("@rules_cc//cc/compiler:clang-cl"): ["/W4"],
-    Label("@rules_cc//cc/compiler:msvc-cl"): ["/W4"],
-    "//conditions:default": ["-Wall", "-Wextra"],
-})
+_CC_WARNINGS = on_cl(["/W4"], ["-Wall", "-Wextra"])
 
 _GNU_COMMON_WARNINGS = [
     "-Wpedantic",

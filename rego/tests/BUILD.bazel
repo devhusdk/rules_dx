@@ -46,6 +46,19 @@ failure_test(
     target = ":bad_src",
 )
 
+rego_exec(
+    name = "no_srcs",
+    testonly = True,
+    srcs = [],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "no_srcs_names_the_target",
+    expected_failure_substring = "//rego/tests:no_srcs: needs srcs.",
+    target = ":no_srcs",
+)
+
 rego_test(
     name = "pass_test",
     srcs = ["fixtures/policy/app/app_test.rego"],
@@ -95,8 +108,6 @@ rust_test(
     name = "opa_test_run_test",
     testonly = True,
     srcs = ["opa_test_run_test.rs"],
-    crate_name = "opa_test_run_test",
-    crate_root = "opa_test_run_test.rs",
     data = [
         ":empty_exec",
         ":empty_exec_manifest",

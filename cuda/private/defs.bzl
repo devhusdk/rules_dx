@@ -111,10 +111,8 @@ _ALLOW_UNSUPPORTED_COMPILER = select({
     "//conditions:default": ["nvcc_allow_unsupported_compiler"],
 })
 
-_STATIC_MSVCRT = on_windows(["static_link_msvcrt_no_debug", "static_link_msvcrt_debug"], [])
-
 def _cuda_features(features):
-    return (features or []) + ["nvcc_relative_source_path"] + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
+    return (features or []) + ["nvcc_relative_source_path"] + _ALLOW_UNSUPPORTED_COMPILER
 
 _NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wext-lambda-captures-this", "--display-error-number"]
 

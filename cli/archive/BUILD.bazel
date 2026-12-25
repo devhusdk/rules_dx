@@ -23,8 +23,6 @@ rust_library(
         "src/lib.rs",
         "src/write.rs",
     ],
-    crate_name = "dx_archive",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/os_sys_core:dx_os_sys_core",
         "//core/quality/portable_name:dx_portable_name",
@@ -35,8 +33,6 @@ rust_library(
     name = "dx_archive_testing",
     testonly = True,
     srcs = ["src/testing.rs"],
-    crate_name = "dx_archive_testing",
-    crate_root = "src/testing.rs",
     deps = all_crate_deps(
         normal = True,
     ),
@@ -44,7 +40,6 @@ rust_library(
 
 rust_test(
     name = "dx_archive_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
@@ -52,7 +47,6 @@ rust_test(
     ],
     coverage_lib = ":dx_archive",
     crate_name = "dx_archive",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

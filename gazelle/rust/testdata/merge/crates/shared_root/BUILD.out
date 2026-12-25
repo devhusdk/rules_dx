@@ -17,6 +17,5 @@ rust_library(
 
 rust_test(
     name = "shared_root_test",
-    size = "small",
     crate = ":fast",
 )

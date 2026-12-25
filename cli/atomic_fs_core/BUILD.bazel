@@ -13,8 +13,6 @@ rust_library(
         "src/lib.rs",
         "src/managed.rs",
     ],
-    crate_name = "dx_atomic_fs_core",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
@@ -25,7 +23,6 @@ rust_library(
 
 rust_test(
     name = "dx_atomic_fs_core_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
@@ -34,7 +31,6 @@ rust_test(
     ],
     coverage_lib = ":dx_atomic_fs_core",
     crate_name = "dx_atomic_fs_core",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

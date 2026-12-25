@@ -35,11 +35,11 @@ sub render {
 
 sub pod_sections {
     my ($text) = @_;
-    my %section;
+    my ( %seen, @sections );
     my ( $name, @body );
     my $in_pod = 0;
     my $flush = sub {
-        $section{$name} = join( "\n", @body ) if defined $name && !exists $section{$name};
+        push @sections, [ $name, join( "\n", @body ) ] if defined $name && !$seen{$name}++;
         ( $name, @body ) = ();
     };
     for my $line ( split /\n/, $text, -1 ) {
@@ -59,7 +59,7 @@ sub pod_sections {
         push @body, $line;
     }
     $flush->();
-    return \%section;
+    return \@sections;
 }
 
 sub heading_name {
@@ -80,9 +80,10 @@ for my $entry (@files) {
     my $text     = slurp($path);
     my $sections = pod_sections($text);
     my %documented;
-    for my $heading ( keys %$sections ) {
+    for my $section (@$sections) {
+        my ( $heading, $body ) = @$section;
         my $name = heading_name($heading);
-        $documented{$name} = $sections->{$heading} if length $name && !exists $documented{$name};
+        $documented{$name} = $body if length $name && !exists $documented{$name};
     }
     my $current = '';
     my $in_pod  = 0;
@@ -96,9 +97,10 @@ for my $entry (@files) {
         if ( $line =~ /\A\s*package\s+([A-Za-z_]\w*(?:::\w+)*)\s*(?:[;{]|\z)/ ) {
             $current = $1;
             my $name_doc = '';
-            for my $heading ( keys %$sections ) {
+            for my $section (@$sections) {
+                my ( $heading, $body ) = @$section;
                 next unless $heading =~ /\A(?:NAME|DESCRIPTION)\z/;
-                $name_doc .= ( length $name_doc ? "\n\n" : '' ) . $sections->{$heading};
+                $name_doc .= ( length $name_doc ? "\n\n" : '' ) . $body;
             }
             push @objects, {
                 type       => 'package',

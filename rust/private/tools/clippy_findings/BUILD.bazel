@@ -7,7 +7,6 @@ package(default_visibility = ["//:__subpackages__"])
 rust_binary(
     name = "clippy_findings",
     srcs = ["src/main.rs"],
-    crate_root = "src/main.rs",
     visibility = ["//:__subpackages__"],
     deps = [
         "//cli/path_resolve:dx_path_resolve",
@@ -17,7 +16,6 @@ rust_binary(
 
 rust_test(
     name = "clippy_findings_test",
-    size = "small",
     crate = ":clippy_findings",
 )
 

@@ -12,15 +12,12 @@ rust_library(
     name = "dx_test_scratch",
     testonly = True,
     srcs = ["src/lib.rs"],
-    crate_name = "dx_test_scratch",
-    crate_root = "src/lib.rs",
     visibility = ["//:__subpackages__"],
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_test_scratch_test",
-    size = "small",
     testonly = True,
     crate = ":dx_test_scratch",
     data = ["//tools/testing/process_probe"],

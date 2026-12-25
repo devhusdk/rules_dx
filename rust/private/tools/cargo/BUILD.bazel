@@ -14,7 +14,6 @@ _TOOLS = {
 rust_binary(
     name = "cargo",
     srcs = ["src/main.rs"],
-    crate_root = "src/main.rs",
     data = _TOOLS.values(),
     rustc_env = {
         key: "$(rlocationpath {})".format(target)
@@ -29,9 +28,7 @@ rust_binary(
 
 rust_test(
     name = "cargo_test",
-    size = "small",
     srcs = ["tests/isolation.rs"],
-    crate_root = "tests/isolation.rs",
     data = [":cargo"],
     env = {"DX_CARGO_WRAPPER": "$(rlocationpath :cargo)"},
     deps = [

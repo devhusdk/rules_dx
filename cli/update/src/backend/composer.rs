@@ -13,7 +13,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     request.online()?;
-    request.unfrozen()?;
     let dir = workspace.join(&set.dir);
     let dir_text = dir.to_string_lossy();
     let mut args = vec![resolver(set)?, "--", "--dir", &dir_text];

@@ -6,7 +6,6 @@
   "ecosystems": [
     "maven"
   ],
-  "depcheck": "java",
   "semver": false,
   "manifests": [
     "libs.versions.toml"
@@ -18,9 +17,6 @@
     "gradle.lockfile": "maven"
   },
   "setup": {
-    "flags": [
-      "build --javacopt=-Xlint:all"
-    ],
     "hubs": [
       {
         "ecosystem": "maven",

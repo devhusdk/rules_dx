@@ -71,9 +71,7 @@ typescript_proto_library(
 
 typescript_test(
     name = "event_test",
-    size = "small",
     srcs = ["event_test.ts"],
-    declaration = True,
     main = "event_test.js",
     package_json = "//:package_json",
     runner = "node",
@@ -102,7 +100,6 @@ commonjs_srcs(
 
 javascript_test(
     name = "commonjs_test",
-    size = "small",
     srcs = ["commonjs_test.cjs"],
     data = [":event_proto_commonjs"],
     main = "commonjs_test.cjs",
@@ -124,9 +121,7 @@ typescript_proto_library(
 
 typescript_test(
     name = "external_proto_test",
-    size = "small",
     srcs = ["external_proto_test.ts"],
-    declaration = True,
     main = "external_proto_test.js",
     package_json = "//:package_json",
     runner = "node",

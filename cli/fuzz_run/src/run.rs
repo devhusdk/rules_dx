@@ -1,4 +1,5 @@
 use core::hash::{BuildHasher as _, Hasher as _};
+use core::num::NonZeroU64;
 use core::time::Duration;
 use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
 use dx_process_core::lifecycle::run_command_streamed;
@@ -14,7 +15,9 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 pub(crate) const USAGE: &str = "usage: bazel run <name>_run -- --out <dir> [--time <seconds> | --runs <n>] [--seed <n>] [--jobs <n>] [--corpus <dir>]\n       bazel run <name>_run -- --repro <file>";
 const CRASH_EXIT: i32 = 77;
-const CROWBAR_RUNS: u64 = 500;
+const CROWBAR_RUNS: NonZeroU64 = NonZeroU64::new(500).unwrap();
+const PROGRAM_ARGS: &str = "--program-args";
+const END_PROGRAM_ARGS: &str = "--end-program-args";
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub(crate) enum Engine {
@@ -51,6 +54,10 @@ impl Engine {
 
     const fn takes_seed(self) -> bool {
         !matches!(self, Self::Go)
+    }
+
+    const fn runs_in_work_dir(self) -> bool {
+        matches!(self, Self::Go | Self::Jazzer)
     }
 }
 
@@ -103,6 +110,35 @@ pub(crate) fn parse_options(args: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
+pub(crate) fn split_program_args(args: &[String]) -> Result<(&[String], &[String]), String> {
+    match args.split_first() {
+        Some((first, tail)) if first == PROGRAM_ARGS => {
+            let end = tail
+                .iter()
+                .position(|arg| arg == END_PROGRAM_ARGS)
+                .ok_or_else(|| USAGE.to_owned())?;
+            let (program, rest) = tail.split_at(end);
+            Ok((program, rest.get(1..).unwrap_or_default()))
+        }
+        _ => Ok((&[], args)),
+    }
+}
+
+pub(crate) fn resolve_file_arg(arg: &str, find: impl Fn(&str) -> Option<PathBuf>) -> String {
+    let (flag, value) = match arg.split_once('=') {
+        Some((flag, value)) if flag.starts_with('-') => (Some(flag), value),
+        _ => (None, arg),
+    };
+    if value.is_empty() || value.starts_with('-') {
+        return arg.to_owned();
+    }
+    let Some(file) = find(value) else {
+        return arg.to_owned();
+    };
+    let file = file.display();
+    flag.map_or_else(|| file.to_string(), |flag| format!("{flag}={file}"))
+}
+
 pub(crate) fn crash_name(artifact: &OsStr) -> Option<OsString> {
     let bytes = artifact.as_encoded_bytes();
     if bytes.starts_with(b"slow-unit-") {
@@ -119,6 +155,7 @@ pub(crate) fn crash_name(artifact: &OsStr) -> Option<OsString> {
 pub(crate) fn fuzz_args(
     engine: Engine,
     target: &str,
+    program: &[String],
     options: &Options,
     corpus: &Path,
     crashes: &Path,
@@ -134,28 +171,14 @@ pub(crate) fn fuzz_args(
     let seed = options.seed.as_ref().map(|seed| format!("-seed={seed}"));
     let mut args = Vec::new();
     match engine {
-        Engine::Libfuzzer => {
+        Engine::Libfuzzer | Engine::Dotnet | Engine::Jazzer => {
+            args.extend(target_flag(engine, target));
+            args.push(corpus);
+            args.extend_from_slice(program);
             args.push(budget);
             args.extend(seed);
             args.push(artifacts);
             args.extend(fork);
-            args.push(corpus);
-        }
-        Engine::Dotnet => {
-            args.push(format!("--target_path={target}"));
-            args.push(budget);
-            args.extend(seed);
-            args.push(artifacts);
-            args.extend(fork);
-            args.push(corpus);
-        }
-        Engine::Jazzer => {
-            args.push(format!("--target_class={target}"));
-            args.push(budget);
-            args.extend(seed);
-            args.push(artifacts);
-            args.extend(fork);
-            args.push(corpus);
         }
         Engine::Crowbar => {}
         Engine::Go => {
@@ -172,29 +195,109 @@ pub(crate) fn fuzz_args(
                     .as_ref()
                     .map(|jobs| format!("-test.parallel={jobs}")),
             );
+            return go_args(program, &args);
         }
     }
     args
 }
 
-pub(crate) fn repro_args(engine: Engine, target: &str, repro: &Path) -> io::Result<Vec<String>> {
-    let text = repro.display().to_string();
+fn target_flag(engine: Engine, target: &str) -> Option<String> {
+    match engine {
+        Engine::Dotnet => Some(format!("--target_path={target}")),
+        Engine::Jazzer => Some(format!("--target_class={target}")),
+        Engine::Libfuzzer | Engine::Go | Engine::Crowbar => None,
+    }
+}
+
+fn go_args(program: &[String], overriding_flags: &[String]) -> Vec<String> {
+    let separator = program
+        .iter()
+        .position(|arg| arg == "--")
+        .unwrap_or(program.len());
+    let (own_flags, after_separator) = program.split_at(separator);
+    [own_flags, overriding_flags, after_separator].concat()
+}
+
+pub(crate) fn repro_args(
+    engine: Engine,
+    target: &str,
+    program: &[String],
+    repro: &Path,
+) -> Result<Vec<String>, Failure> {
+    let flags_without_corpus = program.iter().filter(|arg| arg.starts_with('-'));
     Ok(match engine {
-        Engine::Libfuzzer => vec![text],
-        Engine::Dotnet => vec![format!("--target_path={target}"), text],
-        Engine::Jazzer => vec![format!("--target_class={target}"), text],
-        Engine::Go => vec![format!("-test.run=^{target}$")],
-        Engine::Crowbar => crowbar_args(&fs::read_to_string(repro)?),
+        Engine::Libfuzzer | Engine::Dotnet | Engine::Jazzer => target_flag(engine, target)
+            .into_iter()
+            .chain(flags_without_corpus.cloned())
+            .chain([repro.display().to_string()])
+            .collect(),
+        Engine::Go => go_args(program, &[format!("-test.run=^{target}$")]),
+        Engine::Crowbar => {
+            let seed = fs::read_to_string(repro).map_err(|error| {
+                (
+                    1i32,
+                    format!("fuzz runner: repro {}: {error}", repro.display()),
+                )
+            })?;
+            crowbar_program(program)?.args(&seed)
+        }
     })
 }
 
-pub(crate) fn crowbar_args(seed: &str) -> Vec<String> {
-    vec![
-        "-s".to_owned(),
-        seed.trim().to_owned(),
-        "-r".to_owned(),
-        CROWBAR_RUNS.to_string(),
-    ]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct CrowbarProgram {
+    flags: Vec<String>,
+    repeat: NonZeroU64,
+}
+
+impl CrowbarProgram {
+    fn args(&self, seed: &str) -> Vec<String> {
+        let mut args = vec![
+            "-s".to_owned(),
+            seed.trim().to_owned(),
+            "-r".to_owned(),
+            self.repeat.to_string(),
+        ];
+        args.extend_from_slice(&self.flags);
+        args
+    }
+}
+
+pub(crate) fn crowbar_program(args: &[String]) -> Result<CrowbarProgram, Failure> {
+    let rejected = |arg: &str| {
+        (
+            2i32,
+            format!(
+                "fuzz runner: args: {arg}: the crowbar engine takes only -r <n>, --repeat=<n>, -s <n>, --seed=<n>, -v and --verbose"
+            ),
+        )
+    };
+    let mut program = CrowbarProgram {
+        flags: Vec::new(),
+        repeat: CROWBAR_RUNS,
+    };
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let value = match arg.as_str() {
+            "-v" | "--verbose" => {
+                program.flags.push(arg.clone());
+                continue;
+            }
+            "-s" | "--seed" => {
+                let _replaced_by_runner: &String = iter.next().ok_or_else(|| rejected(arg))?;
+                continue;
+            }
+            seed if seed.starts_with("-s") || seed.starts_with("--seed=") => continue,
+            "-r" | "--repeat" => iter.next().map(String::as_str),
+            _ => arg
+                .strip_prefix("--repeat=")
+                .or_else(|| arg.strip_prefix("-r")),
+        };
+        program.repeat = value
+            .and_then(|count| count.parse().ok())
+            .ok_or_else(|| rejected(arg))?;
+    }
+    Ok(program)
 }
 
 fn random_seed() -> i64 {
@@ -210,6 +313,7 @@ fn random_seed() -> i64 {
 
 pub(crate) fn crowbar_rounds(
     spawn: &Spawn<'_>,
+    program: &CrowbarProgram,
     options: &Options,
     crashes: &Path,
 ) -> Result<i32, Failure> {
@@ -220,7 +324,10 @@ pub(crate) fn crowbar_rounds(
     let rounds: Option<u64> = options
         .runs
         .as_deref()
-        .map(|runs| runs.parse::<u64>().map(|runs| runs.div_ceil(CROWBAR_RUNS)))
+        .map(|runs| {
+            runs.parse::<u64>()
+                .map(|runs| runs.div_ceil(program.repeat.get()))
+        })
         .transpose()
         .ok()
         .ok_or_else(usage)?;
@@ -234,7 +341,7 @@ pub(crate) fn crowbar_rounds(
     let mut round: u64 = 0;
     loop {
         let seed = first.map_or_else(random_seed, |first| first.wrapping_add_unsigned(round));
-        let status = spawn(crowbar_args(&seed.to_string()), None)?;
+        let status = spawn(program.args(&seed.to_string()), None)?;
         if status != 0 {
             let name = format!("{:016x}", seed.unsigned_abs());
             dx_atomic_fs::write_scratch(&crashes.join(name), seed.to_string().as_bytes())
@@ -282,14 +389,18 @@ fn absolute(given: &Path) -> PathBuf {
 }
 
 fn locate(arg: &str) -> PathBuf {
+    existing(arg).unwrap_or_else(|| absolute(Path::new(arg)))
+}
+
+fn existing(arg: &str) -> Option<PathBuf> {
     let given = Path::new(arg);
     if given.is_absolute() || given.exists() {
-        return absolute(given);
+        return Some(absolute(given));
     }
     resolver()
         .and_then(|resolver| resolver.lookup(arg).ok())
         .filter(|found| found.exists())
-        .map_or_else(|| absolute(given), |found| absolute(&found))
+        .map(|found| absolute(&found))
 }
 
 fn resolver() -> Option<dx_path_resolve::Resolver> {
@@ -368,7 +479,17 @@ fn run(args: &[String]) -> Result<i32, Failure> {
     } else {
         target_arg.to_owned()
     };
-    let options = parse_options(option_args).map_err(|message| (2i32, message))?;
+    let (declared_args, runner_args) =
+        split_program_args(option_args).map_err(|message| (2i32, message))?;
+    let program: Vec<String> = if engine.runs_in_work_dir() {
+        declared_args
+            .iter()
+            .map(|arg| resolve_file_arg(arg, existing))
+            .collect()
+    } else {
+        declared_args.to_vec()
+    };
+    let options = parse_options(runner_args).map_err(|message| (2i32, message))?;
     if options.seed.is_some() && !engine.takes_seed() {
         return Err((
             2,
@@ -381,13 +502,14 @@ fn run(args: &[String]) -> Result<i32, Failure> {
     if engine == Engine::Go && target.is_empty() {
         target = listed_go_target(&bin, work.path())?;
     }
-    execute(engine, &bin, &target, &options, work.path())
+    execute(engine, &bin, &target, &program, &options, work.path())
 }
 
 fn execute(
     engine: Engine,
     bin: &Path,
     target: &str,
+    program: &[String],
     options: &Options,
     work: &Path,
 ) -> Result<i32, Failure> {
@@ -399,7 +521,6 @@ fn execute(
     };
     fs::create_dir_all(&crashes).map_err(|error| io_error("artifacts", error))?;
 
-    let in_work = matches!(engine, Engine::Go | Engine::Jazzer);
     let spawn = |args: Vec<String>, cwd: Option<&Path>| -> Result<i32, Failure> {
         let mut command = Command::new(bin);
         let _args: &mut Command = command.args(args);
@@ -431,9 +552,7 @@ fn execute(
                 .map_err(|error| io_error("repro", error))?;
         }
         let cwd = (engine == Engine::Go).then_some(work);
-        let args = repro_args(engine, target, &repro_path)
-            .map_err(|error| io_error(&format!("repro {}", repro_path.display()), error))?;
-        return spawn(args, cwd);
+        return spawn(repro_args(engine, target, program, &repro_path)?, cwd);
     }
 
     let out_arg = options.out.as_deref().ok_or_else(usage)?;
@@ -447,11 +566,11 @@ fn execute(
         seed_corpus(engine, &from_user(seeds), &corpus)?;
     }
     let status = if engine == Engine::Crowbar {
-        crowbar_rounds(&spawn, options, &crashes)?
+        crowbar_rounds(&spawn, &crowbar_program(program)?, options, &crashes)?
     } else {
         spawn(
-            fuzz_args(engine, target, options, &corpus, &crashes),
-            in_work.then_some(work),
+            fuzz_args(engine, target, program, options, &corpus, &crashes),
+            engine.runs_in_work_dir().then_some(work),
         )?
     };
 

@@ -1246,25 +1246,6 @@ fn offline_summary_marks_only_offline_invocations() {
 }
 
 #[test]
-fn frozen_summary_marks_only_frozen_invocations() {
-    assert_eq!(
-        frozen_summary("Running update for //...".to_owned(), true),
-        "Running update for //... (frozen, no resolution changes)"
-    );
-    assert_eq!(
-        frozen_summary("Running update for //...".to_owned(), false),
-        "Running update for //..."
-    );
-    assert_eq!(
-        frozen_summary(
-            offline_summary("Running update for //...".to_owned(), true),
-            true
-        ),
-        "Running update for //... (offline, cache-only) (frozen, no resolution changes)"
-    );
-}
-
-#[test]
 fn failure_events_report_a_broken_stdout() {
     let failure = Failure::new(ErrorCode::InvalidArguments, "boom", 2);
     assert_eq!(

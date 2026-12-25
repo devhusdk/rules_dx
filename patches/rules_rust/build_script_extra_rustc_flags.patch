@@ -1,0 +1,136 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: `cargo_build_script` asks rustc for the `CARGO_CFG_*` values with the `extra_rustc_flag(s)` settings (`extra_exec_rustc_flag(s)` in exec), as the crates are compiled. Without them a build script did not see `-Ctarget-feature=+crt-static`, so cc-rs passed `/MD` while `CFLAGS` had `/MT`. It also moves to the `crt_static_features` of `rust_binary` when those settings set `+crt-static`, so its C and C++ flags pick the static MSVC CRT also when no Rust binary above it has
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -12,6 +12,9 @@
+ load("//rust:rust_common.bzl", "BuildInfo", "DepInfo")
+ 
+ # buildifier: disable=bzl-visibility
++load("//rust/private:rust.bzl", "CRT_STATIC_INITIALIZER", "crt_static_transition")
++
++# buildifier: disable=bzl-visibility
+ load(
+     "//rust/private:rustc.bzl",
+     "apple_deployment_target_env",
+@@ -1022,6 +1025,14 @@
+         "crate_features": attr.string_list(
+             doc = "The list of rust features that the build script should consider activated.",
+         ),
++        "crt_static_features": attr.string_list(
++            doc = dedent("""\
++                C++ toolchain features that the build script runs with when the extra rustc flags
++                (`@rules_rust//rust/settings:extra_rustc_flag(s)`, or the exec ones in the exec
++                configuration) set `-Ctarget-feature=+crt-static`. cc-rs then picks the static MSVC
++                CRT, and `CFLAGS` and `CXXFLAGS` have to agree. The default is that of `rust_binary`.
++            """),
++        ),
+         "data": attr.label_list(
+             doc = "Data required by the build script.",
+             allow_files = True,
+@@ -1150,6 +1161,18 @@
+         "_experimental_symlink_execroot": attr.label(
+             default = Label("//cargo/settings:experimental_symlink_execroot"),
+         ),
++        "_extra_exec_rustc_flag": attr.label(
++            default = Label("//rust/settings:extra_exec_rustc_flag"),
++        ),
++        "_extra_exec_rustc_flags": attr.label(
++            default = Label("//rust/settings:extra_exec_rustc_flags"),
++        ),
++        "_extra_rustc_flag": attr.label(
++            default = Label("//rust/settings:extra_rustc_flag"),
++        ),
++        "_extra_rustc_flags": attr.label(
++            default = Label("//rust/settings:extra_rustc_flags"),
++        ),
+         "_llvm_ar": attr.label(
+             allow_single_file = True,
+             default = Label("@llvm//tools:llvm-ar"),
+@@ -1162,11 +1185,13 @@
+             default = Label("//cargo/settings:out_dir_volatile_file_basenames"),
+         ),
+     },
++    cfg = crt_static_transition,
+     fragments = ["cpp"],
+     toolchains = [
+         config_common.toolchain_type(rust_common.toolchain_type, mandatory = True),
+         config_common.toolchain_type(rust_common.cargo_toolchain_type, mandatory = False),
+     ] + use_cc_toolchain(mandatory = False),
++    **CRT_STATIC_INITIALIZER
+ )
+ 
+ def _merge_env_dict(prefix_dict, suffix_dict):
+--- a/rust/private/rust.bzl
++++ b/rust/private/rust.bzl
+@@ -118,22 +118,22 @@
+ # Rule initializers need Bazel 8; with Bazel 7 even `initializer = None` fails.
+ _CRT_STATIC_INITIALIZER = {"initializer": _crt_static_features_initializer} if bazel_features.rules.rule_extension_apis_available else {}
+ 
+-def _crt_static_features(settings, attr):
++def _crt_static_features(settings, extra, rustc_flags):
+     """Returns `--features` plus `crt_static_features` when the rustc flags set `+crt-static`.
+ 
+     Args:
+         settings (dict): The transition inputs, including `_CRT_STATIC_SETTINGS`.
+-        attr (struct): The attributes of the target.
++        extra (list): The `crt_static_features` of the target.
++        rustc_flags (list): The flags rustc gets besides the extra rustc flags.
+ 
+     Returns:
+         list: The value of `--features` for the target.
+     """
+     features = settings[_FEATURES_SETTING]
+-    extra = attr.crt_static_features
+     if not extra:
+         return features
+     names = _EXTRA_EXEC_RUSTC_FLAG_SETTINGS if settings[_IS_EXEC_SETTING] else _EXTRA_RUSTC_FLAG_SETTINGS
+-    flags = [flag for name in names for flag in settings[name]] + attr.rustc_flags
++    flags = [flag for name in names for flag in settings[name]] + rustc_flags
+ 
+     # rustc joins every `-C target-feature` value into one list and links the
+     # static CRT when `+crt-static` is anywhere in it, even before a
+@@ -144,6 +144,17 @@
+             return features + [feature for feature in extra if feature not in features]
+     return features
+ 
++def _crt_static_transition_impl(settings, attr):
++    return {_FEATURES_SETTING: _crt_static_features(settings, attr.crt_static_features, [])}
++
++# For `cargo_build_script`, whose `rustc_flags` are those of the script and not of the crate.
++crt_static_transition = transition(
++    implementation = _crt_static_transition_impl,
++    inputs = _CRT_STATIC_SETTINGS,
++    outputs = [_FEATURES_SETTING],
++)
++CRT_STATIC_INITIALIZER = _CRT_STATIC_INITIALIZER
++
+ def _toolchain_make_variables(ctx):
+     make_variables = {}
+     for toolchain_target in getattr(ctx.attr, "toolchains", []):
+@@ -1401,7 +1412,7 @@
+     return {
+         "//command_line_option:platforms": _resolve_platform(settings, attr),
+         _PER_CRATE_FLAG_SETTING: per_crate_flags,
+-        _FEATURES_SETTING: _crt_static_features(settings, attr),
++        _FEATURES_SETTING: _crt_static_features(settings, attr.crt_static_features, attr.rustc_flags),
+     }
+ 
+ _rust_shared_library_transition = transition(
+@@ -1571,7 +1582,7 @@
+     return {
+         "//command_line_option:platforms": _resolve_platform(settings, attr),
+         _PER_CRATE_FLAG_SETTING: per_crate_flags,
+-        _FEATURES_SETTING: _crt_static_features(settings, attr),
++        _FEATURES_SETTING: _crt_static_features(settings, attr.crt_static_features, attr.rustc_flags),
+     }
+ 
+ _rust_binary_transition = transition(
+@@ -1813,7 +1824,7 @@
+     return {
+         "//command_line_option:platforms": _resolve_platform(settings, attr),
+         _PER_CRATE_FLAG_SETTING: per_crate_flags,
+-        _FEATURES_SETTING: _crt_static_features(settings, attr),
++        _FEATURES_SETTING: _crt_static_features(settings, attr.crt_static_features, attr.rustc_flags),
+     }
+ 
+ _rust_test_transition = transition(

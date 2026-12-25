@@ -12,9 +12,7 @@ exports_files(
 
 rust_test(
     name = "runfile_test",
-    size = "small",
     srcs = ["runfile_test.rs"],
-    crate_root = "runfile_test.rs",
     data = [
         "runfile.sh",
         "//tools/coverage/kcov:kcov_launcher",

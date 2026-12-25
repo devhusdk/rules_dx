@@ -48,7 +48,6 @@ typescript_library(
     name = "app",
     srcs = ["app.ts"],
     aspect_hints = [":eslint"],
-    declaration = True,
     isolated_typecheck = False,
     tags = ["corpus"],
     transpiler = "tsc",
@@ -63,7 +62,6 @@ typescript_binary(
     name = "app_main",
     srcs = ["app_main.ts"],
     aspect_hints = [":eslint"],
-    declaration = True,
     tags = [
         "corpus",
         "manual",
@@ -77,7 +75,6 @@ typescript_binary(
         name = name,
         srcs = [name + ".ts"],
         aspect_hints = [":eslint"],
-        declaration = True,
         main = name + ".js",
         runner = "node",
         tags = [

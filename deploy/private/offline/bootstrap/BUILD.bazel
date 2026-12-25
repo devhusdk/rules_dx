@@ -21,8 +21,6 @@ real_source_target(
 rust_library(
     name = "dx_bootstrap",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_bootstrap",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -35,14 +33,12 @@ rust_library(
 
 rust_test(
     name = "dx_bootstrap_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":dx_bootstrap",
     crate_name = "dx_bootstrap",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

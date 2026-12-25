@@ -1,6 +1,6 @@
-use super::{ImagesInputs, run_images};
+use super::{ImagesInputs, ImagesResult, run_images};
 use core::cell::RefCell;
-use dx_audit::exception::SecurityPolicy;
+use dx_audit::exception::load_security;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::Threshold;
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -38,11 +38,12 @@ impl QueryRunner for ImageQueries {
 struct Trivy {
     bin: PathBuf,
     calls: RefCell<Vec<Vec<String>>>,
+    read: RefCell<Vec<(String, String)>>,
 }
 
 impl Runner for Trivy {
     fn pinned_tool(&self, var: &str) -> PinnedVar {
-        assert_eq!(var, "DX_TRIVY");
+        assert_eq!(var, "DX_TRIVY_BIN");
         PinnedVar::Path(self.bin.clone())
     }
 
@@ -59,57 +60,89 @@ impl Runner for Trivy {
             fs::create_dir_all(cache.join("db"))?;
             fs::write(cache.join("db/metadata.json"), "{}")?;
         } else if let Some(report) = after("--output") {
+            if let Some(image) = after("--input").filter(|image| image.is_dir()) {
+                for (name, blob) in dx_tool_sys::tree::files(&image)? {
+                    if fs::symlink_metadata(&blob)?.is_symlink() {
+                        return Ok(ChildStatus::exited(1));
+                    }
+                    self.read
+                        .borrow_mut()
+                        .push((name, fs::read_to_string(blob)?));
+                }
+            }
             fs::write(report, r#"{"Results":[]}"#)?;
         }
         Ok(ChildStatus::exited(0))
     }
 }
 
+struct Audit {
+    execroot: PathBuf,
+    queries: ImageQueries,
+    temp: dx_test_scratch::TempDir,
+    trivy: Trivy,
+}
+
+impl Audit {
+    fn new() -> Self {
+        let temp = dx_test_scratch::tempdir("dx-audit-images-");
+        fs::create_dir_all(temp.path().join("ws")).expect("workspace");
+        fs::create_dir_all(temp.path().join("tmp")).expect("temp dir");
+        let execroot = temp.path().join("execroot");
+        Self {
+            queries: ImageQueries {
+                calls: RefCell::new(Vec::new()),
+                execroot: execroot.clone(),
+            },
+            trivy: Trivy {
+                bin: temp.path().join("trivy"),
+                calls: RefCell::new(Vec::new()),
+                read: RefCell::new(Vec::new()),
+            },
+            execroot,
+            temp,
+        }
+    }
+
+    fn run(&self) -> ImagesResult {
+        let workspace = self.temp.path().join("ws");
+        run_images(&ImagesInputs {
+            bazel: &QueryBazel {
+                query_runner: &self.queries,
+                startup: &[],
+                workspace: &workspace,
+            },
+            bazel_options: &[],
+            exceptions: &[],
+            excludes: &[],
+            fail_on: Threshold::Error,
+            nonce: 7,
+            offline: false,
+            pid: 1,
+            policy: &load_security(None).expect("shipped base"),
+            runner: &self.trivy,
+            scopes: &["//...".to_owned()],
+            temp_dir: &self.temp.path().join("tmp"),
+            today: TODAY,
+            workspace: &workspace,
+        })
+    }
+}
+
 #[test]
 fn every_image_reuses_one_execution_root_and_one_trivy_database() {
-    let temp = dx_test_scratch::tempdir("dx-audit-images-");
-    let workspace = temp.path().join("ws");
-    fs::create_dir_all(&workspace).expect("workspace");
-    let execroot = temp.path().join("execroot");
-    let queries = ImageQueries {
-        calls: RefCell::new(Vec::new()),
-        execroot: execroot.clone(),
-    };
-    let trivy = Trivy {
-        bin: temp.path().join("trivy"),
-        calls: RefCell::new(Vec::new()),
-    };
-    let bazel = QueryBazel {
-        query_runner: &queries,
-        startup: &[],
-        workspace: &workspace,
-    };
-    let policy = SecurityPolicy::default();
-    let result = run_images(&ImagesInputs {
-        bazel: &bazel,
-        bazel_options: &[],
-        exceptions: &[],
-        excludes: &[],
-        fail_on: Threshold::Error,
-        nonce: 7,
-        offline: false,
-        pid: 1,
-        policy: &policy,
-        runner: &trivy,
-        scopes: &["//...".to_owned()],
-        temp_dir: temp.path(),
-        today: TODAY,
-        workspace: &workspace,
-    });
+    let audit = Audit::new();
+    let result = audit.run();
     assert_eq!(result.incomplete, None);
-    let infos = queries
+    let infos = audit
+        .queries
         .calls
         .borrow()
         .iter()
         .filter(|argv| argv.last().is_some_and(|arg| arg == "execution_root"))
         .count();
     assert_eq!(infos, 1);
-    let calls = trivy.calls.borrow();
+    let calls = audit.trivy.calls.borrow();
     let downloads = calls
         .iter()
         .filter(|argv| argv.iter().any(|arg| arg == "--download-db-only"))
@@ -125,11 +158,30 @@ fn every_image_reuses_one_execution_root_and_one_trivy_database() {
     let expected: Vec<String> = ["a_config", "b_config"]
         .iter()
         .map(|name| {
-            execroot
+            audit
+                .execroot
                 .join(format!("bazel-out/{name}.tar"))
                 .to_string_lossy()
                 .into_owned()
         })
         .collect();
     assert_eq!(inputs, expected);
+}
+
+#[test]
+fn trivy_reads_a_layout_whose_blobs_are_links_and_no_copy_is_left() {
+    let audit = Audit::new();
+    let blob = audit.execroot.join("base/blob");
+    fs::create_dir_all(audit.execroot.join("base")).expect("base");
+    fs::write(&blob, "layer").expect("blob");
+    let blobs = audit.execroot.join("bazel-out/a_config.tar/blobs/sha256");
+    fs::create_dir_all(&blobs).expect("layout");
+    dx_testing::symlink(&blob, &blobs.join("0a"), &blob);
+    assert_eq!(audit.run().incomplete, None);
+    assert_eq!(
+        *audit.trivy.read.borrow(),
+        [("blobs/sha256/0a".to_owned(), "layer".to_owned())]
+    );
+    let left = fs::read_dir(audit.temp.path().join("tmp")).expect("temp dir");
+    assert_eq!(left.count(), 0);
 }

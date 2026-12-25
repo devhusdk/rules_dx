@@ -28,9 +28,7 @@ javascript_test(
     srcs = ["helper_test.js"],
     config = "jest.config.cjs",
     data = [":helper"],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
 real_source_target(

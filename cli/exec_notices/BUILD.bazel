@@ -14,8 +14,6 @@ rust_library(
         "src/lib.rs",
         "src/remote_cache.rs",
     ],
-    crate_name = "dx_exec_notices",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
@@ -34,7 +32,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_notices_test",
-    size = "small",
     crate = ":dx_exec_notices",
     deps = all_crate_deps(
         normal = True,

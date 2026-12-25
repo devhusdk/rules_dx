@@ -21,8 +21,6 @@ rust_library(
         "src/run.rs",
         "src/spec.rs",
     ],
-    crate_name = "dx_shim",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -57,7 +55,6 @@ rust_binary(
     name = "dx_shim_bin",
     srcs = ["src/main.rs"],
     crate_name = "dx",
-    crate_root = "src/main.rs",
     rustc_env_files = select({
         ":opt": [":own_dx_env"],
         "//conditions:default": [],
@@ -69,7 +66,6 @@ rust_binary(
 
 rust_test(
     name = "dx_shim_test",
-    size = "small",
     srcs = [
         "src/fetch.rs",
         "src/head.rs",
@@ -84,7 +80,6 @@ rust_test(
     ],
     coverage_lib = ":dx_shim",
     crate_name = "dx_shim",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -112,8 +107,6 @@ rust_library(
     name = "release_server",
     testonly = True,
     srcs = ["tests/support/server.rs"],
-    crate_name = "release_server",
-    crate_root = "tests/support/server.rs",
     deps = [
         ":dx_shim",
     ],
@@ -121,10 +114,7 @@ rust_library(
 
 rust_test(
     name = "fetch_test",
-    size = "small",
     srcs = ["tests/fetch.rs"],
-    crate_name = "fetch_test",
-    crate_root = "tests/fetch.rs",
     deps = [
         ":dx_shim",
         ":release_server",
@@ -135,10 +125,7 @@ rust_test(
 
 rust_test(
     name = "e2e_test",
-    size = "small",
     srcs = ["tests/e2e.rs"],
-    crate_name = "e2e_test",
-    crate_root = "tests/e2e.rs",
     data = [
         ":dx_shim_bin",
         ":fake_dx",
@@ -185,8 +172,6 @@ real_source_target(
 rust_binary(
     name = "fake_dx",
     srcs = ["fake/fake_dx.rs"],
-    crate_name = "fake_dx",
-    crate_root = "fake/fake_dx.rs",
     deps = [],
 )
 

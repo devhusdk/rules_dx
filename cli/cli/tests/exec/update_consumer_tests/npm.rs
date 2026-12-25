@@ -256,12 +256,7 @@ fn consumer_npm_refusals_never_launch_pnpm() {
     let harness = mixed_harness("npm-refuse");
     let runner = ScriptRunner::new(&[]);
     let refused = |code: &str| outcomes(&[(code, "web"), ("update_recovery", "web")]);
-    let refusals: [(&[&str], i32, Outcomes); 4] = [
-        (
-            &["update", "--apply", "--frozen", "web"],
-            1i32,
-            refused("frozen_locked"),
-        ),
+    let refusals: [(&[&str], i32, Outcomes); 3] = [
         (
             &["update", "--apply", "--offline", "web"],
             1i32,

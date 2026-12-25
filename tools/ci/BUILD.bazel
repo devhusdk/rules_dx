@@ -28,10 +28,7 @@ filegroup(
 
 rust_test(
     name = "input_validation_test",
-    size = "small",
     srcs = ["input_validation_test.rs"],
-    crate_name = "input_validation_test",
-    crate_root = "input_validation_test.rs",
     data = [
         "//.github:actionlint.yaml",
         "//.github:workflows",
@@ -53,10 +50,7 @@ rust_test(
 
 rust_test(
     name = "evidence_workflow_test",
-    size = "small",
     srcs = ["evidence_workflow_test.rs"],
-    crate_name = "evidence_workflow_test",
-    crate_root = "evidence_workflow_test.rs",
     data = [
         "//.github:workflows/evidence.yml",
     ],
@@ -204,10 +198,7 @@ genquery(
 
 rust_test(
     name = "release_archive_test",
-    size = "small",
     srcs = ["release_archive_test.rs"],
-    crate_name = "release_archive_test",
-    crate_root = "release_archive_test.rs",
     data = [":release_archive_targets"],
     env = {"DX_RELEASE_ARCHIVE_TARGETS": "$(rlocationpath :release_archive_targets)"},
     deps = [
@@ -219,10 +210,7 @@ rust_test(
 
 rust_test(
     name = "docs_scope_test",
-    size = "small",
     srcs = ["docs_scope_test.rs"],
-    crate_name = "docs_scope_test",
-    crate_root = "docs_scope_test.rs",
     data = [
         "//tools/ci/docs_scope:docs_scope_bin",
         "//tools/testing/stub_tool",
@@ -242,10 +230,7 @@ rust_test(
 
 rust_test(
     name = "cargo_deny_test",
-    size = "small",
     srcs = ["cargo_deny_test.rs"],
-    crate_name = "cargo_deny_test",
-    crate_root = "cargo_deny_test.rs",
     data = [
         "deny.toml",
         "//:Cargo.lock",
@@ -302,10 +287,7 @@ rust_test(
 
 rust_test(
     name = "actionlint_test",
-    size = "small",
     srcs = ["actionlint_test.rs"],
-    crate_name = "actionlint_test",
-    crate_root = "actionlint_test.rs",
     data = [
         ":actionlint_fixtures",
         "//.github:actionlint.yaml",
@@ -334,10 +316,7 @@ rust_test(
 
 rust_test(
     name = "clean_tree_test",
-    size = "small",
     srcs = ["clean_tree_test.rs"],
-    crate_name = "clean_tree_test",
-    crate_root = "clean_tree_test.rs",
     data = [
         "//.github:actions/assert-clean-tree/clean.cjs",
         "//core/env:node",
@@ -355,10 +334,7 @@ rust_test(
 
 rust_test(
     name = "secret_flags_test",
-    size = "small",
     srcs = ["secret_flags_test.rs"],
-    crate_name = "secret_flags_test",
-    crate_root = "secret_flags_test.rs",
     data = [
         "//.github:actions/assert-no-secret/scan.cjs",
         "//.github:actions/remote-cache-helper/helper.cjs",
@@ -381,10 +357,7 @@ rust_test(
 
 rust_test(
     name = "setup_bazel_scripts_test",
-    size = "small",
     srcs = ["setup_bazel_scripts_test.rs"],
-    crate_name = "setup_bazel_scripts_test",
-    crate_root = "setup_bazel_scripts_test.rs",
     data = [
         "//.github:actions/free-disk-report/report.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
@@ -407,10 +380,7 @@ rust_test(
 
 rust_test(
     name = "setup_bazel_startup_test",
-    size = "small",
     srcs = ["setup_bazel_startup_test.rs"],
-    crate_name = "setup_bazel_startup_test",
-    crate_root = "setup_bazel_startup_test.rs",
     data = [
         "//.github:actions",
         "//.github:actions/setup-bazel/startup.sh",
@@ -433,10 +403,7 @@ rust_test(
 
 rust_test(
     name = "memory_budget_test",
-    size = "small",
     srcs = ["memory_budget_test.rs"],
-    crate_name = "memory_budget_test",
-    crate_root = "memory_budget_test.rs",
     data = ["memory_budget.sh"],
     env = {"DX_MEMORY_BUDGET_SH": "$(rootpath memory_budget.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -448,10 +415,7 @@ rust_test(
 
 rust_test(
     name = "setup_bazel_windows_test",
-    size = "small",
     srcs = ["setup_bazel_windows_test.rs"],
-    crate_name = "setup_bazel_windows_test",
-    crate_root = "setup_bazel_windows_test.rs",
     data = ["//.github:actions/setup-bazel/windows.sh"],
     env = {"DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -463,10 +427,7 @@ rust_test(
 
 rust_test(
     name = "crate_platform_pins_test",
-    size = "small",
     srcs = ["crate_platform_pins_test.rs"],
-    crate_name = "crate_platform_pins_test",
-    crate_root = "crate_platform_pins_test.rs",
     data = ["//:MODULE.bazel"],
     deps = [
         "//cli/module_bazel:dx_module_bazel",
@@ -477,10 +438,7 @@ rust_test(
 
 rust_test(
     name = "config_consistency_test",
-    size = "small",
     srcs = ["config_consistency_test.rs"],
-    crate_name = "config_consistency_test",
-    crate_root = "config_consistency_test.rs",
     data = [
         "//:.bazelrc",
         "//:.gitignore",
@@ -513,10 +471,7 @@ rust_test(
 
 rust_test(
     name = "release_assets_test",
-    size = "small",
     srcs = ["release_assets_test.rs"],
-    crate_name = "release_assets_test",
-    crate_root = "release_assets_test.rs",
     data = [
         "//:MODULE.bazel",
         "//cli/prebuilt:pins.bzl",
@@ -530,10 +485,7 @@ rust_test(
 
 rust_test(
     name = "tool_policy_test",
-    size = "small",
     srcs = ["tool_policy_test.rs"],
-    crate_name = "tool_policy_test",
-    crate_root = "tool_policy_test.rs",
     data = [
         "tool_policy.json",
         "@dx_test_tags_sources//:files.json",
@@ -574,10 +526,7 @@ module_srcs(name = "module_srcs")
 
 rust_test(
     name = "check_forwarding_test",
-    size = "small",
     srcs = ["check_forwarding_test.rs"],
-    crate_name = "check_forwarding_test",
-    crate_root = "check_forwarding_test.rs",
     data = [
         "check.sh",
         "disk_watch.sh",
@@ -605,10 +554,7 @@ rust_test(
 
 rust_test(
     name = "ci_layout_test",
-    size = "small",
     srcs = ["ci_layout_test.rs"],
-    crate_name = "ci_layout_test",
-    crate_root = "ci_layout_test.rs",
     data = [
         "//.github:rulesets/main.json",
         "//.github:workflows",
@@ -629,10 +575,7 @@ rust_test(
 
 rust_test(
     name = "check_flags_test",
-    size = "small",
     srcs = ["check_flags_test.rs"],
-    crate_name = "check_flags_test",
-    crate_root = "check_flags_test.rs",
     data = [
         "check.sh",
         "disk_watch.sh",
@@ -656,10 +599,7 @@ rust_test(
 
 rust_test(
     name = "disk_watch_test",
-    size = "small",
     srcs = ["disk_watch_test.rs"],
-    crate_name = "disk_watch_test",
-    crate_root = "disk_watch_test.rs",
     data = [
         "disk_watch.sh",
         "//tools/testing/process_probe",
@@ -679,10 +619,7 @@ rust_test(
 
 rust_test(
     name = "test_timings_test",
-    size = "small",
     srcs = ["test_timings_test.rs"],
-    crate_name = "test_timings_test",
-    crate_root = "test_timings_test.rs",
     data = ["test_timings.sh"],
     env = {
         "DX_TEST_TIMINGS_SCRIPT": "$(rootpath test_timings.sh)",

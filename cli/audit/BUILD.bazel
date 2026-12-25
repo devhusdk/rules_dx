@@ -42,7 +42,6 @@ rust_library(
         "src/locks_dx.rs",
         "src/locks_julia.rs",
         "src/locks_licenses.rs",
-        "src/locks_npm.rs",
         "src/locks_opam.rs",
         "src/locks_paket.rs",
         "src/locks_pnpm.rs",
@@ -68,8 +67,6 @@ rust_library(
         "base/licenses.toml",
         "base/security.toml",
     ],
-    crate_name = "dx_audit",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
@@ -84,7 +81,6 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
         "//cli/http:dx_http",
-        "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
@@ -96,7 +92,6 @@ rust_library(
 
 rust_test(
     name = "dx_audit_test",
-    size = "small",
     srcs = [
         "src/advisory.rs",
         "src/advisory_fetch.rs",
@@ -128,7 +123,6 @@ rust_test(
         "src/locks_dx.rs",
         "src/locks_julia.rs",
         "src/locks_licenses.rs",
-        "src/locks_npm.rs",
         "src/locks_opam.rs",
         "src/locks_paket.rs",
         "src/locks_pnpm.rs",
@@ -175,7 +169,6 @@ rust_test(
     ],
     coverage_lib = ":dx_audit",
     crate_name = "dx_audit",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
@@ -192,7 +185,6 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
         "//cli/http:dx_http",
-        "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
@@ -207,8 +199,6 @@ rust_test(
 rust_binary(
     name = "config_schemas",
     srcs = ["src/bin_config_schemas.rs"],
-    crate_name = "config_schemas",
-    crate_root = "src/bin_config_schemas.rs",
     deps = [
         ":dx_audit",
         "//cli/atomic_fs:dx_atomic_fs",

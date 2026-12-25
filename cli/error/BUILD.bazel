@@ -16,8 +16,6 @@ rust_library(
         "src/stdio.rs",
         "src/tool.rs",
     ],
-    crate_name = "dx_error",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_PLATFORM + [
         "//android/private/packaging/ops:__pkg__",
         "//apple/private/tools/ops:__pkg__",
@@ -28,7 +26,6 @@ rust_library(
 
 rust_test(
     name = "dx_error_test",
-    size = "small",
     crate = ":dx_error",
     deps = [],
 )

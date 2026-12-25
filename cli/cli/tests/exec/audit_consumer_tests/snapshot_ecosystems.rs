@@ -7,6 +7,8 @@ use crate::test_support::Harness;
 use dx_adopt::dependency_sets::{Ecosystem, STACK_LOCK};
 use dx_adopt::lock_hubs;
 use dx_audit::advisory_fetch;
+use dx_audit::exception::ExceptionProblem;
+use dx_error::code::ErrorCode;
 use std::fs;
 
 const PUB_ADVISORY: &str = r#"[{
@@ -350,6 +352,59 @@ fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
     let (code_5, out_5, err_3) = run_with(&["security", "--output=json", "go"], &runner, &harness);
     assert_eq!(code_5, 0i32, "{out_5}{err_3}");
     assert_eq!(findings(&out_5), [], "{out_5}");
+}
+
+#[test]
+fn an_exception_for_an_unknown_set_fails_a_whole_run() {
+    for (set, scope, unknown) in [
+        ("go", "//...", false),
+        ("goo", "//...", true),
+        ("oci", "//...", true),
+        ("trivy_config", "//...", true),
+        ("//app/...", "//...", true),
+        ("goo", "go", false),
+    ] {
+        let harness = go_harness("go-unknown-set");
+        write_advisory(&harness, "go", GO_ADVISORY);
+        harness.write_source(
+            "security.toml",
+            &format!(
+                "[[exception]]\nadvisory = \"GHSA-go-0001\"\n\
+                 package = \"github.com/example/lib\"\nset = \"{set}\"\nversions = \"1.1.0\"\n\
+                 reason = \"reviewed\"\nexpires = \"2999-01-01\"\n"
+            ),
+        );
+        let (code, out, err) = run_with(
+            &["security", "--output=json", scope],
+            &clean_runner(),
+            &harness,
+        );
+        let found = findings(&out).len();
+        if !unknown {
+            let kept = usize::from(set != "go");
+            assert_eq!(
+                (code == 0i32, found),
+                (kept == 0, kept),
+                "{set}: {out}{err}"
+            );
+            continue;
+        }
+        let problem = ExceptionProblem::UnknownSet {
+            set: set.to_owned(),
+        };
+        let (name, message) = error_event(&out);
+        assert_eq!(
+            (code, name.as_str(), message),
+            (
+                1i32,
+                ErrorCode::AuditFailed.name(),
+                format!(
+                    "audit security: security.toml:1: GHSA-go-0001 on github.com/example/lib: {problem}"
+                )
+            ),
+            "{set}: {out}{err}"
+        );
+    }
 }
 
 #[test]

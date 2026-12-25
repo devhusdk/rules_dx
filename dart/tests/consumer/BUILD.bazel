@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata", "dart_test")
 
 # dx: written once, yours to edit
@@ -16,7 +17,12 @@ dart_library(
 
 dart_test(
     name = "greet_test",
-    size = "small",
     main = "test/greet_test.dart",
     deps = [":consumer"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
 )

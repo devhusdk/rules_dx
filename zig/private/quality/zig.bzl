@@ -30,7 +30,7 @@ SHARD_SPECS = {
     },
 }
 
-_REACHED_ONLY = "it checks only the code that a zig_binary or zig_test uses; add a zig_test that uses the code to check it"
+_REACHED_ONLY = "it does not check a library on its own; nothing to do if a zig_binary or zig_test uses these files, otherwise add a zig_test that uses them"
 
 def _zig_ast_check_hook(_target, _ctx, _resolved, _capability, _what, _shared):
     return real_context()

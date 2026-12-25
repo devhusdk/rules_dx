@@ -15,6 +15,7 @@ load(":mode_tests.bzl", "zig_macos_links_tests", "zig_mode_test", "zig_release_f
 load(":opt_files.bzl", "opt_files")
 load(":resolution_tests.bzl", "zig_resolution_tests")
 load(":skip_notes_tests.bzl", "zig_skip_notes_tests")
+load(":typecheck_outputs.bzl", "typecheck_outputs")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -297,6 +298,22 @@ zig_skip_notes_tests(
     size = "small",
 )
 
+typecheck_outputs(
+    name = "greet_notes",
+    testonly = True,
+    group = "dx_skips",
+    targets = ["//zig/tests/fixtures/hello:greet"],
+    visibility = ["//cli/exec_quality:__pkg__"],
+)
+
+typecheck_outputs(
+    name = "greet_test_results",
+    testonly = True,
+    group = "dx_results",
+    targets = ["//zig/tests/fixtures/hello:greet_test"],
+    visibility = ["//cli/exec_quality:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
@@ -308,6 +325,7 @@ real_source_target(
         "opt_files.bzl",
         "resolution_tests.bzl",
         "translate_c_tests.bzl",
+        "typecheck_outputs.bzl",
     ],
     tags = ["corpus"],
 )

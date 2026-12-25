@@ -19,6 +19,7 @@ use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
 struct Staged {
     build_deps: BTreeMap<BuildDepKey, Option<Insert>>,
     changes: Vec<FileChange>,
+    checked: Checked,
     digests: Vec<(String, [u8; 32])>,
     initial: Vec<DiagnosticEvent>,
     originals: Vec<(String, [u8; 32])>,
@@ -94,8 +95,11 @@ impl Unstable {
 
 pub(crate) type SkipNotes = BTreeMap<String, BTreeSet<String>>;
 
+pub(crate) type Checked = BTreeSet<(String, String)>;
+
 pub(crate) struct Collected {
     pub changes: Vec<FileChange>,
+    pub checked: Checked,
     pub complete: bool,
     pub conflicts: Vec<Conflict>,
     pub filtered: BTreeSet<String>,
@@ -124,6 +128,7 @@ impl Collected {
                 self.changes.push(change);
             }
         }
+        self.checked.extend(other.checked);
         self.complete = self.complete && other.complete;
         self.conflicts.extend(other.conflicts);
         self.filtered.extend(other.filtered);
@@ -294,6 +299,12 @@ fn stage_result(result: &proto::QualityResult, files: &mut BuildFiles<'_>) -> Op
     let mut staged = Staged::default();
     for stage in &result.stages {
         staged.tools.push(stage.tool_id.clone());
+        staged.checked.extend(
+            stage
+                .source_paths
+                .iter()
+                .map(|path| (stage.tool_id.clone(), path.clone())),
+        );
     }
     if let Some(convergence) = quality_result::unstable(result.convergence) {
         staged.unstable.push(Unstable {
@@ -727,6 +738,7 @@ pub(crate) fn collect_results(
 ) -> Result<Collected, dx_error::DxError> {
     let account = own_account(events, group, workspace, foreign)?;
     let mut tools = BTreeSet::new();
+    let mut checked = Checked::new();
     let mut initial = Vec::new();
     let mut producers = Vec::new();
     let mut originals: BTreeMap<String, Option<[u8; 32]>> = BTreeMap::new();
@@ -769,6 +781,7 @@ pub(crate) fn collect_results(
         for mut staged in parts {
             label_origins(&mut staged, target);
             tools.extend(staged.tools.iter().cloned());
+            checked.extend(staged.checked);
             for mut item in staged.unstable {
                 item.label.clone_from(&target.label);
                 item.configuration.clone_from(&target.configuration);
@@ -816,6 +829,7 @@ pub(crate) fn collect_results(
         &mut terminal_digests,
     );
     Ok(Collected {
+        checked,
         tools: tools.into_iter().collect(),
         targets: reported,
         initial,

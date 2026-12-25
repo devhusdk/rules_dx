@@ -11,7 +11,7 @@ def zig_skip_notes_tests(name, **kwargs):
     """Declares the tests that unchecked Zig files are named with a reason and that checked ones give no note."""
     _notes_test(
         name = name + "_library",
-        notes = ["zig on zig/tests/fixtures/hello/greet.zig: skipped, it checks only the code that a zig_binary or zig_test uses; add a zig_test that uses the code to check it\n"],
+        notes = ["zig on zig/tests/fixtures/hello/greet.zig: skipped, it does not check a library on its own; nothing to do if a zig_binary or zig_test uses these files, otherwise add a zig_test that uses them\n"],
         target_under_test = "//zig/tests/fixtures/hello:greet",
         **kwargs,
     )

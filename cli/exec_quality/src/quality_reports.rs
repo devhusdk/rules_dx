@@ -262,6 +262,7 @@ mod tests {
 
     fn collected() -> Collected {
         Collected {
+            checked: BTreeSet::new(),
             tools: vec!["lint".to_owned()],
             targets: BTreeSet::new(),
             initial: Vec::new(),

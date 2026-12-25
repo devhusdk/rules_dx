@@ -9,7 +9,6 @@ load(":analysis_srcs_test.bzl", "analysis_srcs_tests")
 load(":child_runfiles.bzl", "child_runfiles")
 load(":nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "CONSUMER_MAVEN_ENV")
 load(":rebuilt_identical_tests.bzl", "rebuilt_identical_behaviour_test")
-load(":test.bzl", "testing_rust_test")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
@@ -163,14 +162,6 @@ rust_library(
     ],
 )
 
-rust_library(
-    name = "dx_starlark_source",
-    testonly = True,
-    srcs = ["starlark_source.rs"],
-    visibility = ["//tools/api/entry_macros:__pkg__"],
-    deps = ["@dx_crates//starlark_syntax"],
-)
-
 child_runfiles(
     name = "process_probe_child",
     testonly = True,
@@ -240,9 +231,10 @@ REPO_RULE_TEST_SRCS = [
     "//python/tests:module_srcs",
 ]
 
-testing_rust_test(
+rust_test(
     name = "repo_rule_closure_test",
     size = "small",
+    srcs = ["repo_rule_closure_test.rs"],
     data = REPO_RULE_TEST_SRCS + [
         "//tools/testing/consumer:guard_module_srcs",
         "@dx_archive_starlark//:archives.json",
@@ -253,16 +245,17 @@ testing_rust_test(
         "DX_ARCHIVE_BZLS": "$(rlocationpaths @dx_archive_starlark//:srcs)",
     },
     deps = [
-        ":dx_starlark_source",
         ":dx_testing",
+        "//tools/testing/starlark_source:dx_starlark_source",
         "@dx_crates//serde_json",
         "@dx_crates//starlark_syntax",
     ],
 )
 
-testing_rust_test(
+rust_test(
     name = "quality_carriers_test",
     size = "small",
+    srcs = ["quality_carriers_test.rs"],
     data = [
         "//cc/tests:module_srcs",
         "//core/quality/testdata:module_srcs",
@@ -275,26 +268,28 @@ testing_rust_test(
         "//tools/testing/consumer:guard_module_srcs",
     ],
     deps = [
-        ":dx_starlark_source",
         ":dx_testing",
+        "//tools/testing/starlark_source:dx_starlark_source",
         "@dx_crates//starlark_syntax",
     ],
 )
 
-testing_rust_test(
+rust_test(
     name = "repo_watch_test",
     size = "small",
+    srcs = ["repo_watch_test.rs"],
     data = REPO_RULE_TEST_SRCS + ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
-        ":dx_starlark_source",
         ":dx_testing",
+        "//tools/testing/starlark_source:dx_starlark_source",
         "@dx_crates//starlark_syntax",
     ],
 )
 
-testing_rust_test(
+rust_test(
     name = "root_corpus_fresh_test",
     size = "small",
+    srcs = ["root_corpus_fresh_test.rs"],
     data = [
         "//core/quality/tests/testdata:module_srcs",
         "//core/quality/tests/testdata/scalafix_aux:module_srcs",
@@ -307,8 +302,9 @@ testing_rust_test(
     ],
 )
 
-testing_rust_test(
+rust_test(
     name = "dx_generated_fresh_test",
+    srcs = ["dx_generated_fresh_test.rs"],
     data = [
         "//:module_srcs",
         "@dx_test_tags_sources//:files.json",
@@ -666,7 +662,6 @@ real_source_target(
         "platform_config.bzl",
         "prost_crate.bzl",
         "stub_target.bzl",
-        "test.bzl",
         "test_macros.bzl",
         "web_hello.bzl",
         "analysis_srcs.bzl",

@@ -565,13 +565,17 @@ func TestGeneratePlainTestInOtherGen(t *testing.T) {
 
 func TestGeneratePlainTestNameCollisionsStillFail(t *testing.T) {
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
-	file.Rules = append(file.Rules, rule.NewRule(testKind, "smoke"))
+	plain := rule.NewRule(testKind, "smoke")
+	plain.SetAttr("runner", "plain")
+	plain.Insert(file)
+	file.Sync()
 	l, _ := generatePlain(t, file, nil, []string{"smoke.py"})
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "smoke") {
 		t.Fatalf("library over python_test: errors = %v, want collision", l.Errors())
 	}
 	file = rule.EmptyFile("BUILD.bazel", "pkg/demo")
-	file.Rules = append(file.Rules, rule.NewRule("filegroup", "smoke_test"))
+	rule.NewRule("filegroup", "smoke_test").Insert(file)
+	file.Sync()
 	l, _ = generatePlain(t, file, nil, []string{"smoke_test.py"})
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "smoke_test") {
 		t.Fatalf("test over filegroup: errors = %v, want collision", l.Errors())

@@ -942,11 +942,11 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
-			name: "a library that turns into a program gives up its name", lang: "rust",
+			name: "a test that turns into a program gives up its name", lang: "rust",
 			steps: []fixture.Step{
-				{Write: files{"src/lib.rs": "pub fn f() {}\n"}, Want: files{"demo": "rust_library"}},
-				{Write: files{"src/main.rs": "fn main() {}\n"}, Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_binary"}},
-				{Want: files{"demo": "rust_binary"}},
+				{Write: files{"src/lib.rs": "pub fn f() {}\n", "tests/api.rs": check, "Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"}, Want: files{"api_test": "rust_test"}},
+				{Write: files{"src/bin/api_test.rs": "fn main() {}\n"}, Remove: []string{"tests/api.rs"}, Want: files{"api_test": "rust_binary"}},
+				{Want: files{"api_test": "rust_binary"}},
 			},
 		},
 		{

@@ -237,7 +237,7 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 	}
 	if l.manifest == nil {
 		for _, taken := range common.TakeNamesTaken() {
-			_, _ = fmt.Fprintln(stderr, taken.Message)
+			log.New(stderr, "", 0).Print(taken.Message)
 		}
 	}
 }

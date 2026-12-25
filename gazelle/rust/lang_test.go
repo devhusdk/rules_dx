@@ -427,10 +427,10 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 }
 
 func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
-	for _, tc := range []struct{ name, root, source, build, want string }{
-		{"integration test", "tests/api.rs", "#[test]\nfn works() {}\n", `py_test(name = "api_test", srcs = ["api_test.py"])`, `"api_test"`},
-		{"binary", "src/bin/tool.rs", "fn main() {}\n", `sh_binary(name = "tool", srcs = ["tool.sh"])`, `"tool"`},
-		{"unit test", "src/bin/tool.rs", "fn main() {}\n#[test]\nfn works() {}\n", `py_test(name = "tool_bin_test", srcs = ["check.py"])`, `"tool_bin_test"`},
+	for _, tc := range []struct{ name, root, source, build, want, notice string }{
+		{"integration test", "tests/api.rs", "#[test]\nfn works() {}\n", `py_test(name = "api_test", srcs = ["api_test.py"])`, `"api_test"`, ""},
+		{"binary", "src/bin/tool.rs", "fn main() {}\n", `sh_binary(name = "tool", srcs = ["tool.sh"])`, "", `demo/src/bin/tool.rs gets no rust_binary "tool" and is in no other target: existing sh_binary "tool" in demo/BUILD.bazel has that name; rename or delete it to get the target`},
+		{"unit test", "src/bin/tool.rs", "fn main() {}\n#[test]\nfn works() {}\n", `py_test(name = "tool_bin_test", srcs = ["check.py"])`, `"tool_bin_test"`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := fixture.Args(t, "demo", map[string]string{
@@ -445,9 +445,17 @@ func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
 			args.File = file
 			l := &rustLang{}
 			l.Configure(args.Config, args.Rel, file)
+			common.TakeNamesTaken()
 			l.GenerateRules(withSubdirs(args))
-			if len(l.errors) != 1 || !strings.Contains(fmt.Sprint(l.errors[0]), tc.want) {
-				t.Fatalf("errors = %v, want one about %s", l.errors, tc.want)
+			if tc.want == "" && len(l.errors) > 0 || tc.want != "" && (len(l.errors) != 1 || !strings.Contains(fmt.Sprint(l.errors[0]), tc.want)) {
+				t.Fatalf("errors = %v, want one about %q", l.errors, tc.want)
+			}
+			var notices []string
+			for _, taken := range common.TakeNamesTaken() {
+				notices = append(notices, taken.Message)
+			}
+			if got := strings.Join(notices, "\n"); got != tc.notice {
+				t.Errorf("notices = %q, want %q", got, tc.notice)
 			}
 		})
 	}

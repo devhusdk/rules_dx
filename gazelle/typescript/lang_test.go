@@ -988,6 +988,7 @@ func TestGenerateWithoutTSConfigFails(t *testing.T) {
 		kept := rule.NewRule(libraryKind, "lib")
 		kept.SetAttr(attr, value)
 		kept.Insert(hand)
+		hand.Sync()
 		l = newLang()
 		l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: hand})
 		if len(l.Errors()) != 0 {

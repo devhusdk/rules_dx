@@ -260,7 +260,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(lib) > 0 {
 		handwritten[handwrittenLibrary(args.File, entries[0])] = true
 	}
-	owns := func(r *rule.Rule) bool { return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()]) }
+	owns := func(r *rule.Rule) bool {
+		return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()])
+	}
 	left := common.WithoutStale(args, kinds, owns)
 	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claims)); checkErr != nil {
 		fail("%v", checkErr)

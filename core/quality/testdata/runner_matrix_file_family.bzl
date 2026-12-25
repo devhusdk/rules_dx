@@ -467,7 +467,6 @@ FILE_FAMILY_CASES = [
             "matrix/cmake_lint_clean/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nproject(clean)\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
-        tool_env = ["cmakelint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_cmake_lint_fail",
@@ -479,7 +478,6 @@ FILE_FAMILY_CASES = [
             "matrix/cmake_lint_dirty/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
-        tool_env = ["cmakelint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_cmake_lint_multi",
@@ -492,7 +490,6 @@ FILE_FAMILY_CASES = [
             "matrix/cmake_lint_multi/cmake/dirty.cmake": "cmake_minimum_required(VERSION 3.20)\nSET(A b)\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
-        tool_env = ["cmakelint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_cmake_lint_config",
@@ -505,7 +502,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = ":cmakelint_cfg/.cmakelintrc",
-        tool_env = ["cmakelint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_haskell_format_pass",
@@ -1257,7 +1253,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/djlint_format_clean.html": "<p>hello</p>\n",
         },
-        tool_env = ["djlint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_html_template_format_fail",
@@ -1269,7 +1264,6 @@ FILE_FAMILY_CASES = [
             "matrix/djlint_format_dirty.html": "<div><p>hello</p></div>\n",
         },
         platforms = ["linux_x86_64"],
-        tool_env = ["djlint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_css_format_pass",
@@ -1588,7 +1582,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/djlint_clean.html": "<div>\n    <p>hello</p>\n</div>\n",
         },
-        tool_env = ["djlint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_html_template_lint_fail",
@@ -1600,7 +1593,6 @@ FILE_FAMILY_CASES = [
             "matrix/djlint_dirty.html": "<div>\n<img src=\"x\">\n</div>\n",
         },
         platforms = ["linux_x86_64"],
-        tool_env = ["djlint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_css_lint_pass",
@@ -1773,7 +1765,6 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
-        tool_env = ["rubocop=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["rubocop", "rubocop"],
         toolfile_srcs = [":rubocop_root.yml", "//core/quality/configs/rubocop:config.yml"],
         toolfile_rels = ["", ".dx/config/rubocop/config.yml"],
@@ -1790,7 +1781,6 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
-        tool_env = ["rubocop=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["rubocop", "rubocop"],
         toolfile_srcs = [":rubocop_root.yml", "//core/quality/configs/rubocop:config.yml"],
         toolfile_rels = ["", ".dx/config/rubocop/config.yml"],
@@ -1807,7 +1797,6 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
-        tool_env = ["rubocop=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["rubocop", "rubocop"],
         toolfile_srcs = [":rubocop_root.yml", "//core/quality/configs/rubocop:config.yml"],
         toolfile_rels = ["", ".dx/config/rubocop/config.yml"],
@@ -1824,7 +1813,6 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
-        tool_env = ["rubocop=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["rubocop", "rubocop"],
         toolfile_srcs = [":rubocop_root.yml", "//core/quality/configs/rubocop:config.yml"],
         toolfile_rels = ["", ".dx/config/rubocop/config.yml"],
@@ -1846,7 +1834,6 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64", "macos_arm64"],
         config_tools = ["rubocop"],
         config_files = [":rubocop_root.yml"],
-        tool_env = ["rubocop=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["rubocop", "rubocop"],
         toolfile_srcs = [":rubocop_root.yml", "//core/quality/configs/rubocop:config.yml"],
         toolfile_rels = ["", ".dx/config/rubocop/config.yml"],
@@ -1860,7 +1847,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perlcritic_clean.pl": "package main;\nuse strict;\nuse warnings FATAL => 'all';\nprint \"hello\\n\";\n1;\n",
         },
-        tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_perl_lint_fail",
@@ -1871,7 +1857,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perlcritic_dirty.pl": "print \"hello\\n\";\nmy $unused;\n",
         },
-        tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_perl_perlcritic",
@@ -1884,7 +1869,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/perlcritic:config.perlcriticrc",
-        tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_perl_lint_guards",
@@ -1897,7 +1881,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/perlcritic:config.perlcriticrc",
-        tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_lua_selene",
@@ -1922,7 +1905,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/luals:config.json",
-        tool_env = ["luals=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_lua_luals_clean",
@@ -1935,7 +1917,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/luals:config.json",
-        tool_env = ["luals=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_swift_lint_profile",
@@ -1981,7 +1962,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perltidy_clean.pl": "my $x = 1;\n",
         },
-        tool_env = ["perltidy=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_perl_format_fail",
@@ -1992,7 +1972,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/perltidy_dirty.pl": "my    $x=1;\n",
         },
-        tool_env = ["perltidy=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_php_lint_pass",
@@ -2206,7 +2185,6 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_clean/roles/web/tasks/main.yml": "---\n- name: Report readiness\n  ansible.builtin.debug:\n    msg: ready\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
-        tool_env = ["ansible_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fail",
@@ -2219,7 +2197,6 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_dirty/roles/web/tasks/main.yml": "---\n- debug:\n    msg: ready\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
-        tool_env = ["ansible_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_syntax_error",
@@ -2231,7 +2208,6 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_broken/playbooks/site.yml": "---\n- name: Broken play\n  hosts: all\n  bogus_key: true\n  tasks:\n    - name: Report\n      ansible.builtin.debug:\n        msg: ready\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
-        tool_env = ["ansible_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_fix",
@@ -2243,7 +2219,6 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_fix/playbooks/site.yml": "---\n- name: Fixable play\n  hosts: all\n  gather_facts: false\n  tasks:\n    - ansible.builtin.debug:\n        msg: ready\n      name: Report readiness\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
-        tool_env = ["ansible_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_config",
@@ -2256,7 +2231,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config = ":ansible_lint_cfg/ansible_lint.yml",
-        tool_env = ["ansible_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_profile",
@@ -2269,7 +2243,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
         config = "//core/quality/configs/ansible_lint:config.yaml",
-        tool_env = ["ansible_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_bicep_lint_config",
@@ -2334,7 +2307,6 @@ FILE_FAMILY_CASES = [
             "matrix/cfn_clean/a.yaml": "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n",
             "matrix/cfn_clean/b.json": "{\"AWSTemplateFormatVersion\":\"2010-09-09\",\"Resources\":{\"B\":{\"Type\":\"AWS::S3::Bucket\"}}}\n",
         },
-        tool_env = ["cfn_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_cloudformation_lint_fail",
@@ -2346,7 +2318,6 @@ FILE_FAMILY_CASES = [
             "matrix/cfn_dirty/a.yaml": "AWSTemplateFormatVersion: \"2010-09-09\"\nResources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      Bogus: x\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
-        tool_env = ["cfn_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_cloudformation_lint_syntax_error",
@@ -2358,7 +2329,6 @@ FILE_FAMILY_CASES = [
             "matrix/cfn_broken/a.yaml": "Resources:\n  A: [\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
-        tool_env = ["cfn_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_xml_lint_pass",
@@ -2415,7 +2385,6 @@ FILE_FAMILY_CASES = [
             "matrix/cfn_plain/data.yaml": "a: 1\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
-        tool_env = ["cfn_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_cloudformation_lint_config",
@@ -2428,7 +2397,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":cfn_lint_cfg/cfn_lint.yaml",
-        tool_env = ["cfn_lint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_sql_sqlfluff_format_pass",
@@ -2441,7 +2409,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_sql_sqlfluff_format_fail",
@@ -2454,7 +2421,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_sql_sqlfluff_nested_format",
@@ -2467,7 +2433,6 @@ FILE_FAMILY_CASES = [
             "core/quality/testdata/sqlfluff_cfg/fmt/upper/b.sql": "select a\nfrom t\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["sqlfluff", "sqlfluff"],
         toolfile_srcs = [
             ":sqlfluff_cfg/.sqlfluff",
@@ -2491,7 +2456,6 @@ FILE_FAMILY_CASES = [
             "core/quality/testdata/sqlfluff_cfg/nested/sub/q.sql": "SELECT a\nFROM t\nWHERE id = :id\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["sqlfluff", "sqlfluff"],
         toolfile_srcs = [
             ":sqlfluff_cfg/.sqlfluff",
@@ -2515,7 +2479,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_sql_lint_fail",
@@ -2528,7 +2491,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_sql_lint_parse_error",
@@ -2541,7 +2503,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
         drop_messages = True,
     ),
     matrix_case(
@@ -2555,7 +2516,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_collections",
@@ -2567,7 +2527,6 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_lint_collections/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.tiny.hello:\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
-        tool_env = ["ansible_lint=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -2592,7 +2551,6 @@ FILE_FAMILY_CASES = [
             "matrix/ansible_lint_collections_missing/playbooks/site.yml": "---\n- name: Greet\n  hosts: all\n  tasks:\n    - name: Say hello\n      dxtest.absent.hello:\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
-        tool_env = ["ansible_lint=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["ansible_lint", "ansible_lint", "ansible_lint"],
         toolfile_srcs = [
             ":ansible_lint_cfg/ansible_lint.yml",
@@ -2616,7 +2574,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/yamllint_profile_strict.yaml": "---\non: push\nkey: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n#nospace\nzone: x  \n",
         },
-        tool_env = ["yamllint=RUNFILES_DIR=$TEST_SRCDIR"],
         toolfile_tools = ["yamllint", "yamllint"],
         toolfile_srcs = [":yamllint_profile/yamllint.yaml", "//core/quality/configs/yamllint:config.yaml"],
         config_tools = ["yamllint"],
@@ -2634,7 +2591,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_sql_lint_profile_noqa",
@@ -2647,7 +2603,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_sql_lint_profile_null_compare",
@@ -2660,7 +2615,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_sql_lint_profile_clean",
@@ -2673,7 +2627,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_profile/.sqlfluff",
-        tool_env = ["sqlfluff=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_yaml_lint_pass",
@@ -2684,7 +2637,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/yamllint_clean.yaml": "---\nkey: value\n",
         },
-        tool_env = ["yamllint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_yaml_lint_fail",
@@ -2695,7 +2647,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/yamllint_dirty.yaml": "key: value\nkey2: value  \nkey: again\n",
         },
-        tool_env = ["yamllint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_yaml_lint_syntax_error",
@@ -2706,7 +2657,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/yamllint_broken.yaml": "---\nkey: value\nitems: [1, 2\n",
         },
-        tool_env = ["yamllint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_github_workflow_actionlint_run_fail",
@@ -2843,7 +2793,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
-        tool_env = ["docstrfmt=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_rst_format_wide_pass",
@@ -2856,7 +2805,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
-        tool_env = ["docstrfmt=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_make_format_defaults_pass",
@@ -2869,7 +2817,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/mbake:config.toml",
-        tool_env = ["mbake=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_rst_format_fail",
@@ -2882,7 +2829,6 @@ FILE_FAMILY_CASES = [
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",
-        tool_env = ["docstrfmt=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_dockerfile_lint_pass",

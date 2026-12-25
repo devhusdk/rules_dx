@@ -476,8 +476,8 @@ def output_group_contents(target, group):
     listed = getattr(target[OutputGroupInfo], group, depset()).to_list()
     return [action.content for action in target.actions if any([f in listed for f in action.outputs.to_list()])]
 
-def skip_notes_test(aspect, policy = None):
-    """Makes an analysis test that a quality aspect, under the workspace policy label if one is given, writes exactly these skip notes for the target under test."""
+def skip_notes_test(aspect, flags = {}):
+    """Makes an analysis test that a quality aspect, with each label flag set to its given label, writes exactly these skip notes for the target under test."""
 
     def check(env, target):
         asserts.equals(env, env.ctx.attr.notes, output_group_contents(target, "dx_skips"))
@@ -485,7 +485,7 @@ def skip_notes_test(aspect, policy = None):
     return target_test(
         check,
         attrs = {"notes": attr.string_list(doc = "The notes, one per aspect shard.")},
-        config_settings = {str(Label("//config:workspace")): str(Label(policy))} if policy else {},
+        config_settings = {str(Label(flag)): str(Label(value)) for flag, value in flags.items()},
         extra_target_under_test_aspects = [aspect],
     )
 

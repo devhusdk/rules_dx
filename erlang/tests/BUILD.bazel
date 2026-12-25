@@ -55,7 +55,7 @@ erlang_metadata_tests(
 erlang_skip_notes_tests(
     name = "skip_notes_test",
     size = "small",
-    target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
 real_source_target(

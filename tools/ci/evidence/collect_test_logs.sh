@@ -13,4 +13,4 @@ while read -r log; do
       printf '%s\0' "${file}"
     fi
   done
-done <<< "${logs}" | { tar -chf - --null -T - || true; } | tar -xf - -C "${out}"
+done <<< "${logs}" | { tar -chf - --null -T - || true; } | (cd "${out}" && tar -xf -)

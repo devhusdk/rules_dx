@@ -763,7 +763,9 @@ mod tests {
     fn logs_are_copied_with_their_outputs() {
         let harness = Harness::new("bazel", PASS);
         let work = harness.work();
-        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));
+        let temp = work.join(r"D:\a\_temp");
+        let env = [("RUNNER_TEMP", temp.to_str().expect("UTF-8 path"))];
+        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &env));
         for file in [
             "bazel-testlogs/a/one/test.log",
             "bazel-testlogs/a/one/test.xml",
@@ -782,8 +784,8 @@ mod tests {
         ] {
             std::os::unix::fs::symlink(target, outputs.join(link)).expect("link");
         }
-        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));
-        let copied = work.join("evidence/testlogs");
+        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &env));
+        let copied = temp.join("evidence/testlogs");
         for file in [
             "a/one/test.log",
             "a/one/test.xml",

@@ -49,9 +49,11 @@ common --@rules_dx//config:warnings_as_errors=false
 Set it to override. The Java sources of a target get the same lint as
 `java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
 with your own `x_lint`. Kotlin and Java sources compile for the Java version in
-`--java_language_version`; set `jvm_target` in `kotlinc_opts` to change it for one
-target. Other attributes pass through to `kt_jvm_library`,
-`kt_jvm_binary` and `kt_jvm_test`.
+`--java_language_version`. To change it for one target, set `jvm_target`, such as
+`"11"`, in `kotlinc_opts`. With `jvm_target = "1.8"`, a target with Java sources
+also needs `-options` and `-classfile` in its `x_lint`, because javac warns about
+Java 8. Other attributes pass through to `kt_jvm_library`, `kt_jvm_binary` and
+`kt_jvm_test`.
 
 ## Tests
 

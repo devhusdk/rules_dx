@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"cmp"
 	"path"
 	"path/filepath"
 	"slices"
@@ -221,20 +222,49 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	imported := importedEntries(args.Rel, plans)
-	claimants := make([]Claimant, 0, len(plans)*2)
+	runs, yielded, dropped := make(map[string]bool), make(map[string]bool), make(map[string]bool)
+	holders := make(map[string]*rule.Rule)
 	for _, p := range plans {
-		kind := libraryKind
-		if p.Test {
-			kind = testKind
+		binary := common.BinaryName(p.Name)
+		if !p.Entry || common.CoveredBinary(args.File, binaryKind, binary, servesEntry(p.Src)) {
+			continue
 		}
-		if !p.Entry || imported[p.Src] {
-			claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
-		}
-		if p.Entry {
-			claimants = append(claimants, Claimant{Name: common.BinaryName(p.Name), Source: p.Src, Kind: binaryKind})
+		holder, covered := common.OwnMain(args, typescriptKinds, common.ExistingRule(args.File, binaryKind, binary), p.Src, IsEntryFile)
+		if runs[p.Src] = !covered; !covered {
+			holders[p.Src] = cmp.Or(holder, common.RunsOther(args, binaryKind, binary, p.Src))
 		}
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
+	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
+	claim := func() []Claimant {
+		claimants := make([]Claimant, 0, len(plans)*2)
+		for _, p := range plans {
+			library := Claimant{Name: p.Name, Source: p.Src, Kind: libraryKind}
+			if p.Test {
+				library.Kind = testKind
+			}
+			if yielded[p.Src] && !imported[p.Src] {
+				library.Source, library.Sole = path.Join(args.Rel, p.Src), true
+				library.Yield = func() { dropped[p.Src] = true }
+			}
+			if (!p.Entry || imported[p.Src] || yielded[p.Src]) && !dropped[p.Src] {
+				claimants = append(claimants, library)
+			}
+			if runs[p.Src] {
+				binary := common.BinaryName(p.Name)
+				claimants = append(claimants, Claimant{Name: binary, Source: path.Join(args.Rel, p.Src), Kind: binaryKind, Holder: holders[p.Src], Yield: func() {
+					runs[p.Src], yielded[p.Src] = false, true
+				}})
+			}
+		}
+		return common.YieldClaims(left, languageName, claimants)
+	}
+	var claimants []Claimant
+	// Why: an entry without a binary becomes a library, whose name can be taken too.
+	for before := -1; before < len(yielded); {
+		before = len(yielded)
+		claimants = claim()
+	}
+	if err := common.CheckClaims(left.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
@@ -247,6 +277,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	jest := common.NewJestTests(args, testKind)
 	var libraries []string
 	for _, p := range plans {
+		if dropped[p.Src] {
+			continue
+		}
 		if p.Test {
 			if jest.HasCustomRunner(p) {
 				continue
@@ -262,7 +295,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			continue
 		}
 		if p.Entry {
-			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.Name), servesEntry(p.Src)) && !common.HasOwnMain(args, typescriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.Name)), IsEntryFile) {
+			if runs[p.Src] {
 				bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
 				bin.SetAttr("srcs", []string{p.Src})
 				bin.SetAttr("main", p.Src)
@@ -270,7 +303,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				result.Gen = append(result.Gen, bin)
 				result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			}
-			if !imported[p.Src] {
+			if !imported[p.Src] && !yielded[p.Src] {
 				continue
 			}
 		}
@@ -414,7 +447,11 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 		}
 	}
 	result = common.DropPackageWithoutManifest(args, typescriptKinds, result, packageKind, packageName)
-	return common.MergeStaleOwned(args, result, typescriptKinds, func(r *rule.Rule) bool {
+	return common.MergeStaleOwned(args, result, typescriptKinds, staleRules(args))
+}
+
+func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case configKind:
 			return r.Name() == configName && configGoes(args)
@@ -426,7 +463,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 			return generatedBinary(r) && !common.HasOwnMain(args, typescriptKinds, r, IsEntryFile)
 		}
 		return true
-	})
+	}
 }
 
 func generatedBinary(r *rule.Rule) bool {

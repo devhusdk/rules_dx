@@ -708,24 +708,73 @@ func generatedClaims(rel string, gen []*rule.Rule) []common.Claimant {
 	return claimants
 }
 
+func yieldBinaries(args, left language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	yielded := make(map[*rule.Rule]bool)
+	claimants := generatedClaims(args.Rel, result.Gen)
+	runsOther := runsOther(args)
+	for i, r := range result.Gen {
+		if r.Kind() == binaryKind {
+			claimants[i].Holder = runsOther(r)
+			claimants[i].Sole = true
+			claimants[i].Yield = func() { yielded[r] = true }
+		}
+	}
+	for _, test := range result.Gen {
+		of := unitTestOf(test)
+		if i := slices.IndexFunc(claimants, func(c common.Claimant) bool { return of != "" && c.Name == of }); i >= 0 {
+			claimants[i].Test = test
+		}
+	}
+	common.YieldClaims(left, languageName, claimants)
+	kept := language.GenerateResult{Empty: result.Empty}
+	named := make(map[string]*rule.Rule, len(result.Gen))
+	for i, r := range result.Gen {
+		named[r.Name()] = r
+		if yielded[r] || yielded[named[unitTestOf(r)]] {
+			continue
+		}
+		kept.Gen = append(kept.Gen, r)
+		kept.Imports = append(kept.Imports, result.Imports[i])
+	}
+	return kept
+}
+
 func checkDerivedNames(args language.GenerateArgs, gen []*rule.Rule) error {
-	consumesGenerated := common.ConsumesGenerated(args)
+	runsOther := runsOther(args)
 	for _, r := range gen {
+		if runsOther(r) != nil {
+			return &common.CollisionError{Name: r.Name(), Claimants: []string{path.Join(args.Rel, r.AttrString("crate_root")), "handwritten:" + r.Kind() + ":" + r.Name()}}
+		}
+	}
+	return nil
+}
+
+func runsOther(args language.GenerateArgs) func(*rule.Rule) *rule.Rule {
+	consumesGenerated := common.ConsumesGenerated(args)
+	return func(r *rule.Rule) *rule.Rule {
 		existing := common.ExistingRule(args.File, r.Kind(), r.Name())
 		if r.PrivateAttr(derivedNameAttr) == nil || existing == nil || existing.ShouldKeep() {
-			continue
+			return nil
 		}
 		root := r.AttrString("crate_root")
 		other, _ := common.LocalSource(args.Rel, effectiveCrateRoot(existing))
 		if other == root || slices.Contains(common.LocalSources(args.File, existing, "srcs"), root) {
-			continue
+			return nil
 		}
 		onDisk := common.IsFile(args.Config, path.Join(args.Rel, other)) || other == "" && common.HasSourceOnDisk(args, existing)
 		if onDisk || consumesGenerated(existing) {
-			return &common.CollisionError{Name: r.Name(), Claimants: []string{path.Join(args.Rel, root), "handwritten:" + r.Kind() + ":" + r.Name()}}
+			return existing
 		}
+		return nil
 	}
-	return nil
+}
+
+func withoutStale(args language.GenerateArgs, files []string, edition string, names adoption, gen []*rule.Rule) language.GenerateArgs {
+	desired, stays := ruleKeys(gen), remainingRules(args, files, edition, names, gen, gen)
+	return common.WithoutRules(args, func(r *rule.Rule) bool {
+		_, owned := rustKinds[r.Kind()]
+		return owned && !desired[ruleKey(r)] && !stays(r)
+	})
 }
 
 type crateDepsCall struct {
@@ -1489,7 +1538,7 @@ func mergeStale(args language.GenerateArgs, files []string, edition string, name
 	stays := remainingRules(args, files, edition, names, result.Gen, result.Gen)
 	missing, gone := absentSources(args)
 	for _, existing := range args.File.Rules {
-		if _, owned := rustKinds[existing.Kind()]; !owned || desired[ruleKey(existing)] {
+		if _, owned := rustKinds[existing.Kind()]; !owned || common.HeldName(existing) || desired[ruleKey(existing)] {
 			continue
 		}
 		if stays(existing) {

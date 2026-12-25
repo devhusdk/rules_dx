@@ -717,6 +717,9 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 		{Path: "a/pkg", Language: "rust", Value: "anyhow", UsedBy: []string{"a/pkg"}},
 		{Path: "a/pkg", Language: "rust", Value: "anyhow", UsedBy: []string{"a/pkg"}},
 	}
+	TakeNamesTaken()
+	taken := language.GenerateArgs{Rel: "a/pkg", Dir: "/repo/a/pkg", File: changed, Config: cfg, OtherGen: []*rule.Rule{rule.NewRule("filegroup", "tool")}}
+	YieldClaims(taken, "cc", []Claimant{{Name: "tool", Source: "a/pkg/tool.cc", Kind: "cc_binary", Yield: func() {}}})
 	if err := rec.Emit(ignores); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}

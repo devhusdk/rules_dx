@@ -1,0 +1,12 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+filegroup(
+    name = "main_bin",
+    srcs = ["notes.txt"],
+)
+
+typescript_library(
+    name = "main",
+    srcs = ["main.ts"],
+    visibility = ["//visibility:public"],
+)

@@ -42,28 +42,19 @@ alias(
     tags = ["manual"],
 )
 
-[
-    alias(
-        name = name,
-        actual = select({
-            "@platforms//cpu:aarch64": "bin/%s-aarch64-windows.exe" % stub,
-            "@platforms//cpu:x86_64": "bin/%s-x86_64-windows.exe" % stub,
-        }),
-        tags = ["manual"],
-    )
-    for name, stub in {
-        "large_template": "runfiles-stub-large",
-        "template": "runfiles-stub",
-    }.items()
-]
-
 stub_toolchain(
     name = "stub",
     finalizer = ":finalizer",
-    large_template = ":large_template",
+    large_template = select({
+        "@platforms//cpu:aarch64": "bin/runfiles-stub-large-aarch64-windows.exe",
+        "@platforms//cpu:x86_64": "bin/runfiles-stub-large-x86_64-windows.exe",
+    }),
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
-    template = ":template",
+    template = select({
+        "@platforms//cpu:aarch64": "bin/runfiles-stub-aarch64-windows.exe",
+        "@platforms//cpu:x86_64": "bin/runfiles-stub-x86_64-windows.exe",
+    }),
     visibility = ["//python/private/toolchain:__pkg__"],
 )
 
@@ -72,7 +63,10 @@ venv_launcher_toolchain(
     finalizer = ":finalizer",
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
-    template = ":large_template",
+    template = select({
+        "@platforms//cpu:aarch64": "bin/runfiles-stub-large-aarch64-windows.exe",
+        "@platforms//cpu:x86_64": "bin/runfiles-stub-large-x86_64-windows.exe",
+    }),
     visibility = ["//python/private/toolchain:__pkg__"],
 )
 

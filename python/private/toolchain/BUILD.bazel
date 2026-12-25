@@ -26,6 +26,7 @@ toolchain(
     toolchain(
         name = "stub_%s_toolchain" % kind,
         target_compatible_with = ["@platforms//os:windows"],
+        target_settings = ["//config:toolchains_on"],
         toolchain = "//python/private/toolchain/venv_launcher:stub",
         toolchain_type = "@hermetic_launcher//launcher:%s_toolchain_type" % kind,
     )

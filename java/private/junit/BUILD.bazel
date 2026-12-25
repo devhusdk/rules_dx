@@ -17,8 +17,8 @@ java_library(
 )
 
 java_library(
-    name = "empty_test_listener",
-    srcs = ["src/dx/junit/EmptyTestListener.java"],
+    name = "empty_discovery",
+    srcs = ["src/dx/junit/EmptyDiscovery.java"],
     resource_strip_prefix = package_name() + "/src",
     resources = glob(["src/META-INF/services/*"]),
     visibility = ["//visibility:public"],

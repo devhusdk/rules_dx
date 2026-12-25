@@ -28,6 +28,12 @@ Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
 2.13, using a class from a dependency that is not in the target's own `deps` is
 such a warning. Other attributes pass through to `rules_scala`.
 
+## Tests
+
+A `scala_test` whose suites have no test fails. A filter that matches nothing,
+or an ignored test, does not. The same holds for a `main_class` of
+`org.junit.platform.console.ConsoleLauncher`, the JUnit console launcher.
+
 ## Quality
 
 | Check | Default tools |

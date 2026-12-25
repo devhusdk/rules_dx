@@ -108,7 +108,7 @@ def junit_console_kwargs(kwargs):
     """Returns the kwargs of a test on the JUnit console launcher with the listener that fails it when it contains no test."""
     if kwargs.get("main_class") != "org.junit.platform.console.ConsoleLauncher":
         return kwargs
-    return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:empty_test_listener")])
+    return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:empty_discovery")])
 
 def java_test_main_class(name, srcs, package, kwargs, runner):
     """Returns the main class a java_test forwards."""

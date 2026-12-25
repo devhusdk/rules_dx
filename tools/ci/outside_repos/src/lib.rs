@@ -551,7 +551,9 @@ fn failure(stdout: &str, stderr: &str, status: &str) -> String {
         .unwrap_or_else(|| status.to_owned())
 }
 
-fn count_repos(external: &Path) -> u64 {
+#[inline]
+#[must_use]
+pub fn count_repos(external: &Path) -> u64 {
     let repos = fs::read_dir(external)
         .into_iter()
         .flatten()

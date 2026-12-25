@@ -1,0 +1,63 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(default_visibility = VIS_TOOLS)
+
+rust_binary(
+    name = "check_scale",
+    srcs = [
+        "src/generate.rs",
+        "src/main.rs",
+        "src/report.rs",
+        "src/run.rs",
+    ],
+    crate_root = "src/main.rs",
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/bep:dx_bep",
+        "//cli/families:dx_families",
+        "//cli/host_env:dx_host_env",
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/plan:dx_plan",
+        "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
+        "//tools/bazelrc:dx_preset",
+        "//tools/ci/outside_repos",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//tempfile",
+    ],
+)
+
+rust_test(
+    name = "check_scale_test",
+    crate = ":check_scale",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/bep/testing:dx_bep_testing",
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+exports_files(
+    [
+        "src/generate.rs",
+        "src/main.rs",
+        "src/report.rs",
+        "src/run.rs",
+    ],
+    visibility = ["//core/quality:__pkg__"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

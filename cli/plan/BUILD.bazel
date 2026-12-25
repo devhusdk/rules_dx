@@ -80,6 +80,7 @@ rust_library(
         "//tools/bazelrc:__pkg__",
         "//tools/ci:__pkg__",
         "//tools/quality/check_coverage:__pkg__",
+        "//tools/quality/check_scale:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [

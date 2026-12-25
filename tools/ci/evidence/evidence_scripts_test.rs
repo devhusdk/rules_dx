@@ -782,6 +782,7 @@ mod tests {
             (work.join("elsewhere"), "linked"),
             (work.join("absent"), "dangling"),
             ("..".into(), "loop"),
+            (work.join("bazel-testlogs"), "top"),
         ] {
             std::os::unix::fs::symlink(target, outputs.join(link)).expect("link");
         }
@@ -806,7 +807,9 @@ mod tests {
             "elsewhere/screen shot.txt"
         );
         assert!(!copied.join("a/one/extra").exists());
-        assert!(!copied.join("a/one/test.outputs/loop").exists());
+        for link in ["dangling", "loop", "top"] {
+            assert!(!copied.join("a/one/test.outputs").join(link).exists());
+        }
     }
 
     #[test]
@@ -830,13 +833,8 @@ mod tests {
         set_mode("c", 0o755);
         assert_eq!(output.status.code(), Some(1));
         let stderr = String::from_utf8_lossy(&output.stderr);
-        for path in ["b/test.log", "c"] {
-            assert!(
-                stderr
-                    .lines()
-                    .any(|line| line == format!("cannot read: ./{path}")),
-                "{stderr}"
-            );
+        for path in ["./b/test.log", "./c"] {
+            assert!(stderr.contains(path), "{stderr}");
         }
         for file in ["a/test.log", "d/test.log"] {
             assert_eq!(

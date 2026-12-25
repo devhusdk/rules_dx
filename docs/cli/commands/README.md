@@ -400,8 +400,8 @@ Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 ## Main Entry Points
 
-Binary and test rules pick the source file they run the same way, unless you
-set `main`:
+Binary, test, benchmark and fuzz rules pick the source file they run the same
+way, unless you set `main`. `zig_library` picks its root file this way too:
 
 1. The source named `<name>.<ext>`, where `<name>` is the target name.
 2. Otherwise, the only file in `srcs`.

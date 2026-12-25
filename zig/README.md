@@ -36,7 +36,7 @@ path dependencies do not.
 
 ### Writing targets
 
-- `main` is the module root. `srcs` lists the other `.zig` files.
+- `main` is the module root: `<name>.zig`, else the only file in `srcs`. `srcs` lists the other `.zig` files.
 - Other code imports a `zig_library` by its target name. Set `import_name` to
   change it.
 - A `cc_library` in `deps` is imported as `@import("c")`.
@@ -149,7 +149,6 @@ load("@rules_dx//zig:defs.bzl", "zig_bench")
 
 zig_bench(
     name = "parse_bench",
-    main = "parse_bench.zig",
 )
 ```
 

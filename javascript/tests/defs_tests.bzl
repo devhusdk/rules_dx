@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
 load("//core/testing:defs.bzl", "expect_equal", "target_test")
 load("//javascript/private:defs.bzl", "javascript_binary_rejection", "javascript_binary_upstream_data", "javascript_test_rejection")
@@ -34,47 +34,70 @@ def javascript_wrapper_contract_tests(name):
             ),
             expect_equal(
                 "unknown runner is rejected",
-                javascript_test_rejection("vitest", "//:nm", None, {}),
-                "javascript_test runner must be \"jest\" or \"node\", got \"vitest\".",
+                javascript_test_rejection("t", "vitest", "//:nm", None, {}),
+                "javascript_test //javascript/tests:t runner must be \"jest\" or \"node\", got \"vitest\".",
             ),
             expect_equal(
                 "jest needs node_modules",
-                javascript_test_rejection("jest", None, None, {}),
-                "javascript_test with runner = \"jest\" needs node_modules.",
+                javascript_test_rejection("t", "jest", None, None, {}),
+                "javascript_test //javascript/tests:t with runner = \"jest\" needs node_modules.",
             ),
             expect_equal(
                 "jest rejects main",
-                javascript_test_rejection("jest", "//:nm", "main.js", {}),
-                "javascript_test with runner = \"jest\" runs jest; set runner = \"node\" to use main.",
+                javascript_test_rejection("t", "jest", "//:nm", "main.js", {}),
+                "javascript_test //javascript/tests:t with runner = \"jest\" runs jest; set runner = \"node\" to use main.",
             ),
             expect_equal(
                 "jest rejects disabled reporters",
-                javascript_test_rejection("jest", "//:nm", None, {"auto_configure_reporters": False}),
-                "javascript_test with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
+                javascript_test_rejection("t", "jest", "//:nm", None, {"auto_configure_reporters": False}),
+                "javascript_test //javascript/tests:t with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
             ),
             expect_equal(
                 "node needs main",
-                javascript_test_rejection("node", None, None, {}),
-                "javascript_test with runner = \"node\" needs main.",
+                javascript_test_rejection("t", "node", None, None, {}),
+                "javascript_test //javascript/tests:t with runner = \"node\" needs main.",
             ),
             expect_equal(
                 "node rejects node_modules",
-                javascript_test_rejection("node", "//:nm", "main.js", {}),
-                "javascript_test with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
+                javascript_test_rejection("t", "node", "//:nm", "main.js", {}),
+                "javascript_test //javascript/tests:t with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
             ),
             expect_equal(
                 "node rejects the jest config",
-                javascript_test_rejection("node", None, "main.js", {"config": "jest.config.cjs"}),
-                "javascript_test with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
+                javascript_test_rejection("t", "node", None, "main.js", {"config": "jest.config.cjs"}),
+                "javascript_test //javascript/tests:t with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
+            ),
+            expect_equal(
+                "a macro that always runs jest names itself",
+                [
+                    node_fixed_runner_rejection("vue_test", "t", "jest", node_modules, kwargs)
+                    for node_modules, kwargs in [(None, {}), ("//:nm", {"auto_configure_reporters": False}), ("//:nm", {"snapshots": True})]
+                ],
+                [
+                    "vue_test //javascript/tests:t needs node_modules.",
+                    "vue_test //javascript/tests:t keeps the standard reporters.",
+                    None,
+                ],
+            ),
+            expect_equal(
+                "a macro that always runs plain Node names itself",
+                [
+                    node_fixed_runner_rejection("javascript_bench", "t", "node", "//:nm", kwargs)
+                    for kwargs in [{"config": "jest.config.cjs"}, {"env": {"A": "1"}}]
+                ],
+                [
+                    "javascript_bench //javascript/tests:t runs plain Node and takes no `config`.",
+                    None,
+                ],
             ),
             expect_equal(
                 "jest with ordinary kwargs is clean",
-                javascript_test_rejection("jest", "//:nm", None, {"config": "jest.config.cjs", "snapshots": False, "auto_configure_reporters": True}),
+                javascript_test_rejection("t", "jest", "//:nm", None, {"config": "jest.config.cjs", "snapshots": False, "auto_configure_reporters": True}),
                 None,
             ),
             expect_equal(
                 "node with ordinary kwargs is clean",
-                javascript_test_rejection("node", None, "main.js", {"node_options": ["--experimental-vm-modules"], "env": {"DX_PLAIN": "1"}}),
+                javascript_test_rejection("t", "node", None, "main.js", {"node_options": ["--experimental-vm-modules"], "env": {"DX_PLAIN": "1"}}),
                 None,
             ),
             expect_equal(

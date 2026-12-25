@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/rules_ruby)
-Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the build and hides the other programs of the machine from them. It took `cc`, `pkg-config` and `pg_config` from `PATH`, which are not inputs of the action, so machines with different ones shared one cache entry. A failed gem prints the end of its `mkmf.log`, which the script deletes
+Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the build and hides the other programs of the machine from them. It took `cc`, `pkg-config` and `pg_config` from `PATH`, which are not inputs of the action, so machines with different ones shared one cache entry. The configure script and the Makefile of a library inside a gem get the same tools. A failed gem prints its `mkmf.log`, which the script deletes
 --- a/ruby/private/bundle_install/BUILD
 +++ b/ruby/private/bundle_install/BUILD
 @@ -1,4 +1,11 @@
@@ -14,6 +14,21 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
 +    name = "cc_install",
 +    visibility = ["//visibility:public"],
 +)
+--- a/ruby/private/bundle_install/bundle_install.cmd.tpl
++++ b/ruby/private/bundle_install/bundle_install.cmd.tpl
+@@ -18,6 +18,12 @@
+ {binstubs_cmd}
+ set "binstubs_status=%errorlevel%"
+ 
++rem RubyGems points to mkmf.log for the reason of a failure. A finished extension has gem.build_complete.
++if not "%install_status%"=="0" for /r "%CD%\%bundle_dir%" %%G in (mkmf.log) do if exist "%%G" if not exist "%%~dpGgem.build_complete" (
++  echo The log %%G:
++  type "%%G"
++) 1>&2
++
+ rem The build logs and the extension Makefiles name the output base and a random temporary directory.
+ rem mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
+ for /r "%CD%\%bundle_dir%" %%G in (gem_make.out mkmf.log) do if exist "%%G" del "%%G"
 --- a/ruby/private/bundle_install/bundle_install.sh.tpl
 +++ b/ruby/private/bundle_install/bundle_install.sh.tpl
 @@ -1,5 +1,20 @@
@@ -24,9 +39,9 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
 +if [ "$#" -gt 4 ]; then
 +  tools_dir="$PWD/$1.tools"
 +  tools=()
-+  for tool in awk basename bash cat chmod cmp cp cut date diff dirname echo egrep env expr false fgrep \
++  for tool in awk basename bash bzcat cat chmod cmp cp cut date diff dirname echo egrep env expr false fgrep \
 +    find grep gzip head id install ln ls make mkdir mktemp mv od patch printf pwd readlink realpath rm \
-+    rmdir sed sh sleep sort tail tar tee test touch tr true uname uniq wc xargs xz; do
++    rmdir sed sh sleep sort tail tar tee test touch tr true uname uniq wc xargs xz xzcat; do
 +    tool="$(type -P "$tool")" && tools+=("$tool")
 +  done
 +  mkdir -p "$tools_dir"
@@ -37,11 +52,12 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
  {env}
  
  # The output paths are arguments because Bazel cannot map paths written into this script.
-@@ -7,6 +22,11 @@
+@@ -7,6 +22,12 @@
  binstubs_dir="$2"
  bundler_exe="$3"
  reproducible_paths="$4"
 +if [ "$#" -gt 4 ]; then
++  export RULES_RUBY_TOOLS="$tools_dir"
 +  export RULES_RUBY_CC="$PWD/$5"
 +  shift 5
 +  export RULES_RUBY_CC_ROOTS="$(IFS=:; echo "$*")"
@@ -49,7 +65,7 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
  export BUNDLE_BIN="{relative_dir}$binstubs_dir"
  export BUNDLE_PATH="{relative_dir}$bundle_dir"
  
-@@ -22,6 +42,18 @@
+@@ -22,14 +43,34 @@
  {binstubs_cmd}
  binstubs_status=$?
  
@@ -68,7 +84,15 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
  # The build logs and the extension Makefiles name the sandbox, a random temporary directory and
  # the Ruby toolchain. mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
  find "$bundle_dir" \( -name gem_make.out -o -name mkmf.log \) -delete
-@@ -30,6 +62,7 @@
+ find "$bundle_dir" -name extconf.rb | while IFS= read -r extconf; do rm -f "${extconf%/*}/Makefile"; done
++# The configure script of a library inside a gem leaves more files that name the sandbox, and
++# libtool links to them. Bazel rejects an output with a link to a missing file.
++for ext in "$bundle_dir"/*/*/gems/*/ext; do
++  if [ ! -d "$ext" ]; then continue; fi
++  grep -rlIF -- "$RULES_RUBY_BUILD_ROOT" "$ext" | while IFS= read -r file; do rm -f "$file"; done
++  find "$ext" -type l ! -exec test -e {} \; -exec rm -f {} \;
++done
+ 
  # The standalone install writes a shim for Bundler itself that names the real path of Bundler's
  # directory, outside the sandbox. The other shims name only the installed gems.
  rm -f "$binstubs_dir/bundler"
@@ -86,7 +110,7 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
  load("//ruby/private:providers.bzl", "BundlerInfo", "GemInfo", "RubyFilesInfo")
  load(
      "//ruby/private:utils.bzl",
-@@ -17,12 +18,35 @@
+@@ -17,12 +18,38 @@
  # loads them, so that RUNPATH only recorded where the toolchain was unpacked.
  # On macOS the linker records the absolute path and time of every object file. The install deletes
  # those objects, so -S drops the records.
@@ -117,20 +141,37 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
 +    config["LDSHARED"] = config["DLDSHARED"] = "$(CC) -shared"
 +    config["LDSHAREDXX"] = "$(CXX) -shared"
 +    config["RANLIB"] = "$(AR) s"
++    # These are for the compiler that built Ruby. mkmf tests a flag with -Werror, so one unknown
++    # warning option makes append_cflags and append_cppflags drop every flag of a gem.
++    config["warnflags"] = ""
 +    %w[LDFLAGS DLDFLAGS LIBS].each { |name| config[name] = [config[name], *cc[name]].join(" ") }
 +  end
    flags = "-gno-record-gcc-switches -ffile-prefix-map=$(RULES_RUBY_BUILD_ROOT)=/proc/self/cwd -ffile-prefix-map=$(RULES_RUBY_BUNDLE_PATH)=/vendor/bundle"
    prefix = RbConfig::CONFIG["prefix"].to_s
    unless prefix.empty? || prefix.include?(" ")
-@@ -33,6 +57,7 @@
+@@ -33,6 +60,21 @@
    if RbConfig::CONFIG["host_os"].to_s.include?("darwin")
      %w[LDSHARED LDSHAREDXX].each { |name| config[name] = "#{config[name]} -Wl,-S" }
    end
-+  %w[CC CXX CPP LDSHARED DLDSHARED LDSHAREDXX AR RANLIB].each { |name| RbConfig::CONFIG[name] = RbConfig.expand(config[name].dup, config) } unless cc.empty?
++  unless cc.empty?
++    %w[CC CXX CPP LDSHARED DLDSHARED LDSHAREDXX AR RANLIB].each { |name| RbConfig::CONFIG[name] = RbConfig.expand(config[name].dup, config) }
++    # The configure script of a library inside a gem reads the tools from the environment.
++    %w[CC CXX CPP AR RANLIB].each { |name| ENV[name] ||= RbConfig::CONFIG[name] }
++    # LIBS comes after the objects, where GNU ld finds the symbols they need.
++    libraries, options = cc["LDFLAGS"].partition { |flag| flag.start_with?("-l") }
++    {"LDFLAGS" => options, "LIBS" => libraries + cc["LIBS"]}.each { |name, value| ENV[name] ||= RbConfig.expand(value.join(" "), config) }
++    program = ->(name) { `#{RbConfig::CONFIG["CC"]} #{ENV["LDFLAGS"]} -print-prog-name=#{name}`.chomp }
++    ENV["LD"] ||= program.(["ld", ENV["LDFLAGS"][/-fuse-ld=(\\S+)/, 1]].compact.join("."))
++    # Makefiles also run these by name. A toolchain need not have all of them.
++    %w[ar nm ranlib strip].each do |name|
++      tool, link = program.(name), File.join(ENV["RULES_RUBY_TOOLS"], name)
++      File.symlink(tool, link) if File.absolute_path?(tool) && File.exist?(tool) && !File.symlink?(link)
++    end
++  end
    config["RPATHFLAG"] = ""
    config.keys.each do |key|
      value = config[key]
-@@ -186,12 +211,20 @@
+@@ -186,12 +228,20 @@
      args.add_all([bundle_path, binstubs], expand_directories = False)
      args.add_all([bundler], expand_directories = False, format_each = bundler_exe_format)
      args.add(reproducible_paths)
@@ -152,7 +193,7 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
          outputs = [binstubs, bundle_path],
          mnemonic = "BundleInstall",
          progress_message = "Running bundle install (%{label})",
-@@ -298,6 +331,12 @@
+@@ -298,6 +348,12 @@
              allow_single_file = True,
              default = "@rules_ruby//ruby/private/bundle_install:bundle_install.cmd.tpl",
          ),

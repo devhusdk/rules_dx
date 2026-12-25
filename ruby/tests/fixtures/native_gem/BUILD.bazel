@@ -12,6 +12,22 @@ package(
 )
 
 rb_gem_build(
+    name = "configure_probe-1.0.0",
+    srcs = ["ext/configure_probe/extconf.rb"],
+    data = [
+        "ext/configure_probe/bundled/bundled.c",
+        "ext/configure_probe/configure",
+        "ext/configure_probe/configure_probe.c",
+    ],
+    gemspec = "configure_probe.gemspec",
+)
+
+rb_gem(
+    name = "configure_probe",
+    gem = ":configure_probe-1.0.0",
+)
+
+rb_gem_build(
     name = "native_probe-1.0.0",
     srcs = ["ext/native_probe/extconf.rb"],
     data = ["ext/native_probe/native_probe.cc"],
@@ -56,7 +72,10 @@ rb_bundle_install(
     }),
     gemfile = "Gemfile",
     gemfile_lock = "Gemfile.lock",
-    gems = [":native_probe"],
+    gems = [
+        ":configure_probe",
+        ":native_probe",
+    ],
 )
 
 filegroup(

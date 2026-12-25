@@ -33,10 +33,14 @@ bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
 with `BUNDLE_FROZEN=true`, so Bundler never rewrites the lock.
 
 On Linux, native gems compile with the C++ toolchain of the build, not with a
-compiler on the machine. The headers, libraries, `pkg-config` and `pg_config`
-of the machine are not visible to them. A gem that links to a library, such as
-`pg` to `libpq`, needs that library from the build. The `@gems` hub has no
-setting for this yet, so install such a bundle with `rb_bundle_install`:
+compiler on the machine. A `configure` script inside a gem uses that toolchain
+too. On macOS native gems compile with Xcode, and on Windows with the compiler
+that comes with the pinned Ruby.
+
+On Linux native gems do not see the headers, libraries, `pkg-config` and
+`pg_config` of the machine. A gem that links to a library, such as `pg` to
+`libpq`, needs that library from the build. The `@gems` hub has no setting for
+this yet, so install such a bundle with `rb_bundle_install`:
 
 ```python
 load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")

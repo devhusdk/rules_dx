@@ -1,6 +1,4 @@
-use super::{
-    AuditError, QueryBazel, no_dependency_sets, parse_locked_for_configured, uncovered_message,
-};
+use super::{AuditError, QueryBazel, no_dependency_sets, parse_locked_for_configured};
 use crate::audit_locks::{LockPaths, bazel_inputs_for_configured};
 use core::cell::RefCell;
 use dx_adopt::dependency_sets;
@@ -46,30 +44,6 @@ fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> Option<AuditError>
     };
     let locks = vec![(lock.to_owned(), "{}".to_owned())];
     parse_locked_for_configured(Path::new("/ws"), &set, &locks).err()
-}
-
-#[test]
-fn uncovered_message_names_the_set_and_its_backend() {
-    let cases = [
-        (
-            "tools",
-            "uv",
-            "failed to assess tools: no advisory backend for set tools (uv); accept it with an [[uncovered]] entry in security.toml",
-        ),
-        (
-            "powershell",
-            "powershell",
-            "failed to assess powershell: no advisory backend for PowerShell Gallery modules; NuGet.org advisories do not apply; accept it with an [[uncovered]] entry in security.toml",
-        ),
-        (
-            "rocks",
-            "luarocks",
-            "failed to assess rocks: no advisory backend for LuaRocks rocks; OSV defines no LuaRocks ecosystem (https://ossf.github.io/osv-schema/); accept it with an [[uncovered]] entry in security.toml",
-        ),
-    ];
-    for (label, ecosystem, expected) in cases {
-        assert_eq!(uncovered_message(label, ecosystem), expected, "{ecosystem}");
-    }
 }
 
 #[test]

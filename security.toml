@@ -629,11 +629,6 @@ reason = "Golden inputs that only Gazelle reads. Their packages are never instal
 expires = "2027-06-01"
 
 [[uncovered]]
-path = "powershell/private/deps/{powershell.lock.json,PSGallery.requirements.psd1}"
-reason = "The PowerShell Gallery has no advisory source. The files hold only Pester, the test runner."
-expires = "2027-06-01"
-
-[[uncovered]]
 path = "tools/docs/components/tests/fixture/consumer/{package.json,pnpm-lock.yaml}"
 reason = "Test inputs. No released artifact contains their packages."
 expires = "2027-06-01"
@@ -696,24 +691,4 @@ expires = "2027-06-01"
 [[uncovered]]
 path = "lua/private/tools/lock/testdata/*.rockspec"
 reason = "Test inputs of the lock tool. Their packages do not exist."
-expires = "2027-06-01"
-
-[[uncovered]]
-set = "dub_d.tests.fixtures.d_app"
-reason = "OSV has no DUB ecosystem, so there are no advisories to check. Test inputs, not shipped."
-expires = "2027-06-01"
-
-[[uncovered]]
-set = "dub_d.tests.fixtures.dub"
-reason = "OSV has no DUB ecosystem, so there are no advisories to check. Test inputs, not shipped."
-expires = "2027-06-01"
-
-[[uncovered]]
-set = "fpm_fortran.tests.fixtures.fpm_deps"
-reason = "OSV has no fpm ecosystem, so there are no advisories to check. Test inputs, not shipped."
-expires = "2027-06-01"
-
-[[uncovered]]
-set = "rocks_lua.tests.luarocks"
-reason = "OSV has no LuaRocks ecosystem, so there are no advisories to check. Test inputs, not shipped."
 expires = "2027-06-01"

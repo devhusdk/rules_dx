@@ -54,10 +54,10 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `cabal.lock` of `@rules_dx//haskell:extensions.bzl` | `name` | `cabal.project` beside the lock | `lock` and `cabal.project.freeze` beside it, and a stack.yaml.lock when there is one |
 | `ansible.lock` of `@rules_dx//ansible:extensions.bzl` | `name` | `requirements.yml` beside the lock | `lock` |
 | `bicep.lock` of `@rules_dx//bicep:extensions.bzl` | `name` | `*.bicep` beside the lock | `lock` |
+| `powershell.lock` of `@rules_dx//powershell:extensions.bzl` | `name` | `PSGallery.requirements.psd1` beside the lock | `lock` |
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
 - With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). For `dx security` and `dx license`, see [their scopes](audit.md#scopes).
-- A `powershell.lock` hub is not a dependency set. `dx generate --apply` writes its `powershell.lock.json`, but `dx update` does not read it. dx has no advisories for it, so `dx security` reports the lock file until an [`[[uncovered]]`](audit.md#securitytoml) entry accepts it.
 
 ## npm
 
@@ -291,7 +291,7 @@ luarocks.lock(
 use_repo(luarocks, "rocks")
 ```
 
-- No advisory source covers LuaRocks, so `dx security` needs an [`[[uncovered]]`](audit.md#securitytoml) entry for the set.
+- `dx security` has no advisory source for luarocks, so it reports the set as not checked.
 - `dx update --apply <set>` runs the pinned luarocks resolver, which resolves the `dependencies` of the `*.rockspec` from luarocks.org and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
 
 ## dub
@@ -307,7 +307,7 @@ use_repo(dub, "dub_deps")
 
 - `dub.json` must sit beside `dub.lock.json`.
 - `dx update --apply <set>` runs the pinned dub resolver, which resolves `dub.json` against `code.dlang.org`, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
-- No advisory source covers dub, so `dx security` needs an [`[[uncovered]]`](audit.md#securitytoml) entry for the set.
+- `dx security` has no advisory source for dub, so it reports the set as not checked.
 
 ## fpm
 
@@ -322,7 +322,7 @@ use_repo(fpm, "fpm_deps")
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
 - `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. It updates the whole set; `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
-- No advisory source covers fpm, so `dx security` needs an [`[[uncovered]]`](audit.md#securitytoml) entry for the set.
+- `dx security` has no advisory source for fpm, so it reports the set as not checked.
 
 ## zig
 
@@ -339,7 +339,7 @@ use_repo(zig, "zig")
 
 - `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. `.path` dependencies are skipped.
 - `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
-- `dx security` has no advisory source for zig.
+- `dx security` has no advisory source for zig, so it reports the set as not checked.
 
 ## opam
 
@@ -431,7 +431,7 @@ use_repo(ansible, "ansible_collections")
 
 - `ansible.lock.json` is `lock`; `requirements.yml` is the manifest and must sit beside it. Each `collections` entry needs a `namespace.collection` `name` and an exact `version`. dx does not resolve collection dependencies, so list them too.
 - `dx update --apply <set>` runs the pinned Galaxy resolver, which downloads each Galaxy archive and rewrites `ansible.lock.json`. `dx update` runs it in check mode. It does not move versions, and `<set>:<namespace.collection>` is refused. `--offline` fails with `offline_required`.
-- `dx security` has no advisory source for ansible.
+- `dx security` has no advisory source for ansible, so it reports the set as not checked.
 
 ## bicep
 
@@ -447,4 +447,19 @@ use_repo(bicep, "bicep")
 - The manifests are the `*.bicep` files beside `bicep.lock.json`. Each `br:HOST/PATH:TAG` or `br/public:PATH:TAG` module reference is locked to its manifest and layer sha256. One module takes one tag per set. A check runs the lock step with `--check` and fails when the lock is stale.
 - To move a module, edit the tag in the `.bicep` file and run `dx generate --apply` or `dx update --apply <set>`. dx never picks a registry tag.
 - A locked module is `@<set>//HOST/PATH`, for example `@bicep//mcr.microsoft.com/bicep/avm/res/storage/storage-account`.
-- `dx security` has no advisory source for bicep.
+- `dx security` has no advisory source for bicep, so it reports the set as not checked.
+
+## powershell
+
+```starlark
+powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")
+powershell.lock(
+    name = "psgallery",
+    lock = "//:powershell.lock.json",
+)
+use_repo(powershell, "psgallery")
+```
+
+- `PSGallery.requirements.psd1` must sit beside `powershell.lock.json` and name an exact version for each module.
+- `dx update --apply <set>` runs the pinned PowerShell resolver, which reads the manifest and rewrites `powershell.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx security` has no advisory source for powershell, so it reports the set as not checked.

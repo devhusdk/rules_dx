@@ -308,7 +308,7 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
     );
     let moved = git.replace("#abc", "#def");
     let forked = git.replace("/o/x", "/other/x");
-    let obsolete = "matches no uncovered set, package, hub or file; remove it explicitly";
+    let obsolete = "matches no uncovered package, hub or file; remove it explicitly";
     for (case, packages, policy, problem) in [
         ("accepted", &git, accepted_x.clone(), None),
         (

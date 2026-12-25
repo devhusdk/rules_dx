@@ -70,7 +70,7 @@ pub(super) fn accept_security(
                 .find(|target| target.label() == name)
                 .ok_or_else(|| {
                     DxError::usage(format!(
-                        "--accept {spec} matches no uncovered set, package, hub or file"
+                        "--accept {spec} matches no uncovered package, hub or file"
                     ))
                 })?;
             entries.push(Entry {

@@ -1,6 +1,6 @@
 use super::{
     NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
-    manifest_of, named, package_licenses, results_complete, run_with,
+    json_events, manifest_of, named, package_licenses, results_complete, run_with,
 };
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
@@ -369,8 +369,6 @@ fn dub_harness(name: &str) -> Harness {
     harness
 }
 
-const DUB_SET: (&str, &str) = ("set", "dub_deps");
-
 fn security_accepting(
     harness: &Harness,
     scope: &str,
@@ -397,31 +395,182 @@ fn a_powershell_lock_beside_a_set_is_reported_until_accepted() {
     let harness = dub_harness("powershell-lock");
     let lock = format!("ps/{}", Ecosystem::PowerShell.lockfile());
     harness.write_source(&lock, "{}");
-    let (open, open_out, _) = security_accepting(&harness, "//...", &[DUB_SET]);
+    let (open, open_out, _) = security_accepting(&harness, "//...", &[]);
     assert_eq!(open, 1i32, "{open_out}");
     assert_eq!(
         findings(&open_out),
         [("vuln/unowned-lock".to_owned(), lock.clone())],
         "{open_out}"
     );
-    let (code, out, err) = security_accepting(&harness, "//...", &[DUB_SET, ("path", &lock)]);
+    let (code, out, err) = security_accepting(&harness, "//...", &[("path", &lock)]);
     assert_eq!(code, 0i32, "{out}{err}");
 }
 
 #[test]
-fn an_uncovered_entry_must_match_a_set_or_a_file_in_a_whole_run() {
+fn an_uncovered_entry_must_match_a_hub_or_a_file_in_a_whole_run() {
     let harness = dub_harness("stale-entry");
-    let (clean, clean_out, clean_err) = security_accepting(&harness, "//...", &[DUB_SET]);
-    assert_eq!(clean, 0i32, "{clean_out}{clean_err}");
-    let stale = [DUB_SET, ("path", "gone/*")];
-    let (failed, failed_out, _) = security_accepting(&harness, "//...", &stale);
-    assert_eq!(failed, 1i32, "{failed_out}");
-    assert!(
-        error_event(&failed_out).1.contains("gone/* matches no"),
-        "{failed_out}"
+    for (key, name) in [("path", "gone/*"), ("set", "dub_deps")] {
+        let stale = [(key, name)];
+        let (failed, failed_out, _) = security_accepting(&harness, "//...", &stale);
+        assert_eq!(failed, 1i32, "{failed_out}");
+        assert!(
+            error_event(&failed_out)
+                .1
+                .contains(&format!("{name} matches no")),
+            "{failed_out}"
+        );
+        let (named_scope, named_out, named_err) = security_accepting(&harness, "dub_deps", &stale);
+        assert_eq!(named_scope, 0i32, "{named_out}{named_err}");
+    }
+}
+
+fn notices(out: &str) -> Vec<(String, String)> {
+    let text = |value: &serde_json::Value| value.as_str().expect("string field").to_owned();
+    json_events(out)
+        .iter()
+        .filter(|event| event["event"] == "notice")
+        .map(|event| (text(&event["code"]), text(&event["message"])))
+        .collect()
+}
+
+const GALLERY: &str = "@{\n    Pester = '5.7.1'\n}\n";
+const GALLERY_DIGEST: &str = "97041380df1871199d53d553bc55f9575e45ad86e551e5eba98ac772353d7c26";
+
+fn gallery_lock(digest: &str) -> String {
+    format!(
+        r#"{{"schema": 1, "ecosystem": "powershell", "inputs": {{"{}": "{digest}"}}, "packages": [{{"name": "Pester", "version": "5.7.1"}}]}}"#,
+        manifest_of(Ecosystem::PowerShell)
+    )
+}
+
+fn gallery_harness(name: &str) -> Harness {
+    let harness = dub_harness(name);
+    let lock = Ecosystem::PowerShell.lockfile();
+    harness.write_source(
+        "MODULE.bazel",
+        &format!(
+            "{DUB_MODULE}powershell = use_extension(\"@rules_dx//powershell:extensions.bzl\", \"powershell\")\npowershell.lock(name = \"gallery\", lock = \"//ps:{lock}\")\n"
+        ),
     );
-    let (named_scope, named_out, named_err) = security_accepting(&harness, "dub_deps", &stale);
-    assert_eq!(named_scope, 0i32, "{named_out}{named_err}");
+    harness.write_source(
+        &format!("ps/{}", manifest_of(Ecosystem::PowerShell)),
+        GALLERY,
+    );
+    harness.write_source(&format!("ps/{lock}"), &gallery_lock(GALLERY_DIGEST));
+    harness
+}
+
+#[test]
+fn sets_without_advisories_are_named_as_not_checked() {
+    let harness = gallery_harness("not-checked");
+    let checked = "no findings; not checked: dub, 1 package; powershell, 1 package";
+    let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        notices(&out),
+        [("audit_not_checked".to_owned(), checked.to_owned())],
+        "{out}"
+    );
+    let (text_code, text, text_err) = run_with(&["security"], &clean_runner(), &harness);
+    assert_eq!(
+        (text_code, text.as_str(), text_err.as_str()),
+        (
+            0i32,
+            format!(
+                "Running audit security for //...\naudit security: {checked}\ndx security/license: 1 partly checked, 0 failed\n"
+            )
+            .as_str(),
+            ""
+        )
+    );
+    let argv = ["security", "--report=sarif=-"];
+    let (sarif_code, sarif, sarif_err) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(sarif_code, 0i32, "{sarif}{sarif_err}");
+    let document: serde_json::Value = serde_json::from_str(&sarif).expect("SARIF");
+    let noted: Vec<(&str, &str)> = document["runs"]
+        .as_array()
+        .expect("runs")
+        .iter()
+        .filter_map(|run| {
+            let note = &run["invocations"][0]["toolExecutionNotifications"][0]["message"]["text"];
+            Some((run["tool"]["driver"]["name"].as_str()?, note.as_str()?))
+        })
+        .collect();
+    assert_eq!(
+        noted,
+        [("vuln", "not checked: dub, 1 package; powershell, 1 package")],
+        "{sarif}"
+    );
+}
+
+#[test]
+fn a_failed_run_still_names_what_it_did_not_check() {
+    let harness = gallery_harness("not-checked-failed");
+    harness.write_source("tools/requirements.txt", "requests==2.32.0\n");
+    let (code, out, _) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 1i32, "{out}");
+    let (_, message) = error_event(&out);
+    assert!(
+        message.ends_with("; not checked: dub, 1 package; powershell, 1 package"),
+        "{message}"
+    );
+    assert_eq!(notices(&out), [], "{out}");
+}
+
+#[test]
+fn a_set_without_advisories_still_needs_a_current_lock() {
+    use std::fs;
+    let lock = format!("ps/{}", Ecosystem::PowerShell.lockfile());
+    let manifest = format!("ps/{}", manifest_of(Ecosystem::PowerShell));
+    let current = gallery_lock(GALLERY_DIGEST);
+    let stale = format!("{lock} is stale: it does not match {manifest}; run `dx generate --apply`");
+    let cases: [(&str, Option<&str>, Option<&str>, String); 5] = [
+        (
+            "missing",
+            None,
+            Some(GALLERY),
+            format!("could not read {lock}: no such file"),
+        ),
+        (
+            "unreadable",
+            Some("{"),
+            Some(GALLERY),
+            format!("could not parse {lock}: "),
+        ),
+        (
+            "conflicted",
+            Some("<<<<<<< HEAD\n"),
+            Some(GALLERY),
+            format!("could not parse {lock}: "),
+        ),
+        (
+            "edited",
+            Some(&current),
+            Some("@{\n    Pester = '5.8.0'\n}\n"),
+            stale.clone(),
+        ),
+        ("no manifest", Some(&current), None, stale),
+    ];
+    for (case, text, source, problem) in cases {
+        let harness = gallery_harness("lock-state");
+        for (path, content) in [(&lock, text), (&manifest, source)] {
+            match content {
+                Some(content) => {
+                    harness.write_source(path, content);
+                }
+                None => fs::remove_file(harness.workspace.join(path)).expect("remove"),
+            }
+        }
+        for scope in ["//...", "gallery"] {
+            let argv = ["security", "--output=json", scope];
+            let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
+            assert_eq!(code, 1i32, "{case} {scope}: {out}{err}");
+            let (name, message) = error_event(&out);
+            assert_eq!(name, "audit_failed", "{case} {scope}: {out}");
+            assert!(message.contains(&problem), "{case} {scope}: {message}");
+            assert_eq!(notices(&out), [], "{case} {scope}: {out}");
+        }
+    }
 }
 
 #[test]
@@ -431,7 +580,7 @@ fn an_uncovered_package_of_a_set_that_is_not_assessed_is_reported() {
     harness.write_source(
         "security.toml",
         &format!(
-            "[[uncovered]]\nset = \"dub_deps\"\n{accepted}[[uncovered]]\nset = \"dub_deps\"\npackage = \"vibe-d\"\nsource = \"https://github.com/o/vibe-d\"\n{accepted}"
+            "[[uncovered]]\nset = \"dub_deps\"\npackage = \"vibe-d\"\nsource = \"https://github.com/o/vibe-d\"\n{accepted}"
         ),
     );
     for scope in ["//...", "dub_deps"] {
@@ -449,7 +598,7 @@ fn an_uncovered_package_of_a_set_that_is_not_assessed_is_reported() {
 
 fn assert_reported_until_accepted(harness: &Harness, rule: &str, path: &str, target: (&str, &str)) {
     let (_, name) = target;
-    let (open, open_out, _) = security_accepting(harness, "//...", &[DUB_SET]);
+    let (open, open_out, _) = security_accepting(harness, "//...", &[]);
     assert_eq!(open, 1i32, "{name}: {open_out}");
     assert_eq!(
         findings(&open_out),
@@ -457,7 +606,7 @@ fn assert_reported_until_accepted(harness: &Harness, rule: &str, path: &str, tar
         "{name}: {open_out}"
     );
     assert!(open_out.contains(name), "{name}: {open_out}");
-    let (code, out, err) = security_accepting(harness, "//...", &[DUB_SET, target]);
+    let (code, out, err) = security_accepting(harness, "//...", &[target]);
     assert_eq!(code, 0i32, "{name}: {out}{err}");
     assert_eq!(findings(&out), [], "{name}: {out}");
 }
@@ -491,7 +640,7 @@ fn a_manifest_beside_a_set_is_reported_until_accepted() {
     }
     let harness = dub_harness("empty-manifest");
     harness.write_source("tools/requirements.txt", "# nothing yet\n");
-    let (code, out, err) = security_accepting(&harness, "//...", &[DUB_SET]);
+    let (code, out, err) = security_accepting(&harness, "//...", &[]);
     assert_eq!(code, 0i32, "{out}{err}");
 }
 
@@ -530,7 +679,7 @@ fn a_link_is_reported_unless_its_target_is_audited_or_reported() {
     assert_reported_until_accepted(&harness, "vuln/unowned-lock", lock, ("path", lock));
     harness.write_source(&format!("app/{lock}"), "");
     link(&format!("app/{lock}"), &format!("locks/{lock}"));
-    let (_, out, _) = security_accepting(&harness, "//...", &[DUB_SET, ("path", lock)]);
+    let (_, out, _) = security_accepting(&harness, "//...", &[("path", lock)]);
     assert_eq!(
         findings(&out),
         [("vuln/unowned-lock".to_owned(), format!("app/{lock}"))],

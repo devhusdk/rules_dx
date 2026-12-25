@@ -28,6 +28,7 @@ notice_codes! {
     AncestorOwned = "ancestor_owned",
     AuditAccepted = "audit_accepted",
     AuditLicenseClean = "audit_license_clean",
+    AuditNotChecked = "audit_not_checked",
     AuditSecurityClean = "audit_security_clean",
     BazelUnused = "bazel_unused",
     BranchTakenOver = "branch_taken_over",

@@ -57,6 +57,7 @@ pub(crate) struct FamilyRun {
     pub(crate) licensed: Vec<LicensedPackage>,
     pub(crate) outcomes: Vec<FamilyOutcome>,
     pub(crate) sarif_tools: BTreeSet<String>,
+    pub(crate) unchecked: Option<String>,
 }
 
 impl FamilyRun {
@@ -170,6 +171,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         run.sarif_tools.extend([tool.to_owned()]);
     }
     run.diagnostics.extend(result.diagnostics);
+    run.unchecked = result.unchecked;
     run.record(
         dx_audit::AuditFamily::Security,
         result.status,

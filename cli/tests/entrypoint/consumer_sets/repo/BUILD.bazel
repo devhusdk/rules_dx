@@ -233,10 +233,7 @@ if DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --wo
   echo "security passed without cached advisories" >&2
   exit 1
 fi
-if DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --workspace "$$ok" rocks > "$(execpath security_luarocks_json.txt)" 2>/dev/null; then
-  echo "security passed for a LuaRocks set without an uncovered entry" >&2
-  exit 1
-fi
+DX_GITLEAKS_BIN="$$gitleaks" "$$public" security --output=json --offline --workspace "$$ok" rocks > "$(execpath security_luarocks_json.txt)"
 if "$$public" update vendor:acme/other 1.0.0 --apply --output=json --workspace "$$ok" > "$(execpath edit_composer.txt)" 2>/dev/null; then
   echo "update declared a package in a configured composer set" >&2
   exit 1

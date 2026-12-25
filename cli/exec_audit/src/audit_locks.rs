@@ -18,6 +18,7 @@ use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
 use dx_lockfiles::cargo;
+use dx_lockfiles::hub;
 use dx_lockfiles::npm_registries::{self, NpmRegistry};
 use dx_output::DiagnosticEvent;
 use dx_output::PackageRef;
@@ -35,12 +36,6 @@ impl AuditTarget<'_> {
     pub(crate) fn advisory_covered(&self) -> bool {
         match *self {
             AuditTarget::Configured(set) => set.ecosystem.advisory_family().is_some(),
-        }
-    }
-
-    pub(crate) fn ecosystem_name(&self) -> &str {
-        match *self {
-            AuditTarget::Configured(set) => set.ecosystem.name(),
         }
     }
 
@@ -480,6 +475,34 @@ pub(crate) fn lock_texts_for_configured(
         }
     }
     Ok(out)
+}
+
+pub(crate) fn check_recorded_inputs(
+    workspace: &Path,
+    locks: &[(String, String)],
+) -> Result<(), AuditError> {
+    for entry in locks {
+        let (rel, text) = (&entry.0, &entry.1);
+        let recorded = hub::inputs(text).map_err(|error| AuditError::LockParse {
+            rel: rel.clone(),
+            detail: DxError::failure(format!("invalid lock: {error}")),
+        })?;
+        for (name, digest) in recorded {
+            let input = beside(lock_folder(rel), &name);
+            let is_current = match dx_digest::sha256_file_hex(&workspace.join(&input)) {
+                Ok(found) => found == digest,
+                Err(error) if error.kind() == ErrorKind::NotFound => false,
+                Err(error) => return Err(AuditError::Read { rel: input, error }),
+            };
+            if !is_current {
+                return Err(AuditError::LockStale {
+                    input,
+                    rel: rel.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn bazel_inputs_for_configured(

@@ -368,6 +368,12 @@ pub struct LuaRocksLock<'life_a> {
     pub name: &'life_a str,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PowerShellLock<'life_a> {
+    pub line: usize,
+    pub lock: &'life_a str,
+    pub name: &'life_a str,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FpmLock<'life_a> {
     pub line: usize,
     pub lock: &'life_a str,

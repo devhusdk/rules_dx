@@ -60,8 +60,7 @@ The hub has one `lua_library` per rock. What the lock accepts:
   `a.b`.
 
 `dx security` and `dx license` read `luarocks.lock.json`. OSV has no
-LuaRocks ecosystem, so `dx security` reports the set as uncovered. Accept
-that with `--accept uncovered:<set>`.
+LuaRocks ecosystem, so `dx security` reports the set as not checked.
 
 ### The lock without dx
 

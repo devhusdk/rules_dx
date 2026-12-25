@@ -2,7 +2,8 @@ use crate::parse::{extension_arg, literal, required};
 use crate::types::{
     AnsibleCollections, BicepLock, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
     GoModFile, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError, NpmLock,
-    NugetLock, OpamPackages, PubLock, RubyLock, SwiftPmLock, UvProject, Value, ZigLock,
+    NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock, UvProject, Value,
+    ZigLock,
 };
 use crate::{
     DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
@@ -258,6 +259,20 @@ impl ModuleFile {
             .chain(own)
             .map(|call| {
                 Ok(OpamPackages {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    #[inline]
+    pub fn powershell_locks(&self) -> Result<Vec<PowerShellLock<'_>>, ModuleError> {
+        const TAG: &str = "powershell.lock";
+        self.dx_tags("powershell", "powershell", "lock")
+            .map(|call| {
+                Ok(PowerShellLock {
                     line: call.line,
                     lock: required(call, TAG, "lock")?,
                     name: required(call, TAG, "name")?,

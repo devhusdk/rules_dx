@@ -61,8 +61,8 @@ A scope is a dependency set name, a package or a target. A target is something B
 - Each set reads its whole lock file.
 - A scope that owns no set exits `2`.
 - With no dependency set in `MODULE.bazel`, a run on `//...` passes only if dx finds none of the files and hubs below. `dx security` still scans for secrets. If dx finds one, both commands exit `2` and name it. Any other scope exits `2` too.
-  - A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `powershell.lock.json`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
-  - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `PSGallery.requirements.psd1`, `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
+  - A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
+  - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
   - A Maven, Cargo or npm hub without a lock file.
 - An [`[[uncovered]]`](#securitytoml) entry in `security.toml` that names the file or the hub makes both commands pass over it.
 - That search skips git-ignored files, `node_modules` and folders with [`# dx:exclude`](config.md#leave-out-a-folder). It does read nested Bazel modules, which are directories with their own `MODULE.bazel`. Run dx in such a directory to check it, and accept its files here with an `[[uncovered]]` pattern such as `e2e/**`. The search does not know `pom.xml`, `build.gradle`, `.csproj`, `Pipfile`, `Chart.yaml` or Terraform files, so a workspace with only those passes unchecked.
@@ -84,7 +84,7 @@ JSON emits `command_started`, the events below and `command_finished`. Each find
 - License: tool `license`, rule `license/<license>`, `package` with `name`, `version` and `license`.
 - Secret: tool `gitleaks`, the rule is the Gitleaks rule id, for example `aws-access-token`.
 - An accepted finding emits an `audit_accepted` notice, and each report a `report` event.
-- A clean run emits a `notice`: `audit_security_clean` or `audit_license_clean`.
+- A clean run emits a `notice`: `audit_security_clean` or `audit_license_clean`. When dx did not check a set, the notice is `audit_not_checked`, and its message names the ecosystem.
 - A failed run emits an `error`. The usual code is `audit_failed`, for example for a finding. [Advisory Data](#advisory-data) names the codes for missing advisory data.
 
 ## Reports
@@ -112,14 +112,20 @@ Both commands share these.
 `dx security` matches each set's lock file against the current advisories of its family, such as `npm` or `cargo`. An advisory is a published report of a problem in some versions of a package. dx downloads them: see [Advisory Data](#advisory-data).
 
 - Families with advisory data: `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` for `uv` sets, `rubygems` for `ruby` sets, and the families that the sections of [Dependency Sets](dependency-sets.md) name. The `npm-*` sets share the `npm` advisories.
-- `luarocks`, `dub` and `fpm` sets have no advisory data. When such a set locks a package, the run fails with `no advisory backend for ...` until an [`[[uncovered]]`](#securitytoml) entry names the set.
-- `zig`, `ansible` and `bicep` sets are not checked. The summary names every set without advisory data as `no advisory coverage for <sets>`.
+- `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` have no advisory data. The run passes without a finding, but it is not `clean`. It names each such ecosystem and the number of locked packages:
+
+  ```text
+  audit security: no findings; not checked: dub, 2 packages; luarocks, 1 package
+  ```
+
+  A SARIF report holds the same text as a note of the `vuln` run.
+- The run fails when the lock of such a set is stale, which means that a manifest changed after dx wrote the lock. Run `dx generate --apply`. A lock without `inputs` passes this check.
 - A version dx cannot parse marks the package unassessed, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). Each finding names its lock file.
 - Advisories cover only registry releases. A package from Git, a branch, a URL, a local archive, a private registry or a directory outside the workspace is unassessed, and the run exits `1`. The message names the package and its source. See [Packages outside a registry](#packages-outside-a-registry). A directory inside the workspace is skipped. dx follows links first, so a link to a folder outside the workspace counts as outside. A folder that dx cannot resolve fails the run.
 - Beside dependency sets, these are warning findings, which fail the run by default:
-  - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
+  - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock` or `poetry.lock`.
   - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
   - `vuln/unlocked-hub`: a hub without a lock file, such as `maven.install` without `lock_file`.
 - An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, or its `path` is the file path or a pattern that matches it. The search is the one in [Scopes](#scopes). A manifest that belongs to the workspace of an audited lock is not reported, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`. dx does not recognise these, so accept them: a Cargo path dependency that `members` does not list, a Go module reached by `replace`, a local Swift package, a path package of `composer.json`, and an umbrella app whose `apps_path` or `apps` is not a literal. Members of a set in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are reported too. A link counts only if dx does not already audit or report the file it points to.
@@ -221,8 +227,8 @@ reason = "Reviewed; no reachable code path."
 expires = "2027-03-01"
 
 [[uncovered]]
-set = "rocks"
-reason = "LuaRocks publishes no advisories."
+set = "maven"
+reason = "The hub has no lock file."
 expires = "2027-04-24"
 
 [[uncovered]]
@@ -240,9 +246,9 @@ expires = "2027-04-24"
 ```
 
 - An `[[exception]]` needs `advisory`, `package`, `versions`, `reason`, `expires` and exactly one of `set`, `path` and `scanner`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `path` and `scanner` accept [image](#container-images) and [lint](quality.md) findings. `versions` uses the range syntax of the set's ecosystem.
-- An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is a set or hub name. With `package`, the entry accepts only that [package](#packages-outside-a-registry) of the set. It then also needs `source`, and `revision` when the message of `dx security` names one. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
+- An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is the name of a hub without a lock file. With `package`, it is a set name, and the entry accepts only that [package](#packages-outside-a-registry) of the set. It then also needs `source`, and `revision` when the message of `dx security` names one. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
 - An expired entry fails the run.
-- On `//...`, an `[[uncovered]]` entry that matches no uncovered set, package, hub or file fails `dx security`. Remove the entry.
+- On `//...`, an `[[uncovered]]` entry that matches no uncovered package, hub or file fails `dx security`. Remove the entry.
 - On `//...`, an `[[exception]]` whose `set` is not the name of an audited set fails `dx security`. Use `path` for image targets and `scanner` for a scanner.
 - An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
 - Bad entries print as `<file>:<line>: <entry>: <problem>`.
@@ -285,7 +291,7 @@ text_present = true
 - `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
-- `[[inventory]]` needs `package`, `family`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
+- `[[inventory]]` needs `package`, `family`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
 - dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. A `pnpm-lock.yaml` holds no licenses, so `npm` sets need `[[inventory]]`, as does everything else. A package without a license is `UNKNOWN`, which fails a distributed run. An `[[inventory]]` entry also overrides what dx reads.
 - `[[exception]]` needs `package`, `family`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `family`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
 
@@ -295,11 +301,11 @@ text_present = true
 
 ```sh
 dx security --accept GHSA-aaaa-bbbb-cccc:some-package --reason "Reviewed; no reachable code path." --expires 2027-03-01
-dx security --accept uncovered:rocks --reason "No advisory source." --expires 2027-03-01
+dx security --accept uncovered:maven --reason "The hub has no lock file." --expires 2027-03-01
 dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
 ```
 
-`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, a hub, a package as `<set>:<package>:<source>:<revision>`, or the path of a file that dx reports.
+`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a hub, a package as `<set>:<package>:<source>:<revision>`, or the path of a file that dx reports.
 
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
 - `--accept` with `--fail-on` or `--report` exits `2`.

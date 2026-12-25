@@ -26,6 +26,8 @@ pub enum AuditError {
     LockMissing { rel: String },
     #[error("could not parse {rel}: {detail}")]
     LockParse { rel: String, detail: DxError },
+    #[error("{rel} is stale: it does not match {input}; run `dx generate --apply`")]
+    LockStale { input: String, rel: String },
     #[error("dependency set {set} has no lock dx can read; expected {expected}")]
     LockUnsupported { set: String, expected: &'static str },
     #[error("no owning dependency set for {scope:?}; audited sets: {sets}")]
@@ -80,6 +82,7 @@ impl AuditError {
             | Self::NotUtf8 { .. }
             | Self::LockMissing { .. }
             | Self::LockParse { .. }
+            | Self::LockStale { .. }
             | Self::LockUnsupported { .. }
             | Self::LicenseInvalid { .. }
             | Self::SecurityInvalid(_)
@@ -98,6 +101,7 @@ impl AuditError {
                 .cloned()
                 .or_else(|| Some(Location::new(rel.as_str()))),
             Self::LockMissing { ref rel }
+            | Self::LockStale { ref rel, .. }
             | Self::NotUtf8 { ref rel }
             | Self::Read { ref rel, .. }
             | Self::Unresolved { ref rel, .. } => Some(Location::new(rel.as_str())),
@@ -149,6 +153,7 @@ impl From<&AuditError> for DxError {
             | AuditError::NotUtf8 { .. }
             | AuditError::LockMissing { .. }
             | AuditError::LockParse { .. }
+            | AuditError::LockStale { .. }
             | AuditError::LockUnsupported { .. }
             | AuditError::LicenseInvalid { .. }
             | AuditError::SecurityInvalid(_)

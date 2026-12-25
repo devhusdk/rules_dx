@@ -2,7 +2,7 @@ use alloc::collections::BTreeSet;
 use std::path::Path;
 
 use dx_exec_core::common::{own_account, read_output_events};
-use dx_plan::plan::OUTPUT_GROUP;
+use dx_plan::plan::{OUTPUT_GROUP, SKIP_OUTPUT_GROUP};
 
 use crate::list::Check;
 
@@ -15,6 +15,7 @@ pub(crate) enum Failures {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Results {
     pub checked: BTreeSet<Check>,
+    pub skipped: BTreeSet<String>,
     pub unbuilt: BTreeSet<String>,
 }
 
@@ -33,9 +34,11 @@ pub(crate) fn read_results(
         }
         (None, _) => return Err("bazel was stopped by a signal".to_owned()),
     }
-    let account = read_output_events(bep)
-        .and_then(|events| own_account(&events, OUTPUT_GROUP, workspace, &<_>::default()))
-        .map_err(|error| error.to_string())?;
+    let events = read_output_events(bep).map_err(|error| error.to_string())?;
+    let read_group = |group| {
+        own_account(&events, group, workspace, &<_>::default()).map_err(|error| error.to_string())
+    };
+    let account = read_group(OUTPUT_GROUP)?;
     if let Some(problem) = &account.problem {
         return Err(format!("build events cut off at {problem}"));
     }
@@ -46,6 +49,22 @@ pub(crate) fn read_results(
     for gap in account.missing_events() {
         let label = gap.label.clone().ok_or_else(|| gap.describe())?;
         let _new = found.unbuilt.insert(label);
+    }
+    for gap in account.gaps.iter().filter(|gap| gap.is_skipped()) {
+        let label = gap.label.clone().ok_or_else(|| gap.describe())?;
+        let _new = found.skipped.insert(label);
+    }
+    for target in read_group(SKIP_OUTPUT_GROUP)?.targets {
+        for artifact in &target.artifacts {
+            let notes = str::from_utf8(&artifact.bytes).map_err(|error| {
+                format!("{} reported an unreadable skip note: {error}", target.label)
+            })?;
+            found.skipped.extend(
+                notes
+                    .lines()
+                    .map(|note| format!("{}\t{note}", target.label)),
+            );
+        }
     }
     for target in &account.targets {
         if !target.success {
@@ -95,6 +114,7 @@ fn add_checks(bytes: &[u8], checked: &mut BTreeSet<Check>) -> Result<(), quality
 mod tests {
     use super::{Failures, Results, read_results};
     use crate::list::Check;
+    use alloc::collections::BTreeSet;
     use quality_result::proto::{Capability, Convergence, FileSnapshot, QualityResult, Stage};
     use std::fs;
 
@@ -167,6 +187,7 @@ mod tests {
                 kind: "typecheck".to_owned(),
             }]
             .into(),
+            skipped: BTreeSet::new(),
             unbuilt: unbuilt.iter().map(|&label| label.to_owned()).collect(),
         }
     }
@@ -201,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn a_skipped_target_is_no_gap() {
+    fn a_skipped_target_or_tool_is_listed() {
         let events = [
             completed("//a:a", true, false),
             aborted("//a:other_os", "SKIPPED"),
@@ -209,7 +230,23 @@ mod tests {
         ];
         assert_eq!(
             read(Some(&result()), &events, Some(0), Failures::Fatal),
-            Ok(found(&[]))
+            Ok(Results {
+                skipped: ["//a:other_os".to_owned()].into(),
+                ..found(&[])
+            })
+        );
+        let note = completed("//a:a", true, false).replace("dx_results", "dx_skips");
+        assert_eq!(
+            read(
+                Some(b"tool: skipped\n"),
+                &[note, END.to_owned()],
+                Some(0),
+                Failures::Fatal
+            ),
+            Ok(Results {
+                skipped: ["//a:a\ttool: skipped".to_owned()].into(),
+                ..Results::default()
+            })
         );
     }
 

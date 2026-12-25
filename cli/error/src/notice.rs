@@ -73,6 +73,7 @@ notice_codes! {
     UmbrellaPhaseFindings = "umbrella_phase_findings",
     UmbrellaPhaseSkipped = "umbrella_phase_skipped",
     UnreadableFile = "unreadable_file",
+    UnusedDirective = "unused_directive",
     UpdateMissing = "update_missing",
     UpdateNoChange = "update_no_change",
     UpdateOutdated = "update_outdated",

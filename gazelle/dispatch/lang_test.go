@@ -21,6 +21,7 @@ import (
 
 func testConfig() *config.Config {
 	return &config.Config{
+		Exts:                 map[string]any{},
 		RepoRoot:             "/repo",
 		ValidBuildFileNames:  []string{"BUILD.bazel"},
 		ModuleToApparentName: func(string) string { return "" },
@@ -237,7 +238,7 @@ func TestCollectUsedIgnores(t *testing.T) {
 	}
 }
 
-func readFailedManifest(t *testing.T, path string) common.IntendedManifest {
+func readManifest(t *testing.T, path string) common.IntendedManifest {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -247,6 +248,12 @@ func readFailedManifest(t *testing.T, path string) common.IntendedManifest {
 	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
 		t.Fatalf("Unmarshal manifest: %v", unmarshalErr)
 	}
+	return manifest
+}
+
+func readFailedManifest(t *testing.T, path string) common.IntendedManifest {
+	t.Helper()
+	manifest := readManifest(t, path)
 	if manifest.Result != common.IntendedResultFailed || len(manifest.Files) != 0 {
 		t.Fatalf("manifest = %+v, want a failed result without files", manifest)
 	}

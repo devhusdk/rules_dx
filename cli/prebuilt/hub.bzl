@@ -1,6 +1,7 @@
 """Plans the @dx_prebuilt repos and renders the hub BUILD file."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
+load("//core:module_tags.bzl", "root_tags")
 load("//core:pins.bzl", "is_sha256")
 load("//core:platform_key.bzl", "exe_name")
 load(":tools.bzl", "ARCHIVES", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
@@ -31,33 +32,26 @@ def _override_key(tag):
     return "any" if tag.name in JAR_TOOLS else "{}_{}".format(tag.os, tag.cpu)
 
 def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
-    """Reads the module tags: returns struct(error, root, overrides)."""
-    rules_dx_is_root = False
+    """Reads the asset tags of the root module: returns struct(error, root, overrides)."""
     overrides = {}
-    for mod in modules:
-        if mod.name == "rules_dx" and mod.is_root:
-            rules_dx_is_root = True
-        if not mod.is_root:
-            if mod.tags.asset:
-                return struct(error = ext + ": only the root module may set asset tags; {} sets them".format(mod.name), root = False, overrides = {})
-            continue
-        for tag in mod.tags.asset:
-            where = ext + ".asset(name = \"{}\", os = \"{}\", cpu = \"{}\")".format(tag.name, tag.os, tag.cpu)
-            error = ""
-            if tag.name not in tools:
-                error = where + ": name is one of the tools {}".format(json.encode(tools))
-            elif tag.name in JAR_TOOLS and (tag.os != "any" or tag.cpu != "any"):
-                error = where + ": a jar tool takes os = \"any\" and cpu = \"any\""
-            elif tag.name not in JAR_TOOLS and (tag.os not in KNOWN_OS or tag.cpu not in KNOWN_CPU):
-                error = where + ": os must be one of {} and cpu one of {}".format(KNOWN_OS, KNOWN_CPU)
-            elif not is_sha256(tag.sha256):
-                error = where + ": sha256 must be 64 lowercase hex digits"
-            elif _override_key(tag) in overrides.get(tag.name, {}):
-                error = where + ": a second asset for the same os and cpu"
-            if error:
-                return struct(error = error, root = False, overrides = {})
-            overrides.setdefault(tag.name, {})[_override_key(tag)] = struct(cpu = tag.cpu, os = tag.os, sha256 = tag.sha256, urls = [tag.url])
-    if rules_dx_is_root:
+    for tag in root_tags(modules, "asset"):
+        where = ext + ".asset(name = \"{}\", os = \"{}\", cpu = \"{}\")".format(tag.name, tag.os, tag.cpu)
+        first = overrides.get(tag.name, {}).get(_override_key(tag))
+        error = ""
+        if tag.name not in tools:
+            error = where + ": name is one of the tools {}".format(json.encode(tools))
+        elif tag.name in JAR_TOOLS and (tag.os != "any" or tag.cpu != "any"):
+            error = where + ": a jar tool takes os = \"any\" and cpu = \"any\""
+        elif tag.name not in JAR_TOOLS and (tag.os not in KNOWN_OS or tag.cpu not in KNOWN_CPU):
+            error = where + ": os must be one of {} and cpu one of {}".format(KNOWN_OS, KNOWN_CPU)
+        elif not is_sha256(tag.sha256):
+            error = where + ": sha256 must be 64 lowercase hex digits"
+        elif first:
+            error = where + ": a second asset for the same os and cpu; found {} and {}".format(first.urls[0], tag.url)
+        if error:
+            return struct(error = error, root = False, overrides = {})
+        overrides.setdefault(tag.name, {})[_override_key(tag)] = struct(cpu = tag.cpu, os = tag.os, sha256 = tag.sha256, urls = [tag.url])
+    if any([mod.name == "rules_dx" and mod.is_root for mod in modules]):
         return struct(error = "", root = True, overrides = {})
     return struct(error = "", root = False, overrides = overrides)
 

@@ -13,15 +13,6 @@ load(":repos.bzl", "APP_SDK_FILES_NAME", "APP_SDK_HUB_NAME", "BUILD_TOOLS_ARCHIV
 
 visibility(["//android"])
 
-def _request(request, accept_licenses):
-    return struct(
-        accept_licenses = accept_licenses,
-        api_level = request.api_level,
-        enabled = request.enabled,
-        extra_packages = list(request.extra_packages),
-        mirror = request.mirror,
-    )
-
 def _declare(rule, name, artifact, kind, mirror, license_error, **kwargs):
     """Declares one pinned archive repository."""
     url = url_for(artifact, mirror)
@@ -78,18 +69,8 @@ def _android_impl(module_ctx):
         sha256 = BUNDLETOOL_SHA256,
         urls = [bundletool_url()],
     )
-    root_requests = []
-    other_requests = []
-    accepted = accepted_ids(module_ctx)
-    for module in module_ctx.modules:
-        for tag in module.tags.toolchain:
-            (root_requests if module.is_root else other_requests).append(_request(tag, accepted))
-    selected = select_request(root_requests, other_requests, _request(default_request(), accepted))
-    if selected.error != "":
-        fail(selected.error)
-    request = selected.request
-    license_error = "; ".join(license_errors(request))
-    request = _request(request, default_request().accept_licenses)
+    request = select_request(module_ctx.modules, default_request())
+    license_error = "; ".join(license_errors(struct(accept_licenses = accepted_ids(module_ctx))))
     failures = request_errors(request)
     if len(failures) > 0:
         fail("android: " + "; ".join(failures))

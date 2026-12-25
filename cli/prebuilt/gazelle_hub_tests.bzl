@@ -57,7 +57,7 @@ def _checks():
         expect_false("a consumer that adds no language uses the release", _source([_mod("app", True), _mod("rules_dx", False)])),
         expect_true("a consumer language forces source", _source([_mod("app", True, [Label("//gazelle/zig")]), _mod("rules_dx", False)])),
         expect_true("a language from a middle module forces source", _source([_mod("app", True), _mod("middle", False, [astro]), _mod("rules_dx", False)])),
-        expect_contains("a non-root module cannot set tags", plan_root([_mod("app", True), _mod("middle", False, assets = [struct(cpu = "x86_64", name = "gazelle", os = "linux", sha256 = _HASH, url = "file:///g")])], "dx_gazelle", ["gazelle"]).error, "dx_gazelle: only the root module"),
+        expect_equal("the assets of a dependency are ignored", plan_root([_mod("app", True), _mod("middle", False, assets = [struct(cpu = "x86_64", name = "gazelle", os = "linux", sha256 = "bad", url = "file:///g")])], "dx_gazelle", ["gazelle"]), struct(error = "", overrides = {}, root = False)),
         expect_contains("a bad sha names the gazelle asset", badsha.error, 'dx_gazelle.asset(name = "gazelle", os = "linux", cpu = "x86_64")'),
         expect_equal("repo names drop the asset prefix", windows.repo, "dx_gazelle_windows_x86_64"),
         expect_equal("windows runs gazelle.exe", windows.exe, "gazelle.exe"),

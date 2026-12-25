@@ -39,6 +39,8 @@ How each package builds:
   fails.
 - A package that does not build with dune needs
   `opam.annotation(package, build_file, strip_prefix)`.
+- The annotations of the root module apply to every hub. Those of a dependency
+  apply only to the hubs it declares.
 
 The compiler comes with libraries you can put in the `deps` of your
 modules, or of packages you build by hand:

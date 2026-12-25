@@ -14,6 +14,8 @@ def _dx_toolchains_impl(mctx):
     }
     for mod in mctx.modules:
         for tag in mod.tags.package:
+            if mod.name != "rules_dx" and not mod.is_root:
+                continue
             if mod.name != "rules_dx":
                 fail("dx_toolchains: {} sets package {}; only rules_dx declares the packages of @dx_toolchains".format(mod.name, tag.name))
             path = tag.name + "/BUILD.bazel"

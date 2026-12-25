@@ -266,7 +266,6 @@ def consumer_cells(tags):
     """Returns the consumer cells decoded from qt.cell tags, and one error string per rejected tag."""
     cells = {}
     errors = []
-    seen = {}
     reserved = hub_targets() + ["cxx_qt"]
     for tag in tags:
         where = "cell '" + tag.name + "'"
@@ -275,9 +274,6 @@ def consumer_cells(tags):
             errors.append(where + " name is not made of lowercase letters, digits and '_'")
         elif tag.name in reserved:
             errors.append(where + " name is taken by a @" + HUB_NAME + " target")
-        if tag.name in seen:
-            errors.append(where + " is declared twice")
-        seen[tag.name] = True
         if tag.layout not in LAYOUTS:
             errors.append(where + " layout '" + tag.layout + "' is not one of " + ", ".join(sorted(LAYOUTS.keys())))
         data = json.decode(tag.spec, None)

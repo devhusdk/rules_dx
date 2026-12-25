@@ -140,8 +140,8 @@ def _pick(language, capability, entries, catalog):
             picked.append(tool)
     return picked, ""
 
-def _failure(error, tag):
-    return struct(disabled = [], error = error, families = {}, tag = tag)
+def _failure(error, *tags):
+    return struct(disabled = [], error = error, families = {}, tags = list(tags))
 
 def _overlap_error(families, overlaps):
     for family, class_id, concern, first, second in overlaps:
@@ -151,9 +151,9 @@ def _overlap_error(families, overlaps):
     return None, ""
 
 def resolve(tools, settings, catalog = CATALOG):
-    """Returns the disabled languages and the tools of every other one, or the first error with the tag that caused it."""
+    """Returns the disabled languages and the tools of every other one, or the first error with the tags that caused it."""
     if len(settings) > 1:
-        return _failure("the workspace has more than one `settings` tag; merge them into one", settings[1])
+        return _failure("the workspace has more than one `settings` tag; merge them into one", settings[0], settings[1])
     skipped = []
     for tag in settings:
         error = _value_error(tag)
@@ -175,7 +175,7 @@ def resolve(tools, settings, catalog = CATALOG):
         if language not in languages:
             return _failure("unknown language `%s`; %s" % (language, _choices(sorted(languages))), tag)
         if language in tags:
-            return _failure("language `%s` has more than one `tools` tag; merge them into one" % language, tag)
+            return _failure("language `%s` has more than one `tools` tag; merge them into one" % language, tags[language], tag)
         tags[language] = tag
         families[language] = {}
         for capability in CAPABILITIES:
@@ -191,8 +191,8 @@ def resolve(tools, settings, catalog = CATALOG):
     }
     family, error = _overlap_error(families, catalog.overlaps)
     if error:
-        return _failure(error, tags.get(family))
-    return struct(disabled = sorted(disabled), error = "", families = families, tag = None)
+        return _failure(error, *([tags[family]] if family in tags else []))
+    return struct(disabled = sorted(disabled), error = "", families = families, tags = [])
 
 def customized_policy(selection, catalog = CATALOG):
     """Returns the part of a selection that differs from the curated defaults."""

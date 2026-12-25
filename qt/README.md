@@ -120,8 +120,8 @@ qt.toolchain(
 - `runtime_mirror`: an https mirror of `vault.almalinux.org`, with its
   `9.6/` and `10.1/` `BaseOS/` and `AppStream/` trees.
 
-`toolchain` is optional, works only in the root module, and is called at
-most once.
+`toolchain` is optional. Only the one tag of the root module counts. The
+`toolchain` and `cell` tags of a dependency are ignored.
 
 Qt tools start through a small native launcher, the pinned rules_dx
 launcher for the host. To build it from source instead, which needs Rust
@@ -177,7 +177,7 @@ needs a sha256. Archives come from `mirror` (or `download.qt.io`) under
 `directory`. Runtime packages come from `runtime_mirror` (or
 `vault.almalinux.org`). The Qt release must be 6.12.0. Unknown keys fail.
 
-Only the root module may declare cells. `qt_bundle` packages a cell only
+Only the cells of the root module count. `qt_bundle` packages a cell only
 when its spec carries `needs`, and those tables must match its archives.
 Without them, `@dx_qt//:needs` fails analysis, the step where Bazel reads
 BUILD files before it runs anything, and says why.

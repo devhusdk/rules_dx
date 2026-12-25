@@ -26,8 +26,8 @@ def _override(url, os = "", cpu = ""):
 def _mod(name, is_root, assets = []):
     return struct(name = name, is_root = is_root, tags = struct(asset = assets))
 
-def _tag(sha256 = _HASH, name = "dx", os = "linux", cpu = "x86_64"):
-    return struct(cpu = cpu, name = name, os = os, sha256 = sha256, url = "https://mirror/dx")
+def _tag(sha256 = _HASH, name = "dx", os = "linux", cpu = "x86_64", url = "https://mirror/dx"):
+    return struct(cpu = cpu, name = name, os = os, sha256 = sha256, url = url)
 
 _NATIVE_BINARY_BZL = "@bazel_skylib//rules:native_binary.bzl"
 
@@ -74,11 +74,11 @@ def _repo_labels(text, repo_prefix):
     return [label for label in build_strings(text) if label.startswith("@" + repo_prefix)]
 
 def _checks():
-    middle = plan_root([_mod("app", True), _mod("middle", False, assets = [_tag()])])
+    middle = plan_root([_mod("app", True), _mod("middle", False, assets = [_tag("bad"), _tag("bad")])])
     badsha = plan_root([_mod("app", True, assets = [_tag("ABC")])])
     badname = plan_root([_mod("app", True, assets = [_tag(name = "dx-linux-x86_64")])])
     badcpu = plan_root([_mod("app", True, assets = [_tag(cpu = "arm64")])])
-    twice = plan_root([_mod("app", True, assets = [_tag(), _tag()])])
+    twice = plan_root([_mod("app", True, assets = [_tag(), _tag(url = "https://other/dx")])])
     rooted = plan_root([_mod("rules_dx", True)])
     pinned_root = plan_root([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
     unpinned = plan_assets("dx", "1.2.3", {}, [URL_TEMPLATE], {})
@@ -243,11 +243,11 @@ def _checks():
         expect_equal("an unpinned bundle aliases every python tool to its source", [t for t, tool in PYTHON_BUNDLE_TOOLS.items() if _actual(python_unpinned_targets, "python_tool_" + t) != tool.source], []),
         expect_equal("the consumer hub loads nothing from rules_rust", [label for label in all_pinned_strings if label.startswith("@rules_rust")], []),
         expect_equal("the root hub aliases the source dx", _actual(source_targets, "dx"), "@rules_dx//cli/cli:dx"),
-        expect_contains("a non-root module cannot set tags", middle.error, "only the root module may set asset tags; middle sets them"),
+        expect_equal("the tags of a dependency are ignored", (middle.error, middle.overrides), ("", {})),
         expect_contains("a bad sha names its asset", badsha.error, 'dx_prebuilt.asset(name = "dx", os = "linux", cpu = "x86_64"): sha256 must be 64 lowercase hex digits'),
         expect_contains("an asset name is the tool", badname.error, 'name is one of the tools ["dx"]'),
         expect_contains("cpu uses @platforms spelling", badcpu.error, "cpu one of"),
-        expect_contains("one asset per os and cpu", twice.error, "a second asset for the same os and cpu"),
+        expect_contains("one asset per os and cpu", twice.error, "a second asset for the same os and cpu; found https://mirror/dx and https://other/dx"),
         expect_equal("a jar asset takes any os and cpu", (jar_root.error, jar_root.overrides["javac_check"].keys()), ("", ["any"])),
         expect_contains("a jar asset rejects a native os", jar_linux.error, 'dx_prebuilt.asset(name = "javac_check", os = "linux", cpu = "x86_64"): a jar tool takes os = "any" and cpu = "any"'),
         expect_contains("a native asset rejects any", dx_any.error, "os must be one of"),

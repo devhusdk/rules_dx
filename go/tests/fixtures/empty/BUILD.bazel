@@ -1,0 +1,59 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+# gazelle:ignore
+load("//go:defs.bzl", "go_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(default_testonly = True)
+
+go_test(
+    name = "main_only_subject_test",
+    size = "small",
+    srcs = ["main_only_test.go"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "main_only_test",
+    subject = ":main_only_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+go_test(
+    name = "benchmark_test",
+    size = "small",
+    srcs = ["benchmark_test.go"],
+)
+
+go_test(
+    name = "empty_shard_test",
+    size = "small",
+    srcs = ["passing_test.go"],
+    shard_count = 2,
+)
+
+go_test(
+    name = "example_test",
+    size = "small",
+    srcs = ["example_test.go"],
+)
+
+go_test(
+    name = "skipped_test",
+    size = "small",
+    srcs = ["skipped_test.go"],
+)
+
+go_test(
+    name = "unmatched_filter_test",
+    size = "small",
+    srcs = ["passing_test.go"],
+    env = {"TESTBRIDGE_TEST_ONLY": "TestNoSuchTest"},
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

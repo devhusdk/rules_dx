@@ -16,6 +16,7 @@ go_library(
 go_test(
     name = "lib_test",
     embed = [":lib"],
+    tags = ["manual"],
 )
 
 dx_direct_sources_test(

@@ -1,0 +1,75 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+# gazelle:ignore
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+load("//zig:defs.bzl", "zig_test")
+
+package(default_testonly = True)
+
+zig_test(
+    name = "failing_subject_test",
+    size = "small",
+    main = "failing_test.zig",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "failing_test",
+    subject = ":failing_subject_test",
+    text = "2 passed; 0 skipped; 1 failed.",
+)
+
+zig_test(
+    name = "leaking_subject_test",
+    size = "small",
+    main = "leaking_test.zig",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "leaking_test",
+    subject = ":leaking_subject_test",
+    text = "1 tests leaked memory.",
+)
+
+zig_test(
+    name = "logging_subject_test",
+    size = "small",
+    main = "logging_test.zig",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "logging_test",
+    subject = ":logging_subject_test",
+    text = "1 errors were logged.",
+)
+
+zig_test(
+    name = "fuzzing_test",
+    size = "small",
+)
+
+zig_test(
+    name = "skipped_test",
+    size = "small",
+)
+
+zig_test(
+    name = "unmatched_filter_test",
+    size = "small",
+    env = {"TESTBRIDGE_TEST_ONLY": "no_such_test"},
+    main = "warning_test.zig",
+)
+
+zig_test(
+    name = "warning_test",
+    size = "small",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

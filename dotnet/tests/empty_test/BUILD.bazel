@@ -96,6 +96,49 @@ csharp_test(
     ],
 )
 
+csharp_library(
+    name = "nunit_attribute",
+    srcs = ["NUnitDerivedAttribute.cs"],
+    deps = ["@nuget//nunit"],
+)
+
+csharp_test(
+    name = "nunit_derived_test",
+    size = "small",
+    srcs = [
+        "NUnitDerived.cs",
+        "NUnitMain.cs",
+    ],
+    deps = [
+        ":nunit_attribute",
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+csharp_library(
+    name = "xunitv2_attribute",
+    srcs = ["XunitV2DerivedAttribute.cs"],
+    deps = ["@nuget//xunit.extensibility.core"],
+)
+
+csharp_test(
+    name = "xunitv2_derived_test",
+    size = "small",
+    srcs = [
+        "XunitV2Derived.cs",
+        "XunitV2Main.cs",
+    ],
+    deps = [
+        ":xunitv2_attribute",
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],

@@ -68,7 +68,7 @@ internal static class StartupHook
                 framework.Runners.Any(runner => loaded.Any(assembly => IsNamed(assembly.GetName(), runner)))
             )
             .ToArray();
-        if (ran.Length == 0 || ran.Any(framework => loaded.Any(assembly => ContainsTests(assembly, framework))))
+        if (ran.Length == 0 || ran.Any(framework => Users(framework, loaded).Any(assembly => ContainsTests(assembly, framework))))
         {
             return;
         }
@@ -83,9 +83,32 @@ internal static class StartupHook
     private static bool IsNamed(AssemblyName assembly, string prefix) =>
         assembly.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
 
+    private static HashSet<Assembly> Users(Framework framework, Assembly[] loaded)
+    {
+        ILookup<string, Assembly> referrers = loaded
+            .SelectMany(assembly =>
+                assembly.GetReferencedAssemblies().Select(reference => (Name: reference.Name, Assembly: assembly))
+            )
+            .ToLookup(reference => reference.Name, reference => reference.Assembly, StringComparer.OrdinalIgnoreCase);
+        HashSet<Assembly> users = new HashSet<Assembly>();
+        Queue<string> names = new Queue<string>(
+            referrers
+                .Select(group => group.Key)
+                .Where(name => name.StartsWith(framework.TestAssembly, StringComparison.OrdinalIgnoreCase))
+        );
+        while (names.Count > 0)
+        {
+            foreach (Assembly user in referrers[names.Dequeue()].Where(users.Add))
+            {
+                names.Enqueue(user.GetName().Name);
+            }
+        }
+
+        return users;
+    }
+
     private static bool ContainsTests(Assembly assembly, Framework framework) =>
         (!framework.OnlyEntryAssembly || assembly == Assembly.GetEntryAssembly())
-        && assembly.GetReferencedAssemblies().Any(reference => IsNamed(reference, framework.TestAssembly))
         && (
             assembly.GetCustomAttributes(true).Any(value => Is(value, framework.CustomFramework))
             || LoadableTypes(assembly)

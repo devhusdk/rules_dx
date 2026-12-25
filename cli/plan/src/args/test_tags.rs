@@ -1,5 +1,4 @@
-pub const COVERAGE_EXCLUDED_TAGS: [&str; 4] = [
-    "no-coverage",
+pub const COVERAGE_EXCLUDED_TAGS: [&str; 3] = [
     "dx-no-coverage-collector",
     "manual",
     "resources:nested_bazel:1",

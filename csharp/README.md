@@ -95,7 +95,7 @@ from `roslyn`. See the
 `bazel coverage` and `dx coverage` run C# tests under coverlet and write LCOV.
 They cover the first-party assemblies that match `--instrumentation_filter`.
 The test assembly counts only with `--instrument_test_targets`. Tag a test
-`no-coverage` to skip it under coverage.
+`no-coverage` to run it without measuring coverage.
 
 ## Platforms
 

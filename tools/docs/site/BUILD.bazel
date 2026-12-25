@@ -7,7 +7,7 @@ load("//tools/docs/rust:site.bzl", "rust_docs_site")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":render.bzl", "mdbook_book", "mdbook_check")
-load(":site_tests.bzl", "site_file_tests", "site_unit_tests", "site_user_file_tests")
+load(":site_tests.bzl", "scope_tools_test", "site_file_tests", "site_unit_tests", "site_user_file_tests")
 load(":starlark_api.bzl", "starlark_api")
 load(":user/book.bzl", "USER_BOOK")
 
@@ -299,6 +299,11 @@ filegroup(
     testonly = True,
     srcs = [":demo_site_docs"],
     output_group = "summary",
+)
+
+scope_tools_test(
+    name = "scope_tools_test",
+    target_under_test = "//tools/docs/site/mdbook:scope_tools",
 )
 
 site_file_tests(

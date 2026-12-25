@@ -42,7 +42,7 @@ pub(super) fn root_lock(
             Ok(Tidiness::Stale { code }) => wiring.pending(
                 env.err,
                 format!(
-                    "{ROOT_LOCK} is stale: bazel mod tidy --lockfile_mode=error exited {code}; run dx generate --apply"
+                    "{ROOT_LOCK} is stale: bazel mod tidy --diff --lockfile_mode=error exited {code}; run dx generate --apply"
                 ),
             ),
             Ok(Tidiness::Untidy) if at_root => wiring.pending(

@@ -9,6 +9,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const languageName = "ruby"
@@ -90,8 +91,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			Make: func(name, src string, _ []byte, parsed common.ParsedSource) (*rule.Rule, error) {
 				r := rule.NewRule(TestKind, name)
 				r.SetAttr("srcs", []string{src})
-				if isSpec(src) && !hasMain(args.File, name) {
-					runners[name] = setSpecMain(args.Config, r, src, parsed.Imports)
+				if isSpec(src) {
+					runners[name] = setSpecMain(args.Config, r, src, parsed.Imports, writtenMain(args.File, name))
 				}
 				return r, nil
 			},
@@ -112,23 +113,36 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 
 var selfRunners = []string{"minitest/autorun", "rspec/autorun", "test/unit"}
 
-func hasMain(file *rule.File, name string) bool {
-	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == TestKind && r.Name() == name && r.Attr("main") != nil
-	})
+func writtenMain(file *rule.File, name string) build.Expr {
+	if file == nil {
+		return nil
+	}
+	for _, r := range file.Rules {
+		if r.Kind() == TestKind && r.Name() == name {
+			return r.Attr("main")
+		}
+	}
+	return nil
 }
 
-func setSpecMain(c *config.Config, r *rule.Rule, src string, imports []string) string {
+func setSpecMain(c *config.Config, r *rule.Rule, src string, imports []string, written build.Expr) string {
 	if slices.ContainsFunc(imports, func(name string) bool { return slices.Contains(selfRunners, name) }) {
 		r.SetAttr("main", src)
 		return ""
 	}
 	for _, name := range []string{"rspec", "rspec/core"} {
 		if repo := gemRepo(c, name); repo != "" {
-			r.SetAttr("main", "@"+repo+"//bin:rspec")
+			main := "@" + repo + "//bin:rspec"
+			if written != nil && !common.SameExpr(written, rule.ExprFromValue(main)) {
+				return ""
+			}
+			r.SetAttr("main", main)
 			r.SetAttr("args", []string{"$(rootpath " + src + ")"})
 			return name
 		}
+	}
+	if written != nil {
+		return ""
 	}
 	return "rspec"
 }

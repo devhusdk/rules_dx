@@ -170,8 +170,12 @@ var writtenAttrs = map[string]attrCheck{
 	"app_module":      anyValue,
 	"app_name":        anyValue,
 	"app_version":     anyValue,
-	"bundle_id":       anyValue,
-	"compile_data":    ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
+	"args": ofKinds(func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		srcs := ExprSources(args.File, r.Attr("srcs"))
+		return len(srcs) == 1 && SameExpr(value, rule.ExprFromValue([]string{"$(rootpath " + srcs[0] + ")"}))
+	}, "ruby_test"),
+	"bundle_id":    anyValue,
+	"compile_data": ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
 	"config": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
 	}),

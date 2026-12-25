@@ -131,6 +131,7 @@ func TestImportsInAConditionAreOptional(t *testing.T) {
 	const guarded = "program main\n#ifdef USE_MPI\n  use mpi\n#endif\nend program main\n"
 	const plain = "program main\n  use mpi\nend program main\n"
 	const withDeps = "fortran_binary(\n    name = \"main\",\n    srcs = [\"main.f90\"],\n    deps = [\"@fpm//stdlib\"],\n)\n"
+	const library = "fortran_library(\n    name = \"numerics\",\n    srcs = [\"mpi_code.f90\"],\n    deps = [\"//by_hand\"],\n)\n"
 	const provider = "module mpi\nend module mpi\n"
 	for _, tc := range []struct{ name, src, build, provider, deps, problem string }{
 		{"guarded and unresolved", guarded, "", "", "", ""},
@@ -138,10 +139,15 @@ func TestImportsInAConditionAreOptional(t *testing.T) {
 		{"unguarded and unresolved", plain, "", "", "", `unresolved import "mpi"`},
 		{"unguarded in a binary with deps", plain, withDeps, "", "", `unresolved import "mpi"`},
 		{"unguarded after a condition", "#ifdef A\nuse other\n#endif\n" + plain, "", "", "", `unresolved import "mpi"`},
+		{"guarded beside a written library that needs it", guarded, library, "", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			common.Errors.Reset()
-			args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/main.f90": tc.src, "lib/mpi.f90": tc.provider}, []string{"main.f90"})
+			files := []string{"main.f90"}
+			if tc.build == library {
+				files = append(files, "mpi_code.f90")
+			}
+			args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/main.f90": tc.src, "pkg/demo/mpi_code.f90": "module mpi_code\n  use mpi\nend module mpi_code\n", "lib/mpi.f90": tc.provider}, files)
 			args.File = fixture.DirectivesFile(t, tc.build)
 			cfg := fixture.ResolverConfig(t, nil)
 			cfg.RepoRoot = args.Config.RepoRoot

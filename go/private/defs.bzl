@@ -27,7 +27,7 @@ _DX_GO_SOURCE_SPECS = [(GO, UPSTREAM_GO_EXTENSIONS)] + [(k, UPSTREAM_CC_CLASS_EX
 
 _CGO_ATTRS = {
     "cgo": attr.bool(doc = "Whether the target uses cgo."),
-    "warnings_without_cgo": attr.bool(doc = "Whether warnings_as_errors is set and cgo is not."),
+    "warnings_error": attr.string(doc = "Why warnings_as_errors cannot be set on the target, or empty."),
     "_wasm32": attr.label(default = Label("@platforms//cpu:wasm32")),
 }
 _CGO_TOOLCHAINS = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)]
@@ -36,8 +36,8 @@ def _fail_cgo_on_wasm(ctx):
     fail(str(ctx.label) + ": Go cannot use cgo on WebAssembly; remove cgo = True or build for another platform")
 
 def _validate_warnings(ctx):
-    if ctx.attr.warnings_without_cgo:
-        fail(str(ctx.label) + ": warnings_as_errors works only with cgo = True: the Go compiler has no warnings. Remove warnings_as_errors")
+    if ctx.attr.warnings_error:
+        fail(str(ctx.label) + ": " + ctx.attr.warnings_error)
 
 def _validate_wasi_cgo(ctx):
     _validate_warnings(ctx)
@@ -105,10 +105,18 @@ def _warn(kwargs):
         return dx_warnings_flags(kwargs, "copts", ["-Werror"])
     return dx_without_warnings_attr(kwargs)
 
+def _warnings_error(cgo, warnings_as_errors):
+    if type(cgo) == "select":
+        return "warnings_as_errors = True does not work when cgo is a select. Remove it and add -Werror to copts in a select with the same conditions" if warnings_as_errors else ""
+    if not cgo and warnings_as_errors != None:
+        return "warnings_as_errors works only with cgo = True: the Go compiler has no warnings. Remove warnings_as_errors"
+    return ""
+
 def _cgo_kwargs(kwargs):
+    cgo = kwargs.get("cgo", False)
     return {
-        "cgo": kwargs.get("cgo", False),
-        "warnings_without_cgo": kwargs.get("cgo") != True and kwargs.get("warnings_as_errors") != None,
+        "cgo": cgo,
+        "warnings_error": _warnings_error(cgo, kwargs.get("warnings_as_errors")),
     }
 
 def go_library(name, srcs, importpath, visibility = None, **kwargs):

@@ -72,8 +72,12 @@ whole repository, add this line to `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-The Go compiler has no warnings, so a target that sets `warnings_as_errors`
-without `cgo = True` fails.
+When `cgo` is a `select`, C and C++ warnings do not fail the build. Add
+`-Werror` to `copts` in a `select` with the same conditions to change that.
+`warnings_as_errors = True` fails on such a target.
+
+The Go compiler has no warnings, so a target without cgo that sets
+`warnings_as_errors` fails.
 
 ## Platforms
 

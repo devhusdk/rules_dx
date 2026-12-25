@@ -118,8 +118,9 @@ dx.tools(
 )
 ```
 
-Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them. For the whole repository, add this line to `.bazelrc`:
+Compiler warnings fail the build. Set `warnings_as_errors = False` on an
+`erlang_app`, `erlang_bytecode`, `erlang_test` or `erlang_ct_test` to allow them.
+For the whole repository, add this line to `.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false

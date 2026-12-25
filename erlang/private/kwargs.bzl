@@ -29,7 +29,7 @@ def beam_app_forward_kwargs(testonly, nifs, tags, kwargs):
 
 def erlang_kwargs(kwargs):
     """Returns kwargs with the Erlang platform guard appended."""
-    return dx_language_kwargs(dx_without_warnings_attr(kwargs), [], ERLANG_COMPATIBLE_WITH)
+    return dx_language_kwargs(kwargs, [], ERLANG_COMPATIBLE_WITH)
 
 _WERROR = ["-Werror"]
 
@@ -49,7 +49,7 @@ def _without_werror(opts):
 def erlang_erlc_kwargs(kwargs, defaults, test = False):
     """Returns erlang_kwargs with the strict erlc flags on erlc_opts following warnings_as_errors."""
     if kwargs.get("beam_files") != None:
-        return erlang_kwargs(kwargs)
+        return erlang_kwargs(dx_without_warnings_attr(kwargs))
     rest, flag = dx_warnings_as_errors(kwargs, erlc_warning_flags(test))
     opts = rest.get("erlc_opts")
     if opts == None:

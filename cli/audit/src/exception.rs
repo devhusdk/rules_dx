@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::base::base_text;
+use crate::registry::RegistryMirror;
 use crate::vuln::{AdvisoryKind, Unassessed, UnassessedReason, VersionScope, same_package};
 use chrono::{Datelike as _, NaiveDate};
 use dx_error::line_at;
@@ -187,6 +188,7 @@ impl UncoveredAcceptance {
 pub struct SecurityPolicy {
     pub exceptions: Vec<RiskException>,
     pub fail_on: Vec<AdvisoryKind>,
+    pub registry_mirrors: Vec<RegistryMirror>,
     pub uncovered: Vec<UncoveredAcceptance>,
 }
 
@@ -195,6 +197,14 @@ impl SecurityPolicy {
     #[inline]
     pub fn fails_on(&self, kind: AdvisoryKind) -> bool {
         self.fail_on.contains(&kind)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn is_mirror(&self, registry: &str) -> bool {
+        self.registry_mirrors
+            .iter()
+            .any(|mirror| mirror.covers(registry))
     }
 }
 
@@ -227,6 +237,8 @@ pub enum ExceptionProblem {
     MissingField { field: &'static str },
     #[error("uncovered acceptance missing {field}")]
     MissingUncoveredField { field: &'static str },
+    #[error("registry mirror matches no locked package; remove it explicitly")]
+    MirrorObsolete,
     #[error("risk exception for {advisory} on {package} matches no finding; remove it explicitly")]
     Obsolete { advisory: String, package: String },
     #[error(
@@ -377,6 +389,9 @@ pub(crate) struct SecurityFile {
     #[serde(default)]
     fail_on: Option<Vec<AdvisoryKind>>,
     #[serde(default)]
+    #[schemars(with = "Vec<String>")]
+    registry_mirrors: Vec<toml::Spanned<String>>,
+    #[serde(default)]
     #[schemars(with = "Vec<UncoveredEntry>")]
     uncovered: Vec<toml::Spanned<UncoveredEntry>>,
 }
@@ -418,7 +433,8 @@ impl SecurityFile {
         key_names!(Self {
             exception,
             uncovered,
-            fail_on
+            fail_on,
+            registry_mirrors
         })
     }
 }
@@ -506,6 +522,7 @@ pub fn validate_uncovered(
             value,
         },
         other @ (ExceptionProblem::BadLabelPattern { .. }
+        | ExceptionProblem::MirrorObsolete
         | ExceptionProblem::MissingField { .. }
         | ExceptionProblem::MissingUncoveredField { .. }
         | ExceptionProblem::Obsolete { .. }
@@ -614,6 +631,19 @@ fn build_policy(
             })
             .collect::<Result<_, _>>()?,
         fail_on: file.fail_on.unwrap_or(base),
+        registry_mirrors: file
+            .registry_mirrors
+            .iter()
+            .map(|entry| {
+                let line = line_at(text, entry.span().start);
+                RegistryMirror::parse(line, entry.get_ref()).ok_or_else(|| {
+                    entry_error(
+                        line,
+                        "`registry_mirrors` needs URLs such as https://host/path, without a user, a query or a fragment",
+                    )
+                })
+            })
+            .collect::<Result<_, _>>()?,
         uncovered: file
             .uncovered
             .into_iter()

@@ -551,3 +551,81 @@ fn text_locks_ignore_a_leading_byte_order_mark() {
         parse_composer_lock(json).expect("composer")
     );
 }
+
+#[test]
+fn a_package_is_public_only_when_its_registry_is_the_public_one() {
+    let cargo = |url: &str| {
+        parse_cargo_lock(&format!(
+            "[[package]]\nname = \"a\"\nversion = \"1.0.0\"\nsource = \"{url}\"\n"
+        ))
+    };
+    let pub_dev = |url: &str| {
+        parse_pubspec_lock(&format!(
+            "packages:\n  a:\n    dependency: transitive\n    description:\n      name: a\n      url: \"{url}\"\n    source: hosted\n    version: \"1.0.0\"\n"
+        ))
+    };
+    let nuget = |url: &str| parse_paket_lock(&format!("NUGET\n  remote: {url}\n    a (1.0.0)\n"));
+    let ruby =
+        |url: &str| parse_gemfile_lock(&format!("GEM\n  remote: {url}\n  specs:\n    a (1.0.0)\n"));
+    let public = PackageSource::Registry;
+    let private = |url: &str| PackageSource::PrivateRegistry(url.to_owned());
+    for (found, wanted) in [
+        (
+            cargo("registry+https://github.com/rust-lang/crates.io-index"),
+            public.clone(),
+        ),
+        (cargo("sparse+https://index.crates.io/"), public.clone()),
+        (
+            cargo("sparse+https://crates.example.com/own/"),
+            private("https://crates.example.com/own/"),
+        ),
+        (
+            cargo("registry+https://github.com/example/index"),
+            private("https://github.com/example/index"),
+        ),
+        (pub_dev("https://pub.dev"), public.clone()),
+        (pub_dev("https://pub.dartlang.org"), public.clone()),
+        (
+            pub_dev("https://pub.example.com"),
+            private("https://pub.example.com"),
+        ),
+        (nuget("https://api.nuget.org/v3/index.json"), public.clone()),
+        (nuget("https://www.nuget.org/api/v2"), public.clone()),
+        (
+            nuget("https://nuget.example.com/v3/index.json"),
+            private("https://nuget.example.com/v3/index.json"),
+        ),
+        (nuget("./packages"), private("./packages")),
+        (ruby("https://rubygems.org/"), public),
+        (
+            ruby("https://gems.example.com/"),
+            private("https://gems.example.com/"),
+        ),
+        (
+            ruby("https://rubygems.org.example.com/"),
+            private("https://rubygems.org.example.com/"),
+        ),
+    ] {
+        let sources: Vec<PackageSource> = found
+            .expect("lock")
+            .into_iter()
+            .map(|package| package.source)
+            .collect();
+        assert_eq!(sources, [wanted]);
+    }
+}
+
+#[test]
+fn a_gem_that_can_come_from_a_private_registry_names_each_one() {
+    let text = "GEM\n  remote: https://a.example.com/\n  remote: https://b.example.com/\n  remote: https://rubygems.org/\n  specs:\n    a (1.0.0)\n";
+    let sources: Vec<PackageSource> = parse_gemfile_lock(text)
+        .expect("lock")
+        .into_iter()
+        .map(|package| package.source)
+        .collect();
+    assert_eq!(
+        sources,
+        ["https://a.example.com/", "https://b.example.com/"]
+            .map(|url| PackageSource::PrivateRegistry(url.to_owned()))
+    );
+}

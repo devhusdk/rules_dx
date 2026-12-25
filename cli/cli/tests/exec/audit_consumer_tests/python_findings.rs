@@ -246,12 +246,17 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
         );
         let (code, out, _, err) = audited(case, &lock_with(&packages), Some(NO_ADVISORIES), &[]);
         assert_ne!(code, 0i32, "{case}: {out}{err}");
+        let mirror = if case == "private" {
+            " add the address of a registry that only mirrors the public one to `registry_mirrors` in security.toml,"
+        } else {
+            ""
+        };
         assert_eq!(
             error_event(&out),
             (
                 "audit_failed".to_owned(),
                 format!(
-                    "audit security: incomplete assessment: x in pypi-frontend comes from the {kind} {address} at {revision}\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'uncovered:pypi-frontend:x:{address}:{revision}' --reason '<reason>' --expires <YYYY-MM-DD>"
+                    "audit security: incomplete assessment: x in pypi-frontend comes from the {kind} {address} at {revision}\nadvisories cover only registry releases; use a release from the registry,{mirror} or accept a package you have reviewed: dx security --accept 'uncovered:pypi-frontend:x:{address}:{revision}' --reason '<reason>' --expires <YYYY-MM-DD>"
                 )
             ),
             "{case}: {out}"

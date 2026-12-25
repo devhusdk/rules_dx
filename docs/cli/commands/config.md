@@ -237,6 +237,7 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 | `exception` | array of tables | none | Accepted advisories. |
 | `uncovered` | array of tables | none | Accepted dependency sets, packages, hubs and files that dx cannot check. |
 | `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
+| `registry_mirrors` | array of strings | `[]` | URLs of registries that only mirror the public one. See [Registry mirrors](audit.md#registry-mirrors). |
 
 ### security.toml `[[exception]]`
 

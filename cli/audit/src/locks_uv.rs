@@ -1,9 +1,10 @@
 use crate::locks;
+use crate::registry::registry_source;
 use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::uv::{self, Source};
 
-const PYPI_HOST: &str = "pypi.org";
+const PYPI: &str = "https://pypi.org/simple";
 
 pub(crate) const UV_SET: &str = "uv";
 
@@ -32,8 +33,7 @@ fn uv_packages(text: &str, with_members: bool) -> Result<Vec<LockedPackage>, DxE
                 continue;
             }
             Source::Git(url) => PackageSource::Git(url),
-            Source::Registry(url) if is_pypi(&url) => PackageSource::Registry,
-            Source::Registry(url) => PackageSource::PrivateRegistry(url),
+            Source::Registry(url) => registry_source(&url, &[PYPI]),
             Source::Directory(path) | Source::Editable(path) | Source::Virtual(path) => {
                 PackageSource::Directory(path)
             }
@@ -48,12 +48,4 @@ fn uv_packages(text: &str, with_members: bool) -> Result<Vec<LockedPackage>, DxE
     }
     locks::sort_unique(&mut out);
     Ok(out)
-}
-
-fn is_pypi(url: &str) -> bool {
-    url::Url::parse(url).is_ok_and(|parsed| {
-        parsed.scheme() == "https"
-            && parsed.host_str() == Some(PYPI_HOST)
-            && parsed.path().trim_end_matches('/') == "/simple"
-    })
 }

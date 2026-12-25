@@ -16,6 +16,7 @@ use crate::audit_thresholds::coverage_detail;
 use crate::audit_thresholds::meets_audit_threshold;
 use crate::audit_thresholds::severity_for_level;
 use crate::audit_uncovered;
+use core::mem;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::DEFAULT_SCOPE;
@@ -27,11 +28,13 @@ use dx_audit::exception::SecurityPolicy;
 use dx_audit::exception::UncoveredAcceptance;
 use dx_audit::exception::UncoveredTarget;
 use dx_audit::exception::{ExceptionTarget, RiskException};
+use dx_audit::locks;
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
 use dx_audit::vuln::AdvisoryKind;
 use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::Unassessed;
 use dx_audit::vuln::UnassessedReason;
 use dx_audit::vuln::VULN_RULE_PREFIX;
@@ -81,6 +84,7 @@ struct Assessable {
     exception_set: String,
     label: String,
     lock_paths: LockPaths,
+    mirrored: Vec<String>,
     packages: Vec<LockedPackage>,
 }
 
@@ -105,7 +109,9 @@ struct SecurityAcc {
     diagnostics: Vec<DiagnosticEvent>,
     incomplete: Option<DxError>,
     incomplete_code: ErrorCode,
+    mirrored: Vec<String>,
     unassessed: Vec<DxError>,
+    private_registry: bool,
     uncovered_packages: Vec<UncoveredTarget>,
     unaccepted: Vec<UncoveredTarget>,
     vuln_findings: Vec<VulnFinding>,
@@ -181,9 +187,24 @@ pub(crate) fn uncovered_message(label: &str, ecosystem: &str) -> String {
     )
 }
 
+fn resolve_mirrors(policy: &SecurityPolicy, packages: &mut Vec<LockedPackage>) -> Vec<String> {
+    let mut mirrored = Vec::new();
+    for package in packages.iter_mut() {
+        if let PackageSource::PrivateRegistry(ref mut url) = package.source
+            && policy.is_mirror(url)
+        {
+            mirrored.push(mem::take(url));
+            package.source = PackageSource::Registry;
+        }
+    }
+    locks::sort_unique(packages);
+    mirrored
+}
+
 fn collect_target(
     workspace: &Path,
     target: &AuditTarget<'_>,
+    policy: &SecurityPolicy,
     accepted_uncovered: &[&UncoveredAcceptance],
     today: &str,
     offline: bool,
@@ -211,8 +232,9 @@ fn collect_target(
     ) {
         return Ok(None);
     }
-    let (packages, lock_paths) = parse_locked_for_configured(workspace, set, &texts)
+    let (mut packages, lock_paths) = parse_locked_for_configured(workspace, set, &texts)
         .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
+    let mirrored = resolve_mirrors(policy, &mut packages);
     if !target.advisory_covered() {
         if packages.is_empty()
             || accepted_uncovered
@@ -246,6 +268,7 @@ fn collect_target(
         exception_set: set.ecosystem.name().to_owned(),
         label,
         lock_paths,
+        mirrored,
         packages,
     }))
 }
@@ -388,7 +411,14 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         assess_bazel_set(workspace, set, acc);
         return;
     }
-    let assessable = match collect_target(workspace, target, accepted_uncovered, today, offline) {
+    let assessable = match collect_target(
+        workspace,
+        target,
+        policy,
+        accepted_uncovered,
+        today,
+        offline,
+    ) {
         Err((code, error)) => {
             acc.note_incomplete(code, error);
             return;
@@ -402,7 +432,9 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         lock_paths,
         advisories,
         exception_set,
+        mut mirrored,
     } = assessable;
+    acc.mirrored.append(&mut mirrored);
     let (findings, unassessed) = vuln::match_packages(&packages, &advisories);
     acc.candidates
         .extend(findings.iter().map(|finding| VulnCandidate {
@@ -465,6 +497,7 @@ fn note_unassessed(
                 source: source.address(),
             };
             if !is_accepted {
+                acc.private_registry |= matches!(source, PackageSource::PrivateRegistry(_));
                 acc.unaccepted.push(target.clone());
             }
             acc.uncovered_packages.push(target);
@@ -489,10 +522,28 @@ fn note_unassessed(
     }
 }
 
-fn remedy(unaccepted: &[UncoveredTarget]) -> Option<DxError> {
+fn note_unused_mirrors(policy: &SecurityPolicy, acc: &mut SecurityAcc) {
+    for mirror in &policy.registry_mirrors {
+        if !acc.mirrored.iter().any(|url| mirror.covers(url)) {
+            acc.unassessed.push(entry_problem(
+                "security.toml",
+                mirror.line(),
+                &mirror.address(),
+                &ExceptionProblem::MirrorObsolete,
+            ));
+        }
+    }
+}
+
+fn remedy(unaccepted: &[UncoveredTarget], private_registry: bool) -> Option<DxError> {
     let first = unaccepted.first()?;
+    let mirror = if private_registry {
+        " add the address of a registry that only mirrors the public one to `registry_mirrors` in security.toml,"
+    } else {
+        ""
+    };
     Some(DxError::failure(format!(
-        "advisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'uncovered:{}' --reason '<reason>' --expires <YYYY-MM-DD>",
+        "advisories cover only registry releases; use a release from the registry,{mirror} or accept a package you have reviewed: dx security --accept 'uncovered:{}' --reason '<reason>' --expires <YYYY-MM-DD>",
         first.label().replace('\'', r"'\''")
     )))
 }
@@ -607,9 +658,14 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         candidates: Vec::new(),
         incomplete: policy_incomplete,
         incomplete_code: ErrorCode::AuditFailed,
+        mirrored: Vec::new(),
+        private_registry: false,
     };
     for target in sets {
         assess_target(&ctx, target, &mut acc);
+    }
+    if is_whole && acc.incomplete.is_none() {
+        note_unused_mirrors(&policy, &mut acc);
     }
     let images = inputs.images(&bazel, &policy, &live_exceptions);
     acc.diagnostics.extend(images.diagnostics);
@@ -621,7 +677,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         .incomplete
         .into_iter()
         .chain(acc.unassessed)
-        .chain(remedy(&acc.unaccepted))
+        .chain(remedy(&acc.unaccepted, acc.private_registry))
         .collect();
     let incomplete = joined(&problems);
     let uncovered_events = uncovered_diagnostics(inputs.uncovered, &accepted_uncovered);

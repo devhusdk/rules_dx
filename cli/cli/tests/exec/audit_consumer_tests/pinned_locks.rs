@@ -94,6 +94,65 @@ fn consumer_ruby_set_reads_its_gemfile_lock_and_the_rubygems_snapshot() {
 }
 
 #[test]
+fn a_private_registry_is_assessed_only_when_the_policy_calls_it_a_mirror() {
+    let mirror = "https://gems.example.com/public";
+    let listed = |urls: &[&str]| format!("registry_mirrors = {urls:?}\n");
+    let own = "https://gems.example.com/own/";
+    for (case, remotes, policy, vulnerable, problem) in [
+        (
+            "unlisted",
+            vec![mirror],
+            String::new(),
+            false,
+            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+        ),
+        ("mirror", vec![mirror], listed(&[mirror]), true, None),
+        (
+            "mirror-and-own",
+            vec![mirror, own],
+            listed(&[mirror]),
+            true,
+            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+        ),
+        (
+            "unused",
+            vec!["https://rubygems.org/"],
+            listed(&[mirror]),
+            true,
+            Some(
+                "security.toml:1: https://gems.example.com: registry mirror matches no locked package; remove it explicitly",
+            ),
+        ),
+    ] {
+        let harness = pinned_harness(case);
+        let remotes: String = remotes
+            .iter()
+            .flat_map(|url| ["  remote: ", url, "\n"])
+            .collect();
+        harness.write_source(
+            &format!(
+                "apps/rb/{}",
+                dependency_sets::gemfile_lock().expect("state")
+            ),
+            &GEMFILE_LOCK.replace("  remote: https://rubygems.org/\n", &remotes),
+        );
+        harness.write_source("security.toml", &policy);
+        write_advisory(&harness, "rubygems", RACK_ADVISORY);
+        let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
+        assert_eq!(code, 1i32, "{case}: {out}{err}");
+        assert_eq!(!findings(&out).is_empty(), vulnerable, "{case}: {out}");
+        assert_eq!(
+            out.contains("incomplete assessment") || out.contains("registry mirror matches"),
+            problem.is_some(),
+            "{case}: {out}"
+        );
+        if let Some(wanted) = problem {
+            assert!(out.contains(wanted), "{case}: {out}");
+        }
+    }
+}
+
+#[test]
 fn consumer_composer_set_reads_its_composer_lock_and_the_packagist_snapshot() {
     let harness = consumer_harness("composer-vuln", COMPOSER_MODULE, false);
     harness.write_source(

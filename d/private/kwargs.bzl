@@ -23,11 +23,11 @@ def d_unchecked_dopts(dopts):
     return [flag for flag in dopts if flag in _UNCHECKED_DOPTS]
 
 def d_dopts_rejection(kind, name, kwargs):
-    """Returns the rejection for dopts that turn off checks without unchecked_dopts, or None."""
+    """Returns the rejection for dopts that turn off checks without allow_unchecked_dopts, or None."""
     unchecked = d_unchecked_dopts(kwargs.get("dopts"))
-    if not unchecked or kwargs.get("unchecked_dopts", False):
+    if not unchecked or kwargs.get("allow_unchecked_dopts", False):
         return None
-    return dx_rejection(kind, name, "turns off bounds and contract checks with dopts {}; set unchecked_dopts = True to allow it.".format(", ".join(unchecked)))
+    return dx_rejection(kind, name, "turns off bounds and contract checks with dopts {}; set allow_unchecked_dopts = True to allow it.".format(", ".join(unchecked)))
 
 def d_kwargs(kind, name, kwargs):
     """Returns kwargs with strict warnings and the D platform guard appended."""
@@ -35,5 +35,5 @@ def d_kwargs(kind, name, kwargs):
     if rejection != None:
         fail(rejection)
     out = dict(kwargs)
-    out.pop("unchecked_dopts", None)
+    out.pop("allow_unchecked_dopts", None)
     return dx_language_kwargs(dx_warnings_flags(out, "dopts", ["-w", "-de"]), [], D_COMPATIBLE_WITH)

@@ -80,16 +80,16 @@ dx_wrapper_contract_tests(
                     "-release",
                 ]},
             ),
-            "k //d/tests:t turns off bounds and contract checks with dopts -release; set unchecked_dopts = True to allow it.",
+            "k //d/tests:t turns off bounds and contract checks with dopts -release; set allow_unchecked_dopts = True to allow it.",
         ),
         expect_equal(
-            "the unchecked_dopts opt-in does not reach rules_d",
-            "unchecked_dopts" in d_kwargs(
+            "the allow_unchecked_dopts opt-in does not reach rules_d",
+            "allow_unchecked_dopts" in d_kwargs(
                 "k",
                 "t",
                 {
                     "dopts": ["-release"],
-                    "unchecked_dopts": True,
+                    "allow_unchecked_dopts": True,
                 },
             ),
             False,
@@ -101,7 +101,7 @@ dx_wrapper_contract_tests(
                 "t",
                 {
                     "dopts": ["-release"],
-                    "unchecked_dopts": True,
+                    "allow_unchecked_dopts": True,
                 },
             )["dopts"]),
             "select",

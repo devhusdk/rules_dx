@@ -82,10 +82,10 @@ Build failures and the two summary lines at the end look the same as in [`dx bui
 
 JSON emits the events of `dx build` and a `test_outcome` event for each result that did not plainly pass:
 
-- `outcome` says what happened, such as `failed`, `timeout`, `passed_after_retry` or `skipped`.
+- `status` says what happened, such as `failed`, `timeout`, `passed_after_retry` or `skipped`.
 - `log_path` and `log_tail` have the log and its last lines.
 - `outputs_path` is the zip of the files the test wrote to its outputs directory, when there is one.
-- `failing_cases` has up to 10 failed cases, and `failing_cases_omitted` counts the rest. Each case has `name`, `outcome` and, when known, `classname`, `message`, `file` and `line`. `file` and `line` come from the test report or the failure text.
+- `failing_cases` has up to 10 failed cases, and `failing_cases_omitted` counts the rest. Each case has `name`, `status` and, when known, `classname`, `message`, `path` and `line`. `path` and `line` come from the test report or the failure text.
 
 The numbers of passed, failed and skipped tests are in `command_finished`.
 
@@ -103,7 +103,7 @@ With `--output json` and no `results` report, dx writes the results to `.cache/d
 
 The file has `record_version`, `run_id`, `exit_code` (Bazel's), `complete` and `results`. `run_id` is the same as in `command_finished`.
 
-Each result has the `target`, `outcome` and `shard`, and the `duration_millis`, `log_path` and `cases` when dx knows them. A case has the same fields as in `failing_cases`, and passed cases are listed too. When Bazel reports them, it also has the `size` of the test (`small`, `medium`, `large` or `enormous`) and `timeout_seconds`. A cached result keeps the time of the run that produced it.
+Each result has the `target`, `status` and `shard`, and the `duration_ms`, `log_path` and `cases` when dx knows them. A case has the same fields as in `failing_cases`, and passed cases are listed too. When Bazel reports them, it also has the `size` of the test (`small`, `medium`, `large` or `enormous`) and `timeout_seconds`. A cached result keeps the time of the run that produced it.
 
 ## Exit codes
 

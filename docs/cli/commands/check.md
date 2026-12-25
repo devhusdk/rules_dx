@@ -16,7 +16,7 @@ dx check --report results=results.json
 ## Usage
 
 ```text
-dx check [--here] [--coverage] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
+dx check [--offline] [--here] [--coverage] [--apply] [--diff] [--unsafe] [--include-edits] [--max-findings <n>] [--fail-on info|warning|error] [--report sarif|lcov|sources|results=<dest>] [scope...] [-- bazel-options...]
 ```
 
 Args after `--` go to Bazel.
@@ -25,6 +25,7 @@ Args after `--` go to Bazel.
 
 | Flag | What it does |
 | --- | --- |
+| `--offline` | Download nothing. Use only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools. Not with `--apply`, which can download packages to refresh lock files. |
 | `--apply` | Write fixes, then verify with a read-only check. |
 | `--diff` | Print the edits as a patch. |
 | `--unsafe` | With `--apply` or `--diff`, also include fixes the tools mark unsafe. Without either, exits `2`. The read-only check after `--apply` runs without it. |
@@ -43,6 +44,10 @@ Args after `--` go to Bazel.
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+
+`dx check` has no `--platform`, `--debug` or `--release`. The checks build for your machine in the `dx_build_dev` [build mode](build.md#build-modes), so `dx test` can reuse their work. To lint for other machines, use [`dx lint --hosts`](quality.md#lint-for-other-hosts).
+
+To write fixes offline, run `dx format --apply --offline` or `dx lint --apply --offline`.
 
 ## Scopes
 
@@ -129,7 +134,7 @@ While a Bazel query runs that dx reads the output of, dx prints `dx: bazel query
 
 `--quiet` hides the findings summaries, the process summary, the action line, every phase line, the BES results line and the query heartbeat.
 
-JSON has one `command_started` and one `command_finished` event. `command_finished` and `phase_finished` carry `actions.processes` as `{"total": 1234, "by_kind": {"disk cache hit": 500, "linux-sandbox": 400}}`, the same counts as the process summary. It is absent when Bazel reports no processes. `command_finished` also carries `bes_url`, the BES results URL when there is one, and `phases`, one entry per phase in run order: `{"phase": "test", "wall_ms": 134000, "processes": {"total": 1234, "by_kind": {...}}}`. `processes` is that phase's own count and is absent when the phase ran no build. When Bazel reports them, the `build` entry also carries `configured_targets`, the number of targets and aspects the build configured without those Bazel had cached, `critical_path_ms`, the build's critical path, and `mnemonics`, up to five action mnemonics with the most CPU time: `[{"mnemonic": "Rustc", "cpu_ms": 412000, "executed": 37}]`. Each phase sits between `phase_started` and `phase_finished`. Its events carry `phase` and a `correlation` such as `check/format`. The verify phases after `--apply` use `verify/<phase>`. JSON streams events while the command runs.
+JSON has one `command_started` and one `command_finished` event. `command_finished` and `phase_finished` carry `actions.processes` as `{"total": 1234, "by_kind": {"disk cache hit": 500, "linux-sandbox": 400}}`, the same counts as the process summary. It is absent when Bazel reports no processes. `command_finished` also carries `bes_url`, the BES results URL when there is one, and `phases`, one entry per phase in run order: `{"phase": "test", "duration_ms": 134000, "processes": {"total": 1234, "by_kind": {...}}}`. `processes` is that phase's own count and is absent when the phase ran no build. When Bazel reports them, the `build` entry also carries `configured_targets`, the number of targets and aspects the build configured without those Bazel had cached, `critical_path_ms`, the build's critical path, and `mnemonics`, up to five action mnemonics with the most CPU time: `[{"mnemonic": "Rustc", "cpu_ms": 412000, "executed": 37}]`. Each phase sits between `phase_started` and `phase_finished`. Its events carry `phase` and a `correlation` such as `check/format`. The verify phases after `--apply` use `verify/<phase>`. JSON streams events while the command runs.
 
 ## Reports
 

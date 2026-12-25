@@ -27,13 +27,14 @@ dx run --bazel-option=--local_resources=cpu=4 //app:server
 ## Usage
 
 ```text
-dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... [scope ...] [-- app-args ...]
+dx run [--offline] [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... [scope ...] [-- app-args ...]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
+| `--offline` | Downloads nothing for the build. Uses only what [`dx fetch`](fetch.md) fetched. Your program can still use the network. |
 | `--platform <name>` | Builds for this [platform](build.md#platforms). Your machine must be able to run the program. |
 | `--debug` | Compiles with the `dx_build_debug` [build mode](build.md#build-modes). |
 | `--release` | Compiles with the `dx_build_release` [build mode](build.md#build-modes). |
@@ -70,8 +71,8 @@ Your program writes to your terminal. When the build fails, Bazel prints the com
 
 JSON emits `command_started`, an `operation` event for each program, and `command_finished`:
 
-- A failed build adds an error such as `bazel_failed`, with Bazel's exit code in `status`. The compiler errors are only on stderr. There are no `build_failure` events, and `command_finished` has no `actions`.
-- A program that fails adds an `application_failed` error, with its exit code in `status`.
+- A failed build adds an error such as `bazel_failed`, with Bazel's exit code in `exit_code`. The compiler errors are only on stderr. There are no `build_failure` events, and `command_finished` has no `actions`.
+- A program that fails adds an `application_failed` error, with its exit code in `exit_code`.
 - Each skipped program adds a `targets_skipped` notice.
 
 ## Reports

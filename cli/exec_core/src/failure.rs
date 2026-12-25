@@ -732,7 +732,7 @@ mod tests {
         let next = event["next"].as_str().expect("next");
         assert!(next.contains("/w/a/BUILD.bazel:7:8"), "{next}");
         assert!(!next.starts_with("next: "), "{next}");
-        assert_eq!(event["file"], "a/BUILD.bazel");
+        assert_eq!(event["path"], "a/BUILD.bazel");
         assert_eq!(event["line"], 7u64);
     }
 
@@ -749,10 +749,10 @@ mod tests {
             .expect_err("broken");
         let event = error_event_of(&Failure::resolve(&error)).expect("event");
         assert_eq!(event["code"], "invalid_config");
-        assert_eq!(event["file"], "pkg/BUILD.bazel");
+        assert_eq!(event["path"], "pkg/BUILD.bazel");
         assert_eq!(event["line"], 4u64);
         let unplaced = error_event_of(&Failure::resolve(&ResolveError::EmptyScope)).expect("event");
-        assert_eq!((unplaced.get("file"), unplaced.get("line")), (None, None));
+        assert_eq!((unplaced.get("path"), unplaced.get("line")), (None, None));
     }
 
     #[test]
@@ -887,7 +887,7 @@ mod tests {
         assert_eq!(events[0]["event"], "error");
         assert_eq!(events[0]["code"], "query_failed");
         assert_eq!(events[0]["cause"], "query");
-        assert_eq!(events[0]["status"], 7u64);
+        assert_eq!(events[0]["exit_code"], 7u64);
         assert_eq!(events[0]["phase"], "resolve");
         assert_eq!(events[0]["excerpt"], "Loading: 1 package\nERROR: boom");
         assert_eq!(events[0]["truncated"], false);

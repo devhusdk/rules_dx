@@ -557,6 +557,17 @@ fn load_compare_baseline(
         return Ok(None);
     };
     let workspace = env.workspace;
+    if invocation.offline && !workspace.join(reference).is_file() {
+        return Err(pre_exec(
+            invocation.output,
+            env.out,
+            env.err,
+            &format!(
+                "--compare {reference:?} is not a file, and --offline forbids the download of a \
+                 CI baseline: pass a dx-bench/v1 file or drop --offline"
+            ),
+        ));
+    }
     let github = GitHub::from_env(dx_process::github_token(), workspace, Path::new("git"));
     let loaded = tempfile::tempdir()
         .map_err(|error| DxError::from_io(error.to_string(), &error))

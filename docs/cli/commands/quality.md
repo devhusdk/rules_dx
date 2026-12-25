@@ -25,7 +25,7 @@ dx lint cli/src/main.rs
 dx lint --diff //cli/...
 dx lint --apply --unsafe //cli/...
 dx lint --breaking-against=origin/main //proto/...
-dx lint --platforms=windows_x86_64,macos_arm64 //cli/...
+dx lint --hosts=windows_x86_64,macos_arm64 //cli/...
 dx lint --report sarif=lint.sarif
 dx typecheck --fail-on error //cli/...
 ```
@@ -33,24 +33,25 @@ dx typecheck --fail-on error //cli/...
 ## Usage
 
 ```text
-dx lint [--apply] [--diff] [--unsafe] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
-dx typecheck [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
-dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
+dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
+dx typecheck [--offline] [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
+dx format [--offline] [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
+| `--offline` | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools. |
 | `--apply` | Writes the fixes. |
 | `--diff` | Prints the fixes as a patch on stdout instead of the findings, and writes nothing. With `--apply`, prints the patch of what was written. Not with `--output json`. |
 | `--unsafe` | Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`. |
 | `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
 | `--report sarif=<dest>` | `lint` and `typecheck` only. Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
 | `--here` | Uses the current directory tree. Not with scopes. |
-| `--online` | `lint` only. Also checks external links. Needs network. |
+| `--online` | `lint` only. Also checks external links. Needs network. Not with `--offline`. |
 | `--breaking-against[=REF]` | `lint` only. Also reports [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). `REF` defaults to `origin/HEAD`. |
-| `--platforms <host,...>` | `lint` only. Lints [for other platforms](#lint-for-other-platforms). Repeatable. Not with `--apply` or `--diff`. |
+| `--hosts <host,...>` | `lint` only. Lints [for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`. |
 | `--max-findings <n>` | Prints at most `n` findings per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`. |
 | `--include-edits` | Adds the full edits to the JSON `change` events. Needs `--output json`. |
 | `-o`, `--output` | [Shared flag](README.md#shared-flags). |
@@ -186,12 +187,12 @@ Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools`
 
 dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `disabled = True` to that tag.
 
-## Lint for other platforms
+## Lint for other hosts
 
-`--platforms` lints your code as it builds for other hosts, from the machine you are on:
+`--hosts` lints your code as it builds for other hosts, from the machine you are on:
 
 ```sh
-dx lint --platforms=windows_x86_64,linux_arm64 //cli/...
+dx lint --hosts=windows_x86_64,linux_arm64 //cli/...
 ```
 
 It finds problems in platform-specific Rust, Go, C and C++ code. dx runs one build per host and reports the findings of all hosts together. When one host's build fails, the run fails with Bazel's exit code. An unknown host name exits `2`.

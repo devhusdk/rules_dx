@@ -410,7 +410,7 @@ mod tests {
         assert_eq!(event_codes(&events), ["application_failed"], "{out}");
         let error = event(&events, "error");
         assert_eq!(error["cause"], serde_json::json!("application"), "{out}");
-        assert_eq!(error["status"], serde_json::json!(7i32), "{out}");
+        assert_eq!(error["exit_code"], serde_json::json!(7i32), "{out}");
         assert_eq!(
             error["correlation"],
             serde_json::json!("run://app:bin"),
@@ -434,7 +434,7 @@ mod tests {
             serde_json::json!("application"),
             "{out}"
         );
-        assert_eq!(errors[0]["status"], serde_json::json!(7i32), "{out}");
+        assert_eq!(errors[0]["exit_code"], serde_json::json!(7i32), "{out}");
         assert_eq!(
             errors[0]["correlation"],
             serde_json::json!("run://a:bin"),
@@ -471,7 +471,7 @@ mod tests {
                 serde_json::json!("application"),
                 "{out}"
             );
-            assert_eq!(errors[0]["status"], serde_json::json!(36i32), "{out}");
+            assert_eq!(errors[0]["exit_code"], serde_json::json!(36i32), "{out}");
             assert_eq!(finished_event(&events)["exit_code"], 36i32, "{out}");
         }
         let harness = Harness {
@@ -794,7 +794,7 @@ mod tests {
                     assert_eq!(event_codes(&events), ["application_failed"], "{out}");
                     let errors = events_of_kind(&events, "error");
                     assert_eq!(errors[0]["cause"], "application", "{out}");
-                    assert_eq!(errors[0]["status"], 139i32, "{out}");
+                    assert_eq!(errors[0]["exit_code"], 139i32, "{out}");
                     assert_eq!(errors[0]["correlation"], "run://a:one", "{out}");
                     assert_eq!(
                         errors[0]["message"], "bazel run //a:one terminated by signal 11",

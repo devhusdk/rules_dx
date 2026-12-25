@@ -414,7 +414,7 @@ fn coverage_event_reports_the_cell_account() {
     assert_eq!(event["covered_lines"], 1i32, "{event}");
     assert_eq!(event["eligible_lines"], 1i32, "{event}");
     assert_eq!(event["minimum"], 100i32, "{event}");
-    assert_eq!(event["result"], "fail", "{event}");
+    assert_eq!(event["status"], "fail", "{event}");
     assert_eq!(event["errors"], 1i32, "{event}");
     assert_eq!(event["dx_version"], dx_adopt::DX_VERSION, "{event}");
     assert!(
@@ -433,7 +433,7 @@ fn coverage_event_passes_a_clean_cell_without_minimum() {
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .find(|event| event["event"] == "coverage")
         .unwrap_or_else(|| panic!("no coverage event: {out}"));
-    assert_eq!(event["result"], "pass", "{event}");
+    assert_eq!(event["status"], "pass", "{event}");
     assert!(event.get("minimum").is_none(), "{event}");
 }
 

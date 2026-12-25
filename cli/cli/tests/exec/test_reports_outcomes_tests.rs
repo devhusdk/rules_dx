@@ -45,12 +45,12 @@ fn outcomes_carry_bep_status_cache_and_timing() {
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["target"], serde_json::json!("//a:cached"));
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("failed"));
     assert_eq!(outcomes[0]["cached"], serde_json::json!(true));
     assert_eq!(outcomes[0]["run"], serde_json::json!(2i32));
     assert_eq!(outcomes[0]["shard"], serde_json::json!(3i32));
     assert!(outcomes[0].get("configuration").is_none(), "{out}");
-    assert!(outcomes[0].get("duration_millis").is_none(), "{out}");
+    assert!(outcomes[0].get("duration_ms").is_none(), "{out}");
     let finished_event = event(&events, "command_finished");
     assert_eq!(
         finished_event["tests"],
@@ -109,7 +109,7 @@ fn the_passed_count_matches_the_results_report() {
     );
     let no_cases = entries
         .iter()
-        .filter(|entry| entry["outcome"] == "no_cases")
+        .filter(|entry| entry["status"] == "no_cases")
         .count();
     assert_eq!(no_cases, 4, "{results}");
     assert_eq!(
@@ -141,7 +141,7 @@ fn outcome_counts_cases_by_severity() {
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("failed"));
     assert_eq!(outcomes[0]["cases_total"], serde_json::json!(4i32));
     assert_eq!(outcomes[0]["cases_failed"], serde_json::json!(1i32));
     assert_eq!(outcomes[0]["cases_error"], serde_json::json!(1i32));
@@ -193,11 +193,11 @@ fn flaky_result_reports_passed_after_retry() {
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 2, "{out}");
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("failed"));
     assert_eq!(outcomes[0]["attempt"], serde_json::json!(1i32));
     assert_eq!(outcomes[0]["final"], serde_json::json!(false), "{out}");
     assert_eq!(
-        outcomes[1]["outcome"],
+        outcomes[1]["status"],
         serde_json::json!("passed_after_retry")
     );
     assert_eq!(outcomes[1]["attempt"], serde_json::json!(2i32));
@@ -272,10 +272,10 @@ fn flaky_summary_marks_retried_pass_distinctly() {
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 2, "{out}");
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("failed"));
     assert_eq!(outcomes[0]["attempt"], serde_json::json!(1i32));
     assert_eq!(
-        outcomes[1]["outcome"],
+        outcomes[1]["status"],
         serde_json::json!("passed_after_retry")
     );
     assert_eq!(outcomes[1]["attempt"], serde_json::json!(2i32));
@@ -422,8 +422,8 @@ fn timeout_and_failure_outcomes_stay_distinct() {
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 2, "{out}");
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed"));
-    assert_eq!(outcomes[1]["outcome"], serde_json::json!("timeout"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("failed"));
+    assert_eq!(outcomes[1]["status"], serde_json::json!("timeout"));
     assert_eq!(outcomes[1]["bazel_status"], serde_json::json!("TIMEOUT"));
 }
 
@@ -445,7 +445,7 @@ fn missing_status_reports_unknown_outcome() {
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("unknown"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("unknown"));
     assert!(outcomes[0].get("bazel_status").is_none(), "{out}");
     assert!(outcomes[0].get("evidence_complete").is_none(), "{out}");
 }
@@ -470,7 +470,7 @@ fn zero_case_xml_reports_zero_counts() {
     )
     .expect("results json");
     let entry = &results["results"][0];
-    assert_eq!(entry["outcome"], serde_json::json!("no_cases"), "{results}");
+    assert_eq!(entry["status"], serde_json::json!("no_cases"), "{results}");
     assert_eq!(entry["cases_total"], serde_json::json!(0i32), "{results}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
@@ -515,7 +515,7 @@ fn coverage_counts_the_cases_of_a_test_as_test_does() {
             let report = fs::read(harness_run.workspace.join("res.json")).expect("results report");
             let results: serde_json::Value = serde_json::from_slice(&report).expect("results json");
             let entry = &results["results"][0];
-            assert_eq!(entry["outcome"], outcome, "{name} {verb}: {results}");
+            assert_eq!(entry["status"], outcome, "{name} {verb}: {results}");
             assert_eq!(
                 entry["cases_total"],
                 serde_json::json!(total),
@@ -571,7 +571,7 @@ fn status_only_result_is_incomplete_evidence() {
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("passed"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("passed"));
     assert_eq!(outcomes[0]["evidence_complete"], serde_json::json!(false));
     assert_eq!(outcomes[0]["artifacts"]["missing"], serde_json::json!(1i32));
     let finished = event(&events, "command_finished");

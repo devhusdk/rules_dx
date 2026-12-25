@@ -32,8 +32,8 @@ pub use types::{
     TestCase, TestCounts, TestOutcome,
 };
 
-pub const SCHEMA_MAJOR: u64 = 4;
-pub const SCHEMA_MINOR: u64 = 10;
+pub const SCHEMA_MAJOR: u64 = 5;
+pub const SCHEMA_MINOR: u64 = 0;
 
 pub const EVENTS: &[&str] = &[
     "benchmark",

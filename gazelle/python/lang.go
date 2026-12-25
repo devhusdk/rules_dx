@@ -154,7 +154,7 @@ func onlyImpliesCoverage(raw any) bool {
 }
 
 func pytestHubs(c *config.Config, lookup func(string) ([]label.Label, string)) []string {
-	if mapped, ok := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: pytestImport}, languageName); ok {
+	if mapped, ok := common.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: pytestImport}, languageName); ok {
 		return []string{mapped.Repo}
 	}
 	var hubs []string
@@ -172,7 +172,7 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 	}
 	for {
 		imp := resolve.ImportSpec{Lang: languageName, Imp: name}
-		if override, ok := resolve.FindRuleWithOverride(c, imp, languageName); ok {
+		if override, ok := common.FindRuleWithOverride(c, imp, languageName); ok {
 			return common.JSLookup{Override: override, HasOverride: true, Matched: name}
 		}
 		if matches := ix.FindRulesByImportWithConfig(c, imp, languageName); len(matches) > 0 {

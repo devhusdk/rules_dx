@@ -11,6 +11,7 @@ use dx_ecosystems::Language;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built};
+use dx_module_bazel::ModuleFile;
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
 use dx_path::posix;
@@ -18,6 +19,8 @@ use dx_plan::resolve::{QueryRunner, direct_inputs, run_label_query_file};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+
+use crate::update_outdated::module_files;
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Unused {
@@ -150,21 +153,16 @@ fn graph_only(ecosystem: Ecosystem) -> bool {
     ecosystem.graph_only()
 }
 
-fn module_text(workspace: &Path) -> Result<String, DxError> {
-    dx_module_bazel::read_module(&workspace.join("MODULE.bazel")).map_err(|error| {
-        DxError::infra(error.to_string())
-            .with_location(Some(Location::within(workspace, error.path())))
-    })
-}
-
-fn uv_hub(module_text: &str, manifest: &str) -> Option<String> {
-    let module = dx_module_bazel::ModuleFile::parse(module_text).ok()?;
-    let projects = module.uv_projects().ok()?;
-    let project = projects.iter().find(|project| {
-        dx_module_bazel::label_path(project.pyproject)
-            .is_ok_and(|path_value| path_value == manifest)
-    })?;
-    Some(project.hub_name.to_owned())
+fn uv_hub(modules: &[ModuleFile], manifest: &str) -> Option<String> {
+    modules
+        .iter()
+        .filter_map(|module| module.uv_projects().ok())
+        .flatten()
+        .find(|project| {
+            dx_module_bazel::label_path(project.pyproject)
+                .is_ok_and(|path_value| path_value == manifest)
+        })
+        .map(|project| project.hub_name.to_owned())
 }
 
 fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Result<Vec<String>, DxError> {
@@ -229,7 +227,7 @@ fn hub_scope(
         }
         Ecosystem::Maven => set.repository.as_deref().map(|hub| format!("@{hub}//:*")),
         Ecosystem::Uv => {
-            uv_hub(&module_text(workspace)?, manifest).map(|hub| format!("@{hub}//..."))
+            uv_hub(&module_files(workspace)?, manifest).map(|hub| format!("@{hub}//..."))
         }
         Ecosystem::Npm => Some(format!("//{}:*", manifest_dir(manifest))),
         Ecosystem::Nuget => {
@@ -290,15 +288,15 @@ fn used_labels(
     Some(used)
 }
 
-fn maven_declared(text: &str, repository: &str) -> Option<Vec<dx_depcheck::DeclaredDep>> {
-    let module = dx_module_bazel::ModuleFile::parse(text).ok()?;
+fn maven_declared(module: &ModuleFile, repository: &str) -> Option<Vec<dx_depcheck::DeclaredDep>> {
     let mut out = Vec::new();
     for artifact in module.maven_artifacts_of(repository).ok()? {
         let mut parts = artifact.value.split(':');
         let (Some(group), Some(name)) = (parts.next(), parts.next()) else {
             continue;
         };
-        let line = text
+        let line = module
+            .source()
             .bytes()
             .take(artifact.span.start)
             .filter(|byte| *byte == b'\n')
@@ -362,12 +360,12 @@ fn find_unused_in_graph(
 ) -> Result<Option<Vec<dx_depcheck::UnusedDep>>, DxError> {
     let ecosystem = target.set.ecosystem;
     let declared = if ecosystem == Ecosystem::Maven {
-        let text = module_text(workspace)?;
+        let modules = module_files(workspace)?;
         target
             .set
             .repository
             .as_deref()
-            .and_then(|repository| maven_declared(&text, repository))
+            .and_then(|repository| maven_declared(modules.first()?, repository))
     } else {
         let declared = dx_depcheck::declared(eco, path)
             .map_err(|error| depcheck_failed(workspace, manifest, None, error))?;

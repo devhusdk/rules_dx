@@ -48,6 +48,7 @@ go_library(
         "cuda.go",
         "deps.go",
         "directive.go",
+        "directiveuse.go",
         "dirs.go",
         "doc.go",
         "dotnetplatform.go",

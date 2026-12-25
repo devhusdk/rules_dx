@@ -18,7 +18,7 @@ use dx_exec_core::common::{
 };
 use dx_exec_core::failure::{report_failure, report_problems};
 use dx_lockfiles::opam::LOCKED_SUFFIX;
-use dx_module_bazel::{ModuleError, ModuleFile};
+use dx_module_bazel::{ModuleError, ModuleFile, workspace_label};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, located_event,
     notice_event,
@@ -382,13 +382,14 @@ pub(crate) fn report_lookups(err: &mut dyn Write, code: ErrorCode, errors: &[Loo
     report_problems(err, code, &problems);
 }
 
-fn opam_snapshot_argv(startup: &[String]) -> Result<Vec<String>, DxError> {
+fn opam_snapshot_argv(workspace: &Path, startup: &[String]) -> Result<Vec<String>, DxError> {
     let opam = dx_families::command("ocaml", "opam")
         .ok_or_else(|| DxError::infra("ocaml/lang.json names no opam command".to_owned()))?;
+    let label = workspace_label(workspace, opam)?;
     let mut argv = dx_process::BazelHead::default()
         .with_startup(startup.to_vec())
         .argv("run");
-    argv.extend([opam, "--", "snapshot-dir"].map(str::to_owned));
+    argv.extend([label.as_str(), "--", "snapshot-dir"].map(str::to_owned));
     Ok(argv)
 }
 
@@ -396,7 +397,7 @@ fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, Dx
     if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
     }
-    let argv = opam_snapshot_argv(startup)?;
+    let argv = opam_snapshot_argv(workspace, startup)?;
     let Some((program, tail)) = argv.split_first() else {
         return Err(DxError::infra("bazel run has no program".to_owned()));
     };
@@ -721,14 +722,14 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         let catalog = Path::new(manifest)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
-        let parsed = fs::read_to_string(workspace.join(manifest))
-            .map_err(|error| {
-                DxError::from_io(error.to_string(), &error)
-                    .with_location(Some(Location::new(manifest.as_str())))
-            })
-            .and_then(|text| {
-                if catalog {
-                    return Ok(maven::outdated_catalog(
+        let parsed = if catalog {
+            fs::read_to_string(workspace.join(manifest))
+                .map_err(|error| {
+                    DxError::from_io(error.to_string(), &error)
+                        .with_location(Some(Location::new(manifest.as_str())))
+                })
+                .map(|text| {
+                    maven::outdated_catalog(
                         name,
                         &text,
                         &resolved,
@@ -736,22 +737,25 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                         prereleases,
                         maven::DEFAULT_BASE,
                         fetch,
+                    )
+                })
+        } else {
+            module_files(workspace).map(|modules| {
+                let mut found = Findings::default();
+                for module in modules.iter().take(1) {
+                    found.merge(maven::outdated(
+                        name,
+                        module,
+                        &resolved,
+                        cx.scope(),
+                        prereleases,
+                        maven::DEFAULT_BASE,
+                        fetch,
                     ));
                 }
-                ModuleFile::parse(&text)
-                    .map_err(|error| invalid_module(manifest, &error))
-                    .map(|module| {
-                        maven::outdated(
-                            name,
-                            &module,
-                            &resolved,
-                            cx.scope(),
-                            prereleases,
-                            maven::DEFAULT_BASE,
-                            fetch,
-                        )
-                    })
-            });
+                found
+            })
+        };
         match parsed {
             Ok(findings) => acc.found.merge(findings),
             Err(error) => acc.found.fail(name, manifest, &error),
@@ -1198,7 +1202,7 @@ fn root_module(workspace: &Path) -> Result<String, DxError> {
     })
 }
 
-fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
+pub(crate) fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
     let text = root_module(workspace)?;
     included_modules(workspace, &text)
         .map_err(|error| DxError::from(&DependencySetsError::from(error)))
@@ -2145,10 +2149,21 @@ pub(crate) mod tests {
     #[test]
     fn the_opam_snapshot_comes_from_the_bazel_server_of_the_run() {
         let startup = ["--output_base=/ob".to_owned()];
-        let argv = opam_snapshot_argv(&startup).expect("argv");
-        let verb = argv.iter().position(|arg| arg == "run").expect("verb");
-        assert!(argv[..verb].contains(&startup[0]), "{argv:?}");
-        assert_eq!(argv.last().map(String::as_str), Some("snapshot-dir"));
+        for (module, repo) in [
+            ("", "@rules_dx//"),
+            (
+                "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n",
+                "@dx//",
+            ),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-opam-");
+            fs::write(dir.path().join("MODULE.bazel"), module).expect("module");
+            let argv = opam_snapshot_argv(dir.path(), &startup).expect("argv");
+            let verb = argv.iter().position(|arg| arg == "run").expect("verb");
+            assert!(argv[..verb].contains(&startup[0]), "{argv:?}");
+            assert!(argv[verb + 1].starts_with(repo), "{argv:?}");
+            assert_eq!(argv.last().map(String::as_str), Some("snapshot-dir"));
+        }
     }
 
     #[test]

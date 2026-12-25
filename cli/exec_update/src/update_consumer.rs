@@ -82,7 +82,7 @@ pub(super) fn execute_configured(
         workspace,
         startup: &invocation.bazel_startup_options,
     };
-    let mut tools = UvTools::new(runner, &bazel, invocation.offline);
+    let mut tools = UvTools::new(runner, &bazel, workspace, invocation.offline);
     for target in &resolved {
         run_configured_target(
             &mut outcomes,
@@ -219,7 +219,7 @@ fn run_configured_target(
         return;
     }
     let rejected = mode == RunMode::Update && invocation.offline;
-    let closure = closure_for(set.ecosystem, tools, rejected, workspace, invocation);
+    let closure = closure_for(set.ecosystem, tools, rejected, invocation);
     let planned = plan_target(workspace, target, invocation, mode, &closure);
     let runs = match planned {
         Err(error) => {
@@ -460,14 +460,11 @@ fn closure_for(
     ecosystem: Ecosystem,
     tools: &mut UvTools<'_>,
     rejected: bool,
-    workspace: &Path,
     invocation: &Invocation,
 ) -> UvClosure {
     match ecosystem {
         Ecosystem::Uv if !rejected => tools.closure(),
-        Ecosystem::Cargo if !rejected => {
-            tools.cargo_closure(workspace, &invocation.bazel_startup_options)
-        }
+        Ecosystem::Cargo if !rejected => tools.cargo_closure(&invocation.bazel_startup_options),
         Ecosystem::Uv
         | Ecosystem::Npm
         | Ecosystem::Bazel

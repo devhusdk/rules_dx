@@ -432,6 +432,7 @@ use_repo(ansible, "ansible_collections")
 
 - `ansible.lock.json` is `lock`; `requirements.yml` is the manifest and must sit beside it. Each `collections` entry needs a `namespace.collection` `name` and an exact `version`. dx does not resolve collection dependencies, so list them too.
 - `dx update --apply <set>` runs the pinned Galaxy resolver, which downloads each Galaxy archive and rewrites `ansible.lock.json`. `dx update` runs it in check mode. It does not move versions, and `<set>:<namespace.collection>` is refused. `--offline` fails with `offline_required`.
+- A locked collection is `@<set>//<namespace.collection>`, for example `@ansible_collections//ansible.posix`. It brings the collections it depends on. `@<set>//:collections` is every collection of the set. `dx generate` writes these labels in `deps`: see [Ansible imports](generate.md#ansible-imports).
 - `dx security` has no advisory source for ansible, so it reports the set as not checked.
 
 ## bicep

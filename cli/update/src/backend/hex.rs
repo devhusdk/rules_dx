@@ -12,7 +12,7 @@ fn with_refresh(
     tail: &[&str],
 ) -> Result<StagedRun, BackendError> {
     let dir = workspace.join(&set.dir);
-    let mut argv = resolver_run_argv(head, resolver(set)?, &dir.to_string_lossy());
+    let mut argv = resolver_run_argv(head, &resolver(workspace, set)?, &dir.to_string_lossy());
     argv.extend(tail.iter().map(|arg| (*arg).to_owned()));
     Ok(StagedRun {
         refresh: vec![Run {

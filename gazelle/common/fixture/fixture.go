@@ -408,6 +408,18 @@ func ResolverConfig(t testing.TB, directives []rule.Directive) *config.Config {
 	return cfg
 }
 
+func RulesDxNames() map[string]func(string) string {
+	return map[string]func(string) string{
+		"rules_dx": nil,
+		"dx": func(module string) string {
+			if module == "rules_dx" {
+				return "dx"
+			}
+			return ""
+		},
+	}
+}
+
 func DirectivesFile(t testing.TB, directives string) *rule.File {
 	t.Helper()
 	f, err := rule.LoadData("BUILD.bazel", "", []byte(directives))

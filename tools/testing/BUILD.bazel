@@ -409,17 +409,11 @@ nested_bazel_test(
         ":nested_bazel_probe",
         ":nested_remote_probe",
         "//:.bazelversion",
-    ] + on_windows(
-        ["//core/msys2:bash"],
-        [],
-    ),
+    ],
     env = {
         "DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)",
         "DX_NESTED_REMOTE_PROBE": "$(rootpath :nested_remote_probe)",
-    } | on_windows(
-        {"DX_MSYS2_BASH": "$(rlocationpath //core/msys2:bash)"},
-        {},
-    ),
+    },
     shard_count = 4,
     deps = [
         ":dx_testing",

@@ -1,14 +1,16 @@
 use super::{
     BackendError, BackendPlan, CheckPlan, Ecosystem, Path, Request, ResolvedSet, Selection, bazel,
+    workspace_label,
 };
 
-pub(super) fn resolver(set: &ResolvedSet) -> Result<&'static str, BackendError> {
-    dx_families::hub(set.ecosystem.name())
+pub(super) fn resolver(workspace: &Path, set: &ResolvedSet) -> Result<String, BackendError> {
+    let label = dx_families::hub(set.ecosystem.name())
         .and_then(|hub| hub.resolver.as_deref())
         .ok_or_else(|| BackendError::Unsupported {
             set: set.name.clone(),
             reason: "the setup.hubs entry of this ecosystem names no resolver",
-        })
+        })?;
+    workspace_label(workspace, label)
 }
 
 fn resolver_argv(
@@ -17,10 +19,10 @@ fn resolver_argv(
     head: &dx_process::BazelHead,
     tail: &[&str],
 ) -> Result<Vec<String>, BackendError> {
-    let resolver = resolver(set)?;
+    let resolver = resolver(workspace, set)?;
     let dir = workspace.join(&set.dir);
     let dir_text = dir.to_string_lossy();
-    let mut args = vec![resolver, "--", "--dir", &dir_text];
+    let mut args = vec![resolver.as_str(), "--", "--dir", &dir_text];
     args.extend_from_slice(tail);
     Ok(bazel(head, "run", &args))
 }

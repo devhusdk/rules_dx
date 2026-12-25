@@ -1,0 +1,2 @@
+Generation failed:
+ansible: //:ansible: unresolved import "ansible.posix"; add ansible.posix to requirements.yml and run dx generate --apply; or add an exact # gazelle:resolve ansible mapping; or add "# gazelle:dx_ignore_import ansible ansible.posix" to BUILD.bazel

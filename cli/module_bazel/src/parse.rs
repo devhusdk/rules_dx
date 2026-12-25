@@ -8,6 +8,7 @@ use starlark_syntax::syntax::ast::{
 };
 use starlark_syntax::syntax::{AstModule, Dialect};
 
+use crate::repo_names::RepoNames;
 use crate::text::spaces_for_tabs;
 use crate::types::{Call, ModuleError, Str, Value};
 use crate::{Dicts, ModuleFile};
@@ -528,6 +529,7 @@ impl ModuleFile {
         };
         collect_calls(&ast, ast.statement(), &scope, &mut calls);
         Ok(Self {
+            repos: RepoNames::of(&calls),
             calls,
             source: source.to_owned(),
         })

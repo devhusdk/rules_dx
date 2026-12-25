@@ -430,7 +430,7 @@ func mappedByOverride(c *config.Config, lang string, candidates func(string) []s
 		names = append(names, candidates(name)...)
 	}
 	for _, n := range names {
-		if _, found := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: lang, Imp: n}, lang); found {
+		if _, found := FindRuleWithOverride(c, resolve.ImportSpec{Lang: lang, Imp: n}, lang); found {
 			return true
 		}
 	}
@@ -1396,7 +1396,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, from label.Label, add func(label.Label)) (matches []resolve.FindResult, done bool) {
 	name := ref.Root
 	imp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: name}
-	override, found := resolve.FindRuleWithOverride(c, imp, spec.LanguageName)
+	override, found := FindRuleWithOverride(c, imp, spec.LanguageName)
 	if !found && !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 		return nil, true
 	}
@@ -1420,7 +1420,7 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		}
 		kimp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: key}
 		if key != name {
-			if mapping, mappingFound := resolve.FindRuleWithOverride(c, kimp, spec.LanguageName); mappingFound {
+			if mapping, mappingFound := FindRuleWithOverride(c, kimp, spec.LanguageName); mappingFound {
 				add(mapping)
 				mappedKey = true
 				break
@@ -1441,7 +1441,7 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		mapped := false
 		for _, cand := range cands {
 			cimp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: cand}
-			if mapping, mappingFound := resolve.FindRuleWithOverride(c, cimp, spec.LanguageName); mappingFound {
+			if mapping, mappingFound := FindRuleWithOverride(c, cimp, spec.LanguageName); mappingFound {
 				add(mapping)
 				mapped = true
 				break

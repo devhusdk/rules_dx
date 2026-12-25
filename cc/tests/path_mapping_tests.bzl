@@ -17,7 +17,11 @@ _PATH_MAPPING = "supports-path-mapping"
 
 _UNREAD_SETTING = str(Label(":path_mapping_unread"))
 
+_WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
+
 _PLATFORMS = "//command_line_option:platforms"
+
+_MIN_PARAM_FILE_SIZE = "//command_line_option:min_param_file_size"
 
 _RUNTIME_LIBRARIES = [
     Label("@llvm-project//compiler-rt:builtins"),
@@ -84,9 +88,14 @@ _GNU_DRIVERS = ["clang", "clang++", "header-parser", "wrapped_clang", "wrapped_c
 
 _CL_DRIVER = "clang-cl"
 
-_CL_MAPPED_ACTIONS = [ACTION_NAMES.cpp_link_static_library]
-
-_WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
+_CL_MAPPED_ACTIONS = [
+    ACTION_NAMES.c_compile,
+    ACTION_NAMES.cpp_compile,
+    ACTION_NAMES.assemble,
+    ACTION_NAMES.preprocess_assemble,
+    ACTION_NAMES.cpp_header_parsing,
+    ACTION_NAMES.cpp_link_static_library,
+]
 
 _SOURCE_EXTENSIONS = ["c", "cc", "cpp", "S", "s"]
 
@@ -143,14 +152,15 @@ _runtime_compiles = aspect(
 )
 
 def _unread_transition(value):
-    """Returns a transition that sets a setting no runtime reads to value, and the platform to the one the rule names."""
+    """Returns a transition that sets a setting no runtime reads to value, the platform to the one the rule names, and the length from which commands use a param file to 0 if the rule asks for param files."""
     return transition(
         implementation = lambda settings, attr: {
             _UNREAD_SETTING: value,
             _PLATFORMS: [attr.platform] if attr.platform else settings[_PLATFORMS],
+            _MIN_PARAM_FILE_SIZE: 0 if attr.param_files else settings[_MIN_PARAM_FILE_SIZE],
         },
-        inputs = [_PLATFORMS],
-        outputs = [_UNREAD_SETTING, _PLATFORMS],
+        inputs = [_PLATFORMS, _MIN_PARAM_FILE_SIZE],
+        outputs = [_UNREAD_SETTING, _PLATFORMS, _MIN_PARAM_FILE_SIZE],
     )
 
 _RuntimePairInfo = provider(doc = "Runtime libraries in two configurations that differ only in a setting no runtime reads.", fields = ["first", "second"])
@@ -159,20 +169,19 @@ def _libraries(runtimes):
     """Returns the runtime libraries below runtimes."""
     return [library for runtime in runtimes for library in runtime[_RuntimeCompilesInfo].libraries]
 
-def _tagged(library):
-    """Returns whether a runtime library compiles only with the clang drivers whose tools the patches tag."""
-    return bool(library.drivers) and all([driver in _GNU_DRIVERS for driver in library.drivers])
+def _expected_actions(library):
+    """Returns the actions the toolchain of a library maps, and those it leaves unmapped."""
+    if library.drivers == [_CL_DRIVER]:
+        return _CL_MAPPED_ACTIONS, [action for action in _LINK_ACTIONS if action not in _CL_MAPPED_ACTIONS]
+    if library.consumer:
+        return _CONSUMER_MAPPED_ACTIONS, _LINK_ACTIONS
+    return _MAPPED_ACTIONS, _UNMAPPED_ACTIONS
 
-def _clang_cl_only(libraries):
-    """Returns whether every compile of libraries runs clang-cl, which the patch leaves untagged, so there is nothing mapped to check."""
-    return bool(libraries) and all([library.drivers == [_CL_DRIVER] for library in libraries])
-
-def _mapped_compiles(libraries):
-    """Returns the compiles, by object, of the libraries whose toolchain uses the clang tools the patches tag."""
+def _compiles(libraries):
+    """Returns the compiles, by object, of the libraries."""
     compiles = {}
     for library in libraries:
-        if _tagged(library):
-            compiles |= library.compiles
+        compiles |= library.compiles
     return compiles
 
 def _link(ctx, which, path, target_file):
@@ -183,7 +192,7 @@ def _link(ctx, which, path, target_file):
 
 def _dependency_files(ctx, which, libraries):
     """Links the dependency file and the generated module maps of each mapped compile under a directory named which, and lists the links in a manifest."""
-    compiles = sorted(_mapped_compiles(libraries).items())
+    compiles = sorted(_compiles(libraries).items())
     links = [_link(ctx, which, output + ".d", compile.dotd) for output, compile in compiles if compile.dotd]
     module_maps = {module_map.short_path: module_map for _, compile in compiles for module_map in compile.module_maps}
     module_map_links = [_link(ctx, which, path, module_map) for path, module_map in sorted(module_maps.items())]
@@ -191,6 +200,7 @@ def _dependency_files(ctx, which, libraries):
     ctx.actions.write(manifest, json.encode({
         "files": [link.short_path for link in links],
         "module_maps": [link.short_path for link in module_map_links],
+        "reads_module_maps": any([library.drivers != [_CL_DRIVER] for library in libraries]),
     }))
     return manifest, depset(links + module_map_links + [manifest])
 
@@ -214,6 +224,7 @@ _runtime_pair = rule(
     doc = "Builds runtimes in two configurations whose runtime output directories differ.",
     attrs = {
         "moved_runtimes": attr.label_list(cfg = _unread_transition("moved"), aspects = [_runtime_compiles], doc = "The runtimes in the second configuration."),
+        "param_files": attr.bool(doc = "Whether every command that supports a param file uses one."),
         "platform": attr.label(doc = "The platform of the runtimes, the target platform when not set."),
         "runtimes": attr.label_list(cfg = _unread_transition(""), aspects = [_runtime_compiles], doc = "The runtimes in the first configuration."),
     },
@@ -229,20 +240,17 @@ def _runtime_pair_test_impl(env, subject):
         asserts.equals(env, sorted([str(label) for label in _RUNTIME_LIBRARIES + _CONSUMER_LIBRARIES]), sorted([str(library.label) for library in libraries]), "a runtime or consumer library was not found below the targets")
         for library in libraries:
             asserts.true(env, library.compiles, "%s has no compile, so nothing below it can be checked" % library.label)
+            asserts.true(env, library.drivers == [_CL_DRIVER] or all([driver in _GNU_DRIVERS for driver in library.drivers]), "%s compiles with a driver no toolchain tags: %s" % (library.label, library.drivers))
+            if library.consumer:
+                asserts.equals(env, library.drivers != [_CL_DRIVER], any([compile.module_maps for compile in library.compiles.values()]), "%s: clang reads module maps and clang-cl does not" % library.label)
             requirements = library.requirements
-            if _tagged(library):
-                for action in _CONSUMER_MAPPED_ACTIONS if library.consumer else _MAPPED_ACTIONS:
-                    asserts.true(env, _PATH_MAPPING in requirements[action], "%s %s is not path mapped: %s" % (library.label, action, requirements[action]))
-                for action in _LINK_ACTIONS if library.consumer else _UNMAPPED_ACTIONS:
-                    asserts.false(env, _PATH_MAPPING in requirements.get(action, []), "%s %s is path mapped, but names some inputs or outputs by unmapped path" % (library.label, action))
-            else:
-                asserts.equals(env, [_CL_DRIVER], library.drivers, "%s compiles with a driver the patch does not know" % library.label)
-                for action, value in requirements.items():
-                    asserts.equals(env, action in _CL_MAPPED_ACTIONS, _PATH_MAPPING in value, "%s %s: a clang-cl toolchain path maps its archives alone, but gives it %s" % (library.label, action, value))
-    first, second = _mapped_compiles(pair.first), _mapped_compiles(pair.second)
+            mapped, unmapped = _expected_actions(library)
+            for action in mapped:
+                asserts.true(env, _PATH_MAPPING in requirements[action], "%s %s is not path mapped: %s" % (library.label, action, requirements[action]))
+            for action in unmapped:
+                asserts.false(env, _PATH_MAPPING in requirements.get(action, []), "%s %s is path mapped, but names some inputs or outputs by unmapped path" % (library.label, action))
+    first, second = _compiles(pair.first), _compiles(pair.second)
     asserts.equals(env, sorted(first.keys()), sorted(second.keys()), "the runtimes compile other sources in the second configuration")
-    if _clang_cl_only(pair.first + pair.second):
-        return
     kinds = {_source(compile.action): None for compile in first.values()}
     asserts.equals(env, ["S", "c", "cpp"], sorted([kind for kind in kinds if kind in ["S", "c", "cpp"]]), "the runtimes do not compile C, C++ and assembly: " + repr(kinds.keys()))
     first_roots, second_roots = _roots(first), _roots(second)
@@ -322,12 +330,11 @@ def _xcode_compiles(name):
     selects.config_setting_group(name = name + "_xcode_compiles", match_all = [Label("//core/exec:macos"), name + "_apple_target"])
     return name + "_xcode_compiles"
 
-def dependency_files_test(name, runtimes, size = "small", platform = None, target_compatible_with = [], **kwargs):
-    """Fails when the compiles below runtimes, built for platform, name a configuration path or read other files or module maps in a second configuration; incompatible where clang-cl, which the patch leaves unmapped, runs every compile."""
-    clang_compiles = [] if platform else except_on([_WINDOWS_MSVC_ABI])
-    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
+def dependency_files_test(name, runtimes, size = "small", platform = None, param_files = False, target_compatible_with = [], compiles_compatible_with = [], **kwargs):
+    """Fails when the compiles below runtimes, built for platform and with param files if param_files is set, name a configuration path or read other files or module maps in a second configuration. Where compiles_compatible_with does not hold, the compiles are analyzed but do not run."""
+    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, param_files = param_files, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
     for group in ["first", "first_manifest", "second", "second_manifest"]:
-        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
+        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = target_compatible_with + compiles_compatible_with, **kwargs)
     python_test(
         name = name,
         size = size,
@@ -338,16 +345,16 @@ def dependency_files_test(name, runtimes, size = "small", platform = None, targe
             "FIRST": "$(rootpath %s_first_manifest)" % name,
             "SECOND": "$(rootpath %s_second_manifest)" % name,
         },
-        target_compatible_with = target_compatible_with + clang_compiles,
+        target_compatible_with = target_compatible_with + compiles_compatible_with,
         deps = ["@dx_quality_pypi//pytest"],
         **kwargs,
     )
 
 def path_mapping_tests(name, runtimes, consumer, size = "small"):
-    """Fails when the compiles below runtimes and consumer, or below consumer alone where Xcode's toolchain compiles, are not path mapped when they run or differ between two configurations, or a link, or an archive outside a clang-cl toolchain, is path mapped."""
+    """Fails when the compiles below runtimes and consumer, or below consumer alone where Xcode's toolchain compiles, are not path mapped when they run or differ between two configurations, or a link, or an archive outside a clang-cl toolchain, is path mapped. clang-cl cannot compile the runtimes, so on Windows MSVC targets their compiles do not run."""
     xcode_compiles = _xcode_compiles(name)
     llvm_only, xcode_only = except_on([xcode_compiles]), only_on([xcode_compiles])
-    dependency_files_test(name = name + "_dependency_files", runtimes = runtimes + [consumer], size = size, target_compatible_with = llvm_only)
+    dependency_files_test(name = name + "_dependency_files", runtimes = runtimes + [consumer], size = size, target_compatible_with = llvm_only, compiles_compatible_with = except_on([_WINDOWS_MSVC_ABI]))
     runtime_pair_test(name = name + "_runtime", target_under_test = name + "_dependency_files_pair", size = size, target_compatible_with = llvm_only)
     dependency_files_test(name = name + "_xcode_dependency_files", runtimes = [consumer], size = size, target_compatible_with = xcode_only)
     _consumer_requirements(name = name + "_toolchain", testonly = True)

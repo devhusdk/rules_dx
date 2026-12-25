@@ -150,7 +150,8 @@ is never rewritten: `-std=c++23` compiles as C++23.
 
 ### Builds without a sandbox
 
-On Linux and macOS, a compile with LLVM or Xcode fails without a sandbox. See
+A compile with LLVM or Xcode fails without a sandbox, also with `clang-cl` on
+Windows. See
 [Builds without a sandbox](../docs/bazel-for-dx-users.md#builds-without-a-sandbox).
 
 ### GCC

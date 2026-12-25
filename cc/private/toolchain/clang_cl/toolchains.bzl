@@ -22,24 +22,31 @@ def _tool_map(prefix, exec_os, exec_cpu):
     def binary(name):
         return resource_dir.same_package_label("bin/" + name + suffix)
 
-    cc_tool(
-        name = prefix + "_clang_cl",
-        target_compatible_with = _compatible(exec_os, exec_cpu),
-        src = binary("clang-cl"),
-        data = [
-            resource_dir,
-            binary("lld-link"),
-        ],
-        capabilities = [
-            "@rules_cc//cc/toolchains/capabilities:has_configured_linker_path",
-            "@rules_cc//cc/toolchains/capabilities:supports_dynamic_linker",
-            "@rules_cc//cc/toolchains/capabilities:supports_interface_shared_libraries",
-        ],
-        allowlist_include_directories = [
-            resource_dir,
-            resource_dir.same_package_label("builtin_resource_include_dir"),
-        ],
-    )
+    clang_cl = prefix + "_clang_cl"
+    path_mapped_clang_cl = prefix + "_path_mapped_clang_cl"
+    for name, tags in {
+        clang_cl: [],
+        path_mapped_clang_cl: ["supports-path-mapping"],
+    }.items():
+        cc_tool(
+            name = name,
+            target_compatible_with = _compatible(exec_os, exec_cpu),
+            src = binary("clang-cl"),
+            data = [
+                resource_dir,
+                binary("lld-link"),
+            ],
+            capabilities = [
+                "@rules_cc//cc/toolchains/capabilities:has_configured_linker_path",
+                "@rules_cc//cc/toolchains/capabilities:supports_dynamic_linker",
+                "@rules_cc//cc/toolchains/capabilities:supports_interface_shared_libraries",
+            ],
+            allowlist_include_directories = [
+                resource_dir,
+                resource_dir.same_package_label("builtin_resource_include_dir"),
+            ],
+            tags = tags,
+        )
 
     cc_tool(
         name = prefix + "_llvm_lib",
@@ -90,17 +97,20 @@ def _tool_map(prefix, exec_os, exec_cpu):
             src = binary(tool),
         )
 
-    clang_cl = ":" + prefix + "_clang_cl"
     construction_tools = {
-        "@rules_cc//cc/toolchains/actions:" + action: clang_cl
+        "@rules_cc//cc/toolchains/actions:" + action: ":" + path_mapped_clang_cl
         for action in [
             "assemble",
             "c_compile",
             "cpp_compile",
-            "linkstamp_compile",
-            "lto_backend",
             "preprocess_assemble",
             "cpp_header_parsing",
+        ]
+    } | {
+        "@rules_cc//cc/toolchains/actions:" + action: ":" + clang_cl
+        for action in [
+            "linkstamp_compile",
+            "lto_backend",
             "cpp_link_executable",
             "cpp_link_dynamic_library",
             "cpp_link_nodeps_dynamic_library",
@@ -191,7 +201,10 @@ def clang_cl_toolchains(name):
                 "@llvm//constraints/windows/abi:msvc": _tool_map(prefix, exec_os, exec_cpu),
                 "//conditions:default": ":" + prefix + "_llvm_tools",
             }),
-            module_map = ":" + prefix + "_module_map",
+            module_map = select({
+                "@llvm//constraints/windows/abi:msvc": None,
+                "//conditions:default": ":" + prefix + "_module_map",
+            }),
             supports_gnu_param_file_quoting = exec_os in ["linux", "macos"],
             extra_args = [":" + prefix + "_resource_directory_args"] + select({
                 "@llvm//platforms/config:windows_aarch64_msvc": msvc_args,

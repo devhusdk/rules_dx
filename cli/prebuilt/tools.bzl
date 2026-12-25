@@ -4,16 +4,17 @@ load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "PYTHON_VERSION", "SHORT_RUN_JVM_FLAGS")
 
-visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci", "//tools/prebuilt"])
+visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//deploy/private/release", "//tools/ci", "//tools/prebuilt"])
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 
 _PYTHON_BUNDLE_HOSTS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
-def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False):
-    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release."""
+def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False, notice = False):
+    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release; notice ships the licence texts of its crates next to it."""
     return struct(
         jvm_flags = jvm_flags,
+        notice = notice,
         prebuilt = prebuilt,
         asset = asset or "dx-" + name.replace("_", "-") + "-{os}-{cpu}",
         role = role,
@@ -97,7 +98,6 @@ DX_SUBCOMMANDS = {
     "apple_ops": "@rules_dx//apple/private/tools/ops:apple_ops",
     "apple_post_action": "@rules_dx//tools/coverage/collect:apple_post_action_subcommand",
     "archiver": "@rules_dx//deploy/private:archiver",
-    "buf_diff": "@rules_dx//core/quality/tools/diff:buf_diff",
     "capnpc_rust_dx": "@rules_dx//capnproto/private/tools/capnpc_rust_dx:capnpc_rust_dx_subcommand",
     "capture": "@rules_dx//core/quality/capture:capture",
     "cloudflare_verify": "@rules_dx//deploy/private:cloudflare_verify",
@@ -113,18 +113,14 @@ DX_SUBCOMMANDS = {
     "oapi_codegen": "@rules_dx//api_spec/private/codegen:oapi_codegen",
     "ocaml_dune": "@rules_dx//cli/ocaml_cc_driver:ocaml_dune",
     "qt_rust_bridge": "@rules_dx//qt/private/tools/rust:qt_rust_bridge_subcommand",
-    "quality_markdown": "@rules_dx//core/quality/markdown:quality_markdown",
-    "quality_notebook": "@rules_dx//core/quality/notebook:quality_notebook",
     "quality_parse": "@rules_dx//core/quality/parse:quality_parse",
     "quality_plan": "@rules_dx//core/quality/plan:quality_plan",
-    "quality_xml": "@rules_dx//core/quality/tools/xml:quality_xml",
     "release_tool": "@rules_dx//deploy/private/release:release_tool_subcommand",
     "release_tree": "@rules_dx//cli/release_tree:release_tree_subcommand",
     "size_checker": "@rules_dx//deploy/private:size_checker",
     "symbols_dsym": "@rules_dx//deploy/private/symbols:symbols_dsym",
     "symbols_pdb": "@rules_dx//deploy/private/symbols:symbols_pdb",
     "symbols_split": "@rules_dx//deploy/private/symbols:symbols_split",
-    "terraform_preflight": "@rules_dx//core/quality/adapter:terraform_preflight",
 } | _DOCS_SUBCOMMANDS | _LOCK_SUBCOMMANDS
 
 DX_ARGV0_TOOLS = {
@@ -142,7 +138,12 @@ TOOLS = {
     "flatc": _tool("flatc", "@dx_flatbuffers//:flatc", prebuilt = True),
     "thrift": _tool("thrift", "@dx_thrift//:thrift_compiler", prebuilt = True),
     "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main"),
-    "quality_exec": _tool("quality_exec", "@rules_dx//core/quality/exec:quality_exec"),
+    "quality_exec": _tool("quality_exec", "@rules_dx//core/quality/exec:quality_exec", notice = True),
+    "buf_diff": _tool("buf_diff", "@rules_dx//core/quality/tools/diff:buf_diff", notice = True),
+    "quality_markdown": _tool("quality_markdown", "@rules_dx//core/quality/markdown:quality_markdown", notice = True),
+    "quality_notebook": _tool("quality_notebook", "@rules_dx//core/quality/notebook:quality_notebook", notice = True),
+    "quality_xml": _tool("quality_xml", "@rules_dx//core/quality/tools/xml:quality_xml", notice = True),
+    "terraform_preflight": _tool("terraform_preflight", "@rules_dx//core/quality/adapter/preflight:terraform_preflight", notice = True),
     "oapi_codegen": _tool("oapi_codegen", "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen", prebuilt = True),
     "gopackagesdriver": _tool("gopackagesdriver", "@rules_go//go/tools/gopackagesdriver", prebuilt = True),
     "msvc_link": _tool("msvc_link", "@rules_dx//rust/private/tools/msvc_paths:msvc_link", platforms = ["windows_arm64", "windows_x86_64"], fallbacks = {}),
@@ -182,6 +183,8 @@ DEV_SOURCE_FALLBACK = {"kcov": "@rules_dx//tools/coverage/kcov:none"}
 NATIVE_TOOLS = sorted([name for name, entry in TOOLS.items() if not entry.main_class and name not in PYTHON_BUNDLE_TOOLS and name not in ["dx", "gazelle", "go"]])
 
 JAR_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.main_class])
+
+NOTICE_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.notice])
 
 PREBUILT_TOOLS = sorted([tool for tool, entry in TOOLS.items() if entry.prebuilt])
 

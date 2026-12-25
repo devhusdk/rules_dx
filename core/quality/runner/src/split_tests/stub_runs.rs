@@ -7,7 +7,7 @@ use super::tool_case::{Found, found_in, wanted};
 use crate::entry::SourcePaths;
 use crate::split::tool_paths;
 use quality_exec::schema::{Capture, Plan};
-use quality_preflight::terraform_preflight::SUBCOMMAND;
+use quality_preflight::terraform_preflight::PATH_TOOL;
 use quality_request::request::RequestTool;
 use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
@@ -237,7 +237,7 @@ fn terraform_typecheck_validates_each_module_after_its_preflight() {
         let entry = &mut doc["tools"]["terraform"];
         entry["binary"] = json!(binary.to_str().unwrap());
         entry["path_tools"] = json!([{
-            "name": SUBCOMMAND,
+            "name": PATH_TOOL,
             "binary": preflight.to_str().unwrap(),
         }]);
     });

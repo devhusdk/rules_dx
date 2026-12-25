@@ -295,14 +295,19 @@ pub(super) fn terraform_scans(owned: &[PathBuf], around: &[PathBuf]) -> Vec<Terr
 pub(super) fn trivy_config_parsers(tool: &RealTool, steps: &[Step]) -> Vec<String> {
     let bicep = tool.path_tools.iter().any(|helper| helper.name == "bicep");
     let chart = helm_chart_root(tool).is_some();
+    let scanner = tool
+        .path_tools
+        .iter()
+        .find(|helper| helper.name == terraform_preflight::PATH_TOOL);
     steps
         .iter()
         .map(|step| {
-            let preflight = step
-                .command
-                .argv
-                .iter()
-                .any(|arg| arg == terraform_preflight::SUBCOMMAND);
+            let preflight = scanner.is_some_and(|helper| {
+                step.command
+                    .argv
+                    .first()
+                    .is_some_and(|program| Path::new(program) == helper.binary)
+            });
             if step.stdout_to.is_some() {
                 "bicep_build"
             } else if bicep {
@@ -310,7 +315,7 @@ pub(super) fn trivy_config_parsers(tool: &RealTool, steps: &[Step]) -> Vec<Strin
             } else if chart {
                 "trivy_config_chart"
             } else if preflight {
-                terraform_preflight::SUBCOMMAND
+                terraform_preflight::PATH_TOOL
             } else if step.if_ok {
                 "trivy_config_terraform"
             } else {
@@ -327,14 +332,14 @@ pub(super) fn preflight_binary<'tool>(
 ) -> Result<&'tool Path, RunnerError> {
     tool.path_tools
         .iter()
-        .find(|helper| helper.name == terraform_preflight::SUBCOMMAND)
+        .find(|helper| helper.name == terraform_preflight::PATH_TOOL)
         .map(|helper| helper.binary.as_path())
         .ok_or_else(|| {
             execution(
                 tool_id,
                 format!(
                     "{tool_id} needs the {} path tool",
-                    terraform_preflight::SUBCOMMAND
+                    terraform_preflight::PATH_TOOL
                 ),
             )
         })
@@ -348,7 +353,6 @@ pub(super) fn preflight_invocation(
 ) -> commands::Invocation {
     let mut argv = vec![
         binary.as_os_str().to_owned(),
-        terraform_preflight::SUBCOMMAND.into(),
         mode.into(),
         root.as_os_str().to_owned(),
     ];

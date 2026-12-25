@@ -1,4 +1,4 @@
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
+load("//core/quality:check_binary.bzl", "check_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -10,16 +10,16 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "unified_diff",
     crate_root = "src/lib.rs",
-    visibility = ["//cli/cli:__pkg__"],
     deps = ["@dx_crates//similar"],
 )
 
-subcommand_binary(
+check_binary(
     name = "buf_diff",
     args_as = "os",
+    crates = ["unified_diff"],
     entry = "unified_diff::run_process",
     lib = ":diff_lib",
-    stderr = "usage: diff -u OLD NEW",
+    output = "usage: diff -u OLD NEW",
 )
 
 rust_test(

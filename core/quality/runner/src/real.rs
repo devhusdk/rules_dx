@@ -38,7 +38,6 @@ use crate::RunnerError;
 use quality_plan_types::outcome::{cleaned, execution};
 use quality_request::request::PathTool;
 
-#[cfg(test)]
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
 pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};

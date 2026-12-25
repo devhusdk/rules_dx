@@ -1,5 +1,6 @@
 use quality_parse::action::{ParseInputs, parse_request};
 use quality_plan_types::entry::{RunnerError, read_sources};
+use quality_real_tools::REAL_TOOLS;
 use quality_request::entry::read_request;
 use quality_request::request::RealRequest;
 use quality_runner::split;
@@ -13,7 +14,7 @@ pub fn run_request(
     output: &str,
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
-    run(&read_request(request_path)?, output, shard)
+    run(&read_request(request_path, REAL_TOOLS)?, output, shard)
 }
 
 #[inline]

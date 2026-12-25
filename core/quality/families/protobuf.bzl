@@ -14,7 +14,7 @@ TOOLS = {
 }
 
 _BUF_FORMAT_ATTRS = {
-    "_dx": attr.label(default = "@dx_prebuilt//dx:buf_diff", executable = True, cfg = "exec", doc = "The dx whose buf_diff subcommand buf format runs as diff."),
+    "_buf_diff": attr.label(default = "@dx_prebuilt//:buf_diff", executable = True, cfg = "exec", doc = "The diff that buf format runs."),
 }
 
 SHARD_SPECS = {
@@ -24,12 +24,12 @@ SHARD_SPECS = {
 }
 
 def _buf_format_context(ctx, capability):
-    """Returns the inputs and options that put `dx buf_diff` on buf format's PATH as diff."""
+    """Returns the inputs and options that put buf_diff on buf format's PATH as diff."""
     if capability != "format":
         return {}
     return {
-        "inputs": [ctx.executable._dx],
-        "options": {"path_tools": [("diff", ctx.executable._dx, ["buf_diff"])]},
+        "inputs": [ctx.executable._buf_diff],
+        "options": {"path_tools": [("diff", ctx.executable._buf_diff)]},
     }
 
 def _buf_hook(target, ctx, _resolved, capability, _what, _shared):

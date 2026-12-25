@@ -4,11 +4,11 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_rust//rust:rust_common.bzl", "rust_common")
 
 visibility([
+    "//core/quality",
     "//core/quality/capture",
     "//core/quality/exec",
     "//core/quality/parse",
     "//core/quality/plan",
-    "//core/quality/tools/xml",
 ])
 
 _SHARED_CRATES = [
@@ -34,9 +34,9 @@ QUALITY_PARSE_CRATES = _SHARED_CRATES + [
     "quality_parsers_scripting",
     "quality_plan_types",
     "quality_preflight",
-    "quality_real_tools",
     "quality_request",
     "quality_result",
+    "quality_terraform_preflight",
     "quality_xml_check",
     "result_proto",
 ]
@@ -54,6 +54,7 @@ QUALITY_PLAN_CRATES = [
     "quality_real_tools",
     "quality_request",
     "quality_runner",
+    "quality_terraform_preflight",
     "quality_worker",
 ]
 

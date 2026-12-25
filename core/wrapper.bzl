@@ -8,7 +8,6 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
-load("//core/quality:carried_tools.bzl", "carried_tool_attrs", "carried_tool_providers")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
 load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
@@ -342,9 +341,9 @@ def _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs = No
     else:
         fail("dx wrapper: unknown runtime '" + runtime + "': want \"mandatory\" or \"besteffort\"")
 
-def dx_language_spec(what, quality_specs, allow_files, quality_tools = [], toolchains = [], validate = None, wasm = False):
+def dx_language_spec(what, quality_specs, allow_files, toolchains = [], validate = None, wasm = False):
     """Returns the struct of facts shared by every forward rule of one language. wasm says that the language builds for the WebAssembly platforms."""
-    return struct(what = what, quality_specs = quality_specs, allow_files = allow_files, quality_tools = quality_tools, toolchains = toolchains, validate = validate, wasm = wasm)
+    return struct(what = what, quality_specs = quality_specs, allow_files = allow_files, toolchains = toolchains, validate = validate, wasm = wasm)
 
 def dx_forward_spec(
         *,
@@ -420,7 +419,6 @@ def _dx_forward_rule_attrs(language, spec, platforms_attrs):
         upstream_aspects = spec.upstream_aspects,
         upstream_allow_files = spec.upstream_allow_files,
     )
-    attrs.update(carried_tool_attrs(language.quality_tools))
     attrs.update(platforms_attrs)
     attrs["_wasm"] = attr.bool(default = language.wasm)
     return attrs
@@ -432,7 +430,6 @@ def dx_library_forward_rule(language, spec):
         fail(error)
     what = language.what
     quality_specs = language.quality_specs
-    quality_tools = language.quality_tools
     runtime = spec.runtime or "mandatory"
     validate = spec.validate
     required_providers = spec.required_providers
@@ -451,7 +448,6 @@ def dx_library_forward_rule(language, spec):
             [upstream[DefaultInfo]] +
             _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, instrument_srcs) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            carried_tool_providers(ctx, quality_tools) +
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
 
@@ -564,7 +560,6 @@ def dx_executable_forward_rule(language, kind, spec):
         fail(error)
     what = language.what
     quality_specs = language.quality_specs
-    quality_tools = language.quality_tools
     runtime = spec.runtime or "besteffort"
     validate = spec.validate
     required_providers = spec.required_providers
@@ -608,7 +603,6 @@ def dx_executable_forward_rule(language, kind, spec):
             dx_forwarded_quiet(upstream, quiet_providers) +
             _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, coverage) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            carried_tool_providers(ctx, quality_tools) +
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
         if launcher_info != None:

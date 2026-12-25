@@ -6,24 +6,23 @@ load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "windows_os_attr")
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
-load("//perl/private:source_specs.bzl", "PERL_QUALITY_TOOLS", "PERL_SOURCE_SPECS")
+load("//perl/private:source_specs.bzl", "PERL_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//perl", "//perl/tests"])
 
-_PERL_EXEC_PROVIDES = DX_EXEC_PROVIDES + [QualityToolsInfo]
 
 PERL_SOURCE_EXTS = [".pl", ".pm", ".t"]
 
 PERL_COMPATIBLE_WITH = compatible_with(PERL_SUPPORT)
 
-_PERL = dx_language_spec(what = "perl_*", quality_specs = PERL_SOURCE_SPECS, allow_files = PERL_SOURCE_EXTS, quality_tools = PERL_QUALITY_TOOLS)
+_PERL = dx_language_spec(what = "perl_*", quality_specs = PERL_SOURCE_SPECS, allow_files = PERL_SOURCE_EXTS)
 
 _perl_library_forward = dx_library_forward_rule(
     _PERL,
     dx_forward_spec(
-        provides = [PerlInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo],
+        provides = [PerlInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(PerlInfo, "PerlInfo")],
         upstream_providers = [[PerlInfo]],
         runtime = "besteffort",
@@ -35,7 +34,7 @@ _perl_binary_forward = dx_executable_forward_rule(
     _PERL,
     "executable",
     dx_forward_spec(
-        provides = _PERL_EXEC_PROVIDES,
+        provides = DX_EXEC_PROVIDES,
     ),
 )
 
@@ -66,7 +65,7 @@ _perl_forward_test = dx_executable_forward_rule(
     _PERL,
     "test",
     dx_forward_spec(
-        provides = _PERL_EXEC_PROVIDES,
+        provides = DX_EXEC_PROVIDES,
         extra_attrs = dx_lcov_merger_attr() | {
             "deps": attr.label_list(doc = "Perl libraries the target depends on.", providers = [PerlInfo]),
             "_perl_coverage": attr.label(default = Label("//perl/private/coverage:collector")),

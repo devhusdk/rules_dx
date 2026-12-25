@@ -16,7 +16,7 @@ load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
@@ -62,20 +62,18 @@ _LANGUAGE = ["swift.enable_v6"] + ["swift.upcoming." + name for name in [
 _WARNINGS = ["-strict-memory-safety", "-Wwarning", "ExplicitSendable"]
 SWIFT_SOURCE_SPECS = [("swift", "swift")]
 
-SWIFT_QUALITY_TOOLS = ["swift_format", "swift_lint"]
-_EXEC_PROVIDES = DX_EXEC_PROVIDES + [QualityToolsInfo]
 
 def _swift_library_providers(ctx, upstream):
     check_swift_module_names(ctx, upstream)
     graphs = upstream[SwiftSymbolGraphInfo].direct_symbol_graphs if SwiftSymbolGraphInfo in upstream else []
     return [SwiftDocsInfo(graphs = graphs, srcs = [f for f in ctx.files.srcs if f.extension == "swift"])]
 
-_SWIFT = dx_language_spec(what = "swift_*", quality_specs = SWIFT_SOURCE_SPECS, allow_files = True, quality_tools = SWIFT_QUALITY_TOOLS)
+_SWIFT = dx_language_spec(what = "swift_*", quality_specs = SWIFT_SOURCE_SPECS, allow_files = True)
 
 _swift_library_forward = dx_library_forward_rule(
     _SWIFT,
     dx_forward_spec(
-        provides = [SwiftInfo, CcInfo, DefaultInfo, QualitySourcesInfo, QualityToolsInfo, SwiftDocsInfo],
+        provides = [SwiftInfo, CcInfo, DefaultInfo, QualitySourcesInfo, SwiftDocsInfo],
         extra_providers = _swift_library_providers,
         upstream_aspects = [swift_modules_aspect, swift_symbol_graph_aspect],
         required_providers = [(SwiftInfo, "SwiftInfo"), (CcInfo, "CcInfo")],
@@ -111,7 +109,7 @@ _swift_binary_forward = dx_executable_forward_rule(
     _SWIFT,
     "executable",
     dx_forward_spec(
-        provides = _EXEC_PROVIDES,
+        provides = DX_EXEC_PROVIDES,
         extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | _swift_profile_tool_attrs("exec"),
         extra_providers = _swift_executable_providers,
         upstream_aspects = [swift_modules_aspect],
@@ -135,7 +133,7 @@ _swift_forward_test = dx_executable_forward_rule(
     _SWIFT,
     "test",
     dx_forward_spec(
-        provides = _EXEC_PROVIDES,
+        provides = DX_EXEC_PROVIDES,
         extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
         extra_providers = _swift_executable_providers,
         upstream_aspects = [swift_modules_aspect],
@@ -266,7 +264,7 @@ def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts 
 
 _swift_benchmark_lib = dx_private_dep_rule(
     Label("//swift/private/bench"),
-    [SwiftInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo, SwiftDocsInfo, OutputGroupInfo],
+    [SwiftInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, SwiftDocsInfo, OutputGroupInfo],
     "Provides the DxBench module swift_bench links.",
 )
 

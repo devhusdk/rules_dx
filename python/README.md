@@ -42,6 +42,9 @@ dependencies. To run a `main` script instead, set `runner = "plain"`.
 A plain script fails when it defines a `test_*` function, a `TestCase` or a
 `Test*` class that nothing in the file names or could find, such as an imported
 runner. Drop `runner = "plain"` to run such a test with pytest.
+The check stays silent when the rest of the file uses anything imported, even a
+`ROOT = Path(...)` constant, a `-> Path` annotation on a helper or
+`sys.exit(0)`: a forgotten test in such a script is not reported.
 `dx generate` sets `runner = "plain"` for a test file that calls
 `unittest.main()`, does not import `pytest`, and defines no bare `test`
 functions. Every other test gets `@pypi//pytest`. With either runner,

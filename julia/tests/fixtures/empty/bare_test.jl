@@ -1,3 +1,3 @@
-using Test
+using Test: @test
 
 @test isempty(ARGS)

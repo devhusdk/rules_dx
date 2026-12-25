@@ -1,6 +1,5 @@
 """Quality tools that a target carries, so only a workspace that has such targets analyzes them."""
 
-load("//core/quality:pipeline.bzl", "aspect_capability_blocked")
 load("//core/quality:sources.bzl", "OWN_REPO", "QualityToolsInfo")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 
@@ -48,27 +47,3 @@ def plain_tools_aspect(kinds, quality_tools):
         attrs = carried_tool_attrs(quality_tools),
         propagation_predicate = _admits,
     )
-
-SchemaToolsInfo = provider(
-    doc = "The tools that check a target's `schemas` where the workspace turns them off.",
-    fields = {"tools": "tool ID to the target of its shipped tool"},
-)
-
-SCHEMAS_TAG = "dx-schemas"
-
-def _names_schemas(ctx):
-    if ctx.rule.label.repo_name != "":
-        return False
-    tags = ctx.rule.attr.tags.value
-    return SCHEMAS_TAG in tags and not aspect_capability_blocked(struct(tags = tags), "typecheck")
-
-def _schema_tools_impl(_target, ctx):
-    return [SchemaToolsInfo(tools = {"taplo": ctx.attr._shipped_taplo})]
-
-schema_tools_aspect = aspect(
-    implementation = _schema_tools_impl,
-    doc = "Gives a target with `schemas` its checker, so only a check of such a target fetches it, and a build does not.",
-    attrs = {"_shipped_taplo": attr.label(default = "//config:tool_taplo_default")},
-    propagation_predicate = _names_schemas,
-    provides = [SchemaToolsInfo],
-)

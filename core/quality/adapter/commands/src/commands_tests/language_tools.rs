@@ -8,8 +8,8 @@ use crate::commands::{
     listed_files_check, lychee_check, perltidy_check, perltidy_fix, pmd_check, prettier_check,
     prettier_fix, pydoclint_check, remark_check, remark_fix, ruff_check, ruff_fix,
     ruff_format_check, ruff_format_fix, rustfmt, scalafix_check, scalafix_fix, scalafmt_check,
-    scalafmt_fix, spotbugs_check, taplo_format, taplo_lint, taplo_typecheck, tombi_fix,
-    tombi_format_check, tombi_lint, ty_check, vale_check, weeder_check,
+    scalafmt_fix, spotbugs_check, taplo_format, taplo_lint, tombi_fix, tombi_format_check,
+    tombi_lint, ty_check, vale_check, weeder_check,
 };
 use crate::launch::{LaunchError, ResolvedTool};
 use std::path::Path;
@@ -89,7 +89,6 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             "taplo lint configured",
             taplo_lint(bin, &[file], taplo_toml, Path::new("/s")),
         ),
-        ("taplo typecheck", taplo_typecheck(bin, &[file])),
         ("taplo format check", taplo_format(bin, &[file], None, true)),
         ("taplo format fix", taplo_format(bin, &[file], None, false)),
         (
@@ -482,11 +481,6 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "file:///s/dx-taplo-lint/schema.json",
                 FILE,
             ],
-            "",
-        ),
-        (
-            "taplo typecheck",
-            vec![BIN, "lint", "--colors=never", "--no-auto-config", FILE],
             "",
         ),
         (

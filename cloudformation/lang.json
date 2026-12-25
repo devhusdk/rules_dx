@@ -1,43 +1,28 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "cloudformation",
-  "title": "CloudFormation",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [],
-  "lockfiles": [],
-  "tools": [
-    "cfn_lint",
-    "prettier",
-    "trivy_config"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "cloudformation/private/quality:cloudformation.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "cfn_lint",
-        "trivy_config",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".yaml",
-      ".yml",
-      ".json",
-      ".template"
-    ],
-    "capabilities": [
-      "lint"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "cloudformation",
+	"title": "CloudFormation",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"tools": ["cfn_lint", "prettier", "trivy_config"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "cloudformation/private/quality:cloudformation.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["cfn_lint", "trivy_config", "typos"],
+			"typecheck": ["schema_check"]
+		},
+		"file_extensions": [".yaml", ".yml", ".json", ".template"],
+		"capabilities": ["lint"]
+	}
 }

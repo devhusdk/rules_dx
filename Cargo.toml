@@ -190,6 +190,7 @@ members = [
   "core/quality/file_list",
   "core/quality/manifest",
   "core/quality/markdown",
+  "core/quality/schema_check",
   "core/quality/notebook",
   "core/quality/plan_types",
   "core/quality/adapter/markup",

@@ -1,40 +1,26 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "fsharp",
-  "title": "F#",
-  "family": "core",
-  "ecosystems": [
-    "nuget"
-  ],
-  "semver": false,
-  "manifests": [
-    "paket.dependencies"
-  ],
-  "lockfiles": [
-    "paket.lock"
-  ],
-  "commands": {
-    "dotnet_tool": "@rules_dx//fsharp/private/ide:dotnet_tool"
-  },
-  "tools": [
-    "fantomas",
-    "fsc",
-    "fsharplint"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "dotnet/private/quality:dotnet.bzl",
-    "file_extensions": [
-      ".fs",
-      ".fsproj",
-      ".fsx"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "fsharp",
+	"title": "F#",
+	"family": "core",
+	"ecosystems": ["nuget"],
+	"semver": false,
+	"manifests": ["paket.dependencies"],
+	"lockfiles": ["paket.lock"],
+	"commands": {
+		"dotnet_tool": "@rules_dx//fsharp/private/ide:dotnet_tool"
+	},
+	"tools": ["fantomas", "fsc", "fsharplint"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "dotnet/private/quality:dotnet.bzl",
+		"file_extensions": [".fs", ".fsproj", ".fsx"]
+	}
 }

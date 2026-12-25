@@ -20,6 +20,11 @@ const MARKDOWN: Tool = Tool {
     file: "doc/guide.md",
     id: "markdown_check",
 };
+const SCHEMA_CHECK: Tool = Tool {
+    class: "toml",
+    file: "a.toml",
+    id: "schema_check",
+};
 const BUILDIFIER: Tool = Tool {
     class: "starlark",
     file: "a.bzl",
@@ -456,6 +461,65 @@ fn markdown_check_reports_workspace_keyed_findings_without_rewriting() {
     assert!(!found.fixable);
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
+}
+
+#[test]
+fn schema_check_passes_any_number_of_files_in_one_short_command() {
+    const WINDOWS_COMMAND: usize = 32_000;
+    let names: Vec<String> = (0..WINDOWS_COMMAND / 20)
+        .map(|index| format!("some/directory/file_{index}.toml"))
+        .collect();
+    let files: Vec<(&str, &str)> = names
+        .iter()
+        .map(|name| (name.as_str(), "a = 1\n"))
+        .collect();
+    let (_fixture, planned) = plan_fixture(batched_request(&SCHEMA_CHECK, "typecheck", &files));
+    assert!(check_argv(&planned).concat().len() < WINDOWS_COMMAND);
+    let list = file_list(&planned);
+    assert_eq!(list["sources"].as_array().unwrap().len(), names.len());
+}
+
+#[test]
+fn schema_check_reads_every_listed_schema_and_reports_one_position() {
+    let made = batched_request(
+        &SCHEMA_CHECK,
+        "typecheck",
+        &[
+            ("a/[id].toml", "#:schema ../s.json\na = 1\n"),
+            ("date=2024/x.toml", "a = 1\n"),
+        ],
+    );
+    let schemas = mapped(
+        &made.1,
+        "resolves",
+        &[("s.json", b"{}"), ("v=1/s.json", b"{}")],
+    );
+    edited(&made.2, |doc| {
+        doc["resolves"] = schemas;
+    });
+    let (fixture, planned) = plan_fixture(made);
+    assert!(planned.stages[0].fix.is_none());
+    let list = file_list(&planned);
+    assert_eq!(list["sources"], json!(["a/[id].toml", "date=2024/x.toml"]));
+    assert_eq!(list["schemas"], json!(["s.json", "v=1/s.json"]));
+    let finding = json!({
+        "column": 5i32,
+        "kind": "schema-mismatch",
+        "line": 2i32,
+        "message": "/a: 1 is not of type \"string\"",
+        "path": "a/[id].toml",
+    });
+    let result = parsed(
+        &fixture,
+        &stable(vec![checked(&planned, 0, &format!("{finding}\n"), "")]),
+    )
+    .unwrap();
+    assert_eq!(result.initial_diagnostics.len(), 1);
+    let found = &result.initial_diagnostics[0];
+    assert_eq!(found.tool_id, "schema_check");
+    assert_eq!(found.rule_id, "schema-mismatch");
+    assert_eq!(found.path, "a/[id].toml");
+    assert_eq!((found.start_byte, found.end_byte), (Some(23), Some(23)));
 }
 
 #[test]

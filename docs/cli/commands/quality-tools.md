@@ -266,7 +266,8 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `tombi` | Format and lint TOML | |
-| `taplo` | Format, lint and typecheck TOML. Typecheck [validates against a JSON schema](#toml-schemas-with-taplo) | |
+| `schema_check` | [Check JSON, YAML and TOML against the schema a file names](#json-yaml-and-toml-schemas) | |
+| `taplo` | Format and lint TOML | |
 | `yamlfmt` | Format YAML, Ansible, Kubernetes manifests, GitHub workflows | |
 | `yamllint` | Lint YAML | |
 | `xml_check` | Check XML is well-formed | |
@@ -309,42 +310,66 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 `typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes text but does not rename files.
 
-### TOML schemas with taplo
+### JSON, YAML and TOML schemas
 
-`taplo` can check a TOML file against the JSON Schema its `#:schema` line names. The schema is a file of your repo, named by its path relative to the TOML file. Put the line above the first key or table:
+`dx typecheck` checks a file against the JSON Schema it names. A file that names none is not checked.
 
-```toml
-#:schema ./schemas/service.schema.json
-```
+| File | How it names a schema |
+| --- | --- |
+| `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object |
+| `*.yaml`, `*.yml` | `# yaml-language-server: $schema=./service.schema.json` above the document, or a top-level `$schema` key |
+| `*.toml` | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"` key |
 
-List the TOML file and its schema in one `toml_library`:
+Files under the `templates/` directory of a Helm chart are not checked, because they are not YAML until Helm renders them.
+
+The schema is a file of your repo, named by its path relative to the file. List both in one library target:
 
 ```starlark
-load("@rules_dx//core:defs.bzl", "toml_library")
+load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
+
+json_library(
+    name = "json_files",
+    srcs = ["service.json"],
+    schemas = ["service.schema.json"],
+)
 
 toml_library(
     name = "toml_files",
     srcs = ["service.toml"],
-    schemas = ["//schemas:service.schema.json"],
+    schemas = ["service.schema.json"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["service.yaml"],
+    schemas = ["service.schema.json"],
 )
 ```
 
-Then run `dx typecheck`. To also check TOML files outside a `toml_library` with `schemas`, turn the check on in `MODULE.bazel`:
+`ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.jsonc` files in their `srcs`. Put `*.json` files in a `json_library`, because the JavaScript targets do not check them.
 
-```starlark
-dx.tools(language = "toml", typecheck = ["taplo"])
-```
-
-These problems fail it, and the file is not validated:
+List every file the schema refers to with `$ref` as well.
 
 | Rule | Fix |
 | --- | --- |
-| `taplo/schema-remote` | dx downloads no schema. Check in a copy and name it by its relative path. |
-| `taplo/schema-missing` | Add the file to `schemas`, or correct the path. |
-| `taplo/schema-ref` | The schema has a `$ref` to another file, a `$dynamicRef` or a `$recursiveRef`. Put the definition in the same file and use a `$ref` to `#/...`. |
-| `taplo/schema-unread` | `taplo` ignores the line. Name one schema, in one `#:schema ./...` line above the first key or table. |
+| `schema_check/schema-mismatch` | Change the file so it follows the schema. |
+| `schema_check/schema-missing` | Add the file to `schemas`, or correct the path. |
+| `schema_check/schema-remote` | dx downloads no schema. Save a copy next to the file, name it with the line the finding shows, and add it to `schemas`. |
+| `schema_check/schema-invalid` | Correct the schema, which is not a usable JSON Schema. |
+| `schema_check/schema-unread` | Name one schema, written exactly as the table above shows. |
+| `schema_check/syntax` | Correct the syntax of the file. |
 
-Your taplo config may not set `schema`. Its `include` and `exclude` do not apply to `dx typecheck`.
+A schema that names a JSON Schema draft in `$schema` is checked against that draft.
+
+A schema without `$schema` is read as draft 2019-09. Name draft 2020-12 to use `prefixItems` or `$dynamicRef`, and draft 4 to use `exclusiveMinimum: true`.
+
+Every `format` that the draft defines is checked, and so are `semver` and `semver-requirement`.
+
+To turn the check off for one target, give it the tag `no-typecheck`. For one language, set this in `MODULE.bazel`:
+
+```starlark
+dx.tools(language = "json", typecheck = [])
+```
 
 ### Dockerfiles
 

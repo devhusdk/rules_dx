@@ -148,6 +148,7 @@ fn a_parsed_tool_reads_its_runs_with_its_own_parser() {
         ),
         (named("cue", "a.cue", "cue"), "lint", false),
         (named("markdown", "a.md", "markdown_check"), "lint", false),
+        (named("json", "a.json", "schema_check"), "typecheck", false),
         (named("ruby", "a.rb", "rubocop"), "format", false),
         (named("ruby", "a.rb", "rubocop"), "lint", false),
         (named("ruby", "a.rb", "sorbet"), "typecheck", false),

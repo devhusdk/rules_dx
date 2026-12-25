@@ -1,71 +1,51 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "julia",
-  "title": "Julia",
-  "family": "core",
-  "ecosystems": [
-    "julia"
-  ],
-  "semver": false,
-  "manifests": [
-    "Project.toml"
-  ],
-  "lockfiles": [
-    "Manifest.bazel.json"
-  ],
-  "setup": {
-    "cc_toolchains": true,
-    "hubs": [
-      {
-        "ecosystem": "julia",
-        "manifest": "Project.toml",
-        "lock": "Manifest.bazel.json",
-        "state": "Manifest.toml",
-        "extension": "@rules_dx//julia:extensions.bzl",
-        "tag": "from_manifest",
-        "hub": "julia",
-        "resolver": null,
-        "imports": "name"
-      }
-    ]
-  },
-  "commands": {
-    "pkg_update": "@rules_dx//julia/private/tools:pkg_update"
-  },
-  "tools": [
-    "julia_format",
-    "julialint"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "julia/private/quality:julia.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "julialint",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".jl"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/julia:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "julia",
+	"title": "Julia",
+	"family": "core",
+	"ecosystems": ["julia"],
+	"semver": false,
+	"manifests": ["Project.toml"],
+	"lockfiles": ["Manifest.bazel.json"],
+	"setup": {
+		"cc_toolchains": true,
+		"hubs": [
+			{
+				"ecosystem": "julia",
+				"manifest": "Project.toml",
+				"lock": "Manifest.bazel.json",
+				"state": "Manifest.toml",
+				"extension": "@rules_dx//julia:extensions.bzl",
+				"tag": "from_manifest",
+				"hub": "julia",
+				"resolver": null,
+				"imports": "name"
+			}
+		]
+	},
+	"commands": {
+		"pkg_update": "@rules_dx//julia/private/tools:pkg_update"
+	},
+	"tools": ["julia_format", "julialint"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "julia/private/quality:julia.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["julialint", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".jl"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/julia:aspect.bzl"
+	}
 }

@@ -23,7 +23,7 @@ load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:settings_tests.bzl", "settings_unit_tests")
-load("//core/quality:sources_tests.bzl", "sources_registry_tests", "toml_library_analysis_tests")
+load("//core/quality:sources_tests.bzl", "schema_library_analysis_tests", "sources_registry_tests")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
 load("//core/quality:unavailable_tool_tests.bzl", "unavailable_tool_tests")
@@ -172,8 +172,8 @@ coverage_sources_analysis_tests(name = "coverage_sources_analysis_test")
 
 sources_registry_tests(name = "sources_registry")
 
-toml_library_analysis_tests(
-    name = "toml_library_analysis",
+schema_library_analysis_tests(
+    name = "schema_library_analysis",
     size = "small",
 )
 

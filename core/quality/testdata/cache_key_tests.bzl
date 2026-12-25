@@ -17,8 +17,6 @@ visibility("private")
 
 _SHARED = {str(Label(flag)): value for flag, value in TEST_CONFIGS["shared"].items()}
 
-_TOML_TYPECHECK = dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_toml_policy"))})
-
 def _typecheck_policy(family):
     """The shared test config with a policy that runs only the family's typecheck."""
     return dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_%s_policy" % family))})
@@ -258,7 +256,7 @@ def _typecheck_split_test(aspect, config):
         config_settings = config,
     )
 
-quality_typecheck_runner_test = _typecheck_split_test(real_typecheck_aspect, _TOML_TYPECHECK)
+quality_typecheck_runner_test = _typecheck_split_test(real_typecheck_aspect, _typecheck_policy("schemas"))
 
 quality_typecheck_split_erlang_test = _typecheck_split_test(real_erlang_typecheck_aspect, _typecheck_policy("erlang"))
 

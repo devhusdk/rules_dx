@@ -1,7 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_test")
-load("//javascript/private:windows_tool.bzl", "js_build_tool")
 
 package(
     default_testonly = True,
@@ -20,12 +19,6 @@ js_binary(
     data = ["//javascript/private:vite_tool_entry"],
     entry_point = "record_build.mjs",
     env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
-)
-
-js_build_tool(
-    name = "record_build_tool",
-    testonly = True,
-    tool = ":record_build",
 )
 
 [
@@ -50,7 +43,7 @@ js_build_tool(
         ],
         mnemonic = "AstroFailingBuild",
         resource_set = "mem_2g",
-        tool = ":record_build_tool",
+        tool = ":record_build",
     )
     for app in _APPS
 ]

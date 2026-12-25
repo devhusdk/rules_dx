@@ -155,8 +155,8 @@ FORMAT_ROWS = [
 ]
 
 LINT_ROWS = [
-    "DxQualityParse real_rust_lint -> fixture_real_mixed-real-lint-rust.pb",
     "DxRealQualityLint real_lint -> fixture_real_mixed-real-lint.pb",
+    "DxRealQualityLint real_rust_lint -> fixture_real_mixed-real-lint-rust.pb",
     "DxRealQualityLint real_text_lint -> fixture_real_mixed-real-lint-text.pb",
 ]
 

@@ -216,7 +216,7 @@ jobs:
         run: bazel test --noshow_progress --test_output=all --strategy=TestRunner=sandboxed,local --//android:emulator_serial=emulator-5554 //flutter/tests/fixtures/flutter_app/apk:interaction_test
       - name: Collect test logs
         if: ${{ always() && steps.inputs.outcome == 'success' }}
-        run: bash tools/ci/evidence/collect_test_logs.sh
+        run: python3 tools/ci/evidence/collect_test_logs.py
       - name: Upload the evidence
         if: ${{ always() && steps.inputs.outcome == 'success' }}
         uses: ./.github/actions/upload-scanned

@@ -128,22 +128,22 @@ def _summary(env):
     """Lists each shard run of a quality action as its mnemonic, shard and result basename."""
     actions = analysistest.target_under_test(env).actions
     parsed = {}
+    rows = []
     for action in actions:
         if action.mnemonic == "DxQualityParse":
             argv = action.argv
+            if action_requests(action):
+                rows.append(action.mnemonic + " " + _flag(argv, "--shard") + " -> " + ",".join([f.basename for f in action.outputs.to_list()]))
             for (index, arg) in enumerate(argv):
                 if arg == "--capture":
                     group = argv[index - 2:index + 6]
                     parsed[config_free(_flag(group, "--capture"))] = (_flag(group, "--shard"), _flag(group, "--output").rsplit("/", 1)[-1])
-    rows = []
     for action in actions:
         if action.mnemonic.startswith("DxRealQuality"):
             outputs = action.outputs.to_list()
             splits = [parsed[config_free(f.path)] for f in outputs if config_free(f.path) in parsed]
             for (shard, result) in splits:
                 rows.append(action.mnemonic + " " + shard + " -> " + result)
-            if not splits:
-                rows.append(action.mnemonic + " " + _flag(action.argv, "--shard") + " -> " + ",".join([f.basename for f in outputs]))
     return sorted(rows)
 
 def _results(env):
@@ -170,9 +170,9 @@ def _rows_impl(rows, bundle):
         asserts.equals(env, _results_of(rows), _results(env))
         if bundle:
             actions = analysistest.target_under_test(env).actions
-            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality") and "--plan" in a.argv])
+            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality")])
             for mnemonic in ["DxQualityPlan", "DxQualityParse"]:
-                asserts.equals(env, toolchains, len([a for a in actions if a.mnemonic == mnemonic]), "the bundle runs the split shards of each toolchain in one " + mnemonic)
+                asserts.equals(env, toolchains, len([a for a in actions if a.mnemonic == mnemonic and (mnemonic == "DxQualityPlan" or not action_requests(a))]), "the bundle runs the split shards of each toolchain in one " + mnemonic)
         return analysistest.end(env)
 
     return _impl

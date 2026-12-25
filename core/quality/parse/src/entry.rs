@@ -1,27 +1,8 @@
-use quality_plan_types::entry::{Flags, RunnerError, read_inputs};
+use quality_plan_types::entry::{RunnerError, read_inputs};
 use quality_plan_types::outcome::FileInput;
 use quality_result::encode_validated;
 use quality_result::proto::QualityResult;
 use std::fs;
-
-#[inline]
-pub fn flag_groups(args: &[String], names: &[&str]) -> Result<Vec<Flags>, String> {
-    let mut groups: Vec<Flags> = Vec::new();
-    let mut remaining = args.iter();
-    while let Some(arg) = remaining.next() {
-        if !names.contains(&arg.as_str()) {
-            return Err(format!("unknown argument {arg}"));
-        }
-        if arg == "--output" {
-            groups.push(Flags::default());
-        }
-        groups
-            .last_mut()
-            .ok_or_else(|| format!("{arg} comes before --output"))?
-            .take(arg, remaining.next())?;
-    }
-    Ok(groups)
-}
 
 #[inline]
 pub fn read_siblings(siblings: &[(String, String)]) -> Result<Vec<FileInput>, RunnerError> {
@@ -43,39 +24,10 @@ pub fn write_result(result: &QualityResult, output: &str) -> Result<(), RunnerEr
 
 #[cfg(test)]
 mod tests {
-    use super::{RunnerError, flag_groups, read_siblings, write_result};
+    use super::{RunnerError, read_siblings, write_result};
     use quality_result::decode_validated;
     use quality_result::proto::{Capability, Convergence, QualityResult, Stage};
     use std::fs;
-
-    #[test]
-    fn each_output_starts_a_group_and_a_malformed_command_line_is_refused() {
-        let grouped = |args: &[&str]| {
-            let owned: Vec<String> = args.iter().map(ToString::to_string).collect();
-            flag_groups(&owned, &["--output", "--shard"])
-        };
-        let groups = grouped(&["--output", "a", "--shard", "s", "--output", "b"]).expect("groups");
-        let read: Vec<_> = groups
-            .iter()
-            .map(|flags| (flags.required("--output"), flags.optional("--shard")))
-            .collect();
-        assert_eq!(read, [(Ok("a"), Some("s")), (Ok("b"), None)]);
-        assert_eq!(
-            groups[1].required("--shard"),
-            Err("missing --shard".to_owned())
-        );
-        for (args, message) in [
-            (&["--bogus"][..], "unknown argument --bogus"),
-            (&["--shard", "s"][..], "--shard comes before --output"),
-            (&["--output"][..], "--output needs a value"),
-            (
-                &["--output", "a", "--shard", "s", "--shard", "t"][..],
-                "--shard given twice",
-            ),
-        ] {
-            assert_eq!(grouped(args).expect_err("refused"), message, "{args:?}");
-        }
-    }
 
     #[test]
     fn a_sibling_is_read_under_its_workspace_name_and_a_missing_one_is_named() {

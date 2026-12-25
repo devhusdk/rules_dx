@@ -408,7 +408,7 @@ pub(super) fn upstream_only_result(root: &Path, request: &RequestDoc) -> Quality
     let out = root.join("upstream.pb");
     let mut args = owned_args(&["--output", out.to_str().unwrap(), "--shard", "core"]);
     args.extend(request_flags(request));
-    quality_upstream_only::run_args(&args).unwrap();
+    quality_parse::action::parse_args(&args).unwrap();
     decode_validated(&fs::read(out).unwrap()).unwrap()
 }
 

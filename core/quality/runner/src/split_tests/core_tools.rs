@@ -103,6 +103,18 @@ fn paths(edits: &[FileEdits]) -> Vec<&str> {
     edits.iter().map(|edit| edit.path.as_str()).collect()
 }
 
+fn file_list(planned: &Plan) -> serde_json::Value {
+    let command = &planned.stages[0].checks[0].command;
+    let [(path, text)] = command.make_files.as_slice() else {
+        panic!("{command:?}");
+    };
+    let argv = check_argv(planned);
+    for pair in [["--root", SCRATCH], ["--files", path]] {
+        assert!(argv.windows(2).any(|args| *args == pair), "{argv:?}");
+    }
+    serde_json::from_str(text).unwrap()
+}
+
 pub(super) fn refused(made: &Request) -> String {
     let output = made.1.join("plan.json");
     let error = plan(&made.2, output.to_str().unwrap()).unwrap_err();
@@ -394,6 +406,21 @@ fn markdown_request(
         doc["resolves"] = targets;
     });
     made
+}
+
+#[test]
+fn markdown_check_passes_any_number_of_files_in_one_short_command() {
+    const WINDOWS_COMMAND: usize = 32_000;
+    let names: Vec<String> = (0..WINDOWS_COMMAND / 20)
+        .map(|index| format!("some/directory/page={index}.md"))
+        .collect();
+    let files: Vec<(&str, &str)> = names
+        .iter()
+        .map(|name| (name.as_str(), "# Page\n"))
+        .collect();
+    let (_fixture, planned) = plan_fixture(markdown_request(&files, &[], &[]));
+    assert!(check_argv(&planned).concat().len() < WINDOWS_COMMAND);
+    assert_eq!(file_list(&planned)["sources"], json!(names));
 }
 
 #[test]

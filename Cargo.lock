@@ -4541,6 +4541,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_file_list"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "serde_json",
+]
+
+[[package]]
 name = "quality_finding"
 version = "0.0.0"
 dependencies = [
@@ -4564,7 +4572,6 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
- "thiserror 2.0.20",
  "unicode-properties",
 ]
 

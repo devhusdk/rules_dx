@@ -1,0 +1,13 @@
+[package]
+license = "Apache-2.0"
+name = "quality_file_list"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"
+
+[lib]
+name = "quality_file_list"
+path = "src/lib.rs"

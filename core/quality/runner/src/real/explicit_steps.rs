@@ -340,7 +340,7 @@ pub(super) fn plan(
         "tflint" => return tflint(input, files),
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
-        "markdown_check" => vec![markdown_step(input, files)?],
+        "markdown_check" => vec![markdown_step(input, files, root, &mut made)?],
         "scalafix" => scalafix_steps(input, files, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
@@ -983,28 +983,24 @@ fn pkl_steps(
     Ok(spawns)
 }
 
-fn markdown_step(input: &CheckInput<'_>, files: &[String]) -> Result<Invocation, RunnerError> {
+fn markdown_step(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Invocation, RunnerError> {
+    const TOOL: &str = "markdown_check";
     let kind_text = match input.tool.bound_config() {
-        Some(bytes) => text("markdown_check", "config", bytes)?,
+        Some(bytes) => text(TOOL, "config", bytes)?,
         None => super::web::MARKDOWN_CHECK_DEFAULT_KINDS.to_owned(),
     };
-    let kinds: Vec<&str> = kind_text
+    let options: Vec<&str> = kind_text
         .lines()
         .filter(|line| !line.trim().is_empty())
+        .flat_map(|kind| ["--kind", kind])
         .collect();
-    let owned_documents: Vec<(String, PathBuf)> = files
-        .iter()
-        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
-        .collect();
-    let documents: Vec<(&str, &Path)> = owned_documents
-        .iter()
-        .map(|entry| (entry.0.as_str(), entry.1.as_path()))
-        .collect();
-    Ok(commands::markdown_check(
-        &input.tool.binary,
-        &documents,
-        &kinds,
-    ))
+    let groups = serde_json::json!({"sources": files});
+    listed_files_step(TOOL, input, &groups, &options, root, made)
 }
 
 fn dialyzer_steps(
@@ -1023,6 +1019,27 @@ fn dialyzer_steps(
         tokenized(TOOL, root, OsStr::new(&setup.input_text))?,
     ));
     Ok(vec![setup.invocation])
+}
+
+fn listed_files_step(
+    tool_id: &str,
+    input: &CheckInput<'_>,
+    groups: &Value,
+    options: &[&str],
+    root: &str,
+    made: &mut Made,
+) -> Result<Invocation, RunnerError> {
+    let list = staged_path(input.scratch_root, &format!(".dx-file-list/{tool_id}.json"));
+    made.files.push((
+        tokenized(tool_id, root, list.as_os_str())?,
+        groups.to_string(),
+    ));
+    Ok(commands::listed_files_check(
+        &input.tool.binary,
+        input.scratch_root,
+        &list,
+        options,
+    ))
 }
 
 pub(super) fn scalafix_extracts(

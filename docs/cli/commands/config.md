@@ -289,7 +289,7 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 |---|---|---|---|
 | `blocked` | array of strings | the dx base | License ids that fail every scope. |
 | `distributed` | table | empty | Tiers for distributed scopes. |
-| `sets` | table of tables | empty | Tiers per family, such as `npm`. |
+| `families` | table of tables | empty | Tiers per family, such as `npm`. |
 
 ### license.toml `[policy.distributed]`
 
@@ -299,7 +299,7 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 | `review` | array of strings | `[]` | License ids that need review. |
 | `deny` | array of strings | the dx base | License ids that fail. |
 
-### license.toml `[policy.sets.<family>]`
+### license.toml `[policy.families.<family>]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -316,7 +316,7 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `package` | string | none | Package the finding names. |
-| `set` | string | none | Dependency set that owns the package. |
+| `family` | string | none | Family of the package, such as `npm` or `ruby`. |
 | `license` | string | none | Exact license string of the finding. |
 | `versions` | string | none | Affected version range. |
 | `reason` | string | none | Why you accept the license. |
@@ -327,7 +327,7 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `package` | string | none | Package the entry covers. |
-| `set` | string | none | Dependency set that owns the package. |
+| `family` | string | none | Family of the package, such as `npm` or `ruby`. |
 | `license` | string | none | License id of the package. |
 | `versions` | string | none | Version range the entry covers. |
 | `text_present` | boolean | `false` | The license text ships with the package. |

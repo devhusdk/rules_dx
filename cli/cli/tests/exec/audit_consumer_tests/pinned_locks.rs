@@ -234,7 +234,7 @@ fn consumer_pinned_license_uses_the_ecosystem_inventory_keys() {
     harness.write_source(
         "license.toml",
         "[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
-         [[inventory]]\npackage = \"rack\"\nset = \"ruby\"\nlicense = \"MIT\"\n\
+         [[inventory]]\npackage = \"rack\"\nfamily = \"ruby\"\nlicense = \"MIT\"\n\
          versions = \"2.2.0\"\ntext_present = true\n",
     );
     let (code, out_11, err_9) = run_with(&["license", "--output=json"], &runner, &harness);

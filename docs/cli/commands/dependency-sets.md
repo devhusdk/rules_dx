@@ -80,7 +80,7 @@ use_repo(pnpm, "pnpm")
 - A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` fails with `offline_required`.
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
 - The set is unsupported when the lock is not named `pnpm-lock.yaml`, or when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
-- `pnpm-lock.yaml` holds no licenses, so `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `set = "npm"`.
+- `pnpm-lock.yaml` holds no licenses, so `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `family = "npm"`.
 
 ## cargo
 
@@ -102,7 +102,7 @@ use_repo(crate, "crates")
 - `--apply` with `--offline` fails with `offline_required`.
 - Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
 - dx reads `Cargo.lock` versions 1 to 4. A lock it cannot read is an error, in `dx generate` too, which does not repair it.
-- `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads each crate's own license. A path or git crate can need `[[inventory]]` with `set = "cargo"`.
+- `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads each crate's own license. A path or git crate can need `[[inventory]]` with `family = "cargo"`.
 
 ## maven
 
@@ -125,7 +125,7 @@ use_repo(maven, "maven")
 - A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
 - `--outdated` compares the version in the lock, not the one in `MODULE.bazel`.
 - A set whose manifest is a `libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`.
-- `dx security` matches the lock's `artifacts` against the `maven` advisories. `dx license` needs `[[inventory]]` with `set = "maven"`.
+- `dx security` matches the lock's `artifacts` against the `maven` advisories. `dx license` needs `[[inventory]]` with `family = "maven"`.
 
 ## nuget
 
@@ -141,7 +141,7 @@ use_repo(nuget, "nuget")
 - The manifest is `paket.dependencies` beside the lock. The locks are `nuget.lock.json` and the `paket.lock` beside it.
 - `dx update --apply <set>` runs the pinned paket resolver, which writes both locks. `dx update` runs it in check mode.
 - `--offline` fails with `offline_required`. A set takes no `set:package` for update.
-- `dx security` matches `paket.lock` against the `nuget` advisories. `dx license` needs `[[inventory]]` with `set = "nuget"`.
+- `dx security` matches `paket.lock` against the `nuget` advisories. `dx license` needs `[[inventory]]` with `family = "nuget"`.
 
 ## uv
 
@@ -203,7 +203,7 @@ use_repo(ruby, "gems")
 - `dx update` runs the pinned Ruby resolver in check mode: current, or failed when stale.
 - `dx update --apply <set>` runs the pinned Ruby resolver, which rewrites the lock. `<set>:<gem>` upgrades each named gem. A check with `<set>:<gem>` is refused.
 - `--offline` fails with `offline_required`.
-- `dx security` matches `Gemfile.lock` against the `rubygems` advisories. `dx license` needs `[[inventory]]` with `set = "ruby"`.
+- `dx security` matches `Gemfile.lock` against the `rubygems` advisories. `dx license` needs `[[inventory]]` with `family = "ruby"`.
 
 ## julia
 

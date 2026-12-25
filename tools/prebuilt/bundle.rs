@@ -356,7 +356,7 @@ mod tests {
 
     fn policy(sha256: &str, copyright: &str) -> String {
         format!(
-            "[[inventory]]\npackage = \"beta-crate\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"=2.0.0\"\n{copyright}texts = [{{ url = \"https://example.com/beta/LICENSE-MIT\", sha256 = \"{sha256}\" }}]\n"
+            "[[inventory]]\npackage = \"beta-crate\"\nfamily = \"cargo\"\nlicense = \"MIT\"\nversions = \"=2.0.0\"\n{copyright}texts = [{{ url = \"https://example.com/beta/LICENSE-MIT\", sha256 = \"{sha256}\" }}]\n"
         )
     }
 

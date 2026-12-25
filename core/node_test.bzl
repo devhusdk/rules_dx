@@ -64,6 +64,8 @@ def node_fixed_runner_rejection(kind, name, runner, node_modules, kwargs):
     if runner == "jest":
         if node_modules == None:
             return target + " needs node_modules."
+        if "config" in kwargs:
+            return target + " sets `config` itself."
         if kwargs.get("auto_configure_reporters", True) == False:
             return target + " keeps the standard reporters."
         return None

@@ -1,0 +1,59 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: The MSVC build of the profile runtime and libFuzzer passes only flags clang-cl has, so its compiles print no `unknown argument ignored in clang-cl` warning (upstream: held (hermeticbuild/hermetic-llvm))
+--- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
++++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
+@@ -958,12 +958,17 @@
+     "//conditions:default": [
+         "-fPIC",
+     ],
++}) + select({
++    # clang-cl has none of these flags: it ignores each one with a warning.
++    ":windows_msvc": [],
++    "//conditions:default": [
++        "-fno-exceptions",
++        "-funwind-tables",
++        "-fno-stack-protector",
++        "-fvisibility=hidden",
++    ],
+ }) + [
+     "-fno-builtin",
+-    "-fno-exceptions",
+-    "-funwind-tables",
+-    "-fno-stack-protector",
+-    "-fvisibility=hidden",
+     "-fno-lto",
+     "-fno-modules",
+     "-Wno-gnu",
+@@ -984,6 +989,7 @@
+ }) + select({
+     # macOS uses the SDK libc++ on the default include path; don't strip it.
+     "@platforms//os:macos": [],
++    ":windows_msvc": [],
+     "//conditions:default": ["-nostdinc++"],
+ })
+ 
+@@ -3084,9 +3090,10 @@
+     srcs = ["lib/fuzzer/" + f for f in LIBFUZZER_HEADERS],
+ )
+ 
+-FUZZER_CFLAGS = SANITIZER_COMMON_CFLAGS + [
+-    "-fno-omit-frame-pointer",
+-] + select({
++FUZZER_CFLAGS = SANITIZER_COMMON_CFLAGS + select({
++    ":windows_msvc": [],
++    "//conditions:default": ["-fno-omit-frame-pointer"],
++}) + select({
+     "@platforms//os:windows": [
+         "-D_HAS_EXCEPTIONS=0",
+     ],
+@@ -3207,9 +3214,7 @@
+         ":profile_headers_sources",
+         ":profile_interface_headers",
+     ],
+-    copts = SANITIZER_COMMON_CFLAGS + [
+-        "-fvisibility=hidden",
+-    ],
++    copts = SANITIZER_COMMON_CFLAGS,
+     implementation_deps = [
+         ":sanitizers_interface_headers",
+     ] + select({

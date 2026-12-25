@@ -35,6 +35,7 @@ load(":glibc_include_order_test.bzl", "glibc_include_order_test")
 load(
     ":msvc_analysis.bzl",
     "asan_rejected_test",
+    "clang_cl_flags_test",
     "coverage_features_test",
     "coverage_flags_test",
     "features_probe",
@@ -619,6 +620,18 @@ fuzzer_accepted_test(
     size = "small",
     target_under_test = ":msvc_fixture",
 )
+
+[
+    clang_cl_flags_test(
+        name = "msvc_%s_flags_test" % runtime,
+        size = "small",
+        target_under_test = "@llvm//runtimes/compiler-rt:clang_rt.%s.static" % runtime,
+    )
+    for runtime in [
+        "fuzzer",
+        "profile",
+    ]
+]
 
 coverage_flags_test(
     name = "msvc_coverage_flags_test",

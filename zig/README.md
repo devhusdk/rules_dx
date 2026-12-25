@@ -66,9 +66,6 @@ flag or from the `zigopts` of the target or of a `zig_library` it depends on,
 fails unless the binary or test sets `allow_release_fast = True`. An
 `@file` in `zigopts` does the same.
 
-The Zig compiler reports errors only, no warnings. Zig targets accept
-`warnings_as_errors`, but it changes nothing.
-
 ## Tests
 
 A `zig_test` without a `test` block fails. A skipped test does not. The target

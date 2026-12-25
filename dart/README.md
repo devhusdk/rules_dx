@@ -88,9 +88,6 @@ reports `COMPILE_TIME_ERROR` and `SYNTACTIC_ERROR` diagnostics. Lint reports
 `LINT`, `HINT`, `STATIC_WARNING` and `TODO`. Any other type fails the run.
 `dx lint --apply` does not rewrite Dart sources.
 
-Dart targets accept `warnings_as_errors`, but it changes nothing: a build does
-not fail on warnings, and the setting does not reach `dart analyze`.
-
 To configure the analyzer and formatter, edit `analysis_options.yaml` at the
 workspace root; `dx generate` binds it to every Dart target. Start it with
 `dx config override dart`, which copies the shipped config there. Without the

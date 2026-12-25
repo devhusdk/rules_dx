@@ -72,7 +72,8 @@ whole repository, add this line to `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-The Go compiler has no warnings, so the setting changes nothing without cgo.
+The Go compiler has no warnings, so a target that sets `warnings_as_errors`
+without `cgo = True` fails.
 
 ## Platforms
 

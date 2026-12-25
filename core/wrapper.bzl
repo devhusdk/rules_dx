@@ -9,7 +9,7 @@ load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
-load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target", "spec_source_files")
+load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "quality_sources_info", "single_target", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -972,35 +972,19 @@ SCHEMAS_ATTRS = {
     "schemas": attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the checked files name, each by its path relative to the file."),
 }
 
-def dx_source_library(language, extensions, noun, tools = {}, schemas = False, variants = {}):
+def dx_source_library(language, extensions, noun, schemas = False, variants = {}):
     """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, and variants maps further file classes to their extensions."""
     specs = [(language, extensions)] + variants.items()
     allowed = ["." + ext for _, exts in specs for ext in exts]
 
     def _impl(ctx):
-        providers = [
+        return [
             DefaultInfo(files = depset(
                 ctx.files.srcs,
                 transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
             )),
             dx_quality_sources(ctx.files.srcs, specs, str(ctx.label)),
         ]
-        if tools:
-            providers.append(QualityToolsInfo(
-                tools = {
-                    tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].files_to_run
-                    for tool_id in tools
-                },
-                files = {
-                    tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].files
-                    for tool_id in tools
-                },
-                runfiles = {
-                    tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].default_runfiles.files
-                    for tool_id in tools
-                },
-            ))
-        return providers
 
     attrs = {
         "srcs": attr.label_list(allow_files = allowed, doc = noun + " files of this package."),
@@ -1008,11 +992,9 @@ def dx_source_library(language, extensions, noun, tools = {}, schemas = False, v
     }
     if schemas:
         attrs.update(SCHEMAS_ATTRS)
-    for tool_id, label in tools.items():
-        attrs["_" + tool_id] = attr.label(default = label, cfg = "exec", executable = True)
     return rule(
         implementation = _impl,
         doc = "Owns the " + noun + " files of one package for dx quality.",
         attrs = attrs,
-        provides = [DefaultInfo, QualityToolsInfo] if tools else [DefaultInfo],
+        provides = [DefaultInfo],
     )

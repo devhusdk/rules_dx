@@ -80,7 +80,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - A flag that names any other kind of target fails and tells you how to wrap it.
 - `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
 - Bazel downloads a tool the first time a check needs it.
-- `bazel query 'deps(//...)'` downloads no tools, except those that `asciidoc_library`, `rst_library` and `rego_test` depend on: Asciidoctor, rst2html and OPA.
+- `bazel query 'deps(//...)'` downloads no tools, except OPA, which `rego_test` depends on.
 
 ## Native languages
 

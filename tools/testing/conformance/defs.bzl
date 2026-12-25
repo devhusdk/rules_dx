@@ -15,6 +15,7 @@ load("//core/testing:config_subject.bzl", "config_results", "config_subject_rule
 load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+load(":build_tools.bzl", "build_tools_test")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
 
@@ -30,6 +31,14 @@ _QUALITY_TESTS = {
 _QUALITY_KEYS = {
     "format": ["clean", "format_dirty", "format_source"],
     "lint": ["clean", "lint_dirty", "lint_line", "lint_rule", "lint_source"],
+}
+
+_BUILD_TOOLS = {
+    "dart": ["helper_dart_summary_analyzer"],
+    "flutter": ["helper_dart_summary_analyzer"],
+    "rego": ["tool_opa"],
+    "scala": ["helper_scala_dependency_analyzer"],
+    "typescript": ["helper_tsc"],
 }
 
 EMPTY_TEXT = "contains no tests. Add one, or remove the target."
@@ -660,6 +669,13 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         testonly = True,
         target_compatible_with = _compatible_with(lang, "cross_test", not_applicable) + cross_tests_compatible_with(runner = None),
         visibility = ["//visibility:private"],
+    )
+    build_tools_test(
+        name = prefix + "build_tools_test",
+        size = "small",
+        expected = _BUILD_TOOLS.get(lang, []),
+        subjects = [binary, passing_test],
+        tools = LANGS[lang]["tools"],
     )
     runs = {
         "build_test": (binary, "build", expected),

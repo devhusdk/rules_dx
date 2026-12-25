@@ -10,6 +10,7 @@ _STARLARK_KEYS = [
     "setup",
     "title",
     "toolchains",
+    "tools",
     "unmanaged_lockfiles",
     "unsupported",
 ]

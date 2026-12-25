@@ -63,6 +63,14 @@ duplicate_hub = rule(
     implementation = _duplicate_hub_impl,
 )
 
+def _repeated_hub_impl(_ctx):
+    _hubs(_module("app", _tag("packages"), _tag("packages", dev = True), is_root = True))
+
+repeated_hub = rule(
+    doc = "Declares one hub name twice in the root module, which must fail.",
+    implementation = _repeated_hub_impl,
+)
+
 def _metadata(direct = [], dev = []):
     return {"reproducible": True, "root_module_direct_deps": direct, "root_module_direct_dev_deps": dev}
 

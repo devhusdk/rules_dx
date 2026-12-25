@@ -73,12 +73,20 @@ def _loads(text):
 def _repo_labels(text, repo_prefix):
     return [label for label in build_strings(text) if label.startswith("@" + repo_prefix)]
 
+def _repeated_asset_impl(_ctx):
+    plan_root([_mod("app", True, assets = [_tag(), _tag(cpu = "aarch64"), _tag(url = "https://other/dx")])])
+
+repeated_asset = rule(
+    doc = "Reads two assets of one tool, os and cpu, which must fail.",
+    implementation = _repeated_asset_impl,
+)
+
 def _checks():
     middle = plan_root([_mod("app", True), _mod("middle", False, assets = [_tag("bad"), _tag("bad")])])
     badsha = plan_root([_mod("app", True, assets = [_tag("ABC")])])
     badname = plan_root([_mod("app", True, assets = [_tag(name = "dx-linux-x86_64")])])
     badcpu = plan_root([_mod("app", True, assets = [_tag(cpu = "arm64")])])
-    twice = plan_root([_mod("app", True, assets = [_tag(), _tag(url = "https://other/dx")])])
+    two_cpus = plan_root([_mod("app", True, assets = [_tag(), _tag(cpu = "aarch64")])])
     rooted = plan_root([_mod("rules_dx", True)])
     pinned_root = plan_root([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
     unpinned = plan_assets("dx", "1.2.3", {}, [URL_TEMPLATE], {})
@@ -247,7 +255,7 @@ def _checks():
         expect_contains("a bad sha names its asset", badsha.error, 'dx_prebuilt.asset(name = "dx", os = "linux", cpu = "x86_64"): sha256 must be 64 lowercase hex digits'),
         expect_contains("an asset name is the tool", badname.error, 'name is one of the tools ["dx"]'),
         expect_contains("cpu uses @platforms spelling", badcpu.error, "cpu one of"),
-        expect_contains("one asset per os and cpu", twice.error, "a second asset for the same os and cpu; found https://mirror/dx and https://other/dx"),
+        expect_equal("one tool takes an asset per os and cpu", (two_cpus.error, two_cpus.overrides["dx"].keys()), ("", ["linux_x86_64", "linux_aarch64"])),
         expect_equal("a jar asset takes any os and cpu", (jar_root.error, jar_root.overrides["javac_check"].keys()), ("", ["any"])),
         expect_contains("a jar asset rejects a native os", jar_linux.error, 'dx_prebuilt.asset(name = "javac_check", os = "linux", cpu = "x86_64"): a jar tool takes os = "any" and cpu = "any"'),
         expect_contains("a native asset rejects any", dx_any.error, "os must be one of"),

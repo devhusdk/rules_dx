@@ -6,26 +6,34 @@ load("//cc/private/toolchain/msvc:repos.bzl", "ASAN_NAME", "RUNTIME_NAME", "SDK_
 load("//core:license.bzl", "ACCEPTED_LABEL")
 load("//core:module_tags.bzl", "merged_list", "only_tag", "root_tags")
 
-visibility(["//cc"])
+visibility(["//cc", "//cc/tests"])
 
 _HOSTS = ["arm64", "x64"]
 
-def _tag(mctx, name):
-    tag = only_tag(mctx.modules, "cc_windows", name, owner = "rules_dx")
+def _tag(modules, name):
+    tag = only_tag(modules, "cc_windows", name, owner = "rules_dx")
     if tag == None:
         fail("Missing cc_windows.{}(...) in MODULE.bazel".format(name))
     return tag
 
 def _host_tools(modules):
-    if not root_tags(modules, "host_tools"):
+    if not any([tag.hosts for tag in root_tags(modules, "host_tools")]):
         return _HOSTS
-    return sorted(merged_list(modules, "host_tools", "hosts", _HOSTS)) or _HOSTS
+    return sorted(merged_list(modules, "host_tools", "hosts", _HOSTS))
+
+def selected_tags(modules):
+    """Returns struct(hosts, msvc_runtime, windows_sdk): the hosts whose tools are kept and the one tag of each repository."""
+    return struct(
+        hosts = _host_tools(modules),
+        msvc_runtime = _tag(modules, "msvc_runtime"),
+        windows_sdk = _tag(modules, "windows_sdk"),
+    )
 
 def _cc_windows_impl(mctx):
-    hosts = _host_tools(mctx.modules)
-    msvc_runtime = msvc_runtime_repository(mctx, RUNTIME_NAME, _tag(mctx, "msvc_runtime"), hosts, Label(ACCEPTED_LABEL))
-    msvc_asan_repository(mctx, ASAN_NAME, _tag(mctx, "msvc_runtime"), ["x64"], Label(ACCEPTED_LABEL))
-    windows_sdk = windows_sdk_repository(mctx, SDK_NAME, _tag(mctx, "windows_sdk"), hosts)
+    selected = selected_tags(mctx.modules)
+    msvc_runtime = msvc_runtime_repository(mctx, RUNTIME_NAME, selected.msvc_runtime, selected.hosts, Label(ACCEPTED_LABEL))
+    msvc_asan_repository(mctx, ASAN_NAME, selected.msvc_runtime, ["x64"], Label(ACCEPTED_LABEL))
+    windows_sdk = windows_sdk_repository(mctx, SDK_NAME, selected.windows_sdk, selected.hosts)
     if not msvc_runtime.reproducible:
         fail("cc_windows.msvc_runtime needs pins or visual_studio_installer_manifest_url with visual_studio_installer_manifest_integrity")
     if not windows_sdk.reproducible:

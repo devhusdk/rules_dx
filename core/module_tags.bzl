@@ -25,9 +25,23 @@ def unique_tags(modules, extension, name, key):
         fail(*repeated)
     return tags
 
+def _module_tags(modules, name, owner):
+    return [tag for module in modules if module.name == owner for tag in getattr(module.tags, name)]
+
+def owner_tags(modules, extension, name, owner, key):
+    """Returns the `name` tags of the module `owner`, the only one that may set them; fails when the root is another module that has one, or when two have one `key`."""
+    owned = _module_tags(modules, name, owner)
+    foreign = [tag for module in modules if module.is_root and module.name != owner for tag in getattr(module.tags, name)]
+    if foreign:
+        fail("{}.{} is only for {}; found".format(extension, name, owner), foreign[0])
+    repeated = repeated_tags(extension, name, owned, key)
+    if repeated:
+        fail(*repeated)
+    return owned
+
 def only_tag(modules, extension, name, owner = None):
     """Returns the root module's one `name` tag, else the one of the module `owner`, which ships the default, else None; fails when there are two."""
-    tags = root_tags(modules, name) or [tag for module in modules if module.name == owner for tag in getattr(module.tags, name)]
+    tags = root_tags(modules, name) or _module_tags(modules, name, owner)
     repeated = repeated_tags(extension, name, tags)
     if repeated:
         fail(*repeated)

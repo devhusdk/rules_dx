@@ -1,7 +1,7 @@
 """Plans the @dx_prebuilt repos and renders the hub BUILD file."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
-load("//core:module_tags.bzl", "root_tags")
+load("//core:module_tags.bzl", "unique_tags")
 load("//core:pins.bzl", "is_sha256")
 load("//core:platform_key.bzl", "exe_name")
 load(":tools.bzl", "ARCHIVES", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
@@ -32,11 +32,10 @@ def _override_key(tag):
     return "any" if tag.name in JAR_TOOLS else "{}_{}".format(tag.os, tag.cpu)
 
 def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
-    """Reads the asset tags of the root module: returns struct(error, root, overrides)."""
+    """Reads the asset tags of the root module: returns struct(error, root, overrides); fails when two are for one tool, os and cpu."""
     overrides = {}
-    for tag in root_tags(modules, "asset"):
+    for tag in unique_tags(modules, ext, "asset", lambda tag: "{} on {} {}".format(tag.name, tag.os, tag.cpu)):
         where = ext + ".asset(name = \"{}\", os = \"{}\", cpu = \"{}\")".format(tag.name, tag.os, tag.cpu)
-        first = overrides.get(tag.name, {}).get(_override_key(tag))
         error = ""
         if tag.name not in tools:
             error = where + ": name is one of the tools {}".format(json.encode(tools))
@@ -46,8 +45,6 @@ def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
             error = where + ": os must be one of {} and cpu one of {}".format(KNOWN_OS, KNOWN_CPU)
         elif not is_sha256(tag.sha256):
             error = where + ": sha256 must be 64 lowercase hex digits"
-        elif first:
-            error = where + ": a second asset for the same os and cpu; found {} and {}".format(first.urls[0], tag.url)
         if error:
             return struct(error = error, root = False, overrides = {})
         overrides.setdefault(tag.name, {})[_override_key(tag)] = struct(cpu = tag.cpu, os = tag.os, sha256 = tag.sha256, urls = [tag.url])

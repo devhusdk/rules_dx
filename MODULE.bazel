@@ -138,8 +138,23 @@ single_version_override(
     patches = [
         "//patches/avro-cpp:iterator.patch",
         "//patches/avro-cpp:imported_schemas.patch",
+        "//patches/avro-cpp:json_unused_variable.patch",
     ],
     version = "1.12.0.bcr.1",
+)
+
+single_version_override(
+    module_name = "boost.filesystem",
+    patch_strip = 1,
+    patches = ["//patches/boost.filesystem:posix_symloop_max.patch"],
+    version = "1.87.0",
+)
+
+single_version_override(
+    module_name = "zstd",
+    patch_strip = 1,
+    patches = ["//patches/zstd:clang_cl_unused_functions.patch"],
+    version = "1.5.7.bcr.1",
 )
 
 # Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #20158
@@ -354,6 +369,12 @@ single_version_override(
 )
 
 bazel_dep(name = "googletest", version = "1.18.0.bcr.1", dev_dependency = True)
+single_version_override(
+    module_name = "googletest",
+    patch_strip = 1,
+    patches = ["//patches/googletest:unused_path_separator.patch"],
+    version = "1.18.0.bcr.1",
+)
 
 # floor: equals tested
 bazel_dep(name = "google_benchmark", version = "1.10.0")

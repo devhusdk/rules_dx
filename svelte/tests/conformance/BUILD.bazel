@@ -62,6 +62,15 @@ svelte_test(
     tags = ["manual"],
 )
 
+svelte_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty.test.js"],
+    node_modules = "//:node_modules",
+    package_json = "//:package_json",
+    tags = ["manual"],
+)
+
 dx_coverage_test(
     name = "component_coverage_test",
     size = "small",
@@ -74,6 +83,10 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     covered_source = "helper.js",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "Your test suite must contain at least one test.",
+    },
     expected = "",
     failing_case = "failing case",
     failing_pattern = "Hello.svelte › {case}",

@@ -71,6 +71,7 @@ Test | Passes when
 `build_test` | The fixture binary prints the expected line and exits 0.
 `pass_test` | The passing subject test, built without `collect_code_coverage`, exits 0.
 `fail_test` | The failing subject test, built the same way, exits non-zero and names its failing case.
+`empty_test` | The suite's `empty` subject, a test target that loads its framework and has no test case, exits non-zero and says so. A suite without this subject, a `pending.bzl` line or a `not_applicable` reason fails to load.
 `coverage_test` | The passing subject test, built with `collect_code_coverage`, writes LCOV with a hit on the fixture library.
 `coverage_off_test` | The passing subject test, built without `collect_code_coverage` under the coverage environment, reports no fixture library hit. It follows `coverage_test`'s pending and `not_applicable` entries.
 `identical_test` | `rebuilt_identical_test` builds the fixture binary and the suite's `identical` targets twice, and every output and generated runfile is the same. A suite with no target to build fails to load.
@@ -83,7 +84,7 @@ Test | Passes when
 `runfiles_test` | The fixture binary reads a `data` file through the language's runfiles library and prints it. With a `tree_only` reason, the manifest-only run must fail, except on Windows, where the launcher finds its own runfiles directory.
 
 - A subject test is a fixture declared with the suite's `subject_rule`: a rule or macro of the language that declares a test target.
-- A language without one lists `pass_test`, `fail_test` and `coverage_test` in `not_applicable`.
+- A language without one lists `pass_test`, `fail_test`, `empty_test` and `coverage_test` in `not_applicable`.
 - A suite test is an in-graph fixture test with `size = "small"` that runs a subject from runfiles with Bazel's test environment.
 - `lang.json` `platforms` is never empty. A suite test runs on each of them and is incompatible on any other.
 - The suite's `not_applicable` maps a test, or a test and platform, to a reason. Nothing else omits a suite test.

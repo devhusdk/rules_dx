@@ -60,6 +60,17 @@ java_test(
     ],
 )
 
+java_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.java"],
+    tags = ["manual"],
+    test_class = "conformance.EmptyTest",
+    deps = [
+        "@maven//:junit_junit",
+    ],
+)
+
 java_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.java"],
@@ -87,6 +98,10 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.java",
     cross_runfile = "java",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "No runnable methods",
+    },
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "{case}(conformance.FailTest)",

@@ -60,6 +60,7 @@ dx_conformance_suite(
         "build_test": "bicep has no binary rule",
         "coverage_test": "bicep has no test rule",
         "cross_test": "bicep has no binary rule",
+        "empty_test": "bicep has no test rule",
         "fail_test": "bicep has no test rule",
         "lock_test": "bicep has no package manager",
         "pass_test": "bicep has no test rule",

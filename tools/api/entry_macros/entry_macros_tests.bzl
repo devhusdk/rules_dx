@@ -251,7 +251,7 @@ ENTRY_MACROS = {
     "scala_fuzz_test": _takes(scala_fuzz_test, on = "_bin", srcs = ["A.scala"], target_class = "a.A"),
     "scala_library": _takes(scala_library, srcs = ["A.scala"]),
     "scala_test": _takes(scala_test, srcs = ["ATest.scala"]),
-    "sql_library": _wraps(sql_library, srcs = [":a.sql"], dialect = "postgres"),
+    "sql_library": _wraps(sql_library, srcs = [":a.sql"], dialect = "postgresql"),
     "svelte_build": _refuses(svelte_build, srcs = ["a.svelte"], config = "a.config.mjs", node_modules = "//:node_modules"),
     "svelte_doc_shard": _refuses(svelte_doc_shard, srcs = ["a.svelte"], entry_points = ["a.svelte"], node_modules = "//:node_modules", package = "a", tsconfig = "tsconfig.json"),
     "svelte_library": _takes(svelte_library, srcs = ["a.svelte"]),

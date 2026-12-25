@@ -769,15 +769,40 @@ mod tests {
             "bazel-testlogs/a/one/test.xml",
             "bazel-testlogs/a/one/test.outputs/test.log",
             "bazel-testlogs/a/one/extra",
+            "bazel-testlogs/b/two/shard_1_of_2/test.log",
+            "bazel-testlogs/b/two/shard_1_of_2/coverage.dat",
+            "elsewhere/screen shot.txt",
         ] {
             dx_test_scratch::write_file(work, file, file);
         }
-        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));
-        let copied = work.join("evidence/testlogs/a/one");
-        for file in ["test.log", "test.xml", "test.outputs/test.log"] {
-            assert!(copied.join(file).is_file(), "{file}");
+        let outputs = work.join("bazel-testlogs/a/one/test.outputs");
+        for (target, link) in [
+            (work.join("elsewhere"), "linked"),
+            (work.join("absent"), "dangling"),
+        ] {
+            std::os::unix::fs::symlink(target, outputs.join(link)).expect("link");
         }
-        assert!(!copied.join("extra").exists());
+        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));
+        let copied = work.join("evidence/testlogs");
+        for file in [
+            "a/one/test.log",
+            "a/one/test.xml",
+            "a/one/test.outputs/test.log",
+            "b/two/shard_1_of_2/test.log",
+            "b/two/shard_1_of_2/coverage.dat",
+        ] {
+            assert_eq!(
+                dx_testing::read(&copied.join(file)),
+                format!("bazel-testlogs/{file}")
+            );
+        }
+        let linked = copied.join("a/one/test.outputs/linked");
+        assert!(!linked.is_symlink());
+        assert_eq!(
+            dx_testing::read(&linked.join("screen shot.txt")),
+            "elsewhere/screen shot.txt"
+        );
+        assert!(!copied.join("a/one/extra").exists());
     }
 
     #[test]

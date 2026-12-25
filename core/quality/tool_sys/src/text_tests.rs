@@ -7,6 +7,7 @@ fn only_control_sequences_are_removed() {
         ("\u{1b}[1m\u{1b}[31m/s/b.ex\u{1b}[0m", "/s/b.ex"),
         ("\u{1b}[38;5;9merror\u{1b}[0m\nnext\n", "error\nnext\n"),
         ("\r\u{1b}[1A\u{1b}[Kdone", "\rdone"),
+        ("\u{1b}[Kerror: missing", "error: missing"),
         ("cut\u{1b}[31", "cut"),
         ("\u{1b}x\u{1b}[0my", "\u{1b}xy"),
     ] {

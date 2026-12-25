@@ -48,10 +48,6 @@ exports_files(
         ("java_diagnostics_test", VIS_TOOLS_PUBLIC),
         ("kotlin_diagnostics_test", VIS_TOOLS_PUBLIC),
         ("node_diagnostics_test", VIS_TOOLS_PUBLIC),
-        (
-            "subcommand_test",
-            VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
-        ),
     ]
 ]
 
@@ -666,7 +662,6 @@ real_source_target(
         "action_replay.bzl",
         "bench_output.bzl",
         "binary_exit_test.bzl",
-        "subcommand_test.bzl",
         "android_rebuilt_identical.bzl",
         "apple_rebuilt_identical.bzl",
         "flutter_rebuilt_identical.bzl",

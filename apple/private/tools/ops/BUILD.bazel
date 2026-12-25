@@ -55,7 +55,6 @@ subcommand_binary(
     name = "apple_ops",
     entry = "dx_apple_ops::run",
     lib = ":ops",
-    stderr = "usage: apple_ops",
     target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 

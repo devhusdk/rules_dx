@@ -671,6 +671,7 @@ fn pins_round_trip_and_reject_a_bad_entry() {
         r#"{"tools": {"a": {"release": 1, "sha256": {}}}, "urls": []}"#,
         r#"{"tools": {"a": {"release": "r", "sha256": {"k": 1}}}, "urls": []}"#,
         r#"{"tools": {"a": {"inputs_sha256": 1, "release": "r", "sha256": {}}}, "urls": []}"#,
+        r#"{"tools": {"a": {"key": "k", "release": "r", "sha256": {}}}, "urls": []}"#,
     ] {
         assert!(parse_pins(bad).is_err(), "{bad}");
     }

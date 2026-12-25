@@ -84,7 +84,7 @@ alias(
         "//cuda/private/settings:static_runtime_enabled": "@cuda//:curand_headers",
         "//conditions:default": ":no_clang_tidy_headers",
     }),
-    visibility = ["//cc:__subpackages__"],
+    visibility = ["//config:__pkg__"],
 )
 
 filegroup(

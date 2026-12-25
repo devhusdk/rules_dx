@@ -7,7 +7,7 @@ load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "UN
 load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
-load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_extensions", "spec_source_files", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
@@ -180,33 +180,13 @@ _REAL_BASE_ATTRS = {
         providers = [QualityPolicyInfo],
     ),
     "_breaking_against": attr.label(default = "//config:buf_breaking_against", allow_files = True),
-    "_quality_plan": attr.label(
-        default = "@dx_prebuilt//dx:quality_plan",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
-    "_quality_exec": attr.label(
-        default = "@dx_prebuilt//:quality_exec",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
-    "_quality_parse": attr.label(
-        default = "@dx_prebuilt//dx:quality_parse",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
+    "_quality_plan": helper_attr("quality_plan"),
+    "_quality_exec": helper_attr("quality_exec"),
+    "_quality_parse": helper_attr("quality_parse"),
 }
 
 _JVM_HOST_ATTRS = {
-    "_jvm_host": attr.label(
-        default = "@dx_prebuilt//:jvm_host",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
+    "_jvm_host": helper_attr("jvm_host"),
 }
 
 _QUALITY_WORKER = {
@@ -326,7 +306,7 @@ def _split_actions(ctx, splits):
             plan_args.add("--parse-plan", parse_plans[index])
             _add_request(plan_args, splits[index].request)
         ctx.actions.run(
-            executable = ctx.executable._quality_plan,
+            executable = helper_target(ctx.attr._quality_plan).files_to_run,
             inputs = plan_inputs,
             outputs = [plans[index] for index in indexes] + [parse_plans[index] for index in indexes],
             arguments = ["quality_plan", plan_args],
@@ -362,7 +342,7 @@ def _split_actions(ctx, splits):
             parse_args.add("--parse-plan", parse_plans[index])
             parse_args.add("--shard", splits[index].shard.name)
         ctx.actions.run(
-            executable = ctx.executable._quality_parse,
+            executable = helper_target(ctx.attr._quality_parse).files_to_run,
             inputs = depset([captures[index] for index in indexes] + [parse_plans[index] for index in indexes], transitive = [plan_inputs]),
             outputs = [outs[index] for index in indexes],
             arguments = ["quality_parse", parse_args],
@@ -384,13 +364,14 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
     tool in the host's JVM. The host starts with the fixed environment quality_exec gives a
     spawned tool, so a hosted tool's defaults match those of the JVM it replaces.
     """
+    quality_exec = helper_target(ctx.attr._quality_exec).files_to_run
     args = _worker_args(ctx)
     if kind == "exec":
         for (plan, capture) in pairs:
             args.add("--plan", plan)
             args.add("--capture", capture)
-        return struct(executable = ctx.executable._quality_exec, args = [args], tools = tools, env = {})
-    args.add(ctx.executable._quality_exec, format = "exec=%s")
+        return struct(executable = quality_exec, args = [args], tools = tools, env = {})
+    args.add(quality_exec.executable, format = "exec=%s")
     args.add("--hosted", format = "arg=%s")
     for (plan, capture) in pairs:
         args.add_all(["--plan", plan, "--capture", capture], format_each = "arg=%s")
@@ -399,9 +380,9 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
         args.add(hosted[tool].entry, format = "entry=%s")
         args.add_joined(hosted[tool].classpath, join_with = "\t", format_joined = "classpath=%s", omit_if_empty = False)
     return struct(
-        executable = ctx.executable._jvm_host,
+        executable = helper_target(ctx.attr._jvm_host).files_to_run,
         args = [args],
-        tools = tools + [ctx.attr._quality_exec[DefaultInfo].files_to_run],
+        tools = tools + [quality_exec],
         env = HOSTED_ENV,
     )
 
@@ -1146,7 +1127,7 @@ def _parse_action(ctx, run):
     args.add("--shard", shard.name)
     _add_request(args, run.request)
     ctx.actions.run(
-        executable = ctx.executable._quality_parse,
+        executable = helper_target(ctx.attr._quality_parse).files_to_run,
         inputs = run.plan_inputs,
         outputs = [out],
         arguments = ["quality_parse", args],

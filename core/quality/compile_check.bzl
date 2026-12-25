@@ -3,6 +3,7 @@
 load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 
@@ -350,7 +351,7 @@ def _compile_check_impl(target, ctx):
         ctx.actions.run(
             mnemonic = "CompileCheck",
             progress_message = "Check %{label}: " + source,
-            executable = ctx.executable._dx,
+            executable = helper_target(ctx.attr._dx).files_to_run,
             arguments = ["compile_check", outs] + command,
             inputs = action.inputs,
             outputs = outputs + [log, status],
@@ -380,11 +381,7 @@ compile_check_aspect = aspect(
     attr_aspects = _compile_check_edges,
     propagation_predicate = _admits,
     attrs = {
-        "_dx": attr.label(
-            default = "@dx_prebuilt//dx:compile_check",
-            executable = True,
-            cfg = "exec",
-        ),
+        "_dx": helper_attr("compile_check"),
     },
 )
 

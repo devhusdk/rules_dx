@@ -13,27 +13,14 @@ defaults:
   run:
     shell: bash
 jobs:
-  images:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [all, fix, fixset, fixrev]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: {persist-credentials: false}
-      - run: python3 fetch.py linux "$RUNNER_TEMP/w"
-      - run: python3 build.py linux "$RUNNER_TEMP/w" all internal; python3 build.py linux "$RUNNER_TEMP/w" ${{ matrix.variant }} codegen
-      - run: python3 measure.py linux "$RUNNER_TEMP/w" ${{ matrix.variant }}+all smoke,fixed-same,fixed-random
   macos:
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: {persist-credentials: false}
-      - run: python3 fetch.py macos "$RUNNER_TEMP/w"; clang --version; xcodebuild -version; sw_vers
-      - run: otool -L "$RUNNER_TEMP"/w/julia/lib/julia/libjulia-codegen.1.13.5.dylib; otool -l "$RUNNER_TEMP"/w/julia/lib/julia/libjulia-codegen.1.13.5.dylib | grep -A4 -E 'LC_BUILD_VERSION|LC_RPATH|tool '; nm -mu "$RUNNER_TEMP"/w/julia/lib/julia/libjulia-codegen.1.13.5.dylib | sort > official.txt; wc -l official.txt
-      - run: python3 build.py macos "$RUNNER_TEMP/w" none codegen; python3 build.py macos "$RUNNER_TEMP/w" all codegen
-      - run: otool -L "$RUNNER_TEMP"/w/out/none/libjulia-codegen.1.13.5.dylib; nm -mu "$RUNNER_TEMP"/w/out/none/libjulia-codegen.1.13.5.dylib | sort > ours.txt; diff official.txt ours.txt | head -150 || true
-      - run: for v in none+stock all+stock; do python3 measure.py macos "$RUNNER_TEMP/w" $v smoke || true; lldb --batch -o 'settings set target.env-vars JULIA_NUM_THREADS=1' -o run -k 'bt 40' -k 'register read' -k 'disassemble --pc' -k quit -- "$RUNNER_TEMP"/w/julia/bin/julia --startup-file=no -e 'print(1+1)' 2>&1 | tail -90; done
+      - run: python3 fetch.py macos "$RUNNER_TEMP/w"
+      - run: python3 build.py macos "$RUNNER_TEMP/w" all internal && python3 build.py macos "$RUNNER_TEMP/w" fix codegen && python3 measure.py macos "$RUNNER_TEMP/w" fix+all smoke,preserve,packages
+      - run: for p in deterministic_image_fields deterministic_objectid zeroed_image_allocations zeroed_image_padding uncached_clock_boxes; do python3 build.py macos "$RUNNER_TEMP/w" no-$p internal && python3 measure.py macos "$RUNNER_TEMP/w" fix+no-$p packages; done; python3 measure.py macos "$RUNNER_TEMP/w" stock+all packages
+      - if: always()
+        run: for v in fix+all stock stock+all fix+no-deterministic_image_fields fix+no-deterministic_objectid fix+no-zeroed_image_allocations fix+no-zeroed_image_padding fix+no-uncached_clock_boxes; do python3 measure.py macos "$RUNNER_TEMP/w" $v fixed-random; done; true

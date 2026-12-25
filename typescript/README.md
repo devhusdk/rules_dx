@@ -20,8 +20,8 @@ and `declaration`. Do not set `entry_point`: it comes from `main`, and setting
 it fails.
 
 `tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
-when the workspace root has a `tsconfig.json`. To write it yourself, add this
-to the root `BUILD.bazel`:
+when the workspace root has a `tsconfig.json`. To write it yourself, for example
+for a file with another name, add this to the root `BUILD.bazel`:
 
 ```starlark
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
@@ -38,7 +38,8 @@ For another config, set `tsconfig` to a `tsconfig.json` file, a
 `tsconfig.json`. A `tsconfig.json` next to the target is not used on its own;
 `dx generate` sets `tsconfig` for it. dx compiles only the sources
 of the target, also when the file has an `include`. A dictionary can add
-`extends`, a file or `typescript_config` it inherits from:
+`extends`, a file or `typescript_config` it inherits from. `extends` without
+`tsconfig` uses that config as it is:
 
 ```starlark
 typescript_library(

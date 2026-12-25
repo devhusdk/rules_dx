@@ -886,7 +886,7 @@ func generateAt(t *testing.T, root, rel string, regular ...string) (language.Gen
 	t.Helper()
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: []string{"BUILD.bazel"}},
 		Dir:          filepath.Join(root, filepath.FromSlash(rel)),
 		Rel:          rel,
 		RegularFiles: regular,
@@ -982,14 +982,16 @@ func TestGenerateWithoutTSConfigFails(t *testing.T) {
 	if errs := l.Errors(); len(errs) != 1 || !strings.Contains(errs[0], "add tsconfig.json at the repo root") {
 		t.Errorf("errors = %q", errs)
 	}
-	hand := rule.EmptyFile("BUILD.bazel", "a")
-	kept := rule.NewRule(libraryKind, "lib")
-	kept.SetAttr("tsconfig", "tsconfig.json")
-	kept.Insert(hand)
-	l = newLang()
-	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: hand})
-	if len(l.Errors()) != 0 {
-		t.Errorf("hand-set tsconfig still failed: %q", l.Errors())
+	for attr, value := range map[string]string{"tsconfig": "tsconfig.json", "extends": "//cfg:base"} {
+		hand := rule.EmptyFile("BUILD.bazel", "a")
+		kept := rule.NewRule(libraryKind, "lib")
+		kept.SetAttr(attr, value)
+		kept.Insert(hand)
+		l = newLang()
+		l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: hand})
+		if len(l.Errors()) != 0 {
+			t.Errorf("hand-set %s still failed: %q", attr, l.Errors())
+		}
 	}
 	deleted, err := rule.LoadData("BUILD.bazel", "a", []byte(`typescript_config(name = "tsconfig", src = "tsconfig.json", visibility = ["//visibility:public"])
 
@@ -1001,6 +1003,36 @@ typescript_library(name = "lib", srcs = ["lib.ts"], tsconfig = ":tsconfig")
 	l = newLang()
 	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: deleted})
 	fixture.WantErrors(t, l.Errors(), "add tsconfig.json at the repo root")
+}
+
+func TestGenerateWithRootConfigTarget(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "tsconfig.base.json", "{}\n")
+	fixture.Write(t, root, "BUILD.bazel", "typescript_config(name = \"tsconfig\", src = \"tsconfig.base.json\")\n")
+	fixture.Write(t, root, "a/lib.ts", "export const x = 1;\n")
+	result, l := generateAt(t, root, "a", "lib.ts")
+	fixture.WantErrors(t, l.Errors())
+	if lib := ruleOf(result, libraryKind, "lib"); lib == nil || lib.Attr("tsconfig") != nil {
+		t.Errorf("library = %v, want one without tsconfig", lib)
+	}
+	fixture.Write(t, root, "BUILD.bazel", "typescript_config(name = \"tsconfig\", src = \"tsconfig.json\", visibility = [\"//visibility:public\"])\n")
+	_, l = generateAt(t, root, "a", "lib.ts")
+	fixture.WantErrors(t, l.Errors(), "add tsconfig.json at the repo root")
+}
+
+func TestGenerateKeepsExtendsWithoutTSConfig(t *testing.T) {
+	const build = `typescript_library(name = "lib", srcs = ["lib.ts"], extends = "//cfg:base")
+`
+	for _, files := range []map[string]string{
+		{"lib.ts": "export const x = 1;\n"},
+		{"lib.ts": "export const x = 1;\n", "tsconfig.json": "{}\n"},
+	} {
+		file := regenerate(t, files, build)
+		lib := common.ExistingRule(file, libraryKind, "lib")
+		if lib == nil || lib.Attr("tsconfig") != nil || lib.AttrString("extends") != "//cfg:base" {
+			t.Errorf("with %d files: library = %v, want extends and no tsconfig", len(files), lib)
+		}
+	}
 }
 
 func TestGenerateSkipsQtTranslations(t *testing.T) {

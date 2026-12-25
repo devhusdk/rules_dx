@@ -124,11 +124,13 @@ def typescript_needs_typecheck_gate(ts_kwargs):
     """Returns whether a ts_project's emit skips type-checking, so a separate tsc run must gate it: an isolated typecheck, rules_ts's default False when unset, or a transpiler other than tsc."""
     return ts_kwargs.get("isolated_typecheck", False) != False or ts_kwargs["transpiler"] != "tsc"
 
-_PROJECT_DEFAULTS = {"declaration": True, "tsconfig": "//:tsconfig"}
-
 def typescript_project_defaults(kwargs):
-    """Returns kwargs with the tsconfig of the root package and declarations on, for those unset."""
-    return kwargs | {key: value for key, value in _PROJECT_DEFAULTS.items() if kwargs.get(key, None) == None}
+    """Returns kwargs with declarations on and the tsconfig of the root package, for those unset. With extends, an unset tsconfig is one that adds nothing to it."""
+    defaults = {
+        "declaration": True,
+        "tsconfig": "//:tsconfig" if kwargs.get("extends", None) == None else {},
+    }
+    return kwargs | {key: value for key, value in defaults.items() if kwargs.get(key, None) == None}
 
 def typescript_scoped_tsconfig_rejection(kwargs):
     """Returns the rejection for unsupported scoped-tsconfig kwargs, or None."""

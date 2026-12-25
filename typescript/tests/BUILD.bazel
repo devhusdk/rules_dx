@@ -714,6 +714,27 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
+            "extends without tsconfig compiles with the config it names",
+            [
+                (
+                    typescript_scoped_tsconfig_rejection(kwargs),
+                    dx_scoped_tsconfig_kwargs(kwargs),
+                )
+                for kwargs in [typescript_project_defaults({"extends": "//cfg:base"})]
+            ],
+            [
+                (
+                    None,
+                    {
+                        "declaration": True,
+                        "extends": "//cfg:base",
+                        "isolated_typecheck": True,
+                        "tsconfig": {},
+                    },
+                ),
+            ],
+        ),
+        expect_equal(
             "declaration is on unless set",
             [typescript_project_defaults(kwargs)["declaration"] for kwargs in [
                 {},

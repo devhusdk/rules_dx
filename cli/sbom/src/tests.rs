@@ -217,8 +217,22 @@ fn purls_escape_what_would_split_the_name_or_version() {
             "pkg:npm/dep@git%2Bssh:%2F%2Fgit%40host%2Fo%2Fr.git%23abc",
         ),
     ] {
-        assert_eq!(purl(kind, name, version), expected);
+        assert_eq!(purl(kind, name, version, None), expected);
     }
+}
+
+#[test]
+fn a_purl_takes_a_qualifier_and_omits_an_empty_version() {
+    let source = Some(("vcs_url", "git+https://host/o/r.git@abc"));
+    let escaped = "vcs_url=git%2Bhttps:%2F%2Fhost%2Fo%2Fr.git%40abc";
+    let versioned = purl("npm", "dep", "1.0.0", source);
+    assert_eq!(versioned, format!("pkg:npm/dep@1.0.0?{escaped}"));
+    assert_eq!(purl_version(&versioned), Some("1.0.0"));
+    assert_eq!(
+        purl("npm", "dep", "", source),
+        format!("pkg:npm/dep?{escaped}")
+    );
+    assert_eq!(purl("npm", "dep", "", None), "pkg:npm/dep");
 }
 
 #[test]

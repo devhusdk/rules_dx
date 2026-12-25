@@ -1,4 +1,4 @@
-use crate::locks::{is_npm_git_reference, parse_pnpm_lock};
+use crate::locks::{is_npm_git_reference, parse_pnpm_lock, pnpm_packages, pnpm_purl_source};
 use crate::vuln;
 use crate::vuln::LockedPackage;
 
@@ -17,7 +17,7 @@ fn pnpm_git_resolution_forms_are_never_assessed_as_registry_packages() {
         assert_eq!(packages.len(), 1);
         assert!(packages[0].is_git, "{resolution}");
     }
-    let packages = parse_pnpm_lock("lockfileVersion: '9.0'\npackages:\n  'local@file:../local': {}\n  'linked@link:../local': {}\n  'registry@1.0.0': {}\n").expect("pnpm");
+    let packages = parse_pnpm_lock("lockfileVersion: '9.0'\npackages:\n  'local@file:../local': {resolution: {directory: ../local, type: directory}}\n  'linked@link:../local': {}\n  'registry@1.0.0': {}\n").expect("pnpm");
     assert_eq!(packages.len(), 1);
     assert_eq!(packages[0].name, "registry");
     for bad in ["42: {}", "'demo@': {}", "'': {}"] {
@@ -73,10 +73,67 @@ fn pnpm_unsupported_lockfile_versions_name_the_supported_one() {
 #[test]
 fn pnpm_git_dependency_over_ssh_keeps_its_name() {
     let text = "lockfileVersion: '9.0'\npackages:\n  dep@git+ssh://git@github.com/o/r.git#abc:\n    resolution: {type: git, repo: 'ssh://git@github.com/o/r.git', commit: abc}\n    version: 1.0.0\n";
+    assert_eq!(pnpm_pairs(text), [pair("dep", "1.0.0")]);
+}
+
+#[test]
+fn pnpm_tarballs_keep_their_version_and_are_never_assessed_as_registry_packages() {
+    let text = "lockfileVersion: '9.0'\npackages:\n  foo@1.2.0: {}\n  foo@https://host/foo.tgz:\n    resolution: {tarball: https://host/foo.tgz}\n    version: 1.2.0\n  bar@file:bar.tgz:\n    resolution: {integrity: sha512-a, tarball: file:bar.tgz}\n    version: 2.0.0\n";
+    let packages = parse_pnpm_lock(text).expect("parses");
+    let listed: Vec<(&str, &str, bool, bool)> = packages
+        .iter()
+        .map(|package| {
+            (
+                package.name.as_str(),
+                package.version.as_str(),
+                package.is_git,
+                package.is_private,
+            )
+        })
+        .collect();
     assert_eq!(
-        pnpm_pairs(text),
-        [pair("dep", "git+ssh://git@github.com/o/r.git#abc")]
+        listed,
+        [
+            ("bar", "2.0.0", false, true),
+            ("foo", "1.2.0", false, false),
+            ("foo", "1.2.0", false, true),
+        ]
     );
+}
+
+#[test]
+fn pnpm_sources_become_package_url_qualifiers() {
+    for (entry, expected) in [
+        (
+            "foo@1.0.0: {resolution: {tarball: https://host/foo.tgz}}",
+            None,
+        ),
+        (
+            "foo@file:foo.tgz: {resolution: {tarball: file:foo.tgz}}",
+            None,
+        ),
+        (
+            "foo@https://host/foo.tgz: {resolution: {tarball: https://user:pass@host/foo.tgz}}",
+            Some(("download_url", "https://host/foo.tgz")),
+        ),
+        (
+            "foo@git+https://host/o/r.git#abc: {resolution: {type: git, repo: https://host/o/r.git, commit: abc}}",
+            Some(("vcs_url", "git+https://host/o/r.git@abc")),
+        ),
+        (
+            "foo@git+ssh://git@host/o/r.git#abc: {resolution: {type: git, repo: 'git@host:o/r.git', commit: abc}}",
+            Some(("vcs_url", "git+ssh://git@host/o/r.git@abc")),
+        ),
+    ] {
+        let text = format!("lockfileVersion: '9.0'\npackages:\n  {entry}\n");
+        let packages = pnpm_packages(&text).expect(entry);
+        assert_eq!(packages.len(), 1, "{entry}");
+        assert_eq!(
+            pnpm_purl_source(&packages[0]),
+            expected.map(|(key, value)| (key, value.to_owned())),
+            "{entry}"
+        );
+    }
 }
 
 #[test]

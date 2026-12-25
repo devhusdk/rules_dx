@@ -246,6 +246,7 @@ pub struct SbomEntry {
     license: String,
     package: String,
     set: String,
+    source: Option<(&'static str, String)>,
     version: String,
 }
 
@@ -257,6 +258,7 @@ impl From<NoticeEntry> for SbomEntry {
             license: entry.license,
             package: entry.package,
             set: entry.set,
+            source: None,
             version: entry.version,
         }
     }
@@ -375,7 +377,15 @@ pub fn render_spdx_full(
             external_refs: vec![spdx::SpdxExternalRef {
                 category: "PACKAGE-MANAGER".to_owned(),
                 ref_type: "purl".to_owned(),
-                locator: dx_sbom::purl(ecosystem, &entry.package, &entry.version),
+                locator: dx_sbom::purl(
+                    ecosystem,
+                    &entry.package,
+                    &entry.version,
+                    entry
+                        .source
+                        .as_ref()
+                        .map(|(key, value)| (*key, value.as_str())),
+                ),
             }],
             ..spdx::SpdxPackage::default()
         });
@@ -503,6 +513,7 @@ pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<SbomEntry>, SbomError>
             license: spdx::NOASSERTION.to_owned(),
             package: package.name,
             set: set.to_owned(),
+            source: None,
             version: package.version,
         })
         .collect())
@@ -518,17 +529,19 @@ fn pnpm_entries(text: &str) -> Result<Vec<SbomEntry>, SbomError> {
                     sri_checksums(integrity).ok_or_else(|| SbomError::Integrity {
                         integrity: integrity.clone(),
                         package: package.name.clone(),
-                        version: package.version.clone(),
+                        version: package.reference.clone(),
                     })?
                 }
                 None => Vec::new(),
             };
+            let source = dx_audit::locks::pnpm_purl_source(&package);
             Ok(SbomEntry {
                 checksums,
                 license: spdx::NOASSERTION.to_owned(),
                 package: package.name,
                 set: "npm".to_owned(),
-                version: package.version,
+                source,
+                version: package.version.unwrap_or_default(),
             })
         })
         .collect()

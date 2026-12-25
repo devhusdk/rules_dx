@@ -14,12 +14,30 @@ importers:
       is-odd:
         specifier: 3.0.1
         version: 3.0.1
+      isarray:
+        specifier: https://github.com/juliangruber/isarray/archive/refs/tags/v2.0.5.tar.gz
+        version: https://github.com/juliangruber/isarray/archive/refs/tags/v2.0.5.tar.gz
+      left-pad:
+        specifier: github:stevemao/left-pad#v1.3.0
+        version: git+https://github.com/stevemao/left-pad.git#ff8e7ba8b4122829cf66125ca8445cac7f073bce
+      linked:
+        specifier: link:dir
+        version: link:dir
+      local-dir:
+        specifier: file:dir
+        version: file:dir
+      local-tar:
+        specifier: file:local-tar.tgz
+        version: file:local-tar.tgz
       pad:
         specifier: npm:left-pad@1.3.0
         version: left-pad@1.3.0
       react:
         specifier: 19.1.0
         version: 19.1.0
+      repeat-string:
+        specifier: github:jonschlinkert/repeat-string#1.6.1
+        version: https://codeload.github.com/jonschlinkert/repeat-string/tar.gz/4398e75c25f694eae2052cd3d108d6b04913492c
 
 packages:
 
@@ -36,13 +54,33 @@ packages:
     resolution: {integrity: sha512-CQpnWPrDwmP1+SMHXZhtLtJv90yiyVfluGsX5iNCVkrhQtU3TQHsUWPG9wkdk9Lgd5yNpAg9jQEo90CBaXgWMA==}
     engines: {node: '>=4'}
 
+  isarray@https://github.com/juliangruber/isarray/archive/refs/tags/v2.0.5.tar.gz:
+    resolution: {tarball: https://github.com/juliangruber/isarray/archive/refs/tags/v2.0.5.tar.gz}
+    version: 2.0.5
+
   left-pad@1.3.0:
     resolution: {integrity: sha512-XI5MPzVNApjAyhQzphX8BkmKsKUxD4LdyK24iZeQGinBN9yTQT3bFlCBy/aVx2HrNcqQGsdot8ghrjyrvMCoEA==}
     deprecated: use String.prototype.padStart()
 
+  left-pad@git+https://github.com/stevemao/left-pad.git#ff8e7ba8b4122829cf66125ca8445cac7f073bce:
+    resolution: {commit: ff8e7ba8b4122829cf66125ca8445cac7f073bce, repo: https://github.com/stevemao/left-pad.git, type: git}
+    version: 1.3.0
+
+  local-dir@file:dir:
+    resolution: {directory: dir, type: directory}
+
+  local-tar@file:local-tar.tgz:
+    resolution: {integrity: sha512-zW34h4ENUe9x8LOk3CALJ8xHtsYWpfqy8+Cqym+mFjEX8RZdDS0aONDimkePfPAJIZeME+V7sip5ZIn/mj8niA==, tarball: file:local-tar.tgz}
+    version: 4.5.6
+
   react@19.1.0:
     resolution: {integrity: sha512-FS+XFBNvn3GTAWq26joslQgWNoFu08F4kl0J4CgdNKADkdSGXQyTCnKteIAJy96Br6YbpEU1LSzV5dYtjMkMDg==}
     engines: {node: '>=0.10.0'}
+
+  repeat-string@https://codeload.github.com/jonschlinkert/repeat-string/tar.gz/4398e75c25f694eae2052cd3d108d6b04913492c:
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/jonschlinkert/repeat-string/tar.gz/4398e75c25f694eae2052cd3d108d6b04913492c}
+    version: 1.6.1
+    engines: {node: '>=0.10'}
 
 snapshots:
 
@@ -56,6 +94,16 @@ snapshots:
     dependencies:
       is-number: 6.0.0
 
+  isarray@https://github.com/juliangruber/isarray/archive/refs/tags/v2.0.5.tar.gz: {}
+
   left-pad@1.3.0: {}
 
+  left-pad@git+https://github.com/stevemao/left-pad.git#ff8e7ba8b4122829cf66125ca8445cac7f073bce: {}
+
+  local-dir@file:dir: {}
+
+  local-tar@file:local-tar.tgz: {}
+
   react@19.1.0: {}
+
+  repeat-string@https://codeload.github.com/jonschlinkert/repeat-string/tar.gz/4398e75c25f694eae2052cd3d108d6b04913492c: {}

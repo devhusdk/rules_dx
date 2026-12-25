@@ -107,7 +107,7 @@ pub(super) fn purl(package: &LicensedPackage) -> String {
     } else {
         package.name.clone()
     };
-    dx_sbom::purl(kind, &name, &package.version)
+    dx_sbom::purl(kind, &name, &package.version, None)
 }
 
 #[cfg(test)]

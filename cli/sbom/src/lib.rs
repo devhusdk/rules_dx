@@ -233,9 +233,20 @@ pub fn sha256_of(checksums: &[SpdxChecksum]) -> Option<&str> {
 
 #[must_use]
 #[inline]
-pub fn purl(kind: &str, name: &str, version: &str) -> String {
+pub fn purl(kind: &str, name: &str, version: &str, qualifier: Option<(&str, &str)>) -> String {
     let path: Vec<String> = name.split('/').map(purl_escape).collect();
-    format!("pkg:{kind}/{}@{}", path.join("/"), purl_escape(version))
+    let mut locator = format!("pkg:{kind}/{}", path.join("/"));
+    if !version.is_empty() {
+        locator.push('@');
+        locator.push_str(&purl_escape(version));
+    }
+    if let Some((key, value)) = qualifier {
+        locator.push('?');
+        locator.push_str(key);
+        locator.push('=');
+        locator.push_str(&purl_escape(value));
+    }
+    locator
 }
 
 fn purl_escape(text: &str) -> String {

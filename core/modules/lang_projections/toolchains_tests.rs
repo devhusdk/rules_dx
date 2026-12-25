@@ -278,7 +278,7 @@ fn zig_shape_is_platforms_by_an_abi_axis_with_zig_target_labels() {
             "gnu": {"target_settings": ["@rules_dx//zig:abi_gnu"], "constraints": ["@rules_zig//zig/target:gnu"]},
             "musl": {"target_settings": ["@rules_dx//zig:abi_musl"], "constraints": ["@rules_zig//zig/target:musl"]}
         }},
-        "constraints": {"platform": {"linux_arm64": ["@rules_zig//zig/target:arm64_only"]}},
+        "constraints": {"os": {"linux": ["@rules_zig//zig/target:linux_only"]}},
         "extra": [{"name": "run", "type": "@rules_dx//zig:toolchain_type", "target": "@zig_{platform}//:exec"}]
     }});
     let found = rows(&manifest, &two_platforms());
@@ -287,8 +287,8 @@ fn zig_shape_is_platforms_by_an_abi_axis_with_zig_target_labels() {
         [
             "r94_target_linux_arm64_gnu",
             "r94_target_linux_arm64_musl",
-            "r95_target_linux_x86_64_gnu",
-            "r95_target_linux_x86_64_musl",
+            "r94_target_linux_x86_64_gnu",
+            "r94_target_linux_x86_64_musl",
             "r97_exec_run_linux_arm64",
             "r97_exec_run_linux_x86_64",
         ]
@@ -301,7 +301,7 @@ fn zig_shape_is_platforms_by_an_abi_axis_with_zig_target_labels() {
             Some(joined(
                 &ARM64,
                 &[
-                    "@rules_zig//zig/target:arm64_only",
+                    "@rules_zig//zig/target:linux_only",
                     "@rules_zig//zig/target:musl"
                 ]
             )),
@@ -312,7 +312,13 @@ fn zig_shape_is_platforms_by_an_abi_axis_with_zig_target_labels() {
     );
     assert_eq!(
         found.get(3).map(|entry| &entry.target),
-        Some(&Some(joined(&X86_64, &["@rules_zig//zig/target:musl"])))
+        Some(&Some(joined(
+            &X86_64,
+            &[
+                "@rules_zig//zig/target:linux_only",
+                "@rules_zig//zig/target:musl"
+            ]
+        )))
     );
     assert_eq!(
         found.get(4).map(|entry| (&entry.exec, &entry.target)),
@@ -452,16 +458,16 @@ fn a_target_names_the_exec_platform_of_a_cross_pair_with_exec_placeholders() {
 }
 
 #[test]
-fn constraints_apply_to_the_side_of_the_platform_they_name() {
+fn os_constraints_apply_to_the_side_with_that_os() {
     let manifest = serde_json::json!({"toolchains": {
         "type": "t", "target": "@h_{platform}//:t", "side": "both",
-        "platforms": ["linux_arm64", "linux_x86_64"],
-        "cross": [["linux_arm64", "linux_x86_64"]],
-        "constraints": {"platform": {"linux_arm64": ["@l//:abi"]}}
+        "platforms": ["linux_arm64", "web_wasm32"],
+        "cross": [["linux_arm64", "web_wasm32"]],
+        "constraints": {"os": {"linux": ["@l//:abi"]}}
     }});
     let abi = joined(&ARM64, &["@l//:abi"]);
     assert_eq!(
-        rows(&manifest, &two_platforms()),
+        rows(&manifest, &sample_platforms()),
         [
             row(
                 "r96_both_linux_arm64",
@@ -472,19 +478,19 @@ fn constraints_apply_to_the_side_of_the_platform_they_name() {
                 "t"
             ),
             row(
-                "r96_linux_arm64_to_linux_x86_64",
+                "r96_linux_arm64_to_web_wasm32",
                 Some(abi),
-                Some(owned(&X86_64)),
+                Some(owned(&WASM32)),
                 &[],
-                "@h_linux_arm64_to_linux_x86_64//:t",
+                "@h_linux_arm64_to_web_wasm32//:t",
                 "t",
             ),
             row(
-                "r97_both_linux_x86_64",
-                Some(owned(&X86_64)),
-                Some(owned(&X86_64)),
+                "r97_both_web_wasm32",
+                Some(owned(&WASM32)),
+                Some(owned(&WASM32)),
                 &[],
-                "@h_linux_x86_64//:t",
+                "@h_web_wasm32//:t",
                 "t"
             ),
         ]
@@ -610,7 +616,7 @@ fn the_build_file_names_platform_constraints_by_key_and_spells_out_the_rest() {
         "side": "both",
         "target_settings": ["@l//:on"],
         "libc": ["musl"],
-        "constraints": {"platform": {"linux_arm64": ["@l//:abi"]}}
+        "constraints": {"os": {"linux": ["@l//:abi"]}}
     }});
     let body = r#"
 toolchain(

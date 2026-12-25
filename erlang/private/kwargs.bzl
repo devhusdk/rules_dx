@@ -29,7 +29,7 @@ def beam_app_forward_kwargs(testonly, nifs, tags, kwargs):
 
 def erlang_kwargs(kwargs):
     """Returns kwargs with the Erlang platform guard appended."""
-    return dx_language_kwargs(kwargs, [], ERLANG_COMPATIBLE_WITH)
+    return dx_language_kwargs(kwargs, ERLANG_COMPATIBLE_WITH)
 
 _WERROR = ["-Werror"]
 

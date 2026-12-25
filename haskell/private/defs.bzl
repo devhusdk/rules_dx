@@ -65,13 +65,13 @@ _haskell_forward_test = dx_executable_forward_rule(
     ),
 )
 
-def with_gmp(deps, gmp = GMP):
+def with_gmp(deps):
     """Returns executable deps with the GMP runtime that ghc-bignum links added once."""
     if type(deps) == "select":
-        return deps + [gmp]
+        return deps + [GMP]
     deps = list(deps or [])
-    if gmp not in deps and str(gmp) not in deps:
-        deps.append(gmp)
+    if GMP not in deps and str(GMP) not in deps:
+        deps.append(GMP)
     return deps
 
 def haskell_library(name, srcs = None, visibility = None, **kwargs):

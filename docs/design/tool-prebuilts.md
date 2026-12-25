@@ -11,10 +11,11 @@ This page fixes how dx supplies a quality tool on a host where upstream ships no
 
 ## One source per tool
 
-- A tool comes from one source on every platform: the official program everywhere, or our own build everywhere. Never mix them.
-- Use the official program when it works on every platform we support and does what we need. A bug we can live with is fixed upstream.
-- When it is missing on a platform, or a bug or gap blocks us, build it for all platforms, from the pinned source plus our patches.
-- The cost of building and testing a tool decides how much a bug must hurt before our own build is worth it, so the bar is high for a whole compiler.
+- A tool comes from one source on all its platforms: the official program, or our own build. Never mix them.
+- Its platforms are the platforms we support that the tool itself supports. Do not port a tool to a platform its project does not support. A platform is a gap only when the project supports it but ships no program for it.
+- Use the official program when it runs on all these platforms, does what we need, and has no bug that crashes it, gives wrong output, or makes its output differ between runs or machines.
+- Otherwise build it for all these platforms, from the pinned source plus our patches, and send each fix upstream. Go back to the official program once a release has the fixes and covers the platforms.
+- Only a bug with none of these effects may wait for upstream.
 - Libraries are fetched at a pinned version and patched when needed.
 - Never copy third-party source into the repo.
 
@@ -22,10 +23,10 @@ This page fixes how dx supplies a quality tool on a host where upstream ships no
 
 Each tool takes the first rule that applies.
 
-1. **Fetch upstream.** The upstream release carries a working binary for every supported host, and each binary is static or its ABI floor is inside the hub floor.
+1. **Fetch upstream.** The official program passes the rule above, and each binary is static or its ABI floor is inside the hub floor.
 2. **Consumer build.** The tool belongs to a language family whose rule set the consumer loads and reads compiler output of the consumer's toolchain.
-3. **Release build.** The tool is a core default, upstream ships no usable binary for at least one supported host, and the locked source builds with a hermetic toolchain.
-4. **Unsupported.** The source does not build on the host, or its toolchain has no build for it.
+3. **Release build.** The tool is a core default, the official program does not pass the rule above, and the locked source builds with a hermetic toolchain.
+4. **Unsupported.** The project does not support the host, the source does not build there, or its toolchain has no build for it.
 
 ## Fetch upstream
 

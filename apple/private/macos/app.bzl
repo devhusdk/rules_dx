@@ -6,7 +6,7 @@ load("@rules_apple//apple:providers.bzl", "AppleBinaryInfo", "AppleBundleInfo")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "app_transition", "cell_providers", "check_cell", "checked_sdk", "display", "flat_resources", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
-load("//apple/private/bundle:validate.bzl", "min_os_version")
+load("//apple/private/bundle:validate.bzl", "require_min_os_version")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//cli/launcher:defs.bzl", "RUNTIME_LAUNCHER_ATTRS", "runtime_launcher")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "platform_identity", "platform_labels", "single_platform_attrs")
@@ -247,7 +247,7 @@ def apple_macos_app(
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
-    macos_version = min_os_version("macos", min_os)
+    macos_version = require_min_os_version("apple_macos_app", name, "macos", min_os)
     _macos_selection(
         name = name + "_selection",
         platforms = [str(label) for label in platform_labels(platforms)],

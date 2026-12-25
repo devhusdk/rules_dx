@@ -71,10 +71,11 @@ def javascript_wrapper_contract_tests(name):
                 "a macro that always runs jest names itself",
                 [
                     node_fixed_runner_rejection("vue_test", "t", "jest", node_modules, kwargs)
-                    for node_modules, kwargs in [(None, {}), ("//:nm", {"auto_configure_reporters": False}), ("//:nm", {"snapshots": True})]
+                    for node_modules, kwargs in [(None, {}), ("//:nm", {"config": "jest.config.cjs"}), ("//:nm", {"auto_configure_reporters": False}), ("//:nm", {"snapshots": True})]
                 ],
                 [
                     "vue_test //javascript/tests:t needs node_modules.",
+                    "vue_test //javascript/tests:t sets `config` itself.",
                     "vue_test //javascript/tests:t keeps the standard reporters.",
                     None,
                 ],

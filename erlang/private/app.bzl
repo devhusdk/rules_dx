@@ -1,5 +1,6 @@
 """erlang_app and erlang_test_app: compile an application, write its .app file and collect it."""
 
+load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
 load(":compile.bzl", "DEFAULT_ERLC_OPTS", "DEFAULT_TEST_ERLC_OPTS", "erlang_bytecode", _erlc_opts = "erlc_opts")
 load(":erl_libs.bzl", "app_providers")
 load(":providers.bzl", "ErlangAppInfo")
@@ -146,12 +147,14 @@ _copy = rule(
     },
 )
 
-def _check_prebuilt(name, beam_files, erlc_opts, extras):
+def erlang_app_rejection(kind, name, beam_files, erlc_opts, extras):
+    """Returns the rejection for an app that lists its files and also sets erlc_opts for prebuilt beams or an extra_* attribute, or None."""
     if beam_files != None and erlc_opts != None:
-        fail(name + ": erlc_opts cannot be combined with beam_files")
+        return dx_rejection(kind, name, "cannot combine erlc_opts with beam_files.")
     for attr, value in extras.items():
         if value:
-            fail(name + ": " + attr + " cannot be combined with beam_files, hdrs, srcs, priv or license_files")
+            return dx_rejection(kind, name, "cannot combine {} with beam_files, hdrs, srcs, priv or license_files.".format(attr))
+    return None
 
 def _app(
         test,
@@ -180,17 +183,20 @@ def _app(
         srcs = None,
         priv = None,
         license_files = None):
+    kind = "erlang_test_app" if test else "erlang_app"
     app_name = app_name or name
     testonly = test or testonly
     ebin = name if test else "ebin"
     common = {"tags": tags, "target_compatible_with": target_compatible_with, "testonly": testonly}
     if beam_files != None or hdrs != None or srcs != None or priv != None or license_files != None:
-        _check_prebuilt(name, beam_files, erlc_opts, {
+        rejection = erlang_app_rejection(kind, name, beam_files, erlc_opts, {
             "extra_hdrs": extra_hdrs,
             "extra_srcs": extra_srcs,
             "extra_priv": extra_priv,
             "extra_license_files": extra_license_files,
         })
+        if rejection != None:
+            fail(rejection)
     if erlc_opts == None:
         erlc_opts = DEFAULT_TEST_ERLC_OPTS if test else DEFAULT_ERLC_OPTS
 
@@ -205,6 +211,7 @@ def _app(
             public_hdrs = native.glob(["include/**/*.hrl"], exclude = extra_hdrs, allow_empty = True) + extra_hdrs
         else:
             public_hdrs = hdrs
+        dx_require_srcs(kind, name, erl)
         srcs = erl + private_hdrs + public_hdrs
         hdrs = private_hdrs + public_hdrs if test else public_hdrs
         bytecode = name + "_beam_files"

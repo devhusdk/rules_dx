@@ -37,11 +37,19 @@ impl Runner for FakeBazel {
     fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         *self.argv.borrow_mut() = argv.to_vec();
         if argv.iter().any(|arg| arg == "tidy") {
+            let diff = argv.iter().any(|arg| arg == "--diff");
             for module in [cwd.join(ROOT_MODULE), cwd.join("deps/x.MODULE.bazel")] {
                 let Ok(text) = fs::read_to_string(&module) else {
                     continue;
                 };
                 if text.contains("untidy") {
+                    if diff {
+                        return Ok(ChildStatus::exited(if self.exit == 0i32 {
+                            1
+                        } else {
+                            self.exit
+                        }));
+                    }
                     fs::write(&module, text.replace("untidy", "tidy"))?;
                 }
             }
@@ -286,7 +294,7 @@ fn tidy_cases() -> [TidyCase; 10] {
 }
 
 #[test]
-fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
+fn the_tidy_check_leaves_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
     let scratch = dx_test_scratch::tempdir("dx-root-lock-tidy-");
     for (name, module, included, apply, exit, outcome, left_module, left_included) in tidy_cases() {
         let dir = scratch.path().join(name);
@@ -313,12 +321,12 @@ fn the_tidy_check_restores_an_untidy_module_and_the_apply_keeps_the_tidied_one()
             left_included.map(str::to_owned),
             "{name}"
         );
-        let mode = if apply {
-            "--lockfile_mode=update"
+        let step: &[&str] = if apply {
+            &["mod", "tidy", "--lockfile_mode=update"]
         } else {
-            "--lockfile_mode=error"
+            &["mod", "tidy", "--diff", "--lockfile_mode=error"]
         };
-        assert!(ran(&bazel, &["mod", "tidy", mode]), "{name}");
+        assert!(ran(&bazel, step), "{name}");
     }
     let absent = scratch.path().join("absent");
     fs::create_dir_all(&absent).unwrap();

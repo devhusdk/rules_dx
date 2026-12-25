@@ -2,6 +2,4 @@
 #error "C sources do not compile as C11"
 #endif
 
-int main(void) {
-  return 0;
-}
+int main(void) { return 0; }

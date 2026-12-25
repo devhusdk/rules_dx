@@ -43,11 +43,25 @@ def _per_variant(target, value):
     ])
 
 def standard_flags(standard):
-    """Returns the flags for a language standard by compiler condition: SwiftPM has clang's names, and cl gets its own name, or none for a standard older than its oldest."""
+    """Returns the flags for a language standard by compiler condition.
+
+    SwiftPM has clang's names. MSVC's cl gets its own name, or none for a
+    standard older than its oldest. The toolchain of clang-cl sets a C++
+    standard with /std:, which only another /std: replaces without a warning.
+    /std: also decides how clang-cl parses templates, so clang's name follows it
+    where cl has another name or none.
+    """
     cl = _CL_STANDARDS.get(standard.replace("gnu", "c"))
+    cl_flags = ["/std:" + cl] if cl else []
+    if "++" not in standard:
+        clang_cl_flags = ["/clang:-std=" + standard]
+    elif cl == standard:
+        clang_cl_flags = cl_flags
+    else:
+        clang_cl_flags = cl_flags + ["-Xclang", "-std=" + standard]
     return {
-        _CLANG_CL: ["/clang:-std=" + standard],
-        _MSVC_CL: ["/std:" + cl] if cl else [],
+        _CLANG_CL: clang_cl_flags,
+        _MSVC_CL: cl_flags,
         "//conditions:default": ["-std=" + standard],
     }
 

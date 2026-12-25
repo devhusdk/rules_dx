@@ -205,7 +205,7 @@ def _checks():
             struct(
                 kind = "cc_library",
                 conlyopts = _call("select", {_CLANG_CL: ["/clang:-std=gnu18"], _MSVC_CL: ["/std:c17"], "//conditions:default": ["-std=gnu18"]}),
-                cxxopts = _call("select", {_CLANG_CL: ["/clang:-std=c++11"], _MSVC_CL: [], "//conditions:default": ["-std=c++11"]}),
+                cxxopts = _call("select", {_CLANG_CL: ["-Xclang", "-std=c++11"], _MSVC_CL: [], "//conditions:default": ["-std=c++11"]}),
             ),
         ),
         expect_equal(

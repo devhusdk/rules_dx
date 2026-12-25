@@ -8,6 +8,4 @@
 #error "C++ sources do not compile as C++20"
 #endif
 
-int main() {
-  return 0;
-}
+int main() { return 0; }

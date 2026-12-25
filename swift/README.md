@@ -51,8 +51,8 @@ language mode it does not know. The defaults below apply only to your own target
 Every target of yours compiles in Swift 6 mode with `-warnings-as-errors`,
 `-strict-concurrency=complete` and these upcoming features: `ExistentialAny`,
 `ImmutableWeakCaptures`, `InferIsolatedConformances`, `InternalImportsByDefault`,
-`MemberImportVisibility` and `NonisolatedNonsendingByDefault`. Linux and Windows
-targets also get `-strict-memory-safety` and the `ExplicitSendable` warnings.
+`MemberImportVisibility` and `NonisolatedNonsendingByDefault`. They also get
+`-strict-memory-safety` and the `ExplicitSendable` warnings.
 `warnings_as_errors = False` keeps them as warnings. Turn a language feature off
 on a single target:
 
@@ -223,20 +223,35 @@ Swift runtime statically and need only the system C library.
 
 ### macOS arm64
 
-On macOS, the same rules build with the Xcode installed on the host. Install
-Xcode first; a macOS build downloads no Swift toolchain. Swift targets use the Xcode
-C/C++ toolchain on their own, so your `MODULE.bazel` needs no edits. Binaries
-link the system Swift runtime dynamically.
+On macOS, the rules build macOS and iOS targets with the Swift 6.4.2 macOS
+package from swift.org, pinned by sha256. The first Swift build downloads about
+1.6 GB and unpacks 2.7 GB. The build host needs macOS 13 or newer.
+
+The SDKs, the linker and the C/C++ toolchain come from the Xcode installed on
+the host, so install Xcode first. Your `MODULE.bazel` needs no edits. Binaries
+link the Swift runtime of the operating system dynamically.
+
+- macOS tests use the Swift Testing library of the Swift package. They need a
+  macOS deployment target of 14 or newer.
+- iOS tests use the Swift Testing library and macros of Xcode, because swift.org
+  ships none for iOS.
+- With Xcode 16, a binary that uses `Span` needs macOS 26 or iOS 26 to start.
+- LLDB, `sourcekit-lsp`, `clangd`, `lld`, most LLVM tools and the Embedded Swift
+  modules are left out of the unpacked toolchain. The Swift REPL needs LLDB, so
+  it does not run.
 
 ```sh
 dx build //app:hello
 dx test //app:tests
 ```
 
+The package runs on Intel Macs too. An Intel Mac builds iOS targets and locks
+Swift packages, but Swift targets for x86_64 macOS are not supported.
+
 A macOS arm64 host also builds binaries for `aarch64` and `x86_64` Linux: list
 the platform in `platforms`, as [Writing targets](#writing-targets) shows. The
-first Linux build downloads the 1.6 GB Swift 6.4.2 macOS package and the Linux
-archive for the target CPU from swift.org. These builds need macOS 15 or newer,
+first Linux build also downloads the Linux archive for the target CPU from
+swift.org. These builds need macOS 15 or newer,
 and the macros of Foundation, such as `#Predicate`, do not compile in them.
 
 ### Windows x86_64

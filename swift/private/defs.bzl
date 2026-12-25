@@ -14,7 +14,6 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:platform_key.bzl", "on_os")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
@@ -60,8 +59,7 @@ _LANGUAGE = ["swift.enable_v6"] + ["swift.upcoming." + name for name in [
     "NonisolatedNonsendingByDefault",
 ]]
 
-# Why: Xcode 16.4 ships Swift 6.1, which rejects both flags; Linux and Windows use the pinned Swift.
-_PINNED_SWIFT_WARNINGS = ["-strict-memory-safety", "-Wwarning", "ExplicitSendable"]
+_WARNINGS = ["-strict-memory-safety", "-Wwarning", "ExplicitSendable"]
 SWIFT_SOURCE_SPECS = [("swift", "swift")]
 
 SWIFT_QUALITY_TOOLS = ["swift_format", "swift_lint"]
@@ -160,13 +158,13 @@ def _swift_upstream_kwargs(kwargs):
     _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
 
     # Why: the last flag wins, so a warning group enabled after -warnings-as-errors stays a warning.
-    out = dx_append_flags(rest, "copts", on_os([], linux = _PINNED_SWIFT_WARNINGS, windows = _PINNED_SWIFT_WARNINGS))
+    out = dx_append_flags(rest, "copts", _WARNINGS)
     out = dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
     out = dx_append_flags(out, "copts", copts)
     return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + _LANGUAGE)
 
 def swift_library(name, srcs = None, visibility = None, **kwargs):
-    """Wraps swift_library and builds it for Linux, or with Xcode on macOS."""
+    """Wraps swift_library and builds it with the pinned Swift."""
     kwargs = swift_kwargs(kwargs)
     kwargs["module_name"] = kwargs.get("module_name") or swift_module_name(name)
     _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs)
@@ -213,7 +211,7 @@ def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs):
     dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Wraps swift_binary and builds it for Linux, or with Xcode on macOS."""
+    """Wraps swift_binary and builds it with the pinned Swift."""
     kwargs = swift_kwargs(kwargs)
     dx_wrap_binary(name, _swift_binary, _swift_binary_forward, srcs, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
 
@@ -250,7 +248,7 @@ def _swift_coverage_kwargs(kwargs):
     }))
 
 def swift_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Wraps swift_test and builds it for Linux, or with Xcode on macOS."""
+    """Wraps swift_test and builds it with the pinned Swift."""
     kwargs = swift_kwargs(kwargs)
     dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
 

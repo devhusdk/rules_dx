@@ -1,5 +1,4 @@
 load("@dx_crates//quality_adapter:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "severity_gen")
 load("//rust:defs.bzl", "rust_library", "rust_test")
@@ -172,13 +171,6 @@ rust_test(
         "//core/quality/adapter/markup:quality_parsers_markup",
         "//core/quality/adapter/scripting:quality_parsers_scripting",
     ],
-)
-
-subcommand_binary(
-    name = "terraform_preflight",
-    entry = "quality_preflight::terraform_preflight::run_process",
-    lib = "//core/quality/adapter/preflight:quality_preflight",
-    stderr = "usage: terraform_preflight",
 )
 
 exports_files(

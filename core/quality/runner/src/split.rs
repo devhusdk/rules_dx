@@ -1,7 +1,7 @@
 use crate::FileInput;
 use crate::entry::{self, SourcePaths};
 use crate::max_rounds_for_capability;
-use crate::real::{self, RealBackend, RealTool};
+use crate::real::{self, REAL_TOOLS, RealBackend, RealTool};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan};
 use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
@@ -302,7 +302,7 @@ pub fn plan_cli(args: &[String]) -> i32 {
 }
 
 pub(crate) fn plan_args(args: &[String]) -> Result<(), String> {
-    for invocation in invocations(args, &["--output", "--parse-plan"])? {
+    for invocation in invocations(args, &["--output", "--parse-plan"], REAL_TOOLS)? {
         let outputs = PlanOutputs {
             parse_plan: invocation.flags.required("--parse-plan")?,
             plan: invocation.flags.required("--output")?,

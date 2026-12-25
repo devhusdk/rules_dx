@@ -1,6 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_plan_types::outcome::StageSpec;
-use quality_real_tools::REAL_TOOLS;
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -506,6 +505,20 @@ fn non_empty_paths(
     Ok(out)
 }
 
+impl RealRequest {
+    #[inline]
+    pub fn check_tools(&self, known: &[&str]) -> Result<(), RequestError> {
+        self.stages
+            .iter()
+            .find(|stage| !known.contains(&stage.tool_id.as_str()))
+            .map_or(Ok(()), |stage| {
+                Err(RequestError::UnknownTool {
+                    tool: stage.tool_id.clone(),
+                })
+            })
+    }
+}
+
 #[inline]
 pub fn parse_real_request(bytes: &[u8], lists: &Lists) -> Result<RealRequest, RequestError> {
     let doc: RequestDoc = serde_json::from_slice(bytes).map_err(|error| RequestError::Json {
@@ -535,11 +548,6 @@ pub fn parse_real_request(bytes: &[u8], lists: &Lists) -> Result<RealRequest, Re
     for (index, stage) in doc.stages.iter().enumerate() {
         if stage.tool.is_empty() {
             return Err(RequestError::EmptyToolId { stage: index });
-        }
-        if !REAL_TOOLS.contains(&stage.tool.as_str()) {
-            return Err(RequestError::UnknownTool {
-                tool: stage.tool.clone(),
-            });
         }
         if !staged_tools.insert(stage.tool.clone()) {
             return Err(RequestError::DuplicateStage {
@@ -1006,13 +1014,15 @@ mod tests {
                 tool: "ruff".to_owned()
             }
         );
+        let frobnicate = parse_skeleton(
+            json!([{"tool": "frobnicate", "classes": ["python"], "sources": ["a.py"]}]),
+            json!([mapping("a.py", "exec/a.py")]),
+            json!({"frobnicate": binary_tool("bin/frobnicate")}),
+        )
+        .expect("parses without a list of tools");
+        assert_eq!(frobnicate.check_tools(&["ruff", "frobnicate"]), Ok(()));
         assert_eq!(
-            parse_skeleton(
-                json!([{"tool": "frobnicate", "classes": ["python"], "sources": ["a.py"]}]),
-                json!([mapping("a.py", "exec/a.py")]),
-                json!({"frobnicate": binary_tool("bin/frobnicate")}),
-            )
-            .expect_err("unknown tool"),
+            frobnicate.check_tools(&["ruff"]).expect_err("unknown tool"),
             RequestError::UnknownTool {
                 tool: "frobnicate".to_owned()
             }
@@ -1084,13 +1094,13 @@ mod tests {
         )
         .unwrap_err();
         let _unused4 = parse_real_request(&doc("chktex", ok.clone()), &Lists::new()).unwrap_err();
-        let diff = json!([{"name": "diff", "binary": "bin/dx", "args": ["buf_diff"]}]);
+        let diff = json!([{"name": "diff", "binary": "bin/dx", "args": ["quality_parse"]}]);
         assert_eq!(
             parse_real_request(&doc("buf", diff.clone()), &Lists::new())
                 .expect("parses")
                 .tools["buf"]
                 .path_tools,
-            [helper("diff", "bin/dx", &["buf_diff"])]
+            [helper("diff", "bin/dx", &["quality_parse"])]
         );
         let _unused5 = parse_real_request(&doc("buf", ok), &Lists::new()).unwrap_err();
         let _unused6 = parse_real_request(&doc("vale", diff), &Lists::new()).unwrap_err();

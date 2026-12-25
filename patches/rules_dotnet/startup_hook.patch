@@ -1,0 +1,69 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: a test needs code that runs around a `Main` it does not own, without a compile-time dependency or an environment variable that its child processes inherit.
+--- a/dotnet/private/rules/common/attrs.bzl
++++ b/dotnet/private/rules/common/attrs.bzl
+@@ -256,6 +256,12 @@
+         default = "Major",
+         values = ["Minor", "Major", "LatestPatch", "LatestMinor", "LatestMajor", "Disable"],
+     ),
++    "startup_hook": attr.label(
++        doc = "A library whose `StartupHook.Initialize` the runtime calls before `Main`. " +
++              "It is not a compile-time dependency. Has no effect for .NET Framework. " +
++              "See https://github.com/dotnet/runtime/blob/main/docs/design/features/host-startup-hook.md",
++        providers = [DotnetAssemblyRuntimeInfo],
++    ),
+     "app_config": attr.label(
+         doc = """The application configuration file, MSBuild's `App.config`.
+ 
+--- a/dotnet/private/rules/common/binary.bzl
++++ b/dotnet/private/rules/common/binary.bzl
+@@ -190,7 +190,7 @@
+ # runfiles root instead, as only it knows where that is.
+ _RUNFILES_PROBING_PATHS = ["./", "./external", "../", "../external"]
+ 
+-def _write_runtime_files(ctx, out_dir, assembly_name, tfm, toolchain, runtime_provider, transitive_runtime_deps, frameworks):
++def _write_runtime_files(ctx, out_dir, assembly_name, tfm, toolchain, runtime_provider, transitive_runtime_deps, frameworks, startup_hook):
+     """Writes the runtimeconfig.json and deps.json the binary runs from its runfiles with.
+ 
+     Returns:
+@@ -207,6 +207,8 @@
+         framework_version = framework_version,
+     )
+     runtimeconfig_struct["runtimeOptions"]["additionalProbingPaths"] = _RUNFILES_PROBING_PATHS
++    if startup_hook:
++        runtimeconfig_struct["runtimeOptions"]["configProperties"] = {"STARTUP_HOOKS": startup_hook.name}
+     runtimeconfig = ctx.actions.declare_file("{}/{}.runtimeconfig.json".format(out_dir, assembly_name))
+     ctx.actions.write(
+         output = runtimeconfig,
+@@ -330,6 +332,13 @@
+     transitive_runtime_deps = runtime_provider.deps.to_list()
+ 
+     is_netfx = is_netframework(tfm)
++    startup_hook = ctx.attr.startup_hook[DotnetAssemblyRuntimeInfo] if ctx.attr.startup_hook and not is_netfx else None
++    startup_hook_libs = []
++    if startup_hook:
++        startup_hook_deps = [startup_hook] + startup_hook.deps.to_list()
++        startup_hook_libs = [lib for dep in startup_hook_deps for lib in dep.libs]
++        present = {dep.name: None for dep in transitive_runtime_deps}
++        transitive_runtime_deps = transitive_runtime_deps + [dep for dep in startup_hook_deps if dep.name not in present]
+     is_windows = targets_windows(ctx)
+     dll = runtime_provider.libs[0]
+     assembly_name = runtime_provider.name
+@@ -365,7 +374,7 @@
+         netfx = _netfx_application(ctx, out_dir, tfm, dll, runtime_provider, transitive_runtime_deps, appsetting_files, inherited_content_files, reserved)
+         staged += netfx.files
+     else:
+-        runtime_files = _write_runtime_files(ctx, out_dir, assembly_name, tfm, toolchain, runtime_provider, transitive_runtime_deps, binary_frameworks)
++        runtime_files = _write_runtime_files(ctx, out_dir, assembly_name, tfm, toolchain, runtime_provider, transitive_runtime_deps, binary_frameworks, startup_hook)
+         app_config = _stage_app_config(ctx, out_dir, dll, reserved)
+         staged += [app_config] if app_config else []
+ 
+@@ -392,7 +401,7 @@
+             transitive_files = depset(transitive = runtime),
+         ),
+         ctx.runfiles(files = [lib for dep in from_toolchain for lib in dep[DotnetAssemblyRuntimeInfo].libs]),
+-        ctx.runfiles(files = native_libraries + served),
++        ctx.runfiles(files = native_libraries + served + startup_hook_libs),
+     ] + ([] if is_windows or is_netfx else [ctx.attr._bash_runfiles[DefaultInfo].default_runfiles]))
+ 
+     return [

@@ -8,7 +8,7 @@ load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
-load("//java/private:kwargs.bzl", "jvm_android_kwargs")
+load("//java/private:kwargs.bzl", "junit_console_kwargs", "jvm_android_kwargs")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
@@ -62,7 +62,7 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
         _kotlin_forward_test,
         srcs,
         visibility = visibility,
-        upstream_kwargs = upstream_kwargs,
+        upstream_kwargs = junit_console_kwargs(upstream_kwargs),
         **dx_without_warnings_attr(kwargs),
     )
 

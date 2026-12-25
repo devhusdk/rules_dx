@@ -79,7 +79,8 @@ fn each_output_starts_a_group_and_a_malformed_command_line_is_refused() {
 fn request_failures_name_the_request() {
     let scratch = dx_test_scratch::tempdir("absent_request");
     let missing = scratch.path().join("quality_runner_absent_request.json");
-    let missed = read_request(&missing.display().to_string()).expect_err("missing request");
+    let missed =
+        read_request(&missing.display().to_string(), &["ruff"]).expect_err("missing request");
     let RunnerError::UnreadableRequest { path, detail } = missed else {
         panic!("unexpected error: {missed:?}")
     };
@@ -92,7 +93,7 @@ fn request_failures_name_the_request() {
     let malformed = dir.path().join("malformed.json");
     fs::write(&malformed, b"{not json").expect("request file");
     let malformed_error =
-        read_request(&malformed.display().to_string()).expect_err("malformed request");
+        read_request(&malformed.display().to_string(), &["ruff"]).expect_err("malformed request");
     let RunnerError::BadRequest {
         detail: malformed_detail,
     } = malformed_error

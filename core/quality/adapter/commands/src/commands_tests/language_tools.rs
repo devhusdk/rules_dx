@@ -584,7 +584,6 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "markdown check",
             vec![
                 BIN,
-                "quality_markdown",
                 "--kind",
                 "heading-hierarchy",
                 "--source",

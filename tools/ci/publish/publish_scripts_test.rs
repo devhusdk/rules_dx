@@ -138,11 +138,11 @@ mod tests {
             .with("unzip", &format!("*) echo {RELEASED_DX} ;;"))
             .with(
                 "bazel",
-                "'info execution_root') echo \"$PWD\" ;;\ncquery*:python_bundle_assets) echo bundles.txt ;;",
+                "'info execution_root') echo \"$PWD\" ;;\ncquery*:release_assets) echo assets.txt ;;",
             )
             .file(
-                "bundles.txt",
-                &dx_testing::read(&dx_testing::env_file("DX_PYTHON_BUNDLE_ASSETS")),
+                "assets.txt",
+                &dx_testing::read(&dx_testing::env_file("DX_RELEASE_ASSETS")),
             )
     }
 
@@ -209,46 +209,34 @@ mod tests {
     }
 
     #[test]
-    fn a_complete_release_lists_every_registry_asset_once() {
-        let registry = dx_testing::read(&dx_testing::env_file("DX_VERSION_REGISTRY"));
-        let entries: Vec<[&str; 3]> = registry
+    fn a_complete_release_lists_every_asset_once() {
+        let listing = dx_testing::read(&dx_testing::env_file("DX_RELEASE_ASSETS"));
+        let entries: Vec<[&str; 3]> = listing
             .lines()
             .map(|line| {
-                dx_testing::must(line.split(' ').collect::<Vec<_>>().try_into(), "registry")
+                let words: Vec<&str> = line.split(' ').collect();
+                [words[1], words[2], words[3]]
             })
             .collect();
         let (dx, others): (Vec<&[&str; 3]>, Vec<_>) =
             entries.iter().partition(|entry| entry[0] == "dx");
         let platforms: Vec<&str> = dx.iter().map(|entry| entry[1]).collect();
-        let licences: Vec<String> = platforms
-            .iter()
-            .map(|platform| format!("dx-quality-exec-{}-LICENSE", platform.replacen('_', "-", 1)))
-            .chain(["dx-ldoc-main-LICENSE".to_owned()])
-            .collect();
         let mut harness = release(&platforms);
         for [_, platform, asset] in dx {
-            let cell = platform.replacen('_', "-", 1);
             if platform.starts_with("windows_") {
                 harness = with_archive(harness, &format!("{asset}.zip"));
                 harness = with_archive(harness, &format!("{asset}-pdb.zip"));
-                harness = harness.file(&format!("out/dx-shim-{cell}.exe"), RELEASED_DX_SHA256);
             } else {
                 harness = with_archive(harness, &format!("{asset}.tar.gz"));
-                harness = harness.file(&format!("out/dx-shim-{cell}"), RELEASED_DX_SHA256);
             }
         }
-        for asset in others
-            .iter()
-            .map(|entry| entry[2])
-            .chain([
-                "dx-haskell-gmp-LICENSE",
-                "dx-haskell-gmp-ghc-source.tar.xz",
-                "dx-haskell-gmp-source.patch",
-                "dx-haskell-gmp-source.tar.xz",
-            ])
-            .chain(licences.iter().map(String::as_str))
-        {
-            harness = harness.file(&format!("out/{asset}"), asset);
+        for [kind, _, asset] in others {
+            let text = if *kind == "shim" {
+                RELEASED_DX_SHA256
+            } else {
+                asset
+            };
+            harness = harness.file(&format!("out/{asset}"), text);
         }
 
         dx_testing::assert_success(&collect(&harness, "abc"));
@@ -262,20 +250,23 @@ mod tests {
             .map(|(_, file)| file)
             .collect();
         let uploaded = harness.read("out/files.list");
-        for asset in entries
-            .iter()
-            .map(|entry| entry[2])
-            .chain(licences.iter().map(String::as_str))
-        {
+        for [kind, _, asset] in &entries {
+            if *kind != "shim" {
+                assert_eq!(
+                    listed.iter().filter(|file| *file == asset).count(),
+                    1,
+                    "{asset} in the checksum manifests"
+                );
+            }
             assert_eq!(
-                listed.iter().filter(|file| **file == asset).count(),
+                uploaded.lines().filter(|file| file == asset).count(),
                 1,
-                "{asset} in the checksum manifests"
-            );
-            assert!(
-                uploaded.lines().any(|file| file == asset),
                 "{asset} in files.list"
             );
+        }
+        let registry = dx_testing::read(&dx_testing::env_file("DX_VERSION_REGISTRY"));
+        for asset in registry.lines().filter_map(|line| line.split(' ').nth(2)) {
+            assert!(listed.contains(&asset), "{asset} in the checksum manifests");
         }
     }
 
@@ -284,7 +275,6 @@ mod tests {
         let run = |shim: &str| {
             let mut harness = release(&["linux_x86_64"]).file("out/dx-shim-linux-x86_64", shim);
             for name in [
-                "dx-gazelle-linux-x86_64",
                 "dx-linux-x86_64.tar.gz",
                 "dx-linux-x86_64.tar.gz.sha256",
                 "dx-linux-x86_64.tar.gz.spdx.json",
@@ -295,7 +285,7 @@ mod tests {
         };
         assert_refused(
             &run(&format!("\0{RELEASED_DX_SHA256}\0")),
-            "want a non-empty out/dx-launcher-linux-x86_64",
+            "want a non-empty out/dx-buf-diff-linux-x86_64",
         );
         for other in ["\0", &RELEASED_DX_SHA256.replace('0', "1")] {
             assert_refused(

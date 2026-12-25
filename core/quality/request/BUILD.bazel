@@ -29,7 +29,6 @@ rust_library(
     crate_name = "quality_request",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
-        ":quality_real_tools",
         "//cli/path_core:dx_path_core",
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/plan_types:quality_plan_types",
@@ -52,7 +51,6 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        ":quality_real_tools",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/exec:quality_exec_schema",

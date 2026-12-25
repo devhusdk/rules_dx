@@ -39,6 +39,12 @@ compiles neither of them from source. On Linux the plugin loads libstdc++ and
 libgcc_s from pinned Ubuntu 22.04 packages; only glibc 2.34 or newer comes
 from the host. Windows on Arm runs the x86_64 plugin.
 
+## Tests
+
+A `java_test` whose `main_class` is the JUnit console launcher,
+`org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
+have no test. A filter that matches nothing, or a disabled test, does not.
+
 ## Quality
 
 | Check | Default tools |

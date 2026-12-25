@@ -85,6 +85,12 @@ each language through `/clang:`. MSVC gets `/permissive-`, `/Wall` and
 `/external:W0`, `/external:anglebrackets` and `/external:env:INCLUDE`, with `/wd4514`, `/wd4668`, `/wd4710`, `/wd4711`, `/wd4820` and
 `/wd5045` switched off.
 
+## Tests
+
+A `cc_test` that links GoogleTest and has no test case fails. A filter that
+matches nothing, or a disabled test, does not. A program without GoogleTest
+passes when it returns 0.
+
 ## Coverage
 
 `bazel coverage` and `dx coverage` work for `cc_test` with LLVM and with GCC.

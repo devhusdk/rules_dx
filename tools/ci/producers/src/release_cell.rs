@@ -1,4 +1,3 @@
-use core::iter;
 use core::time::Duration;
 use std::env;
 use std::fs;
@@ -14,44 +13,12 @@ use dx_tool_sys::fs::remove_tree;
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";
 const CONFIG: &str = "--config=dx_build_release";
-const GAZELLE: &str = "@dx_gazelle//:gazelle";
-const LAUNCHER: &str = "//cli/launcher:exec_launcher";
-const SHIM: &str = "//cli/shim:dx_shim_bin";
 const LICENSE_CELL: &str = "dx-linux-x86_64";
-const NATIVE_TOOLS: [Tool; 3] = [
-    Tool {
-        label: "//tools/docs/lua:ldoc_main",
-        licenses: &[
-            "//lua/private:lua_LICENSE.txt",
-            "@dx_luafilesystem//:LICENSE",
-        ],
-        name: "ldoc-main",
-        notice: None,
-    },
-    Tool {
-        label: "//core/quality/exec:quality_exec",
-        licenses: &[],
-        name: "quality-exec",
-        notice: Some("//deploy/private/release:quality_exec_notice"),
-    },
-    Tool {
-        label: "//cli/runtime:dx_runtime",
-        licenses: &[],
-        name: "runtime",
-        notice: None,
-    },
-];
 const PURE: &str = "--@rules_go//go/config:pure";
 const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
 const RELEASE: &str = "//deploy/private/release";
+const RELEASE_ASSETS: &str = include_str!(env!("DX_RELEASE_ASSETS"));
 const TOOL_TIMEOUT: Duration = Duration::from_mins(5);
-const WINDOWS_TOOLS: [Tool; 1] = [Tool {
-    label: "//rust/private/tools/msvc_paths:msvc_link",
-    licenses: &[],
-    name: "msvc-link",
-    notice: None,
-}];
-
 struct Bazel {
     base: Option<PathBuf>,
 }
@@ -77,11 +44,61 @@ struct QualifyInputs<'inputs> {
     version: &'inputs str,
 }
 
-struct Tool {
+struct Asset {
     label: &'static str,
-    licenses: &'static [&'static str],
     name: &'static str,
-    notice: Option<&'static str>,
+}
+
+struct License {
+    labels: Vec<&'static str>,
+    name: &'static str,
+}
+
+struct CellAssets {
+    binaries: Vec<Asset>,
+    gazelle: Asset,
+    licenses: Vec<License>,
+    notices: Vec<Asset>,
+}
+
+impl CellAssets {
+    fn of(cell: &str) -> Result<Self, String> {
+        let platform = cell
+            .strip_prefix("dx-")
+            .unwrap_or(cell)
+            .replacen('-', "_", 1);
+        let mut binaries = Vec::new();
+        let mut gazelle = None;
+        let mut licenses = Vec::new();
+        let mut notices = Vec::new();
+        for line in RELEASE_ASSETS.lines() {
+            match *line.split(' ').collect::<Vec<_>>().as_slice() {
+                ["cell", "binary" | "shim", on, name, label] if on == platform => {
+                    binaries.push(Asset { label, name });
+                }
+                ["cell", "notice", on, name, label] if on == platform => {
+                    notices.push(Asset { label, name });
+                }
+                ["cell", "license", _, name, ref labels @ ..] if cell == LICENSE_CELL => {
+                    licenses.push(License {
+                        labels: labels.to_vec(),
+                        name,
+                    });
+                }
+                ["gazelle", "binary", on, name, label] if on == platform => {
+                    gazelle = Some(Asset { label, name });
+                }
+                _ => {}
+            }
+        }
+        Ok(Self {
+            binaries,
+            gazelle: gazelle
+                .ok_or_else(|| format!("cli/prebuilt/tools.bzl ships nothing for {cell}"))?,
+            licenses,
+            notices,
+        })
+    }
 }
 
 impl Bazel {
@@ -243,59 +260,15 @@ fn symbols_name(cell: &str) -> Option<String> {
         .then(|| format!("{cell}-pdb.zip"))
 }
 
-fn tool_asset_name(tool: &str, cell: &str) -> String {
-    format!("dx-{tool}-{}", cell.strip_prefix("dx-").unwrap_or(cell))
-}
-
-fn notice_asset_name(tool: &str, cell: &str) -> String {
-    format!("{}-LICENSE", tool_asset_name(tool, cell))
-}
-
-fn shim_asset_name(cell: &str) -> String {
-    let exe = if cell.starts_with("dx-windows-") {
-        ".exe"
-    } else {
-        ""
-    };
-    format!("{}{exe}", tool_asset_name("shim", cell))
-}
-
-fn host_binaries(cell: &str) -> [(&'static str, String); 2] {
-    [
-        (LAUNCHER, tool_asset_name("launcher", cell)),
-        (SHIM, shim_asset_name(cell)),
-    ]
-}
-
-fn cell_tools(cell: &str) -> Vec<&'static Tool> {
-    let windows: &'static [Tool] = if cell.starts_with("dx-windows-") {
-        &WINDOWS_TOOLS
-    } else {
-        &[]
-    };
-    NATIVE_TOOLS.iter().chain(windows).collect()
-}
-
-fn native_licenses(cell: &str) -> Vec<&'static Tool> {
-    if cell == LICENSE_CELL {
-        NATIVE_TOOLS
-            .iter()
-            .filter(|tool| !tool.licenses.is_empty())
-            .collect()
-    } else {
-        Vec::new()
-    }
-}
-
 fn write_license(
     bazel: &Bazel,
     output_base: &Path,
     workspace: &Path,
-    tool: &Tool,
+    license: &License,
     out: &Path,
 ) -> Result<(), String> {
     let mut text = String::new();
-    for label in tool.licenses {
+    for label in &license.labels {
         let path = bazel.source(output_base, workspace, label)?;
         let part = fs::read_to_string(&path)
             .map_err(|error| format!("read {}: {error}", path.display()))?;
@@ -307,7 +280,7 @@ fn write_license(
             text.push('\n');
         }
     }
-    write(&out.join(format!("dx-{}-LICENSE", tool.name)), &text)
+    write(&out.join(license.name), &text)
 }
 
 fn same_bytes(left: &Path, right: &Path) -> Result<bool, String> {
@@ -321,7 +294,7 @@ fn rebuild_cell(
     out: &Path,
     symbols: Option<&str>,
     pdb: &str,
-    gazelle_asset: &str,
+    assets: &CellAssets,
     archive_name: &str,
 ) -> Result<(PathBuf, Vec<String>), String> {
     let rebuild_base = env.temp.join("rebuild-base");
@@ -330,48 +303,28 @@ fn rebuild_cell(
         base: Some(rebuild_base),
     };
     let no_cache = ["--disk_cache=", "--remote_cache="];
-    let mut target_labels = vec![
-        format!("{RELEASE}:dx_host_cell"),
-        LAUNCHER.to_owned(),
-        SHIM.to_owned(),
-    ];
-    target_labels.extend(
-        cell_tools(&env.cell)
-            .iter()
-            .map(|tool| tool.label.to_owned()),
-    );
+    let host_cell = format!("{RELEASE}:dx_host_cell");
+    let mut rebuilt_targets = vec![host_cell.as_str()];
+    rebuilt_targets.extend(assets.binaries.iter().map(|asset| asset.label));
     if symbols.is_some() {
-        target_labels.push(pdb.to_owned());
+        rebuilt_targets.push(pdb);
     }
-    let rebuilt_targets: Vec<&str> = target_labels.iter().map(String::as_str).collect();
     rebuild.build(&no_cache, &rebuilt_targets)?;
     let rebuild_root = rebuild.execution_root()?;
     let rebuilt_archive = env.temp.join(format!("rebuilt-{archive_name}"));
     copy(
-        &rebuild.file(&rebuild_root, &[], &format!("{RELEASE}:dx_host_cell"))?,
+        &rebuild.file(&rebuild_root, &[], &host_cell)?,
         &rebuilt_archive,
     )?;
-    for (label, asset) in host_binaries(&env.cell) {
-        let rebuilt_binary = env.temp.join(format!("rebuilt-{asset}"));
+    for asset in &assets.binaries {
+        let rebuilt_binary = env.temp.join(format!("rebuilt-{}", asset.name));
         release_copy(
             &env.cell,
-            &rebuild.file(&rebuild_root, &[], label)?,
+            &rebuild.file(&rebuild_root, &[], asset.label)?,
             &rebuilt_binary,
         )?;
-        if !same_bytes(&out.join(&asset), &rebuilt_binary)? {
-            return Err(format!("{asset} differs between two builds"));
-        }
-    }
-    for tool in cell_tools(&env.cell) {
-        let asset = tool_asset_name(tool.name, &env.cell);
-        let rebuilt_tool = env.temp.join(format!("rebuilt-{asset}"));
-        release_copy(
-            &env.cell,
-            &rebuild.file(&rebuild_root, &[], tool.label)?,
-            &rebuilt_tool,
-        )?;
-        if !same_bytes(&out.join(&asset), &rebuilt_tool)? {
-            return Err(format!("{asset} differs between two builds"));
+        if !same_bytes(&out.join(asset.name), &rebuilt_binary)? {
+            return Err(format!("{} differs between two builds", asset.name));
         }
     }
     let qualify_symbols = match symbols {
@@ -389,43 +342,50 @@ fn rebuild_cell(
     };
     let mut gazelle_build = vec![PURE];
     gazelle_build.extend_from_slice(&no_cache);
-    rebuild.build(&gazelle_build, &[GAZELLE])?;
-    let rebuilt_gazelle = env.temp.join(format!("rebuilt-{gazelle_asset}"));
+    rebuild.build(&gazelle_build, &[assets.gazelle.label])?;
+    let rebuilt_gazelle = env.temp.join(format!("rebuilt-{}", assets.gazelle.name));
     release_copy(
         &env.cell,
-        &rebuild.file(&rebuild_root, &[PURE], GAZELLE)?,
+        &rebuild.file(&rebuild_root, &[PURE], assets.gazelle.label)?,
         &rebuilt_gazelle,
     )?;
-    if !same_bytes(&out.join(gazelle_asset), &rebuilt_gazelle)? {
-        return Err(format!("{gazelle_asset} differs between two builds"));
+    if !same_bytes(&out.join(assets.gazelle.name), &rebuilt_gazelle)? {
+        return Err(format!(
+            "{} differs between two builds",
+            assets.gazelle.name
+        ));
     }
     rebuild.run(&["shutdown"])?;
     Ok((rebuilt_archive, qualify_symbols))
 }
 
-fn copy_tools(main: &Bazel, env: &Env, out: &Path, root: &Path) -> Result<(), String> {
+fn copy_assets(
+    main: &Bazel,
+    env: &Env,
+    out: &Path,
+    root: &Path,
+    assets: &CellAssets,
+) -> Result<(), String> {
     let output_base = main.output_base()?;
     let workspace = main.workspace()?;
-    for tool in cell_tools(&env.cell) {
+    for asset in &assets.binaries {
         release_copy(
             &env.cell,
-            &main.file(root, &[], tool.label)?,
-            &out.join(tool_asset_name(tool.name, &env.cell)),
+            &main.file(root, &[], asset.label)?,
+            &out.join(asset.name),
         )?;
-        if let Some(notice) = tool.notice {
-            copy(
-                &main.file(root, &[], notice)?,
-                &out.join(notice_asset_name(tool.name, &env.cell)),
-            )?;
-        }
     }
-    for tool in native_licenses(&env.cell) {
-        write_license(main, &output_base, &workspace, tool, out)?;
+    for notice in &assets.notices {
+        copy(&main.file(root, &[], notice.label)?, &out.join(notice.name))?;
+    }
+    for license in &assets.licenses {
+        write_license(main, &output_base, &workspace, license, out)?;
     }
     Ok(())
 }
 
 fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
+    let assets = CellAssets::of(&env.cell)?;
     let main = Bazel { base: None };
     let symbols = symbols_name(&env.cell);
     let release_targets = [
@@ -434,11 +394,13 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         format!("{RELEASE}:dx_host_cell"),
         format!("{RELEASE}:dx_host_cell_sbom"),
     ];
-    let mut targets = vec!["//cli/cli:dx", LAUNCHER, SHIM];
+    let mut targets = vec!["//cli/cli:dx"];
     targets.extend(
-        cell_tools(&env.cell)
+        assets
+            .binaries
             .iter()
-            .flat_map(|tool| iter::once(tool.label).chain(tool.notice)),
+            .chain(&assets.notices)
+            .map(|asset| asset.label),
     );
     targets.extend(release_targets.iter().map(String::as_str));
     main.build(&[], &targets)?;
@@ -448,18 +410,14 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         main.build(&[], &[&pdb, &pdb_sbom])?;
     }
     let gazelle_flags = [PURE];
-    main.build(&gazelle_flags, &[GAZELLE])?;
+    main.build(&gazelle_flags, &[assets.gazelle.label])?;
     let root = main.execution_root()?;
-    let gazelle_asset = tool_asset_name("gazelle", &env.cell);
     release_copy(
         &env.cell,
-        &main.file(&root, &gazelle_flags, GAZELLE)?,
-        &out.join(&gazelle_asset),
+        &main.file(&root, &gazelle_flags, assets.gazelle.label)?,
+        &out.join(assets.gazelle.name),
     )?;
-    for (label, asset) in host_binaries(&env.cell) {
-        release_copy(&env.cell, &main.file(&root, &[], label)?, &out.join(asset))?;
-    }
-    copy_tools(&main, env, out, &root)?;
+    copy_assets(&main, env, out, &root, &assets)?;
     let dx = main.file(&root, &[], "//cli/cli:dx")?;
     if is_macos_arm64(&env.cell) && !codesign(&["--verify", "--strict"], &dx)? {
         return Err(format!(
@@ -498,14 +456,8 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         )?;
     }
 
-    let (rebuilt_archive, qualify_symbols) = rebuild_cell(
-        env,
-        out,
-        symbols.as_deref(),
-        &pdb,
-        &gazelle_asset,
-        &archive_name,
-    )?;
+    let (rebuilt_archive, qualify_symbols) =
+        rebuild_cell(env, out, symbols.as_deref(), &pdb, &assets, &archive_name)?;
 
     let inputs = QualifyInputs {
         archive: &archive,
@@ -579,10 +531,7 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        NATIVE_TOOLS, cell_tools, is_macos_arm64, native_licenses, notice_asset_name,
-        shim_asset_name, source_file, symbols_name, tool_asset_name,
-    };
+    use super::{CellAssets, RELEASE_ASSETS, is_macos_arm64, source_file, symbols_name};
     use std::path::Path;
 
     #[test]
@@ -620,59 +569,102 @@ mod tests {
         assert_eq!(symbols_name("dx-linux-x86_64"), None);
     }
 
+    const CELLS: [&str; 6] = [
+        "dx-linux-arm64",
+        "dx-linux-x86_64",
+        "dx-macos-arm64",
+        "dx-macos-x86_64",
+        "dx-windows-arm64",
+        "dx-windows-x86_64",
+    ];
+
+    fn assets(cell: &str) -> CellAssets {
+        CellAssets::of(cell).expect(cell)
+    }
+
+    fn binaries(cell: &str, tool: &str) -> Vec<&'static str> {
+        assets(cell)
+            .binaries
+            .iter()
+            .map(|asset| asset.name)
+            .filter(|name| name.starts_with(&format!("dx-{tool}-")))
+            .collect()
+    }
+
     #[test]
-    fn tool_assets_drop_the_dx_prefix() {
+    fn the_cells_ship_every_asset_listed_for_them_once() {
+        let mut shipped: Vec<&str> = CELLS
+            .iter()
+            .flat_map(|cell| {
+                let CellAssets {
+                    binaries,
+                    gazelle,
+                    licenses,
+                    notices,
+                } = assets(cell);
+                binaries
+                    .iter()
+                    .chain(&notices)
+                    .map(|asset| asset.name)
+                    .chain(licenses.iter().map(|license| license.name))
+                    .chain([gazelle.name])
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let mut listed: Vec<&str> = RELEASE_ASSETS
+            .lines()
+            .map(|line| line.split(' ').collect::<Vec<_>>())
+            .filter(|words| matches!(words[0], "cell" | "gazelle") && words[1] != "dx")
+            .map(|words| words[3])
+            .collect();
+        shipped.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(shipped, listed);
+    }
+
+    #[test]
+    fn a_cell_ships_the_assets_of_its_own_platform() {
         assert_eq!(
-            tool_asset_name("gazelle", "dx-linux-x86_64"),
+            assets("dx-linux-x86_64").gazelle.name,
             "dx-gazelle-linux-x86_64"
         );
         assert_eq!(
-            tool_asset_name("launcher", "dx-windows-arm64"),
-            "dx-launcher-windows-arm64"
+            binaries("dx-windows-arm64", "launcher"),
+            ["dx-launcher-windows-arm64"]
         );
         assert_eq!(
-            tool_asset_name("runtime", "dx-macos-arm64"),
-            "dx-runtime-macos-arm64"
+            binaries("dx-macos-arm64", "runtime"),
+            ["dx-runtime-macos-arm64"]
+        );
+        assert!(
+            assets("dx-linux-arm64")
+                .notices
+                .iter()
+                .any(|notice| notice.name == "dx-quality-exec-linux-arm64-LICENSE")
         );
         assert_eq!(
-            tool_asset_name("ldoc-main", "dx-windows-arm64"),
-            "dx-ldoc-main-windows-arm64"
-        );
-        assert_eq!(
-            notice_asset_name("quality-exec", "dx-linux-arm64"),
-            "dx-quality-exec-linux-arm64-LICENSE"
+            CellAssets::of("dx-linux-riscv64").err().as_deref(),
+            Some("cli/prebuilt/tools.bzl ships nothing for dx-linux-riscv64")
         );
     }
 
     #[test]
     fn the_shim_ships_with_an_exe_suffix_on_windows_only() {
-        assert_eq!(shim_asset_name("dx-linux-arm64"), "dx-shim-linux-arm64");
-        assert_eq!(shim_asset_name("dx-macos-arm64"), "dx-shim-macos-arm64");
-        assert_eq!(
-            shim_asset_name("dx-windows-x86_64"),
-            "dx-shim-windows-x86_64.exe"
-        );
+        for (cell, shim) in [
+            ("dx-linux-arm64", "dx-shim-linux-arm64"),
+            ("dx-macos-arm64", "dx-shim-macos-arm64"),
+            ("dx-windows-x86_64", "dx-shim-windows-x86_64.exe"),
+        ] {
+            assert_eq!(binaries(cell, "shim"), [shim]);
+        }
     }
 
     #[test]
     fn only_windows_cells_ship_msvc_link() {
-        let tools = |cell| {
-            cell_tools(cell)
-                .iter()
-                .map(|tool| tool.name)
-                .collect::<Vec<_>>()
-        };
-        for cell in ["dx-windows-arm64", "dx-windows-x86_64"] {
+        for cell in CELLS {
             assert_eq!(
-                tools(cell),
-                ["ldoc-main", "quality-exec", "runtime", "msvc-link"],
-                "{cell}"
-            );
-        }
-        for cell in ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64"] {
-            assert_eq!(
-                tools(cell),
-                ["ldoc-main", "quality-exec", "runtime"],
+                !binaries(cell, "msvc-link").is_empty(),
+                cell.starts_with("dx-windows-"),
                 "{cell}"
             );
         }
@@ -680,30 +672,47 @@ mod tests {
 
     #[test]
     fn native_licenses_ship_from_linux_x86_64_only() {
-        let tools = |cell| {
-            native_licenses(cell)
+        for cell in CELLS {
+            let licenses: Vec<_> = assets(cell)
+                .licenses
                 .iter()
-                .map(|tool| tool.name)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(tools("dx-linux-x86_64"), ["ldoc-main"]);
-        for cell in [
-            "dx-linux-arm64",
-            "dx-macos-arm64",
-            "dx-windows-arm64",
-            "dx-windows-x86_64",
-        ] {
-            assert!(tools(cell).is_empty(), "{cell}");
+                .map(|license| license.name)
+                .collect();
+            let expected: &[&str] = if cell == "dx-linux-x86_64" {
+                &["dx-ldoc-main-LICENSE"]
+            } else {
+                &[]
+            };
+            assert_eq!(licenses, expected, "{cell}");
         }
     }
 
     #[test]
-    fn only_the_dx_runtime_ships_without_a_licence() {
-        let unlicensed: Vec<_> = NATIVE_TOOLS
+    fn only_the_launcher_the_runtime_and_the_shim_ship_without_a_licence() {
+        let CellAssets {
+            binaries,
+            licenses,
+            notices,
+            ..
+        } = assets("dx-linux-x86_64");
+        let stems: Vec<&str> = notices
             .iter()
-            .filter(|tool| tool.licenses.is_empty() && tool.notice.is_none())
-            .map(|tool| tool.name)
+            .map(|notice| notice.name)
+            .chain(licenses.iter().map(|license| license.name))
+            .filter_map(|name| name.strip_suffix("-LICENSE"))
             .collect();
-        assert_eq!(unlicensed, ["runtime"]);
+        let unlicensed: Vec<_> = binaries
+            .iter()
+            .map(|asset| asset.name)
+            .filter(|name| !stems.iter().any(|stem| name.starts_with(stem)))
+            .collect();
+        assert_eq!(
+            unlicensed,
+            [
+                "dx-launcher-linux-x86_64",
+                "dx-runtime-linux-x86_64",
+                "dx-shim-linux-x86_64"
+            ]
+        );
     }
 }

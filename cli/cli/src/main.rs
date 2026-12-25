@@ -56,8 +56,6 @@ use dx_process_core::state_loss;
 use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
-use quality_preflight::terraform_preflight;
-use quality_xml_check as xml_check;
 use std::env;
 use std::env::ArgsOs;
 use std::ffi::OsString;
@@ -289,9 +287,6 @@ fn run_as_tool() -> Option<i32> {
     Some(match tool {
         Tool::QualityParse => quality_parse::action::parse_cli(&lossy(args)),
         Tool::QualityPlan => quality_runner::split::plan_cli(&lossy(args)),
-        Tool::Markdown => quality_markdown::entry::run_process(&lossy(args)),
-        Tool::Notebook => quality_notebook::entry::run_process(&lossy(args)),
-        Tool::Xml => xml_check::run_process(&lossy(args)),
         Tool::LspCheck => lsp_check::entry::run_process(&lossy(args)),
         Tool::CollectNative => collect_native::run_process(&lossy(args)),
         Tool::EnvShardWriter => writer::run_process(&args.collect::<Vec<_>>()),
@@ -339,8 +334,6 @@ fn run_as_tool() -> Option<i32> {
         Tool::SiteBuild => dx_site_build::run_process(&lossy(args)),
         Tool::SiteCheck => dx_site_check::run_process(&lossy(args)),
         Tool::LockCheck => dx_lock::check::run_check_process(&lossy(args)),
-        Tool::BufDiff => unified_diff::run_process(&args.collect::<Vec<_>>()),
-        Tool::TerraformPreflight => terraform_preflight::run_process(&lossy(args)),
         Tool::ToolResolve => cli::run_process(&lossy(args)),
         Tool::Archiver => dx_deploy_tools::entry::archiver(&named("archiver", args)),
         Tool::Hasher => dx_deploy_tools::entry::hasher(&named("hasher", args)),

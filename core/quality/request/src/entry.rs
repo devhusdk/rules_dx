@@ -7,14 +7,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 #[inline]
-pub fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
+pub fn read_request(request_path: &str, tools: &[&str]) -> Result<RealRequest, RunnerError> {
     let bytes = fs::read(request_path).map_err(|error| RunnerError::UnreadableRequest {
         detail: error.to_string(),
         path: request_path.to_owned(),
     })?;
-    request::parse_real_request(&bytes, &Lists::new()).map_err(|error| RunnerError::BadRequest {
-        detail: error.to_string(),
-    })
+    request::parse_real_request(&bytes, &Lists::new())
+        .and_then(|request| request.check_tools(tools).map(|()| request))
+        .map_err(|error| RunnerError::BadRequest {
+            detail: error.to_string(),
+        })
 }
 
 #[derive(Debug, Default)]
@@ -86,12 +88,20 @@ pub fn groups(args: &[String], names: &[&str]) -> Result<Vec<Group>, String> {
 }
 
 #[inline]
-pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, String> {
+pub fn invocations(
+    args: &[String],
+    names: &[&str],
+    tools: &[&str],
+) -> Result<Vec<Invocation>, String> {
     groups(args, names)?
         .into_iter()
         .map(|group| {
+            let request = group.request()?;
+            request
+                .check_tools(tools)
+                .map_err(|error| format!("invalid request: {error}"))?;
             Ok(Invocation {
-                request: group.request()?,
+                request,
                 flags: group.flags,
             })
         })

@@ -1005,7 +1005,8 @@ func inSourceOnlyCrate(c *config.Config, dir, rel string) bool {
 		return false
 	}
 	top, _, _ := strings.Cut(relativeTo(dir, rel), "/")
-	return top == "src" || top == cargoRootDirs[testKind] || declaredFromOutside(declaredModules(c, dir), rel)
+	refs := fileRefsIn(c, dir)
+	return top == "src" || top == cargoRootDirs[testKind] || usedFromOutside(refs.modules, rel) || usedFromOutside(refs.includes, rel)
 }
 
 func hasFoundBinary(c *config.Config, dir string) bool {

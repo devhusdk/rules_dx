@@ -164,7 +164,7 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	if file != nil {
 		for _, directive := range file.Directives {
 			if dep, ok := resolvedCrate(directive); ok {
-				mapped[common.CanonicalLabel(label.New("", rel, ""), dep)] = true
+				mapped[crateTarget(label.New("", rel, ""), dep)] = true
 				continue
 			}
 			if directive.Key == cratesHubDirective {

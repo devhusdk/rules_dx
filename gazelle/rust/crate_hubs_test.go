@@ -233,7 +233,6 @@ func mergeUnitTest(t *testing.T, manifest bool, library, tests, build string) *r
 		"MODULE.bazel":         twoHubModule,
 		"Cargo.toml":           "[workspace]\nmembers = []\n",
 		"Cargo.lock":           twoRandLock,
-		"tools/Cargo.lock":     twoRandLock,
 		"scripts/src/lib.rs":   library,
 		"scripts/src/tests.rs": tests,
 	}
@@ -345,13 +344,27 @@ func TestUnitTestKeepsTheCratesThatItsLibraryDoesNotProvide(t *testing.T) {
 			source: "use rand08::Rng;\n", tests: useRand, directive: resolve, library: rand08, test: "\"@main//rand-0.9.1\",  # keep\n",
 			want: []string{"@main//rand-0.8.5", "@main//rand-0.9.1"},
 		},
-		"the plain name of another version": {
-			manifest: true, tests: useNone, library: `deps = ["@tools//serde_json-1.0.9"]`, test: `"@tools//serde_json"`,
-			want: []string{"@tools//serde_json", "@tools//serde_json-1.0.9"},
+		"a library that moved to another version": {
+			source: "use rand::Rng;\n", tests: useRand, library: `deps = ["@main//rand-0.9.1"]`, test: `"@main//rand-0.8.5"`,
+			want: []string{"@main//rand-0.9.1"},
 		},
-		"the plain name of the same version": {
-			manifest: true, tests: useNone, library: `deps = ["@tools//serde_json-1.0.140"]`, test: `"@tools//serde_json"`,
-			want: []string{"@tools//serde_json-1.0.140"},
+		"a crate test of a library that moved to another version": {
+			source: "use rand::Rng;\n", tests: useRand, library: `deps = ["@main//rand-0.9.1"]`, test: `"@main//rand-0.8.5"`, crateTest: true,
+			want: []string{"@main//rand-0.9.1"},
+		},
+		"a version that a resolve line maps to its own name": {
+			source: "use rand::Rng;\n", tests: useRand, directive: "# gazelle:resolve rust rand @main//rand-0.9.1\n",
+			library: `deps = ["@main//rand-0.9.1"]`, test: `"@main//rand-0.8.5"`,
+			want: []string{"@main//rand-0.9.1"},
+		},
+		"a resolve line with another spelling": {
+			source: "use rand08::Rng;\n", tests: useRand, directive: "# gazelle:resolve rust rand08 @main//:rand-0.8.5\n",
+			library: `deps = ["@main//:rand-0.8.5"]`, test: `"@main//rand-0.9.1", "@main//rand-0.8.5"`,
+			want: []string{"@main//:rand-0.8.5", "@main//rand-0.9.1"},
+		},
+		"a version instead of the plain name": {
+			manifest: true, tests: useNone, library: `deps = ["@tools//serde_json-1.0.9"]`, test: `"@tools//serde_json"`,
+			want: []string{"@tools//serde_json-1.0.9"},
 		},
 		"a target of the same name": {
 			manifest: true, tests: useNone, library: `deps = ["@a//:lib"]`, test: `"@b//:lib"`,

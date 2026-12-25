@@ -1,7 +1,6 @@
 package rust
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -231,44 +230,37 @@ func listedCrates(from label.Label, imports targetImports, crate string) []strin
 	return externalsNaming(from, imports.testedDeps, crate)
 }
 
-// sameCrates returns a check for two different labels of one crate. Only a label into a crate hub names a crate.
+// sameCrates returns a check for two different labels of one crate. Only a label into a crate hub names a crate. Two
+// versions or hubs are one crate, unless a resolve line maps one of the labels to another import.
 func (l *rustLang) sameCrates(c *config.Config, f *rule.File, from label.Label) func(a, b string) bool {
-	locks := make(map[string]*cargoLock)
-	for _, repo := range append(loadedHubs(f), cratesHub(c)) {
-		locks[repo] = nil
-	}
+	hubs := setOf(append(loadedHubs(f), cratesHub(c)))
 	if c.RepoRoot != "" {
-		// The import that needs a hub or a lock reports the errors.
-		if hubs, err := common.CargoHubs(c.RepoRoot); err == nil {
-			for _, hub := range hubs {
-				locks[hub.Repo] = nil
-				if lock, lockErr := l.cargoLockAt(c.RepoRoot, hub.Lock); lockErr == nil {
-					locks[hub.Repo] = lock
-				}
+		// The import that needs a hub reports the error.
+		if tagged, err := common.CargoHubs(c.RepoRoot); err == nil {
+			for _, hub := range tagged {
+				hubs[hub.Repo] = true
 			}
 		}
+	}
+	mapped := mappedLabels(c)
+	renamed := func(target label.Label) bool {
+		if !mapped[target] {
+			return false
+		}
+		override, found := lookupOverride(c, crateNameEscaper.Replace(cratePackage(target.Name)))
+		return !found || crateTarget(from, override.String()) != target
 	}
 	return func(a, b string) bool {
 		one, other := crateTarget(from, a), crateTarget(from, b)
 		for _, target := range []label.Label{one, other} {
-			if _, hub := locks[target.Repo]; !hub || target.Repo == "" || target.Pkg != target.Name {
+			if target.Repo == "" || !hubs[target.Repo] || target.Pkg != target.Name {
 				return false
 			}
 		}
 		if one == other {
 			return common.CanonicalLabel(from, a) != common.CanonicalLabel(from, b)
 		}
-		name, otherName := cratePackage(one.Name), cratePackage(other.Name)
-		if name != otherName {
-			return false
-		}
-		version, otherVersion := strings.TrimPrefix(one.Name, name), strings.TrimPrefix(other.Name, name)
-		if one.Repo == other.Repo {
-			plain := locks[one.Repo].plainVersion(name)
-			version, otherVersion = cmp.Or(version, plain), cmp.Or(otherVersion, plain)
-		}
-		// The plain names of two hubs stand for the version that each hub locks, so they are the same crate.
-		return version == "" || otherVersion == "" || version == otherVersion
+		return cratePackage(one.Name) == cratePackage(other.Name) && !renamed(one) && !renamed(other)
 	}
 }
 

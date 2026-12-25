@@ -479,12 +479,14 @@ fn note_unassessed(
                 item.package
             )));
         }
-        if let UnassessedReason::Source(ref source) = item.reason {
+        if let UnassessedReason::Source(ref source) = item.reason
+            && let Some(address) = source.acceptable_address()
+        {
             let target = PackageTarget {
                 package: item.package.clone(),
                 revision: item.revision.clone(),
                 set: label.to_owned(),
-                source: source.address(),
+                source: address,
             };
             if !is_accepted {
                 acc.private_registry |= matches!(source, PackageSource::PrivateRegistry(_));

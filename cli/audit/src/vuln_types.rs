@@ -2,7 +2,7 @@ use core::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::vuln_address::printed_address;
+use crate::vuln_address::{UNREADABLE, exact_address, without_query};
 
 pub(crate) const UNKNOWN_SEVERITY: &str = "unknown";
 
@@ -23,15 +23,34 @@ pub enum PackageSource {
 impl PackageSource {
     #[inline]
     #[must_use]
-    pub fn address(&self) -> String {
+    pub fn acceptable_address(&self) -> Option<String> {
         match *self {
-            Self::Archive(ref path) | Self::Directory(ref path) => path.clone(),
-            Self::Git(ref url) if url.is_empty() => "a Git revision".to_owned(),
+            Self::Archive(ref path) | Self::Directory(ref path) => Some(path.clone()),
+            Self::Git(ref url) if url.is_empty() => Some("a Git revision".to_owned()),
             Self::Git(ref url) | Self::PrivateRegistry(ref url) | Self::Url(ref url) => {
-                printed_address(url)
+                exact_address(url)
             }
-            Self::Registry => "its public registry".to_owned(),
-            Self::UnnamedRegistry => "a registry that the lock file does not name".to_owned(),
+            Self::Registry => Some("its public registry".to_owned()),
+            Self::UnnamedRegistry => Some("a registry that the lock file does not name".to_owned()),
+        }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn address(&self) -> String {
+        self.acceptable_address()
+            .unwrap_or_else(|| UNREADABLE.to_owned())
+    }
+
+    #[must_use]
+    pub(crate) fn without_query(&self) -> Self {
+        match *self {
+            Self::Git(ref url) => Self::Git(without_query(url).to_owned()),
+            Self::PrivateRegistry(ref url) => Self::PrivateRegistry(without_query(url).to_owned()),
+            Self::Url(ref url) => Self::Url(without_query(url).to_owned()),
+            Self::Archive(_) | Self::Directory(_) | Self::Registry | Self::UnnamedRegistry => {
+                self.clone()
+            }
         }
     }
 }

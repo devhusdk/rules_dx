@@ -358,11 +358,14 @@ fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
 fn a_go_module_that_the_project_marks_private_is_unassessed() {
     let env =
         |name: &str, value: &str| format!("go_deps.config(go_env = {{\"{name}\": \"{value}\"}})\n");
-    let own = "https://corp.example.com";
     let proxy = "https://go.example.com";
     let public = "https://proxy.golang.org";
-    let git = Some(format!("the Git repository {own}"));
-    let private = Some(format!("the private registry {proxy}"));
+    let git = Some(
+        "the Git repository https://corp.example.com#94f8ea6c1819d9b8e32d8857ebf7a0de".to_owned(),
+    );
+    let private = Some(
+        "the private registry https://go.example.com#f52a0413efc71199b8404b40ebb0c6d7".to_owned(),
+    );
     let unnamed = Some("a registry that the lock file does not name".to_owned());
     for (case, config, bazelrc, source) in [
         ("public", String::new(), String::new(), None),
@@ -394,7 +397,7 @@ fn a_go_module_that_the_project_marks_private_is_unassessed() {
             "proxy",
             env("GOPROXY", &format!("{proxy}/made-up,direct")),
             String::new(),
-            private.clone(),
+            private,
         ),
         (
             "public-proxy",
@@ -406,7 +409,7 @@ fn a_go_module_that_the_project_marks_private_is_unassessed() {
             "both-proxies",
             env("GOPROXY", &format!("{public}|{proxy}")),
             String::new(),
-            private,
+            Some(format!("the private registry {proxy}")),
         ),
         (
             "direct",
@@ -689,8 +692,7 @@ fn a_private_maven_repository_is_assessed_only_as_a_mirror() {
     let (code, out, err) = run();
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(findings(&out), [], "{out}");
-    let wanted =
-        "com.example:lib in maven comes from the private registry https://maven.example.com at 1.1";
+    let wanted = "com.example:lib in maven comes from the private registry https://maven.example.com#3ee640fcf9a61ac2c66477c46d4a7c61 at 1.1";
     assert!(out.contains(wanted), "{out}");
     harness.write_source(
         "security.toml",

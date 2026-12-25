@@ -147,8 +147,8 @@ fn package(body: &str) -> Option<(&str, &str)> {
 }
 
 fn file(body: &str) -> Entry<'_> {
-    let (name, rest) = body.split_once(" (").unwrap_or((body, ""));
-    Entry::File(name, rest.split_once(')').map(|(commit, _)| commit))
+    let (name, rest) = body.rsplit_once(" (").unwrap_or((body, ""));
+    Entry::File(name, rest.rsplit_once(')').map(|(place, _)| place))
 }
 
 fn dependency(body: &str) -> Option<&str> {

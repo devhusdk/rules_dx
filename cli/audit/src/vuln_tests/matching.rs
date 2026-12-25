@@ -146,8 +146,11 @@ fn git_and_private_packages_are_incomplete_never_clean() {
         .iter()
         .map(|item| (item.package.as_str(), item.reason.to_string()))
         .collect();
-    let git = "comes from the Git repository https://example.com".to_owned();
-    let private = "comes from the private registry https://example.com".to_owned();
+    let git = "comes from the Git repository https://example.com#fa139a0ca90f80656331d419576b6199"
+        .to_owned();
+    let private =
+        "comes from the private registry https://example.com#c556aac0297d8ab9a3d32deb48d2d881"
+            .to_owned();
     assert_eq!(
         reasons,
         [
@@ -157,6 +160,32 @@ fn git_and_private_packages_are_incomplete_never_clean() {
             ("git-nuget-dep", git),
         ]
     );
+}
+
+#[test]
+fn a_query_tells_sources_apart_only_without_a_pinned_content() {
+    let reason = |query: &str, revision: Option<&str>| {
+        let package = LockedPackage {
+            revision: revision.map(str::to_owned),
+            source: PackageSource::Url(format!("https://files.example.com/x.zip?{query}")),
+            ..LockedPackage::new("uv", "x", "1.0")
+        };
+        let (_, unassessed) = match_packages(&[package], &[]);
+        let text = unassessed[0].to_string();
+        assert!(!text.contains("made-up"), "{text}");
+        text
+    };
+    let commit = "4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e";
+    for (revision, is_pinned) in [
+        (None, false),
+        (Some("main"), false),
+        (Some(commit), true),
+        (Some("sha256:aa"), true),
+        (Some("sha512-aa"), true),
+    ] {
+        let is_same = reason("repo=made-up-a", revision) == reason("repo=made-up-b", revision);
+        assert_eq!(is_same, is_pinned, "{revision:?}");
+    }
 }
 
 #[test]

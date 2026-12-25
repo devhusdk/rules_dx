@@ -4616,6 +4616,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_request"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "quality_result"
 version = "0.0.0"
 dependencies = [

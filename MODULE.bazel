@@ -88,6 +88,7 @@ rules_rust.patch(
         "//patches/rules_rust:build_script_extra_rustc_flags.patch",
         "//patches/rules_rust:extern_noprelude.patch",
         "//patches/rules_rust:library_apple_deployment_target.patch",
+        "//patches/rules_rust:clippy_nested_configs.patch",
     ],
     strip = 1,
 )

@@ -1,0 +1,143 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: A crate is linted with the nearest `clippy.toml` at or above its root source, as Clippy finds it under cargo. The files come from the new `--@rules_rust//rust/settings:nested_clippy_configs`. `rust_clippy_action.get_clippy_config` chooses the file for `rust_clippy_aspect`, which rust-analyzer runs, and for the aspect of `dx check`, so the editor and `dx check` report the same bans (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
+--- a/rust/defs.bzl
++++ b/rust/defs.bzl
+@@ -68,6 +68,7 @@
+     _capture_clippy_output = "capture_clippy_output",
+     _clippy_flag = "clippy_flag",
+     _clippy_flags = "clippy_flags",
++    _get_clippy_config = "get_clippy_config",
+     _get_clippy_ready_crate_info = "get_clippy_ready_crate_info",
+     _rust_check_action = "rust_check_action",
+     _rust_clippy_action = "rust_clippy_action",
+@@ -210,6 +211,7 @@
+ 
+ rust_clippy_action = struct(
+     action = _rust_clippy_action,
++    get_clippy_config = _get_clippy_config,
+     get_clippy_ready_crate_info = _get_clippy_ready_crate_info,
+ )
+ # See @rules_rust//rust/private:clippy.bzl for a complete description.
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -14,6 +14,7 @@
+ 
+ """A module defining clippy rules"""
+ 
++load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("@bazel_skylib//lib:structs.bzl", "structs")
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+ load("//rust/private:clippy_toolchain.bzl", "clippy_toolchain_from_driver", "find_clippy")
+@@ -80,6 +81,50 @@
+ def _get_dirname(file):
+     return file.dirname
+ 
++def nearest_clippy_config(folder, configs):
++    """Find the config of the nearest folder at or above a folder.
++
++    Args:
++        folder (str): The folder to start at.
++        configs (dict): Configs by the folder they are in.
++
++    Returns:
++        The config, or `None` if no folder has one.
++    """
++    for _ in range(folder.count("/") + 1):
++        if folder in configs:
++            return configs[folder]
++        folder = folder.rpartition("/")[0]
++    return None
++
++def get_clippy_config(ctx, crate_info):
++    """Choose the `clippy.toml` file of a crate.
++
++    Args:
++        ctx (ctx): The context object of an aspect with the `_config` and `_nested_configs` attributes of `rust_clippy_aspect`.
++        crate_info (CrateInfo): The crate to lint.
++
++    Returns:
++        File: The crate's `clippy_config`. Without one, a test gets the global file, and any other crate the `clippy.toml` in its `compile_data`, the nearest nested config at or above its root source, or the global file.
++    """
++    explicit = getattr(ctx.rule.file, "clippy_config", None)
++    if explicit:
++        return explicit
++    if crate_info.is_test:
++        return ctx.file._config
++    for file in crate_info.compile_data.to_list():
++        if file.basename == "clippy.toml" and file.is_source and file.owner.workspace_name == ctx.label.workspace_name:
++            return file
++    nested = {
++        paths.dirname(paths.join(file.owner.package, file.owner.name)): file
++        for file in ctx.files._nested_configs
++    }
++
++    # The short path of a generated root, or of a link to a checked-in one, is below the package too.
++    root = crate_info.root.short_path
++    folder = ctx.label.package if root.startswith("../") else paths.dirname(root)
++    return nearest_clippy_config(folder, nested) or ctx.file._config
++
+ def get_clippy_ready_crate_info(target, aspect_ctx = None):
+     """Check that a target is suitable for clippy and extract the `CrateInfo` provider from it.
+ 
+@@ -453,7 +498,7 @@
+         rust_toolchain = rust_toolchain,
+         clippy_toolchain = clippy_toolchain,
+         crate_info = crate_info,
+-        config = getattr(ctx.rule.file, "clippy_config", None) or ctx.file._config,
++        config = get_clippy_config(ctx, crate_info),
+         output = clippy_out,
+         cap_at_warnings = clippy_out != None or clippy_diagnostics != None,  # Collecting output for a tool -> cap so the build continues.
+         success_marker = clippy_success_marker,
+@@ -516,6 +561,11 @@
+             doc = "Whether to use the _clippy_error_format attribute",
+             default = "//rust/settings:incompatible_change_clippy_error_format",
+         ),
++        "_nested_configs": attr.label(
++            doc = "The `clippy.toml` files that replace the global one for the crates below their folders",
++            allow_files = True,
++            default = Label("//rust/settings:nested_clippy_configs"),
++        ),
+         "_per_crate_rustc_flag": attr.label(
+             default = Label("//rust/settings:per_crate_rustc_flag"),
+         ),
+--- a/rust/settings/BUILD.bazel
++++ b/rust/settings/BUILD.bazel
+@@ -29,6 +29,7 @@
+     "incompatible_do_not_include_data_in_compile_data",
+     "incompatible_do_not_include_transitive_data_in_compile_inputs",
+     "lto",
++    "nested_clippy_configs",
+     "no_std",
+     "per_crate_rustc_flag",
+     "pipelined_compilation",
+@@ -126,6 +127,8 @@
+ 
+ lto()
+ 
++nested_clippy_configs()
++
+ no_std()
+ 
+ per_crate_rustc_flag()
+--- a/rust/settings/settings.bzl
++++ b/rust/settings/settings.bzl
+@@ -340,6 +340,19 @@
+     )
+ 
+ # buildifier: disable=unnamed-macro
++def nested_clippy_configs():
++    """The `clippy.toml` and `.clippy.toml` files that replace the `clippy.toml` setting for the crates below their folders.
++    """
++    native.filegroup(
++        name = "no_nested_clippy_configs",
++    )
++
++    native.label_flag(
++        name = "nested_clippy_configs",
++        build_setting_default = ":no_nested_clippy_configs",
++    )
++
++# buildifier: disable=unnamed-macro
+ def rustfmt_toml():
+     """This setting is used by the rustfmt rules. See https://bazelbuild.github.io/rules_rust/rust_fmt.html
+ 

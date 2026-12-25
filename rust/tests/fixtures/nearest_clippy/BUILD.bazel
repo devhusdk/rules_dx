@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_config_test", "linked_config")
@@ -23,6 +24,41 @@ rust_test(
     name = "outer_test",
     size = "small",
     crate = ":outer",
+    edition = "2024",
+)
+
+rust_library(
+    name = "subfolder",
+    srcs = ["crates/src/lib.rs"],
+    crate_name = "nearest_clippy_subfolder",
+    edition = "2024",
+)
+
+write_file(
+    name = "generated_lib",
+    out = "crates/generated/lib.rs",
+    content = [
+        "pub const NAME: &str = \"generated\";",
+        "",
+    ],
+    newline = "unix",
+)
+
+rust_library(
+    name = "generated_root",
+    srcs = ["crates/generated/lib.rs"],
+    crate_name = "nearest_clippy_generated_root",
+    edition = "2024",
+)
+
+rust_library(
+    name = "linked_root",
+    srcs = [
+        "crates/generated/lib.rs",
+        "crates/src/lib.rs",
+    ],
+    crate_name = "nearest_clippy_linked_root",
+    crate_root = "crates/src/lib.rs",
     edition = "2024",
 )
 
@@ -67,15 +103,27 @@ rust_test(
         "explicit": (":explicit", "rust/tests/fixtures/nearest_clippy/explicit/clippy.toml"),
         "explicit_test": (":explicit_test", "rust/tests/fixtures/nearest_clippy/explicit/clippy.toml"),
         "external": ("@consumer_hub//:greeting", ""),
+        "generated_root": (
+            ":generated_root",
+            linked_config("rust/tests/fixtures/nearest_clippy/crates/clippy.toml"),
+        ),
         "inner": (
             "//rust/tests/fixtures/nearest_clippy/inner",
             linked_config("rust/tests/fixtures/nearest_clippy/inner/.clippy.toml"),
+        ),
+        "linked_root": (
+            ":linked_root",
+            linked_config("rust/tests/fixtures/nearest_clippy/crates/clippy.toml"),
         ),
         "outer": (
             ":outer",
             linked_config("rust/tests/fixtures/nearest_clippy/clippy.toml"),
         ),
         "outer_test": (":outer_test", "rust/tests/fixtures/nearest_clippy/global/clippy.toml"),
+        "subfolder": (
+            ":subfolder",
+            linked_config("rust/tests/fixtures/nearest_clippy/crates/clippy.toml"),
+        ),
     }.items()
 ]
 
@@ -85,6 +133,7 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "clippy.toml",
+        "crates/clippy.toml",
         "explicit/clippy.toml",
         "global/clippy.toml",
     ],

@@ -1,14 +1,18 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
-Why: The MSVC build of the profile runtime and libFuzzer passes only flags clang-cl has, so its compiles print no `unknown argument ignored in clang-cl` warning (upstream: held (hermeticbuild/hermetic-llvm))
+Why: The MSVC build of the profile runtime and libFuzzer passes only flags clang-cl has: `/GS-` and `/EHs-c-` turn off stack cookies and exceptions, which the ignored flags did not, and no compile prints an `unknown argument ignored in clang-cl` warning
 --- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
 +++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
-@@ -958,12 +958,17 @@
+@@ -958,12 +958,21 @@
      "//conditions:default": [
          "-fPIC",
      ],
 +}) + select({
-+    # clang-cl has none of these flags: it ignores each one with a warning.
-+    ":windows_msvc": [],
++    # clang-cl ignores the flags below with a warning. It has no form of
++    # -funwind-tables and -fvisibility=hidden, which COFF does not need.
++    ":windows_msvc": [
++        "/EHs-c-",
++        "/GS-",
++    ],
 +    "//conditions:default": [
 +        "-fno-exceptions",
 +        "-funwind-tables",
@@ -24,7 +28,7 @@ Why: The MSVC build of the profile runtime and libFuzzer passes only flags clang
      "-fno-lto",
      "-fno-modules",
      "-Wno-gnu",
-@@ -984,6 +989,7 @@
+@@ -984,6 +993,7 @@
  }) + select({
      # macOS uses the SDK libc++ on the default include path; don't strip it.
      "@platforms//os:macos": [],
@@ -32,7 +36,7 @@ Why: The MSVC build of the profile runtime and libFuzzer passes only flags clang
      "//conditions:default": ["-nostdinc++"],
  })
  
-@@ -3084,9 +3090,10 @@
+@@ -3084,9 +3094,10 @@
      srcs = ["lib/fuzzer/" + f for f in LIBFUZZER_HEADERS],
  )
  
@@ -46,7 +50,7 @@ Why: The MSVC build of the profile runtime and libFuzzer passes only flags clang
      "@platforms//os:windows": [
          "-D_HAS_EXCEPTIONS=0",
      ],
-@@ -3207,9 +3214,7 @@
+@@ -3207,9 +3218,7 @@
          ":profile_headers_sources",
          ":profile_interface_headers",
      ],

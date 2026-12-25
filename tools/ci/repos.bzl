@@ -210,6 +210,15 @@ def api_skipped(name):
     """Whether api_fixtures leaves the consumer fixture file name out of @dx_api_fixtures."""
     return name == "consumer.MODULE.bazel"
 
+def rebased_labels(text, package):
+    """Returns the BUILD file text with its root-relative labels moved below the package."""
+    first, rest = text.split("\"//", 1)[0], text.split("\"//")[1:]
+    moved = [
+        label if label.startswith(("conditions:", "visibility:")) else package + ("" if label.startswith(":") else "/") + label
+        for label in rest
+    ]
+    return "\"//".join([first] + moved)
+
 def _api_fixtures_impl(rctx):
     root = rctx.path(Label("//:MODULE.bazel")).dirname
     pending = []
@@ -229,7 +238,8 @@ def _api_fixtures_impl(rctx):
             if entry.is_dir:
                 pending.append((child, entry))
             elif not api_skipped(entry.basename):
-                rctx.file(child, rctx.read(entry, watch = "yes"))
+                text = rctx.read(entry, watch = "yes")
+                rctx.file(child, rebased_labels(text, "/".join(path.split("/")[:3])) if entry.basename == "BUILD.bazel" else text)
     if pending:
         fail("the consumer fixtures hold more than %d directories" % _MAX_DIRS)
     rctx.file("BUILD.bazel", "")

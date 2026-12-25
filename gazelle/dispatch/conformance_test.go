@@ -205,7 +205,6 @@ var conformanceRows = map[string]conformanceRow{
 	"ocaml": {
 		files: map[string]string{"demo.ml": "let x = 1\n"},
 		kind:  "ocaml_module", target: "demo", defs: "ocaml:defs.bzl",
-		ownImports: true,
 	},
 	"swift": {
 		files: map[string]string{"Demo.swift": "import Foundation\n"},

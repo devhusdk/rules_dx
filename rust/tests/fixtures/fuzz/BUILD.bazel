@@ -14,7 +14,7 @@ rust_fuzz_test(
     name = "parse_fuzz",
     srcs = ["parse_fuzz.rs"],
     crate_root = "parse_fuzz.rs",
-    libfuzzer_sys = "@dx_rust_fixture_crates//libfuzzer-sys",
+    deps = ["@dx_rust_fixture_crates//libfuzzer-sys"],
 )
 
 dx_fuzz_run_test(

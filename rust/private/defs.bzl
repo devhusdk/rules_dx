@@ -493,11 +493,11 @@ FUZZ_COMPATIBLE_WITH = select({
     "//conditions:default": unsupported("rust_fuzz_without_asan"),
 })
 
-def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, libfuzzer_sys, **kwargs):
+def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, **kwargs):
     """A libFuzzer binary built with sancov and AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
     binary_kwargs = {
         "srcs": srcs,
-        "deps": (deps or []) + [libfuzzer_sys] + on_os(
+        "deps": (deps or []) + on_os(
             [],
             macos = [
                 str(Label("//rust/private:fuzz_asan_runtime_macos")),

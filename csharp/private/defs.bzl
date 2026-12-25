@@ -27,10 +27,10 @@ def csharp_library(name, srcs = None, visibility = None, **kwargs):
     upstream.setdefault("out", name)
     dx_wrap(name, _csharp_library, _csharp_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
-def csharp_binary(name, *, srcs = None, visibility = None, upstream_visibility = None, **kwargs):
+def csharp_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Binary with target_frameworks net10.0 and nullable enable; warnings as errors follow the repo config."""
     upstream = _with_defaults(kwargs)
-    dx_wrap_binary(name, _csharp_binary, _csharp_binary_forward, srcs, visibility = visibility, upstream_visibility = upstream_visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
+    dx_wrap_binary(name, _csharp_binary, _csharp_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
 def csharp_test(name, *, srcs = None, visibility = None, **kwargs):
     """Test with target_frameworks net10.0, nullable enable, warnings as errors following the repo config, size small; srcs required."""

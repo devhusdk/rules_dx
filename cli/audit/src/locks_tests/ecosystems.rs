@@ -221,9 +221,46 @@ fn paket_lock_names_the_url_of_an_http_file() {
         [
             ("FSharp.Core", "its public registry".to_owned()),
             ("My.Pkg", "its public registry".to_owned()),
-            ("Other", "the URL https://example.com".to_owned()),
+            (
+                "Other",
+                "the URL https://example.com#8de2622bb310571068eab4c59fa405eb".to_owned()
+            ),
         ]
     );
+}
+
+#[test]
+fn paket_http_files_keep_the_address_of_each_file() {
+    let source = |remote: &str, place: &str| {
+        let text = format!("HTTP\n  remote: {remote}\n    x.zip ({place})\n");
+        let packages = parse_paket_lock(&text).expect("parses");
+        let sources: Vec<PackageSource> =
+            packages.into_iter().map(|package| package.source).collect();
+        sources
+    };
+    for (remote, place, url) in [
+        (
+            "https://files.example.com",
+            "/team-a/x.zip",
+            "https://files.example.com/team-a/x.zip",
+        ),
+        (
+            "https://files.example.com/",
+            "team-b/x.zip",
+            "https://files.example.com/team-b/x.zip",
+        ),
+        (
+            "https://files.example.com",
+            "/team_(a)/x.zip?v=(1)",
+            "https://files.example.com/team_(a)/x.zip?v=(1)",
+        ),
+    ] {
+        assert_eq!(
+            source(remote, place),
+            [PackageSource::Url(url.to_owned())],
+            "{place}"
+        );
+    }
 }
 
 #[test]
@@ -257,7 +294,11 @@ fn paket_lock_git_section_is_incomplete_never_dropped() {
                 "Git.Lib",
                 "comes from the Git repository https://github.com/example/lib.git".to_owned()
             ),
-            ("Other", "comes from the URL https://example.com".to_owned()),
+            (
+                "Other",
+                "comes from the URL https://example.com#8de2622bb310571068eab4c59fa405eb"
+                    .to_owned()
+            ),
         ]
     );
 }

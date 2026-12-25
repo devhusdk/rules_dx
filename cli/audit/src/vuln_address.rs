@@ -35,7 +35,9 @@ const SHORTHANDS: [(&str, &str); 4] = [
     ("gitlab:", "https://gitlab.com/"),
 ];
 
-const PATH_DIGEST_LEN: usize = 32;
+const DEFAULT_PORTS: [(&str, u16); 2] = [("git", 9418), ("ssh", 22)];
+
+const DIGEST_LEN: usize = 32;
 pub(crate) const UNREADABLE: &str = "an unreadable address";
 
 fn is_public(url: &Url) -> bool {
@@ -106,24 +108,74 @@ pub(crate) fn site_address(url: &Url) -> String {
     )
 }
 
+fn normalized_site(url: &mut Url) -> Option<String> {
+    let host = Url::parse(&format!("https://{}/", url.host_str()?)).ok()?;
+    url.set_host(host.host_str()).ok()?;
+    let has_default_port = url
+        .port()
+        .is_some_and(|port| DEFAULT_PORTS.contains(&(url.scheme(), port)));
+    if has_default_port {
+        url.set_port(None).ok()?;
+    }
+    site(url)
+}
+
+fn normalized_escape(part: &str) -> String {
+    let escape = part
+        .split_at_checked(2)
+        .filter(|(code, _)| code.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .and_then(|(code, rest)| Some((u8::from_str_radix(code, 16).ok()?, rest)));
+    match escape {
+        Some((byte, rest)) if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) => {
+            format!("{}{rest}", char::from(byte))
+        }
+        Some((byte, rest)) => format!("%{byte:02X}{rest}"),
+        None => format!("%{part}"),
+    }
+}
+
+fn normalized_escapes(text: &str) -> String {
+    let (plain, escaped) = text.split_once('%').unwrap_or((text, ""));
+    if plain.len() == text.len() {
+        return text.to_owned();
+    }
+    let parts: String = escaped.split('%').map(normalized_escape).collect();
+    format!("{plain}{parts}")
+}
+
+#[must_use]
+pub(crate) fn without_query(reference: &str) -> &str {
+    if is_local(reference.trim()) {
+        return reference;
+    }
+    reference.split(['?', '#']).next().unwrap_or(reference)
+}
+
 #[must_use]
 pub(crate) fn exact_address(reference: &str) -> Option<String> {
     let plain = reference.trim();
     if is_local(plain) {
         return Some(plain.to_owned());
     }
-    let url = remote(plain)?;
-    let address = site(&url)?;
-    let path = url.path().trim_end_matches('/');
+    let mut url = remote(plain)?;
+    let address = normalized_site(&mut url)?;
+    let path = normalized_escapes(url.path().trim_end_matches('/'));
     let full = format!("{address}{path}");
-    if path.is_empty() || is_public(&url) {
+    let query = url.query().filter(|query| !query.is_empty());
+    let is_shown = path.is_empty() || is_public(&url);
+    if is_shown && query.is_none() {
         return Some(full);
     }
-    let digest: String = dx_digest::sha256_hex(full.as_bytes())
+    let hashed = query.map_or_else(
+        || full.clone(),
+        |query| format!("{full}?{}", normalized_escapes(query)),
+    );
+    let digest: String = dx_digest::sha256_hex(hashed.as_bytes())
         .chars()
-        .take(PATH_DIGEST_LEN)
+        .take(DIGEST_LEN)
         .collect();
-    Some(format!("{address}#{digest}"))
+    let shown = if is_shown { full } else { address };
+    Some(format!("{shown}#{digest}"))
 }
 
 #[cfg(test)]
@@ -134,8 +186,12 @@ mod tests {
     fn a_private_path_is_printed_as_a_digest_without_credentials() {
         for (reference, printed) in [
             (
-                "https://user:pw@github.com/o/r.git?rev=a#b",
+                "https://user:pw@github.com/o/r.git#b",
                 "https://github.com/o/r.git",
+            ),
+            (
+                "https://github.com/o/r.git?rev=a#b",
+                "https://github.com/o/r.git#ce705bb392f00608bdab72e77eccb548",
             ),
             ("git+https://GitLab.com/o/r", "https://gitlab.com/o/r"),
             ("git@github.com:o/r.git", "ssh://github.com/o/r.git"),
@@ -152,7 +208,7 @@ mod tests {
             ),
             (
                 "https://made-up@pkgs.example.com:8443/made-up?t=made-up#x",
-                "https://pkgs.example.com:8443#a03f1ac847dc0519b264a5fefdbb7650",
+                "https://pkgs.example.com:8443#35ef34c99421b4bb94bcb47bfa54a5a4",
             ),
             (
                 "https://github.com.example.com/made-up",
@@ -174,7 +230,32 @@ mod tests {
                 "made-up@host/made-up",
                 "https://host#d9f3ed0a7f2b6dad2081776d24b1d2d1",
             ),
-            ("https://made-up@host/?t=made-up", "https://host"),
+            (
+                "https://made-up@host/?t=made-up",
+                "https://host#36c7ceff83d82548fb97673f109f58fe",
+            ),
+            ("https://made-up@host/?", "https://host"),
+            (
+                "ssh://git.example.com/~made-up/r",
+                "ssh://git.example.com#c48cce1a9715bd5165beca841c916f6b",
+            ),
+            (
+                "ssh://git@Git.Example.com:22/%7Emade-up/r/",
+                "ssh://git.example.com#c48cce1a9715bd5165beca841c916f6b",
+            ),
+            (
+                "ssh://git.example.com/%7emade-up/r",
+                "ssh://git.example.com#c48cce1a9715bd5165beca841c916f6b",
+            ),
+            ("ssh://git@GitHub.com:22/o/r", "ssh://github.com/o/r"),
+            (
+                "https://pkgs.example.com/%7Emade-up",
+                "https://pkgs.example.com#58c0f5c65fa4c14613d6383ad843860f",
+            ),
+            (
+                "https://PKGS.example.com:443/made-up%2f",
+                "https://pkgs.example.com#2e7e3a6e6157e83b911fb9576824a6bf",
+            ),
             ("file:///srv/made-up", "file:///srv/made-up"),
             ("/srv/made-up", "/srv/made-up"),
             ("../r", "../r"),

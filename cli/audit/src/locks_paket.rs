@@ -23,8 +23,17 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
                 (section, origin) = (kind, remote);
                 continue;
             }
-            Entry::File(name, _) if section == "HTTP" => (
-                PackageSource::Url(origin.to_owned()),
+            Entry::File(name, path) if section == "HTTP" => (
+                PackageSource::Url(path.map_or_else(
+                    || origin.to_owned(),
+                    |path| {
+                        format!(
+                            "{}/{}",
+                            origin.trim_end_matches('/'),
+                            path.trim_start_matches('/')
+                        )
+                    },
+                )),
                 name.to_owned(),
                 "",
                 None,
@@ -45,7 +54,7 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             Entry::Git(name, version) => {
                 let source = PackageSource::Git(origin.to_owned());
                 let name = if name == origin {
-                    source.address()
+                    source.without_query().address()
                 } else {
                     name.to_owned()
                 };

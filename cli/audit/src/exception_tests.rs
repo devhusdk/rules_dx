@@ -733,8 +733,18 @@ fn a_package_exception_fits_only_the_exact_private_source() {
         (accepted, "https://nexus.example.com/team-a/simple/", true),
         (
             accepted,
-            "https://ci:made-up@nexus.example.com/team-a/simple?sig=made-up#made-up",
+            "https://ci:made-up@nexus.example.com/team-a/simple#made-up",
             true,
+        ),
+        (
+            accepted,
+            "https://nexus.example.com/team-a/simple?repo=made-up",
+            false,
+        ),
+        (
+            "https://nexus.example.com/simple?repo=team-a",
+            "https://nexus.example.com/simple?repo=team-b",
+            false,
         ),
         (accepted, "https://nexus.example.com/team-b/simple", false),
         (accepted, "https://nexus.example.com/team-a", false),

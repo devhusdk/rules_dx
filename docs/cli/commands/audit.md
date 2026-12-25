@@ -162,7 +162,7 @@ An unassessed package looks like this:
 audit security: incomplete assessment: http in app comes from the Git repository https://github.com/dart-lang/http.git at 4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e
 ```
 
-For a host that is not a known public one, the message shows the scheme, the host and a hash of the path, never the path itself. The user, the password, the query and the fragment of a URL are left out of both.
+For a host that is not a known public one, the message shows the scheme, the host and a hash of the path, never the path itself. If the URL has a query and no commit or content hash pins the package, the address of any host ends in a hash that also covers the query. dx never prints the query, the user or the password.
 
 To fix it, do one of these:
 
@@ -173,7 +173,7 @@ To fix it, do one of these:
 dx security --accept 'package:app:http:https://github.com/dart-lang/http.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e' --reason "Reviewed at the pinned commit." --expires 2027-03-01
 ```
 
-This adds an [`[[exception]]`](#securitytoml) with the `set`, the `package`, its `source` and its `revision`. The entry accepts only that package from that source at that revision. After an update to another revision or source, review and accept it again. A new user, password or query keeps the entry valid. A token inside the path counts as path, so a new token there needs a new entry. dx offers no command for an address that it cannot read: fix the address in the lock file. It does not accept an advisory or a version that dx cannot parse. Remove an entry that matches no package any more, or the run fails.
+This adds an [`[[exception]]`](#securitytoml) with the `set`, the `package`, its `source` and its `revision`. The entry accepts only that package from that source at that revision. After an update to another revision or source, review and accept it again. A new user or password keeps the entry valid. So does a new query, if a commit or a content hash pins the package. A new token inside the path, or in the query of a package that nothing pins, needs a new entry. dx offers no command for an address that it cannot read: fix the address in the lock file. It does not accept an advisory or a version that dx cannot parse. Remove an entry that matches no package any more, or the run fails.
 
 ### Registry mirrors
 

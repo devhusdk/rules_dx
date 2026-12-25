@@ -206,10 +206,10 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
     for (case, source, kind, address, revision) in [
         (
             "git",
-            "{ git = \"https://github.com/o/x.git?rev=main#abc\" }",
+            "{ git = \"https://github.com/o/x.git?rev=main#4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e\" }",
             "Git repository",
             "https://github.com/o/x.git",
-            "abc",
+            "4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e",
         ),
         (
             "path",
@@ -229,7 +229,7 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
             "url",
             "{ url = \"https://made:up@example.com/made-up/x-1.0.tar.gz?sig=made-up\" }",
             "URL",
-            "https://example.com#46dd33573de7ddf2516b8cf4aae9d120",
+            "https://example.com#5366eddf90639c8e305a690dda504bf8",
             "1.0",
         ),
         (
@@ -285,13 +285,13 @@ fn consumer_local_packages_inside_the_workspace_are_left_out() {
 fn git_package(name: &str) -> String {
     format!(
         "[[package]]\nname = \"{name}\"\nversion = \"1.0\"\n\
-         source = {{ git = \"https://github.com/o/{name}.git?rev=main#abc\" }}\n\n"
+         source = {{ git = \"https://github.com/o/{name}.git?rev=main#4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e\" }}\n\n"
     )
 }
 
 fn accept_entry(package: &str, expires: &str) -> String {
     format!(
-        "[[exception]]\nset = \"pypi-frontend\"\npackage = \"{package}\"\nsource = \"https://github.com/o/{package}.git\"\nrevision = \"abc\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n"
+        "[[exception]]\nset = \"pypi-frontend\"\npackage = \"{package}\"\nsource = \"https://github.com/o/{package}.git\"\nrevision = \"4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n"
     )
 }
 
@@ -303,7 +303,10 @@ fn a_package_exception_accepts_that_package_until_it_expires() {
     let quoted = git_package("it's");
     let fixed = registry_package("x", "1.0");
     let accepted_x = accept_entry("x", live);
-    let moved = git.replace("#abc", "#def");
+    let moved = git.replace(
+        "#4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e",
+        "#0e9d8c7b6a5f4e3d2c1b6a8f5e3c9d7a0b1e2c4f",
+    );
     let forked = git.replace("/o/x", "/other/x");
     let obsolete = "matches no package from outside a registry; remove it explicitly";
     for (case, packages, policy, problem) in [
@@ -313,28 +316,32 @@ fn a_package_exception_accepts_that_package_until_it_expires() {
             &git,
             accept_entry("x", "2000-01-01"),
             Some(
-                "pypi-frontend:x:https://github.com/o/x.git:abc: risk exception expired 2000-01-01",
+                "pypi-frontend:x:https://github.com/o/x.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e: risk exception expired 2000-01-01",
             ),
         ),
         (
             "second",
             &two,
             accepted_x.clone(),
-            Some("dx security --accept 'package:pypi-frontend:y:https://github.com/o/y.git:abc'"),
+            Some(
+                "dx security --accept 'package:pypi-frontend:y:https://github.com/o/y.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e'",
+            ),
         ),
         (
             "quoted",
             &quoted,
             accepted_x.clone(),
             Some(
-                "dx security --accept 'package:pypi-frontend:it'\\''s:https://github.com/o/it'\\''s.git:abc'",
+                "dx security --accept 'package:pypi-frontend:it'\\''s:https://github.com/o/it'\\''s.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e'",
             ),
         ),
         (
             "other_commit",
             &moved,
             accepted_x.clone(),
-            Some("dx security --accept 'package:pypi-frontend:x:https://github.com/o/x.git:def'"),
+            Some(
+                "dx security --accept 'package:pypi-frontend:x:https://github.com/o/x.git:0e9d8c7b6a5f4e3d2c1b6a8f5e3c9d7a0b1e2c4f'",
+            ),
         ),
         ("stale_commit", &moved, accepted_x.clone(), Some(obsolete)),
         (
@@ -342,7 +349,7 @@ fn a_package_exception_accepts_that_package_until_it_expires() {
             &forked,
             accepted_x.clone(),
             Some(
-                "dx security --accept 'package:pypi-frontend:x:https://github.com/other/x.git:abc'",
+                "dx security --accept 'package:pypi-frontend:x:https://github.com/other/x.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e'",
             ),
         ),
         ("stale_source", &forked, accepted_x.clone(), Some(obsolete)),
@@ -421,7 +428,7 @@ fn a_package_from_an_unreadable_address_cannot_be_accepted() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         error_event(&out).1,
-        "audit security: incomplete assessment: x in pypi-frontend comes from the Git repository an unreadable address at abc"
+        "audit security: incomplete assessment: x in pypi-frontend comes from the Git repository an unreadable address at 4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e"
     );
 }
 
@@ -449,7 +456,7 @@ fn accept_writes_an_entry_for_an_unassessed_package_and_renews_it() {
     assert!(!policy.exists());
     for expires in ["2998-01-01", "2999-01-01"] {
         let (code, out, err) = accept(
-            "package:pypi-frontend:x:https://github.com/o/x.git:abc",
+            "package:pypi-frontend:x:https://github.com/o/x.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e",
             expires,
         );
         assert_eq!(code, 0i32, "{out}{err}");
@@ -459,7 +466,7 @@ fn accept_writes_an_entry_for_an_unassessed_package_and_renews_it() {
             "set = \"pypi-frontend\"",
             "package = \"x\"",
             "source = \"https://github.com/o/x.git\"",
-            "revision = \"abc\"",
+            "revision = \"4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e\"",
             &format!("expires = \"{expires}\""),
         ] {
             assert!(written.contains(line), "{line}: {written}");

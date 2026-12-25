@@ -152,6 +152,17 @@ fn index_advisories(advisories: &[Advisory]) -> AdvisoryIndex<'_> {
     index
 }
 
+fn pins_content(revision: &str) -> bool {
+    let is_commit =
+        matches!(revision.len(), 40 | 64) && revision.bytes().all(|byte| byte.is_ascii_hexdigit());
+    let is_hash = ["sha1", "sha256", "sha384", "sha512"].iter().any(|kind| {
+        revision
+            .strip_prefix(kind)
+            .is_some_and(|rest| rest.starts_with(['-', ':']))
+    });
+    is_commit || is_hash
+}
+
 #[must_use]
 #[inline]
 pub fn match_packages(
@@ -163,14 +174,20 @@ pub fn match_packages(
     let mut unassessed = Vec::new();
     for package in packages {
         if package.source != PackageSource::Registry {
+            let revision = package
+                .revision
+                .clone()
+                .or_else(|| Some(package.displayed_version()))
+                .filter(|revision| !revision.is_empty());
+            let source = if package.revision.as_deref().is_some_and(pins_content) {
+                package.source.without_query()
+            } else {
+                package.source.clone()
+            };
             unassessed.push(Unassessed {
                 package: package.name.clone(),
-                reason: UnassessedReason::Source(package.source.clone()),
-                revision: package
-                    .revision
-                    .clone()
-                    .or_else(|| Some(package.displayed_version()))
-                    .filter(|revision| !revision.is_empty()),
+                reason: UnassessedReason::Source(source),
+                revision,
                 set: package.set.clone(),
             });
             continue;

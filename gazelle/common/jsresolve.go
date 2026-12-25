@@ -22,7 +22,7 @@ func ModuleNames(root string) []string { return []string{root, path.Join(root, "
 func FindJSImport(c *config.Config, ix *resolve.RuleIndex, lang, name string, local bool) JSLookup {
 	try := func(cand string) (JSLookup, bool) {
 		spec := resolve.ImportSpec{Lang: lang, Imp: cand}
-		if override, found := resolve.FindRuleWithOverride(c, spec, lang); found {
+		if override, found := FindRuleWithOverride(c, spec, lang); found {
 			return JSLookup{Override: override, HasOverride: true, Matched: cand}, true
 		}
 		if matches := ix.FindRulesByImportWithConfig(c, spec, lang); len(matches) > 0 {
@@ -38,7 +38,7 @@ func FindJSImport(c *config.Config, ix *resolve.RuleIndex, lang, name string, lo
 		}
 		return JSLookup{Matched: name}
 	}
-	if override, found := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: lang, Imp: name}, lang); found {
+	if override, found := FindRuleWithOverride(c, resolve.ImportSpec{Lang: lang, Imp: name}, lang); found {
 		return JSLookup{Override: override, HasOverride: true, Matched: name}
 	}
 	for _, cand := range tsPathsFor(c).Candidates(name) {

@@ -87,6 +87,8 @@ Each binary that gets no target because its name is taken prints one line: `<sou
 
 dx creates no `BUILD` file in a directory whose files a target in a parent package lists. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
 
+A `# gazelle:resolve` or `resolve_regexp` line that no longer does anything prints ``<path>:<line>: `<line text>` does nothing; delete the line``. An `exclude` or `ignore` line prints ``<path>:<line>: `<line text>` does nothing in this checkout``. See [Unused directives](#unused-directives).
+
 With `--output json`:
 
 - `command_started` has `mode` `check`, or `default` with `--apply`.
@@ -94,11 +96,34 @@ With `--output json`:
 - Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - Each directory without a `BUILD` file because a parent package lists its files emits an `info` notice `ancestor_owned` with `path`. `message` names the target.
 - Each binary that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
+- Each [unused directive](#unused-directives) emits an `info` notice `unused_directive` with `path`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `path` of the `BUILD` file and the `directive` to add. `message` holds the same text.
 - `command_finished` has `results_complete`, `exit_code` and `changes` counts.
 
 Reports: none.
+
+## Unused directives
+
+A run over the whole repository names each `# gazelle:resolve`, `resolve_regexp`, `exclude` or `ignore` line that no longer does anything. It does not change the exit code, and dx does not delete the line. With `--apply`, the line number is the one from before dx wrote the file.
+
+| Line | Named when |
+| --- | --- |
+| `resolve`, `resolve_regexp` | No import uses it: none matches, or another line wins for each that does. |
+| `exclude` | It matches no file, directory or declared output, or an earlier `exclude` matches them all. |
+| `ignore` | The directory, with its subdirectories that have no `BUILD` file, holds only `BUILD` and `.bzl` files, and the `BUILD` file has no rule that dx manages and no declared output. |
+
+`exclude` and `ignore` lines act on files. Before you delete one, check that nobody has those files in another checkout.
+
+dx does not name:
+
+- any line, when you give a scope smaller than `//...` or a language extension fails.
+- `resolve` and `resolve_regexp` lines of Rust, or of a language dx does not generate.
+- lines in the `BUILD` files at or above a directory that your configuration leaves out of the default scope.
+- `exclude` lines in or above a directory with `# gazelle:generation_mode update_only`.
+- `exclude` lines with a wildcard or braces, such as `*.js`.
+- `exclude` and `ignore` lines for a path that Git ignores, or when Git fails. A fresh clone without `.venv` does not name `# gazelle:exclude .venv`.
+- lines that come from a `# gazelle:directive_file`.
 
 ## Exit codes
 

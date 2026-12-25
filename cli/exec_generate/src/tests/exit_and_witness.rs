@@ -653,7 +653,7 @@ fn generate_dispatch_env_carries_scope_mode_and_witness() {
         .collect();
     assert_eq!(
         env.get(GENERATE_ENV_SCOPE).copied(),
-        Some(r#"[{"dirs":["a"],"element":"//a:one"}]"#),
+        Some(r#"[{"dirs":["a"],"element":"//a:one","excluded":[],"recursive":false}]"#),
         "{seen:?}"
     );
     assert_eq!(env.get(GENERATE_ENV_MODE).copied(), Some("default"));

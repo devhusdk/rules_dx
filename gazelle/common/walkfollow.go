@@ -144,7 +144,12 @@ const excludesKey = "dx_excludes"
 
 type excludeConfig struct {
 	rel      string
-	patterns [][]string
+	patterns []excludePattern
+}
+
+type excludePattern struct {
+	line     *DirectiveLine
+	segments [][]string
 }
 
 func ConfigureExcludes(c *config.Config, rel string, f *rule.File) {
@@ -153,11 +158,9 @@ func ConfigureExcludes(c *config.Config, rel string, f *rule.File) {
 		return
 	}
 	patterns := slices.Clip(inherited.patterns)
-	if f != nil {
-		for _, d := range f.Directives {
-			if d.Key == "exclude" {
-				patterns = append(patterns, globSegments(path.Join(rel, d.Value)+"/**")...)
-			}
+	for _, line := range configureDirectives(c, rel, f).lines {
+		if d := line.Directive; d.Key == "exclude" {
+			patterns = append(patterns, excludePattern{line, globSegments(path.Join(rel, d.Value) + "/**")})
 		}
 	}
 	c.Exts[excludesKey] = excludeConfig{rel: rel, patterns: patterns}
@@ -168,7 +171,13 @@ func Excluded(c *config.Config, name string) bool {
 		return false
 	}
 	excludes := As[excludeConfig](c.Exts[excludesKey])
-	return matchesSegments(excludes.patterns, name)
+	for _, exclude := range excludes.patterns {
+		if matchesSegments(exclude.segments, name) {
+			exclude.line.MarkUsed()
+			return true
+		}
+	}
+	return false
 }
 
 func expandBraces(pattern string) []string {

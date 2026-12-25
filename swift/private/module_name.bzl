@@ -95,12 +95,11 @@ def _swift_modules_impl(target, ctx):
     c_parts = []
     if "-import-underlying-module" in (getattr(ctx.rule.attr, "copts", None) or []):
         names = [module.name for info in infos for module in info.direct_modules]
-        c_parts = [
-            (module.name, _owner(module))
-            for info in imported
-            for module in info.direct_modules
-            if not module.swift and module.name in names
-        ]
+        reachable = depset(transitive = [info.transitive_modules for info in imported]).to_list()
+        for name in names:
+            owners = {_owner(module): True for module in reachable if not module.swift and module.name == name}
+            if len(owners) == 1:
+                c_parts.extend([(name, owner) for owner in owners])
     children = [dep[_SwiftModulesInfo] for dep in linked if _SwiftModulesInfo in dep]
     return [_SwiftModulesInfo(
         c_parts = depset(c_parts, transitive = [child.c_parts for child in children]),

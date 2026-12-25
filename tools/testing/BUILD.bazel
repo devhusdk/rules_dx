@@ -409,8 +409,6 @@ rust_test(
 nested_bazel_test(
     name = "nested_bazel_harness_test",
     srcs = ["nested_bazel_harness_test.rs"],
-    crate_name = "nested_bazel_harness_test",
-    crate_root = "nested_bazel_harness_test.rs",
     data = [
         ":nested_bazel_probe",
         ":nested_remote_probe",
@@ -440,8 +438,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "bazel_prints_test",
     srcs = ["bazel_prints_test.rs"],
-    crate_name = "bazel_prints_test",
-    crate_root = "bazel_prints_test.rs",
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
@@ -452,8 +448,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "bazel_state_loss_test",
     srcs = ["bazel_state_loss_test.rs"],
-    crate_name = "bazel_state_loss_test",
-    crate_root = "bazel_state_loss_test.rs",
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
@@ -465,8 +459,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "host_independent_test",
     srcs = ["host_independent_test.rs"],
-    crate_name = "host_independent_test",
-    crate_root = "host_independent_test.rs",
     data = [
         "//tools/testing/consumer:guard_module_srcs",
         "//tools/testing/consumer:guard_placeholder",

@@ -40,6 +40,12 @@
         "macos_arm64": "097ef3bed199002a3ca4ab0bd827546600ccc5de5876584022e4891c1255112f"
       }
     },
+    "julia_codegen": {
+      "release": "prebuilt-julia_codegen-1b0eff3e1c56",
+      "sha256": {
+        "linux_x86_64": "4f5381f965a5d42df6763c631d29307d3f6bde97e707b36ad3a1db5a8793475f"
+      }
+    },
     "julia_internal": {
       "release": "prebuilt-julia_internal-19b02cee3eb7",
       "sha256": {

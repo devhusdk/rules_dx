@@ -425,6 +425,7 @@ real_source_target(
         "precompile_tests.bzl",
         "defs_tests.bzl",
         "resolved_toolchain.bzl",
+        "runtime_choice_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

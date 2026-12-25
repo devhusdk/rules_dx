@@ -116,7 +116,7 @@ Both commands share these.
 - `zig`, `ansible` and `bicep` sets are not checked. The summary names every set without advisory data as `no advisory coverage for <sets>`.
 - A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
-- An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). dx also parses `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
+- An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). Each finding names its lock file.
 - Beside dependency sets, these are warning findings, which fail the run by default:
   - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
   - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
@@ -234,7 +234,7 @@ text_present = true
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
 - `[[inventory]]` needs `package`, `set`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
-- dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. It also reads the licenses in a `package-lock.json`. A `pnpm-lock.yaml` holds none, so `npm` sets need `[[inventory]]`, as does everything else. A package without a license is `UNKNOWN`, which fails a distributed run. An `[[inventory]]` entry also overrides what dx reads.
+- dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. A `pnpm-lock.yaml` holds no licenses, so `npm` sets need `[[inventory]]`, as does everything else. A package without a license is `UNKNOWN`, which fails a distributed run. An `[[inventory]]` entry also overrides what dx reads.
 - `[[exception]]` needs `package`, `set`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `set`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
 
 `license.toml` takes the same `#:schema` line and the same `DX_AUDIT_TODAY` as [`security.toml`](#securitytoml).

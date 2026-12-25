@@ -1836,10 +1836,11 @@ on, and the packages of each lock file you name.
 - `artifact`: required. The one file you ship.
 - `package_name`: the name of the described package and of the file. Defaults
   to `name`.
-- `npm_lock`: a `package-lock.json`.
 - `go_mod`: a `go.mod`.
 - `maven_lock`: a Maven lock file.
 - `pip_lock`: a Python lock file.
+- `pnpm_lock`: a `pnpm-lock.yaml`. Any other file name is an error. Each package
+  is listed with its version, checksum and npm package URL.
 - `supplier`: who ships the package. Defaults to `rules_dx`, so set it to your
   own organization.
 

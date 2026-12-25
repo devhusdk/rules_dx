@@ -10,6 +10,7 @@ mod publish;
 mod spdx;
 mod tool;
 
+use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -44,7 +45,7 @@ pub use dx_deploy_tools::signing::{
 };
 use dx_error::DxError;
 use dx_fingerprint::FingerprintError;
-use spdx::SpdxDocument;
+use spdx::{SpdxChecksum, SpdxDocument};
 
 use candidate::{CandidateError, GitError};
 use cell::CellError;
@@ -188,6 +189,12 @@ pub enum SbomError {
     Builder { builder: String },
     #[error("cannot hash {}: {source}", .path.display())]
     Hash { path: PathBuf, source: io::Error },
+    #[error("cannot read the integrity '{integrity}' of {package} {version} in the pnpm lock")]
+    Integrity {
+        integrity: String,
+        package: String,
+        version: String,
+    },
     #[error("{0}")]
     Io(#[from] PathIoError),
     #[error("{0}")]
@@ -233,6 +240,28 @@ pub struct GitState {
     pub tree_dirty: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SbomEntry {
+    checksums: Vec<SpdxChecksum>,
+    license: String,
+    package: String,
+    set: String,
+    version: String,
+}
+
+impl From<NoticeEntry> for SbomEntry {
+    #[inline]
+    fn from(entry: NoticeEntry) -> Self {
+        Self {
+            checksums: Vec::new(),
+            license: entry.license,
+            package: entry.package,
+            set: entry.set,
+            version: entry.version,
+        }
+    }
+}
+
 fn basename(path: &Path) -> Result<String, SbomError> {
     path.file_name()
         .and_then(|name| name.to_str())
@@ -273,7 +302,7 @@ pub fn render_spdx_with_crates(
     digest: &str,
     package: &str,
     supplier: &str,
-    crates: &[NoticeEntry],
+    crates: &[SbomEntry],
 ) -> Result<String, SbomError> {
     render_spdx_full(base, digest, package, supplier, crates, &[])
 }
@@ -284,7 +313,7 @@ pub fn render_spdx_full(
     digest: &str,
     package: &str,
     supplier: &str,
-    crates: &[NoticeEntry],
+    crates: &[SbomEntry],
     runtimes: &[runtimes::RuntimeRecord],
 ) -> Result<String, SbomError> {
     let mut document = spdx::Document::new(
@@ -292,7 +321,7 @@ pub fn render_spdx_full(
         &format!("{RELEASE_REPOSITORY}/releases/{base}-{digest}"),
         &["Tool: rules_dx-sbom-1.0"],
     );
-    let checksum = spdx::SpdxChecksum {
+    let checksum = SpdxChecksum {
         algorithm: spdx::SHA256.to_owned(),
         value: digest.to_owned(),
     };
@@ -316,12 +345,16 @@ pub fn render_spdx_full(
         ..spdx::SpdxPackage::default()
     }];
     document.relationships = vec![spdx::describes("SPDXRef-Package")];
-    let mut sorted: Vec<&NoticeEntry> = crates.iter().collect();
+    let mut sorted: Vec<&SbomEntry> = crates.iter().collect();
     sorted.sort_by(|item, right| {
         (&item.package, &item.version).cmp(&(&right.package, &right.version))
     });
+    let mut ids = BTreeSet::new();
     for entry in sorted {
-        let id = crate_spdx_id(&entry.package, &entry.version);
+        let mut id = crate_spdx_id(&entry.package, &entry.version);
+        while !ids.insert(id.clone()) {
+            id.push('-');
+        }
         let ecosystem = match entry.set.as_str() {
             "npm" => "npm",
             "go" => "golang",
@@ -336,12 +369,13 @@ pub fn render_spdx_full(
             id,
             name: entry.package.clone(),
             version: entry.version.clone(),
+            checksums: entry.checksums.clone(),
             license_declared: entry.license.clone(),
             download_location: spdx::NOASSERTION.to_owned(),
             external_refs: vec![spdx::SpdxExternalRef {
                 category: "PACKAGE-MANAGER".to_owned(),
                 ref_type: "purl".to_owned(),
-                locator: format!("pkg:{ecosystem}/{}@{}", entry.package, entry.version),
+                locator: dx_sbom::purl(ecosystem, &entry.package, &entry.version),
             }],
             ..spdx::SpdxPackage::default()
         });
@@ -383,7 +417,7 @@ fn add_runtimes(document: &mut spdx::Document, runtimes: &[runtimes::RuntimeReco
             document.files.push(spdx::SpdxFile {
                 id: file_id,
                 name: file.name.clone(),
-                checksums: vec![spdx::SpdxChecksum {
+                checksums: vec![SpdxChecksum {
                     algorithm: spdx::SHA256.to_owned(),
                     value: file.sha256.clone(),
                 }],
@@ -442,13 +476,10 @@ fn spdx_id(kind: &str, name: &str, version: &str) -> String {
 }
 
 #[inline]
-pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomError> {
+pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<SbomEntry>, SbomError> {
     use dx_audit::locks;
     let (set, packages) = match kind {
-        "npm" => (
-            "npm",
-            locks::parse_package_lock(text).map_err(SbomError::Lock)?,
-        ),
+        "npm" => return pnpm_entries(text),
         "go" => (
             "go",
             locks::go_locked_packages(text).map_err(SbomError::Lock)?,
@@ -467,15 +498,61 @@ pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<NoticeEntry>, SbomErro
     Ok(packages
         .into_iter()
         .filter(|package| !package.name.is_empty() && !package.version.is_empty())
-        .map(|package| NoticeEntry {
+        .map(|package| SbomEntry {
+            checksums: Vec::new(),
+            license: spdx::NOASSERTION.to_owned(),
             package: package.name,
             set: set.to_owned(),
             version: package.version,
-            license: "NOASSERTION".to_owned(),
-            text_path: String::new(),
-            text_sha256: String::new(),
         })
         .collect())
+}
+
+fn pnpm_entries(text: &str) -> Result<Vec<SbomEntry>, SbomError> {
+    dx_audit::locks::pnpm_packages(text)
+        .map_err(SbomError::Lock)?
+        .into_iter()
+        .map(|package| {
+            let checksums = match package.resolution.get("integrity") {
+                Some(integrity) => {
+                    sri_checksums(integrity).ok_or_else(|| SbomError::Integrity {
+                        integrity: integrity.clone(),
+                        package: package.name.clone(),
+                        version: package.version.clone(),
+                    })?
+                }
+                None => Vec::new(),
+            };
+            Ok(SbomEntry {
+                checksums,
+                license: spdx::NOASSERTION.to_owned(),
+                package: package.name,
+                set: "npm".to_owned(),
+                version: package.version,
+            })
+        })
+        .collect()
+}
+
+fn sri_checksums(integrity: &str) -> Option<Vec<SpdxChecksum>> {
+    integrity
+        .split_whitespace()
+        .map(|token| {
+            let (name, encoded) = token.split_once('-')?;
+            let (algorithm, size) = match name {
+                "sha1" => ("SHA1", 20),
+                "sha256" => (spdx::SHA256, 32),
+                "sha384" => ("SHA384", 48),
+                "sha512" => ("SHA512", 64),
+                _ => return None,
+            };
+            let digest = STANDARD.decode(encoded).ok()?;
+            (digest.len() == size).then(|| SpdxChecksum {
+                algorithm: algorithm.to_owned(),
+                value: dx_digest::to_hex(&digest),
+            })
+        })
+        .collect()
 }
 
 #[inline]
@@ -490,10 +567,12 @@ pub fn write_spdx_locked(
 ) -> Result<(), SbomError> {
     let digest = sha256_of(src)?;
     let base = basename(src)?;
-    let mut crates = match inventory {
-        Some(path) => {
-            parse_notice_manifest(&path_io::read_to_string(path)?).map_err(SbomError::Manifest)?
-        }
+    let mut crates: Vec<SbomEntry> = match inventory {
+        Some(path) => parse_notice_manifest(&path_io::read_to_string(path)?)
+            .map_err(SbomError::Manifest)?
+            .into_iter()
+            .map(SbomEntry::from)
+            .collect(),
         None => Vec::new(),
     };
     for (kind, path) in locks {

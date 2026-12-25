@@ -107,8 +107,7 @@ pub(super) fn purl(package: &LicensedPackage) -> String {
     } else {
         package.name.clone()
     };
-    let escaped = name.replace('@', "%40");
-    format!("pkg:{kind}/{escaped}@{}", package.version)
+    dx_sbom::purl(kind, &name, &package.version)
 }
 
 #[cfg(test)]

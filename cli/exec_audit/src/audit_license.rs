@@ -171,7 +171,6 @@ impl Collected {
             Ok(found) => found,
         };
         let licensed = match set.ecosystem {
-            Ecosystem::Npm => configured_npm_licenses(&locks, &locked, &policy.inventory),
             Ecosystem::Cargo => {
                 let hub = dependency_sets::cargo_fetch_repository(workspace, set);
                 let (licensed, problem) = configured_cargo_licenses(
@@ -190,6 +189,7 @@ impl Collected {
                 licensed
             }
             Ecosystem::Uv
+            | Ecosystem::Npm
             | Ecosystem::Bazel
             | Ecosystem::Ruby
             | Ecosystem::PowerShell
@@ -617,31 +617,4 @@ fn fill_cached_licenses(
             entry.license = license;
         }
     }
-}
-
-fn configured_npm_licenses(
-    locks: &[(String, String)],
-    locked: &[LockedPackage],
-    inventory: &[LicenseInventory],
-) -> Vec<LicensedPackage> {
-    let mut licensed = locks
-        .iter()
-        .find(|entry| entry.0.rsplit('/').next() == Some("package-lock.json"))
-        .map_or_else(
-            || locks::unknown_licenses(locked, "npm"),
-            |entry| locks::npm_licenses(&entry.1, locked),
-        );
-    let inventoried: BTreeMap<(String, String), String> =
-        locks::inventory_licenses(locked, inventory, "npm")
-            .into_iter()
-            .map(|entry| ((entry.name, entry.version), entry.license))
-            .collect();
-    for entry in &mut licensed {
-        if let Some(license) = inventoried.get(&(entry.name.clone(), entry.version.clone()))
-            && license != "UNKNOWN"
-        {
-            entry.license.clone_from(license);
-        }
-    }
-    licensed
 }

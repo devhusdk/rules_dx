@@ -79,7 +79,8 @@ use_repo(pnpm, "pnpm")
 - A check runs `install --lockfile-only --frozen-lockfile`, writes nothing, and fails, naming the command and its exit code, when the lock is stale. A check with `set:package` is unsupported.
 - A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` fails with `offline_required`.
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
-- The set is unsupported when the lock is not named `pnpm-lock.yaml`, or when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
+- `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. `pnpm import` writes the lock from a `package-lock.json` or `yarn.lock`. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
+- The set is unsupported when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
 - `pnpm-lock.yaml` holds no licenses, so `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `set = "npm"`.
 
 ## cargo

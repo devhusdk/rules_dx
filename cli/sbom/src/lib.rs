@@ -231,6 +231,25 @@ pub fn sha256_of(checksums: &[SpdxChecksum]) -> Option<&str> {
         .map(|checksum| checksum.value.as_str())
 }
 
+#[must_use]
+#[inline]
+pub fn purl(kind: &str, name: &str, version: &str) -> String {
+    let path: Vec<String> = name.split('/').map(purl_escape).collect();
+    format!("pkg:{kind}/{}@{}", path.join("/"), purl_escape(version))
+}
+
+fn purl_escape(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b".-_~:".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
 fn purl_path(locator: &str) -> Option<&str> {
     let rest = locator.strip_prefix("pkg:")?;
     let end = rest.find(['?', '#']).unwrap_or(rest.len());

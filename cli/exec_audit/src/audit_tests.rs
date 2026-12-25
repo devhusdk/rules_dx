@@ -151,6 +151,7 @@ fn workspace_beside_far() -> TempDir {
         "ws/app/near/keep",
         "ws/libs/near/keep",
         "far/keep",
+        "ws/MODULE.bazel",
         "wsx/far/keep",
     ] {
         write_file(scratch.path(), rel, "");

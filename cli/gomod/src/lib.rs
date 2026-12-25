@@ -68,6 +68,14 @@ pub enum GoReplacementTarget {
     Module { module: String, version: String },
 }
 
+pub const PRIVATE_MODULE_SETTINGS: [&str; 3] = ["GONOPROXY", "GONOSUMDB", "GOPRIVATE"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoSetting {
+    pub name: String,
+    pub value: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct GoRequirement {

@@ -9,7 +9,7 @@ use crate::{Error, yaml};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Source {
     Git(String),
-    Hosted,
+    Hosted(String),
     Path(String),
     Sdk,
 }
@@ -65,7 +65,7 @@ impl Entry {
         };
         Ok(match self.source {
             Kind::Git => Source::Git(described("url")?),
-            Kind::Hosted => Source::Hosted,
+            Kind::Hosted => Source::Hosted(described("url")?),
             Kind::Path => Source::Path(described("path")?),
             Kind::Sdk => Source::Sdk,
         })
@@ -155,7 +155,12 @@ mod tests {
         ]
         .concat();
         let wanted = vec![
-            found("a", "1.0.0", Source::Hosted, true),
+            found(
+                "a",
+                "1.0.0",
+                Source::Hosted("https://pub.dev".to_owned()),
+                true,
+            ),
             Package {
                 revision: Some("0123".to_owned()),
                 ..found(
@@ -220,6 +225,11 @@ mod tests {
             ),
             (
                 one.replace("hosted", "git").replace("url", "link"),
+                "package `a` has no url in its description",
+                Some(2),
+            ),
+            (
+                one.replace("url", "link"),
                 "package `a` has no url in its description",
                 Some(2),
             ),

@@ -1,15 +1,39 @@
 use crate::locks::sort_unique;
-use crate::vuln::LockedPackage;
+use crate::registry::{all_sources, download_source};
+use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::hub;
 
+const HEX: &str = "https://repo.hex.pm";
+
 #[inline]
 pub fn parse_dx_lock(set: &str, text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let mut out: Vec<_> = hub::packages(text)
-        .map_err(|error| DxError::failure(format!("invalid {set} lock: {error}")))?
-        .into_iter()
-        .map(|package| LockedPackage::new(set, package.name, package.version))
-        .collect();
+    locked(set, text, |_| vec![PackageSource::Registry])
+}
+
+#[inline]
+pub fn parse_hex_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    locked("hex", text, |package| {
+        all_sources(package.urls.iter().map(|url| download_source(url, &[HEX])))
+    })
+}
+
+fn locked(
+    set: &str,
+    text: &str,
+    sources: fn(&hub::Package) -> Vec<PackageSource>,
+) -> Result<Vec<LockedPackage>, DxError> {
+    let packages = hub::packages(text)
+        .map_err(|error| DxError::failure(format!("invalid {set} lock: {error}")))?;
+    let mut out = Vec::new();
+    for package in packages {
+        for source in sources(&package) {
+            out.push(LockedPackage {
+                source,
+                ..LockedPackage::new(set, package.name.as_str(), package.version.as_str())
+            });
+        }
+    }
     sort_unique(&mut out);
     Ok(out)
 }

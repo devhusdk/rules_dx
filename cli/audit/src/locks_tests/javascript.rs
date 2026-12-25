@@ -1,6 +1,92 @@
-use crate::locks::{is_npm_git_reference, parse_pnpm_lock, pnpm_packages, pnpm_purl_source};
+use crate::locks;
+use crate::locks::{is_npm_git_reference, pnpm_packages, pnpm_purl_source};
 use crate::vuln;
 use crate::vuln::{LockedPackage, PackageSource, UnassessedReason};
+use dx_error::DxError;
+use dx_lockfiles::npm_registries::npmrc;
+
+fn parse_pnpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    locks::parse_pnpm_lock(text, &[])
+}
+
+#[test]
+fn a_pnpm_package_comes_from_its_tarball_host_or_its_configured_registry() {
+    let own = "https://npm.example.com/own/";
+    let private = |url: &str| PackageSource::PrivateRegistry(url.to_owned());
+    let tarball = |url: &str| format!("{{integrity: sha512-a, tarball: {url}}}");
+    let plain = "{integrity: sha512-a}".to_owned();
+    let own_tarball = "https://npm.example.com/own/a/-/a-1.0.0.tgz";
+    let public_tarball = "https://registry.npmjs.org/a/-/a-1.0.0.tgz";
+    let public = "registry=https://registry.npmjs.org/\n";
+    let default_own = format!("registry={own}\n");
+    let scope_own = format!("@s:registry={own}\n");
+    for (name, resolution, config, want) in [
+        (
+            "a",
+            plain.clone(),
+            String::new(),
+            vec![PackageSource::Registry],
+        ),
+        (
+            "a",
+            plain.clone(),
+            public.to_owned(),
+            vec![PackageSource::Registry],
+        ),
+        ("a", plain.clone(), default_own.clone(), vec![private(own)]),
+        (
+            "a",
+            plain.clone(),
+            scope_own.clone(),
+            vec![PackageSource::Registry],
+        ),
+        ("@s/a", plain.clone(), scope_own.clone(), vec![private(own)]),
+        (
+            "@t/a",
+            plain.clone(),
+            scope_own,
+            vec![PackageSource::Registry],
+        ),
+        (
+            "@t/a",
+            plain.clone(),
+            default_own.clone(),
+            vec![private(own)],
+        ),
+        (
+            "a",
+            plain,
+            format!("{public}{default_own}"),
+            vec![private(own), PackageSource::Registry],
+        ),
+        (
+            "a",
+            tarball(own_tarball),
+            String::new(),
+            vec![private(own_tarball)],
+        ),
+        (
+            "a",
+            tarball(public_tarball),
+            default_own,
+            vec![PackageSource::Registry],
+        ),
+        (
+            "a",
+            tarball("https://registry.npmjs.org.example.com/a.tgz"),
+            String::new(),
+            vec![private("https://registry.npmjs.org.example.com/a.tgz")],
+        ),
+    ] {
+        let text = format!(
+            "lockfileVersion: '9.0'\npackages:\n  '{name}@1.0.0':\n    resolution: {resolution}\n"
+        );
+        let packages = locks::parse_pnpm_lock(&text, &npmrc(&config)).expect(&text);
+        let sources: Vec<PackageSource> =
+            packages.into_iter().map(|package| package.source).collect();
+        assert_eq!(sources, want, "{text}{config}");
+    }
+}
 
 #[test]
 fn pnpm_git_resolution_forms_are_never_assessed_as_registry_packages() {

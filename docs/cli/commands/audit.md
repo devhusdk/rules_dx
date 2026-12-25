@@ -117,7 +117,7 @@ Both commands share these.
 - A version dx cannot parse marks the package unassessed, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). Each finding names its lock file.
-- Advisories cover only registry releases. A package from Git, a branch, a URL, a local archive, a private Python registry or a directory outside the workspace is unassessed, and the run exits `1`. The message names the package and its source. See [Packages outside a registry](#packages-outside-a-registry). A directory inside the workspace is skipped. dx follows links first, so a link to a folder outside the workspace counts as outside. A folder that dx cannot resolve fails the run.
+- Advisories cover only registry releases. A package from Git, a branch, a URL, a local archive, a private registry or a directory outside the workspace is unassessed, and the run exits `1`. The message names the package and its source. See [Packages outside a registry](#packages-outside-a-registry). A directory inside the workspace is skipped. dx follows links first, so a link to a folder outside the workspace counts as outside. A folder that dx cannot resolve fails the run.
 - Beside dependency sets, these are warning findings, which fail the run by default:
   - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
   - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
@@ -146,6 +146,28 @@ dx security --accept 'uncovered:app:http:https://github.com/dart-lang/http.git:4
 ```
 
 This adds an [`[[uncovered]]`](#securitytoml) entry with the `set`, the `package`, its `source` and its `revision`. The entry accepts only that package from that source at that revision. After an update to another revision, review and accept it again. It does not accept an advisory or a version that dx cannot parse. Remove an entry that matches no package any more, or the run fails.
+
+### Registry mirrors
+
+dx reads the registry of each package from the lock files of `cargo`, `composer`, `hex`, `julia`, `maven`, `npm`, `nuget`, `pub`, `ruby` and `uv` sets.
+
+- A package from any other registry than the public one, such as crates.io or PyPI, is unassessed.
+- A package that can come from the public registry and a private one is checked against the advisories and is also unassessed.
+- A package whose registry the lock file does not name is unassessed. A mirror does not cover it.
+- `pnpm-lock.yaml` and `go.mod` name no registry, so dx reads it from the files of the project: `.npmrc` and `pnpm-workspace.yaml` for [`npm`](dependency-sets.md#npm), `go_deps.config` and `.bazelrc` for [`go`](dependency-sets.md#go). Without a setting there, dx assumes the public registry.
+
+dx does not read your own `.npmrc`, your environment or the settings of `go env -w`. A registry that only they set stays unseen, and dx can report your private packages as clean. For npm, put the registry in the `.npmrc` or `pnpm-workspace.yaml` of the project. For Go, put `GOPRIVATE` in `go_deps.config`.
+
+If the registry only mirrors the public one, list its URL at the top of `security.toml`. dx then checks its packages like public ones:
+
+```toml
+registry_mirrors = ["https://nexus.example.com/repository/pypi-proxy"]
+```
+
+- An entry covers its URL and every path below it, for every set. The scheme, the host and the port must match.
+- When a host also serves your own packages, list the path of the mirror, not the host.
+- Write the URL without a user, a query or a fragment.
+- Remove a URL that matches no locked package any more, or a run on the whole workspace fails.
 
 ### Yanked versions
 

@@ -9,6 +9,7 @@ use crate::{Error, checked, read_toml, spanned_error};
 pub struct Package {
     pub name: String,
     pub path: Option<String>,
+    pub registries: Vec<Option<String>>,
     pub release: Release,
     pub repository: Option<String>,
     pub revision: Option<String>,
@@ -31,9 +32,18 @@ pub struct Project {
 }
 
 #[derive(Deserialize)]
-struct Manifest {
+struct Lock {
     deps: Option<BTreeMap<String, Spanned<Vec<Spanned<Table>>>>>,
     manifest_format: Option<Spanned<String>>,
+    #[serde(default)]
+    registries: Registries,
+}
+
+type Registries = BTreeMap<String, RegistryEntry>;
+
+#[derive(Deserialize)]
+struct RegistryEntry {
+    url: Option<String>,
 }
 
 #[inline]
@@ -44,7 +54,7 @@ pub fn project(input: &str) -> Result<Project, Error> {
 #[inline]
 pub fn packages(input: &str) -> Result<Vec<Package>, Error> {
     let text = checked(input)?;
-    let manifest: Manifest = read_toml(text)?;
+    let manifest: Lock = read_toml(text)?;
     let unsupported = |format: &str| {
         format!(
             "unsupported lock format {format} (regenerate it with Julia 1.7 or newer for format 2.0 or 2.1)"
@@ -70,7 +80,7 @@ pub fn packages(input: &str) -> Result<Vec<Package>, Error> {
             ));
         }
         for entry in entries.into_inner() {
-            let package = package(&name, entry.get_ref(), &mut seen)
+            let package = package(&name, entry.get_ref(), &manifest.registries, &mut seen)
                 .map_err(|problem| spanned_error(text, &entry, &format!("{name} has {problem}")))?;
             found.push(package);
         }
@@ -78,7 +88,24 @@ pub fn packages(input: &str) -> Result<Vec<Package>, Error> {
     Ok(found)
 }
 
-fn package(name: &str, entry: &Table, seen: &mut BTreeSet<String>) -> Result<Package, String> {
+fn registry_names(entry: &Table) -> Result<Vec<&str>, String> {
+    let unreadable = || "no text as its registries".to_owned();
+    match entry.get("registries") {
+        None => Ok(Vec::new()),
+        Some(Value::Array(names)) => names
+            .iter()
+            .map(|name| name.as_str().ok_or_else(unreadable))
+            .collect(),
+        Some(name) => Ok(vec![name.as_str().ok_or_else(unreadable)?]),
+    }
+}
+
+fn package(
+    name: &str,
+    entry: &Table,
+    known: &Registries,
+    seen: &mut BTreeSet<String>,
+) -> Result<Package, String> {
     let string = |key: &str| match entry.get(key) {
         None => Ok(None),
         Some(Value::String(value)) if !value.trim().is_empty() => Ok(Some(value.clone())),
@@ -116,6 +143,10 @@ fn package(name: &str, entry: &Table, seen: &mut BTreeSet<String>) -> Result<Pac
     Ok(Package {
         name: name.to_owned(),
         path,
+        registries: registry_names(entry)?
+            .into_iter()
+            .map(|registry| known.get(registry)?.url.clone())
+            .collect(),
         release,
         repository,
         revision: tree,
@@ -160,7 +191,7 @@ uuid = "u5"
     #[test]
     fn a_manifest_lists_every_entry() {
         let version = |text: &str| Release::Version(text.to_owned());
-        let want: Vec<Package> = [
+        let mut want: Vec<Package> = [
             ("Dates", Release::Stdlib, None, None, None),
             (
                 "Fork",
@@ -177,11 +208,13 @@ uuid = "u5"
         .map(|(name, release, path, repository, revision)| Package {
             name: name.to_owned(),
             path: path.map(str::to_owned),
+            registries: Vec::new(),
             release,
             repository: repository.map(str::to_owned),
             revision: revision.map(str::to_owned),
         })
         .collect();
+        want[2].registries = vec![None];
         for text in [
             MANIFEST.to_owned(),
             MANIFEST.replace('\n', "\r\n"),
@@ -194,6 +227,25 @@ uuid = "u5"
             packages("manifest_format = \"2.0\"\n\n[deps]\n"),
             Ok(Vec::new())
         );
+    }
+
+    #[test]
+    fn a_package_names_the_url_of_each_registry() {
+        let general = Some("https://github.com/JuliaRegistries/General.git".to_owned());
+        let own = Some("https://git.example.com/own.git".to_owned());
+        for (listed, want) in [
+            ("\"General\"", vec![general.clone()]),
+            ("[\"General\", \"Own\"]", vec![general, own]),
+            ("\"Unlisted\"", vec![None]),
+            ("\"NoUrl\"", vec![None]),
+            ("[]", Vec::new()),
+        ] {
+            let text = format!(
+                "manifest_format = \"2.1\"\n[[deps.A]]\nregistries = {listed}\nuuid = \"u1\"\nversion = \"1.0.0\"\n[registries.General]\nurl = \"https://github.com/JuliaRegistries/General.git\"\nuuid = \"r1\"\n[registries.Own]\nurl = \"https://git.example.com/own.git\"\nuuid = \"r2\"\n[registries.NoUrl]\nuuid = \"r3\"\n"
+            );
+            let found = packages(&text).expect(&text);
+            assert_eq!(found[0].registries, want, "{text}");
+        }
     }
 
     #[test]
@@ -267,6 +319,12 @@ uuid = "u5"
                 "uuid = \"u1\"\nregistries = \"General\"",
                 "Dates has no version",
                 4,
+            ),
+            (
+                "registries = \"General\"",
+                "registries = [1]",
+                "JSON has no text as its registries",
+                13,
             ),
             (
                 "version = \"1.0.0+1\"",

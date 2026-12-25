@@ -1,4 +1,5 @@
 use core::fmt::Display;
+use dx_adopt::dependency_sets::DependencySetsError;
 use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_policy::PolicyProblem;
@@ -12,6 +13,8 @@ use std::io::Error;
 pub enum AuditError {
     #[error(transparent)]
     Advisory(#[from] AdvisoryLoadError),
+    #[error(transparent)]
+    DependencySets(#[from] DependencySetsError),
     #[error(transparent)]
     Hub(#[from] dx_adopt::AdoptError),
     #[error("invalid license.toml: {error}")]
@@ -71,6 +74,7 @@ impl AuditError {
             ) => ErrorCode::AdvisoryRefreshFailed,
             Self::Advisory(AdvisoryLoadError::OfflineRequired { .. }) => ErrorCode::OfflineRequired,
             Self::Advisory(AdvisoryLoadError::Read { .. })
+            | Self::DependencySets(_)
             | Self::NoOwningSet { .. }
             | Self::Read { .. }
             | Self::NotUtf8 { .. }
@@ -97,6 +101,7 @@ impl AuditError {
             | Self::NotUtf8 { ref rel }
             | Self::Read { ref rel, .. }
             | Self::Unresolved { ref rel, .. } => Some(Location::new(rel.as_str())),
+            Self::DependencySets(ref error) => error.location(),
             Self::Hub(ref error) => error.location(),
             Self::LicenseInvalid { ref error } => {
                 let line = match *error {
@@ -139,6 +144,7 @@ impl From<&AuditError> for DxError {
                 Self::from_io(message, error)
             }
             AuditError::Advisory(ref error) => return Self::from(error),
+            AuditError::DependencySets(ref error) => return Self::from(error),
             AuditError::NoOwningSet { .. }
             | AuditError::NotUtf8 { .. }
             | AuditError::LockMissing { .. }

@@ -1,6 +1,9 @@
+use crate::registry::registry_source;
 use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::pubspec_lock::{self, Source};
+
+const PUB_DEV: [&str; 2] = ["https://pub.dev", "https://pub.dartlang.org"];
 
 #[inline]
 pub fn parse_pubspec_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
@@ -11,7 +14,7 @@ pub fn parse_pubspec_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         .filter_map(|package| {
             let source = match package.source {
                 Source::Git(url) => PackageSource::Git(url),
-                Source::Hosted => PackageSource::Registry,
+                Source::Hosted(url) => registry_source(&url, &PUB_DEV),
                 Source::Path(path) => PackageSource::Directory(path),
                 Source::Sdk => return None,
             };

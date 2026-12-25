@@ -1,31 +1,41 @@
 use crate::locks::sort_unique;
+use crate::registry::{all_sources, registry_source};
 use crate::vuln::{LockedPackage, PackageSource, split_gem_lock_version};
 use dx_error::DxError;
-use dx_lockfiles::gemfile_lock;
+use dx_lockfiles::gemfile_lock::{self, Gem};
+
+const RUBYGEMS: &str = "https://rubygems.org";
 
 #[inline]
 pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let lock = gemfile_lock::parse(input)
         .map_err(|error| DxError::failure(format!("invalid Gemfile.lock: {error}")))?;
-    let mut out: Vec<LockedPackage> = lock
-        .gems
-        .iter()
-        .map(|gem| {
-            let (version, platform) = split_gem_lock_version(gem.version);
-            let remote = gem.remote.to_owned();
-            LockedPackage {
+    let mut out = Vec::new();
+    for gem in &lock.gems {
+        let (version, platform) = split_gem_lock_version(gem.version);
+        for source in sources(gem) {
+            out.push(LockedPackage {
                 platform: platform.map(str::to_owned),
                 revision: gem.revision.map(str::to_owned),
-                source: match gem.section {
-                    "GIT" => PackageSource::Git(remote),
-                    "PATH" => PackageSource::Directory(remote),
-                    "PLUGIN SOURCE" => PackageSource::Url(remote),
-                    _ => PackageSource::Registry,
-                },
+                source,
                 ..LockedPackage::new("ruby", gem.name, version)
-            }
-        })
-        .collect();
+            });
+        }
+    }
     sort_unique(&mut out);
     Ok(out)
+}
+
+fn sources(gem: &Gem<'_>) -> Vec<PackageSource> {
+    let remote = || gem.remotes.first().copied().unwrap_or_default().to_owned();
+    match gem.section {
+        "GIT" => vec![PackageSource::Git(remote())],
+        "PATH" => vec![PackageSource::Directory(remote())],
+        "PLUGIN SOURCE" => vec![PackageSource::Url(remote())],
+        _ => all_sources(
+            gem.remotes
+                .iter()
+                .map(|url| registry_source(url, &[RUBYGEMS])),
+        ),
+    }
 }

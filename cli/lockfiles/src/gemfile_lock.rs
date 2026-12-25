@@ -1,9 +1,9 @@
 use crate::{Error, checked};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Gem<'text> {
     pub name: &'text str,
-    pub remote: &'text str,
+    pub remotes: Vec<&'text str>,
     pub revision: Option<&'text str>,
     pub section: &'text str,
     pub version: &'text str,
@@ -19,7 +19,7 @@ pub struct GemfileLock<'text> {
 pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
     let mut lock = GemfileLock::default();
     let (mut section, mut is_source, mut in_specs, mut has_source) = ("", false, false, false);
-    let mut remote = "";
+    let mut remotes = Vec::new();
     let mut revision = None;
     for (index, line) in checked(input)?.lines().enumerate() {
         let body = line.trim();
@@ -29,7 +29,7 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
         let indent = line.len().saturating_sub(line.trim_start().len());
         let is_read = match (indent, section) {
             (0, _) => {
-                (section, remote, revision, in_specs) = (body, "", None, false);
+                (section, remotes, revision, in_specs) = (body, Vec::new(), None, false);
                 is_source = matches!(body, "GEM" | "GIT" | "PATH" | "PLUGIN SOURCE");
                 has_source |= is_source;
                 is_source
@@ -51,7 +51,7 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
             (2, _) if !in_specs => {
                 in_specs = body == "specs:";
                 if let Some(source) = body.strip_prefix("remote:") {
-                    remote = source.trim();
+                    remotes.push(source.trim());
                 } else if let Some(commit) = body.strip_prefix("revision:") {
                     revision = Some(commit.trim());
                 }
@@ -61,7 +61,7 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
                 .map(|(name, version)| {
                     lock.gems.push(Gem {
                         name,
-                        remote,
+                        remotes: remotes.clone(),
                         revision,
                         section,
                         version,
@@ -164,7 +164,7 @@ BUNDLED WITH
     fn a_lock_lists_its_gems_and_its_bundler() {
         let gem = |section, remote, name, version| Gem {
             name,
-            remote,
+            remotes: vec![remote],
             revision: None,
             section,
             version,

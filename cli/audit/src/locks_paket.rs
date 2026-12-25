@@ -1,7 +1,14 @@
+use crate::registry::registry_source;
 use crate::vuln;
 use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::paket::{self, Entry};
+
+const NUGET_ORG: [&str; 3] = [
+    "https://api.nuget.org/v3/index.json",
+    "https://nuget.org/api/v2",
+    "https://www.nuget.org/api/v2",
+];
 
 #[inline]
 pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
@@ -44,9 +51,12 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
                 };
                 (source, name, version, None)
             }
-            Entry::Package(name, version) => {
-                (PackageSource::Registry, name.to_owned(), version, None)
-            }
+            Entry::Package(name, version) => (
+                registry_source(origin, &NUGET_ORG),
+                name.to_owned(),
+                version,
+                None,
+            ),
         };
         out.push(LockedPackage {
             revision,

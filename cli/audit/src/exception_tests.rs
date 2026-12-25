@@ -876,3 +876,38 @@ fn unknown_kinds_are_rejected() {
         })
     ));
 }
+
+#[test]
+fn a_registry_mirror_is_a_plain_url() {
+    let policy = load(
+        "registry_mirrors = [\n  \"https://m.example.com/pub\",\n  \"http://n.example.com:8081\",\n]\n",
+    )
+    .expect("policy");
+    let lines: Vec<usize> = policy
+        .registry_mirrors
+        .iter()
+        .map(RegistryMirror::line)
+        .collect();
+    assert_eq!(lines, [2, 3]);
+    assert!(policy.is_mirror("https://m.example.com/pub/a"));
+    assert!(policy.is_mirror("http://n.example.com:8081/a"));
+    assert!(!policy.is_mirror("https://m.example.com/own"));
+    for refused in [
+        "",
+        "m.example.com",
+        "file:///srv/mirror",
+        "https://made-up@m.example.com",
+        "https://a:made-up@m.example.com",
+        "https://m.example.com?t=made-up",
+        "https://m.example.com#made-up",
+    ] {
+        let error = load(&format!("\nregistry_mirrors = [\"{refused}\"]\n"))
+            .expect_err(refused)
+            .to_string();
+        assert!(
+            error.contains("line 2: `registry_mirrors` needs URLs"),
+            "{error}"
+        );
+        assert!(!error.contains("made-up"), "{error}");
+    }
+}

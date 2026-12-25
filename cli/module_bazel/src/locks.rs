@@ -121,6 +121,38 @@ impl ModuleFile {
     }
 
     #[inline]
+    pub fn go_deps_env(&self) -> Result<Vec<(&str, Option<&str>)>, ModuleError> {
+        fn text(value: &Value) -> Option<&str> {
+            value.as_str_literal().map(|literal| literal.value.as_str())
+        }
+        let mut out = Vec::new();
+        let calls = self
+            .tags(GAZELLE_MODULE, ":extensions.bzl", "go_deps", "config")
+            .chain(self.dx_tags("go", "go", "config"));
+        for call in calls {
+            let computed = || ModuleError::ComputedHub {
+                line: call.line,
+                tag: "go_deps.config",
+            };
+            if call.unpacked {
+                return Err(computed());
+            }
+            if let Some(value) = call.arg("go_env") {
+                for entry in value.as_dict().ok_or_else(computed)? {
+                    let name = text(&entry.0).ok_or_else(computed)?;
+                    out.push((name, Some(text(&entry.1).ok_or_else(computed)?)));
+                }
+            }
+            if let Some(value) = call.arg("go_env_inherit") {
+                for name in value.as_list().ok_or_else(computed)? {
+                    out.push((text(name).ok_or_else(computed)?, None));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    #[inline]
     pub fn haskell_packages(&self) -> Result<Vec<HaskellPackages<'_>>, ModuleError> {
         const TAG: &str = "cabal.lock";
         let own = self.tags_of("//haskell:extensions.bzl", "cabal", "lock");

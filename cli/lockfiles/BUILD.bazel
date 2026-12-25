@@ -23,6 +23,7 @@ rust_library(
         "src/hub.rs",
         "src/julia.rs",
         "src/lib.rs",
+        "src/npm_registries.rs",
         "src/opam.rs",
         "src/package_resolved.rs",
         "src/paket.rs",

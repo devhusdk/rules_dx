@@ -360,6 +360,35 @@ go.from_file(go_mod = "//third_party/go:go.mod")
 }
 
 #[test]
+fn go_deps_env_reads_set_and_inherited_names_and_refuses_computed_ones() {
+    let extension = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n";
+    let file = parse(&format!(
+        "{extension}go_deps.config(go_env = {{\"GOPROXY\": \"direct\"}}, go_env_inherit = [\"GOPRIVATE\"])\nother.config(go_env = {{\"A\": \"b\"}})\n"
+    ));
+    assert_eq!(
+        file.go_deps_env().expect("literal"),
+        [("GOPROXY", Some("direct")), ("GOPRIVATE", None)]
+    );
+    for computed in [
+        "go_env = OWN",
+        "go_env = {\"GOPRIVATE\": OWN}",
+        "go_env = {OWN: \"a\"}",
+        "go_env_inherit = OWN",
+        "**OWN",
+    ] {
+        let read = parse(&format!("{extension}go_deps.config({computed})\n"));
+        assert_eq!(
+            read.go_deps_env(),
+            Err(ModuleError::ComputedHub {
+                line: 2,
+                tag: "go_deps.config",
+            }),
+            "{computed}"
+        );
+    }
+}
+
+#[test]
 fn hub_tags_follow_the_rules_dx_extensions() {
     let file = parse(
         "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\ncargo = use_extension(\"@dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuv = use_extension(\"@dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//:pyproject.toml\", lock = \"//:uv.lock\")\nnpm = use_extension(\"@dx//javascript:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\npub = use_extension(\"@dx//dart:extensions.bzl\", \"pub\")\npub.from_lock(name = \"pub_deps\", lock = \"//:pubspec.lock\")\nown = use_extension(\"//rust:extensions.bzl\", \"cargo\")\nown.from_cargo(name = \"own\", cargo_toml = \"//:Cargo.toml\")\nother = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\nother.from_cargo(name = \"no\", cargo_toml = \"//:Cargo.toml\")\nrust = use_extension(\"@dx//rust:extensions.bzl\", \"crate\")\nrust.from_cargo(name = \"no\", cargo_toml = \"//:Cargo.toml\")\n",

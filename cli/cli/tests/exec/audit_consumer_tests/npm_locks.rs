@@ -104,3 +104,49 @@ fn consumer_npm_license_reports_unknown_until_inventoried() {
     assert_eq!(package_licenses(&out_13), [], "{out_13}");
     assert!(results_complete(&out_13), "{out_13}");
 }
+
+#[test]
+fn an_npm_package_comes_from_the_registry_that_its_set_configures() {
+    let own = "https://npm.example.com/own/";
+    let public = "https://registry.npmjs.org/";
+    let wanted =
+        "react in frontend comes from the private registry https://npm.example.com at sha512-abc";
+    for (case, file, settings, vulnerable, is_private) in [
+        (
+            "npm-public",
+            ".npmrc",
+            format!("registry={public}\n"),
+            true,
+            false,
+        ),
+        (
+            "npm-npmrc",
+            ".npmrc",
+            format!("registry={own}\n"),
+            false,
+            true,
+        ),
+        (
+            "npm-scope",
+            ".npmrc",
+            format!("@own:registry={own}\n"),
+            true,
+            false,
+        ),
+        (
+            "npm-workspace",
+            "pnpm-workspace.yaml",
+            format!("registries:\n  default: {own}\n"),
+            false,
+            true,
+        ),
+    ] {
+        let harness = npm_harness(case);
+        harness.write_source(&format!("apps/web/{file}"), &settings);
+        write_advisory(&harness, "npm", REACT_ADVISORY);
+        let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
+        assert_eq!(code, 1i32, "{case}: {out}{err}");
+        assert_eq!(!findings(&out).is_empty(), vulnerable, "{case}: {out}");
+        assert_eq!(out.contains(wanted), is_private, "{case}: {out}");
+    }
+}

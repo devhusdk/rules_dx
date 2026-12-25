@@ -26,7 +26,7 @@ pub fn cargo_fetch_repository(workspace: &Path, set: &ResolvedSet) -> Option<Str
     check_cargo_hub(workspace, set).ok()
 }
 
-fn load_modules(
+pub(super) fn load_modules(
     workspace: &Path,
     refused: &dyn Fn(DxError) -> DependencySetsError,
 ) -> Result<Vec<dx_module_bazel::ModuleFile>, DependencySetsError> {

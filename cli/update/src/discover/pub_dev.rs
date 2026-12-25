@@ -34,7 +34,7 @@ pub fn outdated(
 fn direct_hosted(packages: &[Package]) -> impl Iterator<Item = (String, String)> {
     packages
         .iter()
-        .filter(|package| package.direct && package.source == Source::Hosted)
+        .filter(|package| package.direct && matches!(package.source, Source::Hosted(_)))
         .map(|package| (package.name.clone(), package.version.clone()))
 }
 

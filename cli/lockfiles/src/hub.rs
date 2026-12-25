@@ -5,6 +5,7 @@ use crate::{Error, checked, json};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Package {
     pub name: String,
+    pub urls: Vec<String>,
     pub version: String,
 }
 
@@ -27,7 +28,20 @@ pub fn packages(text: &str) -> Result<Vec<Package>, Error> {
             let name = field("name").ok_or_else(|| Error::new("a package has no name"))?;
             let version =
                 field("version").ok_or_else(|| Error::new(format!("no version for {name}")))?;
-            Ok(Package { name, version })
+            let archives = entry.get("archives").and_then(Value::as_array);
+            let urls = archives
+                .into_iter()
+                .flatten()
+                .filter_map(|archive| archive.get("urls")?.as_array())
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+            Ok(Package {
+                name,
+                urls,
+                version,
+            })
         })
         .collect()
 }
@@ -40,7 +54,9 @@ mod tests {
     fn packages_keep_their_order_and_repeats() {
         let text = "\u{feff}{\"schema\": 1, \"ecosystem\": \"hex\", \"packages\": [
             {\"name\": \"zeta\", \"version\": \"v1.2.0\", \"deps\": []},
-            {\"name\": \"alpha\", \"version\": \" 0.1.0-1 \"},
+            {\"name\": \"alpha\", \"version\": \" 0.1.0-1 \", \"archives\": [
+                {\"urls\": [\"https://a.example/1\", \"https://b.example/1\"]}, {\"urls\": [\"https://a.example/2\"]}
+            ]},
             {\"name\": \"zeta\", \"version\": \"v1.2.0\"}
         ]}";
         let found = packages(text).expect("parses");
@@ -52,6 +68,14 @@ mod tests {
             pairs,
             [("zeta", "v1.2.0"), ("alpha", "0.1.0-1"), ("zeta", "v1.2.0")]
         );
+        let urls = found.iter().map(|package| package.urls.as_slice());
+        let listed = [
+            "https://a.example/1",
+            "https://b.example/1",
+            "https://a.example/2",
+        ]
+        .map(str::to_owned);
+        assert_eq!(urls.collect::<Vec<_>>(), [&[], &listed[..], &[]]);
         assert_eq!(packages("{\"packages\": []}"), Ok(Vec::new()));
     }
 

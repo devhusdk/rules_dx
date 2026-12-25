@@ -6,7 +6,7 @@ use crate::{Error, checked, read_toml};
 pub enum Source {
     Git(String),
     Path,
-    Registry,
+    Registry(String),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -39,7 +39,7 @@ impl From<cargo_lock::Package> for Package {
             source: package.source.map(|source| match source {
                 _ if source.is_git() => Source::Git(source.url().to_string()),
                 _ if source.is_path() => Source::Path,
-                _ => Source::Registry,
+                _ => Source::Registry(source.url().to_string()),
             }),
             version: package.version.to_string(),
         }
@@ -82,6 +82,11 @@ mod tests {
             source,
             version: version.to_owned(),
         }
+    }
+
+    fn registry(source: &str) -> Source {
+        let (_, url) = source.split_once('+').expect("kind");
+        Source::Registry(url.to_owned())
     }
 
     #[test]
@@ -128,9 +133,14 @@ mod tests {
             found("lib", "0.1.0", None, &[]),
             Package {
                 checksum: Some(sum.to_owned()),
-                ..found("syn", "1.0.0", Some(Source::Registry), &[])
+                ..found("syn", "1.0.0", Some(registry(CRATES)), &[])
             },
-            found("syn", "2.0.0", Some(Source::Registry), &[]),
+            found(
+                "syn",
+                "2.0.0",
+                Some(registry("sparse+https://index.example/")),
+                &[],
+            ),
             found("vendored", "1.0.0+build.1", Some(Source::Path), &[]),
         ];
         for form in [
@@ -172,7 +182,7 @@ mod tests {
                 },
                 Package {
                     checksum: Some(sum.to_owned()),
-                    ..found("libc", "0.2.1", Some(Source::Registry), &[])
+                    ..found("libc", "0.2.1", Some(registry(CRATES)), &[])
                 },
             ])
         );

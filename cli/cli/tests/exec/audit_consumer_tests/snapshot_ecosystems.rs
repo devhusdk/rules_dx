@@ -1,6 +1,6 @@
 use super::{
     NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
-    manifest_of, named, run_with,
+    manifest_of, named, results_complete, run_with,
 };
 use crate::audit_live_tests::{write_advisory, write_cached};
 use crate::test_support::Harness;
@@ -151,7 +151,7 @@ fn hex_harness(name: &str, version: &str) -> Harness {
     harness.write_source(
         &format!("third_party/elixir/{}", Ecosystem::Hex.lockfile()),
         &format!(
-            "{{\"ecosystem\":\"hex\",\"packages\":[{{\"name\":\"plug\",\"version\":\"{version}\"}}]}}"
+            "{{\"ecosystem\":\"hex\",\"packages\":[{{\"name\":\"plug\",\"version\":\"{version}\",\"archives\":[{{\"urls\":[\"https://repo.hex.pm/tarballs/plug-{version}.tar\"]}}]}}]}}"
         ),
     );
     harness
@@ -213,7 +213,7 @@ fn maven_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, &maven_module(), false);
     harness.write_source(
         &format!("third_party/{}", Ecosystem::Maven.lockfile()),
-        "{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2,\"artifacts\":{\"com.example:lib\":{\"shasums\":{\"jar\":\"x\"},\"version\":\"1.1\"}}}\n",
+        "{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2,\"artifacts\":{\"com.example:lib\":{\"shasums\":{\"jar\":\"x\"},\"version\":\"1.1\"}},\"repositories\":{\"https://repo1.maven.org/maven2/\":[\"com.example:lib\"]}}\n",
     );
     harness
 }
@@ -352,6 +352,108 @@ fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
     let (code_5, out_5, err_3) = run_with(&["security", "--output=json", "go"], &runner, &harness);
     assert_eq!(code_5, 0i32, "{out_5}{err_3}");
     assert_eq!(findings(&out_5), [], "{out_5}");
+}
+
+#[test]
+fn a_go_module_that_the_project_marks_private_is_unassessed() {
+    let env =
+        |name: &str, value: &str| format!("go_deps.config(go_env = {{\"{name}\": \"{value}\"}})\n");
+    let own = "https://corp.example.com";
+    let proxy = "https://go.example.com";
+    let public = "https://proxy.golang.org";
+    let git = Some(format!("the Git repository {own}"));
+    let private = Some(format!("the private registry {proxy}"));
+    let unnamed = Some("a registry that the lock file does not name".to_owned());
+    for (case, config, bazelrc, source) in [
+        ("public", String::new(), String::new(), None),
+        (
+            "other",
+            env("GOPRIVATE", "example.org"),
+            String::new(),
+            None,
+        ),
+        (
+            "private",
+            env("GOPRIVATE", "example.org,corp.*.com"),
+            String::new(),
+            git.clone(),
+        ),
+        (
+            "no-proxy",
+            env("GONOPROXY", "corp.example.com/own/"),
+            String::new(),
+            git.clone(),
+        ),
+        (
+            "no-sum",
+            env("GONOSUMDB", "corp.example.com"),
+            String::new(),
+            git.clone(),
+        ),
+        (
+            "proxy",
+            env("GOPROXY", &format!("{proxy}/made-up,direct")),
+            String::new(),
+            private.clone(),
+        ),
+        (
+            "public-proxy",
+            env("GOPROXY", &format!("{public},direct")),
+            String::new(),
+            None,
+        ),
+        (
+            "both-proxies",
+            env("GOPROXY", &format!("{public}|{proxy}")),
+            String::new(),
+            private,
+        ),
+        (
+            "direct",
+            env("GOPROXY", "direct"),
+            String::new(),
+            unnamed.clone(),
+        ),
+        (
+            "no-sum-db",
+            env("GOSUMDB", "off"),
+            String::new(),
+            unnamed.clone(),
+        ),
+        (
+            "inherited",
+            "go_deps.config(go_env_inherit = [\"GOPRIVATE\"])\n".to_owned(),
+            String::new(),
+            unnamed,
+        ),
+        (
+            "bazelrc",
+            String::new(),
+            "common --repo_env=GOPRIVATE=corp.example.com\n".to_owned(),
+            git,
+        ),
+    ] {
+        let module = format!("{}{config}", go_module());
+        let harness = consumer_harness(&format!("go-{case}"), &module, false);
+        harness.write_source(
+            &format!("g/{}", manifest_of(Ecosystem::Go)),
+            "module example.com/m\n\ngo 1.22\n\nrequire corp.example.com/own v1.0.0\n",
+        );
+        harness.write_source(
+            &format!("g/{}", Ecosystem::Go.lockfile()),
+            "corp.example.com/own v1.0.0 h1:abc=\n",
+        );
+        harness.write_source(".bazelrc", &bazelrc);
+        write_advisory(&harness, "go", NO_ADVISORIES);
+        let runner = clean_runner();
+        let (code, out, err) = run_with(&["security", "--output=json", "go"], &runner, &harness);
+        assert_eq!(code, i32::from(source.is_some()), "{case}: {out}{err}");
+        assert_eq!(results_complete(&out), source.is_none(), "{case}: {out}");
+        if let Some(source) = source {
+            let wanted = format!("corp.example.com/own in go comes from {source} at v1.0.0");
+            assert!(error_event(&out).1.contains(&wanted), "{case}: {out}");
+        }
+    }
 }
 
 #[test]
@@ -569,4 +671,37 @@ fn consumer_cabal_set_reads_its_freeze_and_the_hackage_snapshot() {
         )],
         "{out}"
     );
+}
+
+#[test]
+fn a_private_maven_repository_is_assessed_only_as_a_mirror() {
+    let harness = maven_harness("maven-private");
+    let lock = format!("third_party/{}", Ecosystem::Maven.lockfile());
+    let own = "https://maven.example.com/central/";
+    harness.write_source(
+        &lock,
+        &format!(
+            r#"{{"artifacts": {{"com.example:lib": {{"version": "1.1"}}}}, "repositories": {{"{own}": ["com.example:lib"]}}}}"#
+        ),
+    );
+    write_advisory(&harness, "maven", MAVEN_ADVISORY);
+    let run = || run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    let (code, out, err) = run();
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(findings(&out), [], "{out}");
+    let wanted =
+        "com.example:lib in maven comes from the private registry https://maven.example.com at 1.1";
+    assert!(out.contains(wanted), "{out}");
+    harness.write_source(
+        "security.toml",
+        &format!("registry_mirrors = [\"{own}\"]\n"),
+    );
+    let (code_2, out_2, err_2) = run();
+    assert_eq!(code_2, 1i32, "{out_2}{err_2}");
+    assert_eq!(
+        findings(&out_2),
+        [("vuln/GHSA-maven-0001".to_owned(), lock)],
+        "{out_2}"
+    );
+    assert!(!out_2.contains("incomplete assessment"), "{out_2}");
 }

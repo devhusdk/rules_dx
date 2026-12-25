@@ -12,16 +12,17 @@ pub fn parse_package_resolved(text: &str) -> Result<Vec<LockedPackage>, DxError>
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?
         .into_iter()
         .map(|pin| {
-            let is_named_by_url =
-                pin.version.is_some() || pin.is_local || is_public_address(&pin.location);
-            let name = if is_named_by_url {
+            let is_public = is_public_address(&pin.location);
+            let name = if pin.is_local || is_public {
                 pin.name()
             } else {
                 pin.identity.clone()
             };
             let source = if pin.is_local {
                 PackageSource::Directory(pin.location)
-            } else if pin.version.is_none() {
+            } else if pin.revision.is_none() {
+                PackageSource::UnnamedRegistry
+            } else if pin.version.is_none() || !is_public {
                 PackageSource::Git(pin.location)
             } else {
                 PackageSource::Registry

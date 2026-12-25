@@ -21,29 +21,16 @@ flutter_library(
     deps = ["@dx_flutter_deps//:flutter"],
 )
 
-failure_test(
-    name = "unsupported_android_platform_fails_test",
-    expected_failure_substring = "must name one or more of android_arm64, android_x86_64",
-    target = "//flutter/tests/fixtures/flutter_app/failures:bad_platform",
-)
-
-failure_test(
-    name = "android_manifest_app_id_fails_test",
-    expected_failure_substring = "flutter_android_app: set applicationId with app_id, not in manifest_values",
-    target = "//flutter/tests/fixtures/flutter_app/failures:manifest_app_id",
-)
-
-failure_test(
-    name = "ios_app_platforms_fail_test",
-    expected_failure_substring = "flutter_ios_app: takes no platforms, it builds for ios_sim_arm64",
-    target = "//flutter/tests/fixtures/flutter_app/failures:ios_platforms",
-)
-
-failure_test(
-    name = "missing_font_fails_test",
-    expected_failure_substring = "is not in the Dart package rooted at flutter/tests/fixtures/flutter_app/failures",
-    target = "//flutter/tests/fixtures/flutter_app/failures:missing_font",
-)
+[failure_test(
+    name = name,
+    expected_failure_substring = substring,
+    target = "//flutter/tests/fixtures/flutter_app/failures:" + target,
+) for name, (target, substring) in {
+    "android_manifest_app_id_fails_test": ("manifest_app_id", "flutter_android_app: set applicationId with app_id, not in manifest_values"),
+    "ios_app_platforms_fail_test": ("ios_platforms", "flutter_ios_app: takes no platforms, it builds for ios_sim_arm64"),
+    "missing_font_fails_test": ("missing_font", "is not in the Dart package rooted at flutter/tests/fixtures/flutter_app/failures"),
+    "unsupported_android_platform_fails_test": ("bad_platform", "must name one or more of android_arm64, android_x86_64"),
+}.items()]
 
 dx_generated_policy(
     name = "policy",

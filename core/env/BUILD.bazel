@@ -36,11 +36,15 @@ env_tool(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "tool_dup_bin_test",
-    expected_failure_substring = "duplicate host name 'alpha'",
-    target = ":tool_dup_bin",
-)
+[failure_test(
+    name = target + "_test",
+    expected_failure_substring = substring,
+    target = target,
+) for target, substring in {
+    "tool_dup_alias": "duplicate host name 'a'",
+    "tool_dup_bin": "duplicate host name 'alpha'",
+    "tool_dup_case": "duplicate host name 'Alpha'",
+}.items()]
 
 env_tool(
     name = "tool_dup_alias",
@@ -53,24 +57,12 @@ env_tool(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "tool_dup_alias_test",
-    expected_failure_substring = "duplicate host name 'a'",
-    target = ":tool_dup_alias",
-)
-
 env_tool(
     name = "tool_dup_case",
     aliases = ["Alpha"],
     bin_name = "alpha",
     executable = ":tool_sh",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "tool_dup_case_test",
-    expected_failure_substring = "duplicate host name 'Alpha'",
-    target = ":tool_dup_case",
 )
 
 env_config(

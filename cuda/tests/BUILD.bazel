@@ -226,12 +226,19 @@ cuda_gpu_check(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "gpu_cc_below_gpu_archs_failure_test",
-    expected_failure_substring = "dx_cuda: min_compute_capability 7.5 is below the lowest arch in gpu_archs (8.9)",
-    target = ":gpu_cc_below_gpu_archs",
+[failure_test(
+    name = target + "_failure_test",
+    expected_failure_substring = substring,
+    target = target,
     target_compatible_with = CUDA_COMPATIBLE_WITH,
-)
+) for target, substring in {
+    "banned_host_copt": "dx_cuda: copt '/wd4100' silences warnings or relaxes device code",
+    "clang_compiler": "dx CUDA targets compile with nvcc only",
+    "component_not_pinned": "dx_cuda: component 'cublas' is not the pinned redistributable",
+    "gpu_cc_below_gpu_archs": "dx_cuda: min_compute_capability 7.5 is below the lowest arch in gpu_archs (8.9)",
+    "missing_gpu_archs": "dx_cuda: gpu_archs is empty",
+    "unsupported_arch": "dx_cuda: arch 'sm_70' is not supported by nvcc 13.4",
+}.items()]
 
 rust_test(
     name = "cublas_device_code_test",
@@ -360,13 +367,6 @@ cuda_library(
     srcs = ["//cuda/tests/fixtures/saxpy:saxpy.cu"],
     gpu_archs = [],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "missing_gpu_archs_failure_test",
-    expected_failure_substring = "dx_cuda: gpu_archs is empty",
-    target = ":missing_gpu_archs",
-    target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 
 _NVCC_STRICT = [
@@ -499,26 +499,11 @@ cuda_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "banned_host_copt_failure_test",
-    size = "small",
-    expected_failure_substring = "dx_cuda: copt '/wd4100' silences warnings or relaxes device code",
-    target = ":banned_host_copt",
-    target_compatible_with = CUDA_COMPATIBLE_WITH,
-)
-
 cuda_library(
     name = "unsupported_arch",
     srcs = ["//cuda/tests/fixtures/saxpy:saxpy.cu"],
     gpu_archs = ["sm_70"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "unsupported_arch_failure_test",
-    expected_failure_substring = "dx_cuda: arch 'sm_70' is not supported by nvcc 13.4",
-    target = ":unsupported_arch",
-    target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 
 cuda_check(
@@ -534,13 +519,6 @@ with_clang_compiler(
     target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 
-failure_test(
-    name = "clang_compiler_failure_test",
-    expected_failure_substring = "dx CUDA targets compile with nvcc only",
-    target = ":clang_compiler",
-    target_compatible_with = CUDA_COMPATIBLE_WITH,
-)
-
 cc_library(
     name = "local_component",
     srcs = ["local_component.cc"],
@@ -552,13 +530,6 @@ cuda_component_library(
     component = ":local_component",
     component_name = "cublas",
     tags = ["manual"],
-    target_compatible_with = CUDA_COMPATIBLE_WITH,
-)
-
-failure_test(
-    name = "component_not_pinned_failure_test",
-    expected_failure_substring = "dx_cuda: component 'cublas' is not the pinned redistributable",
-    target = ":component_not_pinned",
     target_compatible_with = CUDA_COMPATIBLE_WITH,
 )
 

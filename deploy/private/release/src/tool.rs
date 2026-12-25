@@ -44,11 +44,11 @@ mod tests {
     #[test]
     fn spdx_rejects_malformed_locks_and_unknown_flags() {
         let mut argv = argv_for("spdx", 4);
-        argv.push("--lock=npm:package-lock.json".to_owned());
+        argv.push("--lock=npm:pnpm-lock.yaml".to_owned());
         argv.push("--runtimes=r.json".to_owned());
         let _unused = parse(&argv).unwrap();
         for bad in [
-            "--lock=package-lock.json",
+            "--lock=pnpm-lock.yaml",
             "--lock=npm:",
             "--lock=:x",
             "--bogus",
@@ -99,7 +99,7 @@ mod tests {
             "out",
             "dx",
             "rules_dx",
-            "--lock=npm:package-lock.json",
+            "--lock=npm:pnpm-lock.yaml",
             "inv",
             &format!("--lock=go:{go_manifest}"),
         ]))
@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(
             locks,
             vec![
-                ("npm".to_owned(), PathBuf::from("package-lock.json")),
+                ("npm".to_owned(), PathBuf::from("pnpm-lock.yaml")),
                 ("go".to_owned(), PathBuf::from(go_manifest)),
             ]
         );

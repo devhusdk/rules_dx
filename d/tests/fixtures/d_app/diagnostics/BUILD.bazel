@@ -1,4 +1,5 @@
 load("//core:cells.bzl", "cell_setting")
+load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//d/private:kwargs.bzl", "D_CELLS")
@@ -6,11 +7,11 @@ load("//rust:defs.bzl", "rust_test")
 
 package(default_visibility = ["//d/tests/fixtures/d_app:__subpackages__"])
 
-alias(
+exec_tool(
     name = "ldc",
     testonly = True,
-    actual = select({cell_setting("//d/private/toolchain", cell): "@dx_d_toolchains__%s//:dmd" % cell for cell in D_CELLS}),
     target_compatible_with = D_COMPATIBLE_WITH,
+    tool = select({cell_setting("//d/private/toolchain", cell): "@dx_d_toolchains__%s//:dmd" % cell for cell in D_CELLS}),
 )
 
 rust_test(

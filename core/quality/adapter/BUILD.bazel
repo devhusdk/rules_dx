@@ -118,8 +118,6 @@ rust_library(
         "src/zig_guard.rs",
     ],
     compile_data = [":severity_gen"],
-    crate_name = "quality_adapter",
-    crate_root = "src/lib.rs",
     rustc_env = {
         "DX_SEVERITY_GEN": "$(execpath :severity_gen)",
     },
@@ -138,7 +136,6 @@ rust_library(
 
 rust_test(
     name = "quality_adapter_test",
-    size = "small",
     compile_data = [":severity_gen"],
     crate = ":quality_adapter",
     rustc_env = {
@@ -163,10 +160,7 @@ rust_test(
 
 rust_test(
     name = "parsers_test",
-    size = "small",
     srcs = ["tests/parsers_test.rs"],
-    crate_name = "parsers_test",
-    crate_root = "tests/parsers_test.rs",
     deps = [
         ":quality_adapter",
         "//core/quality/adapter/common:quality_finding",

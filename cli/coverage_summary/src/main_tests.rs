@@ -39,7 +39,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
     .expect("events");
     fs::write(
         temp.join("dx-reports/test/profile-test.json"),
-        r#"{"cache":{"actions":1,"hit_percent":100,"remote_hits":1,"disk_hits":0},"wall_micros":0,"critical_path_micros":0}"#,
+        r#"{"cache":{"actions":1,"hit_percent":100,"remote_hits":1,"disk_hits":0},"duration_micros":0,"critical_path_micros":0}"#,
     )
     .expect("profile");
     fs::write(temp.join("summary.md"), "before\n").expect("summary");

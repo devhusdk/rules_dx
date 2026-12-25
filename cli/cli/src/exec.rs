@@ -9,11 +9,13 @@ mod watch;
 mod worktree_tests;
 use core::time::Duration;
 use dx_adopt::SourceTree;
+use dx_error::code::ErrorCode;
 use dx_exec_adopt::AdoptEnv;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
+use dx_exec_core::failure::Failure;
 use dx_exec_sync::ide_refresh::{self, Failed, Request};
-use dx_output::OutputMode;
+use dx_output::{FinishedCounts, OutputMode};
 use dx_process::runner::Holding;
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_update::discover::Fetch as _;
@@ -22,6 +24,7 @@ use dx_worktree::pool::POOL_LOCK_WAIT;
 use dx_worktree::pool::Who;
 use dx_worktree::pool::{hold_busy, lease_for_workspace};
 use std::env;
+use std::io::Write;
 use std::path::Path;
 
 use dx_plan::args::{Command, Invocation};
@@ -32,6 +35,8 @@ pub use dx_exec_core::failure::{
     cancel, install_panic_events, install_panic_hint, set_usage_command,
 };
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
+
+const INIT_FILES_PHASE: &str = "files";
 
 pub(crate) fn execute_until(
     invocation: &Invocation,
@@ -305,23 +310,14 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
 }
 
 fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
-    let adopt_code = execute_adoption(
-        invocation,
-        Env {
-            out: &mut *env.out,
-            err: &mut *env.err,
-            ..env
-        },
-    );
-    if adopt_code != 0i32 {
-        return adopt_code;
-    }
+    let output = invocation.output;
+    let json = output == OutputMode::Json;
     let Env {
         workspace,
         runner,
         query_runner,
         temp_dir,
-        tree: _tree,
+        tree,
         pid,
         nonce,
         out,
@@ -332,43 +328,101 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
+    let init = invocation.command.name();
+    if json && let Err(exit) = common::emit_started(invocation, out) {
+        return exit;
+    }
+    let finish = |sink: &mut dyn Write, code: i32| {
+        if json {
+            let finished = dx_output::command_finished(code, &FinishedCounts::default());
+            return common::emit_event(sink, &finished).map_or_else(|exit| exit, |()| code);
+        }
+        code
+    };
+    let adopted = dx_exec_check::relay_command(
+        (init, INIT_FILES_PHASE),
+        output,
+        out,
+        err,
+        &mut |phase_out, phase_err| {
+            execute_adoption(
+                invocation,
+                Env {
+                    workspace,
+                    runner,
+                    query_runner,
+                    temp_dir,
+                    tree,
+                    pid,
+                    nonce,
+                    out: phase_out,
+                    err: phase_err,
+                    ci,
+                    audit_today,
+                    actions,
+                    proc_root,
+                    edit_commit_json,
+                },
+            )
+        },
+    );
+    match adopted {
+        Ok(0) => {}
+        Ok(code) => return finish(out, code),
+        Err(exit) => return exit,
+    }
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
-    let tree = SourceTree::changing(&root);
+    let changed_tree = SourceTree::changing(&root);
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
-    let generate_code = dx_exec_generate::execute_generate(
-        &generate,
-        Env {
-            workspace: &root,
-            runner,
-            query_runner,
-            temp_dir,
-            tree: &tree,
-            pid,
-            nonce,
-            out,
-            err: &mut *err,
-            ci,
-            audit_today,
-            actions,
-            proc_root,
-            edit_commit_json,
+    let generated = dx_exec_check::relay_command(
+        (init, Command::Generate.name()),
+        output,
+        out,
+        err,
+        &mut |phase_out, phase_err| {
+            dx_exec_generate::execute_generate(
+                &generate,
+                Env {
+                    workspace: &root,
+                    runner,
+                    query_runner,
+                    temp_dir,
+                    tree: &changed_tree,
+                    pid,
+                    nonce,
+                    out: phase_out,
+                    err: phase_err,
+                    ci,
+                    audit_today,
+                    actions,
+                    proc_root,
+                    edit_commit_json,
+                },
+            )
         },
     );
-    if generate_code != 0i32 {
-        return generate_code;
+    match generated {
+        Ok(0) => {}
+        Ok(code) => return finish(out, code),
+        Err(exit) => return exit,
     }
-    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || dx_adopt::detected(&tree)) {
-        Ok(_) => 0,
-        Err(error) => {
-            dx_output::write_stderr(
-                err,
-                format_args!("dx: .dx not synced after generate: {error}\n"),
-            );
-            1
-        }
+    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
+        dx_adopt::detected(&changed_tree)
+    }) {
+        Ok(_) => finish(out, 0),
+        Err(error) => common::report_failure(
+            output,
+            out,
+            err,
+            &Failure::new(
+                ErrorCode::InitFailed,
+                &format!(".dx not synced after generate: {error}"),
+                1,
+            ),
+        ),
     }
 }
 
@@ -429,7 +483,7 @@ mod tests {
     use std::fs;
     use std::io::ErrorKind;
 
-    const QUIET_ROWS: [(Command, &[&str]); 13] = [
+    const QUIET_ROWS: [(Command, &[&str]); 14] = [
         (Command::Generate, &["generate"]),
         (Command::Docs, &["docs"]),
         (Command::Sync, &["sync"]),
@@ -452,6 +506,7 @@ mod tests {
         (Command::Format, &["format"]),
         (Command::Check, &["check"]),
         (Command::Fetch, &["fetch"]),
+        (Command::Deploy, &["deploy", "//app:bin"]),
     ];
 
     const NO_BAZEL_BUILD: [Command; 12] = [
@@ -567,6 +622,9 @@ mod tests {
         let harness = Harness::new(&format!("agent-quiet-{}", words[0]));
         if words[0] == "bench" {
             harness.query.script_stdout("//app:bench\n");
+        }
+        if words[0] == "deploy" {
+            harness.query.script_stdout("False|NONE|NONE|True");
         }
         let run = harness.probe_with(&inv, &[Some(0i32)]);
         run.argv

@@ -24,7 +24,6 @@ rust_binary(
 
 rust_test(
     name = "module_patches_test",
-    size = "small",
     crate = ":module_patches",
 )
 
@@ -61,7 +60,6 @@ run_binary(
 
 python_test(
     name = "applied_patches_test",
-    size = "small",
     srcs = ["applied_patches_test.py"],
     data = [
         ":module_patches.json",
@@ -80,7 +78,6 @@ python_test(
 
 python_test(
     name = "pycache_symlinks_test",
-    size = "small",
     srcs = ["pycache_symlinks_test.py"],
     data = ["@rules_python//python:repositories"],
     dep_group = "dx-python-tools-test",
@@ -94,7 +91,6 @@ python_test(
 
 python_test(
     name = "shipped_index_test",
-    size = "small",
     srcs = ["shipped_index_test.py"],
     data = [
         "//core/modules:toolchain_indexes.bzl",
@@ -113,7 +109,6 @@ python_test(
 
 python_test(
     name = "reproducible_repos_test",
-    size = "small",
     srcs = ["reproducible_repos_test.py"],
     data = [
         ":module_patches.json",
@@ -133,7 +128,6 @@ py_binary(
 
 python_test(
     name = "upstream_unit_test",
-    size = "small",
     srcs = [
         "upstream.py",
         "upstream_test.py",
@@ -148,8 +142,6 @@ module_srcs(name = "module_srcs")
 rust_library(
     name = "dx_user_patches",
     srcs = ["user_patches.rs"],
-    crate_name = "dx_user_patches",
-    crate_root = "user_patches.rs",
     visibility = ["//cli/adopt:__pkg__"],
 )
 

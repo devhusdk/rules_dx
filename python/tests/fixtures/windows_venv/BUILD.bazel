@@ -42,7 +42,6 @@ js_binary(
 
 python_test(
     name = "ctrl_break_test",
-    size = "small",
     srcs = ["ctrl_break_test.py"],
     args = [
         "$(rootpath :interrupted)",

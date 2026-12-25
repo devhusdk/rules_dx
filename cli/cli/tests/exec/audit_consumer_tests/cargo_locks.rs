@@ -275,7 +275,7 @@ fn an_audit_error_event_names_the_broken_file_and_its_line() {
             .filter(|event| event["event"] == "error")
             .collect();
         assert_eq!(errors.len(), 1, "{command} {file}: {out}");
-        assert_eq!(errors[0]["file"], file, "{command}: {out}");
+        assert_eq!(errors[0]["path"], file, "{command}: {out}");
         assert_eq!(errors[0]["line"].as_u64(), line, "{command} {file}: {out}");
     }
 }

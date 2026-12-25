@@ -1,16 +1,17 @@
 use crate::{
-    ActionCounts, BuildFailureEvent, CapabilityEvent, ChangeEffect, ChangeEvent, ChangeKind,
-    ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, DiagnosticEvent, EVENTS, Edit,
-    Excerpt, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent, FindingRecord,
-    FinishedCounts, GenerationDetail, MnemonicCpu, NoticeEvent, Origin, OwnedFileEvent, PackageRef,
-    PhaseWall, PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss,
-    Severity, SkippedTarget, SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts,
-    TestOutcome, build_failure_event, capability_event, change_event, changed_line_coverage_event,
+    ActionCounts, BenchmarkEvent, BenchmarkResult, BuildFailureEvent, CapabilityEvent,
+    ChangeEffect, ChangeEvent, ChangeKind, ChangedLineCoverageEvent, ConfigFileEvent,
+    CoverageEvent, DiagnosticEvent, EVENTS, Edit, Excerpt, FailureDiagnostic, FailureFacts,
+    FailureRelated, FamilyToolsEvent, FileWrite, FindingRecord, FinishedCounts, GenerationDetail,
+    MnemonicCpu, NoticeEvent, Origin, OwnedFileEvent, PackageRef, PhaseWall, PlanFindingEvent,
+    Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss, Severity, SkippedTarget,
+    SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, benchmark_event,
+    build_failure_event, capability_event, change_event, changed_line_coverage_event,
     command_finished, command_started, config_file_event, coverage_event, diagnostic_event,
     error_event, failure_event, family_tools_event, finding_value, generation_error_event,
     init_plan_event, nest_phase_event, notice_event, notice_value, operation_event,
     owned_file_event, report_event, selection_event, skipped_event, slot_event, status_event,
-    summary_event, test_outcome_event, with_correlation,
+    summary_event, test_outcome_event, with_correlation, written_value,
 };
 use dx_error::Location;
 use dx_error::code::ErrorCode;
@@ -116,6 +117,21 @@ fn full_diagnostic() -> Value {
     finding_value(&record)
 }
 
+fn benchmark(full: bool) -> BenchmarkEvent {
+    BenchmarkEvent {
+        results: vec![BenchmarkResult {
+            baseline: full.then_some(1.5),
+            delta_pct: full.then_some(-20.0),
+            iterations: 10,
+            mean: 1.2,
+            name: "parse".to_owned(),
+            stddev: 0.1,
+            unit: "ns".to_owned(),
+        }],
+        target: "//a:bench".to_owned(),
+    }
+}
+
 fn slot(full: bool) -> SlotEvent {
     SlotEvent {
         action: "add".to_owned(),
@@ -161,13 +177,15 @@ fn outcome(full: bool) -> TestOutcome {
     };
     if full {
         built.configuration = Some("c".to_owned());
-        built.status = Some("PASSED".to_owned());
+        built.bazel_status = Some("PASSED".to_owned());
         built.cached = Some(true);
         built.run = Some(1);
         built.shard = Some(1);
         built.attempt = Some(1);
         built.superseded = true;
         built.duration_millis = Some(5);
+        built.size = Some("small".to_owned());
+        built.timeout_seconds = Some(60);
         built.cases_total = Some(2);
         built.cases_failed = Some(1);
         built.cases_error = Some(1);
@@ -274,11 +292,14 @@ fn core_samples() -> Vec<Value> {
         uninstrumented: vec!["b.rs".to_owned()],
     };
     vec![
+        benchmark_event(&benchmark(false)).expect("benchmark"),
+        benchmark_event(&benchmark(true)).expect("benchmark"),
         build_failure_event(&failure(false)).expect("failure"),
         build_failure_event(&failure(true)).expect("failure"),
         capability_event(&capability).expect("capability"),
         change_event(&change, ChangeEffect::Applied, None, true).expect("change"),
         change_event(&change, ChangeEffect::Refused, Some("why"), false).expect("change"),
+        written_value("a.txt", FileWrite::Delete),
         changed_line_coverage_event(&gate).expect("gate"),
         finished(),
         command_finished(1, &FinishedCounts::default()),

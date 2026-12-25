@@ -10,14 +10,11 @@ package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS + ["//deploy:__subpackages
 rust_library(
     name = "dx_semver",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_semver",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_semver_test",
-    size = "small",
     crate = ":dx_semver",
     deps = all_crate_deps(
         normal = True,

@@ -4,8 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 rust_library(
     name = "crate",
     srcs = ["src/lib.rs"],
-    crate_name = "crate",
-    crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
 )
 

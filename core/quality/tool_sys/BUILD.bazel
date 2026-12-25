@@ -20,14 +20,11 @@ rust_library(
         "src/win32.rs",
     ],
     allow_unsafe_code = True,
-    crate_name = "dx_tool_sys",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_tool_sys_test",
-    size = "small",
     srcs = [
         "src/args.rs",
         "src/args_tests.rs",
@@ -48,7 +45,6 @@ rust_test(
     allow_unsafe_code = True,
     coverage_lib = ":dx_tool_sys",
     crate_name = "dx_tool_sys",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

@@ -9,8 +9,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_lock",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_exec_lock",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
@@ -22,7 +20,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_lock_test",
-    size = "small",
     crate = ":dx_exec_lock",
     deps = [
         "//cli/cli:dx_cli_testing",

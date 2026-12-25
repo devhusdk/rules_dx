@@ -21,7 +21,6 @@ exports_files(
 
 python_test(
     name = "supported_surface_test",
-    size = "small",
     srcs = [
         "supported_surface.py",
         "supported_surface_test.py",

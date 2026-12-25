@@ -17,8 +17,6 @@ real_source_target(
 rust_binary(
     name = "dx_progenitor",
     srcs = ["main.rs"],
-    crate_name = "dx_progenitor",
-    crate_root = "main.rs",
     edition = "2021",
     tags = ["manual"],
     deps = all_crate_deps(normal = True),
@@ -26,7 +24,6 @@ rust_binary(
 
 rust_test(
     name = "dx_progenitor_bin_test",
-    size = "small",
     crate = ":dx_progenitor",
     deps = all_crate_deps(
         normal = True,

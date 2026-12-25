@@ -15,14 +15,11 @@ rust_library(
         "src/run.rs",
         "src/test_filter.rs",
     ],
-    crate_name = "dx_exec_workflow",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/codegen:dx_codegen",
-        "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_deploy:dx_exec_deploy",
@@ -39,7 +36,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_workflow_test",
-    size = "small",
     srcs = [
         "src/filter_tests.rs",
         "src/lib.rs",
@@ -58,7 +54,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_workflow",
     crate_name = "dx_exec_workflow",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -69,7 +64,6 @@ rust_test(
         "//cli/bep/testing:dx_bep_testing",
         "//cli/cli:dx_cli_testing",
         "//cli/codegen:dx_codegen",
-        "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_deploy:dx_exec_deploy",

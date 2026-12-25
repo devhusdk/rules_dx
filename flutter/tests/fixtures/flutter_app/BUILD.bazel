@@ -47,9 +47,7 @@ apple_simulator_launch(
 
 rust_test(
     name = "inspect_ios_app_test",
-    size = "small",
     srcs = ["ios/inspect_app_test.rs"],
-    crate_root = "ios/inspect_app_test.rs",
     data = [":ios_app_ipa"],
     env = {
         "DX_IOS_APP": "$(rootpath :ios_app_ipa)",
@@ -67,7 +65,6 @@ rust_test(
     name = "ios_simulator_smoke_test",
     size = "medium",
     srcs = ["ios/simulator_smoke_test.rs"],
-    crate_root = "ios/simulator_smoke_test.rs",
     data = [
         ":ios_app_ipa",
         "//apple:declared_simulator",

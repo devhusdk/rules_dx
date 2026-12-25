@@ -18,7 +18,6 @@ powershell_library(
 
 powershell_test(
     name = "greeter_test",
-    size = "small",
     srcs = ["Greeter.Tests.ps1"],
     data = ["Greeter.Describe.ps1"],
     deps = [
@@ -29,7 +28,6 @@ powershell_test(
 
 powershell_test(
     name = "describe_command_subject_test",
-    size = "small",
     srcs = ["DescribeCommand.ps1"],
     tags = ["manual"],
     deps = ["//powershell:pester"],
@@ -43,7 +41,6 @@ dx_conformance_fail_test(
 
 powershell_test(
     name = "describe_main_subject_test",
-    size = "small",
     srcs = ["DescribeMain.ps1"],
     tags = ["manual"],
     deps = ["//powershell:pester"],
@@ -57,7 +54,6 @@ dx_conformance_fail_test(
 
 powershell_test(
     name = "describe_nested_subject_test",
-    size = "small",
     srcs = ["DescribeNested.ps1"],
     tags = ["manual"],
     deps = ["//powershell:pester"],
@@ -71,7 +67,6 @@ dx_conformance_fail_test(
 
 powershell_test(
     name = "describe_sourced_subject_test",
-    size = "small",
     srcs = ["DescribeSourced.ps1"],
     data = ["Empty.Describe.ps1"],
     tags = ["manual"],
@@ -86,7 +81,6 @@ dx_conformance_fail_test(
 
 powershell_test(
     name = "describe_unused_test",
-    size = "small",
     srcs = ["DescribeUnused.ps1"],
     deps = ["//powershell:pester"],
 )

@@ -55,7 +55,6 @@ rust_test(
     name = "shm_release_test",
     timeout = "moderate",
     srcs = ["shm_release_test.rs"],
-    crate_root = "shm_release_test.rs",
     data = [
         "corpus/planted",
         ":shm_fuzz",

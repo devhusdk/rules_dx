@@ -21,8 +21,6 @@ rust_library(
         "src/state_loss.rs",
         "src/stderr_tail.rs",
     ],
-    crate_name = "dx_process",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//dx:__subpackages__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -40,7 +38,6 @@ rust_library(
 
 rust_test(
     name = "dx_process_test",
-    size = "small",
     srcs = [
         "src/bazel_place.rs",
         "src/bazel_place_tests.rs",
@@ -71,7 +68,6 @@ rust_test(
     ],
     coverage_lib = ":dx_process",
     crate_name = "dx_process",
-    crate_root = "src/lib.rs",
     data = [
         "//tools/testing/process_probe",
         "//tools/testing/stub_tool",

@@ -77,11 +77,8 @@ language_generation_test(name = "generation_test")
 
 rust_test(
     name = "harness_test",
-    size = "small",
     testonly = True,
     srcs = ["harness_test.rs"],
-    crate_name = "harness_test",
-    crate_root = "harness_test.rs",
     data = [
         "@dx_gazelle//:gazelle",
     ],
@@ -110,7 +107,10 @@ go_test(
         "package_tests_test.go",
         "parser_test.go",
     ],
-    data = ["//core/modules:versions.bzl"],
+    data = [
+        "//core/modules:versions.bzl",
+        "//gazelle/rust/tests:built_crates.json",
+    ],
     embed = [":rust"],
     deps = [
         "//gazelle/common/fixture",

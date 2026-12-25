@@ -17,8 +17,6 @@ config_tools_gen(
 rust_library(
     name = "dx_tool_configs",
     srcs = [":tool_configs_gen"],
-    crate_name = "dx_tool_configs",
-    crate_root = ":tool_configs_gen",
     visibility = VIS_CLI + VIS_QUALITY,
 )
 
@@ -32,8 +30,6 @@ rust_library(
     name = "dx_shipped_configs",
     srcs = [":shipped_configs_gen"],
     compile_data = ["//core/quality/configs:files"],
-    crate_name = "dx_shipped_configs",
-    crate_root = ":shipped_configs_gen",
     visibility = VIS_CLI + ["//tools/testing:__pkg__"],
 )
 
@@ -45,8 +41,6 @@ rust_library(
         "src/roots.rs",
         "src/sync.rs",
     ],
-    crate_name = "dx_generate",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
         "//deploy/private/release:__pkg__",
         "//tools/testing:__pkg__",
@@ -65,7 +59,6 @@ rust_library(
 
 rust_test(
     name = "dx_generate_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/references.rs",
@@ -77,7 +70,6 @@ rust_test(
     ],
     coverage_lib = ":dx_generate",
     crate_name = "dx_generate",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

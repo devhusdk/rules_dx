@@ -11,8 +11,6 @@ exports_files(["Cargo.toml"])
 rust_library(
     name = "qt_rust_bridge",
     srcs = ["src/lib.rs"],
-    crate_name = "qt_rust_bridge",
-    crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = all_crate_deps(normal = True),
 )
@@ -34,7 +32,6 @@ real_source_target(
 
 rust_test(
     name = "qt_rust_bridge_test",
-    size = "small",
     crate = ":qt_rust_bridge",
     deps = all_crate_deps(
         normal = True,

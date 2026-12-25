@@ -31,21 +31,17 @@ exports_files(
 rust_library(
     name = "dx_site_browser",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_site_browser",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/atomic_fs:dx_atomic_fs"],
 )
 
 rust_test(
     name = "dx_site_browser_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":dx_site_browser",
     crate_name = "dx_site_browser",
-    crate_root = "src/lib.rs",
     data = ["//tools/testing/stub_tool"],
     env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
     deps = all_crate_deps(

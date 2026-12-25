@@ -15,7 +15,6 @@ julia_library(
 
 julia_test(
     name = "tile_test",
-    size = "small",
     srcs = ["tile_test.jl"],
     deps = [":Tile"],
 )

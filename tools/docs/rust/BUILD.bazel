@@ -33,10 +33,7 @@ rust_docs_shard_files(
 
 rust_test(
     name = "rustdoc_json_paths_test",
-    size = "small",
     srcs = ["rustdoc_json_paths_test.rs"],
-    crate_name = "rustdoc_json_paths_test",
-    crate_root = "rustdoc_json_paths_test.rs",
     data = [":fixture_rustdoc_json"],
     env = {"DX_FIXTURE_RUSTDOC": "$(rootpath :fixture_rustdoc_json)"},
     deps = ["//tools/testing:dx_testing"],
@@ -44,10 +41,7 @@ rust_test(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         ":fixture_aspect_shard",
         ":fixture_rustdoc_json",

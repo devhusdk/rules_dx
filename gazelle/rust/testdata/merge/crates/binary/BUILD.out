@@ -8,12 +8,9 @@ filegroup(
 rust_binary(
     name = "binary",
     srcs = ["src/main.rs"],
-    crate_name = "binary",
-    crate_root = "src/main.rs",
 )
 
 rust_test(
     name = "binary_test",
-    size = "small",
     crate = ":binary",
 )

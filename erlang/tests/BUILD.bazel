@@ -138,9 +138,7 @@ elixirc_logs(
 
 rust_test(
     name = "elixirc_log_test",
-    size = "small",
     srcs = ["elixirc_log_test.rs"],
-    crate_root = "elixirc_log_test.rs",
     data = [":warns_elixirc_logs"],
     env = {"DX_ELIXIRC_LOG": "$(rlocationpath :warns_elixirc_logs)"},
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,

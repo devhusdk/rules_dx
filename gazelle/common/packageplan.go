@@ -24,9 +24,7 @@ func PlanTest(kind, src string, targetName func(src string) (string, error), par
 	if err != nil {
 		return PlannedRule{}, err
 	}
-	planned := PlanSources(kind, name, src, []string{src}, parse)
-	SizeSmall(planned.Rule)
-	return planned, nil
+	return PlanSources(kind, name, src, []string{src}, parse), nil
 }
 
 type PackagePlan struct {

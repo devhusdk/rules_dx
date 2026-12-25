@@ -138,8 +138,23 @@ single_version_override(
     patches = [
         "//patches/avro-cpp:iterator.patch",
         "//patches/avro-cpp:imported_schemas.patch",
+        "//patches/avro-cpp:json_unused_variable.patch",
     ],
     version = "1.12.0.bcr.1",
+)
+
+single_version_override(
+    module_name = "boost.filesystem",
+    patch_strip = 1,
+    patches = ["//patches/boost.filesystem:posix_symloop_max.patch"],
+    version = "1.87.0",
+)
+
+single_version_override(
+    module_name = "zstd",
+    patch_strip = 1,
+    patches = ["//patches/zstd:clang_cl_unused_functions.patch"],
+    version = "1.5.7.bcr.1",
 )
 
 # Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #20158
@@ -204,6 +219,7 @@ _LLVM_PATCHES = [
     "//patches/llvm:runtime_dx_settings_reset.patch",
     "//patches/llvm:unused_runtime_link_args.patch",
     "//patches/llvm:with_cfg_no_java_rules.patch",
+    "//patches/llvm:clang_cl_runtime_flags.patch",
 ]
 
 # floor: equals tested
@@ -353,6 +369,12 @@ single_version_override(
 )
 
 bazel_dep(name = "googletest", version = "1.18.0.bcr.1", dev_dependency = True)
+single_version_override(
+    module_name = "googletest",
+    patch_strip = 1,
+    patches = ["//patches/googletest:unused_path_separator.patch"],
+    version = "1.18.0.bcr.1",
+)
 
 # floor: equals tested
 bazel_dep(name = "google_benchmark", version = "1.10.0")
@@ -627,6 +649,7 @@ single_version_override(
         "//patches/protobuf:upb_encoder_clang_cl_arm64.patch",
         "//patches/protobuf:edition_defaults_python_reset.patch",
         "//patches/protobuf:descriptor_set_path_mapping.patch",
+        "//patches/protobuf:clang_cl_diagnostics.patch",
     ],
     version = "37.1",
 )
@@ -1836,6 +1859,7 @@ dx_pins.archive(
         "//patches/rules_haskell:merge_objects_zig.patch",
         "//patches/rules_haskell:mingw_external_include_paths.patch",
         "//patches/rules_haskell:external_headers.patch",
+        "//patches/rules_haskell:cc_wrapper_assembler_flags.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -3014,6 +3038,12 @@ use_repo(zig_hub, "zig_zig.tests.fixtures.zig_deps")
 
 # floor: equals tested
 bazel_dep(name = "lua", version = "5.5.0")
+single_version_override(
+    module_name = "lua",
+    patch_strip = 1,
+    patches = ["//patches/lua:windows_define.patch"],
+    version = "5.5.0",
+)
 
 register_toolchains("//toolchains/lua:all")
 

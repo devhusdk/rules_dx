@@ -11,14 +11,11 @@ exports_files(["src/lib.rs"])
 rust_library(
     name = "dx_docs_serve",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_docs_serve",
-    crate_root = "src/lib.rs",
     deps = ["//core/quality/portable_name:dx_portable_name"],
 )
 
 rust_test(
     name = "dx_docs_serve_test",
-    size = "small",
     crate = ":dx_docs_serve",
     deps = [
         "//cli/test_scratch:dx_test_scratch",

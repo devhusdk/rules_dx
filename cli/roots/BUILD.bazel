@@ -11,14 +11,11 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_roots",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_roots",
-    crate_root = "src/lib.rs",
     deps = [],
 )
 
 rust_test(
     name = "dx_roots_test",
-    size = "small",
     crate = ":dx_roots",
     deps = [],
 )

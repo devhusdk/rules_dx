@@ -26,7 +26,6 @@ use dx_output::{
     notice_value,
 };
 use dx_path::state::GENERATE_CLEAN;
-use dx_plan::args::Command;
 use dx_plan::args::{GenerateRequest, Invocation, stamp_options};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
@@ -34,7 +33,6 @@ use dx_plan::plan::{
     GENERATE_ENV_INTENDED, GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE,
     generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
 };
-use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolveError, ResolvedScope, module_head, resolve_for_generate};
 use dx_process::root_lock::require_workspace_registries_to_build;
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
@@ -224,15 +222,6 @@ fn run_generate_request(
     kind: &mut PhaseKind,
     effects: &mut PhaseEffects,
 ) -> i32 {
-    match plan_reports(
-        env.workspace,
-        Command::Generate,
-        &request.common.reports,
-        &request.common.output,
-    ) {
-        Ok(_) => {}
-        Err(error) => return pre_exec(request.common.output, env.out, env.err, &error.to_string()),
-    }
     let resolved = match resolve_for_generate(&request.targets, env.tree) {
         Ok(resolved) => resolved,
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),

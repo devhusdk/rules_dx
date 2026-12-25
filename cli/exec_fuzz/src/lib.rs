@@ -194,7 +194,13 @@ fn fuzz_targets(
             app_args.extend(["--jobs".to_owned(), jobs.to_string()]);
         }
         let run = runner_label(label);
-        let plan = match plan_run(&run, &[], &app_args, BuildMode::Dev, startup) {
+        let plan = match plan_run(
+            &run,
+            invocation.raw_bazel_options(),
+            &app_args,
+            BuildMode::Dev,
+            startup,
+        ) {
             Ok(plan) => plan,
             Err(error) => {
                 return Err(pre_exec(invocation.output, out, err, &error.to_string()));
@@ -271,7 +277,7 @@ mod tests {
             .borrow_mut()
             .push(labels("//fixture:x\n"));
         harness.write_source(".cache/dx/fuzz/fixture/x/crash-abc", "boom");
-        let inv = invocation(&["fuzz", "//fixture:x", "--budget", "1s"]);
+        let inv = invocation(&["fuzz", "//fixture:x", "--budget", "1s", "--offline"]);
         let mut err = Vec::new();
         let run = harness.probe_streams(&inv, &[Some(77i32)], &mut Vec::new(), &mut err);
         let err_3 = String::from_utf8(err).expect("stderr");
@@ -290,6 +296,11 @@ mod tests {
         );
         let argv = &run.argv[0];
         assert!(argv.contains(&"//fixture:x_run".to_owned()), "{argv:?}");
+        let separator = argv.iter().position(|arg| arg == "--");
+        let offline = argv
+            .iter()
+            .position(|arg| arg == "--repository_disable_download");
+        assert!(offline.is_some() && offline < separator, "{argv:?}");
         for arg in ["--time", "1", "--out", ".cache/dx/fuzz/fixture/x/"] {
             assert!(argv.contains(&arg.to_owned()), "{argv:?}");
         }

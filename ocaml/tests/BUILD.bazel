@@ -60,9 +60,7 @@ test_suite(
 
 rust_test(
     name = "collect_test",
-    size = "small",
     srcs = ["collect_test.rs"],
-    crate_root = "collect_test.rs",
     data = [
         "//ocaml/private/coverage:collect",
         "//ocaml/private/coverage:collect_test_upstream",
@@ -76,9 +74,7 @@ rust_test(
 
 rust_test(
     name = "elf_needed_test",
-    size = "small",
     srcs = ["elf_needed_test.rs"],
-    crate_root = "elf_needed_test.rs",
     data = [
         "//ocaml/coverage:bisect_driver_exe",
         "//ocaml/private/coverage:bisect_report",
@@ -99,9 +95,7 @@ rust_test(
 
 rust_test(
     name = "zanuda_test",
-    size = "small",
     srcs = ["zanuda_test.rs"],
-    crate_root = "zanuda_test.rs",
     data = [
         "//core/quality/configs/zanuda:config.txt",
         "//ocaml/private/quality:clean_cmts",
@@ -123,9 +117,7 @@ rust_test(
 
 rust_test(
     name = "cmt_builddir_test",
-    size = "small",
     srcs = ["cmt_builddir_test.rs"],
-    crate_root = "cmt_builddir_test.rs",
     data = [
         ":ocamlc",
         "//ocaml/tests/fixtures/runtime:typed_trees",
@@ -143,9 +135,7 @@ rust_test(
 
 rust_test(
     name = "dune_stub_paths_test",
-    size = "small",
     srcs = ["dune_stub_paths_test.rs"],
-    crate_root = "dune_stub_paths_test.rs",
     data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
     env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
     tags = ["no-coverage"],
@@ -168,10 +158,7 @@ dx_dune_bootstrap(
 
 rust_test(
     name = "dune_bootstrap_test",
-    size = "small",
     srcs = ["dune_bootstrap_test.rs"],
-    crate_name = "dune_bootstrap_test",
-    crate_root = "dune_bootstrap_test.rs",
     data = [
         ":dune_first",
         ":dune_second",
@@ -234,10 +221,7 @@ write_file(
 
 rust_test(
     name = "ocaml_warnings_test",
-    size = "small",
     srcs = ["ocaml_warnings_test.rs"],
-    crate_name = "ocaml_warnings_test",
-    crate_root = "ocaml_warnings_test.rs",
     data = [
         ":ocamlc",
         ":warning_opts_json",

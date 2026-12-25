@@ -19,8 +19,6 @@ rust_library(
         "src/prune.rs",
         "src/release.rs",
     ],
-    crate_name = "dx_exec_worktree",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
@@ -33,7 +31,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_worktree_test",
-    size = "small",
     srcs = [
         "src/add.rs",
         "src/event.rs",
@@ -57,7 +54,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_worktree",
     crate_name = "dx_exec_worktree",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

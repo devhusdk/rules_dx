@@ -10,6 +10,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_core",
     srcs = [
+        "src/app_events.rs",
         "src/audit_policy.rs",
         "src/bazel_hint.rs",
         "src/common.rs",
@@ -17,8 +18,6 @@ rust_library(
         "src/guidance.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_exec_core",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -39,8 +38,8 @@ rust_library(
 
 rust_test(
     name = "dx_exec_core_test",
-    size = "small",
     srcs = [
+        "src/app_events.rs",
         "src/audit_policy.rs",
         "src/audit_policy_tests.rs",
         "src/bazel_hint.rs",
@@ -52,7 +51,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_core",
     crate_name = "dx_exec_core",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

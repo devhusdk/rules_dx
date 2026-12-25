@@ -48,7 +48,6 @@ rust_library(
     ],
     compile_data = ["//haskell:pins.json"],
     crate_name = "dx_depcheck",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -72,8 +71,6 @@ rust_library(
 rust_binary(
     name = "depcheck",
     srcs = ["src/main.rs"],
-    crate_name = "depcheck",
-    crate_root = "src/main.rs",
     deps = [
         ":depcheck_lib",
         "//cli/ecosystems:dx_ecosystems",
@@ -97,7 +94,6 @@ binary_exit_test(
 
 rust_test(
     name = "depcheck_test",
-    size = "small",
     srcs = [
         "src/consistency.rs",
         "src/dep_key.rs",
@@ -149,7 +145,6 @@ rust_test(
     compile_data = ["//haskell:pins.json"],
     coverage_lib = ":depcheck_lib",
     crate_name = "dx_depcheck",
-    crate_root = "src/lib.rs",
     data = ["//cli/depcheck/testdata:manifests"],
     deps = [
         "//cli/ecosystems:dx_ecosystems",
@@ -176,7 +171,6 @@ rust_test(
 
 rust_test(
     name = "depcheck_bin_test",
-    size = "small",
     crate = ":depcheck",
     deps = [
         ":depcheck_lib",
@@ -194,10 +188,7 @@ exports_files(
 
 rust_test(
     name = "repo_locks_test",
-    size = "small",
     srcs = ["repo_locks_test.rs"],
-    crate_name = "repo_locks_test",
-    crate_root = "repo_locks_test.rs",
     data = [
         ":depcheck",
         "//:package.json",
@@ -240,10 +231,7 @@ rust_test(
 
 rust_test(
     name = "adopt_locks_test",
-    size = "small",
     srcs = ["adopt_locks_test.rs"],
-    crate_name = "adopt_locks_test",
-    crate_root = "adopt_locks_test.rs",
     data = [
         ":depcheck",
         "//cli/depcheck/testdata:prettier_lock/package.json",

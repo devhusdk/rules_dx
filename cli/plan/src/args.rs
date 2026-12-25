@@ -73,8 +73,8 @@ pub enum ArgsError {
     NeedsJson { option: &'static str },
     #[error("option \"--plan-only\" requires a scope")]
     PlanOnlyNeedsScope,
-    #[error("option \"--platforms\" lints only; it cannot be combined with --apply or --diff")]
-    PlatformsNeedCheck,
+    #[error("option \"--hosts\" lints only; it cannot be combined with --apply or --diff")]
+    HostsNeedCheck,
     #[error(
         "unsupported scope {scope:?}: package-relative labels resolve against the current directory; spell the workspace label starting with //"
     )]

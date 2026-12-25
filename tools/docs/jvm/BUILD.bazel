@@ -22,12 +22,10 @@ filegroup(
 
 rust_test(
     name = "java_extract_test",
-    size = "small",
     srcs = [
         "extract_driver.rs",
         "java_extract_test.rs",
     ],
-    crate_name = "java_extract_test",
     crate_root = "java_extract_test.rs",
     data = [
         ":fixture_shapes_json",
@@ -87,12 +85,10 @@ java_binary(
 
 rust_test(
     name = "kotlin_extract_test",
-    size = "small",
     srcs = [
         "extract_driver.rs",
         "kotlin_extract_test.rs",
     ],
-    crate_name = "kotlin_extract_test",
     crate_root = "kotlin_extract_test.rs",
     data = [
         ":dokka_extract_release",
@@ -122,12 +118,10 @@ rust_test(
 
 rust_test(
     name = "scala_extract_test",
-    size = "small",
     srcs = [
         "extract_driver.rs",
         "scala_extract_test.rs",
     ],
-    crate_name = "scala_extract_test",
     crate_root = "scala_extract_test.rs",
     data = [
         ":scaladoc_extract_release",

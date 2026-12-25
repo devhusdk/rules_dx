@@ -6,28 +6,9 @@ mod tests {
         Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind, expect_args_contain,
         finished_event, graph_rule, invocation, json_events, plan_summaries, stderr_diagnostics,
     };
-    use dx_plan::args::Command;
-    use dx_plan::args::ReportRequest;
     use dx_plan::args::parse;
     use dx_plan::plan::BAZEL_SETTINGS;
     use dx_plan::resolve::ResolveError;
-
-    #[test]
-    fn run_correlation_is_always_valid() {
-        assert_eq!(run_correlation("//app:bin"), "run://app:bin");
-        let long = format!("//{}:bin", "a".repeat(200));
-        for target in ["@repo//x", "@repo//x:y+z", "//app:bin~tag", long.as_str()] {
-            let correlation = run_correlation(target);
-            validation::check_correlation(&correlation)
-                .unwrap_or_else(|error| panic!("{target}: {error:?}"));
-            assert!(correlation.starts_with("run:"), "{correlation}");
-        }
-        assert_eq!(
-            run_correlation("@repo//x").strip_prefix("run:_repo//x-"),
-            dx_digest::sha256_hex(b"@repo//x").get(..16)
-        );
-        assert_ne!(run_correlation("@a//x"), run_correlation("+a//x"));
-    }
 
     #[test]
     fn run_json_correlates_label_with_at_sign() {
@@ -39,7 +20,7 @@ mod tests {
         let events = json_events(&out);
         let error = event(&events, "error");
         let correlation = error["correlation"].as_str().expect("correlation");
-        validation::check_correlation(correlation).expect("valid correlation");
+        dx_output::check_correlation(correlation).expect("valid correlation");
         assert!(correlation.starts_with("run:_repo//app:bin-"), "{out}");
     }
 
@@ -427,7 +408,7 @@ mod tests {
         assert_eq!(event_codes(&events), ["application_failed"], "{out}");
         let error = event(&events, "error");
         assert_eq!(error["cause"], serde_json::json!("application"), "{out}");
-        assert_eq!(error["status"], serde_json::json!(7i32), "{out}");
+        assert_eq!(error["exit_code"], serde_json::json!(7i32), "{out}");
         assert_eq!(
             error["correlation"],
             serde_json::json!("run://app:bin"),
@@ -451,7 +432,7 @@ mod tests {
             serde_json::json!("application"),
             "{out}"
         );
-        assert_eq!(errors[0]["status"], serde_json::json!(7i32), "{out}");
+        assert_eq!(errors[0]["exit_code"], serde_json::json!(7i32), "{out}");
         assert_eq!(
             errors[0]["correlation"],
             serde_json::json!("run://a:bin"),
@@ -488,7 +469,7 @@ mod tests {
                 serde_json::json!("application"),
                 "{out}"
             );
-            assert_eq!(errors[0]["status"], serde_json::json!(36i32), "{out}");
+            assert_eq!(errors[0]["exit_code"], serde_json::json!(36i32), "{out}");
             assert_eq!(finished_event(&events)["exit_code"], 36i32, "{out}");
         }
         let harness = Harness {
@@ -650,41 +631,6 @@ mod tests {
         assert!(err.contains("no_runnable"), "{err}");
     }
 
-    fn run_invocation(
-        command: Command,
-        output: OutputMode,
-        reports: Vec<ReportRequest>,
-    ) -> Invocation {
-        let mut invocation = invocation(&["run", "//app:bin"]);
-        invocation.command = command;
-        invocation.output = output;
-        invocation.reports = reports;
-        invocation
-    }
-
-    #[test]
-    fn run_manual_invocations_cover_defense_branches() {
-        let harness = Harness::new("run-manual-report");
-        let inv = run_invocation(
-            Command::Run,
-            OutputMode::Text { quiet: false },
-            vec![ReportRequest {
-                format: "junit".to_owned(),
-                destination: "out.xml".to_owned(),
-            }],
-        );
-        let (code, _, err) = harness.execute_with(&inv, &harness.runner());
-        assert_eq!(code, 2i32, "{err}");
-
-        let harness_5 = Harness::new("run-manual-json");
-        let inv_2 = run_invocation(Command::Run, OutputMode::Json, Vec::new());
-        let (code_5, out, _) = harness_5.execute_with(&inv_2, &harness_5.runner());
-        assert_eq!(code_5, 0i32, "{out}");
-        let events = json_events(&out);
-        assert_eq!(event_kinds(&events)[0], "command_started", "{out}");
-        assert_eq!(finished_event(&events)["exit_code"], 0i32, "{out}");
-    }
-
     #[test]
     fn run_profile_flags_reach_bazel_argv() {
         for (words, flag) in [
@@ -811,7 +757,7 @@ mod tests {
                     assert_eq!(event_codes(&events), ["application_failed"], "{out}");
                     let errors = events_of_kind(&events, "error");
                     assert_eq!(errors[0]["cause"], "application", "{out}");
-                    assert_eq!(errors[0]["status"], 139i32, "{out}");
+                    assert_eq!(errors[0]["exit_code"], 139i32, "{out}");
                     assert_eq!(errors[0]["correlation"], "run://a:one", "{out}");
                     assert_eq!(
                         errors[0]["message"], "bazel run //a:one terminated by signal 11",
@@ -873,24 +819,25 @@ mod tests {
 
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_exec_core::app_events::{
+    application_failed_event, emit_target_operation, target_correlation,
+};
 use dx_exec_core::common::{
     AppExit, Env, Failure, app_exited_line, app_signalled_line, bazel_exit_event,
     bazel_failure_code, emit_built, emit_event, kept_child, pre_exec, report_failure,
     resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable, run_bazel_withdrawable,
 };
 use dx_exec_reports::lock_tools::{incompatible_keys, label_key};
-use dx_output::validation;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
-    operation_event,
 };
 use dx_plan::args::Invocation;
 use dx_plan::plan::{BuildPlan, plan_run, plan_run_build, run_probe};
-use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{QueryRunner, resolve_run};
 use std::io::Write;
 use std::path::Path;
 
+const CORRELATION: &str = "run";
 const WITHDRAW_SIGNAL: i32 = 15;
 
 #[derive(Clone, Copy)]
@@ -1077,16 +1024,6 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
         proc_root: _proc_root,
         edit_commit_json: _edit_commit_json,
     } = env;
-    let planned_reports = match plan_reports(
-        workspace,
-        invocation.command,
-        &invocation.reports,
-        &invocation.output,
-    ) {
-        Ok(planned) => planned,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    };
-    debug_assert!(planned_reports.is_empty(), "dx run takes no --report");
     let targets = match resolve_run(
         &invocation.targets,
         workspace,
@@ -1194,54 +1131,6 @@ fn withdrawn(invocation: &Invocation, out: &mut dyn Write, err: &mut dyn Write) 
     code
 }
 
-fn run_correlation(target: &str) -> String {
-    let plain = format!("run:{target}");
-    if validation::check_correlation(&plain).is_ok() {
-        return plain;
-    }
-    let mapped: String = target
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || matches!(ch, '/' | '_' | ':' | '.' | '-') {
-                ch
-            } else {
-                '_'
-            }
-        })
-        .take(128usize.saturating_sub("run:-".len()).saturating_sub(16))
-        .collect();
-    let digest: String = dx_digest::sha256_hex(target.as_bytes())
-        .chars()
-        .take(16)
-        .collect();
-    format!("run:{mapped}-{digest}")
-}
-
-fn emit_run_operations(out: &mut dyn Write, command: &str, targets: &[String]) -> Result<(), i32> {
-    use dx_output::with_correlation;
-    for target in targets {
-        let scope = [target.clone()];
-        let correlation = run_correlation(target);
-        let event = operation_event(command, "execute", Some(&scope))
-            .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event));
-        emit_built(out, event)?;
-    }
-    Ok(())
-}
-
-fn application_failed_event(
-    target: &str,
-    code: i32,
-    signal: Option<i32>,
-) -> Result<serde_json::Value, dx_output::OutputError> {
-    let message = match signal {
-        Some(signo) => format!("bazel run {target} terminated by signal {signo}"),
-        None => format!("bazel run {target} exited {code} (see stderr diagnostics)"),
-    };
-    let event = bazel_exit_event(ErrorCode::ApplicationFailed, &message, code, "execute")?;
-    Ok(dx_output::with_correlation(event.clone(), &run_correlation(target)).unwrap_or(event))
-}
-
 fn finish_run(
     invocation: &Invocation,
     out: &mut dyn Write,
@@ -1260,7 +1149,15 @@ fn finish_run(
         return code;
     }
     if let Some(target) = failed
-        && let Err(stop) = emit_built(out, application_failed_event(target, code, signal))
+        && let Err(stop) = emit_built(
+            out,
+            application_failed_event(
+                target,
+                &target_correlation(CORRELATION, target),
+                code,
+                signal,
+            ),
+        )
     {
         return kept_child(err, code, stop);
     }
@@ -1290,8 +1187,15 @@ fn run_targets(
         if let Err(exit) = emit_built(out, command_started(invocation.command.name(), "default")) {
             return exit;
         }
-        if let Err(exit) = emit_run_operations(out, invocation.command.name(), targets) {
-            return exit;
+        for target in targets {
+            if let Err(exit) = emit_target_operation(
+                out,
+                invocation.command.name(),
+                target,
+                &target_correlation(CORRELATION, target),
+            ) {
+                return exit;
+            }
         }
     }
     if let Err(exit) = report_skipped(invocation.output, out, err, skipped) {

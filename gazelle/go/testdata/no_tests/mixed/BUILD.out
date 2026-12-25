@@ -9,7 +9,6 @@ go_library(
 
 go_test(
     name = "mixed_test",
-    size = "small",
     srcs = [
         "fuzz_test.go",
         "helpers_test.go",

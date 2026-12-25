@@ -467,7 +467,7 @@ pub(super) fn account_stream(
             target: summary.label.clone(),
             configuration: summary.configuration.clone(),
             outcome: summary_outcome(status),
-            status: summary.overall_status.clone(),
+            bazel_status: summary.overall_status.clone(),
             ..TestOutcome::default()
         });
     }
@@ -566,7 +566,7 @@ pub(super) fn results_document(
         .into_iter()
         .collect::<Result<Vec<_>, _>>()?;
     let document = serde_json::json!({
-        "record_version": 1i32,
+        "record_version": 2i32,
         "run_id": run_id,
         "exit_code": bazel_code,
         "complete": complete,
@@ -583,7 +583,7 @@ pub(super) fn outcome_for(result: &TestResultRecord, summaries: &Summaries<'_>) 
         target: result.label.clone(),
         configuration: result.configuration.clone(),
         outcome: result_outcome(result.status.as_deref(), summary),
-        status: result.status.clone(),
+        bazel_status: result.status.clone(),
         cached: result.cached,
         run: Some(result.run),
         shard: Some(result.shard),

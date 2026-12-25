@@ -8,7 +8,7 @@ load(":constants.bzl", "QT_REPOSITORY")
 load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load(":text.bzl", "qt_framework_path", "qt_module_path")
 
-visibility(["//deploy/private", "//deploy/private/qt"])
+visibility(["//deploy/private", "//deploy/private/qt", "//qt/tests"])
 
 def _soname(basename):
     stem, separator, version = basename.rpartition(".so.")

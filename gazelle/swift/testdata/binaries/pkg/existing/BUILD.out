@@ -19,6 +19,5 @@ swift_binary(
 swift_library(
     name = "existing",
     srcs = ["helper.swift"],
-    module_name = "existing",
     visibility = ["//visibility:public"],
 )

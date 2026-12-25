@@ -59,8 +59,6 @@ unsupported_rs(name = "unsupported_rs")
 rust_library(
     name = "dx_unsupported",
     srcs = [":unsupported_rs"],
-    crate_name = "dx_unsupported",
-    crate_root = ":unsupported_rs",
     visibility = [
         "//cli/exec_adopt:__pkg__",
         "//cli/exec_reports:__pkg__",
@@ -78,7 +76,6 @@ real_source_target(
 
 rust_test(
     name = "preset_settings_test",
-    size = "small",
     srcs = ["preset_settings_test.rs"],
     env = {"DX_HOSTED_ENV": json.encode(HOSTED_ENV)},
     deps = [

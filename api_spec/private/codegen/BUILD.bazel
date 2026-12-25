@@ -13,7 +13,6 @@ rust_library(
         "preflight.rs",
     ],
     crate_name = "api_spec_codegen",
-    crate_root = "lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = [
         "//cli/process_core:dx_process_core",
@@ -38,7 +37,6 @@ subcommand_binary(
 
 rust_test(
     name = "codegen_test",
-    size = "small",
     crate = ":codegen",
     deps = ["//tools/testing:dx_testing"],
 )

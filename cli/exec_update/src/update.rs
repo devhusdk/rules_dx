@@ -9,8 +9,7 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
-    Env, check_stdout_write, dependency_sets_failed, emit_built, emit_event, pre_exec,
-    report_dx_error,
+    Env, check_stdout_write, dependency_sets_failed, emit_built, emit_event, report_dx_error,
 };
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_output::{
@@ -18,7 +17,6 @@ use dx_output::{
     notice_event, with_correlation,
 };
 use dx_plan::args::{Command, Invocation};
-use dx_plan::reports::plan_reports;
 use dx_plan::resolve::QueryRunner;
 use dx_process::root_lock;
 use dx_update::backend::BackendError;
@@ -108,15 +106,6 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         invocation.command == Command::Update,
         "update dispatch guards commands"
     );
-    match plan_reports(
-        env.workspace,
-        invocation.command,
-        &invocation.reports,
-        &invocation.output,
-    ) {
-        Ok(_) => {}
-        Err(error) => return pre_exec(invocation.output, env.out, env.err, &error.to_string()),
-    }
     let verbose = invocation.chatty();
     let registry = match dependency_sets::load(env.workspace) {
         Ok(Some(registry)) => registry,

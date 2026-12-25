@@ -190,7 +190,6 @@ fn list_pets
 rust_library(
     name = "petstore_client",
     srcs = [":petstore_rs"],
-    crate_name = "petstore_client",
     rustc_flags = ["--cap-lints=allow"],
     target_compatible_with = _NEEDS_PROGENITOR,
     deps = all_crate_deps(
@@ -201,8 +200,6 @@ rust_library(
 rust_test(
     name = "client_rust_test",
     srcs = ["client_rust_test.rs"],
-    crate_name = "client_rust_test",
-    crate_root = "client_rust_test.rs",
     target_compatible_with = _NEEDS_PROGENITOR,
     deps = [":petstore_client"] + all_crate_deps(
         normal_dev = True,

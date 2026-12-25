@@ -1,5 +1,6 @@
 use super::{
-    Invocation, LaunchError, OsString, Path, ResolvedTool, SCALAFMT_EMPTY, assemble, optional_flag,
+    Invocation, LaunchError, OsString, Path, PathBuf, ResolvedTool, SCALAFMT_EMPTY, assemble,
+    optional_flag,
 };
 
 const RUFF_CHECK_SUBCOMMAND: &str = "check";
@@ -314,24 +315,42 @@ pub fn remark_fix(
 }
 
 #[must_use]
-pub fn markdown_check(binary: &Path, sources: &[(&str, &Path)], kinds: &[&str]) -> Invocation {
-    let mut argv = Vec::with_capacity(1 + 2 * (sources.len() + kinds.len()));
-    argv.push(binary.as_os_str().to_owned());
+pub fn markdown_check(binary: &Path, sources: &[(&str, PathBuf)], kinds: &[&str]) -> Invocation {
+    let mut argv = vec![binary.as_os_str().to_owned()];
     for kind in kinds {
         argv.push(OsString::from("--kind"));
         argv.push(OsString::from(kind));
     }
-    for pair in sources {
-        let workspace = &pair.0;
-        let absolute = &pair.1;
-        argv.push(OsString::from("--source"));
-        let mut mapping = OsString::from(workspace);
-        mapping.push(OsString::from("="));
-        mapping.push(absolute.as_os_str());
-        argv.push(mapping);
-    }
+    argv.extend(mappings("--source", sources));
     Invocation {
         argv,
         cwd_rel: String::new(),
     }
+}
+
+#[must_use]
+pub fn schema_check(
+    binary: &Path,
+    sources: &[(&str, PathBuf)],
+    schemas: &[(&str, PathBuf)],
+) -> Invocation {
+    let mut argv = vec![binary.as_os_str().to_owned()];
+    argv.extend(mappings("--source", sources));
+    argv.extend(mappings("--schema", schemas));
+    Invocation {
+        argv,
+        cwd_rel: String::new(),
+    }
+}
+
+fn mappings<'pairs>(
+    flag: &'pairs str,
+    pairs: &'pairs [(&'pairs str, PathBuf)],
+) -> impl Iterator<Item = OsString> + 'pairs {
+    pairs.iter().flat_map(move |(workspace, absolute)| {
+        let mut mapping = OsString::from(*workspace);
+        mapping.push("=");
+        mapping.push(absolute);
+        [OsString::from(flag), mapping]
+    })
 }

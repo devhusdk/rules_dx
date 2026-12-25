@@ -64,7 +64,6 @@ NOT_APPLICABLE = {
         "sql": "type checking needs a database schema and dialect; standalone .sql files carry neither",
         "typst": "dynamically typed markup; no standalone type checker",
         "xml": "data format; schema validation is not type checking",
-        "yaml": "data format; schema validation is not type checking",
     },
 }
 

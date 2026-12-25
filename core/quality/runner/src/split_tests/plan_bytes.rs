@@ -519,6 +519,16 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
         ),
         (
             Tool {
+                class: "toml",
+                file: "d/a.toml",
+                id: "schema_check",
+            },
+            "typecheck",
+            None,
+            r#"{"context":{},"max_rounds":1,"schema_version":34,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/schema_check/schema_check","--source","d/a.toml=${scratch}/d/a.toml"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["d/a.toml"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"schema_check","tool_files":[]}]}"#,
+        ),
+        (
+            Tool {
                 class: "php",
                 file: "p/a.php",
                 id: "phpcs",

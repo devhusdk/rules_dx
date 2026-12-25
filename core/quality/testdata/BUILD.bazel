@@ -16,7 +16,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
-load("//core/quality:source_libraries.bzl", "toml_library")
+load("//core/quality:source_libraries.bzl", "json_library", "toml_library", "yaml_library")
 load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
 load("//core/testing:config_subject.bzl", "config_subject")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
@@ -92,7 +92,7 @@ exports_files(
         "ruff.toml",
         "stylelint_cfg/profile.stylelintrc.json",
         "styles/Dx/Markers.yml",
-        "taplo_cfg/schema.json",
+        "schema_check/schema.json",
         "vale_test.ini",
         "yamllint_profile/yamllint.yaml",
     ],
@@ -138,27 +138,28 @@ genrule(
     cmd = "cp $(SRCS) $@",
 )
 
+json_library(
+    name = "json_schema_subject",
+    srcs = [
+        "real_clean.json",
+        "real_clean.jsonc",
+    ],
+    schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
+)
+
 toml_library(
     name = "toml_schema_subject",
     srcs = ["real_clean.toml"],
-    schemas = ["taplo_cfg/schema.json"],
+    schemas = ["schema_check/schema.json"],
     tags = ["manual"],
 )
 
-toml_library(
-    name = "toml_plain_subject",
-    srcs = ["real_clean.toml"],
+yaml_library(
+    name = "yaml_schema_subject",
+    srcs = ["schema_check/clean.yaml"],
+    schemas = ["schema_check/schema.json"],
     tags = ["manual"],
-)
-
-toml_library(
-    name = "toml_schema_unchecked_subject",
-    srcs = ["real_clean.toml"],
-    schemas = ["taplo_cfg/schema.json"],
-    tags = [
-        "manual",
-        "no-typecheck",
-    ],
 )
 
 genrule(

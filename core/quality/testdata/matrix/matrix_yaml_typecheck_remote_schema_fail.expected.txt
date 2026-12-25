@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_yaml_typecheck_remote_schema_fail
+capability TYPECHECK
+stages 1
+stage schema_check classes=yaml sources=matrix/yaml_schema_remote_schema_fail.yaml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR schema_check schema-remote matrix/yaml_schema_remote_schema_fail.yaml 0 0 fixable=false "not validated: the schema https://schemas.invalid/never-fetched.json is not a file of this repository; check in a copy and name it by its relative path"
+terminal 1
+terminal ERROR schema_check schema-remote matrix/yaml_schema_remote_schema_fail.yaml 0 0 fixable=false "not validated: the schema https://schemas.invalid/never-fetched.json is not a file of this repository; check in a copy and name it by its relative path"
+replacements 0

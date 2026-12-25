@@ -20,6 +20,11 @@ const MARKDOWN: Tool = Tool {
     file: "doc/guide.md",
     id: "markdown_check",
 };
+const SCHEMA_CHECK: Tool = Tool {
+    class: "toml",
+    file: "a.toml",
+    id: "schema_check",
+};
 const BUILDIFIER: Tool = Tool {
     class: "starlark",
     file: "a.bzl",
@@ -429,6 +434,44 @@ fn markdown_check_reports_workspace_keyed_findings_without_rewriting() {
     assert!(!found.fixable);
     assert_eq!(result.terminal_diagnostics.len(), 1);
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
+}
+
+#[test]
+fn schema_check_reads_every_listed_schema_and_reports_one_position() {
+    let made = batched_request(
+        &SCHEMA_CHECK,
+        "typecheck",
+        &[("a/[id].toml", "#:schema ../s.json\na = 1\n")],
+    );
+    let schemas = mapped(&made.1, "resolves", &[("s.json", b"{}")]);
+    edited(&made.2, |doc| {
+        doc["resolves"] = schemas;
+    });
+    let (fixture, planned) = plan_fixture(made);
+    assert!(planned.stages[0].fix.is_none());
+    let argv = check_argv(&planned);
+    for (flag, name) in [("--source", "a/[id].toml"), ("--schema", "s.json")] {
+        let want = [flag.to_owned(), format!("{name}={SCRATCH}/{name}")];
+        assert!(argv.windows(2).any(|pair| *pair == want), "{argv:?}");
+    }
+    let finding = json!({
+        "column": 5i32,
+        "kind": "schema-mismatch",
+        "line": 2i32,
+        "message": "/a: 1 is not of type \"string\"",
+        "path": "a/[id].toml",
+    });
+    let result = parsed(
+        &fixture,
+        &stable(vec![checked(&planned, 0, &format!("{finding}\n"), "")]),
+    )
+    .unwrap();
+    assert_eq!(result.initial_diagnostics.len(), 1);
+    let found = &result.initial_diagnostics[0];
+    assert_eq!(found.tool_id, "schema_check");
+    assert_eq!(found.rule_id, "schema-mismatch");
+    assert_eq!(found.path, "a/[id].toml");
+    assert_eq!((found.start_byte, found.end_byte), (Some(23), Some(23)));
 }
 
 #[test]

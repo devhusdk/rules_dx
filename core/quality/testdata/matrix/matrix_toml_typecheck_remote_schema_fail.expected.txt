@@ -1,11 +1,11 @@
 producer //core/quality/testdata:matrix_toml_typecheck_remote_schema_fail
 capability TYPECHECK
 stages 1
-stage taplo classes=toml sources=matrix/toml_remote_schema.toml
+stage schema_check classes=toml sources=matrix/toml_schema_remote_schema_fail.toml
 completed_rounds 1
 convergence STABLE
 initial 1
-initial ERROR taplo schema-remote matrix/toml_remote_schema.toml - - fixable=false "not validated: the schema https://schemas.invalid/never-fetched.json is not a file of this repository; check in a copy and name it by its relative path"
+initial ERROR schema_check schema-remote matrix/toml_schema_remote_schema_fail.toml 0 0 fixable=false "not validated: the schema https://schemas.invalid/never-fetched.json is not a file of this repository; check in a copy and name it by its relative path"
 terminal 1
-terminal ERROR taplo schema-remote matrix/toml_remote_schema.toml - - fixable=false "not validated: the schema https://schemas.invalid/never-fetched.json is not a file of this repository; check in a copy and name it by its relative path"
+terminal ERROR schema_check schema-remote matrix/toml_schema_remote_schema_fail.toml 0 0 fixable=false "not validated: the schema https://schemas.invalid/never-fetched.json is not a file of this repository; check in a copy and name it by its relative path"
 replacements 0

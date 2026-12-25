@@ -502,7 +502,9 @@
         "lint": [
           "yamllint"
         ],
-        "typecheck": []
+        "typecheck": [
+          "schema_check"
+        ]
       },
       "file_extensions": [
         ".yaml",
@@ -609,7 +611,9 @@
         "lint": [
           "biome"
         ],
-        "typecheck": []
+        "typecheck": [
+          "schema_check"
+        ]
       },
       "file_extensions": [
         ".json"
@@ -731,7 +735,9 @@
           "tombi",
           "typos"
         ],
-        "typecheck": []
+        "typecheck": [
+          "schema_check"
+        ]
       },
       "file_extensions": [
         ".toml"

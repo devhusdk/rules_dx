@@ -8,11 +8,11 @@ use crate::commands::{
     lychee_check, markdown_check, perltidy_check, perltidy_fix, pmd_check, prettier_check,
     prettier_fix, pydoclint_check, remark_check, remark_fix, ruff_check, ruff_fix,
     ruff_format_check, ruff_format_fix, rustfmt, scalafix_check, scalafix_fix, scalafmt_check,
-    scalafmt_fix, spotbugs_check, taplo_format, taplo_lint, taplo_typecheck, tombi_fix,
+    scalafmt_fix, schema_check, spotbugs_check, taplo_format, taplo_lint, tombi_fix,
     tombi_format_check, tombi_lint, ty_check, vale_check, weeder_check,
 };
 use crate::launch::{LaunchError, ResolvedTool};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn cases() -> Vec<(&'static str, Invocation)> {
     let bin = Path::new(BIN);
@@ -89,7 +89,6 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             "taplo lint configured",
             taplo_lint(bin, &[file], taplo_toml, Path::new("/s")),
         ),
-        ("taplo typecheck", taplo_typecheck(bin, &[file])),
         ("taplo format check", taplo_format(bin, &[file], None, true)),
         ("taplo format fix", taplo_format(bin, &[file], None, false)),
         (
@@ -107,10 +106,18 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             markdown_check(
                 bin,
                 &[
-                    ("doc/guide.md", Path::new("/scratch/doc/guide.md")),
-                    ("README.md", Path::new("/scratch/README.md")),
+                    ("doc/guide.md", PathBuf::from("/scratch/doc/guide.md")),
+                    ("README.md", PathBuf::from("/scratch/README.md")),
                 ],
                 &["heading-hierarchy"],
+            ),
+        ),
+        (
+            "schema check",
+            schema_check(
+                bin,
+                &[("a/[id].json", PathBuf::from("/scratch/a/[id].json"))],
+                &[("s.json", PathBuf::from("/scratch/s.json"))],
             ),
         ),
         (
@@ -487,11 +494,6 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "",
         ),
         (
-            "taplo typecheck",
-            vec![BIN, "lint", "--colors=never", "--no-auto-config", FILE],
-            "",
-        ),
-        (
             "taplo format check",
             vec![
                 BIN,
@@ -562,6 +564,17 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "doc/guide.md=/scratch/doc/guide.md",
                 "--source",
                 "README.md=/scratch/README.md",
+            ],
+            "",
+        ),
+        (
+            "schema check",
+            vec![
+                BIN,
+                "--source",
+                "a/[id].json=/scratch/a/[id].json",
+                "--schema",
+                "s.json=/scratch/s.json",
             ],
             "",
         ),

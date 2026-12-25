@@ -921,8 +921,10 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
                 return "%s: args names %s, which is only in %s; add it to data" % (name, label, attr_name)
     return None
 
-def dx_source_library(language, extensions, noun, tools = {}, schemas = False):
-    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas."""
+def dx_source_library(language, extensions, noun, tools = {}, schemas = False, variants = {}):
+    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, and variants maps further file classes to their extensions."""
+    specs = [(language, extensions)] + variants.items()
+    allowed = ["." + ext for _, exts in specs for ext in exts]
 
     def _impl(ctx):
         providers = [
@@ -930,7 +932,7 @@ def dx_source_library(language, extensions, noun, tools = {}, schemas = False):
                 ctx.files.srcs,
                 transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
             )),
-            dx_quality_sources(ctx.files.srcs, [(language, extensions)], str(ctx.label)),
+            dx_quality_sources(ctx.files.srcs, specs, str(ctx.label)),
         ]
         if tools:
             providers.append(QualityToolsInfo(
@@ -950,7 +952,7 @@ def dx_source_library(language, extensions, noun, tools = {}, schemas = False):
         return providers
 
     attrs = {
-        "srcs": attr.label_list(allow_files = ["." + ext for ext in extensions], doc = noun + " files of this package."),
+        "srcs": attr.label_list(allow_files = allowed, doc = noun + " files of this package."),
         "deps": attr.label_list(providers = [DefaultInfo], doc = noun + " libraries this package depends on."),
     }
     if schemas:

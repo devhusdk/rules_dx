@@ -193,17 +193,30 @@ workspace_policy(
     families = [":unformatted_toml_family"],
 )
 
-quality_family(
-    name = "typechecked_toml_family",
-    family_id = "toml",
-    format = ["taplo"],
-    lint = ["taplo"],
-    typecheck = ["taplo"],
-)
+[
+    quality_family(
+        name = "typechecked_%s_family" % family,
+        disabled = [
+            "format",
+            "lint",
+        ],
+        family_id = family,
+        typecheck = ["schema_check"],
+    )
+    for family in [
+        "json",
+        "toml",
+        "yaml",
+    ]
+]
 
 workspace_policy(
-    name = "typecheck_toml_policy",
-    families = [":typechecked_toml_family"],
+    name = "typecheck_schemas_policy",
+    families = [
+        ":typechecked_json_family",
+        ":typechecked_toml_family",
+        ":typechecked_yaml_family",
+    ],
 )
 
 quality_family(
@@ -275,18 +288,6 @@ quality_family(
 workspace_policy(
     name = "unconfigured_format_policy",
     families = [":unconfigured_toml_family"],
-)
-
-quality_family(
-    name = "no_taplo_family",
-    family_id = "toml",
-    format = ["tombi"],
-    lint = ["tombi"],
-)
-
-workspace_policy(
-    name = "no_taplo_policy",
-    families = [":no_taplo_family"],
 )
 
 quality_family(

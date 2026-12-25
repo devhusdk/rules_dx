@@ -397,11 +397,27 @@ TOOLS = [
         ],
     ),
     tool(
+        id = "schema_check",
+        adapters = {"typecheck": ["json", "jsonc", "toml", "yaml"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = classes,
+                family = family,
+                fix = "check_only",
+            )
+            for family, classes in [
+                ("json", ["json", "jsonc"]),
+                ("toml", ["toml"]),
+                ("yaml", ["yaml"]),
+            ]
+        ],
+    ),
+    tool(
         id = "taplo",
         adapters = {
             "format": ["toml"],
             "lint": ["toml"],
-            "typecheck": ["toml"],
         },
         config = config(
             suffixes = [".toml"],
@@ -412,12 +428,6 @@ TOOLS = [
         support = [
             row(
                 capability = "lint",
-                classes = ["toml"],
-                family = "toml",
-                fix = "check_only",
-            ),
-            row(
-                capability = "typecheck",
                 classes = ["toml"],
                 family = "toml",
                 fix = "check_only",

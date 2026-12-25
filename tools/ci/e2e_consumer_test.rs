@@ -57,32 +57,46 @@ genrule(
 )
 "#;
 
-    const SCHEMA_FILES: [(&str, &str); 4] = [
+    const SCHEMA_FILES: [(&str, &str); 5] = [
         (
-            "toml_schema/BUILD.bazel",
-            r#"load("@rules_dx//core:defs.bzl", "toml_library")
+            "schema_check/BUILD.bazel",
+            r#"load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
 
-toml_library(
-    name = "plain",
-    srcs = ["plain.toml"],
+json_library(
+    name = "json",
+    srcs = ["named.json"],
+    schemas = ["named.schema.json"],
 )
 
 toml_library(
-    name = "named",
+    name = "toml",
     srcs = ["named.toml"],
+    schemas = ["named.schema.json"],
+)
+
+yaml_library(
+    name = "yaml",
+    srcs = ["named.yaml"],
     schemas = ["named.schema.json"],
 )
 "#,
         ),
         (
-            "toml_schema/named.schema.json",
+            "schema_check/named.schema.json",
             r#"{"properties": {"a": {"type": "integer"}}}"#,
         ),
         (
-            "toml_schema/named.toml",
+            "schema_check/named.json",
+            r#"{"$schema": "./named.schema.json", "a": "x"}"#,
+        ),
+        (
+            "schema_check/named.toml",
             "#:schema ./named.schema.json\na = \"x\"\n",
         ),
-        ("toml_schema/plain.toml", "a = 1\n"),
+        (
+            "schema_check/named.yaml",
+            "# yaml-language-server: $schema=./named.schema.json\na: x\n",
+        ),
     ];
 
     const GENERATED: [&str; 3] = [".cache/dx/", ".dx/", "third_party/rules_dx/"];
@@ -330,34 +344,34 @@ toml_library(
     }
 
     #[test]
-    fn schemas_are_checked_in_a_repo_that_selects_no_taplo() {
+    fn schemas_are_checked_without_a_setting() {
         let consumer = Consumer::new(&[]);
         for (rel, text) in SCHEMA_FILES {
             consumer.case.write(rel, text);
         }
         let builds = [
-            ("//toml_schema:named", false),
-            ("@rules_dx//config:tool_taplo_default", true),
+            ("//schema_check:all", false),
+            ("@rules_dx//config:tool_schema_check_default", true),
         ]
-        .map(|(target, fetches)| {
-            let taplo = format!("filter(dx_taplo_prebuilt, deps({target}))");
-            (consumer.bazel("", "cquery", &[&taplo]), fetches)
+        .map(|(target, needs)| {
+            let checker = format!("filter(quality_schema_check, deps({target}))");
+            (consumer.bazel("", "cquery", &[&checker]), needs)
         });
-        let named = consumer.dx("", &["typecheck", "//toml_schema:named"], &[]);
+        let checked = consumer.dx("", &["typecheck", "//schema_check:all"], &[]);
         let () = dx_testing::must(
-            fs::remove_dir_all(consumer.case.join("toml_schema")),
-            "remove the TOML files",
+            fs::remove_dir_all(consumer.case.join("schema_check")),
+            "remove the files with a schema",
         );
-        let output = named.combined();
-        assert!(!named.status.success(), "the bad file passes:\n{output}");
-        assert!(
-            output.contains("is not of type"),
-            "taplo does not report the bad file:\n{output}"
-        );
-        for (analyzed, fetches) in builds {
+        let output = checked.combined();
+        assert!(!checked.status.success(), "the bad files pass:\n{output}");
+        assert!(output.contains("is not of type"), "{output}");
+        for name in ["named.json", "named.toml", "named.yaml"] {
+            assert!(output.contains(name), "{name} is not reported:\n{output}");
+        }
+        for (analyzed, needs) in builds {
             let queried = analyzed.combined();
             assert!(analyzed.status.success(), "cquery:\n{queried}");
-            assert_eq!(!analyzed.stdout.trim().is_empty(), fetches, "{queried}");
+            assert_eq!(!analyzed.stdout.trim().is_empty(), needs, "{queried}");
         }
     }
 

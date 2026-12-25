@@ -18,6 +18,7 @@ load(
     _cue_library = "cue_library",
     _gherkin_library = "gherkin_library",
     _html_template_library = "html_template_library",
+    _json_library = "json_library",
     _jsonnet_library = "jsonnet_library",
     _jupyter_library = "jupyter_library",
     _latex_library = "latex_library",
@@ -46,6 +47,7 @@ dx_quality_tool = _dx_quality_tool
 dx_tool_config = _dx_tool_config
 gherkin_library = _gherkin_library
 html_template_library = _html_template_library
+json_library = _json_library
 jsonnet_library = _jsonnet_library
 jupyter_library = _jupyter_library
 latex_library = _latex_library

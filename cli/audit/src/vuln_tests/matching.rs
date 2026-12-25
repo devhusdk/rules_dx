@@ -1,8 +1,8 @@
 use super::{advisories, advisory, packages};
 use crate::vuln::{
-    LockedPackage, REASON_GIT, REASON_PRIVATE, Unassessed, VersionScope, VulnFinding,
-    canonical_severity, exact_scope, fixes_advisory, match_packages, normalize_level,
-    parse_snapshot, version_affected, version_assess,
+    LockedPackage, PackageSource, Unassessed, VersionScope, VulnFinding, canonical_severity,
+    exact_scope, fixes_advisory, match_packages, normalize_level, parse_snapshot, version_affected,
+    version_assess,
 };
 
 #[test]
@@ -124,33 +124,38 @@ fn version_matching_uses_semver_for_cargo_npm_go_and_ranges_for_maven_nuget() {
 fn git_and_private_packages_are_incomplete_never_clean() {
     let pkgs = vec![
         LockedPackage {
-            is_git: true,
+            source: PackageSource::Git("https://example.com/dep.git".to_owned()),
             ..LockedPackage::new("cargo", "git-dep", "abc123")
         },
         LockedPackage {
-            is_private: true,
+            source: PackageSource::PrivateRegistry("https://example.com/simple".to_owned()),
             ..LockedPackage::new("npm", "internal", "0.1.0")
         },
         LockedPackage {
-            is_git: true,
+            source: PackageSource::Git("https://example.com/dep.git".to_owned()),
             ..LockedPackage::new("nuget", "git-nuget-dep", "1.0.0")
         },
         LockedPackage {
-            is_private: true,
+            source: PackageSource::PrivateRegistry("https://example.com/simple".to_owned()),
             ..LockedPackage::new("maven", "private-maven", "2.0.0")
         },
     ];
     let (findings, unassessed) = match_packages(&pkgs, &advisories());
     assert_eq!(findings, Vec::<VulnFinding>::new());
-    assert_eq!(unassessed.len(), 4);
-    assert!(unassessed.iter().any(|item| item.reason == REASON_GIT));
-    assert!(unassessed.iter().any(|item| item.reason == REASON_PRIVATE));
+    let reasons: Vec<(&str, String)> = unassessed
+        .iter()
+        .map(|item| (item.package.as_str(), item.reason.to_string()))
+        .collect();
+    let git = "comes from the Git repository https://example.com/dep.git".to_owned();
+    let private = "comes from the private registry https://example.com/simple".to_owned();
     assert_eq!(
-        unassessed
-            .iter()
-            .filter(|item| item.reason == REASON_GIT)
-            .count(),
-        2
+        reasons,
+        [
+            ("git-dep", git.clone()),
+            ("private-maven", private.clone()),
+            ("internal", private),
+            ("git-nuget-dep", git),
+        ]
     );
 }
 

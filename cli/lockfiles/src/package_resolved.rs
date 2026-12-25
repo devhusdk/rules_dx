@@ -9,6 +9,7 @@ use crate::{Error, checked};
 pub struct Pin {
     pub branch: Option<String>,
     pub identity: String,
+    pub is_local: bool,
     pub location: String,
     pub revision: Option<String>,
     pub version: Option<String>,
@@ -80,6 +81,7 @@ fn read_pin(text: &str, raw: &str) -> Result<Pin, Error> {
     Ok(Pin {
         branch,
         identity,
+        is_local: kind == "localSourceControl",
         location,
         revision: revision.filter(|_| kind != "registry"),
         version,
@@ -194,6 +196,7 @@ mod tests {
             Pin {
                 branch: filled(branch),
                 identity: identity.to_owned(),
+                is_local: identity == "b",
                 location: location.to_owned(),
                 revision: filled(revision),
                 version: filled(version),

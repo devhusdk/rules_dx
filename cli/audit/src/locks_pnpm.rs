@@ -1,9 +1,8 @@
-use alloc::collections::BTreeMap;
 use dx_error::DxError;
 use dx_lockfiles::pnpm;
 
 use crate::locks;
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource};
 use std::path::Path;
 use url::Url;
 
@@ -47,27 +46,54 @@ pub(crate) fn is_npm_git_reference(text: &str) -> bool {
     false
 }
 
-fn pnpm_resolution_is_git(resolution: &BTreeMap<String, String>) -> bool {
-    let field = |name: &str| resolution.get(name).map_or("", |value| value.trim());
-    field("type").eq_ignore_ascii_case("git")
+fn pnpm_source(package: &pnpm::Package) -> PackageSource {
+    let field = |name: &str| {
+        package
+            .resolution
+            .get(name)
+            .map_or("", |value| value.trim())
+    };
+    let reference = package.reference.as_str();
+    if let Some(path) = package.resolution.get("directory") {
+        return PackageSource::Directory(path.clone());
+    }
+    if let Some(path) = reference.strip_prefix("link:") {
+        return PackageSource::Directory(path.to_owned());
+    }
+    let is_git = field("type").eq_ignore_ascii_case("git")
         || !field("commit").is_empty()
-        || is_npm_git_reference(field("repo"))
-        || is_npm_git_reference(field("tarball"))
+        || [reference, field("repo"), field("tarball")]
+            .into_iter()
+            .any(is_npm_git_reference);
+    let location = [field("repo"), field("tarball"), reference]
+        .into_iter()
+        .find(|text| !text.is_empty())
+        .unwrap_or_default();
+    if is_git {
+        PackageSource::Git(location.strip_prefix("git+").unwrap_or(location).to_owned())
+    } else if package.is_from_registry() {
+        PackageSource::Registry
+    } else if let Some(path) = location.strip_prefix("file:") {
+        PackageSource::Archive(path.to_owned())
+    } else {
+        PackageSource::Url(location.to_owned())
+    }
+}
+
+fn locked_pnpm_packages(text: &str) -> Result<Vec<pnpm::Package>, DxError> {
+    let lock =
+        pnpm::lock(text).map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
+    let mut packages: Vec<pnpm::Package> =
+        lock.into_iter().flat_map(|found| found.packages).collect();
+    packages.sort();
+    packages.dedup();
+    Ok(packages)
 }
 
 #[inline]
 pub fn pnpm_packages(text: &str) -> Result<Vec<pnpm::Package>, DxError> {
-    let lock =
-        pnpm::lock(text).map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
-    let mut packages: Vec<pnpm::Package> = lock
-        .into_iter()
-        .flat_map(|found| found.packages)
-        .filter(|package| {
-            !package.reference.starts_with("link:") && !package.resolution.contains_key("directory")
-        })
-        .collect();
-    packages.sort();
-    packages.dedup();
+    let mut packages = locked_pnpm_packages(text)?;
+    packages.retain(|package| !matches!(pnpm_source(package), PackageSource::Directory(_)));
     Ok(packages)
 }
 
@@ -105,16 +131,11 @@ fn remote_url(text: &str) -> Option<Url> {
 
 #[inline]
 pub fn parse_pnpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let mut out: Vec<LockedPackage> = pnpm_packages(text)?
+    let mut out: Vec<LockedPackage> = locked_pnpm_packages(text)?
         .into_iter()
-        .map(|package| {
-            let is_git = is_npm_git_reference(&package.reference)
-                || pnpm_resolution_is_git(&package.resolution);
-            LockedPackage {
-                is_git,
-                is_private: !is_git && !package.is_from_registry(),
-                ..LockedPackage::new("npm", package.name, package.version.unwrap_or_default())
-            }
+        .map(|package| LockedPackage {
+            source: pnpm_source(&package),
+            ..LockedPackage::new("npm", package.name, package.version.unwrap_or_default())
         })
         .collect();
     locks::sort_unique(&mut out);

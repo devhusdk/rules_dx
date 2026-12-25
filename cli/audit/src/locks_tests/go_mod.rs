@@ -1,6 +1,6 @@
 use crate::locks::go_locked_packages;
 use crate::vuln;
-use crate::vuln::{Advisory, LockedPackage};
+use crate::vuln::{Advisory, LockedPackage, PackageSource};
 
 #[test]
 fn go_mod_parses_require_block_and_single_line_with_comments() {
@@ -13,8 +13,7 @@ fn go_mod_parses_require_block_and_single_line_with_comments() {
             .any(|package| package.name == "github.com/google/go-cmp"
                 && package.version == "v0.6.0"
                 && package.set == "go"
-                && !package.is_git
-                && !package.is_private)
+                && package.source == PackageSource::Registry)
     );
     assert!(
         packages
@@ -35,13 +34,14 @@ fn go_mod_parses_require_block_and_single_line_with_comments() {
 }
 
 #[test]
-fn go_mod_replace_paths_skip_while_versioned_replacements_assess() {
+fn go_mod_replace_paths_are_directories_while_versioned_replacements_assess() {
     let text = "module example.com/root\n\ngo 1.24.12\n\nrequire (\n\texample.com/local v1.0.0\n\texample.com/forked v1.0.0\n\texample.com/kept v1.0.0\n)\n\nreplace example.com/local => ../local\n\nreplace example.com/forked => example.com/upstream v1.1.0\n";
     let packages = go_locked_packages(text).expect("parses");
     assert!(
-        !packages
+        packages
             .iter()
-            .any(|package| package.name == "example.com/local")
+            .any(|package| package.name == "example.com/local"
+                && package.source == PackageSource::Directory("../local".to_owned()))
     );
     let forked = packages
         .iter()
@@ -56,10 +56,16 @@ fn go_mod_replace_paths_skip_while_versioned_replacements_assess() {
 }
 
 #[test]
-fn go_mod_replace_block_paths_skip() {
+fn go_mod_replace_block_paths_are_directories() {
     let text = "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/local v1.0.0\n\nreplace (\n\texample.com/local => ./local\n)\n";
     let packages = go_locked_packages(text).expect("parses");
-    assert_eq!(packages, Vec::<LockedPackage>::new());
+    assert_eq!(
+        packages,
+        [LockedPackage {
+            source: PackageSource::Directory("./local".to_owned()),
+            ..LockedPackage::new("go", "example.com/local", "v1.0.0")
+        }]
+    );
 }
 
 #[test]
@@ -133,10 +139,13 @@ fn go_mod_version_qualified_replace_applies_only_to_the_matching_version() {
         go_inventory("replace example.com/lib v1.2.0 => example.com/lib v1.3.0\n"),
         lib_at("v1.3.0")
     );
-    assert_eq!(
-        go_inventory("replace example.com/lib v1.2.0 => ../local\n"),
-        Vec::new()
-    );
+    let local = "module example.com/app\n\nrequire example.com/lib v1.2.0\n\nreplace example.com/lib v1.2.0 => ../local\n";
+    let sources: Vec<PackageSource> = go_locked_packages(local)
+        .expect("parses")
+        .into_iter()
+        .map(|package| package.source)
+        .collect();
+    assert_eq!(sources, [PackageSource::Directory("../local".to_owned())]);
     assert_eq!(
         go_inventory("replace example.com/lib v1.0.0 => example.com/other v9.0.0\n"),
         lib_at("v1.2.0")

@@ -13,6 +13,11 @@ load(":sbom_tests.bzl", "foreign_lock_sbom_tests", "plain_file_sbom_tests")
 package(default_visibility = ["//deploy/private:__pkg__"])
 
 exports_files(
+    ["go.mod"],
+    visibility = ["//cli/audit:__pkg__"],
+)
+
+exports_files(
     ["pnpm-lock.yaml"],
     visibility = ["//deploy/private/release:__pkg__"],
 )

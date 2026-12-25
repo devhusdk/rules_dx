@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::base::base_text;
-use crate::vuln::{AdvisoryKind, VersionScope};
+use crate::vuln::{AdvisoryKind, Unassessed, UnassessedReason, VersionScope, same_package};
 use chrono::{Datelike as _, NaiveDate};
 use dx_error::line_at;
 use dx_path::pattern::is_valid_pattern;
@@ -68,6 +68,7 @@ impl ExceptionTarget {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum UncoveredTarget {
+    Package { package: String, set: String },
     Path(String),
     Set(String),
 }
@@ -75,11 +76,23 @@ pub enum UncoveredTarget {
 impl UncoveredTarget {
     #[must_use]
     #[inline]
-    pub const fn entry(&self) -> (&'static str, &str) {
+    pub fn fields(&self) -> Vec<(&'static str, &str)> {
         match self {
-            Self::Path(path) => ("path", path.as_str()),
-            Self::Set(set) => ("set", set.as_str()),
+            Self::Package { package, set } => vec![("set", set), ("package", package)],
+            Self::Path(path) => vec![("path", path)],
+            Self::Set(set) => vec![("set", set)],
         }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn label(&self) -> String {
+        let values: Vec<&str> = self
+            .fields()
+            .into_iter()
+            .map(|(_, value)| or_unknown(value))
+            .collect();
+        values.join(":")
     }
 }
 
@@ -136,8 +149,17 @@ impl UncoveredAcceptance {
 
     #[must_use]
     #[inline]
+    pub fn covers_package(&self, name: &str, unassessed: &Unassessed) -> bool {
+        matches!(&self.target, UncoveredTarget::Package { package, set }
+            if set == name
+                && matches!(unassessed.reason, UnassessedReason::Source(_))
+                && same_package(&unassessed.set, package, &unassessed.package))
+    }
+
+    #[must_use]
+    #[inline]
     pub fn entry_label(&self) -> String {
-        or_unknown(self.target.entry().1).to_owned()
+        self.target.label()
     }
 }
 
@@ -201,7 +223,7 @@ pub enum ExceptionProblem {
     #[error("uncovered acceptance for {target} has invalid expiration {value:?}; want YYYY-MM-DD")]
     UncoveredInvalidDate { target: String, value: String },
     #[error(
-        "uncovered acceptance for {target} matches no uncovered set, hub or file; remove it explicitly"
+        "uncovered acceptance for {target} matches no uncovered set, package, hub or file; remove it explicitly"
     )]
     UncoveredObsolete { target: String },
     #[error(
@@ -251,9 +273,13 @@ impl ExceptionEntry {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("oneOf" = [{"required": ["set"]}, {"required": ["path"]}]))]
+#[schemars(extend(
+    "oneOf" = [{"required": ["set"]}, {"required": ["path"]}],
+    "not" = {"required": ["package", "path"]}
+))]
 pub(crate) struct UncoveredEntry {
     expires: String,
+    package: Option<String>,
     path: Option<String>,
     reason: String,
     set: Option<String>,
@@ -261,13 +287,14 @@ pub(crate) struct UncoveredEntry {
 
 impl UncoveredEntry {
     fn build(self, line: usize) -> Result<UncoveredAcceptance, SecurityProblem> {
-        let target = match (self.set, self.path) {
-            (Some(set), None) => UncoveredTarget::Set(set),
-            (None, Some(path)) => UncoveredTarget::Path(path),
+        let target = match (self.set, self.package, self.path) {
+            (Some(set), Some(package), None) => UncoveredTarget::Package { package, set },
+            (Some(set), None, None) => UncoveredTarget::Set(set),
+            (None, None, Some(path)) => UncoveredTarget::Path(path),
             _ => {
                 return Err(entry_error(
                     line,
-                    "[[uncovered]] needs exactly one of `set` or `path`",
+                    "[[uncovered]] needs a `set`, a `set` and a `package`, or a `path`",
                 ));
             }
         };
@@ -321,6 +348,7 @@ impl UncoveredEntry {
     pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             set,
+            package,
             path,
             reason,
             expires
@@ -393,8 +421,9 @@ pub fn validate_uncovered(
     acceptance: &UncoveredAcceptance,
     today: &str,
 ) -> Result<(), ExceptionProblem> {
-    let (key, name) = acceptance.target.entry();
-    for (field, value) in [(key, name), ("reason", acceptance.reason.as_str())] {
+    let name = acceptance.entry_label();
+    let reason = ("reason", acceptance.reason.as_str());
+    for (field, value) in acceptance.target.fields().into_iter().chain([reason]) {
         if value.trim().is_empty() {
             return Err(ExceptionProblem::MissingUncoveredField { field });
         }
@@ -404,7 +433,7 @@ pub fn validate_uncovered(
     {
         return Err(ExceptionProblem::UncoveredBadPattern {
             detail: error.kind().to_string(),
-            target: name.to_owned(),
+            target: name,
         });
     }
     check_expiry(&acceptance.expires, today).map_err(|problem| match problem {
@@ -413,11 +442,11 @@ pub fn validate_uncovered(
             today: expired_today,
         } => ExceptionProblem::UncoveredExpired {
             expires,
-            target: name.to_owned(),
+            target: name,
             today: expired_today,
         },
         ExceptionProblem::InvalidDate { value } => ExceptionProblem::UncoveredInvalidDate {
-            target: name.to_owned(),
+            target: name,
             value,
         },
         other @ (ExceptionProblem::BadLabelPattern { .. }

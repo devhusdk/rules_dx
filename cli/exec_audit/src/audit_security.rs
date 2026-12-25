@@ -25,6 +25,7 @@ use dx_audit::exception;
 use dx_audit::exception::ExceptionProblem;
 use dx_audit::exception::SecurityPolicy;
 use dx_audit::exception::UncoveredAcceptance;
+use dx_audit::exception::UncoveredTarget;
 use dx_audit::exception::{ExceptionTarget, RiskException};
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln;
@@ -32,6 +33,7 @@ use dx_audit::vuln::Advisory;
 use dx_audit::vuln::AdvisoryKind;
 use dx_audit::vuln::LockedPackage;
 use dx_audit::vuln::Unassessed;
+use dx_audit::vuln::UnassessedReason;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_audit::vuln::VulnFinding;
 use dx_error::code::ErrorCode;
@@ -52,7 +54,7 @@ pub(crate) struct SecurityResult {
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
     pub(crate) location: Option<Location>,
     pub(crate) status: FamilyStatus,
-    pub(crate) uncovered_sets: Vec<String>,
+    pub(crate) uncovered: Vec<UncoveredTarget>,
 }
 
 #[derive(Clone, Copy)]
@@ -103,7 +105,9 @@ struct SecurityAcc {
     diagnostics: Vec<DiagnosticEvent>,
     incomplete: Option<DxError>,
     incomplete_code: ErrorCode,
-    unassessed: Vec<Unassessed>,
+    unassessed: Vec<DxError>,
+    uncovered_packages: Vec<UncoveredTarget>,
+    unaccepted: Vec<UncoveredTarget>,
     vuln_findings: Vec<VulnFinding>,
 }
 
@@ -207,7 +211,7 @@ fn collect_target(
     ) {
         return Ok(None);
     }
-    let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
+    let (packages, lock_paths) = parse_locked_for_configured(workspace, set, &texts)
         .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
     if !target.advisory_covered() {
         if packages.is_empty()
@@ -433,32 +437,73 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
     for finding in &unexempted {
         acc.diagnostics.push(vuln_diagnostic(finding, &lock_paths));
     }
-    for item in &unassessed {
-        acc.note_incomplete(
-            ErrorCode::AuditFailed,
-            DxError::failure(format!(
-                "incomplete assessment: {} in {label} ({})",
-                item.package, item.reason
-            )),
-        );
-    }
+    note_unassessed(&label, &unassessed, accepted_uncovered, acc);
     acc.vuln_findings.extend(unexempted);
-    acc.unassessed.extend(unassessed);
+}
+
+fn note_unassessed(
+    label: &str,
+    unassessed: &[Unassessed],
+    accepted: &[&UncoveredAcceptance],
+    acc: &mut SecurityAcc,
+) {
+    for item in unassessed {
+        let target = UncoveredTarget::Package {
+            package: item.package.clone(),
+            set: label.to_owned(),
+        };
+        let is_accepted = accepted
+            .iter()
+            .any(|entry| entry.covers_package(label, item));
+        if !is_accepted {
+            acc.unassessed.push(DxError::failure(format!(
+                "incomplete assessment: {} in {label} {}",
+                item.package, item.reason
+            )));
+        }
+        if matches!(item.reason, UnassessedReason::Source(_)) {
+            if !is_accepted {
+                acc.unaccepted.push(target.clone());
+            }
+            acc.uncovered_packages.push(target);
+        }
+    }
+    for entry in accepted {
+        let is_stale = matches!(entry.target, UncoveredTarget::Package { ref set, .. } if set == label)
+            && !unassessed
+                .iter()
+                .any(|item| entry.covers_package(label, item));
+        if is_stale {
+            let target = entry.entry_label();
+            acc.unassessed.push(entry_problem(
+                "security.toml",
+                entry.line,
+                &target,
+                &ExceptionProblem::UncoveredObsolete {
+                    target: target.clone(),
+                },
+            ));
+        }
+    }
+}
+
+fn remedy(unaccepted: &[UncoveredTarget]) -> Option<DxError> {
+    let first = unaccepted.first()?;
+    Some(DxError::failure(format!(
+        "advisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'uncovered:{}' --reason '<reason>' --expires <YYYY-MM-DD>",
+        first.label().replace('\'', r"'\''")
+    )))
 }
 
 fn status_and_detail(
     incomplete: Option<&str>,
-    has_incomplete: bool,
     secrets: usize,
     vulns: usize,
     uncovered: Option<usize>,
 ) -> (FamilyStatus, String) {
     let failing = secrets > 0 || vulns > 0 || uncovered.is_some();
-    if has_incomplete {
-        return (
-            FamilyStatus::Incomplete,
-            incomplete.unwrap_or("incomplete assessment").to_owned(),
-        );
+    if let Some(problem) = incomplete {
+        return (FamilyStatus::Incomplete, problem.to_owned());
     }
     if failing {
         return (
@@ -501,7 +546,7 @@ fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> 
         code: error.code(),
         location: DxError::from(error).location().cloned(),
         candidates: Vec::new(),
-        uncovered_sets: Vec::new(),
+        uncovered: Vec::new(),
     }
 }
 
@@ -517,11 +562,13 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         Ok(policy) => policy,
         Err(error) => return policy_failure(&error, diagnostics),
     };
-    let uncovered: Vec<&str> = sets
-        .iter()
-        .filter(|target| !target.advisory_covered())
-        .map(AuditTarget::name)
-        .collect();
+    let names = |is_covered: bool| -> Vec<&str> {
+        sets.iter()
+            .filter(|target| target.advisory_covered() == is_covered)
+            .map(AuditTarget::name)
+            .collect()
+    };
+    let (assessed, uncovered) = (names(true), names(false));
     let is_whole = inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE);
     let PolicyChecks {
         accepted_uncovered,
@@ -533,11 +580,14 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         &|entry| {
             is_whole
                 && !uncovered.iter().any(|name| entry.covers_set(name))
+                && !assessed.iter().any(|name| {
+                    matches!(entry.target, UncoveredTarget::Package { ref set, .. } if set == name)
+                })
                 && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
         },
         &|set| is_whole && !sets.iter().any(|target| target.name() == set),
     );
-    let incomplete = joined(&exception_problems).or(secrets_incomplete);
+    let policy_incomplete = joined(&exception_problems).or(secrets_incomplete);
     let ctx = TargetCtx {
         workspace,
         policy: &policy,
@@ -550,8 +600,10 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         diagnostics,
         vuln_findings: Vec::new(),
         unassessed: Vec::new(),
+        uncovered_packages: Vec::new(),
+        unaccepted: Vec::new(),
         candidates: Vec::new(),
-        incomplete,
+        incomplete: policy_incomplete,
         incomplete_code: ErrorCode::AuditFailed,
     };
     for target in sets {
@@ -563,6 +615,13 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     if acc.incomplete.is_none() {
         acc.incomplete = images.incomplete;
     }
+    let problems: Vec<DxError> = acc
+        .incomplete
+        .into_iter()
+        .chain(acc.unassessed)
+        .chain(remedy(&acc.unaccepted))
+        .collect();
+    let incomplete = joined(&problems);
     let uncovered_events = uncovered_diagnostics(inputs.uncovered, &accepted_uncovered);
     let uncovered_count = uncovered_events.len();
     acc.diagnostics.extend(uncovered_events);
@@ -576,10 +635,8 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         })
         .count()
         .saturating_add(images.failing);
-    let has_incomplete = acc.incomplete.is_some() || !acc.unassessed.is_empty();
     let (status, base_detail) = status_and_detail(
-        acc.incomplete.as_ref().map(DxError::message),
-        has_incomplete,
+        incomplete.as_ref().map(DxError::message),
         secret_findings.len(),
         failing_vuln_count,
         failing_uncovered.then_some(uncovered_count),
@@ -594,8 +651,12 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         diagnostics: acc.diagnostics,
         detail,
         code: acc.incomplete_code,
-        location: acc.incomplete.and_then(|error| error.location().cloned()),
+        location: incomplete.and_then(|error| error.location().cloned()),
         candidates: acc.candidates,
-        uncovered_sets: uncovered.iter().map(|name| (*name).to_owned()).collect(),
+        uncovered: uncovered
+            .iter()
+            .map(|name| UncoveredTarget::Set((*name).to_owned()))
+            .chain(acc.uncovered_packages)
+            .collect(),
     }
 }

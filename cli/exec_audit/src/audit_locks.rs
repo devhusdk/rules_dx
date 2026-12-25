@@ -11,6 +11,7 @@ use dx_adopt::dependency_sets::STACK_LOCK;
 use dx_audit::locks;
 use dx_audit::locks::BazelInventory;
 use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
@@ -255,7 +256,23 @@ fn parse_one_lock(
     })
 }
 
+fn is_in_workspace(workspace: &Path, lock: &str, directory: &str) -> bool {
+    let path = directory.replace('\\', "/");
+    if dx_path::is_absolute(&path) {
+        let root = dx_path::posix(workspace);
+        return path
+            .strip_prefix(root.trim_end_matches('/'))
+            .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+            .is_some_and(|rest| {
+                dx_path_core::join_relative("", rest.trim_start_matches('/')).is_some()
+            });
+    }
+    let base = lock.rsplit_once('/').map_or("", |(dir, _)| dir);
+    dx_path_core::join_relative(base, &path).is_some()
+}
+
 pub(crate) fn parse_locked_for_configured(
+    workspace: &Path,
     set: &ResolvedSet,
     locks: &[(String, String)],
 ) -> Result<(Vec<LockedPackage>, LockPaths), AuditError> {
@@ -284,6 +301,9 @@ pub(crate) fn parse_locked_for_configured(
     for entry in locks {
         let (rel, text) = (&entry.0, &entry.1);
         let mut packages = parse_one_lock(set.ecosystem, rel, text)?;
+        packages.retain(|package| {
+            !matches!(package.source, PackageSource::Directory(ref path) if is_in_workspace(workspace, rel, path))
+        });
         for package in &packages {
             for version in [package.displayed_version(), package.version.clone()] {
                 let _path = by_package

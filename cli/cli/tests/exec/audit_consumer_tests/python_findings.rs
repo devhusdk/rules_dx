@@ -4,7 +4,7 @@ use super::{
     NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
     results_complete, run_with, sarif_results, uv_module, vuln_packages,
 };
-use crate::audit_live_tests::{write_advisory, write_cached};
+use crate::audit_live_tests::{seed_yanked, write_advisory, write_cached};
 use crate::test_support::{event_codes, event_kinds, json_events};
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -203,21 +203,32 @@ fn consumer_malformed_lock_is_incomplete() {
 
 #[test]
 fn consumer_unassessed_sources_are_incomplete_not_clean() {
+    let remedy = "advisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'uncovered:pypi-frontend:x' --reason '<reason>' --expires <YYYY-MM-DD>";
     for (case, source, reason) in [
         (
             "git",
             "{ git = \"https://example.com/x.git?rev=abc#abc\" }",
-            "unsupported git revision",
+            "comes from the Git repository https://example.com/x.git",
         ),
         (
             "path",
             "{ path = \"vendor/x-1.0.tar.gz\" }",
-            "unidentified private package",
+            "comes from the archive vendor/x-1.0.tar.gz",
+        ),
+        (
+            "directory",
+            "{ directory = \"../../../x\" }",
+            "comes from the directory ../../../x",
+        ),
+        (
+            "url",
+            "{ url = \"https://user:pass@example.com/x-1.0.tar.gz?sig=1\" }",
+            "comes from the URL https://example.com/x-1.0.tar.gz",
         ),
         (
             "private",
             "{ registry = \"https://pypi.corp.example/simple\" }",
-            "unidentified private package",
+            "comes from the private registry https://pypi.corp.example/simple",
         ),
     ] {
         let packages = format!(
@@ -230,11 +241,134 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
             error_event(&out),
             (
                 "audit_failed".to_owned(),
-                format!("audit security: incomplete assessment: x in pypi-frontend ({reason})")
+                format!(
+                    "audit security: incomplete assessment: x in pypi-frontend {reason}\n{remedy}"
+                )
             ),
             "{case}: {out}"
         );
         assert!(!results_complete(&out), "{case}: {out}");
+    }
+}
+
+#[test]
+fn consumer_local_packages_inside_the_workspace_are_left_out() {
+    for (case, kind) in [("directory", "directory"), ("editable", "editable")] {
+        let packages = format!(
+            "[[package]]\nname = \"x\"\nversion = \"1.0\"\nsource = {{ {kind} = \"../../libs/x\" }}\n\n{}",
+            registry_package("django", "3.2.5")
+        );
+        let (code, out, _, err) = audited(case, &lock_with(&packages), Some(NO_ADVISORIES), &[]);
+        assert_eq!(code, 0i32, "{case}: {out}{err}");
+    }
+}
+
+fn git_package(name: &str) -> String {
+    format!(
+        "[[package]]\nname = \"{name}\"\nversion = \"1.0\"\n\
+         source = {{ git = \"https://example.com/{name}.git?rev=abc#abc\" }}\n\n"
+    )
+}
+
+fn accept_entry(package: &str, expires: &str) -> String {
+    format!(
+        "[[uncovered]]\nset = \"pypi-frontend\"\npackage = \"{package}\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n"
+    )
+}
+
+#[test]
+fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
+    let live = "2999-01-01";
+    let git = git_package("x");
+    let two = [git.clone(), git_package("y")].concat();
+    let quoted = git_package("it's");
+    let fixed = registry_package("x", "1.0");
+    let accepted_x = accept_entry("x", live);
+    let set_only = accepted_x.replace("package = \"x\"\n", "");
+    let obsolete = "matches no uncovered set, package, hub or file; remove it explicitly";
+    for (case, packages, policy, problem) in [
+        ("accepted", &git, accepted_x.clone(), None),
+        (
+            "expired",
+            &git,
+            accept_entry("x", "2000-01-01"),
+            Some("uncovered acceptance for pypi-frontend:x expired 2000-01-01"),
+        ),
+        (
+            "second",
+            &two,
+            accepted_x.clone(),
+            Some("dx security --accept 'uncovered:pypi-frontend:y'"),
+        ),
+        (
+            "quoted",
+            &quoted,
+            accepted_x.clone(),
+            Some("dx security --accept 'uncovered:pypi-frontend:it'\\''s'"),
+        ),
+        ("obsolete", &fixed, accepted_x, Some(obsolete)),
+        (
+            "set",
+            &git,
+            set_only,
+            Some("incomplete assessment: x in pypi-frontend comes from"),
+        ),
+    ] {
+        let harness = consumer_harness(case, &uv_module(), true);
+        harness.write_source(&frontend_lock(), &lock_with(packages));
+        harness.write_source("security.toml", &policy);
+        write_advisory(&harness, "pypi", NO_ADVISORIES);
+        seed_yanked(&harness, "pypi", &["x"]);
+        let argv = ["security", "--output=json", "pypi-frontend"];
+        let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
+        match problem {
+            None => assert_eq!(code, 0i32, "{case}: {out}{err}"),
+            Some(want) => {
+                assert_eq!(code, 1i32, "{case}: {out}{err}");
+                let (_, message) = error_event(&out);
+                assert!(message.contains(want), "{case}: {message}");
+            }
+        }
+    }
+}
+
+#[test]
+fn accept_writes_an_entry_for_an_unassessed_package_and_renews_it() {
+    let harness = consumer_harness("accept", &uv_module(), true);
+    harness.write_source(&frontend_lock(), &lock_with(&git_package("x")));
+    write_advisory(&harness, "pypi", NO_ADVISORIES);
+    let accept = |spec: &str, expires: &str| {
+        let argv = [
+            "security",
+            "--output=json",
+            "--accept",
+            spec,
+            "--reason",
+            "Reviewed.",
+            "--expires",
+            expires,
+        ];
+        run_with(&argv, &clean_runner(), &harness)
+    };
+    let policy = harness.workspace.join("security.toml");
+    let (missed, missed_out, _) = accept("uncovered:pypi-frontend:y", "2999-01-01");
+    assert_eq!(missed, 2i32, "{missed_out}");
+    assert!(!policy.exists());
+    for expires in ["2998-01-01", "2999-01-01"] {
+        let (code, out, err) = accept("uncovered:pypi-frontend:x", expires);
+        assert_eq!(code, 0i32, "{out}{err}");
+        let written = fs::read_to_string(&policy).expect("security.toml");
+        assert_eq!(written.matches("[[uncovered]]").count(), 1, "{written}");
+        for line in [
+            "set = \"pypi-frontend\"",
+            "package = \"x\"",
+            &format!("expires = \"{expires}\""),
+        ] {
+            assert!(written.contains(line), "{line}: {written}");
+        }
+        let (audit, audit_out, _) =
+            run_with(&["security", "--output=json"], &clean_runner(), &harness);
+        assert_eq!(audit, 0i32, "{audit_out}");
     }
 }
 
@@ -255,7 +389,9 @@ fn consumer_one_version_from_two_sources_is_assessed_for_each() {
             "{order}: {out}"
         );
         assert!(
-            out.contains("django in pypi-frontend (unidentified private package)"),
+            out.contains(
+                "django in pypi-frontend comes from the private registry https://pypi.corp.example/simple"
+            ),
             "{order}: {out}"
         );
     }
@@ -270,7 +406,7 @@ fn consumer_unparsable_locked_version_is_incomplete() {
         error_event(&out),
         (
             "audit_failed".to_owned(),
-            "audit security: incomplete assessment: django in pypi-frontend (unsupported version syntax)"
+            "audit security: incomplete assessment: django in pypi-frontend has an unsupported version syntax"
                 .to_owned()
         ),
         "{out}"

@@ -99,7 +99,11 @@ fn paket_lock_reads_packages_with_restrictions_and_skips_group_options() {
         .collect();
     assert_eq!(
         found,
-        [("FAKE", "5.0.0"), ("Microsoft.NETCore.Platforms", "5.0")]
+        [
+            ("FAKE", "5.0.0"),
+            ("fsharp/FAKE", ""),
+            ("Microsoft.NETCore.Platforms", "5.0")
+        ]
     );
 }
 
@@ -109,15 +113,18 @@ fn julia_entries_without_a_version_are_unassessed_unless_stdlib() {
     let packages = parse_julia_manifest(text).expect("parses");
     let (findings, unassessed) = vuln::match_packages(&packages, &[]);
     assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
-    let reasons: Vec<(&str, &str)> = unassessed
+    let reasons: Vec<(&str, String)> = unassessed
         .iter()
-        .map(|entry| (entry.package.as_str(), entry.reason))
+        .map(|entry| (entry.package.as_str(), entry.reason.to_string()))
         .collect();
     assert_eq!(
         reasons,
         [
-            ("Local", vuln::REASON_PRIVATE),
-            ("Unregistered", vuln::REASON_GIT)
+            ("Local", "comes from the directory dev/Local".to_owned()),
+            (
+                "Unregistered",
+                "comes from the Git repository https://example.com/Unregistered.jl.git".to_owned()
+            )
         ]
     );
 }

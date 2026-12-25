@@ -10,7 +10,7 @@ use dx_audit::license_policy::{
 };
 use dx_audit::locks::{cargo_manifest_license, first_inventory_match};
 use dx_audit::notice_manifest::NoticeEntry;
-use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::{LockedPackage, PackageSource};
 use dx_ecosystems::Ecosystem;
 use dx_error::DxError;
 use serde::Deserialize;
@@ -151,10 +151,9 @@ fn locked_package(krate: &ShippedCrate) -> LockedPackage {
         name: krate.name.clone(),
         version: krate.version.clone(),
         set: SET.to_owned(),
-        is_git: false,
-        is_private: false,
         location: None,
         platform: None,
+        source: PackageSource::Registry,
     }
 }
 

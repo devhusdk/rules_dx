@@ -114,10 +114,10 @@ Both commands share these.
 - Families with advisory data: `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` for `uv` sets, `rubygems` for `ruby` sets, and the families that the sections of [Dependency Sets](dependency-sets.md) name. The `npm-*` sets share the `npm` advisories.
 - `luarocks`, `dub` and `fpm` sets have no advisory data. When such a set locks a package, the run fails with `no advisory backend for ...` until an [`[[uncovered]]`](#securitytoml) entry names the set.
 - `zig`, `ansible` and `bicep` sets are not checked. The summary names every set without advisory data as `no advisory coverage for <sets>`.
-- A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
+- A version dx cannot parse marks the package unassessed, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). Each finding names its lock file.
-- An npm package from Git, a URL or a local tarball is unassessed, and the run exits `1`. A local directory is skipped.
+- Advisories cover only registry releases. A package from Git, a branch, a URL, a local archive, a private Python registry or a directory outside the workspace is unassessed, and the run exits `1`. The message names the package and its source. See [Packages outside a registry](#packages-outside-a-registry). A directory inside the workspace is skipped.
 - Beside dependency sets, these are warning findings, which fail the run by default:
   - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
   - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
@@ -125,6 +125,25 @@ Both commands share these.
 - An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, or its `path` is the file path or a pattern that matches it. The search is the one in [Scopes](#scopes). A manifest that belongs to the workspace of an audited lock is not reported, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`. dx does not recognise these, so accept them: a Cargo path dependency that `members` does not list, a Go module reached by `replace`, a local Swift package, a path package of `composer.json`, and an umbrella app whose `apps_path` or `apps` is not a literal. Members of a set in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are reported too. A link counts only if dx does not already audit or report the file it points to.
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
+
+### Packages outside a registry
+
+An unassessed package looks like this:
+
+```text
+audit security: incomplete assessment: http in app comes from the Git repository https://github.com/dart-lang/http.git
+```
+
+To fix it, do one of these:
+
+- Use a release of the package from the public registry.
+- Review the package, then accept it until a date you choose:
+
+```sh
+dx security --accept uncovered:app:http --reason "Reviewed at the pinned commit." --expires 2027-03-01
+```
+
+This adds an [`[[uncovered]]`](#securitytoml) entry with the `set` and the `package`. The entry accepts only that package. It does not accept an advisory or a version that dx cannot parse. Remove the entry when the package comes from the registry again, or the run fails.
 
 ### Yanked versions
 
@@ -183,15 +202,21 @@ reason = "LuaRocks publishes no advisories."
 expires = "2027-04-24"
 
 [[uncovered]]
+set = "app"
+package = "http"
+reason = "Reviewed at the pinned commit."
+expires = "2027-04-24"
+
+[[uncovered]]
 path = "**/testdata/**"
 reason = "Test inputs; never installed."
 expires = "2027-04-24"
 ```
 
 - An `[[exception]]` needs `advisory`, `package`, `versions`, `reason`, `expires` and exactly one of `set`, `path` and `scanner`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `path` and `scanner` accept [image](#container-images) and [lint](quality.md) findings. `versions` uses the range syntax of the set's ecosystem.
-- An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is a set or hub name. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
+- An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is a set or hub name. With `package`, the entry accepts only that [package](#packages-outside-a-registry) of the set. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
 - An expired entry fails the run.
-- On `//...`, an `[[uncovered]]` entry that matches no uncovered set, hub or file fails `dx security`. Remove the entry.
+- On `//...`, an `[[uncovered]]` entry that matches no uncovered set, package, hub or file fails `dx security`. Remove the entry.
 - On `//...`, an `[[exception]]` whose `set` is not the name of an audited set fails `dx security`. Use `path` for image targets and `scanner` for a scanner.
 - An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
 - Bad entries print as `<file>:<line>: <entry>: <problem>`.
@@ -248,7 +273,7 @@ dx security --accept uncovered:rocks --reason "No advisory source." --expires 20
 dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
 ```
 
-`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, a hub, or the path of a file that dx reports.
+`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, a hub, a package as `<set>:<package>`, or the path of a file that dx reports.
 
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
 - `--accept` with `--fail-on` or `--report` exits `2`.

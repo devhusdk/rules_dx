@@ -65,18 +65,21 @@ pub(super) fn accept_security(
     let mut lines: Vec<String> = Vec::new();
     for spec in accept.specs {
         if let Some(name) = spec.strip_prefix("uncovered:") {
-            let (key, _) = uncovered
+            let target = uncovered
                 .iter()
-                .map(UncoveredTarget::entry)
-                .find(|entry| entry.1 == name)
+                .find(|target| target.label() == name)
                 .ok_or_else(|| {
                     DxError::usage(format!(
-                        "--accept {spec} matches no uncovered set, hub or file"
+                        "--accept {spec} matches no uncovered set, package, hub or file"
                     ))
                 })?;
             entries.push(Entry {
                 table: "uncovered",
-                identity: vec![(key, name.to_owned())],
+                identity: target
+                    .fields()
+                    .into_iter()
+                    .map(|(key, value)| (key, value.to_owned()))
+                    .collect(),
                 rest: accept.rest(),
             });
             lines.push(format!("accepted uncovered {name}"));

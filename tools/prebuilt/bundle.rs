@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 use dx_audit::license_policy::{LicensePolicy, load_licenses};
 use dx_audit::locks::first_inventory_match;
-use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::{LockedPackage, PackageSource};
 
 #[derive(Debug, Eq, PartialEq)]
 enum Member {
@@ -130,11 +130,10 @@ fn license_packages(plan: &mut Plan, policy: &LicensePolicy) -> Result<BTreeSet<
             continue;
         }
         let package = LockedPackage {
-            is_git: false,
-            is_private: false,
             location: None,
             name: name.clone(),
             platform: None,
+            source: PackageSource::Registry,
             set: set.clone(),
             version: version.clone(),
         };

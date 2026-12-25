@@ -1,5 +1,5 @@
 use crate::locks;
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::uv::{self, Source};
 
@@ -16,23 +16,23 @@ pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     }
     let mut out = Vec::new();
     for package in lock.packages {
-        let (is_git, is_private) = match package.source {
+        let source = match package.source {
             Source::Editable(ref path) | Source::Virtual(ref path)
                 if path == "." || lock.members.contains(&package.name) =>
             {
                 continue;
             }
-            Source::Git => (true, false),
-            Source::Registry(ref url) => (false, !is_pypi(url)),
-            Source::Directory(_)
-            | Source::Editable(_)
-            | Source::Path
-            | Source::Url
-            | Source::Virtual(_) => (false, true),
+            Source::Git(url) => PackageSource::Git(url),
+            Source::Registry(url) if is_pypi(&url) => PackageSource::Registry,
+            Source::Registry(url) => PackageSource::PrivateRegistry(url),
+            Source::Directory(path) | Source::Editable(path) | Source::Virtual(path) => {
+                PackageSource::Directory(path)
+            }
+            Source::Path(path) => PackageSource::Archive(path),
+            Source::Url(url) => PackageSource::Url(url),
         };
         out.push(LockedPackage {
-            is_git,
-            is_private,
+            source,
             ..LockedPackage::new(UV_SET, package.name, package.version.unwrap_or_default())
         });
     }

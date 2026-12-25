@@ -11,10 +11,10 @@ const LOCK_VERSION: i64 = 1;
 pub enum Source {
     Directory(String),
     Editable(String),
-    Git,
-    Path,
+    Git(String),
+    Path(String),
     Registry(String),
-    Url,
+    Url(String),
     Virtual(String),
 }
 
@@ -61,7 +61,7 @@ impl Source {
             Self::Directory(ref path) | Self::Editable(ref path) | Self::Virtual(ref path) => {
                 Some(path)
             }
-            Self::Git | Self::Path | Self::Registry(_) | Self::Url => None,
+            Self::Git(_) | Self::Path(_) | Self::Registry(_) | Self::Url(_) => None,
         }
     }
 }
@@ -108,10 +108,10 @@ fn source((kind, value): (&String, &String)) -> Option<Source> {
     match kind.as_str() {
         "directory" => Some(Source::Directory(value.clone())),
         "editable" => Some(Source::Editable(value.clone())),
-        "git" => Some(Source::Git),
-        "path" => Some(Source::Path),
+        "git" => Some(Source::Git(value.clone())),
+        "path" => Some(Source::Path(value.clone())),
         "registry" => Some(Source::Registry(value.clone())),
-        "url" => Some(Source::Url),
+        "url" => Some(Source::Url(value.clone())),
         "virtual" => Some(Source::Virtual(value.clone())),
         _ => None,
     }
@@ -164,9 +164,21 @@ mod tests {
                 found("tree", Some("1.0"), Source::Directory("tree".to_owned())),
                 found("idna", Some("3.7"), pypi()),
                 found("idna", Some("3.10"), pypi()),
-                found("forked", Some("1!2.0rc1"), Source::Git),
-                found("wheel", Some("1.0"), Source::Path),
-                found("direct", Some("1.0+local"), Source::Url),
+                found(
+                    "forked",
+                    Some("1!2.0rc1"),
+                    Source::Git("https://example.com/forked?rev=1#1".to_owned()),
+                ),
+                found(
+                    "wheel",
+                    Some("1.0"),
+                    Source::Path("wheel-1.0-py3-none-any.whl".to_owned()),
+                ),
+                found(
+                    "direct",
+                    Some("1.0+local"),
+                    Source::Url("https://example.com/direct.zip".to_owned()),
+                ),
             ],
         };
         for form in [
@@ -191,7 +203,7 @@ mod tests {
             )
         };
         let text = format!("version = 1\nnew-key = 1\n{}{}", part("one"), part("two"));
-        let package = found("a", Some("1.0"), Source::Url);
+        let package = found("a", Some("1.0"), Source::Url("https://x/a.zip".to_owned()));
         assert_eq!(
             lock(&text).map(|read| read.packages),
             Ok(vec![package.clone(), package])
@@ -205,10 +217,10 @@ mod tests {
             (Source::Directory(path()), Some("x")),
             (Source::Editable(path()), Some("x")),
             (Source::Virtual(path()), Some("x")),
-            (Source::Git, None),
-            (Source::Path, None),
+            (Source::Git(path()), None),
+            (Source::Path(path()), None),
             (Source::Registry(path()), None),
-            (Source::Url, None),
+            (Source::Url(path()), None),
         ] {
             assert_eq!(source.source_tree(), wanted, "{source:?}");
         }

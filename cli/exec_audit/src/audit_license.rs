@@ -161,7 +161,7 @@ impl Collected {
     ) {
         let ecosystem = set.ecosystem.name();
         let parsed = lock_texts_for_configured(workspace, set).and_then(|locks| {
-            parse_locked_for_configured(set, &locks).map(|parsed| (locks, parsed))
+            parse_locked_for_configured(workspace, set, &locks).map(|parsed| (locks, parsed))
         });
         let (locks, (locked, paths)) = match parsed {
             Err(error) => {

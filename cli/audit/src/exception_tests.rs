@@ -1,4 +1,5 @@
 use super::*;
+use crate::vuln::PackageSource;
 
 fn sample() -> RiskException {
     RiskException {
@@ -100,6 +101,7 @@ fn a_blank_target_is_missing() {
 #[test]
 fn an_entry_names_exactly_one_target() {
     let set = "set = \"npm\"\n";
+    let package = "package = \"p\"\n";
     let path = "path = \"//app/...\"\n";
     let scanner = "scanner = \"trivy_config\"\n";
     let exception = "[[exception]]\nadvisory = \"A\"\npackage = \"p\"\nversions = \"*\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
@@ -113,6 +115,7 @@ fn an_entry_names_exactly_one_target() {
         (exception, vec![scanner], None),
         (uncovered, vec![set], None),
         (uncovered, vec![path], None),
+        (uncovered, vec![set, package], None),
         (exception, vec![], Some("`set`, `path` or `scanner`")),
         (
             exception,
@@ -134,8 +137,15 @@ fn an_entry_names_exactly_one_target() {
             vec!["scanner = \"npm\"\n"],
             Some("unknown variant `npm`"),
         ),
-        (uncovered, vec![], Some("`set` or `path`")),
-        (uncovered, vec![set, path], Some("`set` or `path`")),
+        (uncovered, vec![], Some("[[uncovered]] needs")),
+        (uncovered, vec![set, path], Some("[[uncovered]] needs")),
+        (uncovered, vec![package], Some("[[uncovered]] needs")),
+        (uncovered, vec![package, path], Some("[[uncovered]] needs")),
+        (
+            uncovered,
+            vec![set, package, path],
+            Some("[[uncovered]] needs"),
+        ),
         (uncovered, vec![scanner], Some("unknown field `scanner`")),
     ] {
         let text = format!("\n{table}{}", targets.concat());
@@ -655,6 +665,44 @@ fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
     assert_eq!(
         validate_uncovered(&acceptance, "2026-10-24"),
         Err(ExceptionProblem::MissingUncoveredField { field: "reason" })
+    );
+}
+
+#[test]
+fn an_uncovered_package_covers_its_source_in_its_set_only() {
+    let entry = |set: &str, package: &str| UncoveredAcceptance {
+        target: UncoveredTarget::Package {
+            package: package.to_owned(),
+            set: set.to_owned(),
+        },
+        reason: "Reviewed.".to_owned(),
+        expires: "2027-01-01".to_owned(),
+        line: 0,
+    };
+    let git = UnassessedReason::Source(PackageSource::Git("https://example.com/x".to_owned()));
+    for (set, package, reason, covered) in [
+        ("web", "my-lib", git.clone(), true),
+        ("web", "My_Lib", git.clone(), true),
+        ("web", "other", git.clone(), false),
+        ("api", "my-lib", git, false),
+        ("web", "my-lib", UnassessedReason::VersionSyntax, false),
+    ] {
+        let unassessed = Unassessed {
+            package: "my-lib".to_owned(),
+            reason,
+            set: "uv".to_owned(),
+        };
+        assert_eq!(
+            entry(set, package).covers_package("web", &unassessed),
+            covered,
+            "{set} {package} {unassessed:?}"
+        );
+    }
+    assert!(!entry("web", "my-lib").covers_set("web"));
+    assert_eq!(entry("web", "my-lib").entry_label(), "web:my-lib");
+    assert_eq!(
+        validate_uncovered(&entry("web", " "), "2026-10-24"),
+        Err(ExceptionProblem::MissingUncoveredField { field: "package" })
     );
 }
 

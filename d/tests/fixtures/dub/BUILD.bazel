@@ -3,4 +3,7 @@ exports_files(
     visibility = ["//:__pkg__"],
 )
 
-exports_files(["dub.lock.json"])
+exports_files([
+    "dub.lock.json",
+    "dub.selections.json",
+])

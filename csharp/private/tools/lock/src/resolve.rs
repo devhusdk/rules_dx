@@ -346,12 +346,12 @@ pub fn lock_groups(text: &str) -> Result<BTreeMap<String, Vec<Pinned>>, Error> {
                 name: name.to_owned(),
                 version: normalize_version(version),
             }),
-            Entry::Remote(remote) if remote != SOURCE => {
+            Entry::Remote(_, remote) if remote != SOURCE => {
                 return Err(Error::new(format!(
                     "remote {remote} is not {SOURCE} on line {line}"
                 )));
             }
-            Entry::Git(..) | Entry::Remote(_) => {}
+            Entry::Git(..) | Entry::Remote(..) => {}
         }
     }
     Ok(groups)

@@ -50,7 +50,7 @@ mod locks_tests;
 #[path = "locks_uv.rs"]
 mod locks_uv;
 
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_gomod::GoReplacementTarget;
 
@@ -86,7 +86,10 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             Some(GoReplacementTarget::Module { module, version }) => {
                 out.push(LockedPackage::new("go", module, version));
             }
-            Some(GoReplacementTarget::FilePath(_) | _) => {}
+            Some(GoReplacementTarget::FilePath(path)) => out.push(LockedPackage {
+                source: PackageSource::Directory(path.clone()),
+                ..LockedPackage::new("go", &requirement.module, &requirement.version)
+            }),
             None => out.push(LockedPackage::new(
                 "go",
                 &requirement.module,
@@ -94,8 +97,7 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             )),
         }
     }
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
+    sort_unique(&mut out);
     Ok(out)
 }
 
@@ -132,12 +134,11 @@ pub(crate) fn strip_bom(text: &str) -> &str {
 
 #[inline]
 pub fn sort_unique(out: &mut Vec<LockedPackage>) {
-    fn identity(package: &LockedPackage) -> (&str, &str, bool, bool, Option<&str>) {
+    fn identity(package: &LockedPackage) -> (&str, &str, &PackageSource, Option<&str>) {
         (
             &package.name,
             &package.version,
-            package.is_git,
-            package.is_private,
+            &package.source,
             package.platform.as_deref(),
         )
     }

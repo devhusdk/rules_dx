@@ -41,7 +41,7 @@ fn unreadable_lock_error(ecosystem: Ecosystem, lock: &str) -> Option<AuditError>
         unread: None,
     };
     let locks = vec![(lock.to_owned(), "{}".to_owned())];
-    parse_locked_for_configured(&set, &locks).err()
+    parse_locked_for_configured(Path::new("/ws"), &set, &locks).err()
 }
 
 #[test]
@@ -104,11 +104,34 @@ fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, St
         unread: None,
     };
     let locks = vec![(lock.to_owned(), text.to_owned())];
-    let (packages, _) = parse_locked_for_configured(&set, &locks).expect("parses");
+    let (packages, _) =
+        parse_locked_for_configured(Path::new("/ws"), &set, &locks).expect("parses");
     packages
         .into_iter()
         .map(|package| (package.name, package.version))
         .collect()
+}
+
+#[test]
+fn a_directory_package_is_kept_only_when_it_lies_outside_the_workspace() {
+    for (directory, kept) in [
+        (".", false),
+        ("..", false),
+        ("../libs/near", false),
+        ("../../far", true),
+        ("near/../../../far", true),
+        ("/ws/libs/near", false),
+        ("/ws", false),
+        ("/ws/../far", true),
+        ("/wsx/far", true),
+        ("/far", true),
+    ] {
+        let text = format!(
+            "module example.com/app\n\ngo 1.22\n\nrequire example.com/dep v1.0.0\n\nreplace example.com/dep => {directory}\n"
+        );
+        let names = locked_names(Ecosystem::Go, "app/go.mod", &text);
+        assert_eq!(names.len(), usize::from(kept), "{directory}: {names:?}");
+    }
 }
 
 #[test]
@@ -154,7 +177,8 @@ fn opam_set_audits_the_opam_locked_files_only() {
             r#"{"ecosystem": "opam", "packages": []}"#.to_owned(),
         ),
     ];
-    let (packages, _) = parse_locked_for_configured(&set, &locks).expect("parses");
+    let (packages, _) =
+        parse_locked_for_configured(Path::new("/ws"), &set, &locks).expect("parses");
     let names: Vec<_> = packages
         .into_iter()
         .map(|package| (package.name, package.version))
@@ -180,7 +204,8 @@ fn a_platform_gem_is_named_with_the_lock_that_holds_it() {
         .zip(["", gems])
         .map(|(path, text)| (path, text.to_owned()))
         .collect();
-    let (packages, lock_paths) = parse_locked_for_configured(&set, &locks).expect("parses");
+    let (packages, lock_paths) =
+        parse_locked_for_configured(Path::new("/ws"), &set, &locks).expect("parses");
     assert_eq!(packages.len(), 3);
     for package in &packages {
         for version in [&package.version, &package.displayed_version()] {
@@ -204,7 +229,7 @@ fn a_malformed_gemfile_lock_is_named_with_its_line() {
         "app/Gemfile.lock".to_owned(),
         "GEM\n  specs:\n   a (1.0)\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(&set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
@@ -230,7 +255,7 @@ fn a_malformed_paket_lock_is_named_with_its_line() {
         "app/paket.lock".to_owned(),
         "NUGET\n  remote: x\n   A (1.0)\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(&set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
@@ -256,7 +281,7 @@ fn a_malformed_julia_manifest_is_named_with_its_line() {
         "app/Manifest.toml".to_owned(),
         "manifest_format = \"2.0\"\n[[deps.A]]\nversion = \"1.0.0\"\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(&set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
@@ -280,7 +305,7 @@ fn a_malformed_opam_locked_file_is_named_with_its_line() {
         "app/app.opam.locked".to_owned(),
         "depends: [\n  \"a\" {= \"1\"}} \"b\" {= \"2\"}\n]\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(&set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(
@@ -306,7 +331,7 @@ fn a_malformed_package_resolved_is_named_with_its_line() {
         "app/Package.resolved".to_owned(),
         "{\n  \"pins\": [\n    {\"identity\": \"a\"}\n  ],\n  \"version\": 3\n}\n".to_owned(),
     )];
-    let message = parse_locked_for_configured(&set, &locks)
+    let message = parse_locked_for_configured(Path::new("/ws"), &set, &locks)
         .err()
         .map(|error| error.to_string());
     assert_eq!(

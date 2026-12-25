@@ -85,7 +85,7 @@ fn locked_packages_are_bazel_set_members_with_provenance_location() {
     let packages = modules_of("", &lock(&[("platforms", "1.0.0")])).expect("parses");
     assert_eq!(packages.len(), 1);
     assert_eq!(packages[0].set, "bazel");
-    assert!(!packages[0].is_git && !packages[0].is_private);
+    assert_eq!(packages[0].source, PackageSource::Registry);
     assert_eq!(
         packages[0].location.as_deref(),
         Some(format!("registry {REGISTRY} source.json sha256:{DIGEST_A}").as_str())
@@ -132,7 +132,10 @@ git_override(module_name = "rules_bar", remote = "https://example.com/rules_bar.
 "#;
     let packages = modules_of(module, &lock(&[])).expect("parses");
     assert_eq!(packages.len(), 1);
-    assert!(packages[0].is_git);
+    assert_eq!(
+        packages[0].source,
+        PackageSource::Git("https://example.com/rules_bar.git".to_owned())
+    );
     assert_eq!(packages[0].version, "0123456789abcdef");
     assert_eq!(
         packages[0].location.as_deref(),
@@ -141,15 +144,17 @@ git_override(module_name = "rules_bar", remote = "https://example.com/rules_bar.
 }
 
 #[test]
-fn local_path_override_is_a_private_package() {
+fn local_path_override_is_a_directory() {
     let module = r#"
 bazel_dep(name = "rules_baz", version = "0.0.0")
 local_path_override(module_name = "rules_baz", path = "../rules_baz")
 "#;
     let packages = modules_of(module, &lock(&[])).expect("parses");
     assert_eq!(packages.len(), 1);
-    assert!(packages[0].is_private);
-    assert!(!packages[0].is_git);
+    assert_eq!(
+        packages[0].source,
+        PackageSource::Directory("../rules_baz".to_owned())
+    );
 }
 
 #[test]

@@ -2,7 +2,7 @@ use crate::locks::{
     cargo_cached_license, cargo_env_license, cargo_manifest_license, inventory_licenses,
     inventory_text_present,
 };
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource};
 use core::slice;
 
 #[test]
@@ -100,10 +100,9 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         name: "react".to_owned(),
         version: "18.2.0".to_owned(),
         set: "npm".to_owned(),
-        is_git: false,
-        is_private: false,
         location: None,
         platform: None,
+        source: PackageSource::Registry,
     }];
     let licensed = inventory_licenses(&npm_pkgs, &inventory, "npm");
     assert_eq!(licensed[0].license, "MIT");
@@ -119,10 +118,9 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         name: "junit:junit".to_owned(),
         version: "4.13.2".to_owned(),
         set: "maven".to_owned(),
-        is_git: false,
-        is_private: false,
         location: None,
         platform: None,
+        source: PackageSource::Registry,
     };
     assert_eq!(
         inventory_licenses(slice::from_ref(&maven), &inventory, "maven")[0].license,
@@ -140,10 +138,9 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         name: "other".to_owned(),
         version: "1.0.0".to_owned(),
         set: "go".to_owned(),
-        is_git: false,
-        is_private: false,
         location: None,
         platform: None,
+        source: PackageSource::Registry,
     };
     assert_eq!(
         inventory_licenses(slice::from_ref(&unknown), &inventory, "go")[0].license,

@@ -2,9 +2,9 @@ use cargo_lock::Lockfile;
 
 use crate::{Error, checked, read_toml};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Source {
-    Git,
+    Git(String),
     Path,
     Registry,
 }
@@ -30,7 +30,7 @@ impl From<cargo_lock::Package> for Package {
                 .collect(),
             name: package.name.into(),
             source: package.source.map(|source| match source {
-                _ if source.is_git() => Source::Git,
+                _ if source.is_git() => Source::Git(source.url().to_string()),
                 _ if source.is_path() => Source::Path,
                 _ => Source::Registry,
             }),
@@ -108,7 +108,12 @@ mod tests {
         .concat();
         let wanted = vec![
             found("app", "0.1.0", None, &["forked", "lib", "syn", "syn"]),
-            found("forked", "0.2.0", Some(Source::Git), &[]),
+            found(
+                "forked",
+                "0.2.0",
+                Some(Source::Git("https://example.com/forked".to_owned())),
+                &[],
+            ),
             found("lib", "0.1.0", None, &[]),
             Package {
                 checksum: Some(sum.to_owned()),
@@ -145,7 +150,12 @@ mod tests {
             packages(&text),
             Ok(vec![
                 found("app", "0.1.0", None, &["forked", "libc"]),
-                found("forked", "0.2.0", Some(Source::Git), &[]),
+                found(
+                    "forked",
+                    "0.2.0",
+                    Some(Source::Git("https://example.com/forked".to_owned())),
+                    &[]
+                ),
                 Package {
                     checksum: Some(sum.to_owned()),
                     ..found("libc", "0.2.1", Some(Source::Registry), &[])

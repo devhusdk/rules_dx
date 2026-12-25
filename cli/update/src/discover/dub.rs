@@ -37,7 +37,7 @@ fn pinned(selections: &BTreeMap<String, Selection>) -> impl Iterator<Item = (Str
             {
                 Some((name.clone(), version.clone()))
             }
-            Selection::Path | Selection::Repository(_) | Selection::Version(_) => None,
+            Selection::Path(_) | Selection::Repository { .. } | Selection::Version(_) => None,
         })
 }
 

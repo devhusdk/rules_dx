@@ -2,7 +2,7 @@ use super::{advisory, exception};
 use crate::exception::RiskException;
 use crate::locks;
 use crate::vuln::{
-    Advisory, LockedPackage, REASON_VERSION_SYNTAX, Unassessed, VersionScope, VulnFinding,
+    Advisory, LockedPackage, Unassessed, UnassessedReason, VersionScope, VulnFinding,
     apply_exceptions, match_packages, parse_snapshot, version_assess,
 };
 
@@ -83,7 +83,7 @@ fn ruby_unsupported_syntax_is_incomplete_not_clean() {
     let (findings, unassessed) = match_packages(&ruby_lock("nokogiri (1.5.0)"), &bad_scope);
     assert_eq!(findings, Vec::<VulnFinding>::new());
     assert_eq!(unassessed.len(), 1);
-    assert_eq!(unassessed[0].reason, REASON_VERSION_SYNTAX);
+    assert_eq!(unassessed[0].reason, UnassessedReason::VersionSyntax);
     let events = r#"[{"introduced": "1.0.0"}, {"fixed": "2.0.0"}]"#;
     assert_eq!(ruby_hits(events, "nokogiri (1.x.@)"), (0, 1));
     let mut odd = ruby_lock("nokogiri (1.5.0)");

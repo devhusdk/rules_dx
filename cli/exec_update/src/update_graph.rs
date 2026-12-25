@@ -19,7 +19,7 @@ pub(super) struct Graph<'q> {
     seen: RefCell<BTreeMap<String, Result<Vec<String>, DxError>>>,
     startup: &'q [String],
     tool_configs: bool,
-    pub workspace: &'q Path,
+    workspace: &'q Path,
 }
 
 pub(super) struct Links<'graph> {
@@ -56,6 +56,10 @@ impl<'q> Graph<'q> {
             tool_configs: false,
             workspace,
         }
+    }
+
+    pub(super) const fn workspace(&self) -> &'q Path {
+        self.workspace
     }
 
     pub(super) const fn with_tool_configs(mut self, wanted: bool) -> Self {
@@ -149,18 +153,16 @@ impl<'q> Graph<'q> {
             }
         }
         let links = inputs.iter().filter(|(rule, _)| is_package_link(rule));
-        let mut known = BTreeSet::new();
-        let mut used = BTreeSet::new();
-        for (rule, labels) in links {
-            known.insert(rule.as_str());
-            if reached.contains(rule.as_str())
-                || labels
-                    .iter()
-                    .any(|label| is_store(label) && reached.contains(label.as_str()))
-            {
-                used.insert(rule.as_str());
-            }
-        }
+        let known = links.clone().map(|(rule, _)| rule.as_str()).collect();
+        let used = links
+            .filter(|(rule, labels)| {
+                reached.contains(rule.as_str())
+                    || labels
+                        .iter()
+                        .any(|label| is_store(label) && reached.contains(label.as_str()))
+            })
+            .map(|(rule, _)| rule.as_str())
+            .collect();
         Ok(Links { known, used })
     }
 

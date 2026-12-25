@@ -3036,9 +3036,9 @@ pub(crate) mod tests {
             ..test.env(&ExitZero, &mut out, &mut err)
         };
         let code = run(&invocation, env, &DirFetch(test.temp.clone()));
-        let text = String::from_utf8_lossy(&out);
-        assert_ne!(code, dx_error::EXIT_SUCCESS, "{text}");
-        assert!(text.contains("cannot read the build graph"), "{text}");
+        let events = String::from_utf8_lossy(&out);
+        assert_ne!(code, dx_error::EXIT_SUCCESS, "{events}");
+        assert!(events.contains("cannot read the build graph"), "{events}");
     }
 
     #[test]

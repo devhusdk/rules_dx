@@ -801,7 +801,6 @@ mod tests {
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
-    use std::io;
 
     fn workspace(manifest: &str, source: &str) -> (dx_test_scratch::TempDir, Registry) {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
@@ -829,6 +828,14 @@ mod tests {
         };
         (dir, registry)
     }
+
+    type Case<'input> = (
+        &'input str,
+        &'input str,
+        &'input dyn QueryRunner,
+        Generated<'input>,
+        (bool, bool),
+    );
 
     const UNUSED_PAD: GraphRules<'_> = GraphRules {
         hub: "",
@@ -1050,13 +1057,6 @@ mod tests {
             rules: &[("//web:node_modules/left-pad", &[])],
         };
         let pending = |_: &mut dyn Write| Err(DxError::failure("dx generate has pending changes"));
-        type Case<'input> = (
-            &'input str,
-            &'input str,
-            &'input dyn QueryRunner,
-            Generated<'input>,
-            (bool, bool),
-        );
         let cases: [Case<'_>; 5] = [
             (
                 "complete",
@@ -1088,8 +1088,8 @@ mod tests {
                 &Content::Bytes(b"[package]\nname = \"x\"\n"),
                 "version = 4\n",
             );
-            let text = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
-            let (dir, mut registry) = workspace(text, "");
+            let before = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
+            let (dir, mut registry) = workspace(before, "");
             let rust = dependency_sets::load(&test.workspace)
                 .expect("sets")
                 .expect("cargo set");
@@ -1109,7 +1109,7 @@ mod tests {
                 &mut err,
             );
             let manifest = dir.path().join(&registry.sets[0].manifests[0]);
-            let changed = fs::read_to_string(manifest).expect("manifest") != text;
+            let changed = fs::read_to_string(manifest).expect("manifest") != before;
             assert_eq!((done.is_ok(), changed), want, "{name} {flag}");
         }
     }
@@ -1142,7 +1142,7 @@ mod tests {
             let error = generated_state(run).err();
             assert_eq!(
                 error.as_ref().map(DxError::kind),
-                want.map(|(kind, _)| kind)
+                want.map(|(cause, _)| cause)
             );
             if let (Some(error), Some((_, text))) = (error, want) {
                 assert!(error.message().contains(text), "{error}");

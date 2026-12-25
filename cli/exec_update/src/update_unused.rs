@@ -41,15 +41,15 @@ pub(super) struct Findings {
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Unchecked {
     pub manifest: String,
-    pub reason: Reason,
+    pub reason: Lacking,
     pub set: String,
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub(super) enum Reason {
-    NoHub,
-    NoLabel { line: usize, name: String },
-    NoTargets,
+pub(super) enum Lacking {
+    Hub,
+    Label { line: usize, name: String },
+    Targets,
 }
 
 impl Display for Unchecked {
@@ -60,12 +60,12 @@ impl Display for Unchecked {
             ref set,
         } = *self;
         match *reason {
-            Reason::NoHub => write!(f, "{set}: {manifest}: its packages have no Bazel labels"),
-            Reason::NoLabel { ref line, ref name } => write!(
+            Lacking::Hub => write!(f, "{set}: {manifest}: its packages have no Bazel labels"),
+            Lacking::Label { ref line, ref name } => write!(
                 f,
                 "{set}: {name} (declared in {manifest}:{line}): it has no label in the hub"
             ),
-            Reason::NoTargets => match manifest_dir(manifest) {
+            Lacking::Targets => match manifest_dir(manifest) {
                 "" => write!(f, "{set}: {manifest}: no targets in the workspace"),
                 dir => write!(f, "{set}: {manifest}: no targets under {dir}"),
             },
@@ -409,7 +409,7 @@ fn find_in_graph(
     let ecosystem = target.set.ecosystem;
     let set = target.set.name.as_str();
     let dir = manifest_dir(manifest);
-    let unchecked = |reason: Reason| Unchecked {
+    let unchecked = |reason: Lacking| Unchecked {
         manifest: manifest.to_owned(),
         reason,
         set: set.to_owned(),
@@ -425,11 +425,11 @@ fn find_in_graph(
         return Ok(());
     }
     if matches!(*hub, Hub::Absent) {
-        out.unchecked.push(unchecked(Reason::NoHub));
+        out.unchecked.push(unchecked(Lacking::Hub));
         return Ok(());
     }
     if !graph.has_targets(dir)? {
-        out.unchecked.push(unchecked(Reason::NoTargets));
+        out.unchecked.push(unchecked(Lacking::Targets));
         return Ok(());
     }
     if let Hub::Labels {
@@ -443,10 +443,10 @@ fn find_in_graph(
             let keys = dep_keys(ecosystem, dir, &dep);
             let known: Vec<&(String, String)> = labels
                 .iter()
-                .filter(|&&(ref key, _)| keys.contains(key))
+                .filter(|&(key, _)| keys.contains(key))
                 .collect();
-            let Some(&&(ref key, _)) = known.first() else {
-                out.unchecked.push(unchecked(Reason::NoLabel {
+            let Some(&(key, _)) = known.first() else {
+                out.unchecked.push(unchecked(Lacking::Label {
                     line: dep.line,
                     name: dep.name,
                 }));
@@ -454,7 +454,7 @@ fn find_in_graph(
             };
             if !known
                 .iter()
-                .any(|&&(_, ref label)| deps.contains(label.as_str()))
+                .any(|&(_, label)| deps.contains(label.as_str()))
             {
                 let label = repo.as_deref().map(|name| {
                     dep_label(
@@ -473,14 +473,14 @@ fn find_in_graph(
     }
     let links = graph.links()?;
     if !links.any_in(dir) {
-        out.unchecked.push(unchecked(Reason::NoHub));
+        out.unchecked.push(unchecked(Lacking::Hub));
         return Ok(());
     }
     for dep in declared {
         for key in dep_keys(ecosystem, dir, &dep) {
             let label = dep_label("", &key);
             if !links.knows(&label) {
-                out.unchecked.push(unchecked(Reason::NoLabel {
+                out.unchecked.push(unchecked(Lacking::Label {
                     line: dep.line,
                     name: dep.name.clone(),
                 }));
@@ -498,7 +498,7 @@ fn named_in_deps(
     manifest: &str,
     graph: &Graph<'_>,
 ) -> Result<Vec<String>, DxError> {
-    let workspace = graph.workspace;
+    let workspace = graph.workspace();
     let declared = dx_depcheck::declared(eco, &workspace.join(manifest))
         .map_err(|error| depcheck_failed(workspace, manifest, None, error))?;
     if declared.is_empty() {
@@ -566,7 +566,7 @@ fn find_by_scan(
     eco: Language,
     manifest: &str,
 ) -> Result<Vec<Unused>, DxError> {
-    let workspace = graph.workspace;
+    let workspace = graph.workspace();
     let path = workspace.join(manifest);
     let root = path.parent().unwrap_or(workspace);
     let used = named_in_deps(target, eco, manifest, graph)?;
@@ -700,7 +700,7 @@ fn missing_hubs(
     excepted: &[String],
     out: &mut Vec<Missing>,
 ) -> Result<(), DxError> {
-    let workspace = graph.workspace;
+    let workspace = graph.workspace();
     let ecosystem = target.set.ecosystem;
     let inherited = inherited_crates(workspace, &target.set)?;
     let mut scopes = BTreeSet::new();
@@ -714,7 +714,7 @@ fn missing_hubs(
                 .flat_map(|dep| dep_keys(ecosystem, dir, dep)),
         );
         if let Hub::Labels { scope, .. } = hub_of(workspace, &target.set, manifest)? {
-            scopes.insert(scope);
+            let _new = scopes.insert(scope);
         }
     }
     let deps = graph.direct_deps()?;
@@ -847,8 +847,8 @@ pub(super) fn emit_json(out: &mut dyn Write, found: &Findings) -> Result<(), i32
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![match item.reason {
-                    Reason::NoLabel { ref name, .. } => format!("{}:{name}", item.set),
-                    Reason::NoHub | Reason::NoTargets => item.set.clone(),
+                    Lacking::Label { ref name, .. } => format!("{}:{name}", item.set),
+                    Lacking::Hub | Lacking::Targets => item.set.clone(),
                 }]),
                 ..NoticeEvent::info(NoticeCode::UpdateUnchecked, format!("not checked: {item}"))
             }),
@@ -1119,7 +1119,7 @@ mod tests {
             found.unchecked,
             [Unchecked {
                 manifest: format!("rs/{}", manifest_of(Ecosystem::Cargo)),
-                reason: Reason::NoLabel {
+                reason: Lacking::Label {
                     line: 5,
                     name: "serde".to_owned(),
                 },
@@ -1250,7 +1250,7 @@ mod tests {
     #[test]
     fn a_manifest_without_targets_or_labels_is_not_checked() {
         const LINK: &str = "//web:node_modules/left-pad";
-        type Case<'input> = (&'input [(&'input str, &'input [&'input str])], Reason);
+        type Case<'input> = (&'input [(&'input str, &'input [&'input str])], Lacking);
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
         let manifest = format!("web/{}", manifest_of(Ecosystem::Npm));
@@ -1261,11 +1261,11 @@ mod tests {
         );
         let resolved = [target("web", Ecosystem::Npm, &manifest)];
         let cases: [Case<'_>; 3] = [
-            (&[(LINK, &[]), ("//website:bin", &[])], Reason::NoTargets),
-            (&[("//web/app:bin", &[])], Reason::NoHub),
+            (&[(LINK, &[]), ("//website:bin", &[])], Lacking::Targets),
+            (&[("//web/app:bin", &[])], Lacking::Hub),
             (
                 &[(LINK, &[]), ("//web:bin", &[])],
-                Reason::NoLabel {
+                Lacking::Label {
                     line: 3,
                     name: "react".to_owned(),
                 },
@@ -1433,8 +1433,8 @@ mod tests {
             root,
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nregex = \"1\"\n",
         );
-        for dir in ["tools", "web"] {
-            let manifest = format!("{dir}/{npm}");
+        for package in ["tools", "web"] {
+            let manifest = format!("{package}/{npm}");
             write_file(
                 root,
                 &manifest,
@@ -1558,7 +1558,7 @@ mod tests {
 
     fn assert_unread<T>(result: Result<T, DxError>, kind: ErrorKind, path: &str)
     where
-        T: core::fmt::Debug,
+        T: fmt::Debug,
     {
         let error = result.expect_err("a file dx cannot use");
         assert_eq!(error.kind(), kind, "{error:?}");

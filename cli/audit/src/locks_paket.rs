@@ -58,7 +58,7 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
                 } else {
                     name.to_owned()
                 };
-                (source, name, version, None)
+                (source, name, version, Some(version.to_owned()))
             }
             Entry::Package(name, version) => (
                 registry_source(origin, &NUGET_ORG),

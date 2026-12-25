@@ -20,6 +20,7 @@ mod audit_spdx;
 mod audit_thresholds;
 mod audit_unchecked;
 mod audit_uncovered;
+mod npm_advice;
 mod package_origins;
 
 pub use audit_error::AuditError;

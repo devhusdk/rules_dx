@@ -1,6 +1,7 @@
 use crate::AdoptError;
 use crate::module_pin::read_build_file;
 use dx_atomic_fs::path_io::if_exists;
+use dx_families::Hub;
 use globset::{GlobBuilder, GlobMatcher};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -96,6 +97,16 @@ pub(crate) fn in_dir(dir: &str, name: &str) -> String {
         name.to_owned()
     } else {
         format!("{dir}/{name}")
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn npm_hub_name(npm: &Hub, dir: &str) -> String {
+    if dir.is_empty() {
+        npm.hub.clone()
+    } else {
+        format!("{}_{}", npm.hub, dir.replace('/', "_"))
     }
 }
 

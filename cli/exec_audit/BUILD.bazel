@@ -26,6 +26,7 @@ rust_library(
         "src/audit_unchecked.rs",
         "src/audit_uncovered.rs",
         "src/lib.rs",
+        "src/npm_advice.rs",
         "src/package_origins.rs",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -77,6 +78,7 @@ rust_test(
         "src/audit_unchecked.rs",
         "src/audit_uncovered.rs",
         "src/lib.rs",
+        "src/npm_advice.rs",
         "src/package_origins.rs",
     ],
     coverage_lib = ":dx_exec_audit",

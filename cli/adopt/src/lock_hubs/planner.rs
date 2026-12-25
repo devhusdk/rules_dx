@@ -1,5 +1,7 @@
 use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
-use super::paths::{Excludes, dir_label, in_dir, root_label, root_match, skipped_dir};
+use super::paths::{
+    Excludes, dir_label, in_dir, npm_hub_name, root_label, root_match, skipped_dir,
+};
 use super::tags::{string, tag};
 use super::unlocked::{declares_dependency, package_json};
 use super::{LockHubs, MODULE_FILE};
@@ -300,11 +302,7 @@ impl Planner<'_> {
         let mut hubs = Vec::new();
         for dir in dirs {
             let lock = dir_label(&dir, lock_of("npm")?);
-            let hub = if dir.is_empty() {
-                npm.hub.clone()
-            } else {
-                format!("{}_{}", npm.hub, dir.replace('/', "_"))
-            };
+            let hub = npm_hub_name(npm, &dir);
             if existing.contains(&hub.as_str()) {
                 self.notes.push(format!(
                     "npm.npm_translate_lock \"{hub}\" reads another lock; {} in {} not wired",

@@ -1,6 +1,6 @@
 use super::{
     NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of,
-    package_licenses, results_complete, run_with,
+    notices, package_licenses, results_complete, run_with,
 };
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
@@ -65,6 +65,69 @@ fn consumer_npm_set_reads_its_lock_and_the_npm_snapshot() {
     );
     assert_eq!(code_13, 0i32, "{out_14}{err_12}");
     assert_eq!(findings(&out_14), [], "{out_14}");
+}
+
+#[test]
+fn the_lines_that_dx_prints_for_an_npm_lock_make_a_set() {
+    let module = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
+    let harness = consumer_harness("npm-advice", module, false);
+    write_advisory(&harness, "npm", REACT_ADVISORY);
+    harness.write_source("web/package.json", "{}\n");
+    harness.write_source("web/package-lock.json", "{}\n");
+    let argv = ["security", "--output=json"];
+    let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let message = notices(&out)[0].1.clone();
+    let lines: Vec<&str> = message
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|text| text.starts_with("npm"))
+        .collect();
+    let lock = format!("web/{}", Ecosystem::Npm.lockfile());
+    harness.write_source("MODULE.bazel", &format!("{module}{}\n", lines.join("\n")));
+    harness.write_source(&lock, REACT_LOCK);
+    let (found_code, found_out, found_err) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(found_code, 1i32, "{found_out}{found_err}");
+    assert_eq!(
+        findings(&found_out),
+        [("vuln/GHSA-react-0001".to_owned(), lock)],
+        "{found_out}"
+    );
+}
+
+#[test]
+fn another_npm_lock_beside_an_audited_one_is_named_without_a_step() {
+    let harness = npm_harness("npm-beside");
+    write_advisory(&harness, "npm", NO_ADVISORIES);
+    let path = "apps/web/package-lock.json";
+    harness.write_source(path, "{}\n");
+    let argv = ["security", "--output=json"];
+    let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        notices(&out)[0].1,
+        format!(
+            "no findings; not checked: not used by MODULE.bazel: {path} (npm, dx checks the pnpm-lock.yaml beside it)"
+        )
+    );
+    harness.write_source(
+        "MODULE.bazel",
+        &format!(
+            "{}tool.lock(file = \"//apps/web:package-lock.json\")\n",
+            npm_module()
+        ),
+    );
+    let (used_code, used_out, used_err) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(used_code, 1i32, "{used_out}{used_err}");
+    assert_eq!(
+        findings(&used_out),
+        [("vuln/unowned-lock".to_owned(), path.to_owned())]
+    );
+    assert!(
+        used_out.contains("leave it out of MODULE.bazel, dx checks the pnpm-lock.yaml beside it"),
+        "{used_out}"
+    );
 }
 
 #[test]

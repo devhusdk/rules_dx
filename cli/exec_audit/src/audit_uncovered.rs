@@ -156,6 +156,7 @@ use crate::audit_error::AuditError;
 use crate::audit_locks::{beside, count_hub_lock, lock_folder, no_dependency_sets};
 use crate::audit_secrets::ignored_paths;
 use crate::audit_unchecked::{FileKind, Unchecked};
+use crate::npm_advice::{add_a_set, is_checked_beside};
 use dx_adopt::dependency_sets::{self, DependencySetsError, MODULE_BAZEL};
 use dx_atomic_fs::path_io::if_exists;
 use dx_audit::AuditFamily;
@@ -257,7 +258,7 @@ impl<'input> AuditTree<'input> {
         Ok(found.into_iter().collect())
     }
 
-    fn judge_used(&self, path: &str, found: &mut FoundFiles) {
+    fn judge_used(&self, path: &str, set_files: &BTreeSet<String>, found: &mut FoundFiles) {
         if let Err(error) = fs::metadata(self.workspace.join(path)) {
             let rel = path.to_owned();
             let problem = if error.kind() == io::ErrorKind::NotFound {
@@ -275,7 +276,7 @@ impl<'input> AuditTree<'input> {
             }
             return;
         }
-        let Some(item) = uncovered_file(self.workspace, path) else {
+        let Some(item) = uncovered_file(self.workspace, path, set_files) else {
             return;
         };
         if has_advisories(item.owner) {
@@ -306,8 +307,8 @@ impl<'input> AuditTree<'input> {
         })
     }
 
-    fn note_unused(&self, path: &str, unchecked: &mut Unchecked) {
-        let Some(item) = uncovered_file(self.workspace, path) else {
+    fn note_unused(&self, path: &str, set_files: &BTreeSet<String>, unchecked: &mut Unchecked) {
+        let Some(item) = uncovered_file(self.workspace, path, set_files) else {
             return;
         };
         let kind = if item.kind == Kind::Lock {
@@ -315,9 +316,20 @@ impl<'input> AuditTree<'input> {
         } else {
             FileKind::Manifest
         };
-        match self.nested_module(path) {
-            Some(dir) => unchecked.add_unused(dir, "its own module, run dx there", kind),
-            None => unchecked.add_unused(path, item.owner, kind),
+        if let Some(dir) = self.nested_module(path) {
+            unchecked.add_unused(dir, "its own module, run dx there", kind);
+        } else if item.owner != Ecosystem::Npm.name() {
+            unchecked.add_unused(path, item.owner, kind);
+        } else if is_checked_beside(path, set_files) {
+            let note = format!(
+                "{}, dx checks the {} beside it",
+                item.owner,
+                Ecosystem::Npm.lockfile()
+            );
+            unchecked.add_unused(path, &note, kind);
+        } else {
+            unchecked.add_unused(path, item.owner, kind);
+            unchecked.add_npm_step(path, &item.advice, kind);
         }
     }
 
@@ -353,9 +365,9 @@ impl<'input> AuditTree<'input> {
                 continue;
             }
             if used.contains(path) {
-                self.judge_used(path, &mut found);
+                self.judge_used(path, &owned, &mut found);
             } else if !is_state_of_used_lock(path, &used) {
-                self.note_unused(path, &mut found.unchecked);
+                self.note_unused(path, &owned, &mut found.unchecked);
             }
         }
         Ok(found)
@@ -405,6 +417,7 @@ enum Kind {
 }
 
 pub(super) struct Uncovered {
+    advice: String,
     kind: Kind,
     owner: &'static str,
     problem: DxError,
@@ -416,13 +429,6 @@ impl Uncovered {
             Kind::Hub => "unlocked-hub",
             Kind::Lock => "unowned-lock",
             Kind::Manifest => "unowned-manifest",
-        };
-        let advice = if self.kind == Kind::Hub {
-            "set it"
-        } else if self.owner == "pypi" {
-            "use a uv set"
-        } else {
-            concat!("see ", docs_url!("support-matrix"))
         };
         let (severity, tool, data) = match family {
             AuditFamily::License => (Severity::Error, "license", "licenses"),
@@ -437,7 +443,7 @@ impl Uncovered {
             ..DiagnosticEvent::new(
                 severity,
                 tool,
-                format!("{}; {data} not checked, {advice}", self.problem),
+                format!("{}; {data} not checked, {}", self.problem, self.advice),
             )
         }
     }
@@ -445,6 +451,9 @@ impl Uncovered {
     pub(super) fn without_sets(&self) -> DxError {
         let message = match self.kind {
             Kind::Hub => self.problem.to_string(),
+            Kind::Lock | Kind::Manifest if self.owner == Ecosystem::Npm.name() => {
+                format!("{}; to check it, {}", self.problem, self.advice)
+            }
             Kind::Lock | Kind::Manifest => {
                 format!("{}\n\n{}", self.problem, no_dependency_sets())
             }
@@ -466,6 +475,7 @@ fn unlocked_hubs(workspace: &Path) -> Result<Vec<Uncovered>, DependencySetsError
                 hub.missing
             );
             Uncovered {
+                advice: "set it".to_owned(),
                 kind: Kind::Hub,
                 owner: hub.ecosystem.name(),
                 problem: DxError::failure(message).with_location(Some(hub.location)),
@@ -474,7 +484,24 @@ fn unlocked_hubs(workspace: &Path) -> Result<Vec<Uncovered>, DependencySetsError
         .collect())
 }
 
-fn uncovered_file(workspace: &Path, path: &str) -> Option<Uncovered> {
+fn advice(workspace: &Path, path: &str, owner: &str, set_files: &BTreeSet<String>) -> String {
+    let npm = Ecosystem::Npm;
+    let step = if owner == "pypi" {
+        Some("use a uv set".to_owned())
+    } else if owner != npm.name() {
+        None
+    } else if is_checked_beside(path, set_files) {
+        Some(format!(
+            "leave it out of MODULE.bazel, dx checks the {} beside it",
+            npm.lockfile()
+        ))
+    } else {
+        add_a_set(workspace, path)
+    };
+    step.unwrap_or_else(|| concat!("see ", docs_url!("support-matrix")).to_owned())
+}
+
+fn uncovered_file(workspace: &Path, path: &str, set_files: &BTreeSet<String>) -> Option<Uncovered> {
     let name = file_name(path);
     let problem = |message: String, line| {
         DxError::failure(message).with_location(Some(Location::new(path).with_line(line)))
@@ -511,6 +538,7 @@ fn uncovered_file(workspace: &Path, path: &str) -> Option<Uncovered> {
         }?
     };
     Some(Uncovered {
+        advice: advice(workspace, path, owner, set_files),
         kind,
         owner,
         problem: error,

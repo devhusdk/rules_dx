@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Reflection;
 
-/// <summary>Fails an xUnit v3 test program whose assembly declares no test.</summary>
 internal static class StartupHook
 {
     private const string Runner = "xunit.v3.runner.inproc.console";
@@ -14,7 +13,6 @@ internal static class StartupHook
         | BindingFlags.Static
         | BindingFlags.FlattenHierarchy;
 
-    /// <summary>The runtime calls this before Main.</summary>
     public static void Initialize() => AppDomain.CurrentDomain.ProcessExit += OnExit;
 
     private static void OnExit(object sender, EventArgs args)

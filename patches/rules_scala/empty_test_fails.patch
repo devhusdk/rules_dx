@@ -37,7 +37,7 @@ Why: `org.scalatest.tools.Runner` prints "No tests were executed." and exits 0, 
  
  /**
   * This exists only as a proxy for scala tests's runner to: - provide access to env variables -
-@@ -28,8 +41,86 @@
+@@ -28,8 +41,83 @@
     */
    private static final String RULES_SCALA_ARGS_FILE = "RULES_SCALA_ARGS_FILE";
  
@@ -45,7 +45,6 @@ Why: `org.scalatest.tools.Runner` prints "No tests were executed." and exits 0, 
 +
 +  private static String[] testJars = new String[0];
 +
-+  /** Notes whether the run reached a test, also one that is ignored. */
 +  public static final class TestEvents implements Reporter {
 +    @Override
 +    public void apply(Event event) {
@@ -71,7 +70,6 @@ Why: `org.scalatest.tools.Runner` prints "No tests were executed." and exits 0, 
 +    System.exit(passed ? 0 : 1);
 +  }
 +
-+  /** Whether a suite that ScalaTest would discover has a test, whatever the filters were. */
 +  private static boolean containsTests() throws IOException {
 +    for (String testJar : testJars) {
 +      try (JarFile jar = new JarFile(testJar)) {
@@ -88,7 +86,6 @@ Why: `org.scalatest.tools.Runner` prints "No tests were executed." and exits 0, 
 +    return false;
 +  }
 +
-+  /** A suite that only ScalaTest can build, or that does not build, counts as one with tests. */
 +  private static boolean classContainsTests(String name) {
 +    try {
 +      Class<?> type = Class.forName(name, false, Runner.class.getClassLoader());
@@ -125,7 +122,7 @@ Why: `org.scalatest.tools.Runner` prints "No tests were executed." and exits 0, 
    }
  
    private static String[] extendArgs(String[] args, Map<String, String> env) throws IOException {
-@@ -88,6 +179,7 @@
+@@ -88,6 +176,7 @@
        for (int i = 0; i < runpathElements.length; i++) { 
          runpathElements[i] = runfiles.rlocation(runpathElements[i].toString());
        }

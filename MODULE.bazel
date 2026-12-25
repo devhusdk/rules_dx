@@ -664,6 +664,7 @@ single_version_override(
         "//patches/grpc:register_toolchains_dev.patch",
         "//patches/grpc:native_proto_plugins.patch",
         "//patches/grpc:proto_toolchain_protoc.patch",
+        "//patches/grpc:windows_warnings.patch",
     ],
     version = "1.86.1.bcr.1",
 )

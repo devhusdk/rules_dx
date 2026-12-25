@@ -503,6 +503,23 @@ fn ruby_stays_outside_every_form_that_ruby_can_nest() {
 }
 
 #[test]
+fn ruby_appends_before_the_data_of_the_file() {
+    let new = "gem \"rails\", \"~> 7.0\"\n";
+    for eol in ["\n", "\r\n"] {
+        for code in [
+            "source \"https://rubygems.org\"\ngit_source(:github) { |repo| \"https://github.com/#{repo}\" }\ngem \"rake\"\n",
+            "source \"https://rubygems.org\"\n",
+            "",
+        ] {
+            let data = "__END__\nnotes\n";
+            let before = format!("{code}{data}").replace('\n', eol);
+            let want = format!("{code}{new}{data}").replace('\n', eol);
+            assert_eq!(add("ruby:rails", "7.0.8.1", &before).expect(code), want);
+        }
+    }
+}
+
+#[test]
 fn ruby_appends_when_no_gem_exists() {
     let after = add("ruby:rails", "7", "source \"https://rubygems.org\"").expect("insert");
     assert_eq!(

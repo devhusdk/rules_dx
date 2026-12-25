@@ -15,8 +15,7 @@ const GEMFILE_BLOCKS: [&str; 9] = [
 ];
 const GEMFILE_CALLS: [&str; 4] = ["gem", "gemspec", "ruby", "source"];
 const GEMFILE_CONDITIONS: [&str; 2] = ["if", "unless"];
-const GEMFILE_OPENERS: [&str; 10] = [
-    "__END__",
+const GEMFILE_OPENERS: [&str; 9] = [
     "git",
     "github",
     "group",
@@ -403,14 +402,16 @@ pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<
         _ => return Err(DxError::failure("empty gem version")),
     };
     let eol = eol(content);
-    let at = after_top_level_gem(content).unwrap_or(content.len());
+    let code: usize = content
+        .split_inclusive('\n')
+        .take_while(|line| line.trim_end_matches(['\r', '\n']) != "__END__")
+        .map(str::len)
+        .sum();
+    let at = after_top_level_gem(part(content, ..code)?).unwrap_or(code);
     let mut entry = String::new();
     if at == content.len() && !content.is_empty() && !content.ends_with('\n') {
         entry.push_str(eol);
     }
     write!(entry, "gem \"{package}\", \"~> {requirement}\"{eol}").unwrap_or_default();
-    if at < content.len() && !part(content, ..at)?.ends_with('\n') {
-        entry.insert_str(0, eol);
-    }
     splice(content, at, &entry)
 }

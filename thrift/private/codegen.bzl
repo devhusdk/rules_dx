@@ -54,7 +54,6 @@ thrift_cc_aspect = schema_cc_aspect(
     generate = _generate_cc,
     attrs = _COMPILER_ATTRS,
     runtime = _CC_RUNTIME,
-    cxx_standard = "c++17",
     copts = ["-w"],
 )
 

@@ -1,4 +1,5 @@
 use super::{plan, run_plan, running, stage, step, temp};
+use crate::execute;
 use crate::jacoco::restore_classes;
 use crate::schema::SCRATCH;
 use dx_testing::fake_tool;
@@ -93,7 +94,6 @@ fn a_tool_reads_the_classes_of_a_staged_jar_as_the_compiler_wrote_them() {
             packed(&[("A.class", b"written")]),
         ),
         ("lib/a.zip", &instrumented, instrumented.clone()),
-        ("lib/a.jar", &b"no jar".to_vec(), b"no jar".to_vec()),
     ] {
         let root = temp("jacoco-staged");
         let sep = MAIN_SEPARATOR;
@@ -120,10 +120,33 @@ fn a_tool_reads_the_classes_of_a_staged_jar_as_the_compiler_wrote_them() {
         let [staged] = read.as_slice() else {
             panic!("{rel}: one report: {:?}", capture.runs)
         };
-        if want.starts_with(b"PK") {
-            assert_eq!(unpacked(staged), unpacked(&want), "{rel}");
-        } else {
-            assert_eq!(**staged, want, "{rel}");
-        }
+        assert_eq!(unpacked(staged), unpacked(&want), "{rel}");
+    }
+}
+
+#[test]
+fn a_tool_jar_that_cannot_be_read_as_a_zip_fails_the_stage() {
+    let mut truncated = packed(&[("A.class", b"written")]);
+    truncated.truncate(truncated.len() - 1);
+    for (name, bytes) in [
+        ("no zip", b"no jar".to_vec()),
+        ("empty", Vec::new()),
+        ("truncated", truncated),
+    ] {
+        let root = temp("jacoco-unreadable");
+        let source = root.join("source");
+        fs::write(&source, bytes).expect("source");
+        let mut only = stage(&["a.toml"], None);
+        only.tool_files = vec![("lib/a.jar".to_owned(), source.display().to_string())];
+        let plan = plan(&root, &[("a.toml", "x")], vec![only]);
+        let scratch = root.join("scratch");
+        fs::create_dir_all(&scratch).expect("scratch parent");
+        let err = execute(&plan, &root, &scratch, dx_test_wait::time_left(), None).expect_err(name);
+        assert!(
+            err.0
+                .starts_with("fake: cannot stage tool file \"lib/a.jar\": "),
+            "{name}: {}",
+            err.0
+        );
     }
 }

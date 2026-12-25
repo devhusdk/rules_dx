@@ -2,17 +2,12 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io;
 use std::path::Path;
-use zip::result::ZipError;
 use zip::{ZipArchive, ZipWriter};
 
 const ORIGINAL: &str = ".uninstrumented";
 
 pub(crate) fn restore_classes(jar: &Path, into: &Path) -> io::Result<()> {
-    let mut zip = match ZipArchive::new(File::open(jar)?) {
-        Ok(zip) => zip,
-        Err(ZipError::Io(err)) => return Err(err),
-        Err(_) => return Ok(()),
-    };
+    let mut zip = ZipArchive::new(File::open(jar)?)?;
     let mut restored = HashSet::new();
     for name in zip.file_names() {
         if let Some(class) = name?.strip_suffix(ORIGINAL) {

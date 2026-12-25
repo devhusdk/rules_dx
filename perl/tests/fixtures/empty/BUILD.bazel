@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//perl:defs.bzl", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
@@ -8,9 +9,91 @@ package(
 )
 
 perl_test(
+    name = "child_loads_fail_test",
+    size = "small",
+    srcs = ["t/child_loads_fail.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "child_loads_failure_test",
+    subject = ":child_loads_fail_test",
+    text = "has a failed test in a forked child.",
+)
+
+perl_test(
+    name = "cut_off_test",
+    size = "small",
+    srcs = ["t/exited.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "cut_off_failure_test",
+    subject = ":cut_off_test",
+    target_compatible_with = ["@platforms//os:windows"],
+    text = "ended before it was done",
+)
+
+perl_test(
+    name = "done_exited_test",
+    size = "small",
+    srcs = ["t/done_exited.t"],
+)
+
+perl_test(
+    name = "early_exited_test",
+    size = "small",
+    srcs = ["t/early_exited.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "early_exited_failure_test",
+    subject = ":early_exited_test",
+    text = "called POSIX::_exit before its tests were done.",
+)
+
+perl_test(
+    name = "empty_exited_test",
+    size = "small",
+    srcs = ["t/empty_exited.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "empty_exited_failure_test",
+    subject = ":empty_exited_test",
+    text = "contains no tests.",
+)
+
+perl_test(
+    name = "exec_test",
+    size = "small",
+    srcs = ["t/exec.t"],
+)
+
+perl_test(
+    name = "exec_fail_test",
+    size = "small",
+    srcs = ["t/exec_fail.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "exec_failure_test",
+    subject = ":exec_fail_test",
+    text = "has a failed test.",
+)
+
+perl_test(
     name = "exited_test",
     size = "small",
     srcs = ["t/exited.t"],
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
 )
 
 perl_test(
@@ -46,6 +129,39 @@ dx_conformance_fail_test(
 )
 
 perl_test(
+    name = "intercepted_test",
+    size = "small",
+    srcs = ["t/intercepted.t"],
+)
+
+perl_test(
+    name = "missing_use_test",
+    size = "small",
+    srcs = ["t/missing_use.t"],
+)
+
+perl_test(
+    name = "piped_fail_test",
+    size = "small",
+    srcs = ["t/piped_fail.t"],
+    tags = ["manual"],
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
+)
+
+dx_conformance_fail_test(
+    name = "piped_failure_test",
+    subject = ":piped_fail_test",
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
+    text = "has a failed test in a forked child.",
+)
+
+perl_test(
     name = "script_test",
     size = "small",
     srcs = ["t/script.t"],
@@ -55,6 +171,19 @@ perl_test(
     name = "skipped_test",
     size = "small",
     srcs = ["t/skipped.t"],
+)
+
+perl_test(
+    name = "subtest_exited_test",
+    size = "small",
+    srcs = ["t/subtest_exited.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "subtest_exited_failure_test",
+    subject = ":subtest_exited_test",
+    text = "called POSIX::_exit before its tests were done.",
 )
 
 real_source_target(

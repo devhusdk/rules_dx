@@ -1,8 +1,8 @@
 package rust
 
 import (
-	"reflect"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"

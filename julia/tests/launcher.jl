@@ -1,3 +1,8 @@
+if ccall(:jl_generating_output, Cint, ()) == 1
+    Sys.__init__()
+    Base.reinit_stdio()
+end
+
 mode, common, root = ARGS
 include(common)
 
@@ -43,4 +48,6 @@ elseif mode == "heap"
     println(tempdir())
     println(Sys.BINDIR)
     println(objectid(Ref(1)))
+    flush(stdout)
+    ccall(:_exit, Cvoid, (Cint,), 0)
 end

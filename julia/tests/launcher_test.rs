@@ -41,21 +41,29 @@ mod tests {
         let installed = julia.ancestors().nth(2).expect("installation");
         // Without this flag, each run copies the image, which has 288 MB.
         let image = format!("--sysimage={}/lib/julia/sys.so", installed.display());
+        let output = format!("--output-ji={}/unused.ji", root.display());
+        let writes_image: &[&str] = if mode == "heap" { &[&output] } else { &[] };
         dx_testing::run(
             Path::new("/bin/sh"),
             &[
-                "-c",
-                r#"ulimit -S -s "$1" && shift && exec "$@""#,
-                "sh",
-                stack_kib,
-                &julia.to_string_lossy(),
-                "--startup-file=no",
-                &image,
-                &dx_testing::env_rlocation("DX_LAUNCHER").to_string_lossy(),
-                mode,
-                &dx_testing::env_rlocation("DX_RULES_JULIA_COMMON").to_string_lossy(),
-                &root.to_string_lossy(),
-            ],
+                &[
+                    "-c",
+                    r#"ulimit -S -s "$1" && shift && exec "$@""#,
+                    "sh",
+                    stack_kib,
+                    &julia.to_string_lossy(),
+                    "--startup-file=no",
+                    &image,
+                ],
+                writes_image,
+                &[
+                    &dx_testing::env_rlocation("DX_LAUNCHER").to_string_lossy(),
+                    mode,
+                    &dx_testing::env_rlocation("DX_RULES_JULIA_COMMON").to_string_lossy(),
+                    &root.to_string_lossy(),
+                ],
+            ]
+            .concat(),
             &envs,
         )
         .expect("spawn julia")
@@ -114,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn the_host_does_not_move_the_heap_of_the_run() {
+    fn the_host_does_not_move_the_heap_of_a_run_that_writes_an_image() {
         let scratch = dx_test_scratch::tempdir("julia_launcher");
         let temporary = scratch.path().to_string_lossy();
         let declared = [("RULES_JULIA_ENV", "DX_DECLARED"), ("DX_DECLARED", "1")];

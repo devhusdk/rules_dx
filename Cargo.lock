@@ -802,6 +802,9 @@ dependencies = [
 [[package]]
 name = "cli_entrypoint_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "cmac"
@@ -1076,6 +1079,9 @@ dependencies = [
 [[package]]
 name = "csharp_roslyn_fixture"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "ctor"
@@ -1108,6 +1114,9 @@ dependencies = [
 [[package]]
 name = "cuda_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "curve25519-dalek"
@@ -4636,10 +4645,16 @@ dependencies = [
 [[package]]
 name = "quality_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quality_tools_jvm"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quick-junit"

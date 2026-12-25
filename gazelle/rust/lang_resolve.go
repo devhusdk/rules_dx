@@ -352,11 +352,11 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 }
 
 type hubCrates struct {
-	hub      string
+	hubs     []string
 	packages map[string]bool
 }
 
-func manifestHubCrates(hub string, manifest *cargoManifest) hubCrates {
+func manifestHubCrates(hubs []string, manifest *cargoManifest) hubCrates {
 	packages := make(map[string]bool)
 	for _, deps := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps} {
 		for _, dep := range deps {
@@ -365,24 +365,16 @@ func manifestHubCrates(hub string, manifest *cargoManifest) hubCrates {
 			}
 		}
 	}
-	return hubCrates{hub: hub, packages: packages}
+	return hubCrates{hubs: hubs, packages: packages}
 }
 
 func (h hubCrates) owns(dep string) bool {
-	rest, ok := strings.CutPrefix(dep, "@"+h.hub+"//")
-	if !ok {
+	repo, rest, ok := strings.Cut(strings.TrimPrefix(dep, "@"), "//")
+	if !ok || !strings.HasPrefix(dep, "@") || !slices.Contains(h.hubs, repo) {
 		return false
 	}
 	rest = strings.TrimPrefix(rest, ":")
-	if h.packages[rest] {
-		return true
-	}
-	for i := range len(rest) {
-		if rest[i] == '-' && h.packages[rest[:i]] && isLockVersion(rest[i+1:]) {
-			return true
-		}
-	}
-	return false
+	return h.packages[rest] || h.packages[cratePackage(rest)]
 }
 
 func (h hubCrates) without(labels []string) []string {
@@ -390,6 +382,21 @@ func (h hubCrates) without(labels []string) []string {
 	for _, dep := range labels {
 		if !h.owns(dep) {
 			out = append(out, dep)
+		}
+	}
+	return out
+}
+
+func (h hubCrates) stays(item *bzl.StringExpr) bool {
+	return rule.ShouldKeep(item) || !h.owns(item.Value)
+}
+
+// staying returns the listed labels in deps that Gazelle leaves alone.
+func (h hubCrates) staying(deps bzl.Expr) []string {
+	var out []string
+	for _, item := range common.ListStrings(deps) {
+		if h.stays(item) {
+			out = append(out, item.Value)
 		}
 	}
 	return out
@@ -407,6 +414,7 @@ type cargoDeps struct {
 	file     *rule.File
 	computed bool
 	owned    hubCrates
+	replaced []string
 	dropCall bool
 }
 
@@ -462,11 +470,11 @@ func exactCrateLabels(manifest *cargoManifest, includeDev bool, used, libNames m
 	return labels
 }
 
-func setScriptAttrs(r *rule.Rule, manifest *cargoManifest) {
+func setScriptAttrs(r *rule.Rule, manifest *cargoManifest, owned hubCrates) {
 	if hasExternal(manifest.buildDeps) {
 		call := cargoBuildCall()
 		call.name = "all_crate_deps"
-		r.SetAttr("deps", crateDepsCall{call: call, external: true})
+		r.SetAttr("deps", crateDepsCall{call: call, external: true, owned: owned})
 	}
 	setAliasesForRenamedOrPathDeps(r, manifest, cargoBuildCall())
 }
@@ -573,6 +581,70 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 		aliases[rel] = name
 	}
+	lists := func(choice string) bool {
+		target := common.CanonicalLabel(from, choice)
+		return slices.ContainsFunc(imports.listed, func(dep string) bool { return common.CanonicalLabel(from, dep) == target })
+	}
+	find := func(name string) []resolve.FindResult {
+		matches := lookup(name)
+		if len(matches) > 1 {
+			if i := slices.IndexFunc(matches, func(m resolve.FindResult) bool { return m.Label == from }); i >= 0 {
+				return matches[i : i+1]
+			}
+			var chosen []resolve.FindResult
+			for _, match := range matches {
+				if lists(match.Label.String()) {
+					chosen = append(chosen, match)
+				}
+			}
+			if len(chosen) > 0 {
+				return chosen
+			}
+		}
+		return matches
+	}
+	addOnly := func(name string, labels []string) bool {
+		if len(labels) > 1 {
+			slices.Sort(labels)
+			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, "["+strings.Join(labels, ", ")+"]"))
+			return true
+		}
+		if len(labels) == 1 {
+			addDep(name, labels[0])
+		}
+		return len(labels) == 1
+	}
+	addListed := func(name string) bool {
+		labels := listedCrates(from, imports, name)
+		if len(labels) == 0 {
+			// A test gets the deps of the crate it tests, and Gazelle never drops the fixed ones.
+			return imports.noManifest && len(externalsNaming(from, imports.testedFixed, name)) > 0
+		}
+		if !slices.ContainsFunc(labels, func(dep string) bool { return !slices.Contains(imports.fixedDeps, dep) }) {
+			// The branches of a select may each name their own crate.
+			for _, dep := range labels {
+				addDep(name, dep)
+			}
+			return true
+		}
+		for _, match := range lookup(name) {
+			if match.Label != from && lists(match.Label.String()) {
+				labels = append(labels, match.Label.Rel(from.Repo, from.Pkg).String())
+			}
+		}
+		return addOnly(name, labels)
+	}
+	addLocked := func(name string) bool {
+		if !imports.noManifest {
+			return false
+		}
+		labels, err := l.workspaceCrate(c, from.Pkg, name)
+		if err != nil {
+			l.fail(common.InPackage(from.Pkg), "rust: %s: import %q: %v", from, name, err)
+			return true
+		}
+		return addOnly(name, labels)
+	}
 	for _, name := range all {
 		spec := resolve.ImportSpec{Lang: languageName, Imp: name}
 		if override, found := resolve.FindRuleWithOverride(c, spec, languageName); found {
@@ -590,7 +662,10 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				continue
 			}
 		}
-		matches := lookup(name)
+		if common.MatchingIgnore(c, languageName, name) == nil && addListed(name) {
+			continue
+		}
+		matches := find(name)
 		switch len(matches) {
 		case 1:
 			if matches[0].Label != from {
@@ -606,7 +681,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				deps[builtinLabel(c, from, name)] = true
 				continue
 			}
-			if imports.libNames[name] {
+			if imports.libNames[name] || addLocked(name) {
 				continue
 			}
 			if imports.deferred[name] {
@@ -617,7 +692,11 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, fmt.Sprintf("renamed package crate %q; add a local crate, Cargo mapping, or exact # gazelle:resolve", crate)))
 				continue
 			}
-			l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, "add a local crate, Cargo mapping, or exact # gazelle:resolve"))
+			hint := "add a local crate, Cargo mapping, or exact # gazelle:resolve"
+			if stale := externalsNaming(from, imports.staleDeps, name); len(stale) > 0 {
+				hint = fmt.Sprintf("the Cargo.lock of the hub no longer offers %s from deps; add the crate to Cargo.toml, or map the import with an exact # gazelle:resolve", strings.Join(stale, ", "))
+			}
+			l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, hint))
 		default:
 			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, formatMatches(matches)))
 		}
@@ -637,7 +716,10 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			addDep(name, override.Rel(from.Repo, from.Pkg).String())
 			continue
 		}
-		matches := lookup(name)
+		if addListed(name) {
+			continue
+		}
+		matches := find(name)
 		if len(matches) == 1 {
 			if matches[0].Label != from {
 				addDep(name, matches[0].Label.Rel(from.Repo, from.Pkg).String())
@@ -645,8 +727,15 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			}
 			continue
 		}
-		if i := slices.IndexFunc(imports.writtenDeps, func(dep string) bool { return labelNamesCrate(from, dep, name) }); i >= 0 {
-			addDep(name, imports.writtenDeps[i])
+		if len(matches) > 1 && !imports.declared[name] {
+			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, formatMatches(matches)))
+			continue
+		}
+		if !imports.declared[name] && addLocked(name) {
+			continue
+		}
+		written := slices.DeleteFunc(slices.Clone(imports.writtenDeps), func(dep string) bool { return !labelNamesCrate(from, dep, name) })
+		if addOnly(name, common.UnionLabels(from, written)) {
 			continue
 		}
 		if !imports.declared[name] {
@@ -681,7 +770,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		listed[common.CanonicalLabel(from, dep)] = true
 	}
 	if len(unknown) > 0 {
-		l.failLostDeps(c, from, imports.writtenDeps, listed, unknown)
+		l.failLostDeps(c, from, slices.Concat(imports.writtenDeps, imports.staleDeps), listed, unknown)
 	}
 	inList := func(dep string, _ bool) bool { return listed[common.CanonicalLabel(from, dep)] }
 	maps.DeleteFunc(androidDeps, inList)
@@ -693,7 +782,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 	}
 	android := slices.Sorted(maps.Keys(androidDeps))
-	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed {
+	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed && len(imports.cargoDeps.replaced) == 0 {
 		return
 	}
 	policy := imports.cargoDeps
@@ -717,11 +806,6 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
-}
-
-func labelNamesCrate(from label.Label, dep, crate string) bool {
-	name := common.CanonicalLabel(from, dep).Name
-	return strings.ReplaceAll(name, "-", "_") == crate || strings.ReplaceAll(name, "-", "") == crate
 }
 
 func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {

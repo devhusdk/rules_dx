@@ -203,5 +203,5 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
         testonly = testonly,
         deprecation = kwargs.get("deprecation"),
         visibility = visibility,
-        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = APPLE_BUILD_HOST)),
+        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = (kwargs.get("target_compatible_with") or []) + APPLE_BUILD_HOST)),
     )

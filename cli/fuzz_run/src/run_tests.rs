@@ -273,12 +273,7 @@ fn a_repro_keeps_the_program_flags_but_not_its_corpus_directories() {
         Ok(strings(&["-max_len=9", "/r"]))
     );
     assert_eq!(
-        repro_args(
-            Engine::Go,
-            "FuzzX",
-            &strings(&["-test.v"]),
-            Path::new("/r")
-        ),
+        repro_args(Engine::Go, "FuzzX", &strings(&["-test.v"]), Path::new("/r")),
         Ok(strings(&["-test.v", "-test.run=^FuzzX$"]))
     );
 }
@@ -366,14 +361,7 @@ fn libfuzzer_engines_run_a_fixed_count_from_a_fixed_seed() {
         ])
     );
     assert_eq!(
-        fuzz_args(
-            Engine::Dotnet,
-            "/t.dll",
-            &[],
-            &options,
-            corpus,
-            artifacts
-        ),
+        fuzz_args(Engine::Dotnet, "/t.dll", &[], &options, corpus, artifacts),
         strings(&[
             "--target_path=/t.dll",
             "/o/corpus",
@@ -472,7 +460,12 @@ fn crowbar_walks_the_seeds_from_the_given_one_for_the_given_runs() {
         crowbar_seeds(&["-r", "1001"], &options, -1),
         (Ok(0), strings(&["40"]))
     );
-    for seed in [vec!["-s", "7"], vec!["-s7"], vec!["--seed", "7"], vec!["--seed=7"]] {
+    for seed in [
+        vec!["-s", "7"],
+        vec!["-s7"],
+        vec!["--seed", "7"],
+        vec!["--seed=7"],
+    ] {
         assert_eq!(
             crowbar_seeds(&seed, &options, 41),
             (Ok(3), strings(&["40", "41"])),

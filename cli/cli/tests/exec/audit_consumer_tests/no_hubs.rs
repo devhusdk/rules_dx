@@ -98,6 +98,14 @@ fn assert_not_checked(harness: &Harness, note: &str) {
     }
 }
 
+const DECLARES: &str = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+
+fn add_by_hand(lock: &str) -> String {
+    format!(
+        "add an npm set for {lock} to MODULE.bazel, see https://devhusdk.github.io/rules_dx/docs/cli/commands/dependency-sets.html"
+    )
+}
+
 fn assert_broken(harness: &Harness, path: &str, problem: &str) {
     for family in ["security", "license"] {
         let (code, out) = audit(harness, &clean_runner(), &[family, "//..."]);
@@ -136,17 +144,112 @@ fn a_lock_file_without_a_hub_is_an_error_when_module_bazel_uses_it() {
         ("pdm.lock", "pypi"),
         ("bun.lock", "npm"),
         ("npm-shrinkwrap.json", "npm"),
+        ("package-lock.json", "npm"),
+        ("yarn.lock", "npm"),
         ("gradle.lockfile", "maven"),
     ] {
         let harness = hubless("state");
         let path = format!("app/{lock}");
         harness.write_source(&path, "");
+        let step = match lock {
+            "pnpm-lock.yaml" => Some(""),
+            "bun.lock" => Some("run `pnpm install --lockfile-only` in app, then "),
+            "npm-shrinkwrap.json" | "package-lock.json" | "yarn.lock" => {
+                Some("run `pnpm import` in app, then ")
+            }
+            _ => None,
+        }
+        .map_or_else(String::new, |step| {
+            format!(
+                "; to check {path}, {step}{}",
+                add_by_hand("app/pnpm-lock.yaml")
+            )
+        });
         assert_not_checked(
             &harness,
-            &format!("not used by MODULE.bazel: {path} ({owner})"),
+            &format!("not used by MODULE.bazel: {path} ({owner}){step}"),
         );
         use_file(&harness, &path);
         assert_uncovered(&harness, &path);
+    }
+}
+
+#[test]
+fn the_step_names_the_first_npm_file_of_several() {
+    let harness = hubless("npm-several");
+    harness.write_source("package.json", DECLARES);
+    harness.write_source("Cargo.lock", "");
+    harness.write_source("apps/web/package.json", DECLARES);
+    harness.write_source("apps/web/yarn.lock", "");
+    let list = "not used by MODULE.bazel: Cargo.lock (cargo), apps/web/yarn.lock (npm), package.json (npm), apps/web/package.json (npm)";
+    let step = "run `pnpm import` in apps/web, then run `dx generate --apply`";
+    assert_not_checked(
+        &harness,
+        &format!("{list}; to check apps/web/yarn.lock, {step}"),
+    );
+    use_file(&harness, "apps/web/yarn.lock");
+    let (_, out) = audit(&harness, &clean_runner(), &["security"]);
+    assert_eq!(
+        error_event(&out).1,
+        format!(
+            "no dependency set covers the lock file apps/web/yarn.lock (npm); to check it, {step}"
+        )
+    );
+}
+
+#[test]
+fn the_npm_step_fits_the_pnpm_workspace_around_the_folder() {
+    let generate = "run `dx generate --apply`";
+    for (workspace, files, step) in [
+        (
+            "",
+            &["package-lock.json"][..],
+            "run `pnpm import` in the workspace root, then run `dx generate --apply`".to_owned(),
+        ),
+        ("", &["web/pnpm-lock.yaml"], generate.to_owned()),
+        (
+            "packages: [\".\"]\n",
+            &["web/yarn.lock"],
+            format!("run `pnpm import --ignore-workspace` in web, then {generate}"),
+        ),
+        (
+            "packages: [\".\"]\n",
+            &["web/bun.lock"],
+            format!(
+                "run `pnpm install --lockfile-only --ignore-workspace` in web, then {generate}"
+            ),
+        ),
+        (
+            "packages: [\"web\"]\n",
+            &["web/yarn.lock"],
+            format!("run `pnpm install --lockfile-only` in the workspace root, then {generate}"),
+        ),
+        (
+            "packages: [\"web\"]\n",
+            &["yarn.lock", "web/yarn.lock"],
+            format!("run `pnpm import` in the workspace root, then {generate}"),
+        ),
+        (
+            "",
+            &["fixtures/web/pnpm-lock.yaml"],
+            add_by_hand("fixtures/web/pnpm-lock.yaml"),
+        ),
+    ] {
+        let harness = hubless("npm-steps");
+        for file in files {
+            harness.write_source(file, "");
+        }
+        for folder in ["", "web/", "fixtures/web/"] {
+            harness.write_source(&format!("{folder}package.json"), DECLARES);
+        }
+        if !workspace.is_empty() {
+            harness.write_source("pnpm-workspace.yaml", workspace);
+        }
+        let (code, out) = audit(&harness, &clean_runner(), &["security"]);
+        assert_eq!(code, 0i32, "{out}");
+        let message = notices(&out)[0].1.clone();
+        let end = format!("; to check {}, {step}", files[0]);
+        assert!(message.ends_with(&end), "{files:?}: {message}");
     }
 }
 
@@ -516,7 +619,10 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
 fn a_used_manifest_dx_cannot_parse_is_an_error_at_its_line() {
     let harness = hubless("unparsable");
     harness.write_source("app/package.json", "{\n");
-    assert_not_checked(&harness, "not used by MODULE.bazel: app/package.json (npm)");
+    assert_not_checked(
+        &harness,
+        "not used by MODULE.bazel: app/package.json (npm); to check app/package.json, fix this first: read app/package.json: EOF while parsing an object at line 2 column 0",
+    );
     use_file(&harness, "app/package.json");
     assert_uncovered_at(&harness, "app/package.json", ("app/package.json", Some(2)));
 }

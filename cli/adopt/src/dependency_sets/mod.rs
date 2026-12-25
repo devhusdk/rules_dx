@@ -32,7 +32,7 @@ pub use self::lock_files::{
     json_locks, julia_manifest, luarocks_lock, mix_lock, package_resolved, paket_lock,
 };
 pub use self::members::{cabal_packages, locked_members};
-pub use self::npm::npm_ignore_workspace;
+pub use self::npm::{PnpmLayout, npm_ignore_workspace, pnpm_layout};
 pub use self::selectors::{owning_sets, resolve};
 pub use self::types::{
     DependencySet, DependencySetsError, Registry, ResolvedSet, ResolvedTarget, Selection,

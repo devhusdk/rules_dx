@@ -284,7 +284,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 30] = [
+const RESOURCE_FLAGS: [Flag; 31] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -320,6 +320,10 @@ const RESOURCE_FLAGS: [Flag; 30] = [
     (
         "common --local_resources=cpu=HOST_CPUS*.75",
         "Leave a quarter of the CPUs for the rest of the machine.",
+    ),
+    (
+        "build --experimental_prevent_local_action_starvation",
+        "Give each local action its CPUs and memory in the order the actions asked, so one that needs several CPUs is not passed over by small ones.",
     ),
     (
         "startup --shutdown_on_low_sys_mem",

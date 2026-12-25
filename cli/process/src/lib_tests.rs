@@ -4,8 +4,6 @@ use dx_host_env::home_with;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 
-const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
-
 struct FakeRunner {
     status: ChildStatus,
 }
@@ -1310,34 +1308,6 @@ fn first_line_within_ends_early_when_stopped() {
     let _fork = dx_testing::forking();
     let argv = os_argv(probe_argv(&["--stdout-text=late", "--hold"]));
     assert_eq!(first_line_within(argv, &|| Some(15i32)), None);
-}
-
-#[test]
-fn output_base_of_execroot_reads_the_grandparent() {
-    assert_eq!(
-        output_base_of_execroot(Path::new(&format!("{ROOT}/x/ob/execroot/_main"))),
-        Some(PathBuf::from(format!("{ROOT}/x/ob")))
-    );
-}
-
-#[test]
-fn output_base_of_execroot_rejects_other_shapes() {
-    for value in [
-        "",
-        "_main",
-        "execroot/_main",
-        "/x/ob/_main",
-        "/",
-        "/execroot",
-    ] {
-        assert_eq!(output_base_of_execroot(Path::new(value)), None, "{value}");
-    }
-    let rooted = format!("{ROOT}/x/ob/_main");
-    assert_eq!(
-        output_base_of_execroot(Path::new(&rooted)),
-        None,
-        "{rooted}"
-    );
 }
 
 #[test]

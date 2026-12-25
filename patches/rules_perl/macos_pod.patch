@@ -1,0 +1,83 @@
+Upstream: held (bazel-contrib/rules_perl)
+Why: portable-perl's macOS archives have an empty Pod directory, so core modules such as Pod::Usage are missing; the runtime gets them from the Linux archive of the same build
+diff --git a/perl/deps.bzl b/perl/deps.bzl
+--- a/perl/deps.bzl
++++ b/perl/deps.bzl
+@@ -14,6 +14,7 @@
+             strip_prefix = platform.strip_prefix,
+             integrity = platform.integrity,
+             urls = platform.urls,
++            pod = platform.pod,
+         )
+ 
+ # buildifier: disable=unnamed-macro
+diff --git a/perl/platforms.bzl b/perl/platforms.bzl
+--- a/perl/platforms.bzl
++++ b/perl/platforms.bzl
+@@ -14,7 +14,7 @@
+ # Legacy support
+ UNIX_VERSION = _PERL_VERSION
+ 
+-def _distribution(name, distribution, urls, integrity, strip_prefix, target_compatible_with, target_settings = []):
++def _distribution(name, distribution, urls, integrity, strip_prefix, target_compatible_with, target_settings = [], pod = {}):
+     """One prebuilt Perl. Defines the schema every entry in PLATFORMS follows."""
+     return struct(
+         name = name,
+@@ -22,6 +22,7 @@
+         urls = urls,
+         integrity = integrity,
+         strip_prefix = strip_prefix,
++        pod = pod,
+         target_compatible_with = target_compatible_with,
+         # The config_settings that must hold for the toolchain to resolve.
+         target_settings = ["//perl/settings:distribution_" + distribution] + target_settings,
+@@ -45,6 +46,19 @@
+         fail("perl/private/perl_version.bzl pins build {} but has no integrity for {}".format(_PERL_BUILD, platform))
+     cpu, os = platform.split("-")[:2]
+     archive = "perl-{}-{}".format(_PERL_VERSION, platform)
++
++    # The macOS archives have an empty Pod directory. Its modules are pure Perl,
++    # so those of the Linux archive of the same build serve.
++    pod = {}
++    if os == "macos":
++        pod_archive = "perl-{}-x86_64-linux-gnu".format(_PERL_VERSION)
++        pod_dir = "lib/{}/Pod".format(_PERL_VERSION)
++        pod = {
++            "integrity": _PERL_INTEGRITY["x86_64-linux-gnu"],
++            "output": pod_dir,
++            "stripPrefix": "{}/{}".format(pod_archive, pod_dir),
++            "url": "{}/{}/{}.tar.xz".format(_PERL_RELEASES_URL, _PERL_BUILD, pod_archive),
++        }
+     return _distribution(
+         name = platform.replace("-", "_"),
+         distribution = "perl",
+@@ -57,6 +71,7 @@
+             False: ["//perl/settings:xs_disabled"],
+             None: [],
+         }[xs],
++        pod = pod,
+     )
+ 
+ PLATFORMS = [
+diff --git a/perl/repo.bzl b/perl/repo.bzl
+--- a/perl/repo.bzl
++++ b/perl/repo.bzl
+@@ -41,6 +41,8 @@
+         sha256 = ctx.attr.sha256,
+         stripPrefix = ctx.attr.strip_prefix,
+     )
++    if ctx.attr.pod:
++        ctx.download_and_extract(**ctx.attr.pod)
+ 
+     # The flags XS modules must be compiled with live in %Config, not in
+     # config.h (see PerlRuntimeInfo.ccflags); MakeMaker applies them to every
+@@ -96,6 +98,9 @@
+         "integrity": attr.string(
+             doc = "Expected checksum of the downloaded archive in Subresource Integrity format, e.g. `sha256-<base64>`. Preferred over `sha256`.",
+         ),
++        "pod": attr.string_dict(
++            doc = "`download_and_extract` arguments that fetch the Pod modules, for a distribution that lacks them.",
++        ),
+         "sha256": attr.string(
+             doc = "Expected SHA-256 sum of the downloaded archive, hex encoded. Deprecated; use `integrity`.",
+         ),

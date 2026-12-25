@@ -1,6 +1,6 @@
 """Authoritative C++ toolchain binding and compiler identity."""
 
-visibility(["//cc", "//cc/private", "//cc/private/toolchain/msvc", "//cc/private/tools/context", "//cc/tests", "//cuda/private/toolchain", "//go/private", "//tools/docs/support_matrix"])
+visibility(["//cc", "//cc/private", "//cc/private/toolchain/msvc", "//cc/private/tools/context", "//cc/tests", "//core", "//cuda/private/toolchain", "//go/private", "//tools/docs/support_matrix"])
 
 CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
@@ -34,6 +34,7 @@ _DRIVER = {
     "gcc": "gnu",
     "msvc": "msvc",
 }
+CL_COMPILERS = [compiler for compiler, family in _FAMILY.items() if _DRIVER[family] == "msvc"]
 _COVERAGE = {
     "clang": "llvm",
     "clang-cl": "llvm",

@@ -5,7 +5,7 @@ load("//capnproto/private:codegen.bzl", "capnproto_cc_aspect", "capnproto_cc_lib
 load("//capnproto/private:defs.bzl", "capnproto_library", "std_import_path")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:stage.bzl", "schema_root")
 load("//core/codegen:codegen_tests.bzl", "codegen_files_test", "codegen_shared_schema_test")
 load("//core/testing:defs.bzl", "target_test")
@@ -41,20 +41,37 @@ _chain_test = target_test(_chain_impl)
 
 _cc_path_mapping_test = path_mapped_actions_rule(aspects = [capnproto_cc_aspect])
 
-def _cc_standard_impl(ctx):
+def _cxx_standard_impl(ctx):
     env = analysistest.begin(ctx)
     compiles = [action.argv for action in analysistest.target_under_test(env).actions if action.mnemonic == "CppCompile"]
     asserts.true(env, len(compiles) > 0, "no CppCompile action")
-    expected = "/std:c++17" if target_is_windows(ctx) else "-std=c++17"
     for argv in compiles:
-        asserts.equals(env, expected, [arg for arg in argv if arg.startswith(("/std:", "-std="))][-1])
+        asserts.equals(env, ctx.attr.standard, [arg for arg in argv if arg.startswith(("/std:", "-std="))][-1])
     return analysistest.end(env)
 
-_cc_standard_test = analysistest.make(
-    _cc_standard_impl,
-    attrs = {"_windows_os": windows_os_attr()},
-    extra_target_under_test_aspects = [capnproto_cc_aspect],
-)
+def _cxx_standard_rule(toolchain, aspects = []):
+    return platform_analysistest(
+        _cxx_standard_impl,
+        attrs = {"standard": attr.string(mandatory = True)},
+        config_settings = {
+            "//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:" + toolchain))],
+            "//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64")),
+        },
+        extra_target_under_test_aspects = aspects,
+    )
+
+_clang_cl_schema_test = _cxx_standard_rule("clang_cl_toolchain", [capnproto_cc_aspect])
+_msvc_cl_schema_test = _cxx_standard_rule("msvc_cl_toolchain", [capnproto_cc_aspect])
+_gnu_schema_test = _cxx_standard_rule("generated_tool_toolchain", [capnproto_cc_aspect])
+_clang_cl_tool_test = _cxx_standard_rule("clang_cl_toolchain")
+_msvc_cl_tool_test = _cxx_standard_rule("msvc_cl_toolchain")
+_gnu_tool_test = _cxx_standard_rule("generated_tool_toolchain")
+
+_CXX_STANDARD_TESTS = {
+    "clang_cl": (_clang_cl_schema_test, _clang_cl_tool_test, "/std:c++17"),
+    "gnu": (_gnu_schema_test, _gnu_tool_test, "-std=c++17"),
+    "msvc_cl": (_msvc_cl_schema_test, _msvc_cl_tool_test, "/std:c++17"),
+}
 
 _java_path_mapping_test = path_mapped_actions_rule(aspects = [capnproto_java_aspect])
 
@@ -77,7 +94,11 @@ def capnp_library_tests(name):
     capnproto_rust_library(name = name + "_digit_rs", library = ":" + name + "_digit", tags = ["manual"])
     failure_test(name = name + "_digit_module_test", size = "small", target = ":" + name + "_digit_rs_generated", expected_failure_substring = "generates module 2fa_capnp, which is not a Rust identifier")
     _cc_path_mapping_test(name = name + "_cc_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["CapnpCpp"], size = "small")
-    _cc_standard_test(name = name + "_cc_standard_test", target_under_test = ":" + name + "_top", size = "small")
+    standard_tests = []
+    for compiler, (schema_test, tool_test, standard) in _CXX_STANDARD_TESTS.items():
+        schema_test(name = name + "_" + compiler + "_schema_standard_test", size = "small", standard = standard, target_under_test = ":" + name + "_top")
+        tool_test(name = name + "_" + compiler + "_tool_standard_test", size = "small", standard = standard, target_under_test = "@dx_capnproto_java//:capnpc-java")
+        standard_tests += [":" + name + "_" + compiler + "_schema_standard_test", ":" + name + "_" + compiler + "_tool_standard_test"]
     _java_path_mapping_test(name = name + "_java_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["CapnpJava", "CapnpJavaSrcjar"], size = "small")
     path_mapped_actions_test(name = name + "_rs_path_mapping_test", target_under_test = ":" + name + "_dashed_rs_generated", mnemonics = ["CapnpRust"], size = "small")
-    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test", ":" + name + "_dashed_module_test", ":" + name + "_digit_module_test", ":" + name + "_cc_path_mapping_test", ":" + name + "_cc_standard_test", ":" + name + "_java_path_mapping_test", ":" + name + "_rs_path_mapping_test"])
+    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test", ":" + name + "_dashed_module_test", ":" + name + "_digit_module_test", ":" + name + "_cc_path_mapping_test", ":" + name + "_java_path_mapping_test", ":" + name + "_rs_path_mapping_test"] + standard_tests)

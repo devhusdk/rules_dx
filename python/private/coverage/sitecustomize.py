@@ -1,6 +1,7 @@
 """python_test startup: a check that a plain script runs its tests, temp files under TEST_TMPDIR, and LCOV line coverage under `bazel coverage`."""
 
 import atexit
+import importlib
 import os
 import sys
 import threading
@@ -9,7 +10,6 @@ from pathlib import Path
 from types import FrameType
 
 import rules_py_launcher_env
-from dx_script_tests import unrun_tests
 
 _PLAIN_RUNNER_OPTION = "-Xdx_plain_runner"
 
@@ -101,8 +101,9 @@ def _make_writer(
 
 def _unrun_tests_error(script: str) -> str:
     """Return why script fails as the main file of the plain runner, or empty."""
+    finder = importlib.import_module("dx_script_tests")
     try:
-        unrun = unrun_tests(Path(script).read_bytes())
+        unrun = finder.unrun_tests(Path(script).read_bytes())
     except OSError as error:
         return f"cannot read {script} to look for tests: {error}"
     except (SyntaxError, ValueError, MemoryError, RecursionError) as error:

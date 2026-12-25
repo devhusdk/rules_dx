@@ -39,9 +39,9 @@ Windows DLL that comes prebuilt with its PDB in there stays as it is.
 
 `python_test` runs pytest by default, so pytest must be in your project
 dependencies. To run a `main` script instead, set `runner = "plain"`.
-A plain script fails when it defines a test that it never runs: a `test_*`
-function, a `TestCase` or a `Test*` class that nothing calls or passes to
-`unittest.main()`. Drop `runner = "plain"` to run such a test with pytest.
+A plain script fails when it defines a `test_*` function, a `TestCase` or a
+`Test*` class that nothing in the file names or could find, such as an imported
+runner. Drop `runner = "plain"` to run such a test with pytest.
 `dx generate` sets `runner = "plain"` for a test file that calls
 `unittest.main()`, does not import `pytest`, and defines no bare `test`
 functions. Every other test gets `@pypi//pytest`. With either runner,

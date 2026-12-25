@@ -151,7 +151,10 @@ python_test(
     srcs = ["plain_runner_test.py"],
     dep_group = "hello",
     imports = ["."],
-    deps = ["@dx_pypi_fixtures//pytest"],
+    deps = [
+        "//python/private/coverage:dx_script_tests",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 python_test(

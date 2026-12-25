@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::advisory;
 use crate::advisory::{CACHE_REL, TRIVY_DIR};
-use crate::exception::RiskException;
+use crate::exception::{ExceptionTarget, RiskException, Scanner};
 use crate::vuln;
 use core::time::Duration;
 use dx_atomic_fs::commit;
@@ -149,9 +149,12 @@ pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
 #[must_use]
 #[inline]
 pub fn covers(exception: &RiskException, label: Option<&str>, found: &ImageFinding) -> bool {
-    let set_matches = exception.set == IMAGE_SET
-        || label.is_some_and(|name| pattern_covers(&exception.set, name));
-    set_matches
+    let target_matches = match &exception.target {
+        ExceptionTarget::Path(pattern) => label.is_some_and(|name| pattern_covers(pattern, name)),
+        ExceptionTarget::Scanner(scanner) => *scanner == Scanner::Oci,
+        ExceptionTarget::Set(_) => false,
+    };
+    target_matches
         && exception.advisory == found.id
         && exception.package == found.package
         && (exception.versions.trim() == "*"
@@ -258,11 +261,11 @@ mod tests {
         {"VulnerabilityID":"CVE-2024-0002","PkgName":"zlib","InstalledVersion":"1.2","Severity":"CRITICAL"}]},
         {"Target":"empty"}]}"#;
 
-    fn exception(set: &str, versions: &str) -> RiskException {
+    fn exception(target: ExceptionTarget, versions: &str) -> RiskException {
         RiskException {
             advisory: "CVE-2024-0001".to_owned(),
             package: "openssl".to_owned(),
-            set: set.to_owned(),
+            target,
             versions: versions.to_owned(),
             reason: "base image".to_owned(),
             expires: "2999-01-01".to_owned(),
@@ -301,17 +304,25 @@ mod tests {
     }
 
     #[test]
-    fn an_exception_matches_set_label_and_version() {
+    fn an_exception_matches_scanner_label_and_version() {
+        let oci = || ExceptionTarget::Scanner(Scanner::Oci);
+        let path = |pattern: &str| ExceptionTarget::Path(pattern.to_owned());
         let found = &parse_report(REPORT).expect("report")[0];
         let label = Some("//app:image");
-        assert!(covers(&exception("oci", "*"), label, found));
-        assert!(covers(&exception("oci", "1.0"), None, found));
-        assert!(!covers(&exception("oci", "2.0"), label, found));
-        assert!(covers(&exception("//app/...", "*"), label, found));
-        assert!(covers(&exception("//app:image", "*"), label, found));
-        assert!(!covers(&exception("//other/...", "*"), label, found));
-        assert!(!covers(&exception("//app/...", "*"), None, found));
-        assert!(!covers(&exception("cargo", "*"), label, found));
+        assert!(covers(&exception(oci(), "*"), label, found));
+        assert!(covers(&exception(oci(), "1.0"), None, found));
+        assert!(!covers(&exception(oci(), "2.0"), label, found));
+        assert!(covers(&exception(path("//app/..."), "*"), label, found));
+        assert!(covers(&exception(path("//app:image"), "*"), label, found));
+        assert!(!covers(&exception(path("//other/..."), "*"), label, found));
+        assert!(!covers(&exception(path("//app/..."), "*"), None, found));
+        for other in [
+            ExceptionTarget::Set("//app/...".to_owned()),
+            ExceptionTarget::Set("oci".to_owned()),
+            ExceptionTarget::Scanner(Scanner::TrivyConfig),
+        ] {
+            assert!(!covers(&exception(other, "*"), label, found));
+        }
         for other in [
             ImageFinding {
                 id: "CVE-2024-0002".to_owned(),
@@ -322,7 +333,7 @@ mod tests {
                 ..found.clone()
             },
         ] {
-            assert!(!covers(&exception("oci", "*"), label, &other), "{other:?}");
+            assert!(!covers(&exception(oci(), "*"), label, &other), "{other:?}");
         }
     }
 

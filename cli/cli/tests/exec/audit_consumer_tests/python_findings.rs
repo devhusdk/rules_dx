@@ -351,21 +351,26 @@ fn accept_writes_an_exception_that_covers_the_finding_and_is_a_no_op_twice() {
         fs::read_to_string(harness.workspace.join("security.toml")).expect("security.toml");
     assert!(written.starts_with(before), "{written}");
     let policy = dx_audit::exception::load_security(Some(&written)).expect("security.toml");
-    let accepted: Vec<(&str, &str, &str, &str)> = policy
+    let accepted: Vec<(&str, &str, (&str, &str), &str)> = policy
         .exceptions
         .iter()
         .map(|exception| {
             (
                 exception.advisory.as_str(),
                 exception.package.as_str(),
-                exception.set.as_str(),
+                exception.target.entry(),
                 exception.versions.as_str(),
             )
         })
         .collect();
     assert_eq!(
         accepted,
-        [("PYSEC-2021-0001", "django", "pypi-frontend", "=3.2.0")],
+        [(
+            "PYSEC-2021-0001",
+            "django",
+            ("set", "pypi-frontend"),
+            "=3.2.0"
+        )],
         "{written}"
     );
     let (code_19, out_18, err_18) = run_with(

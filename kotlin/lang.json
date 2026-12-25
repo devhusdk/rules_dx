@@ -6,7 +6,6 @@
   "ecosystems": [
     "maven"
   ],
-  "depcheck": "kotlin",
   "semver": false,
   "manifests": [
     "libs.versions.toml"

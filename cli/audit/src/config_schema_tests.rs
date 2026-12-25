@@ -68,17 +68,17 @@ fn assert_listed(file: &str, table: &str, keys: Vec<&'static str>) {
 
 #[test]
 fn config_page_lists_every_security_key() {
-    use crate::exception::{RiskException, SecurityFile, UncoveredAcceptance};
+    use crate::exception::{ExceptionEntry, SecurityFile, UncoveredEntry};
     assert_listed("security.toml", "top level", SecurityFile::key_names());
     assert_listed(
         "security.toml",
         "`[[exception]]`",
-        RiskException::key_names(),
+        ExceptionEntry::key_names(),
     );
     assert_listed(
         "security.toml",
         "`[[uncovered]]`",
-        UncoveredAcceptance::key_names(),
+        UncoveredEntry::key_names(),
     );
 }
 

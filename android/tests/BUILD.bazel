@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/packaging:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check_selection", "android_sign")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
@@ -229,6 +230,54 @@ failure_test(
     size = "small",
     expected_failure_substring = "activity must not be empty",
     target = ":bad_activity_manifest",
+)
+
+android_apk(
+    name = "dropped_by_manifest",
+    activity = "com.example.app.App",
+    app_id = "com.example.app",
+    manifest = "own/AndroidManifest.xml",
+    permissions = ["android.permission.INTERNET"],
+    tags = ["manual"],
+    version_code = 2,
+    version_name = "2.0",
+    deps = [],
+)
+
+failure_test(
+    name = "dropped_by_manifest_test",
+    size = "small",
+    expected_failure_substring = "activity, permissions, version_code, version_name cannot be set with manifest",
+    target = ":dropped_by_manifest",
+)
+
+android_apk(
+    name = "application_id_value",
+    app_id = "com.example.app",
+    manifest_values = {"applicationId": "com.example.other"},
+    tags = ["manual"],
+    deps = [],
+)
+
+failure_test(
+    name = "application_id_value_test",
+    size = "small",
+    expected_failure_substring = "set applicationId with app_id, not in manifest_values",
+    target = ":application_id_value",
+)
+
+android_apk(
+    name = "own_manifest",
+    app_id = "com.example.app",
+    manifest = "own/AndroidManifest.xml",
+    tags = ["manual"],
+    deps = [],
+)
+
+dx_runner_attr_test(
+    name = "own_manifest_app_id_test",
+    expected = {"manifest_values": {"applicationId": "com.example.app"}},
+    runner = "own_manifest_bin",
 )
 
 android_adb_install(

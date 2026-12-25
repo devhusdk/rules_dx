@@ -54,12 +54,7 @@ mod tests {
                 &dx_testing::must(dx_path::uri(fixtures), "spell the fixtures as a URL"),
             ),
         );
-        for source in dx_testing::env_rootpaths("DX_ACQUIRE_SOURCES") {
-            let text = dx_testing::must(fs::read_to_string(source.resolve()), source.as_str());
-            case.write(source.as_str(), &text);
-            let package = source.parent().expect("a source inside a package");
-            case.write(package.join("BUILD.bazel").as_str(), "");
-        }
+        case.write_sources("DX_ACQUIRE_SOURCES");
         let targets: Vec<String> = PUBLISHED
             .iter()
             .map(|(repo, _)| format!("@{repo}//:tool"))

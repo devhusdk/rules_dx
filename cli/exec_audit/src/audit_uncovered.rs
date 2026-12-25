@@ -116,7 +116,7 @@ use crate::audit_locks::no_dependency_sets;
 use crate::audit_secrets::ignored_paths;
 use dx_adopt::dependency_sets::{self, DependencySetsError};
 use dx_atomic_fs::path_io::if_exists;
-use dx_audit::exception::UncoveredAcceptance;
+use dx_audit::exception::{UncoveredAcceptance, UncoveredTarget};
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_depcheck::DepcheckError;
 use dx_ecosystems::Ecosystem;
@@ -273,14 +273,17 @@ impl Uncovered {
 
     pub(super) fn is_accepted(&self, acceptance: &UncoveredAcceptance) -> bool {
         if self.kind == Kind::Hub {
-            acceptance.set == self.name
+            acceptance.covers_set(&self.name)
         } else {
             acceptance.covers_file(&self.name)
         }
     }
 
-    pub(super) const fn name(&self) -> &str {
-        self.name.as_str()
+    pub(super) fn target(&self) -> UncoveredTarget {
+        match self.kind {
+            Kind::Hub => UncoveredTarget::Set(self.name.clone()),
+            Kind::Lock | Kind::Manifest => UncoveredTarget::Path(self.name.clone()),
+        }
     }
 
     pub(super) fn without_sets(&self) -> DxError {

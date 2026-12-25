@@ -80,6 +80,7 @@ pub enum Language {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LanguageRow {
+    #[serde(default)]
     depcheck: String,
     ecosystems: Vec<Ecosystem>,
     #[serde(skip)]
@@ -577,6 +578,9 @@ pub fn unmanaged_lockfiles() -> impl Iterator<Item = (&'static str, &'static str
 fn parse_language_rows(text: &str) -> Result<Vec<LanguageRow>, serde_json::Error> {
     let mut rows = serde_json::from_str::<LanguageTable>(text)?.languages;
     for row in &mut rows {
+        if row.depcheck.is_empty() {
+            row.depcheck.clone_from(&row.name);
+        }
         let name = serde_json::Value::String(row.depcheck.clone());
         row.id = Some(serde_json::from_value(name)?);
     }

@@ -260,12 +260,18 @@ fn dub_harness(name: &str) -> Harness {
     harness
 }
 
-fn security_accepting(harness: &Harness, scope: &str, sets: &[&str]) -> (i32, String, String) {
-    let entries: Vec<String> = sets
+const DUB_SET: (&str, &str) = ("set", "dub_deps");
+
+fn security_accepting(
+    harness: &Harness,
+    scope: &str,
+    targets: &[(&str, &str)],
+) -> (i32, String, String) {
+    let entries: Vec<String> = targets
         .iter()
-        .map(|set| {
+        .map(|(key, name)| {
             format!(
-                "[[uncovered]]\nset = \"{set}\"\nreason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n"
+                "[[uncovered]]\n{key} = \"{name}\"\nreason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n"
             )
         })
         .collect();
@@ -282,23 +288,23 @@ fn a_powershell_lock_beside_a_set_is_reported_until_accepted() {
     let harness = dub_harness("powershell-lock");
     let lock = format!("ps/{}", Ecosystem::PowerShell.lockfile());
     harness.write_source(&lock, "{}");
-    let (open, open_out, _) = security_accepting(&harness, "//...", &["dub_deps"]);
+    let (open, open_out, _) = security_accepting(&harness, "//...", &[DUB_SET]);
     assert_eq!(open, 1i32, "{open_out}");
     assert_eq!(
         findings(&open_out),
         [("vuln/unowned-lock".to_owned(), lock.clone())],
         "{open_out}"
     );
-    let (code, out, err) = security_accepting(&harness, "//...", &["dub_deps", &lock]);
+    let (code, out, err) = security_accepting(&harness, "//...", &[DUB_SET, ("path", &lock)]);
     assert_eq!(code, 0i32, "{out}{err}");
 }
 
 #[test]
 fn an_uncovered_entry_must_match_a_set_or_a_file_in_a_whole_run() {
     let harness = dub_harness("stale-entry");
-    let (clean, clean_out, clean_err) = security_accepting(&harness, "//...", &["dub_deps"]);
+    let (clean, clean_out, clean_err) = security_accepting(&harness, "//...", &[DUB_SET]);
     assert_eq!(clean, 0i32, "{clean_out}{clean_err}");
-    let stale = ["dub_deps", "gone/*"];
+    let stale = [DUB_SET, ("path", "gone/*")];
     let (failed, failed_out, _) = security_accepting(&harness, "//...", &stale);
     assert_eq!(failed, 1i32, "{failed_out}");
     assert!(
@@ -309,8 +315,9 @@ fn an_uncovered_entry_must_match_a_set_or_a_file_in_a_whole_run() {
     assert_eq!(named_scope, 0i32, "{named_out}{named_err}");
 }
 
-fn assert_reported_until_accepted(harness: &Harness, rule: &str, path: &str, name: &str) {
-    let (open, open_out, _) = security_accepting(harness, "//...", &["dub_deps"]);
+fn assert_reported_until_accepted(harness: &Harness, rule: &str, path: &str, target: (&str, &str)) {
+    let (_, name) = target;
+    let (open, open_out, _) = security_accepting(harness, "//...", &[DUB_SET]);
     assert_eq!(open, 1i32, "{name}: {open_out}");
     assert_eq!(
         findings(&open_out),
@@ -318,7 +325,7 @@ fn assert_reported_until_accepted(harness: &Harness, rule: &str, path: &str, nam
         "{name}: {open_out}"
     );
     assert!(open_out.contains(name), "{name}: {open_out}");
-    let (code, out, err) = security_accepting(harness, "//...", &["dub_deps", name]);
+    let (code, out, err) = security_accepting(harness, "//...", &[DUB_SET, target]);
     assert_eq!(code, 0i32, "{name}: {out}{err}");
     assert_eq!(findings(&out), [], "{name}: {out}");
 }
@@ -328,7 +335,12 @@ fn a_hub_without_a_lock_beside_a_set_is_reported_until_accepted() {
     let harness = dub_harness("unlocked-hub");
     let maven = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jars\", artifacts = [\"junit:junit:4.13.2\"])\n";
     harness.write_source("MODULE.bazel", &format!("{DUB_MODULE}{maven}"));
-    assert_reported_until_accepted(&harness, "vuln/unlocked-hub", "MODULE.bazel", "jars");
+    assert_reported_until_accepted(
+        &harness,
+        "vuln/unlocked-hub",
+        "MODULE.bazel",
+        ("set", "jars"),
+    );
 }
 
 #[test]
@@ -343,11 +355,11 @@ fn a_manifest_beside_a_set_is_reported_until_accepted() {
     ] {
         let harness = dub_harness("unowned-manifest");
         harness.write_source(path, text);
-        assert_reported_until_accepted(&harness, "vuln/unowned-manifest", path, path);
+        assert_reported_until_accepted(&harness, "vuln/unowned-manifest", path, ("path", path));
     }
     let harness = dub_harness("empty-manifest");
     harness.write_source("tools/requirements.txt", "# nothing yet\n");
-    let (code, out, err) = security_accepting(&harness, "//...", &["dub_deps"]);
+    let (code, out, err) = security_accepting(&harness, "//...", &[DUB_SET]);
     assert_eq!(code, 0i32, "{out}{err}");
 }
 
@@ -368,7 +380,7 @@ fn members_of_an_excluded_set_are_reported_until_accepted() {
         );
     }
     let path = "shared/package.json";
-    assert_reported_until_accepted(&harness, "vuln/unowned-manifest", path, path);
+    assert_reported_until_accepted(&harness, "vuln/unowned-manifest", path, ("path", path));
 }
 
 #[cfg(unix)]
@@ -383,10 +395,10 @@ fn a_link_is_reported_unless_its_target_is_audited_or_reported() {
     };
     link("d/dub.selections.json", "dub.selections.json");
     link("locks/rust.lock", lock);
-    assert_reported_until_accepted(&harness, "vuln/unowned-lock", lock, lock);
+    assert_reported_until_accepted(&harness, "vuln/unowned-lock", lock, ("path", lock));
     harness.write_source(&format!("app/{lock}"), "");
     link(&format!("app/{lock}"), &format!("locks/{lock}"));
-    let (_, out, _) = security_accepting(&harness, "//...", &["dub_deps", lock]);
+    let (_, out, _) = security_accepting(&harness, "//...", &[DUB_SET, ("path", lock)]);
     assert_eq!(
         findings(&out),
         [("vuln/unowned-lock".to_owned(), format!("app/{lock}"))],

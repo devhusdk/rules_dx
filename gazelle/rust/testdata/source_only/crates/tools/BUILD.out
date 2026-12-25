@@ -29,4 +29,5 @@ rust_test(
 rust_binary(
     name = "tools_bin",
     srcs = ["src/bin/tools.rs"],
+    crate_name = "tools",
 )

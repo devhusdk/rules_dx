@@ -446,6 +446,36 @@ func TestDiscoveredTargetsYieldToHandwrittenRules(t *testing.T) {
 	}
 }
 
+func TestTwoFilesOfOneBinaryName(t *testing.T) {
+	const file, dir = "src/bin/tool.rs", "src/bin/tool/main.rs"
+	for _, tc := range []struct{ name, build, kept, lost string }{
+		{"a new package", "", file, dir},
+		{"a binary of the file", `rust_binary(name = "tool", srcs = ["src/bin/tool.rs"])`, file, dir},
+		{"a binary of the directory", `rust_binary(name = "tool", srcs = ["src/bin/tool/main.rs"])`, dir, file},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "demo", map[string]string{"demo/" + file: "fn main() {}\n", "demo/" + dir: "fn main() {}\n"}, nil)
+			args.Config.Exts = map[string]any{}
+			build, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = build
+			l := &rustLang{}
+			l.Configure(args.Config, args.Rel, build)
+			common.TakeNamesTaken()
+			result := l.GenerateRules(withSubdirs(args))
+			if len(l.errors) != 0 || len(result.Gen) != 1 || effectiveCrateRoot(result.Gen[0]) != tc.kept {
+				t.Fatalf("generated %v (errors %v), want one binary of %s", result.Gen, l.errors, tc.kept)
+			}
+			want := fmt.Sprintf(`demo/%s gets no rust_binary "tool" and is in no other target: generated rust_binary "tool" (demo/%s) has that name; rename one of the files`, tc.lost, tc.kept)
+			if notices := common.TakeNamesTaken(); len(notices) != 1 || notices[0].Message != want {
+				t.Errorf("notices = %v, want %q", notices, want)
+			}
+		})
+	}
+}
+
 func TestDiscoveredTargetsReportUnrelatedNames(t *testing.T) {
 	for _, tc := range []struct{ name, root, source, build, want, notice string }{
 		{"integration test", "tests/api.rs", "#[test]\nfn works() {}\n", `py_test(name = "api_test", srcs = ["api_test.py"])`, `"api_test"`, ""},

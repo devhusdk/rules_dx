@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/rules_perl)
-Why: a perl_test that loads Test::More and registers no test passes
+Why: a perl_test that loads Test::More and registers no test passes, and so does one whose script or forked child calls `POSIX::_exit(0)` before its tests are done
 diff --git a/perl/private/BUILD.bazel b/perl/private/BUILD.bazel
 --- a/perl/private/BUILD.bazel
 +++ b/perl/private/BUILD.bazel
@@ -99,7 +99,7 @@ diff --git a/perl/private/test/RulesPerlTest.pm b/perl/private/test/RulesPerlTes
 new file mode 100644
 --- /dev/null
 +++ b/perl/private/test/RulesPerlTest.pm
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,135 @@
 +package RulesPerlTest;
 +
 +# Loaded before the main script of a perl_test, so its END block runs last.
@@ -107,6 +107,8 @@ new file mode 100644
 +
 +use strict;
 +use warnings;
++
++use POSIX ();
 +
 +my $pid = $$;
 +
@@ -124,9 +126,29 @@ new file mode 100644
 +    *CORE::GLOBAL::fork = sub () {
 +        my $child = CORE::fork();
 +        if ( defined $child && $child == 0 ) {
++
++            # Test2 warns that a listener in a child does not reach the parent
++            local $SIG{__WARN__} = sub { };
 +            $_->listen( sub { record( $_[0] ) } ) for reporting_hubs();
 +        }
 +        return $child;
++    };
++}
++
++# POSIX::_exit skips the END block below, so the same check runs here. An `exec`
++# is not checked: the program it starts decides the result.
++{
++    my $exit = \&POSIX::_exit;
++    no warnings 'redefine';
++    *POSIX::_exit = sub {
++        if ( @_ == 1 && $_[0] == 0 ) {
++            my $problem =
++                $$ == $pid       ? problem() // unfinished()
++              : $^O eq 'MSWin32' ? cut_off()
++              :                    undef;
++            $exit->(1) if report($problem);
++        }
++        $exit->(@_);
 +    };
 +}
 +
@@ -160,20 +182,54 @@ new file mode 100644
 +    return <$children> // '';
 +}
 +
++sub problem {
++    my $results = child_results();
++    return 'has a failed test in a forked child.' if $results =~ /F/;
++    return 'contains no tests. Add one, or remove the target.'
++      if $INC{'Test2/API.pm'} && !registered() && $results eq '';
++    return;
++}
++
++# What Test::Builder checks in its own END block.
++sub unfinished {
++    for my $hub ( reporting_hubs() ) {
++        return 'has a failed test.' if $hub->failed;
++        my $plan = $hub->plan;
++        return 'called POSIX::_exit before its tests were done.'
++          if defined $plan
++          ? $plan =~ /^\d+$/ && $plan != $hub->count
++          : $hub->count;
++    }
++    return;
++}
++
++# On Windows a forked child is a thread, so its _exit ends the main script too.
++# That is fine only after the main script has passed (E).
++sub cut_off {
++    record( registered() );
++    my $results = child_results();
++    return 'has a failed test in a forked child.' if $results =~ /F/;
++    return if $results =~ /E/;
++    return 'ended before it was done: on Windows, POSIX::_exit in a forked child ends the whole script.';
++}
++
++sub report {
++    my ($problem) = @_;
++    return 0 if !defined $problem;
++    print STDERR $ENV{TEST_TARGET} // 'This target', " $problem\n";
++    return 1;
++}
++
 +END {
 +    if ( $$ != $pid ) {
 +        record( registered() );
 +    }
 +    elsif ( $? == 0 ) {
-+        my $target  = $ENV{TEST_TARGET} // 'This target';
-+        my $results = child_results();
-+        if ( $results =~ /F/ ) {
-+            print STDERR "$target has a failed test in a forked child.\n";
++        if ( report( problem() ) ) {
 +            $? = 1;
 +        }
-+        elsif ( $INC{'Test2/API.pm'} && !registered() && $results eq '' ) {
-+            print STDERR "$target contains no tests. Add one, or remove the target.\n";
-+            $? = 1;
++        else {
++            syswrite $children, 'E';
 +        }
 +    }
 +}

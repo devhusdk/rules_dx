@@ -81,9 +81,13 @@ framework, or when all tests run in another program that the script starts.
 Register one test in the script to fix it. A `skip_all` plan passes. A failed
 test in a forked child fails the target, also when the child exits with 0 or is
 killed. A child that skips its `END` blocks is missed when `open` with `-|`
-starts it, or when the child loads the framework itself. On Windows,
-`POSIX::_exit` in a child ends the whole script with that exit code. A script
-that loads no framework is one test: its exit code.
+starts it, or when the child loads the framework itself. A script that loads no
+framework is one test: its exit code.
+
+A script that calls `POSIX::_exit(0)` before its tests are done fails. On
+Windows, `POSIX::_exit` in a forked child ends the whole script, so the target
+fails there unless the script had already passed. End the child with `exit`
+instead. A script that ends in `exec` gets the result of the program it starts.
 
 ## Coverage
 

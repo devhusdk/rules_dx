@@ -230,7 +230,7 @@ fn an_archive_dx_cannot_follow_is_named_in_text_and_json() {
 }
 
 #[test]
-fn a_manifest_dx_cannot_read_exits_3_for_every_hub() {
+fn a_manifest_dx_cannot_read_is_an_infrastructure_failure_for_every_hub() {
     for hub in HUBS {
         let harness = TestEnv::new("update-pr-unreadable");
         harness.hub_set(hub, &Content::Directory);
@@ -258,13 +258,42 @@ fn a_cargo_manifest_dx_cannot_use_exits_by_cause() {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Child {
+    Bazel(i32),
+    Dx(i32),
+    Program(i32),
+}
+
 #[test]
 fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
-    let checks: [(&str, i32, i32); 4] = [
-        ("Bazel's code for failed tests", 3, dx_error::EXIT_FAILURE),
-        ("Bazel's code for a failed build", 1, dx_error::EXIT_FAILURE),
-        ("a host failure in dx", 0, dx_error::EXIT_INFRA),
-        ("a passing check", 0, 0),
+    let checks: [(&str, Child, i32); 6] = [
+        (
+            "Bazel's code for failed tests",
+            Child::Bazel(3),
+            dx_error::EXIT_FAILURE,
+        ),
+        (
+            "Bazel's code for a failed build",
+            Child::Bazel(1),
+            dx_error::EXIT_FAILURE,
+        ),
+        (
+            "Bazel's code for a broken host",
+            Child::Bazel(36),
+            dx_error::EXIT_INFRA,
+        ),
+        (
+            "a program's own code",
+            Child::Program(36),
+            dx_error::EXIT_FAILURE,
+        ),
+        (
+            "a host failure in dx",
+            Child::Dx(dx_error::EXIT_INFRA),
+            dx_error::EXIT_INFRA,
+        ),
+        ("a passing check", Child::Bazel(0), 0),
     ];
     let harness = published(
         &[(
@@ -276,22 +305,27 @@ fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
             "{\"versions\":[\"1.0.0\",\"1.1.0\"]}",
         )],
     );
-    for (name, bazel, expected) in checks {
+    for (name, child, expected) in checks {
+        let (Child::Bazel(exit) | Child::Dx(exit) | Child::Program(exit)) = child;
         let (code, out, err) = run_pr_steps(
             &harness,
             &["bazel:rules_x"],
-            &Released::new("", bazel),
+            &Released::new("", exit),
             &|invocation, env| {
                 if invocation.command != Command::Check {
                     dx_test_scratch::write_file(env.workspace, "MODULE.bazel", "\n");
                     return 0;
                 }
-                let child = env.runner.run(&[], env.workspace, &[]).expect("child").code;
-                if expected == dx_error::EXIT_INFRA {
-                    expected
-                } else {
-                    child.expect("code")
-                }
+                let status = match child {
+                    Child::Dx(code) => return code,
+                    Child::Bazel(_) => env.runner.run(&[], env.workspace, &[]).expect("bazel"),
+                    Child::Program(_) => env
+                        .runner
+                        .run_app(&[], env.workspace, &[], None, &[])
+                        .expect("program")
+                        .expect("not withdrawn"),
+                };
+                status.code.expect("code")
             },
         );
         assert_eq!(code, expected, "{name}: {out}{err}");
@@ -429,10 +463,10 @@ fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
     let widen = "update bazel:rules_x 1.1.0 --apply";
     assert_eq!(apply(), [widen, "check"]);
     fs::write(dir.path().join(ROOT_LOCK), "{}\n").expect("lock");
-    assert_eq!(apply(), [widen, "lock", "check"]);
+    assert_eq!(apply(), [widen, "lock --apply", "check"]);
     dx_test_scratch::write_file(dir.path(), pins::DATA_FILE, "");
     let generated = format!("run {}", pins::GENERATED_TARGET);
-    assert_eq!(apply(), [widen, "lock", &generated, "check"]);
+    assert_eq!(apply(), [widen, "lock --apply", &generated, "check"]);
 }
 
 #[test]

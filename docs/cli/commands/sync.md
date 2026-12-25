@@ -67,7 +67,7 @@ JSON emits `command_started`, an `operation` event, a `selection` event, and `co
 | `0` | Success. |
 | `1` | `no_capability`, `managed_commit_failed`, unreadable or invalid build events, a Bazel or `bazel query` that cannot start, or a Bazel stopped by a signal. |
 | `2` | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed label query. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | Bazel failed. |
 
 ## Codegen pairs

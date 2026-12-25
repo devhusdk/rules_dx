@@ -4,8 +4,9 @@ use dx_error::docs_url;
 pub(crate) mod owners {
     use super::Command::{self, *};
 
-    pub(crate) const APPLY_COMMANDS: [Command; 11] = [
-        Lint, Typecheck, Format, Generate, Deploy, Check, Update, Init, Upgrade, Watch, Worktree,
+    pub(crate) const APPLY_COMMANDS: [Command; 12] = [
+        Lint, Typecheck, Format, Generate, Deploy, Check, Lock, Update, Init, Upgrade, Watch,
+        Worktree,
     ];
     pub(crate) const BUILD_MODE_OWNERS: [Command; 6] = [Build, Test, Run, Deploy, Watch, Fetch];
 }
@@ -539,8 +540,8 @@ static LOCK: CommandMeta = CommandMeta {
     command: Command::Lock,
     name: "lock",
     scope_policy: "reject",
-    describe: "update MODULE.bazel.lock now; --check only reports whether it is stale and never writes",
-    usage: "Usage: dx lock [--check]",
+    describe: "check that MODULE.bazel.lock matches MODULE.bazel; --apply updates it",
+    usage: "Usage: dx lock [--apply]",
     scopes: "Scopes: none (lock takes no scopes).",
     is_managed: false,
     is_adoption: false,

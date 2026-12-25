@@ -1,6 +1,6 @@
 use crate::config::{
     Config, PINNED_ENV, REMOTE_RC, SHARED_ENV, TMPDIR_ENV, WINDOWS_SYMLINKS_ENV, WindowsSymlinks,
-    pinned_bazel, resolve_runfile,
+    names_uploads, pinned_bazel, resolve_runfile,
 };
 use crate::layout::nested_root;
 use core::cell::RefCell;
@@ -95,7 +95,17 @@ fn the_config_reads_the_remote_rc_only_when_the_shared_root_holds_one() {
     assert_eq!(fixture.config(&[(SHARED_ENV, &root)]).remote, None);
     let rc = shared.join(REMOTE_RC);
     fs::write(&rc, "").expect("write the remote rc");
-    assert_eq!(fixture.config(&[(SHARED_ENV, &root)]).remote, Some(rc));
+    assert_eq!(
+        fixture.config(&[(SHARED_ENV, &root)]).remote,
+        Some(rc.clone())
+    );
+    assert!(!names_uploads(&rc));
+    fs::write(
+        &rc,
+        "common --remote_cache=grpcs://x\ncommon --remote_upload_local_results\n",
+    )
+    .expect("write the remote rc");
+    assert!(names_uploads(&rc));
     assert_eq!(fixture.config(&[]).remote, None);
 }
 

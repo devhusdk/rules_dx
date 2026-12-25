@@ -137,7 +137,7 @@ Reports: none.
 | `0` | No target crashed, or no target in scope is tagged `dx-fuzz`. |
 | `1` | A target crashed. |
 | `2` | Usage or scope error, such as a bad `--budget`. |
-| `3` | dx could not create its temporary or profile directory. |
+| `36` | dx could not create its temporary or profile directory. |
 | The runner's code | The runner exited nonzero without a crash, or Bazel failed. |
 | `128`+N | Signal N stopped a runner or dx. |
 

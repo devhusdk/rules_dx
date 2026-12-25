@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
@@ -79,6 +80,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.erl",
     cross_runfile = "escript",
+    cross_runfile_platforms = EMULATED_BY,
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",

@@ -126,7 +126,7 @@ fn check_reports_a_git_failure_from_the_build_output_check() {
     let harness = Harness::umbrella_clean("umbrella-check-git-failed");
     fs::write(harness.workspace.join(".git/index"), b"garbage").expect("index");
     let (code, out, err) = harness.run(&["check", "//test:corpus", "--output=json"]);
-    assert_eq!(code, 3i32, "{out}{err}");
+    assert_eq!(code, 36i32, "{out}{err}");
     assert_eq!(
         event_codes(&json_events(&out)),
         ["build_output_git_failed"],

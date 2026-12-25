@@ -1,5 +1,5 @@
 use crate::bazel_hint;
-use crate::common::{emit_event, flush_out, stdout_output_code};
+use crate::common::{BAZEL_NO_TESTS, emit_event, flush_out, stdout_output_code};
 use dx_adopt::dependency_sets::DependencySetsError;
 use dx_error::code::{Cause, ErrorCode};
 use dx_error::{EXIT_INFRA, Location};
@@ -118,7 +118,7 @@ impl Failure {
             | ResolveError::DeployScope { .. }
             | ResolveError::AllExcluded { .. } => (ErrorCode::InvalidScope, pre_exec_code()),
             ResolveError::NoOwner { .. } => (ErrorCode::NoOwner, pre_exec_code()),
-            ResolveError::NoTests { .. } => (ErrorCode::NoTests, operational_code()),
+            ResolveError::NoTests { .. } => (ErrorCode::NoTests, BAZEL_NO_TESTS),
             ResolveError::NoRunnable { .. } => (ErrorCode::NoRunnable, pre_exec_code()),
             ResolveError::AmbiguousRunnable { .. } => {
                 (ErrorCode::AmbiguousRunnable, pre_exec_code())
@@ -525,7 +525,7 @@ mod tests {
                     rel: rel.clone(),
                 },
                 ErrorCode::IoFailed,
-                3i32,
+                36i32,
             ),
             (
                 DependencySetsError::InvalidToml {
@@ -756,7 +756,7 @@ mod tests {
                     owners: vec!["//a:lib".to_owned()],
                 },
                 "no_tests",
-                operational,
+                4i32,
             ),
             (
                 ResolveError::NoRunnable {

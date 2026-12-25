@@ -284,7 +284,7 @@ mod tests {
         };
         assert_eq!(report(Ok(())), 141i32);
         assert_eq!(report(Err(DxError::failure("disk full"))), 1i32);
-        assert_eq!(report(Err(DxError::infra("disk full"))), 3i32);
+        assert_eq!(report(Err(DxError::infra("disk full"))), 36i32);
     }
 
     #[test]

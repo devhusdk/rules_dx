@@ -230,16 +230,46 @@ func listedCrates(from label.Label, imports targetImports, crate string) []strin
 	return externalsNaming(from, imports.testedDeps, crate)
 }
 
+// sameCrates returns a check for two different labels of one crate. Only a label into a crate hub names a crate. Two
+// versions or hubs are one crate, unless a resolve line maps one of the labels to another import.
+func (l *rustLang) sameCrates(c *config.Config, f *rule.File, from label.Label) func(a, b string) bool {
+	hubs := setOf(append(loadedHubs(f), cratesHub(c)))
+	if c.RepoRoot != "" {
+		// The import that needs a hub reports the error.
+		if tagged, err := common.CargoHubs(c.RepoRoot); err == nil {
+			for _, hub := range tagged {
+				hubs[hub.Repo] = true
+			}
+		}
+	}
+	mapped := mappedLabels(c)
+	renamed := func(target label.Label) bool {
+		if !mapped[target] {
+			return false
+		}
+		override, found := lookupOverride(c, crateNameEscaper.Replace(cratePackage(target.Name)))
+		return !found || crateTarget(from, override.String()) != target
+	}
+	return func(a, b string) bool {
+		one, other := crateTarget(from, a), crateTarget(from, b)
+		for _, target := range []label.Label{one, other} {
+			if target.Repo == "" || !hubs[target.Repo] || target.Pkg != target.Name {
+				return false
+			}
+		}
+		if one == other {
+			return common.CanonicalLabel(from, a) != common.CanonicalLabel(from, b)
+		}
+		return cratePackage(one.Name) == cratePackage(other.Name) && !renamed(one) && !renamed(other)
+	}
+}
+
 // followLibrary leaves a unit test one label for each crate that its library lists too: the label of the library, or the
 // one in fixed, the labels of the test that Gazelle cannot change.
-func (imports *targetImports) followLibrary(from label.Label, fixed []string) {
+func (imports *targetImports) followLibrary(same func(a, b string) bool, fixed []string) {
 	otherLabel := func(others []string) func(string) bool {
 		return func(dep string) bool {
-			target := common.CanonicalLabel(from, dep)
-			crate := crateNameEscaper.Replace(cratePackage(target.Name))
-			return target.Repo != "" && slices.ContainsFunc(externalsNaming(from, others, crate), func(other string) bool {
-				return common.CanonicalLabel(from, other) != target
-			})
+			return slices.ContainsFunc(others, func(other string) bool { return same(dep, other) })
 		}
 	}
 	imports.testedDeps = slices.DeleteFunc(slices.Clone(imports.testedDeps), otherLabel(fixed))

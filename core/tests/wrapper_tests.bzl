@@ -2,7 +2,7 @@
 
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_pick_kwargs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_pick_kwargs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size", "nested_bazel_timeout")
 
@@ -717,9 +717,22 @@ def fuzz_bench_kwargs_tests(name):
                 ({}, {}),
             ),
             expect_equal(
-                "runner split keeps only args and target_compatible_with",
-                split_runner_kwargs({"args": ["a"], "target_compatible_with": ["@platforms//:incompatible"], "size": "large", "env": {"K": "1"}}),
-                ({"size": "large", "env": {"K": "1"}}, {"args": ["a"], "target_compatible_with": ["@platforms//:incompatible"]}),
+                "runner split keeps args and the attributes both parts take",
+                split_runner_kwargs({"args": ["a"], "deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"], "size": "large", "env": {"K": "1"}}),
+                (
+                    {"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"], "size": "large", "env": {"K": "1"}},
+                    {"args": ["a"], "deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"]},
+                ),
+            ),
+            expect_equal(
+                "bench split gives deprecation and target_compatible_with to both parts",
+                split_test_kwargs({"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"]}),
+                ({"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"]},) * 2,
+            ),
+            expect_equal(
+                "only testonly = False is rejected",
+                [dx_testonly_rejection(kwargs) != None for kwargs in [{"testonly": False}, {"testonly": True}, {"testonly": None}, {}]],
+                [True, False, False, False],
             ),
             expect_equal(
                 "bench size defaults to small",

@@ -84,7 +84,7 @@ A test that passes but writes no `dx-bench.json`, or an invalid one, fails the r
 
 Each `<lang>_bench` macro declares `<name>` as the `dx-bench` test and adds `dx-bench` to `tags`. `size` defaults to `small`. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) names the macro of each language.
 
-Some macros build your code as a separate private target, `<name>_bin`. They pass test attributes such as `size`, `timeout`, `env`, `args`, `data`, `flaky` and `shard_count` to `<name>`, and all other attributes to `<name>_bin`.
+Some macros build your code as a separate private target, `<name>_bin`. They pass test attributes such as `size`, `timeout`, `env`, `args`, `data`, `flaky` and `shard_count` to `<name>`, and all other attributes to `<name>_bin`. Both get `target_compatible_with` and `deprecation`. A bench target is always `testonly`, so `testonly = False` is an error.
 
 ### Per language
 

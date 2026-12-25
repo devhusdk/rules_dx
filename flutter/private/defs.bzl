@@ -153,6 +153,7 @@ def flutter_android_app(name, application, app_id, platforms = ["android_arm64"]
         targets = [":" + name + "_apk"],
         tags = tags,
         testonly = app_kwargs.get("testonly"),
+        deprecation = app_kwargs.get("deprecation"),
         visibility = visibility,
         **dx_platform_kwargs(app_kwargs),
     )
@@ -200,6 +201,7 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
         bundle = ":" + name + "_bundle",
         tags = tags,
         testonly = testonly,
+        deprecation = kwargs.get("deprecation"),
         visibility = visibility,
         **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = APPLE_BUILD_HOST)),
     )

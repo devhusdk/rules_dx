@@ -41,6 +41,19 @@ dx_runner_attr_test(
 )
 
 dx_runner_attr_test(
+    name = "args_fuzz_run_attrs",
+    expected = {"args": [
+        "jazzer",
+        "$(rootpath :args_fuzz)",
+        "tests.fixtures.fuzz.ParseFuzz",
+        "--program-args",
+        "-max_total_time=1",
+        "--end-program-args",
+    ]},
+    runner = "args_fuzz_run",
+)
+
+dx_runner_attr_test(
     name = "parse_fuzz_attrs",
     expected = {"tags": ["dx-fuzz"]},
     runner = "parse_fuzz",

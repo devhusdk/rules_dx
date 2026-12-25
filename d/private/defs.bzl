@@ -122,9 +122,8 @@ _d_fuzzer_driver = dx_private_dep_rule(
 def d_fuzz_test(name, *, srcs = None, visibility = None, tags = None, dopts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
     fuzzer = dx_libfuzzer_inputs(name, _d_fuzzer_driver, dx_upstream_tags(tags), target_compatible_with = D_COMPATIBLE_WITH)
-    kwargs["target_compatible_with"] = (kwargs.get("target_compatible_with") or []) + D_COMPATIBLE_WITH
     deps = (kwargs.pop("deps", None) or []) + fuzzer.driver
-    dx_fuzz_test(name, d_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.flags + (dopts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
+    dx_fuzz_test(name, d_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.flags + (dopts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, compatible_with = D_COMPATIBLE_WITH, **kwargs)
 
 def d_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A d_binary run by `dx bench`; it writes dx-bench.json to TEST_UNDECLARED_OUTPUTS_DIR."""

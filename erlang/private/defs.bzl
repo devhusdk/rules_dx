@@ -366,6 +366,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         }),
         tags = tags,
         testonly = testonly,
+        deprecation = kwargs.get("deprecation"),
         visibility = visibility,
         **platform_kwargs,
     )

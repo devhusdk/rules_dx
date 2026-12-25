@@ -297,6 +297,11 @@ mod tests {
     }
 
     #[test]
+    fn package_images_do_not_depend_on_addresses_of_basic_blocks() {
+        assert_independent_of_addresses("Ended", "-90000", "1");
+    }
+
+    #[test]
     fn the_registered_toolchain_runs_on_the_built_libraries() {
         let julia = toolchain_julia();
         let julia_exe = fs::canonicalize(&julia).expect("resolve toolchain julia");

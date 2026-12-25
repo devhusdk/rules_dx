@@ -1,6 +1,6 @@
 use core::fmt::Write as _;
 use dx_error::DxError;
-use dx_lockfiles::paket;
+use dx_lockfiles::{gemfile, paket};
 use dx_merge::block::eol;
 
 use crate::edit::request::plans::{JsonScan, NPM_SECTIONS};
@@ -342,14 +342,20 @@ pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<
         _ => return Err(DxError::failure("empty gem version")),
     };
     let eol = eol(content);
-    let mut at = content.len();
-    let mut offset = 0usize;
-    for line in content.split_inclusive('\n') {
-        offset = offset.saturating_add(line.len());
-        if line.starts_with("gem ") {
-            at = offset;
-        }
-    }
+    let statements =
+        gemfile::statements(content).map_err(|error| DxError::failure(error.to_string()))?;
+    let lines: Vec<&str> = content.split_inclusive('\n').collect();
+    let at = statements
+        .iter()
+        .filter(|statement| statement.word == "gem")
+        .filter_map(|statement| {
+            let first = statement.line.checked_sub(1)?;
+            let last = first.saturating_add(statement.text.trim_end().matches('\n').count());
+            let own = lines.get(first)?.starts_with("gem");
+            own.then(|| lines.iter().take(last.saturating_add(1)))
+        })
+        .next_back()
+        .map_or(content.len(), |taken| taken.map(|line| line.len()).sum());
     let mut entry = String::new();
     if at == content.len() && !content.is_empty() && !content.ends_with('\n') {
         entry.push_str(eol);

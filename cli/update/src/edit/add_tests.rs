@@ -424,6 +424,22 @@ fn ruby_inserts_after_the_last_top_level_gem() {
 }
 
 #[test]
+fn ruby_inserts_after_a_gem_that_spans_lines() {
+    for gem in [
+        "gem \"rake\",\n  \"~> 13.0\"\n",
+        "gem \"rake\",\n  # why\n  \"~> 13.0\", # low\n  require: false\n",
+        "gem \"rake\", [\n  \">= 13\",\n  \"< 14\",\n]\n",
+    ] {
+        for eol in ["\n", "\r\n"] {
+            let rest = "\ngroup :test do\n  gem \"rspec\"\nend\n";
+            let before = format!("{gem}{rest}").replace('\n', eol);
+            let want = format!("{gem}gem \"rails\", \"~> 7.0\"\n{rest}").replace('\n', eol);
+            assert_eq!(add("ruby:rails", "7.0.8.1", &before).expect(gem), want);
+        }
+    }
+}
+
+#[test]
 fn ruby_appends_when_no_gem_exists() {
     let after = add("ruby:rails", "7", "source \"https://rubygems.org\"").expect("insert");
     assert_eq!(

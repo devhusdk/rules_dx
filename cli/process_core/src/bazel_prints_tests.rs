@@ -58,8 +58,13 @@ fn quieted(text: &str, size: usize) -> String {
 }
 
 #[test]
-fn bazel_gets_no_filter_from_dx_and_dx_hides_events_unless_the_user_chose_a_filter() {
+fn bazel_hides_info_except_for_run_and_dx_hides_events_unless_the_user_chose_a_filter() {
     let cases = [
+        (
+            argv(&["bazel", "--batch", "mod", "deps", "--config=x", QUIET_EVENT_FILTERS]),
+            argv(&["bazel", "--batch", "mod", "deps", "--config=x", INFO_FILTER]),
+            "",
+        ),
         (
             argv(&[
                 "bazel",
@@ -110,8 +115,11 @@ fn bazel_gets_no_filter_from_dx_and_dx_hides_events_unless_the_user_chose_a_filt
             .expect("write");
         assert_eq!(passed, launched, "{given:?}");
         assert_eq!(sink.text(), shown, "{given:?}");
-        assert_eq!(unfiltered(given), launched);
     }
+    assert_eq!(
+        unfiltered(argv(&["bazel", "build", QUIET_EVENT_FILTERS, "//a"])),
+        argv(&["bazel", "build", "//a"])
+    );
 }
 
 #[test]

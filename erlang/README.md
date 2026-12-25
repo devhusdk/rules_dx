@@ -81,7 +81,8 @@ erlang_ct_test(
 - `erlang_test` runs EUnit on the modules of `app` and of `srcs`.
 - `erlang_ct_test` runs one Common Test suite. `srcs` holds one
   `<name>_SUITE.erl` and the modules it uses.
-- Tests run against `app` compiled with `TEST` defined.
+- Tests run against `app` compiled with `TEST` defined. `app` names an
+  `erlang_app` itself, not an `alias` or an `elixir_app`.
 - Applications the tests use, but `app` does not, go in `deps`.
 
 ## Move from rules_erlang

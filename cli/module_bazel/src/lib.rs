@@ -5,6 +5,7 @@ extern crate alloc;
 
 mod edits;
 mod ignored;
+mod imports;
 mod includes;
 mod locks;
 mod maven;
@@ -25,6 +26,7 @@ use std::fs;
 use std::path::Path;
 
 pub use ignored::{IgnoredDirs, REPO_BAZEL, with_ignored_dirs};
+pub use imports::{ExtensionImports, RepoImport};
 use includes::module_place;
 pub use includes::{
     LoadError, include_rel, label_path, load_with_includes, load_with_includes_labeled,
@@ -36,7 +38,7 @@ pub use repo_names::rules_dx_repo_in;
 pub use text::{local_rules_dx, starlark_string};
 pub use types::{
     AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
-    FpmLock, GoModFile, HaskellPackages, JuliaManifest, LuaRocksLock, MavenInstall, MixLock,
+    FpmLock, GoModFile, GoPin, HaskellPackages, JuliaManifest, LuaRocksLock, MavenInstall, MixLock,
     ModuleError, NewTag, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RepinPolicy,
     RubyLock, Str, SwiftPmLock, UvProject, Value, ZigLock,
 };
@@ -68,6 +70,59 @@ const FLUTTER_MODULE: &str = "rules_flutter";
 
 const JULIA_MODULE: &str = "rules_julia";
 
+struct UpstreamHub {
+    extension: &'static str,
+    file: &'static str,
+    language: &'static str,
+    module: &'static str,
+    name: &'static str,
+}
+
+const UPSTREAM_HUBS: [UpstreamHub; 5] = [
+    UpstreamHub {
+        extension: "crate",
+        file: "rs:extensions.bzl",
+        language: "rust",
+        module: RS_MODULE,
+        name: "cargo",
+    },
+    UpstreamHub {
+        extension: "uv",
+        file: "uv:extensions.bzl",
+        language: "python",
+        module: PY_MODULE,
+        name: "uv",
+    },
+    UpstreamHub {
+        extension: "npm",
+        file: "npm:extensions.bzl",
+        language: "javascript",
+        module: JS_MODULE,
+        name: "npm",
+    },
+    UpstreamHub {
+        extension: "pnpm",
+        file: "npm:extensions.bzl",
+        language: "javascript",
+        module: JS_MODULE,
+        name: "pnpm",
+    },
+    UpstreamHub {
+        extension: "pub",
+        file: "dart/pub:extensions.bzl",
+        language: "dart",
+        module: DART_MODULE,
+        name: "pub",
+    },
+];
+
+const OTHER_LOCK_EXTENSIONS: [(&str, &str); 4] = [
+    (FLUTTER_MODULE, "pub"),
+    (GAZELLE_MODULE, "go_deps"),
+    (JULIA_MODULE, "pkg"),
+    (MAVEN_MODULE, "maven"),
+];
+
 pub const RULES_DX: &str = "rules_dx";
 
 type Dicts = HashMap<String, Vec<(String, String)>>;
@@ -90,6 +145,22 @@ pub fn rules_dx_repo(workspace: &Path) -> Result<String, DxError> {
     let read_include =
         |label: &str| read(&workspace.join(label_path(label).map_err(DxError::failure)?));
     rules_dx_repo_with(&read(&workspace.join(MODULE_BAZEL))?, &read_include)
+}
+
+#[must_use]
+#[inline]
+pub fn is_lock_extension(module: &str, extension: &str) -> bool {
+    UPSTREAM_HUBS
+        .iter()
+        .map(|hub| (hub.module, hub.extension))
+        .chain(OTHER_LOCK_EXTENSIONS)
+        .chain(
+            DX_UV_EXTENSIONS
+                .into_iter()
+                .chain([DX_MAVEN_EXTENSION])
+                .map(|name| (RULES_DX, name)),
+        )
+        .any(|known| known == (module, extension))
 }
 
 #[must_use]

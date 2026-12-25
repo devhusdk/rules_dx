@@ -1121,6 +1121,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
         (
             vec![
                 "Running audit security for //third_party/go:go".to_owned(),
+                "//third_party/go:go uses no lock file of a dependency set".to_owned(),
                 format!(
                     "third_party/go/{}: error: github.com/google/go-cmp@v0.6.0 vulnerable to GHSA-go-test-0001 (severity high; fixed in v0.7.0) [vuln/GHSA-go-test-0001]",
                     dx_ecosystems::Ecosystem::Go.manifest_name()

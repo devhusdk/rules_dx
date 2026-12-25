@@ -24,7 +24,7 @@ use crate::quality_patch::render_diff_patch;
 use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
 };
-use crate::results::{Checked, Collected, SkipNotes, collect_results, invert_repo_mapping};
+use crate::results::{Checked, Collected, SkipNotes, collect_results};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::mem;
@@ -44,6 +44,7 @@ use dx_exec_core::common::{
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
+use dx_exec_core::repo_mapping::RepoMapping;
 use dx_exec_reports::build_failures::{report_collected, report_unseen};
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::skipped_targets::skipped_notice;
@@ -1184,15 +1185,9 @@ fn collect_run(
         env.nonce,
     );
     let repo_mapping = || {
-        let mut argv = dx_process::settingless_argv(
-            dx_process::SettinglessVerb::Mod,
-            &request.bazel_startup_options,
-        );
-        argv.extend(["dump_repo_mapping", ""].map(str::to_owned));
-        let result = query_runner.run_query(&argv, workspace).ok()?;
-        (result.code == Some(0i32))
-            .then(|| invert_repo_mapping(&result.stdout))
-            .flatten()
+        RepoMapping::read(workspace, query_runner, &request.bazel_startup_options)
+            .ok()
+            .map(RepoMapping::inverted)
     };
     let stream = match &events.events {
         Some(stream) => Ok(Rc::clone(stream)),

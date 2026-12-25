@@ -12,6 +12,13 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 - A second run changes no file.
 - In an existing Bazel repo it adds what is missing. It never rewrites a stanza that names the same lockfile, SDK or toolchain.
 
+## BUILD files
+
+- A source file belongs to a normal target: `<name>_library`, `<name>_binary` or `<name>_test`. A home-made kind exists only where no normal rule fits. Both hold in rules_dx itself too.
+- `dx generate` writes the targets. No BUILD file needs a hand-written `# gazelle:` line.
+- Gazelle takes its facts from `MODULE.bazel`, the locks and the files themselves.
+- When these facts don't give exactly one answer, generation fails and names the choices. Only then does a directive record the choice, in the narrowest package. A fixture that is broken on purpose may have one too.
+
 ## Consumer MODULE.bazel
 
 - A consumer has one `bazel_dep`: `rules_dx`. A rule-set user writes `bazel_dep(name = "rules_<lang>")` and needs no dx setup.

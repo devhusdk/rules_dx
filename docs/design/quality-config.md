@@ -65,9 +65,18 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - `DX_CONFIGS` in `.dx/bazelrc` lists the configs the user owns. Bazel reads no other config from the workspace, so an ignored file never changes a result. Where a config names the base, Bazel supplies its own copy.
 - `.dx/bazelrc` is committed. `.cache/dx/` is gitignored and holds the base configs and machine-local settings.
 
+## Schemas
+
+- A schema is a local file. dx downloads none.
+- The library target of a file carries its schema, as in `toml_library`, `json_library` and `yaml_library`. No separate target binds the two.
+- Gazelle fills in the schema from the schema line in the file.
+- A schema that dx can't find is an error, never a file left unchecked.
+
 ## Security scope and advisory data
 
 - Static analysis and infrastructure-as-code checks are lint.
 - Dependency, secret and image scans belong to `dx security`.
+- `dx security` checks every package list that `MODULE.bazel` uses. One that is missing, unreadable or stale is a failure.
+- What `dx security` can't check, it names itself as not checked: a list that `MODULE.bazel` doesn't use, or an ecosystem without advisories. It then never reports a clean result, and it never asks for a config entry.
 - SBOM is a report format, not a check.
 - Advisory data is downloaded when `dx security` runs and cached for the day in `.cache/dx/advisory/<date>/`.

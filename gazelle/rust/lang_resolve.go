@@ -374,15 +374,7 @@ func (h hubCrates) owns(dep string) bool {
 		return false
 	}
 	rest = strings.TrimPrefix(rest, ":")
-	if h.packages[rest] {
-		return true
-	}
-	for i := range len(rest) {
-		if rest[i] == '-' && h.packages[rest[:i]] && isLockVersion(rest[i+1:]) {
-			return true
-		}
-	}
-	return false
+	return h.packages[rest] || h.packages[cratePackage(rest)]
 }
 
 func (h hubCrates) without(labels []string) []string {
@@ -595,6 +587,37 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 		return matches
 	}
+	addOnly := func(name string, labels []string) bool {
+		if len(labels) > 1 {
+			slices.Sort(labels)
+			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, "["+strings.Join(labels, ", ")+"]"))
+			return true
+		}
+		if len(labels) == 1 {
+			addDep(name, labels[0])
+		}
+		return len(labels) == 1
+	}
+	addListed := func(name string) bool {
+		labels := l.listedCrates(c, from, imports, name)
+		if len(labels) == 0 {
+			// A test gets the deps of the crate it tests, and Gazelle never drops the fixed ones.
+			return imports.noManifest && len(externalsNaming(from, imports.testedFixed, name)) > 0
+		}
+		if !slices.ContainsFunc(labels, func(dep string) bool { return !slices.Contains(imports.fixedDeps, dep) }) {
+			// The branches of a select may each name their own crate.
+			for _, dep := range labels {
+				addDep(name, dep)
+			}
+			return true
+		}
+		for _, match := range lookup(name) {
+			if match.Label != from && lists(match.Label.String()) {
+				labels = append(labels, match.Label.Rel(from.Repo, from.Pkg).String())
+			}
+		}
+		return addOnly(name, labels)
+	}
 	addLocked := func(name string) bool {
 		if !imports.noManifest {
 			return false
@@ -604,17 +627,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			l.fail(common.InPackage(from.Pkg), "rust: %s: import %q: %v", from, name, err)
 			return true
 		}
-		if slices.ContainsFunc(labels, lists) {
-			labels = slices.DeleteFunc(labels, func(choice string) bool { return !lists(choice) })
-		}
-		if len(labels) > 1 {
-			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, "["+strings.Join(labels, ", ")+"]"))
-			return true
-		}
-		if len(labels) == 1 {
-			addDep(name, labels[0])
-		}
-		return len(labels) == 1
+		return addOnly(name, labels)
 	}
 	for _, name := range all {
 		spec := resolve.ImportSpec{Lang: languageName, Imp: name}
@@ -632,6 +645,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				ignore.MarkUsed(from.Pkg)
 				continue
 			}
+		}
+		if common.MatchingIgnore(c, languageName, name) == nil && addListed(name) {
+			continue
 		}
 		matches := find(name)
 		switch len(matches) {
@@ -680,6 +696,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			addDep(name, override.Rel(from.Repo, from.Pkg).String())
 			continue
 		}
+		if addListed(name) {
+			continue
+		}
 		matches := find(name)
 		if len(matches) == 1 {
 			if matches[0].Label != from {
@@ -695,8 +714,8 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		if !imports.declared[name] && addLocked(name) {
 			continue
 		}
-		if i := slices.IndexFunc(imports.writtenDeps, func(dep string) bool { return labelNamesCrate(from, dep, name) }); i >= 0 {
-			addDep(name, imports.writtenDeps[i])
+		written := slices.DeleteFunc(slices.Clone(imports.writtenDeps), func(dep string) bool { return !labelNamesCrate(from, dep, name) })
+		if addOnly(name, common.UnionLabels(from, written)) {
 			continue
 		}
 		if !imports.declared[name] {
@@ -767,11 +786,6 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
-}
-
-func labelNamesCrate(from label.Label, dep, crate string) bool {
-	name := common.CanonicalLabel(from, dep).Name
-	return strings.ReplaceAll(name, "-", "_") == crate || strings.ReplaceAll(name, "-", "") == crate
 }
 
 func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {

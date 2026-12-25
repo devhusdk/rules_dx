@@ -1714,7 +1714,7 @@ func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
 			if tc.crates != "" {
 				files["src/lib.rs"] += "use log::info;\n"
 			}
-			build := tc.top + "# gazelle:resolve rust dep //lib/dep\n# gazelle:resolve rust win //lib/win\n\n" +
+			build := tc.top + "# gazelle:dx_rust_crates_hub crates\n# gazelle:resolve rust dep //lib/dep\n# gazelle:resolve rust win //lib/win\n\n" +
 				"rust_library(\n    name = \"app\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    deps = " + tc.deps + ",\n)\n"
 			merged := fixture.CheckMergedDeps(t, NewLanguage, files, build, tc.want)
 			if strings.HasPrefix(tc.top, hub) && !strings.Contains(merged, `"all_crate_deps"`) {

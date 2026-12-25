@@ -9,12 +9,18 @@ package(default_visibility = ["//visibility:private"])
 
 exports_files(
     [
+        "testdata/cargo/MODULE.bazel",
+        "testdata/cargo_gating/MODULE.bazel",
+        "testdata/cargo_lib_name/MODULE.bazel",
+        "testdata/cargo_lib_name_typo/MODULE.bazel",
+        "testdata/cargo_workspace/MODULE.bazel",
         "testdata/consumer_root/MODULE.bazel",
         "testdata/crate_hub_not_imported/MODULE.bazel",
         "testdata/crate_hubs/MODULE.bazel",
         "testdata/crate_hubs_ambiguous/MODULE.bazel",
         "testdata/crate_other_workspace/MODULE.bazel",
         "testdata/crate_versions_ambiguous/MODULE.bazel",
+        "testdata/merge/MODULE.bazel",
         "testdata/proto_ambiguous/MODULE.bazel",
         "testdata/proto_import/MODULE.bazel",
     ],
@@ -105,6 +111,7 @@ go_test(
     srcs = [
         "cargo_test.go",
         "corpus_symlink_test.go",
+        "crate_hubs_test.go",
         "lang_resolve_test.go",
         "lang_scopes_test.go",
         "lang_test.go",
@@ -132,6 +139,12 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "testdata/package_tests/checks/defs.bzl",
+        "testdata/cargo/MODULE.bazel",
+        "testdata/cargo_gating/MODULE.bazel",
+        "testdata/cargo_lib_name/MODULE.bazel",
+        "testdata/cargo_lib_name_typo/MODULE.bazel",
+        "testdata/cargo_workspace/MODULE.bazel",
+        "testdata/merge/MODULE.bazel",
     ],
     tags = ["corpus"],
     toml_srcs = glob(["**/*.toml"]),

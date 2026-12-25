@@ -294,9 +294,10 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		used := importedCrates(imports, includeDev)
-		crateLabels := exactCrateLabels(manifest, includeDev, used, libNameImports(args.Config, manifest, used, includeDev), hub, locked, false)
-		pending := importedCrates(imports, includeDev)
-		dropListedCrates(pending, existingDeps(args, manifest.edition, r), manifest, owned)
+		listed := existingDeps(args, manifest.edition, r)
+		pending := maps.Clone(used)
+		dropListedCrates(pending, listed, manifest, owned)
+		crateLabels := exactCrateLabels(manifest, includeDev, pending, libNameImports(args.Config, manifest, pending, includeDev), hub, locked, false)
 		policy := setCargoAttrs(r, manifest, includeDev, pending, libNameImports(args.Config, manifest, pending, includeDev), owned, crateLabels != nil)
 		var resultImports targetImports
 		if target.kind == exampleKind || target.kind == benchKind {
@@ -331,6 +332,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			}
 			setInitialAttrs(args, t, manifest.edition)
 			testUsed := importedCrates(imports, true)
+			dropListedCrates(testUsed, listed, manifest, owned)
+			if args.File != nil {
+				if old := matchingRule(args.File.Rules, t); old != nil {
+					dropListedCrates(testUsed, old.Attr("deps"), manifest, owned)
+				}
+			}
 			testLibNames := libNameImports(args.Config, manifest, testUsed, true)
 			testLabels := exactCrateLabels(manifest, true, testUsed, testLibNames, hub, locked, crateLabels != nil)
 			testPolicy := setCargoAttrs(t, manifest, true, testUsed, testLibNames, owned, testLabels != nil)
@@ -911,6 +918,20 @@ func splitDeps(file *rule.File, e bzl.Expr) handDeps {
 	hand.callInRest = slices.ContainsFunc(hand.unread, isCrateDepsCall)
 	hand.unread = slices.DeleteFunc(hand.unread, isCrateDepsCall)
 	return hand
+}
+
+// fixedLabels returns the labels that stay where the user wrote them: in a select or in a computed part.
+func (h handDeps) fixedLabels(file *rule.File) []string {
+	items := slices.Clone(h.restItems)
+	for _, sel := range h.selects {
+		inSelect, _ := common.ReadItems(file, sel)
+		items = append(items, inSelect...)
+	}
+	labels := make([]string, len(items))
+	for i, item := range items {
+		labels[i] = item.Value
+	}
+	return labels
 }
 
 func isCrateDepsCall(e bzl.Expr) bool {
@@ -1645,7 +1666,7 @@ func dropListedCrates(used map[string]bool, deps bzl.Expr, manifest *cargoManife
 	for _, dep := range owned.without(listedLabels(deps)) {
 		if strings.HasPrefix(dep, "@") {
 			// Hub crates are @hub//name; legacy hubs used @hub//:name.
-			listed[dep[strings.LastIndexAny(dep, ":/")+1:]] = true
+			listed[cratePackage(dep[strings.LastIndexAny(dep, ":/")+1:])] = true
 		}
 	}
 	for name := range used {

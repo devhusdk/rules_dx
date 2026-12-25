@@ -342,6 +342,7 @@ func TestSiblingLibFlavorFallback(t *testing.T) {
 
 func TestGenerateCargoBuildScript(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"scripted\"\nversion = \"0.5.0\"\nedition = \"2021\"\nbuild = \"build/script.rs\"\n[dependencies]\nserde_json = \"1\"\n[build-dependencies]\ncc = \"1\"\n[lib]\nname = \"scripted_lib\"\npath = \"source/lib.rs\"\n")
 	fixture.Write(t, root, "source/lib.rs", "use serde_json::Value;\npub fn value() -> Value {\n    Value::Null\n}\n")
 	fixture.Write(t, root, "build/script.rs", "use cc::Build;\nfn main() {\n    let _ = Build::new();\n}\n")
@@ -386,6 +387,7 @@ func TestGenerateCargoBuildScript(t *testing.T) {
 	}
 
 	badRoot := t.TempDir()
+	fixture.Write(t, badRoot, "MODULE.bazel", cratesModule)
 	fixture.Write(t, badRoot, "Cargo.toml", "[package]\nname = \"bad\"\nbuild = \"build.rs\"\n[dependencies]\nserde_json = \"1\"\n")
 	fixture.Write(t, badRoot, "build.rs", "use serde_json::Value;\nfn main() {\n    let _ = Value::Null;\n}\n")
 	bad := &rustLang{}
@@ -402,6 +404,7 @@ func TestBuildScriptUserAttrsPreserved(t *testing.T) {
 		}
 	}
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"scripted\"\nversion = \"0.5.0\"\nedition = \"2021\"\nbuild = \"build/script.rs\"\n[build-dependencies]\ncc = \"1\"\n[lib]\nname = \"scripted_lib\"\npath = \"source/lib.rs\"\n")
 	fixture.Write(t, root, "source/lib.rs", "pub fn value() {}\n")
 	fixture.Write(t, root, "build/script.rs", "fn main() {}\n")
@@ -548,6 +551,7 @@ func TestGenerateCargoSliceFailures(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
 			fixture.Write(t, root, "Cargo.toml", tc.manifest)
 			for name, content := range tc.files {
 				fixture.Write(t, root, name, content)
@@ -563,6 +567,7 @@ func TestGenerateCargoSliceFailures(t *testing.T) {
 
 func TestGenerateCargoExampleScopes(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[dev-dependencies]\nhelper = { path = \"helpers\" }\n[[example]]\nname = \"demo\"\npath = \"examples/demo.rs\"\ntest = true\n")
 	fixture.Write(t, root, "helpers/Cargo.toml", "[package]\nname = \"helper\"\n")
 	fixture.Write(t, root, "helpers/src/lib.rs", "")
@@ -623,6 +628,7 @@ func TestGenerateCargoReportsUnreadableFiles(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
 			fixture.Write(t, root, "app/Cargo.toml", tc.manifest)
 			fixture.Write(t, root, "app/src/lib.rs", "pub fn run() {}\n")
 			fixture.WriteAll(t, root, tc.files)

@@ -116,6 +116,9 @@ type targetImports struct {
 	inheritedDeps []string
 	writtenDeps   []string
 	listed        []string
+	fixedDeps     []string
+	testedDeps    []string
+	testedFixed   []string
 	noManifest    bool
 	declared      map[string]bool
 }
@@ -526,10 +529,20 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 			if old := matchingRule(args.File.Rules, result.Gen[i]); old != nil {
 				hand := splitDeps(args.File, old.Attr("deps"))
 				current.cargoDeps.computed = len(hand.rest) > 0
+				current.fixedDeps = hand.fixedLabels(args.File)
 				for _, item := range hand.items {
 					current.listed = append(current.listed, item.Value)
 					if current.noManifest && !keptAttr(old, "deps") && !rule.ShouldKeep(item) {
 						current.writtenDeps = append(current.writtenDeps, item.Value)
+					}
+				}
+			}
+			for _, tested := range result.Gen {
+				if old := matchingRule(args.File.Rules, tested); old != nil && result.Gen[i].AttrString("crate") == ":"+tested.Name() {
+					hand := splitDeps(args.File, old.Attr("deps"))
+					current.testedFixed = hand.fixedLabels(args.File)
+					for _, item := range hand.items {
+						current.testedDeps = append(current.testedDeps, item.Value)
 					}
 				}
 			}

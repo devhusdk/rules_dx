@@ -1328,6 +1328,7 @@ func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
 
 func TestGenerateCargoSplitsTestOnlyModules(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nlocal = { path = \"../local\" }\n[dev-dependencies]\ndevlocal = { path = \"../devlocal\" }\n")
 	fixture.Write(t, root, "src/lib.rs", "use local::X;\n#[cfg(test)] mod tests;\n")
 	fixture.Write(t, root, "src/tests.rs", "use devlocal::Y;\n#[test]\nfn t() {}\n")
@@ -1664,6 +1665,9 @@ use_repo(crate, "a", "b", my_c = "c")
 crate.from_cargo(name = "crates", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
 use_repo(crate, "crates")
 `
+	const other = `cargo = use_extension("//:cargo.bzl", "cargo")
+use_repo(cargo, "crates", "z")
+`
 	external := cargoManifest{normalDeps: map[string]cargoDependency{"serde": {label: "serde", external: true}}}
 	loading := func(names ...string) *rule.File {
 		file := rule.EmptyFile("BUILD.bazel", "")
@@ -1682,13 +1686,20 @@ use_repo(crate, "crates")
 		want                             string
 		failure                          bool
 	}{
-		"default":                     {want: common.HubName("cargo")},
-		"apparent name":               {apparent: "renamed_crates", want: "renamed_crates"},
-		"loaded without a tag":        {file: loading("//:data.bzl", "@x//:data.bzl", "@y//pkg:other.bzl", "@z//pkg:data.bzl"), want: "z"},
-		"tag over the loaded hub":     {module: tags, rel: "sub", file: loading("@z//pkg:data.bzl"), want: "my_c"},
-		"two tags, one loaded":        {module: tags, file: loading("@b//pkg:data.bzl"), want: "b"},
-		"two tags and a directive":    {module: tags, directive: "a", want: "a"},
-		"two tags without a decision": {module: tags, file: loading("@z//pkg:data.bzl"), failure: true},
+		"default":                               {module: other, manifest: external, want: common.HubName("cargo")},
+		"default that is not imported":          {manifest: external, failure: true},
+		"default for path deps":                 {manifest: cargoManifest{normalDeps: map[string]cargoDependency{"lib": {depPath: "../lib"}}}, failure: true},
+		"nothing to load":                       {want: common.HubName("cargo")},
+		"apparent name":                         {apparent: "renamed_crates", want: "renamed_crates"},
+		"loaded without a tag":                  {module: other, manifest: external, file: loading("//:data.bzl", "@x//:data.bzl", "@y//pkg:other.bzl", "@z//pkg:data.bzl"), want: "z"},
+		"loaded but not imported":               {manifest: external, file: loading("@z//pkg:data.bzl"), failure: true},
+		"tag over a hub that is gone":           {module: tags, rel: "sub", file: loading("@z//pkg:data.bzl"), want: "my_c"},
+		"tag over the hub of another workspace": {module: tags, rel: "sub", file: loading("@a//pkg:data.bzl"), want: "my_c"},
+		"loaded hub over the tag":               {module: tags + other, rel: "sub", file: loading("@z//pkg:data.bzl"), want: "z"},
+		"loaded hub of another workspace":       {module: tags, rel: "free", manifest: external, file: loading("@my_c//pkg:data.bzl"), failure: true},
+		"two tags, one loaded":                  {module: tags, file: loading("@b//pkg:data.bzl"), want: "b"},
+		"two tags and a directive":              {module: tags, directive: "a", want: "a"},
+		"two tags without a decision":           {module: tags, file: loading("@z//pkg:data.bzl"), failure: true},
 		"member of the workspace": {
 			module: single, workspace: "[workspace]\nmembers = [\"sub/in\"]\nexclude = [\"sub\"]\n", rel: "sub/in", manifest: external, want: "crates",
 		},
@@ -1696,7 +1707,7 @@ use_repo(crate, "crates")
 			module: single, workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", manifest: external, failure: true,
 		},
 		"excluded package with a hub in the file": {
-			module: single, workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", manifest: external, file: loading("@z//pkg:data.bzl"), want: "z",
+			module: single + strings.Replace(other, `"crates", `, "", 1), workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", manifest: external, file: loading("@z//pkg:data.bzl"), want: "z",
 		},
 		"excluded package without crates": {
 			module: single, workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", want: "crates",
@@ -1761,6 +1772,7 @@ func TestRulesDxEditionMatchesVersions(t *testing.T) {
 
 func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "crates/app/Cargo.toml", "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nserde_json = \"1\"\n[dev-dependencies]\ntempfile = \"3\"\n[lib]\npath = \"src/lib.rs\"\n")
 	fixture.Write(t, root, "crates/app/src/lib.rs", "use serde_json::Value;\n#[cfg(test)] use tempfile::tempdir;\n#[test]\nfn t() {}\n")
 	l := &rustLang{}
@@ -1848,6 +1860,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	}
 
 	selfRoot := t.TempDir()
+	fixture.Write(t, selfRoot, "MODULE.bazel", cratesModule)
 	fixture.Write(t, selfRoot, "Cargo.toml", "[workspace]\n[workspace.dependencies]\nserde = \"1\"\n[package]\nname = \"app\"\n[dependencies]\nserde.workspace = true\n")
 	fixture.Write(t, selfRoot, "src/lib.rs", "use serde::Serialize;\n")
 	selfLang := &rustLang{}
@@ -1860,6 +1873,7 @@ func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	}
 
 	override := t.TempDir()
+	fixture.Write(t, override, "MODULE.bazel", cratesModule)
 	fixture.Write(t, override, "Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n")
 	fixture.Write(t, override, "other/Cargo.toml", "[workspace]\n[workspace.dependencies]\nserde = \"1\"\n[workspace.package]\nversion = \"0.5.0\"\nedition = \"2018\"\n")
 	fixture.Write(t, override, "crates/app/Cargo.toml", "[package]\nname = \"app\"\nworkspace = \"../../other\"\nversion.workspace = true\nedition.workspace = true\n[dependencies]\nserde.workspace = true\n[lib]\npath = \"src/lib.rs\"\n")
@@ -1945,6 +1959,7 @@ func TestGenerateCargoOwnershipAndImportFailures(t *testing.T) {
 	}
 	for _, tc := range cases {
 		root := t.TempDir()
+		fixture.Write(t, root, "MODULE.bazel", cratesModule)
 		fixture.Write(t, root, "Cargo.toml", tc.manifest)
 		for name, content := range tc.files {
 			fixture.Write(t, root, name, content)
@@ -2036,6 +2051,7 @@ func TestGenerateCargoLibBinTakeover(t *testing.T) {
 
 func TestGenerateCargoBinSkipsUnusedSiblingAndCrates(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"kit\"\n[lib]\nname = \"kit\"\npath = \"src/lib.rs\"\n[[bin]]\nname = \"probe\"\npath = \"probe.rs\"\n[dependencies]\nserde_json = \"1\"\n")
 	fixture.Write(t, root, "src/lib.rs", "use serde_json as _;\n")
 	fixture.Write(t, root, "probe.rs", "fn main() {}\n")
@@ -2061,6 +2077,7 @@ func TestGenerateCargoBinSkipsUnusedSiblingAndCrates(t *testing.T) {
 
 func TestGenerateCargoTestLinksSiblingAndMirror(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\nlocal = { path = \"../local\" }\n")
 	fixture.Write(t, root, "src/lib.rs", "#[test]\nfn probe() {}\n")
 	fixture.Write(t, root, "tests/smoke.rs", "use app as _;\n#[test]\nfn t() {}\n")

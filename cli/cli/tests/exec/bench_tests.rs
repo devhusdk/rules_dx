@@ -144,6 +144,28 @@ fn bench_prints_the_table_and_writes_last_json() {
 }
 
 #[test]
+fn bench_builds_in_the_chosen_mode_and_offline() {
+    let harness = bench_harness(
+        "bench-release",
+        Some(zip_with("dx-bench.json", HAND_MADE.as_bytes())),
+    );
+    let (code, _, err) = harness.run(&["bench", "--release", "--offline", "//..."]);
+    assert_eq!(code, 0i32, "{err}");
+    let argv = harness.build_argv.borrow();
+    let bazel = argv
+        .iter()
+        .find(|argv| argv.contains(&"test".to_owned()))
+        .expect("bazel test");
+    for flag in ["--config=dx_build_release", "--repository_disable_download"] {
+        assert!(bazel.contains(&flag.to_owned()), "{flag} in {bazel:?}");
+    }
+    assert!(
+        !bazel.contains(&"--config=dx_build_dev".to_owned()),
+        "{bazel:?}"
+    );
+}
+
+#[test]
 fn bench_reads_bytestream_test_outputs_through_info_roots() {
     let harness = Harness::new("bench-bytestream");
     harness.query.script_stdout("//app:parse_bench\n");
@@ -294,6 +316,31 @@ fn compare_adds_baseline_columns_to_the_table() {
         .split_whitespace()
         .collect();
     assert!(row.contains(&"10") && row.contains(&"+30.0"), "{out}");
+}
+
+#[test]
+fn an_offline_compare_takes_a_file_and_refuses_a_git_ref() {
+    let harness = bench_harness(
+        "bench-cmp-offline",
+        Some(zip_with("dx-bench.json", doc(13.0).as_bytes())),
+    );
+    let (code, out, err) =
+        harness.run(&["bench", "--compare", "main", "--offline", "--output=json"]);
+    assert_eq!(code, 2i32, "{out}{err}");
+    assert_eq!(
+        cli::event_codes(&cli::json_events(&out)),
+        ["invalid_arguments"]
+    );
+    assert!(
+        err.contains("--compare \"main\"") && err.contains("--offline"),
+        "{err}"
+    );
+    assert!(harness.build_argv.borrow().is_empty());
+
+    fs::write(harness.workspace.join("a.json"), doc(10.0)).expect("baseline");
+    let (code_2, out_2, err_2) = harness.run(&["bench", "--compare", "a.json", "--offline"]);
+    assert_eq!(code_2, 0i32, "{err_2}");
+    assert!(out_2.contains("+30.0"), "{out_2}");
 }
 
 #[test]

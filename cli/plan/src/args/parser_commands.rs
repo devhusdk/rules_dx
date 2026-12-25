@@ -22,7 +22,26 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 11] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 12] = [
+    (
+        "--offline",
+        &["--offline"],
+        &[
+            "security",
+            "license",
+            "update",
+            "build",
+            "test",
+            "coverage",
+            "bench",
+            "run",
+            "fuzz",
+            "check",
+            "lint",
+            "typecheck",
+            "format",
+        ],
+    ),
     ("--all-platforms", &["--all-platforms"], &["build"]),
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
@@ -34,9 +53,9 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 11] = [
     (
         "--platform",
         &["--platform=linux_x86_64"],
-        &["build", "test", "coverage", "run"],
+        &["build", "test", "coverage", "bench", "run"],
     ),
-    ("--platforms", &["--platforms=linux_x86_64"], &["lint"]),
+    ("--hosts", &["--hosts=linux_x86_64"], &["lint"]),
     (
         "--include-edits",
         &["--include-edits", "--output=json"],
@@ -487,8 +506,25 @@ fn here_selects_cwd_scope_only_via_explicit_flag() {
 }
 
 #[test]
-fn build_and_test_offline_disable_bazel_downloads_and_never_use_nofetch() {
-    for command in ["build", "test"] {
+fn offline_disables_bazel_downloads_and_never_uses_nofetch() {
+    for command in ["run", "fuzz"] {
+        let got = parse(&strings(&[command, "--offline", "//a:one"])).expect("offline parses");
+        assert_eq!(
+            got.raw_bazel_options(),
+            ["--repository_disable_download"],
+            "command: {command}"
+        );
+    }
+    for command in [
+        "build",
+        "test",
+        "coverage",
+        "bench",
+        "check",
+        "lint",
+        "typecheck",
+        "format",
+    ] {
         let got = parse(&strings(&[
             command,
             "--offline",
@@ -511,6 +547,26 @@ fn build_and_test_offline_disable_bazel_downloads_and_never_use_nofetch() {
         );
         let online = parse(&strings(&[command, "//a:one"])).expect("online parses");
         assert!(online.raw_bazel_options().is_empty(), "command: {command}");
+    }
+}
+
+#[test]
+fn offline_refuses_the_flags_that_need_the_network() {
+    assert_eq!(
+        parse(&strings(&["check", "--apply", "--offline"])),
+        Err(ArgsError::UnsupportedOption {
+            command: "check",
+            option: "--apply with --offline".to_owned(),
+        })
+    );
+    assert_usage(
+        "lint --online --offline",
+        parse(&strings(&["lint", "--online", "--offline"])).expect_err("needs the network"),
+        &["--online", "--offline"],
+    );
+    for command in ["lint", "typecheck", "format"] {
+        let got = parse(&strings(&[command, "--apply", "--offline"])).expect(command);
+        assert!(got.apply && got.offline, "command: {command}");
     }
 }
 
@@ -566,8 +622,8 @@ fn offline_and_frozen_are_independent_policies_on_audit_and_update() {
     assert!(update_frozen.frozen);
     assert!(!update_frozen.offline);
     for words in [
-        vec!["lint", "--offline"],
-        vec!["coverage", "//a:one", "--offline"],
+        vec!["deploy", "//a:one", "--offline"],
+        vec!["generate", "--offline"],
         vec!["fetch", "--offline"],
         vec!["clean", "--offline"],
         vec!["sync", "--offline"],
@@ -917,18 +973,18 @@ fn max_findings_needs_json_output() {
 }
 
 #[test]
-fn platforms_lists_hosts_once_each_and_only_for_lint() {
+fn hosts_lists_each_host_once_and_only_for_lint() {
     let invocation = parse(&strings(&[
         "lint",
-        "--platforms=windows_x86_64,linux_arm64",
-        "--platforms=windows_x86_64",
+        "--hosts=windows_x86_64,linux_arm64",
+        "--hosts=windows_x86_64",
     ]))
     .expect("hosts parse");
-    assert_eq!(invocation.platforms, ["windows_x86_64", "linux_arm64"]);
+    assert_eq!(invocation.hosts, ["windows_x86_64", "linux_arm64"]);
     let request = invocation.quality_request().expect("lint request");
-    assert_eq!(request.platforms, invocation.platforms);
+    assert_eq!(request.hosts, invocation.hosts);
     let plain = parse(&strings(&["lint"])).expect("plain lint");
-    assert_eq!(plain.platforms, Vec::<String>::new());
+    assert_eq!(plain.hosts, Vec::<String>::new());
 }
 
 #[test]
@@ -938,7 +994,7 @@ fn platform_becomes_the_bazel_platforms_option() {
         ("android_arm64", rules_dx_label("platforms:android_arm64")),
         ("//tools:board", "//tools:board".to_owned()),
     ] {
-        for command in ["build", "test", "coverage", "run"] {
+        for command in ["build", "test", "coverage", "bench", "run"] {
             let mut invocation =
                 parse(&strings(&[command, "//app", "--platform", platform])).expect(command);
             invocation.build_for_platform();
@@ -1021,12 +1077,12 @@ fn an_unknown_platform_name_lists_the_known_ones() {
 }
 
 #[test]
-fn platforms_reject_unknown_hosts_and_fixes() {
-    drop(parse(&strings(&["lint", "--platforms=plan9_x86_64"])).expect_err("unknown host"));
+fn hosts_reject_unknown_hosts_and_fixes() {
+    drop(parse(&strings(&["lint", "--hosts=plan9_x86_64"])).expect_err("unknown host"));
     for fixes in ["--apply", "--diff"] {
         assert!(matches!(
-            parse(&strings(&["lint", "--platforms=linux_arm64", fixes])),
-            Err(ArgsError::PlatformsNeedCheck)
+            parse(&strings(&["lint", "--hosts=linux_arm64", fixes])),
+            Err(ArgsError::HostsNeedCheck)
         ));
     }
 }

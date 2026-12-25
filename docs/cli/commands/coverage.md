@@ -27,13 +27,14 @@ To fail when coverage is too low, [set a minimum](#coverage-minimums). To run te
 ## Usage
 
 ```text
-dx coverage [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [-- bazel-options ...]
+dx coverage [--offline] [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
+| `--offline` | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the coverage tools. |
 | `--here` | Uses the current directory tree. Not with scopes. |
 | `--plan-only` | Prints the targets that would run, one per line, and runs nothing. Needs a scope. |
 | `--platform <name>` | Builds for this [platform](build.md#platforms) instead of your machine. |
@@ -42,6 +43,8 @@ dx coverage [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [
 | `--report lcov\|sources\|results\|failures=<path>` | Writes a [report](#reports). Repeatable. `-` is stdout. |
 | `-o`, `--output` | [Shared flag](README.md#shared-flags). |
 | `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
+
+`dx coverage` has no `--debug` or `--release`. It uses no [build mode](build.md#build-modes), so the options of a mode do not change the lines it counts.
 
 Put Bazel options after `--`. See [Bazel options](build.md#bazel-options). `--test_filter` and `--test_arg` work as in [`dx test`](test.md#run-some-cases-of-a-test).
 

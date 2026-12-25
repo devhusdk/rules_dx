@@ -33,7 +33,7 @@ dx run //pkg:parser_run -- --repro .cache/dx/fuzz/pkg/parser/crash-<hash>
 ## Usage
 
 ```text
-dx fuzz [--output json] [--here] [--budget <duration>] [--jobs <n>] [scope ...]
+dx fuzz [--output json] [--offline] [--here] [--budget <duration>] [--jobs <n>] [scope ...]
 ```
 
 ## Flags
@@ -42,6 +42,7 @@ dx fuzz [--output json] [--here] [--budget <duration>] [--jobs <n>] [scope ...]
 | --- | --- |
 | `--budget <duration>` | Time budget per target, such as `90`, `90s`, `5m` or `1h`. A bare number is seconds. At most 2147483647 seconds. Default `60s`. |
 | `--jobs <n>` | Jobs each fuzz runner may use. |
+| `--offline` | Download nothing for the build. Use only what [`dx fetch`](fetch.md) fetched. |
 | `--here` | Run on the current directory tree. |
 | `-o, --output text\|json` | Choose the output format. Default `text`. |
 | `--workspace <dir>` | Run in this workspace. |
@@ -49,6 +50,8 @@ dx fuzz [--output json] [--here] [--budget <duration>] [--jobs <n>] [scope ...]
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+
+`dx fuzz` has no `--platform`, `--debug` or `--release`. The fuzz runner runs on your machine, and each fuzz macro sets the compiler options its fuzzer needs.
 
 ## Scopes
 

@@ -13,10 +13,6 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-exports_files([
-    "src/lib.rs",
-])
-
 rust_library(
     name = "dx_archive",
     srcs = [
@@ -56,11 +52,6 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/portable_name:dx_portable_name",
     ],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

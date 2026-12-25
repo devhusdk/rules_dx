@@ -95,15 +95,6 @@ rust_test(
     ],
 )
 
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-        "src/main.rs",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 rust_test(
     name = "bootstrap_test",
     srcs = ["bootstrap_test.rs"],

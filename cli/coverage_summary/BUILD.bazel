@@ -7,14 +7,6 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_PUBLIC")
 
 package(default_visibility = VIS_PUBLIC)
 
-exports_files([
-    "Cargo.toml",
-    "src/lib.rs",
-    "src/lib_tests.rs",
-    "src/main.rs",
-    "src/main_tests.rs",
-])
-
 rust_binary(
     name = "coverage_summary",
     srcs = ["src/main.rs"],

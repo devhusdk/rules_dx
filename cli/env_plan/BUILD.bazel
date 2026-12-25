@@ -46,13 +46,4 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-exports_files([
-    "src/lib.rs",
-])
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
-)
-
 module_srcs(name = "module_srcs")

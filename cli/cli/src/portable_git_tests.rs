@@ -210,13 +210,8 @@ fn bazel_env_sets_the_shell_and_orders_path() {
             .find(|entry| entry.0 == name)
             .map(|entry| &entry.1)
     };
-    assert_eq!(
-        get("BAZEL_SH"),
-        Some(&EnvChange::Set(git.bash().into_os_string()))
-    );
-    let Some(EnvChange::Set(path)) = get("PATH") else {
-        panic!("PATH must be set");
-    };
+    assert_eq!(get("BAZEL_SH"), Some(&git.bash().into_os_string()));
+    let path = get("PATH").expect("PATH must be set");
     let dirs: Vec<PathBuf> = env::split_paths(path).collect();
     assert_eq!(
         dirs,
@@ -233,10 +228,11 @@ fn bazel_env_sets_the_shell_and_orders_path() {
 fn bazel_env_works_without_an_existing_path() {
     let git = portable_git();
     let env = git.bazel_env(None).unwrap();
-    let Some(&(_, EnvChange::Set(ref path))) = env.iter().find(|entry| entry.0 == "PATH") else {
-        panic!("PATH must be set");
-    };
-    let dirs: Vec<PathBuf> = env::split_paths(path)
+    let path = env
+        .iter()
+        .find(|entry| entry.0 == "PATH")
+        .expect("PATH must be set");
+    let dirs: Vec<PathBuf> = env::split_paths(&path.1)
         .filter(|digit| !digit.as_os_str().is_empty())
         .collect();
     assert_eq!(

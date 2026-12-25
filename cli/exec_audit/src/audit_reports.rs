@@ -5,6 +5,7 @@ use alloc::collections::BTreeMap;
 use dx_audit::AuditFamily;
 use dx_audit::outcome::AuditReport;
 use dx_audit::outcome::FamilyStatus;
+use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -247,11 +248,16 @@ fn write_sarif_report(
 ) -> Result<bool, i32> {
     let tools: Vec<String> = ctx.run.sarif_tools.iter().cloned().collect();
     let snapshots = BTreeMap::new();
+    let noted_tool = if ctx.run.sarif_tools.contains(VULN_RULE_PREFIX) {
+        VULN_RULE_PREFIX
+    } else {
+        "license"
+    };
     let notes: BTreeMap<String, Vec<String>> = ctx
         .run
         .unchecked
         .iter()
-        .map(|note| ("vuln".to_owned(), vec![note.clone()]))
+        .map(|note| (noted_tool.to_owned(), vec![note.clone()]))
         .collect();
     let document = match reports::render_sarif_with_notes(
         &tools,

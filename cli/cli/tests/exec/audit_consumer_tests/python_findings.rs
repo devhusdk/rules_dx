@@ -303,12 +303,9 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
     let quoted = git_package("it's");
     let fixed = registry_package("x", "1.0");
     let accepted_x = accept_entry("x", live);
-    let set_only = format!(
-        "[[uncovered]]\nset = \"pypi-frontend\"\nreason = \"Reviewed.\"\nexpires = \"{live}\"\n"
-    );
     let moved = git.replace("#abc", "#def");
     let forked = git.replace("/o/x", "/other/x");
-    let obsolete = "matches no uncovered package, hub or file; remove it explicitly";
+    let obsolete = "matches no uncovered package; remove it explicitly";
     for (case, packages, policy, problem) in [
         ("accepted", &git, accepted_x.clone(), None),
         (
@@ -350,12 +347,6 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
         ),
         ("stale_source", &forked, accepted_x.clone(), Some(obsolete)),
         ("obsolete", &fixed, accepted_x, Some(obsolete)),
-        (
-            "set",
-            &git,
-            set_only,
-            Some("incomplete assessment: x in pypi-frontend comes from"),
-        ),
     ] {
         let harness = consumer_harness(case, &uv_module(), true);
         harness.write_source(&frontend_lock(), &lock_with(packages));

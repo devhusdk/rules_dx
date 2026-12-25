@@ -17,6 +17,7 @@ use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
+use dx_families::Hub;
 use dx_lock::{Lock, Spec};
 use dx_lockfiles::cargo;
 use dx_lockfiles::npm_registries::{self, NpmRegistry};
@@ -286,7 +287,7 @@ pub(crate) fn parse_one_lock(
     })
 }
 
-fn lock_folder(lock: &str) -> &str {
+pub(crate) fn lock_folder(lock: &str) -> &str {
     lock.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
@@ -485,27 +486,46 @@ pub(crate) fn check_is_current(
     let Some(((rel, text), state)) = texts.split_first() else {
         return Ok(());
     };
-    let lock = Lock::from_json(text).map_err(|error| AuditError::LockParse {
-        rel: rel.clone(),
-        detail: DxError::failure(error.to_string()),
-    })?;
     let file_name = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
     let spec = Spec {
         ecosystem: set.ecosystem.name().to_owned(),
         manifest: set.manifests.iter().map(file_name).collect(),
         state: state.iter().map(|entry| file_name(&entry.0)).collect(),
     };
+    current_lock(workspace, rel, text, &spec, &[]).map(|_| ())
+}
+
+fn current_lock(
+    workspace: &Path,
+    rel: &str,
+    text: &str,
+    spec: &Spec,
+    sources: &[String],
+) -> Result<Lock, AuditError> {
+    let lock = Lock::from_json(text).map_err(|error| AuditError::LockParse {
+        rel: rel.to_owned(),
+        detail: DxError::failure(error.to_string()),
+    })?;
     let inputs = spec
-        .digests(&workspace.join(lock_folder(rel)))
+        .digests(sources, &workspace.join(lock_folder(rel)))
         .map_err(|error| AuditError::LockUnchecked {
-            rel: rel.clone(),
+            rel: rel.to_owned(),
             detail: DxError::failure(error.to_string()),
         })?;
     if lock.is_fresh(&spec.ecosystem, &inputs) {
-        Ok(())
+        Ok(lock)
     } else {
-        Err(AuditError::LockStale { rel: rel.clone() })
+        Err(AuditError::LockStale {
+            rel: rel.to_owned(),
+        })
     }
+}
+
+pub(crate) fn count_hub_lock(workspace: &Path, hub: &Hub, rel: &str) -> Result<usize, AuditError> {
+    let text = read_workspace_text(workspace, rel)?;
+    let mut spec = Spec::from(hub);
+    spec.manifest.extend(hub.sources.iter().cloned());
+    current_lock(workspace, rel, &text, &spec, &hub.sources).map(|lock| lock.packages.len())
 }
 
 pub(crate) fn bazel_inputs_for_configured(

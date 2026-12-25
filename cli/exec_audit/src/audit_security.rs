@@ -15,11 +15,12 @@ use crate::audit_secrets::SecretsScan;
 use crate::audit_secrets::run_secrets;
 use crate::audit_thresholds::meets_audit_threshold;
 use crate::audit_thresholds::severity_for_level;
-use crate::audit_uncovered;
-use alloc::collections::BTreeMap;
+use crate::audit_unchecked::Unchecked;
+use crate::audit_uncovered::FoundFiles;
 use core::mem;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
+use dx_audit::AuditFamily;
 use dx_audit::DEFAULT_SCOPE;
 use dx_audit::advisory;
 use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
@@ -67,6 +68,8 @@ pub(crate) struct SecurityInputs<'input> {
     pub(crate) bazel_options: &'input [String],
     pub(crate) excludes: &'input [String],
     pub(crate) fail_on: Threshold,
+    pub(crate) found: &'input FoundFiles,
+    pub(crate) list_all: bool,
     pub(crate) nonce: u64,
     pub(crate) offline: bool,
     pub(crate) pid: u32,
@@ -77,7 +80,6 @@ pub(crate) struct SecurityInputs<'input> {
     pub(crate) startup: &'input [String],
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
-    pub(crate) uncovered: &'input [audit_uncovered::Uncovered],
     pub(crate) workspace: &'input Path,
 }
 
@@ -114,7 +116,7 @@ struct SecurityAcc {
     mirrored: Vec<String>,
     unassessed: Vec<DxError>,
     private_registry: bool,
-    unchecked: BTreeMap<&'static str, usize>,
+    unchecked: Unchecked,
     uncovered_packages: Vec<UncoveredTarget>,
     unaccepted: Vec<UncoveredTarget>,
     vuln_findings: Vec<VulnFinding>,
@@ -126,11 +128,6 @@ impl SecurityAcc {
             self.incomplete = Some(error);
             self.incomplete_code = code;
         }
-    }
-
-    fn note_unchecked(&mut self, ecosystem: Ecosystem, packages: usize) {
-        let count = self.unchecked.entry(ecosystem.name()).or_default();
-        *count = count.saturating_add(packages);
     }
 }
 
@@ -377,7 +374,8 @@ fn assess_bazel_set(workspace: &Path, set: &ResolvedSet, acc: &mut SecurityAcc) 
             );
         }
         Ok((inventory, lock_rel)) => {
-            acc.note_unchecked(set.ecosystem, inventory.inputs.len());
+            acc.unchecked
+                .add_packages(set.ecosystem.name(), inventory.inputs.len());
             acc.diagnostics
                 .push(bazel_coverage_diagnostic(set, &inventory, &lock_rel));
         }
@@ -407,7 +405,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
     let Some(family) = set.ecosystem.advisory_family() else {
         match count_locked(workspace, set) {
             Err(error) => acc.note_incomplete(ErrorCode::AuditFailed, error),
-            Ok(count) => acc.note_unchecked(set.ecosystem, count),
+            Ok(count) => acc.unchecked.add_packages(set.ecosystem.name(), count),
         }
         return;
     };
@@ -482,7 +480,7 @@ fn note_unassessed(
             )));
         }
         if let UnassessedReason::Source(ref source) = item.reason {
-            let target = UncoveredTarget::Package {
+            let target = UncoveredTarget {
                 package: item.package.clone(),
                 revision: item.revision.clone(),
                 set: label.to_owned(),
@@ -496,7 +494,7 @@ fn note_unassessed(
         }
     }
     for entry in accepted {
-        let is_stale = matches!(entry.target, UncoveredTarget::Package { ref set, .. } if set == label)
+        let is_stale = entry.target.set == label
             && !unassessed
                 .iter()
                 .any(|item| entry.covers_package(label, item));
@@ -568,27 +566,6 @@ fn status_and_detail(
     (FamilyStatus::Clean, "clean".to_owned())
 }
 
-fn unchecked_note(unchecked: &BTreeMap<&str, usize>) -> Option<String> {
-    let counts: Vec<String> = unchecked
-        .iter()
-        .map(|(ecosystem, count)| {
-            format!("{ecosystem}, {}", counted(*count, "package", "packages"))
-        })
-        .collect();
-    (!counts.is_empty()).then(|| format!("not checked: {}", counts.join("; ")))
-}
-
-fn uncovered_diagnostics(
-    uncovered: &[audit_uncovered::Uncovered],
-    accepted: &[&UncoveredAcceptance],
-) -> Vec<DiagnosticEvent> {
-    uncovered
-        .iter()
-        .filter(|item| !accepted.iter().any(|entry| item.is_accepted(entry)))
-        .map(audit_uncovered::Uncovered::diagnostic)
-        .collect()
-}
-
 fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> SecurityResult {
     diagnostics.push(DiagnosticEvent {
         path: Some("security.toml".to_owned()),
@@ -634,11 +611,8 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         &policy,
         today,
         &|entry| {
-            let is_package_of = |among: &[&str]| matches!(entry.target, UncoveredTarget::Package { ref set, .. } if among.contains(&set.as_str()));
-            is_package_of(&unchecked)
-                || is_whole
-                    && !is_package_of(&assessed)
-                    && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
+            let set = entry.target.set.as_str();
+            unchecked.contains(&set) || is_whole && !assessed.contains(&set)
         },
         &|set| is_whole && !sets.iter().any(|target| target.name() == set),
     );
@@ -662,7 +636,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         incomplete_code: ErrorCode::AuditFailed,
         mirrored: Vec::new(),
         private_registry: false,
-        unchecked: BTreeMap::new(),
+        unchecked: inputs.found.unchecked.clone(),
     };
     for target in sets {
         assess_target(&ctx, target, &mut acc);
@@ -679,13 +653,19 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     let problems: Vec<DxError> = acc
         .incomplete
         .into_iter()
+        .chain(inputs.found.broken.iter().cloned())
         .chain(acc.unassessed)
         .chain(remedy(&acc.unaccepted, acc.private_registry))
         .collect();
     let incomplete = joined(&problems);
-    let uncovered_events = uncovered_diagnostics(inputs.uncovered, &accepted_uncovered);
-    let uncovered_count = uncovered_events.len();
-    acc.diagnostics.extend(uncovered_events);
+    let uncovered_count = inputs.found.uncovered.len();
+    acc.diagnostics.extend(
+        inputs
+            .found
+            .uncovered
+            .iter()
+            .map(|item| item.diagnostic(AuditFamily::Security)),
+    );
     let failing_uncovered =
         dx_output::meets_threshold(Severity::Warning, fail_on) && uncovered_count > 0;
     let failing_vuln_count = acc
@@ -702,12 +682,9 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         failing_vuln_count,
         failing_uncovered.then_some(uncovered_count),
     );
-    let unchecked_note = unchecked_note(&acc.unchecked);
-    let mut detail = match unchecked_note {
-        Some(ref note) if status == FamilyStatus::Clean => format!("no findings; {note}"),
-        Some(ref note) => format!("{base_detail}; {note}"),
-        None => base_detail,
-    };
+    let mut detail =
+        acc.unchecked
+            .detail(&base_detail, status == FamilyStatus::Clean, inputs.list_all);
     for row in &images.rows {
         detail.push_str("; ");
         detail.push_str(row);
@@ -719,7 +696,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         code: acc.incomplete_code,
         location: incomplete.and_then(|error| error.location().cloned()),
         candidates: acc.candidates,
-        unchecked: unchecked_note,
+        unchecked: acc.unchecked.note(),
         uncovered: acc.uncovered_packages,
     }
 }

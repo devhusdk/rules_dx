@@ -14,6 +14,7 @@ use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
 use dx_module_bazel::ModuleError;
 use globset::{Glob, GlobBuilder};
+use std::collections::BTreeSet;
 use std::fs::{self, DirEntry};
 use std::io;
 use std::path::Path;
@@ -35,14 +36,29 @@ pub struct UnlockedHub {
     pub name: String,
 }
 
+fn workspace_modules(workspace: &Path) -> Result<Vec<Module>, DependencySetsError> {
+    let read = |rel: &str| fs::read_to_string(workspace.join(rel));
+    if_exists(read(MODULE_BAZEL))
+        .map_err(read_failed(MODULE_BAZEL))?
+        .map_or_else(|| Ok(Vec::new()), |root| modules_of(&root, &read))
+}
+
+#[inline]
+pub fn named_files(workspace: &Path) -> Result<BTreeSet<String>, DependencySetsError> {
+    let modules = workspace_modules(workspace)?;
+    let own = modules
+        .iter()
+        .find_map(|module| module.file.own_repo_name());
+    Ok(modules
+        .iter()
+        .flat_map(|module| module.file.main_repo_files(own))
+        .collect())
+}
+
 #[inline]
 pub fn unlocked_hubs(workspace: &Path) -> Result<Vec<UnlockedHub>, DependencySetsError> {
-    let read = |rel: &str| fs::read_to_string(workspace.join(rel));
-    let Some(root) = if_exists(read(MODULE_BAZEL)).map_err(read_failed(MODULE_BAZEL))? else {
-        return Ok(Vec::new());
-    };
     let mut hubs = Vec::new();
-    for module in &modules_of(&root, &read)? {
+    for module in &workspace_modules(workspace)? {
         let problem = |error: ModuleError| module.problem(&error);
         let mut add = |ecosystem, missing, name: &str, line| {
             hubs.push(UnlockedHub {

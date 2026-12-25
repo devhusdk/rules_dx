@@ -1,6 +1,42 @@
+use alloc::collections::BTreeSet;
+
+use crate::includes::label_path;
 use crate::parse::extension_arg;
 use crate::types::{Call, ModuleError, Str, Value};
 use crate::{DART_MODULE, JS_MODULE, ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE};
+
+fn collect_strings<'value>(value: &'value Value, found: &mut Vec<&'value str>) {
+    match *value {
+        Value::Dict(ref entries) => {
+            for entry in entries {
+                collect_strings(&entry.0, found);
+                collect_strings(&entry.1, found);
+            }
+        }
+        Value::List(ref items) => {
+            for item in items {
+                collect_strings(item, found);
+            }
+        }
+        Value::Str(ref literal) => found.push(&literal.value),
+        Value::Computed { .. } | Value::Ident(_) | Value::Int(_) => {}
+    }
+}
+
+fn main_repo_path(text: &str, own: Option<&str>) -> Option<String> {
+    let label = if let Some(named) = text.strip_prefix('@') {
+        let (repo, rest) = named.split_once("//")?;
+        if !matches!(repo, "" | "@") && Some(repo) != own {
+            return None;
+        }
+        format!("//{rest}")
+    } else if text.starts_with(':') {
+        format!("//{text}")
+    } else {
+        text.to_owned()
+    };
+    label_path(&label).ok()
+}
 
 impl ModuleFile {
     #[inline]
@@ -90,6 +126,33 @@ impl ModuleFile {
             }
             rule => rules.contains(&rule) && call.str("name") == Some(repo),
         })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn main_repo_files(&self, own: Option<&str>) -> BTreeSet<String> {
+        let mut texts = Vec::new();
+        for call in &self.calls {
+            for value in &call.positional {
+                collect_strings(value, &mut texts);
+            }
+            for entry in &call.named {
+                collect_strings(&entry.1, &mut texts);
+            }
+        }
+        texts
+            .into_iter()
+            .filter_map(|text| main_repo_path(text, own))
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn own_repo_name(&self) -> Option<&str> {
+        let call = self.calls_named("module").next()?;
+        call.str("repo_name")
+            .filter(|name| !name.is_empty())
+            .or_else(|| call.str("name"))
     }
 
     pub(crate) fn dx_tags<'life_a>(

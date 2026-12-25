@@ -230,6 +230,9 @@ zig.lock(name = "zig_pkgs", lock = "//zig:zig.lock.json")"#,
 fn consumer_license_evaluates_the_packages_of_every_set() {
     let modules: Vec<&str> = LICENSED_SETS.iter().map(|set| set.module).collect();
     let harness = consumer_harness("license-sets", &format!("{}\n", modules.join("\n")), false);
+    for unused in ["apps", "services"] {
+        fs::remove_dir_all(harness.workspace.join(unused)).expect("remove unused manifests");
+    }
     for (path, text) in LICENSED_SETS.iter().flat_map(|set| set.files) {
         harness.write_source(path, text);
     }

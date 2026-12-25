@@ -7,16 +7,16 @@ use crate::audit_license::run_license;
 use crate::audit_locks::AuditTarget;
 use crate::audit_security::SecurityInputs;
 use crate::audit_security::run_security;
-use crate::audit_uncovered;
+use crate::audit_uncovered::FoundFiles;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
-use dx_audit::exception::UncoveredTarget;
 use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyOutcome;
 use dx_audit::outcome::FamilyStatus;
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_output::DiagnosticEvent;
+use dx_output::OutputMode;
 use dx_plan::args::Command;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
@@ -30,11 +30,13 @@ pub(crate) struct LicenseResult {
     pub(crate) licensed: Vec<LicensedPackage>,
     pub(crate) location: Option<Location>,
     pub(crate) status: FamilyStatus,
+    pub(crate) unchecked: Option<String>,
 }
 
 pub(crate) struct AuditInputs<'input> {
     pub(crate) effective: &'input [String],
     pub(crate) excludes: &'input [String],
+    pub(crate) found: &'input FoundFiles,
     pub(crate) nonce: u64,
     pub(crate) pid: u32,
     pub(crate) query_runner: &'input dyn QueryRunner,
@@ -42,7 +44,6 @@ pub(crate) struct AuditInputs<'input> {
     pub(crate) sets: &'input [AuditTarget<'input>],
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
-    pub(crate) uncovered: &'input [audit_uncovered::Uncovered],
     pub(crate) workspace: &'input Path,
 }
 
@@ -126,6 +127,10 @@ pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditF
     }
 }
 
+fn lists_all(invocation: &Invocation) -> bool {
+    invocation.verbose || invocation.output == OutputMode::Json
+}
+
 fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mut FamilyRun) {
     let result = run_security(&SecurityInputs {
         workspace: audit.workspace,
@@ -137,7 +142,8 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         scopes: audit.effective,
         excludes: audit.excludes,
         fail_on: invocation.fail_on,
-        uncovered: audit.uncovered,
+        found: audit.found,
+        list_all: lists_all(invocation),
         today: audit.today,
         offline: invocation.offline,
         query_runner: audit.query_runner,
@@ -145,16 +151,6 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         bazel_options: invocation.raw_bazel_options(),
     });
     if let Some((specs, reason, expires)) = accept_request(invocation) {
-        let uncovered: Vec<UncoveredTarget> = result
-            .uncovered
-            .into_iter()
-            .chain(
-                audit
-                    .uncovered
-                    .iter()
-                    .map(audit_uncovered::Uncovered::target),
-            )
-            .collect();
         run.accepted = Some(accept_security(
             audit.workspace,
             &Acceptance {
@@ -164,7 +160,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
                 today: audit.today,
             },
             &result.candidates,
-            &uncovered,
+            &result.uncovered,
         ));
     }
     for tool in ["gitleaks", "trivy", "vuln"] {
@@ -185,6 +181,7 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
     let result = run_license(
         audit.workspace,
         audit.sets,
+        audit.found,
         audit.effective,
         invocation.fail_on,
         audit.today,
@@ -195,6 +192,7 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
             pid: audit.pid,
             runner: audit.runner,
             startup: &invocation.bazel_startup_options,
+            list_all: lists_all(invocation),
             temp_dir: audit.temp_dir,
         },
     );
@@ -212,6 +210,7 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
     }
     run.sarif_tools.extend(["license".to_owned()]);
     run.licensed = result.licensed;
+    run.unchecked = result.unchecked;
     run.diagnostics.extend(result.diagnostics);
     run.record(
         dx_audit::AuditFamily::License,

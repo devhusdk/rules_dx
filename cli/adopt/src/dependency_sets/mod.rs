@@ -17,7 +17,8 @@ mod tests;
 pub use self::backends::{HexBackend, hex_backend};
 pub(crate) use self::discovery::{GLOB_META, cargo_workspace_manifests};
 pub use self::discovery::{
-    UnlockedHub, discover, discover_with_dirs, load, unbuilt_cargo_packages, unlocked_hubs,
+    UnlockedHub, discover, discover_with_dirs, load, named_files, unbuilt_cargo_packages,
+    unlocked_hubs,
 };
 pub use self::file_checks::{check_backend_settings, check_files};
 pub use self::go_settings::go_settings;

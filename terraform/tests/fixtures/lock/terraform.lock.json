@@ -2,7 +2,7 @@
   "ecosystem": "terraform",
   "inputs": {
     ".terraform.lock.hcl": "88ef7bf07c6ab050036fdc95d13edaecde272b1e8db5f7159ac46cdacecc0bea",
-    "main.tf": "4bd79716328ef75de7c42d1d1ac9ae47ba73dd2a1ca08acfe58f48ffcbda841c"
+    "main.tf": "2a284199e7b48a166cf601248492c336548a9532903c607b6bb07c46b141cc79"
   },
   "packages": [
     {

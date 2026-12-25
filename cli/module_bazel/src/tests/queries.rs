@@ -4,6 +4,7 @@ use crate::Str;
 use crate::Value;
 use crate::load_labels;
 use crate::loaded_calls;
+use alloc::collections::BTreeSet;
 
 #[test]
 fn calls_read_literals_bindings_and_repo_aliases() {
@@ -253,6 +254,18 @@ fn dict_arguments_keep_literal_keys_and_values() {
     assert_eq!(text(&platforms[0].1), "linux_*");
     assert_eq!(platforms[1].0, Value::Ident("KEY".to_owned()));
     assert_eq!(platforms[1].1, Value::Computed { line: 3 });
+}
+
+#[test]
+fn files_of_the_main_repository_are_found_in_every_literal() {
+    let file = parse(
+        "module(name = \"mod\", repo_name = \"own\")\nt.a(\"//a:1\", x = [\"@//b:2\", [\"@@//c:sub/3\"]])\nt.b(x = {\"@own//d:4\": \":5\"}, y = \"@mod//e:6\", z = \"f/7\", w = NAME)\n",
+    );
+    assert_eq!(file.own_repo_name(), Some("own"));
+    assert_eq!(
+        file.main_repo_files(file.own_repo_name()),
+        BTreeSet::from(["a/1", "b/2", "c/sub/3", "d/4", "5"].map(str::to_owned))
+    );
 }
 
 #[test]

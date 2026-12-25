@@ -1,17 +1,28 @@
-use super::{clean_runner, error_event, json_events, run_with};
+use super::{MANIFEST, MANIFEST_DIGEST, clean_runner, error_event, json_events, notices, run_with};
 use crate::audit_live_tests::{AuditRunner, Reported, reported};
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_audit::AuditFamily;
 use dx_audit::exception::ExceptionProblem;
 use dx_error::code::ErrorCode;
-use std::fs;
 
 fn hubless(name: &str) -> Harness {
     let harness = Harness::new(&format!("audit-no-hubs-{name}"));
     harness.write_source("MODULE.bazel", "module(name = \"rules_demo\")\n");
     harness.write_source("MODULE.bazel.lock", "{}\n");
     harness
+}
+
+fn use_files(harness: &Harness, labels: &str) {
+    harness.write_source(
+        "MODULE.bazel",
+        &format!("module(name = \"rules_demo\")\ntool.locks({labels})\n"),
+    );
+}
+
+fn use_file(harness: &Harness, path: &str) {
+    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+    use_files(harness, &format!("file = \"//{dir}:{name}\""));
 }
 
 fn audit(harness: &Harness, runner: &AuditRunner, argv: &[&str]) -> (i32, String) {
@@ -49,22 +60,6 @@ fn secrets_are_still_reported() {
     );
 }
 
-#[test]
-fn a_lock_file_without_a_hub_is_an_error() {
-    let locks = [
-        Ecosystem::Cargo,
-        Ecosystem::Uv,
-        Ecosystem::Npm,
-        Ecosystem::Pub,
-    ];
-    for ecosystem in locks {
-        let harness = hubless(ecosystem.name());
-        let lock = format!("app/{}", ecosystem.lockfile());
-        harness.write_source(&lock, "");
-        assert_uncovered(&harness, &lock);
-    }
-}
-
 fn assert_uncovered(harness: &Harness, path: &str) {
     assert_uncovered_at(harness, path, (path, None));
 }
@@ -88,6 +83,37 @@ fn assert_uncovered_at(harness: &Harness, named: &str, place: (&str, Option<u64>
     }
 }
 
+fn assert_not_checked(harness: &Harness, note: &str) {
+    for family in ["security", "license"] {
+        let (code, out) = audit(harness, &clean_runner(), &[family, "//..."]);
+        assert_eq!(code, 0i32, "{family} {note}: {out}");
+        assert_eq!(
+            notices(&out),
+            [(
+                "audit_not_checked".to_owned(),
+                format!("no findings; not checked: {note}")
+            )],
+            "{family}: {out}"
+        );
+    }
+}
+
+fn assert_broken(harness: &Harness, path: &str, problem: &str) {
+    for family in ["security", "license"] {
+        let (code, out) = audit(harness, &clean_runner(), &[family, "//..."]);
+        let (name, message) = error_event(&out);
+        assert_eq!(
+            (code, name.as_str()),
+            (1i32, ErrorCode::AuditFailed.name()),
+            "{family}: {out}"
+        );
+        assert!(
+            message.contains(path) && message.contains(problem),
+            "{family}: {message}"
+        );
+    }
+}
+
 fn assert_clean(harness: &Harness, case: &str) {
     for family in [AuditFamily::Security, AuditFamily::License] {
         let (code, out) = audit(harness, &clean_runner(), &[family.as_str(), "//..."]);
@@ -96,21 +122,173 @@ fn assert_clean(harness: &Harness, case: &str) {
 }
 
 #[test]
-fn a_lock_file_of_any_package_manager_is_an_error() {
-    for lock in [
-        "Gemfile.lock",
-        "mix.lock",
-        "paket.lock",
-        "app.opam.locked",
-        "rebar.lock",
-        "pdm.lock",
-        "bun.lock",
-        "npm-shrinkwrap.json",
-        "gradle.lockfile",
+fn a_lock_file_without_a_hub_is_an_error_when_module_bazel_uses_it() {
+    for (lock, owner) in [
+        ("Cargo.lock", "cargo"),
+        ("uv.lock", "uv"),
+        ("pnpm-lock.yaml", "npm"),
+        ("pubspec.lock", "pub"),
+        ("Gemfile.lock", "ruby"),
+        ("mix.lock", "hex"),
+        ("paket.lock", "nuget"),
+        ("app.opam.locked", "opam"),
+        ("rebar.lock", "hex"),
+        ("pdm.lock", "pypi"),
+        ("bun.lock", "npm"),
+        ("npm-shrinkwrap.json", "npm"),
+        ("gradle.lockfile", "maven"),
     ] {
         let harness = hubless("state");
-        harness.write_source(&format!("app/{lock}"), "");
-        assert_uncovered(&harness, &format!("app/{lock}"));
+        let path = format!("app/{lock}");
+        harness.write_source(&path, "");
+        assert_not_checked(
+            &harness,
+            &format!("not used by MODULE.bazel: {path} ({owner})"),
+        );
+        use_file(&harness, &path);
+        assert_uncovered(&harness, &path);
+    }
+}
+
+#[test]
+fn every_label_of_the_own_repository_counts_as_use() {
+    let lock = Ecosystem::Cargo.lockfile();
+    let path = format!("app/{lock}");
+    for labels in [
+        format!("\"//app:{lock}\""),
+        format!("files = [\"@//app:{lock}\"]"),
+        format!("files = [\"@@//app:{lock}\"]"),
+        format!("files = {{\"@rules_demo//app:{lock}\": \"linux\"}}"),
+        format!("files = {{\"linux\": [\"//app:{lock}\"]}}"),
+    ] {
+        let harness = hubless("label");
+        harness.write_source(&path, "");
+        use_files(&harness, &labels);
+        assert_uncovered(&harness, &path);
+    }
+    for labels in [
+        format!("file = \"@other//app:{lock}\""),
+        format!("file = \"{path}\""),
+    ] {
+        let harness = hubless("other-label");
+        harness.write_source(&path, "");
+        use_files(&harness, &labels);
+        assert_not_checked(
+            &harness,
+            &format!("not used by MODULE.bazel: {path} (cargo)"),
+        );
+    }
+}
+
+#[test]
+fn a_file_that_an_included_module_file_uses_is_an_error() {
+    let harness = hubless("include");
+    harness.write_source("requirements.txt", "requests==2.32.0\n");
+    harness.write_source(
+        "MODULE.bazel",
+        "module(name = \"rules_demo\")\ninclude(\"//bazel:python.MODULE.bazel\")\n",
+    );
+    harness.write_source("bazel/BUILD.bazel", "");
+    harness.write_source(
+        "bazel/python.MODULE.bazel",
+        "pip = use_extension(\"@rules_python//python/extensions:pip.bzl\", \"pip\")\npip.parse(hub_name = \"pypi\", python_version = \"3.12\", requirements_lock = \"@rules_demo//:requirements.txt\")\n",
+    );
+    assert_uncovered(&harness, "requirements.txt");
+}
+
+#[test]
+fn a_used_file_that_is_missing_is_an_error() {
+    let harness = hubless("missing");
+    let path = format!("app/{}", Ecosystem::Cargo.lockfile());
+    use_file(&harness, &path);
+    assert_broken(&harness, &path, "no such file");
+}
+
+#[test]
+fn a_used_terraform_lock_is_named_and_must_be_current() {
+    let harness = hubless("terraform");
+    let lock = "infra/terraform.lock.json";
+    harness.write_source("infra/main.tf", MANIFEST);
+    harness.write_source("infra/extra.tf.json", MANIFEST);
+    harness.write_source(".terraform.lock.hcl", "");
+    harness.write_source(
+        lock,
+        &serde_json::json!({
+            "schema": 1,
+            "ecosystem": "terraform",
+            "inputs": {"main.tf": MANIFEST_DIGEST, "extra.tf.json": MANIFEST_DIGEST},
+            "packages": [{
+                "name": "null",
+                "version": "3.2.4",
+                "archives": [{"urls": ["https://example.com/a.zip"], "sha256": MANIFEST_DIGEST}],
+            }],
+        })
+        .to_string(),
+    );
+    assert_not_checked(
+        &harness,
+        &format!("not used by MODULE.bazel: .terraform.lock.hcl (terraform), {lock} (terraform)"),
+    );
+    use_file(&harness, lock);
+    assert_not_checked(
+        &harness,
+        "terraform, 1 package; not used by MODULE.bazel: .terraform.lock.hcl (terraform)",
+    );
+    harness.write_source("infra/extra.tf.json", "{}");
+    assert_broken(&harness, lock, "is stale");
+    harness.write_source(lock, "{");
+    assert_broken(&harness, lock, "");
+}
+
+#[test]
+fn a_used_file_of_an_ecosystem_without_advisories_is_named() {
+    let harness = hubless("dub-state");
+    harness.write_source("d/dub.selections.json", "");
+    use_file(&harness, "d/dub.selections.json");
+    assert_not_checked(&harness, "no dependency set: d/dub.selections.json (dub)");
+}
+
+#[test]
+fn a_ruby_fixture_that_module_bazel_does_not_use_is_not_checked() {
+    let harness = hubless("native-gem");
+    harness.write_source("tests/native_gem/Gemfile", "gem \"rack\"\n");
+    harness.write_source("tests/native_gem/Gemfile.lock", "GEM\n");
+    assert_not_checked(
+        &harness,
+        "not used by MODULE.bazel: tests/native_gem/Gemfile.lock (ruby), tests/native_gem/Gemfile (ruby)",
+    );
+}
+
+#[test]
+fn text_output_lists_five_unused_files_and_verbose_lists_all() {
+    let harness = hubless("many");
+    let lock = Ecosystem::Cargo.lockfile();
+    for dir in ["a", "b", "c", "d", "e/deep", "f"] {
+        harness.write_source(&format!("{dir}/{lock}"), "");
+    }
+    harness.write_source("requirements.txt", "requests==2.32.0\n");
+    let shown = format!(
+        "no findings; not checked: not used by MODULE.bazel: a/{lock} (cargo), b/{lock} (cargo), c/{lock} (cargo), d/{lock} (cargo), f/{lock} (cargo)"
+    );
+    for family in ["security", "license"] {
+        let run = |argv: &[&str]| run_with(argv, &clean_runner(), &harness);
+        let (code, out, err) = run(&[family]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert!(
+            out.contains(&format!("{shown} and 2 more (-v lists all)\n")),
+            "{out}"
+        );
+        assert!(
+            out.contains("1 partly checked, 0 failed") && !out.contains("clean"),
+            "{out}"
+        );
+        let (_, all, _) = run(&[family, "-v"]);
+        assert!(
+            all.contains(&format!(
+                "{shown}, e/deep/{lock} (cargo), requirements.txt (pypi)\n"
+            )),
+            "{all}"
+        );
     }
 }
 
@@ -165,7 +343,7 @@ fn a_hub_without_a_lock_is_an_error() {
 }
 
 #[test]
-fn a_manifest_is_an_error_only_when_it_declares_dependencies() {
+fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
     for (manifest, text, declares) in [
         ("requirements.txt", "# pinned\nrequests==2.32.0\n", true),
         ("requirements-dev.txt", "pytest\n", true),
@@ -285,34 +463,58 @@ fn a_manifest_is_an_error_only_when_it_declares_dependencies() {
         let path = format!("app/{manifest}");
         harness.write_source(&path, text);
         if declares {
-            assert_uncovered(&harness, &path);
+            let (code, out) = audit(&harness, &clean_runner(), &["security", "//..."]);
+            assert_eq!(code, 0i32, "{path}: {out}");
+            assert!(
+                notices(&out)[0].1.starts_with(&format!(
+                    "no findings; not checked: not used by MODULE.bazel: {path} ("
+                )),
+                "{out}"
+            );
         } else {
             assert_clean(&harness, text);
+        }
+        use_file(&harness, &path);
+        let without_advisories = [
+            ("main.bicep", "bicep"),
+            ("PSGallery.requirements.psd1", "powershell"),
+            ("requirements.yml", "ansible"),
+        ]
+        .into_iter()
+        .find(|&(name, _)| name == manifest);
+        match without_advisories {
+            _ if !declares => assert_clean(&harness, text),
+            Some((_, owner)) => {
+                assert_not_checked(&harness, &format!("no dependency set: {path} ({owner})"));
+            }
+            None => assert_uncovered(&harness, &path),
         }
     }
 }
 
 #[test]
-fn a_manifest_dx_cannot_parse_is_an_error_at_its_line() {
+fn a_used_manifest_dx_cannot_parse_is_an_error_at_its_line() {
     let harness = hubless("unparsable");
     harness.write_source("app/package.json", "{\n");
+    assert_not_checked(&harness, "not used by MODULE.bazel: app/package.json (npm)");
+    use_file(&harness, "app/package.json");
     assert_uncovered_at(&harness, "app/package.json", ("app/package.json", Some(2)));
 }
 
 #[cfg(unix)]
 #[test]
-fn a_lock_dx_cannot_reach_directly_is_an_error() {
+fn a_used_link_to_a_lock_is_an_error() {
     use std::os::unix::fs::symlink;
     let lock = Ecosystem::Cargo.lockfile();
-
-    let linked = hubless("linked");
-    linked.write_source("locks/rust.txt", "");
-    symlink("locks/rust.txt", linked.workspace.join(lock)).expect("link");
-    assert_uncovered(&linked, lock);
-
-    let nested = hubless("nested");
-    nested.write_source(&format!("tools/bazel-helper/{lock}"), "");
-    assert_uncovered(&nested, &format!("tools/bazel-helper/{lock}"));
+    let harness = hubless("linked");
+    harness.write_source("locks/rust.txt", "");
+    symlink("locks/rust.txt", harness.workspace.join(lock)).expect("link");
+    assert_not_checked(
+        &harness,
+        &format!("not used by MODULE.bazel: {lock} (cargo)"),
+    );
+    use_file(&harness, lock);
+    assert_uncovered(&harness, lock);
 }
 
 #[test]
@@ -320,114 +522,56 @@ fn excluded_and_ignored_files_are_not_audited() {
     let lock = Ecosystem::Cargo.lockfile();
     let excluded = hubless("excluded");
     excluded.write_source("examples/BUILD.bazel", "# dx:exclude\n");
-    excluded.write_source(&format!("examples/app/{lock}"), "");
+    excluded.write_source(&format!("examples/{lock}"), "");
     assert_clean(&excluded, "excluded");
-    excluded.write_source(&format!("app/{lock}"), "");
-    assert_uncovered(&excluded, &format!("app/{lock}"));
+    use_file(&excluded, &format!("examples/{lock}"));
+    assert_not_checked(
+        &excluded,
+        &format!("in a dx:exclude folder: examples/{lock}"),
+    );
 
     let ignored = hubless("ignored");
-    ignored.write_source(&format!("out/{lock}"), "");
-    for _ in 0i32..4i32 {
-        ignored.query.script_git(0, "out/\0");
-    }
+    let path = format!("out/{lock}");
+    ignored.write_source(&path, "");
+    let ignore = || {
+        for _ in 0i32..4i32 {
+            ignored.query.script_git(0, "out/\0");
+        }
+    };
+    ignore();
     assert_clean(&ignored, "ignored");
+    ignore();
+    use_file(&ignored, &path);
+    assert_uncovered(&ignored, &path);
 }
 
 #[test]
-fn powershell_files_need_an_uncovered_entry() {
-    for path in [
-        Ecosystem::PowerShell.lockfile().to_owned(),
-        format!("app/{}", Ecosystem::PowerShell.manifest_name()),
-    ] {
-        let harness = hubless("powershell");
-        harness.write_source(&path, "@{ Pester = '5.0.0' }\n");
-        assert_uncovered(&harness, &path);
-        let (_code, out) = audit(&harness, &clean_runner(), &["security"]);
-        let (_name, message) = error_event(&out);
-        assert!(message.contains("[[uncovered]]"), "{message}");
-        assert!(!message.contains("from_cargo"), "{message}");
-        harness.write_source(
-            "security.toml",
-            &uncovered_entry("path", &path, "2999-01-01"),
-        );
-        assert_clean(&harness, &path);
-    }
-}
-
-#[test]
-fn files_in_a_nested_module_need_an_uncovered_entry() {
+fn unused_files_of_a_nested_module_are_named_once() {
     let lock = format!("e2e/app/{}", Ecosystem::Cargo.lockfile());
     for marker in ["MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"] {
         let harness = hubless("nested-module");
         harness.write_source(&lock, "");
+        harness.write_source("e2e/requirements.txt", "requests==2.32.0\n");
+        harness.write_source("e2e/inner/MODULE.bazel", "");
+        harness.write_source("e2e/inner/requirements.txt", "requests==2.32.0\n");
         harness.write_source(&format!("e2e/{marker}"), "");
-        assert_uncovered(&harness, &lock);
-        harness.write_source(
-            "security.toml",
-            &uncovered_entry("path", "e2e/**", "2999-01-01"),
+        assert_not_checked(
+            &harness,
+            "not used by MODULE.bazel: e2e (its own module, run dx there)",
         );
-        assert_clean(&harness, marker);
-    }
-}
-
-fn uncovered_entry(key: &str, name: &str, expires: &str) -> String {
-    format!("[[uncovered]]\n{key} = \"{name}\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n")
-}
-
-#[test]
-fn a_live_uncovered_entry_accepts_a_file_or_a_hub() {
-    let lock = format!("app/tests/{}", Ecosystem::Cargo.lockfile());
-    let hub = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jars\", artifacts = JARS)\n";
-    for (module, key, name, expires, accepted) in [
-        ("", "path", lock.as_str(), "2999-01-01", true),
-        ("", "set", lock.as_str(), "2999-01-01", false),
-        ("", "path", "**/tests/**", "2999-01-01", true),
-        ("", "path", "app/*", "2999-01-01", false),
-        ("", "path", "**/tests/**", "2000-01-01", false),
-        ("", "path", "other", "2999-01-01", false),
-        (hub, "set", "jars", "2999-01-01", true),
-        (hub, "path", "jars", "2999-01-01", false),
-        (hub, "path", "**", "2999-01-01", false),
-    ] {
-        let harness = hubless("accepted");
-        if module.is_empty() {
-            harness.write_source(&lock, "");
-        } else {
-            harness.write_source("MODULE.bazel", module);
-        }
-        harness.write_source("security.toml", &uncovered_entry(key, name, expires));
-        if accepted {
-            assert_clean(&harness, name);
-        } else if module.is_empty() {
-            assert_uncovered(&harness, &lock);
-        } else {
-            assert_uncovered_at(&harness, "jars", ("MODULE.bazel", Some(2)));
-        }
+        use_file(&harness, &lock);
+        assert_uncovered(&harness, &lock);
     }
 }
 
 #[test]
 fn an_uncovered_entry_that_matches_nothing_fails_a_whole_run() {
-    let lock = format!("app/{}", Ecosystem::Cargo.lockfile());
-    let hub = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jars\", artifacts = JARS)\n";
-    for (module, file, key, name) in [
-        ("", "", "path", "**/testdata/**"),
-        ("", lock.as_str(), "path", "other"),
-        (hub, "", "set", "jar*"),
-    ] {
-        let harness = hubless("stale");
-        let mut policy = uncovered_entry(key, name, "2999-01-01");
-        if !file.is_empty() {
-            harness.write_source(file, "");
-            policy.push_str(&uncovered_entry("path", file, "2999-01-01"));
-        }
-        if !module.is_empty() {
-            harness.write_source("MODULE.bazel", module);
-            policy.push_str(&uncovered_entry("set", "jars", "2999-01-01"));
-        }
-        harness.write_source("security.toml", &policy);
-        assert_stale(&harness, name);
-    }
+    let harness = hubless("stale");
+    harness.write_source(
+        "security.toml",
+        "[[uncovered]]\nset = \"web\"\npackage = \"p\"\nsource = \"https://host/o/p\"\nreason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n",
+    );
+    assert_stale(&harness, "web:p:https://host/o/p");
 }
 
 fn assert_stale(harness: &Harness, target: &str) {
@@ -448,59 +592,37 @@ fn assert_stale(harness: &Harness, target: &str) {
 }
 
 #[test]
-fn a_broken_security_toml_is_reported_before_an_uncovered_file() {
+fn a_broken_security_toml_fails_the_run() {
     let harness = hubless("broken-policy");
-    harness.write_source(Ecosystem::Cargo.lockfile(), "");
     harness.write_source("security.toml", "[[uncovered]\n");
-    for family in ["security", "license"] {
-        let (code, out) = audit(&harness, &clean_runner(), &[family, "//..."]);
-        let (name, message) = error_event(&out);
-        assert_eq!(
-            (code, name.as_str()),
-            (1i32, ErrorCode::AuditFailed.name()),
-            "{family}: {out}"
-        );
-        assert!(message.contains("security.toml"), "{family}: {message}");
-    }
+    let (code, out) = audit(&harness, &clean_runner(), &["security", "//..."]);
+    let (name, message) = error_event(&out);
+    assert_eq!(
+        (code, name.as_str()),
+        (1i32, ErrorCode::AuditFailed.name()),
+        "{out}"
+    );
+    assert!(message.contains("security.toml"), "{message}");
 }
 
 #[test]
-fn accept_covers_an_uncovered_file_once_and_renews_an_expired_entry() {
-    let lock = Ecosystem::Cargo.lockfile();
+fn accept_takes_no_file() {
     let harness = hubless("accept");
+    let lock = Ecosystem::Cargo.lockfile();
     harness.write_source(lock, "");
-    let accept = |name: &str| {
-        let spec = format!("uncovered:{name}");
-        let argv = [
-            "security",
-            "--accept",
-            &spec,
-            "--reason",
-            "Reviewed.",
-            "--expires",
-            "2999-01-01",
-        ];
-        audit(&harness, &clean_runner(), &argv)
-    };
-    let policy = harness.workspace.join("security.toml");
-    let (missed, missed_out) = accept("other.lock");
-    assert_eq!(missed, 2i32, "{missed_out}");
-    assert!(!policy.exists());
-
-    let (code, out) = accept(lock);
-    assert_eq!(code, 0i32, "{out}");
-    let written = fs::read_to_string(&policy).expect("security.toml");
-    assert!(written.contains(&format!("path = \"{lock}\"")), "{written}");
-    assert_clean(&harness, &written);
-
-    let (again, again_out) = accept(lock);
-    assert_eq!(again, 0i32, "{again_out}");
-    assert_eq!(fs::read_to_string(&policy).expect("security.toml"), written);
-
-    harness.write_source("security.toml", &written.replace("2999", "2000"));
-    let (renewed, renewed_out) = accept(lock);
-    assert_eq!(renewed, 0i32, "{renewed_out}");
-    assert_eq!(fs::read_to_string(&policy).expect("security.toml"), written);
+    use_file(&harness, lock);
+    let argv = [
+        "security",
+        "--accept",
+        &format!("uncovered:{lock}"),
+        "--reason",
+        "Reviewed.",
+        "--expires",
+        "2999-01-01",
+    ];
+    let (code, out) = audit(&harness, &clean_runner(), &argv);
+    assert_eq!(code, 2i32, "{out}");
+    assert!(!harness.workspace.join("security.toml").exists());
 }
 
 #[test]

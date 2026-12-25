@@ -470,8 +470,12 @@ pub struct Spec {
 
 impl Spec {
     #[inline]
-    pub fn digests(&self, dir: &Path) -> Result<BTreeMap<String, String>, Error> {
-        Inputs::of(self, &[], dir)?.digests(dir, &[])
+    pub fn digests(
+        &self,
+        sources: &[String],
+        dir: &Path,
+    ) -> Result<BTreeMap<String, String>, Error> {
+        Inputs::of(self, sources, dir)?.digests(dir, &[])
     }
 
     #[must_use]

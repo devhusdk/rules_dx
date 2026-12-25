@@ -6,6 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/rule"
 )
 
 func mustParse(t *testing.T, path, src string) *FileFacts {
@@ -52,7 +56,7 @@ extern crate serde;
 	if len(facts.Externs) != 1 || facts.Externs[0].Name != "serde" {
 		t.Errorf("externs = %+v", facts.Externs)
 	}
-	if facts.HasTestAttr || facts.HasCfgTest {
+	if facts.HasTests || facts.HasExpansion {
 		t.Error("plain lib must not report test markers")
 	}
 }
@@ -78,7 +82,7 @@ macro_rules! gen {
 	if len(facts.Uses) != 0 {
 		t.Errorf("uses = %+v, macro body must be inert", facts.Uses)
 	}
-	if facts.HasTestAttr {
+	if facts.HasTests {
 		t.Error("comment/string/macro #[test] must not trigger a unit-test target")
 	}
 }
@@ -152,11 +156,8 @@ use test_only::Helper;
 fn passes() {}
 fn other() {}
 `)
-	if !facts.HasTestAttr {
-		t.Error("expected HasTestAttr from #[test] fn")
-	}
-	if !facts.HasCfgTest {
-		t.Error("expected HasCfgTest from #[cfg(test)] items")
+	if !facts.HasTests {
+		t.Error("expected HasTests from #[test] fn")
 	}
 	testMods := 0
 	for _, m := range facts.Modules {
@@ -194,7 +195,7 @@ mod inner {
     fn it_works() {}
 }
 `)
-	if !facts.HasTestAttr || !facts.HasCfgTest {
+	if !facts.HasTests {
 		t.Errorf("expected test markers, got %+v", facts)
 	}
 	for _, u := range facts.Uses {
@@ -436,7 +437,7 @@ mod inline {
     fn nested() {}
 }
 `)
-	if !facts.HasCfgTest || !facts.HasTestAttr || !facts.Uses[0].CfgTest || !facts.Externs[0].CfgTest || !facts.Modules[0].CfgTest {
+	if !facts.HasTests || !facts.Uses[0].CfgTest || !facts.Externs[0].CfgTest || !facts.Modules[0].CfgTest {
 		t.Errorf("test attributes = %+v", facts)
 	}
 }
@@ -538,8 +539,8 @@ func TestParseFnBodyUses(t *testing.T) {
 	if facts := mustParse(t, "inner.rs", "fn f() { #![cfg(test)] }"); facts.InnerCfgTest {
 		t.Errorf("inner cfg(test) in fn body set InnerCfgTest")
 	}
-	if facts := mustParse(t, "t.rs", "#[test] fn t() { }"); !facts.HasTestAttr {
-		t.Errorf("HasTestAttr unset")
+	if facts := mustParse(t, "t.rs", "#[test] fn t() { }"); !facts.HasTests {
+		t.Errorf("HasTests unset")
 	}
 }
 
@@ -601,11 +602,11 @@ fn declaration();
 		}
 	}
 	for _, source := range []string{"#[cfg(feature = \"test\")] mod a;", "#[cfg(unix)] mod a;", "#[derive(Debug)] struct S;"} {
-		if attrFacts := mustParse(t, "attr.rs", source); attrFacts.HasCfgTest {
+		if attrFacts := mustParse(t, "attr.rs", source); attrFacts.Modules != nil && attrFacts.Modules[0].CfgTest {
 			t.Errorf("source %q marked cfg(test)", source)
 		}
 	}
-	if attrFacts := mustParse(t, "attr.rs", "#[ cfg ( test ) ] mod a;"); !attrFacts.HasCfgTest {
+	if attrFacts := mustParse(t, "attr.rs", "#[ cfg ( test ) ] mod a;"); !attrFacts.Modules[0].CfgTest {
 		t.Error("spaced cfg(test) not recognized")
 	}
 }
@@ -628,8 +629,8 @@ func TestParseTestMacroMarksTest(t *testing.T) {
 		for _, ref := range facts.PathRefs {
 			refs = append(refs, fmt.Sprintf("%s:%v", ref.Path, ref.CfgTest))
 		}
-		if got := strings.Join(refs, " "); got != tc.refs || !facts.HasTestAttr {
-			t.Errorf("%s: refs = %q, test = %v, want %q and a test", tc.name, got, facts.HasTestAttr, tc.refs)
+		if got := strings.Join(refs, " "); got != tc.refs || !facts.HasTests {
+			t.Errorf("%s: refs = %q, test = %v, want %q and a test", tc.name, got, facts.HasTests, tc.refs)
 		}
 	}
 }
@@ -689,12 +690,8 @@ func TestPrivateScannerBranches(t *testing.T) {
 	if len(facts.Modules) != 2 || facts.Modules[0].Path != `a\b.rs` || facts.Modules[1].Path != `q"uote` {
 		t.Errorf("escaped paths = %+v", facts.Modules)
 	}
-	facts = mustParse(t, "branch.rs", "#[cfg(test)]\nfn declaration();\n")
-	if !facts.HasTestAttr {
-		t.Error("cfg(test) function signature not marked")
-	}
 	facts = mustParse(t, "branch.rs", "#[cfg(test)] extern crate name;\n#[cfg(test)] use body;\n")
-	if !facts.HasCfgTest || !facts.Externs[0].CfgTest || !facts.Uses[0].CfgTest {
+	if !facts.Externs[0].CfgTest || !facts.Uses[0].CfgTest {
 		t.Errorf("direct test items = %+v", facts)
 	}
 }
@@ -995,6 +992,60 @@ func TestParseIncludes(t *testing.T) {
 			}
 			if got := slices.Compact(facts.Includes); !slices.Equal(got, tc.want) {
 				t.Errorf("includes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTestsOfCrate(t *testing.T) {
+	for name, c := range map[string]struct {
+		root, module      string
+		unit, integration bool
+	}{
+		"nothing":                          {root: "fn f() {}\n"},
+		"a test":                           {root: "#[test]\nfn t() {}\n", unit: true, integration: true},
+		"a test for one system":            {root: "#[cfg(windows)]\n#[test]\nfn t() {}\n", unit: true, integration: true},
+		"a benchmark in test scope":        {root: "#[cfg(test)]\nmod t {\n#[bench]\nfn b() {}\n}\n", unit: true, integration: true},
+		"a helper in test scope":           {root: "#[cfg(test)]\nfn helper() { println!(); }\n"},
+		"helpers in a test module":         {root: "#[cfg(test)]\nmod t {\nuse a::B;\n#[derive(Debug, Clone)]\n#[allow(dead_code)]\nstruct S;\nfn f() {}\n}\n"},
+		"a macro value in a test module":   {root: "#[cfg(test)]\nmod t {\nconst S: &str = concat!(\"a\", \"b\");\n}\n"},
+		"a test nested in a function":      {root: "fn f() {\n#[test]\nfn t() {}\n}\n"},
+		"rstest in a test module":          {root: "#[cfg(test)]\nmod t {\n#[rstest]\nfn t() {}\n}\n", unit: true, integration: true},
+		"proptest in a test module":        {root: "#[cfg(test)]\nmod t {\nproptest! {\n#[test]\nfn t(x in 0..9) {}\n}\n}\n", unit: true, integration: true},
+		"a macro call in a test module":    {root: "#[cfg(test)]\nmod t {\nmake_tests!(a, b);\n}\n", unit: true, integration: true},
+		"a derive in a test module":        {root: "#[cfg(test)]\nmod t {\n#[derive(TS)]\nstruct S;\n}\n", unit: true, integration: true},
+		"a macro call outside test scope":  {root: "make_items!(a, b);\n", integration: true},
+		"a derive outside test scope":      {root: "#[derive(TS)]\nstruct S;\n", integration: true},
+		"a test in a test file":            {root: "#[cfg(test)]\nmod m;\n", module: "#[test]\nfn t() {}\n", unit: true, integration: true},
+		"rstest in a test file":            {root: "#[cfg(test)]\nmod m;\n", module: "#[rstest]\nfn t() {}\n", unit: true, integration: true},
+		"helpers in a test file":           {root: "#[cfg(test)]\nmod m;\n", module: "pub fn helper() {}\n"},
+		"rstest in a file with inner cfg":  {root: "mod m;\n", module: "#![cfg(test)]\n#[rstest]\nfn t() {}\n", unit: true, integration: true},
+		"helpers in a file with inner cfg": {root: "mod m;\n", module: "#![cfg(test)]\npub fn helper() {}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			read, exists := memFS(map[string]string{"src/lib.rs": c.root, "src/m.rs": c.module})
+			tree, err := LoadCrate("src/lib.rs", read, exists)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if integration := mayHoldTests(tree); integration != c.integration {
+				t.Errorf("integration = %v, want %v", integration, c.integration)
+			}
+			const lib = `rust_library(name = "a", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")` + "\n"
+			for build, want := range map[string]bool{
+				"": c.unit,
+				lib + `rust_test(name = "other", crate = ":b")`:                             c.unit,
+				lib + `rust_test(name = "own", crate = ":a")`:                               c.integration,
+				`rust_test(name = "own", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")`: c.integration,
+			} {
+				file, loadErr := rule.LoadData("BUILD.bazel", "", []byte(build))
+				if loadErr != nil {
+					t.Fatal(loadErr)
+				}
+				args := language.GenerateArgs{Config: config.New(), File: file}
+				if got := needsUnitTest(args, "src/lib.rs", tree); got != want {
+					t.Errorf("unit test = %v, want %v, with BUILD file %q", got, want, build)
+				}
 			}
 		})
 	}

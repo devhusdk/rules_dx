@@ -29,6 +29,7 @@ single_version_override(
         "//patches/rules_rs:crate_directories.patch",
         "//patches/rules_rs:crate_license_texts.patch",
         "//patches/rules_rs:libfuzzer_sys_windows_abort.patch",
+        "//patches/rules_rs:wasm_bindgen_test_runner_no_tests.patch",
     ],
     version = "0.2.7",
 )
@@ -84,6 +85,7 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_config_remap.patch",
         "//patches/rules_rust:build_script_host_target_cc.patch",
         "//patches/rules_rust:rust_check_action.patch",
+        "//patches/rules_rust:extern_noprelude.patch",
     ],
     strip = 1,
 )

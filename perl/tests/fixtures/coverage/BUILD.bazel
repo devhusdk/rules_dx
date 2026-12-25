@@ -6,7 +6,10 @@ package(default_visibility = ["//visibility:public"])
 perl_test(
     name = "coverage_probe_test",
     srcs = ["probe.t"],
-    data = ["hello.pl"],
+    data = [
+        "forks.pl",
+        "hello.pl",
+    ],
 )
 
 real_source_target(

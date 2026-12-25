@@ -84,8 +84,9 @@ erlang_ct_test(
 - Tests run against `app` compiled with `TEST` defined. `app` names an
   `erlang_app` itself, not an `alias` or an `elixir_app`.
 - Applications the tests use, but `app` does not, go in `deps`.
-- A target without a test function fails. So does a suite that lists no test
-  case, raises in `all/0`, names an unknown group or stops the runtime.
+- A target without a test function fails. So does a test or suite that stops the
+  runtime, and a suite that lists no test case, raises in `all/0` or names an
+  unknown group.
   A skipped suite or a group filter that matches nothing does not.
 
 ## Move from rules_erlang

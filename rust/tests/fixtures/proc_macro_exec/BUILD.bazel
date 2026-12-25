@@ -51,6 +51,10 @@ upstream_rust_proc_macro(
     srcs = ["upstream_macro.rs"],
     data = [":upstream_macro_data"],
     edition = "2024",
+    visibility = [
+        "//rust/tests:__pkg__",
+        "//thrift/tests/fixtures/ids:__pkg__",
+    ],
     deps = [":macro_only"],
 )
 

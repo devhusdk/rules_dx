@@ -1,0 +1,5 @@
+include "named/size.fbs";
+
+table Area {
+  x: int;
+}

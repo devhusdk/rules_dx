@@ -24,9 +24,11 @@ thrift_library(
 
 thrift_rust_library(
     name = "tagged_rs",
+    testonly = True,
     library = ":tagged",
     deps = [
         ":ids_rs",
+        "//rust/tests/fixtures/proc_macro_exec:upstream_macro",
         "@dx_crates//serde_json",
     ],
 )

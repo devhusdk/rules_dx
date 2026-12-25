@@ -1,0 +1,35 @@
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
+
+flatbuffers_library(
+    name = "written",
+    srcs = ["area.fbs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//named",
+        "@schemas//shapes",  # keep
+    ],
+)
+
+flatbuffers_rust_library(
+    name = "written_rust",
+    library = ":written",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//named:crate",
+        "//tools:helper",
+        "@crates//:serde_json",
+        "@schemas//shapes:shapes_rust",
+    ],
+)
+
+flatbuffers_cc_library(
+    name = "written_cc",
+    visibility = ["//visibility:public"],
+    deps = [":written"],
+)
+
+flatbuffers_java_library(
+    name = "written_java",
+    visibility = ["//visibility:public"],
+    deps = [":written"],
+)

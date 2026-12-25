@@ -1,0 +1,20 @@
+load("@rules_dx//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
+
+thrift_library(
+    name = "selected",
+    srcs = ["length.thrift"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_rust_library(
+    name = "selected_rust",
+    library = ":selected",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//multi:multi_rust",
+        "//tools:helper",
+    ] + select({
+        "//tools:fast": ["//tools:quick"],
+        "//conditions:default": [],
+    }),
+)

@@ -21,7 +21,7 @@ SchemaRustCrateInfo = provider(
 )
 
 def _schema_rust_aspect_impl(_target, ctx):
-    return [src[SchemaRustCrateInfo] for src in ctx.rule.attr.srcs if SchemaRustCrateInfo in src][:1]
+    return [src[SchemaRustCrateInfo] for src in getattr(ctx.rule.attr, "srcs", []) if SchemaRustCrateInfo in src][:1]
 
 _schema_rust_aspect = aspect(
     implementation = _schema_rust_aspect_impl,

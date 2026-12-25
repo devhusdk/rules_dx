@@ -13,6 +13,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 type IDLSpec struct {
@@ -52,7 +53,6 @@ func idlBindingKinds(spec IDLSpec) map[string]rule.KindInfo {
 			MergeableAttrs: map[string]bool{b.Attr: true},
 		}
 		if b.Attr == "library" {
-			info.MergeableAttrs["deps"] = true
 			info.ResolveAttrs = map[string]bool{"deps": true}
 		}
 		kinds[b.Kind] = info
@@ -97,7 +97,7 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 			var imports any
 			if b.Attr == "library" {
 				r.SetAttr("library", ":"+lib.Name())
-				imports = boundLibrary{lib}
+				imports = bindLibrary(args, lib, r)
 			} else {
 				r.SetAttr("deps", []string{":" + lib.Name()})
 			}
@@ -121,7 +121,89 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 	return result
 }
 
-type boundLibrary struct{ rule *rule.Rule }
+type boundLibrary struct {
+	rule     *rule.Rule
+	file     *rule.File
+	written  build.Expr
+	keepDeps bool
+	hasDeps  bool
+}
+
+func bindLibrary(args language.GenerateArgs, lib, binding *rule.Rule) boundLibrary {
+	bound := boundLibrary{rule: lib, file: args.File}
+	if args.File == nil {
+		return bound
+	}
+	from := label.New(args.Config.RepoName, args.Rel, lib.Name())
+	var named, bindings []*rule.Rule
+	for _, r := range args.File.Rules {
+		switch {
+		case r.Kind() == lib.Kind() && r.Name() == lib.Name():
+			bound.written, bound.keepDeps = r.Attr("deps"), KeptAttr(r, "deps")
+		case r.Kind() != binding.Kind():
+		case r.Name() == binding.Name():
+			named = append(named, r)
+		case CanonicalLabel(from, r.AttrString("library")) == CanonicalLabel(from, ":"+lib.Name()):
+			bindings = append(bindings, r)
+		}
+	}
+	if len(named) > 0 {
+		bindings = named
+	}
+	bound.hasDeps = len(bindings) == 1 && bindings[0].Attr("deps") != nil
+	return bound
+}
+
+func (l boundLibrary) deps(from label.Label) (listed, all, dropped []string) {
+	generated := l.rule.AttrStrings("deps")
+	if l.written == nil {
+		return generated, generated, nil
+	}
+	merged := l.written
+	if !l.keepDeps {
+		merged = listMerger{from: from, file: l.file, resolved: "deps", generated: rule.ExprFromValue(generated)}.Merge(l.written)
+	}
+	values := func(expr build.Expr) []string {
+		items, _ := ReadItems(l.file, expr)
+		var out []string
+		for _, item := range items {
+			out = append(out, item.Value)
+		}
+		return out
+	}
+	all = values(merged)
+	kept := make(map[label.Label]bool)
+	for _, dep := range all {
+		kept[CanonicalLabel(from, dep)] = true
+	}
+	for _, dep := range values(l.written) {
+		if !kept[CanonicalLabel(from, dep)] {
+			dropped = append(dropped, dep)
+		}
+	}
+	return UnionLabels(from, generated, ListedStrings(merged)), all, dropped
+}
+
+type crateMerger struct {
+	listMerger
+	stale func(label.Label) bool
+}
+
+func (m crateMerger) Merge(old build.Expr) build.Expr {
+	items := ListStrings(m.generated)
+	written := NewWrittenLabels(m.from, items)
+	for _, dep := range ListedStrings(old) {
+		if !written.Has(dep) && !m.stale(m.label(dep)) {
+			items = append(items, &build.StringExpr{Value: dep})
+		}
+	}
+	generated := &build.ListExpr{}
+	for _, item := range items {
+		generated.List = append(generated.List, item)
+	}
+	m.generated = generated
+	return m.listMerger.Merge(old)
+}
 
 type idlLang struct {
 	*SingleLang
@@ -140,12 +222,17 @@ func (l idlLang) bindingImport(b IDLBinding, from label.Label, library string) r
 	return resolve.ImportSpec{Lang: l.Name(), Imp: b.Kind + " " + CanonicalLabel(from, library).String()}
 }
 
+func (l idlLang) crateImport(b IDLBinding, crate label.Label) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: l.Name(), Imp: b.Kind + " crate " + crate.String()}
+}
+
 func (l idlLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	b, ok := l.binding(r.Kind())
 	if !ok || f == nil || r.AttrString("library") == "" {
 		return l.SingleLang.Imports(c, r, f)
 	}
-	return []resolve.ImportSpec{l.bindingImport(b, label.New(c.RepoName, f.Pkg, r.Name()), r.AttrString("library"))}
+	from := label.New(c.RepoName, f.Pkg, r.Name())
+	return []resolve.ImportSpec{l.bindingImport(b, from, r.AttrString("library")), l.crateImport(b, CanonicalLabel(from, ":"+r.Name()))}
 }
 
 func (l idlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
@@ -155,21 +242,47 @@ func (l idlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Remot
 		l.SingleLang.Resolve(c, ix, rc, r, raw, from)
 		return
 	}
-	defer KeepComputed(r, from)
+	listed, all, dropped := library.deps(from)
 	var deps []string
-	for _, dep := range library.rule.AttrStrings("deps") {
+	needed := make(map[label.Label]bool)
+	replaced := make(map[label.Label]bool)
+	replace := func(dep string) {
+		if crate := CanonicalLabel(from, dep); crate.Repo == "" {
+			crate.Name += b.Infix
+			replaced[crate] = true
+		}
+	}
+	for _, dep := range dropped {
+		replace(dep)
+	}
+	for _, dep := range UnionLabels(from, listed, all) {
 		matches := ix.FindRulesByImportWithConfig(c, l.bindingImport(b, from, dep), l.Name())
+		for _, m := range matches {
+			needed[CanonicalLabel(from, m.Label.String())] = true
+		}
+		if len(matches) > 0 {
+			replace(dep)
+		}
 		if len(matches) > 1 {
 			generated := CanonicalLabel(from, dep).Name + b.Infix
 			matches = slices.DeleteFunc(matches, func(m resolve.FindResult) bool { return m.Label.Name != generated })
 		}
-		for _, m := range matches {
-			deps = append(deps, m.Label.Rel(from.Repo, from.Pkg).String())
+		if slices.Contains(listed, dep) {
+			for _, m := range matches {
+				deps = append(deps, m.Label.Rel(from.Repo, from.Pkg).String())
+			}
 		}
 	}
-	if deps = UnionLabels(from, deps); len(deps) > 0 {
-		r.SetAttr("deps", KeepSelects(from, deps))
+	deps = UnionLabels(from, deps)
+	if len(deps) == 0 && !library.hasDeps {
+		return
 	}
+	r.SetAttr("deps", crateMerger{
+		from: from, file: library.file, resolved: "deps", generated: rule.ExprFromValue(deps),
+		stale: func(crate label.Label) bool {
+			return !needed[crate] && (replaced[crate] || len(ix.FindRulesByImportWithConfig(c, l.crateImport(b, crate), l.Name())) > 0)
+		},
+	})
 }
 
 const QuotedString = `(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')`

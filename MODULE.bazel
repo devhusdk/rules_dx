@@ -1546,6 +1546,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_perl:manifest_runfiles_tree.patch",
         "//patches/rules_perl:toolchain_type_alias.patch",
+        "//patches/rules_perl:macos_pod.patch",
     ],
     pins = "//perl:pins.json",
     starlark = "BUILD.bazel",
@@ -1703,6 +1704,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_d:toolchain_type_alias.patch",
         "//patches/rules_d:cc_common_bzl_library.patch",
+        "//patches/rules_d:string_srcs_files.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",
@@ -2485,6 +2487,7 @@ single_version_override(
         "//patches/rules_swift:windows_unused_files.patch",
         "//patches/rules_swift:configuration_free_outputs.patch",
         "//patches/rules_swift:windows_response_file_quoting.patch",
+        "//patches/rules_swift:linux_link_deps_runtime_root.patch",
     ],
     version = "4.5.0",
 )
@@ -2830,9 +2833,6 @@ perl_toolchains = use_extension("//perl/private:hub.bzl", "perl_toolchains")
 use_repo(perl_toolchains, "dx_perl_toolchains")
 
 register_toolchains("//toolchains/perl:all")
-
-perl_pod = use_extension("//perl:extensions.bzl", "perl_pod")
-use_repo(perl_pod, "dx_perl_pod")
 
 perl_tools_cpan = use_extension("//perl:extensions.bzl", "cpan")
 perl_tools_cpan.lock(

@@ -58,16 +58,6 @@ config_setting(
 )
 
 config_setting(
-    name = "macos_opt",
-    constraint_values = ["@platforms//os:macos"],
-    values = {
-        "compilation_mode": "opt",
-        "strip": "sometimes",
-    },
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
     name = "sancov_build",
     constraint_values = ["@platforms//os:macos"],
     flag_values = {":kcov": "true"},

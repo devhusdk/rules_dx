@@ -48,8 +48,7 @@
 			"typescript_test": ["entry_point"]
 		},
 		"//zig:defs.bzl": {
-			"zig_binary": ["strip_link"],
-			"zig_test": ["dsymutil", "strip_link"]
+			"zig_test": ["dsymutil"]
 		}
 	},
 	"not_wrapped": {
@@ -168,11 +167,6 @@
 			{
 				"attribute": "dopts",
 				"note": "rules_dx adds `-w` and `-de` to your list. Set `warnings_as_errors = False` to leave out both. `-release` and `-boundscheck=off` need `unchecked_dopts = True`.",
-				"rules": ["d_binary", "d_library", "d_test"]
-			},
-			{
-				"attribute": "string_srcs",
-				"note": "Takes files as well as targets.",
 				"rules": ["d_binary", "d_library", "d_test"]
 			}
 		],

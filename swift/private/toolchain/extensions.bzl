@@ -62,15 +62,16 @@ def _swift_impl(module_ctx):
             )
         else:
             hub_repo(name = "dx_swift_linux_" + cpu, files = {".swift-version": linux["version"] + "\n", "BUILD.bazel": swift_linux_stub_build(cpu)})
-    if host == SWIFT_MACOS_CELL:
+    macos = pins["swift_macos"]
+    if host in macos["cells"]:
         standalone_toolchain(
             name = "dx_swift_macos_aarch64",
             platform = "xcode",
-            sha256 = pins["swift_macos"]["cells"][SWIFT_MACOS_CELL]["sha256"],
-            swift_version = pins["swift_macos"]["version"],
+            sha256 = macos["cells"][host]["sha256"],
+            swift_version = macos["version"],
         )
     else:
-        swift_macos_stub_repo(name = "dx_swift_macos_aarch64", swift_version = pins["swift_macos"]["version"])
+        swift_macos_stub_repo(name = "dx_swift_macos_aarch64", swift_version = macos["version"])
     for cpu, windows in SWIFT_WINDOWS.items():
         if host == windows.cell:
             standalone_toolchain(

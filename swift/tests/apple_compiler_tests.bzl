@@ -37,11 +37,11 @@ def _macos_tools_check(env, target):
     runfiles = [file.path for file in target[DefaultInfo].files.to_list() + target[DefaultInfo].default_runfiles.files.to_list()]
     asserts.equals(env, [], [tool for tool in ["llvm-cov", "swift"] if _USR + "bin/" + tool not in runfiles], "pinned tools the macOS launchers lack")
 
-def _apple_test(check, platform, make = platform_actions_test):
+def _apple_test(check, platform, exec_platform = "macos_arm64", make = platform_actions_test):
     return make(
         check,
         config_settings = {
-            "//command_line_option:extra_execution_platforms": [str(Label("//tools/platforms:macos_arm64"))],
+            "//command_line_option:extra_execution_platforms": [str(Label("//tools/platforms:" + exec_platform))],
             "//command_line_option:platforms": [str(platform)],
             "//command_line_option:xcode_version_config": str(Label("//apple/private/provisioning:managed_xcodes")),
         },
@@ -52,15 +52,26 @@ _macos_test = _apple_test(_macos_test_check, Label("//tools/platforms:macos_arm6
 
 _ios_test = _apple_test(_apple_compiler_check, Label("@apple_support//platforms:ios_arm64"))
 
+_ios_intel_test = _apple_test(_apple_compiler_check, Label("@apple_support//platforms:ios_arm64"), exec_platform = "macos_x86_64")
+
 _macos_tools_test = _apple_test(_macos_tools_check, Label("//tools/platforms:macos_arm64"), make = platform_target_test)
 
+_macos_intel_tools_test = _apple_test(_macos_tools_check, Label("//tools/platforms:macos_x86_64"), exec_platform = "macos_x86_64", make = platform_target_test)
+
 def swift_apple_compiler_tests(name, library, test):
-    """Asserts the iOS build of a swift_library, the macOS build of a swift_test and the macOS launchers run the pinned tools, on macOS or under --//config:cross_tests."""
+    """Asserts the iOS build of a swift_library, the macOS build of a swift_test and the macOS launchers run the pinned tools, the iOS build and the launchers also on an Intel Mac, on macOS or under --//config:cross_tests."""
     compatible_with = cross_tests_compatible_with(host = "macos_arm64")
+    intel_compatible_with = cross_tests_compatible_with(host = "macos_x86_64")
     _ios_test(
         name = name + "_ios",
         size = "small",
         target_compatible_with = compatible_with,
+        target_under_test = library,
+    )
+    _ios_intel_test(
+        name = name + "_ios_intel",
+        size = "small",
+        target_compatible_with = intel_compatible_with,
         target_under_test = library,
     )
     _macos_test(
@@ -84,4 +95,10 @@ def swift_apple_compiler_tests(name, library, test):
         target_compatible_with = compatible_with,
         target_under_test = name + "_tools",
     )
-    native.test_suite(name = name, tests = [name + "_ios", name + "_macos", name + "_macos_tools"])
+    _macos_intel_tools_test(
+        name = name + "_macos_intel_tools",
+        size = "small",
+        target_compatible_with = intel_compatible_with,
+        target_under_test = name + "_tools",
+    )
+    native.test_suite(name = name, tests = [name + suffix for suffix in ["_ios", "_ios_intel", "_macos", "_macos_tools", "_macos_intel_tools"]])

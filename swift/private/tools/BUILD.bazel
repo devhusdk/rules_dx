@@ -99,7 +99,7 @@ alias(
 swift_xcode_launcher(
     name = "swift_macos",
     data = ["@dx_swift_macos_aarch64//:files"],
-    target_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = ["@platforms//os:macos"],
     tool = "@dx_swift_macos_aarch64//:usr/bin/swift",
 )
 

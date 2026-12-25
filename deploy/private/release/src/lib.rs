@@ -492,7 +492,7 @@ pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<SbomEntry>, SbomError>
     let (set, packages) = match kind {
         "npm" => return pnpm_entries(text),
         "go" => {
-            let mut packages = locks::go_locked_packages(text).map_err(SbomError::Lock)?;
+            let mut packages = locks::go_locked_packages(text, &[]).map_err(SbomError::Lock)?;
             packages.retain(|package| package.source == PackageSource::Registry);
             ("go", packages)
         }

@@ -67,7 +67,7 @@ const CASES: &[Case] = &[
         )],
         env: "GO_MOD",
         package: ("example.com/forked", "v0.1.0"),
-        parse: locks::go_locked_packages,
+        parse: |text| locks::go_locked_packages(text, &[]),
         reason: "comes from the directory ../../forked",
         revision: None,
     },

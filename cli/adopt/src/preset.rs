@@ -184,15 +184,18 @@ pub fn preflight_preset(root: &Path) -> Result<(), AdoptError> {
     Ok(())
 }
 
-fn sets_registry(root: &Path) -> bool {
+pub(crate) fn own_rc_lines(root: &Path) -> Vec<dx_rc::Line> {
     let read_file = |path: &Path| {
         let text = fs::read_to_string(path).ok()?;
         Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
     };
-    let lines = dx_rc::own_rc(root, &read_file, &|path| {
+    dx_rc::own_rc(root, &read_file, &|path| {
         git_ignores_in_workspace(root, path)
-    });
-    dx_rc::any_line_sets(&lines, &[dx_rc::REGISTRY_FLAG])
+    })
+}
+
+fn sets_registry(root: &Path) -> bool {
+    dx_rc::any_line_sets(&own_rc_lines(root), &[dx_rc::REGISTRY_FLAG])
 }
 
 #[inline]

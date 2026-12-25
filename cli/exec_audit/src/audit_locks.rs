@@ -257,7 +257,7 @@ fn parse_one_lock(
             }
             _ => Ok(Vec::new()),
         },
-        Ecosystem::Go => locks::go_locked_packages(text),
+        Ecosystem::Go => locks::go_locked_packages(text, &dependency_sets::go_settings(workspace)?),
         Ecosystem::Maven => match rel.rsplit('/').next() {
             Some(name)
                 if Path::new(name)

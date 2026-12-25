@@ -1,11 +1,12 @@
-use super::MODULE_BAZEL;
 use super::file_checks::{in_dir, read_or};
+use super::go_settings::{bazelrc_settings, module_settings};
 use super::lock_files::{self, cabal_freeze, composer_lock, json_locks, julia_manifest};
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::lock_of;
 use crate::module_pin::read_build_file;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::{DxError, Location};
+use dx_gomod::PRIVATE_MODULE_SETTINGS;
 use dx_lockfiles::cabal_freeze::freeze;
 use dx_lockfiles::cpanfile_snapshot;
 use std::fs;
@@ -306,18 +307,20 @@ pub(super) fn check_go_layout(
             )));
         }
     }
-    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
-        .map_err(read_or(MODULE_BAZEL, |error| {
-            unsupported(format!("cannot read {MODULE_BAZEL}: {error}"))
-        }))?;
-    if root.lines().any(|line| {
-        let code = line.split('#').next().unwrap_or("");
-        code.contains("go_env")
-    }) {
+    if !module_settings(workspace)?.is_empty() {
         return Err(unsupported(
             "go sets use the default public proxy and checksum database and do not read go_deps.config(go_env=...); private modules are not supported"
                 .to_owned(),
         ));
+    }
+    if let Some(setting) = bazelrc_settings(workspace)
+        .iter()
+        .find(|setting| PRIVATE_MODULE_SETTINGS.contains(&setting.name.as_str()))
+    {
+        return Err(unsupported(format!(
+            "go sets use the default public proxy and checksum database and do not read {} from .bazelrc; private modules are not supported",
+            setting.name
+        )));
     }
     Ok(())
 }

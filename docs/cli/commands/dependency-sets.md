@@ -80,6 +80,7 @@ use_repo(pnpm, "pnpm")
 - A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` fails with `offline_required`.
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
 - `dx security` reads the registry of a package from its `tarball` in the lock. A package without one comes from the registry that `.npmrc` or `pnpm-workspace.yaml` in the set directory sets for its scope, or else from npmjs.
+- dx cannot see a registry that only your own `.npmrc` or your environment sets. If you wrote the lock with one, `dx security` treats its packages as npmjs packages and can report a private package as clean. Set the registry in the `.npmrc` or `pnpm-workspace.yaml` of the set directory instead.
 - `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. `pnpm import` writes the lock from a `package-lock.json` or `yarn.lock`. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
 - The set is unsupported when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
 - `pnpm-lock.yaml` holds no licenses, so `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `family = "npm"`.
@@ -183,13 +184,14 @@ go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//third_party/go:go.mod")
 ```
 
-- The `go.mod` must parse and have no local-path `replace`. A root `MODULE.bazel` that mentions `go_env` makes the set unsupported.
+- The `go.mod` must parse and have no local-path `replace`. `go_env` or `go_env_inherit` in `go_deps.config` makes the set unsupported. So does a `GOPRIVATE`, `GONOPROXY` or `GONOSUMDB` that `.bazelrc` sets with `--repo_env` or `--action_env`.
 - dx copies `go.mod` and `go.sum` to a scratch directory and runs `bazel run @rules_dx//go/private/tools:go -- -C <scratch>/out mod download all` with `GOENV=off`, `GOWORK=off`, `GOTOOLCHAIN=local`, `GOFLAGS=-modcacherw` and an empty module cache. The Go SDK that rules_go registers must be 1.20 or newer, for `go -C`. It never edits `go.mod`; a changed `go.mod` fails the set.
 - A check compares the generated `go.sum` with the committed one. `--apply` writes `go.sum` when the bytes differ. Entries are added, never pruned; prune with `go mod tidy`.
 - It uses Go's public proxy and checksum database. Private modules are unsupported. A host `GOPROXY`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, `GONOSUMCHECK`, `GOSUMDB`, `GOINSECURE`, `GOVCS` or `GOAUTH` makes the set unsupported.
 - `--offline` fails with `offline_required` in both modes.
 - A set takes no `set:package` without a version. Edit the `require` in `go.mod` and run `dx update --apply <set>`, or run `dx update <set>:<module> <version>`.
-- `dx security` matches `go.mod` requirements against the `go` advisories.
+- `dx security` matches `go.mod` requirements against the `go` advisories. It reads `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, `GOPROXY` and `GOSUMDB` from `go_deps.config` and from `--repo_env` and `--action_env` in `.bazelrc`. A module that one of the first three matches is unassessed. So is every module when `GOPROXY` names a private proxy or only `direct`, when `GOSUMDB` is not Go's own, or when one of them is inherited from your environment.
+- dx cannot see Go settings that only your shell or `go env -w` sets. It then treats a private module as public and can report it as clean. Set `GOPRIVATE` in `go_deps.config` instead.
 
 ## ruby
 

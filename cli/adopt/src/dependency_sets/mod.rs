@@ -1,6 +1,7 @@
 mod backends;
 mod discovery;
 mod file_checks;
+mod go_settings;
 mod hubs;
 mod layouts;
 mod lock_files;
@@ -19,6 +20,7 @@ pub use self::discovery::{
     UnlockedHub, discover, discover_with_dirs, load, unbuilt_cargo_packages, unlocked_hubs,
 };
 pub use self::file_checks::{check_backend_settings, check_files};
+pub use self::go_settings::go_settings;
 pub use self::hubs::{
     cargo_fetch_repository, check_lock_ready, flutter_pub_set, maven_resolver_set, resolver_applies,
 };

@@ -154,6 +154,9 @@ dx reads the registry of each package from the lock files of `cargo`, `composer`
 - A package from any other registry than the public one, such as crates.io or PyPI, is unassessed.
 - A package that can come from the public registry and a private one is checked against the advisories and is also unassessed.
 - A package whose registry the lock file does not name is unassessed. A mirror does not cover it.
+- `pnpm-lock.yaml` and `go.mod` name no registry, so dx reads it from the files of the project: `.npmrc` and `pnpm-workspace.yaml` for [`npm`](dependency-sets.md#npm), `go_deps.config` and `.bazelrc` for [`go`](dependency-sets.md#go). Without a setting there, dx assumes the public registry.
+
+dx does not read your own `.npmrc`, your environment or the settings of `go env -w`. A registry that only they set stays unseen, and dx can report your private packages as clean. For npm, put the registry in the `.npmrc` or `pnpm-workspace.yaml` of the project. For Go, put `GOPRIVATE` in `go_deps.config`.
 
 If the registry only mirrors the public one, list its URL at the top of `security.toml`. dx then checks its packages like public ones:
 

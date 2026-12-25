@@ -1,6 +1,47 @@
-use crate::locks::go_locked_packages;
+use crate::locks;
 use crate::vuln;
 use crate::vuln::{Advisory, LockedPackage, PackageSource};
+use dx_error::DxError;
+use dx_gomod::GoSetting;
+
+fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    locks::go_locked_packages(text, &[])
+}
+
+#[test]
+fn go_private_patterns_match_leading_path_elements() {
+    for (patterns, module, is_private) in [
+        ("corp.example.com", "corp.example.com/own", true),
+        ("corp.example.com", "corp.example.com.evil/own", false),
+        ("*.example.com", "corp.example.com/own/v2", true),
+        ("*.example.com", "example.com/own", false),
+        ("*", "example.com/own", true),
+        ("example.com/*/tool", "example.com/own/tool/v2", true),
+        ("example.com/*/tool", "example.com/own/deep/tool", false),
+        ("example.com/own/", "example.com/own", true),
+        ("example.com/own/tool", "example.com/own", false),
+        ("example.com/[a-m]*", "example.com/own", false),
+        ("example.com/[^a-m]*", "example.com/own", true),
+        ("example.org, example.com", "example.com/own", true),
+        ("", "example.com/own", false),
+        ("none", "example.com/own", false),
+    ] {
+        let text = format!("module example.com/m\n\nrequire {module} v1.0.0\n");
+        let setting = GoSetting {
+            name: "GOPRIVATE".to_owned(),
+            value: Some(patterns.to_owned()),
+        };
+        let packages = locks::go_locked_packages(&text, &[setting]).expect(patterns);
+        let sources: Vec<PackageSource> =
+            packages.into_iter().map(|package| package.source).collect();
+        let want = if is_private {
+            PackageSource::Git(format!("https://{module}"))
+        } else {
+            PackageSource::Registry
+        };
+        assert_eq!(sources, [want], "{patterns} {module}");
+    }
+}
 
 #[test]
 fn go_mod_parses_require_block_and_single_line_with_comments() {

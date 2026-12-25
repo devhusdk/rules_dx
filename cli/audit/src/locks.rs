@@ -19,6 +19,9 @@ mod locks_dub;
 #[path = "locks_dx.rs"]
 mod locks_dx;
 
+#[path = "locks_go.rs"]
+mod locks_go;
+
 #[path = "locks_julia.rs"]
 mod locks_julia;
 
@@ -54,8 +57,6 @@ mod locks_tests;
 mod locks_uv;
 
 use crate::vuln::{LockedPackage, PackageSource};
-use dx_error::DxError;
-use dx_gomod::GoReplacementTarget;
 
 pub use locks_bazel::*;
 pub use locks_cabal::*;
@@ -64,6 +65,7 @@ pub use locks_composer::*;
 pub use locks_cpan::*;
 pub use locks_dub::*;
 pub use locks_dx::*;
+pub use locks_go::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;
 pub use locks_maven::*;
@@ -74,36 +76,6 @@ pub use locks_pub::*;
 pub use locks_ruby::*;
 pub use locks_swift::*;
 pub use locks_uv::*;
-
-#[inline]
-pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let file = dx_gomod::parse_mod(text).map_err(DxError::failure)?;
-    if file.module.is_empty() {
-        return Err(DxError::failure("invalid lock: missing module directive"));
-    }
-    let mut out = Vec::new();
-    for requirement in &file.require {
-        match file
-            .replacement_for(&requirement.module, &requirement.version)
-            .map(|replacement| &replacement.target)
-        {
-            Some(GoReplacementTarget::Module { module, version }) => {
-                out.push(LockedPackage::new("go", module, version));
-            }
-            Some(GoReplacementTarget::FilePath(path)) => out.push(LockedPackage {
-                source: PackageSource::Directory(path.clone()),
-                ..LockedPackage::new("go", &requirement.module, &requirement.version)
-            }),
-            None => out.push(LockedPackage::new(
-                "go",
-                &requirement.module,
-                &requirement.version,
-            )),
-        }
-    }
-    sort_unique(&mut out);
-    Ok(out)
-}
 
 pub(crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)

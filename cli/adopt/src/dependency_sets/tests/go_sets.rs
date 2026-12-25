@@ -92,10 +92,14 @@ fn go_layout_refuses_what_staging_cannot_reproduce() {
     ));
     let extra: &[&str] = &["third_party/go/go.sum", "third_party/go/go.work.sum"];
     let replaced = format!("{GO_MOD_TEXT}\nreplace example.com/x => ../x\n");
+    let go_deps =
+        format!("{GO_MODULE}go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n");
     let with_env =
-        format!("{GO_MODULE}\ngo_deps.config(go_env = {{\"GOPRIVATE\": \"corp.example.com\"}})\n");
-    let cases: [(&[&str], &str, &str, &str); 4] = [
+        format!("{go_deps}go_deps.config(go_env = {{\"GOPRIVATE\": \"corp.example.com\"}})\n");
+    let inherited = format!("{go_deps}go_deps.config(go_env_inherit = [\"GOPRIVATE\"])\n");
+    let cases: [(&[&str], &str, &str, &str); 5] = [
         (&GO_SUM, with_env.as_str(), GO_MOD_TEXT, "go_env"),
+        (&GO_SUM, inherited.as_str(), GO_MOD_TEXT, "go_env"),
         (extra, GO_MODULE, GO_MOD_TEXT, "exactly"),
         (&GO_SUM, GO_MODULE, replaced.as_str(), "local path"),
         (&GO_SUM, GO_MODULE, "not a go.mod {", "cannot parse"),
@@ -104,5 +108,55 @@ fn go_layout_refuses_what_staging_cannot_reproduce() {
         let (scratch_7, set_2) = go_workspace(locks, module, go_mod);
         let detail = go_detail(check_backend_settings(scratch_7.path(), &set_2));
         assert!(detail.contains(want), "{want}: {detail}");
+    }
+}
+
+#[test]
+fn go_layout_reads_private_settings_from_includes_and_the_bazelrc() {
+    let go_deps = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n";
+    let private =
+        format!("{go_deps}go_deps.config(go_env = {{\"GOPRIVATE\": \"corp.example.com\"}})\n");
+    let included = format!("{GO_MODULE}include(\"//:go.MODULE.bazel\")\n");
+    let proxy = "common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io\n";
+    for (module, include, bazelrc, want) in [
+        (included.as_str(), go_deps, "", None),
+        (included.as_str(), private.as_str(), "", Some("go_env")),
+        (GO_MODULE, "", proxy, None),
+        (
+            GO_MODULE,
+            "",
+            "common --repo_env=GOPRIVATE=corp.example.com\n",
+            Some("GOPRIVATE"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "build --action_env GONOPROXY=corp.example.com\n",
+            Some("GONOPROXY"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "common --repo_env=GONOSUMDB\n",
+            Some("GONOSUMDB"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "# common --repo_env=GOPRIVATE=corp.example.com\n",
+            None,
+        ),
+    ] {
+        let (scratch, set) = go_workspace(&GO_SUM, module, GO_MOD_TEXT);
+        fs::write(scratch.path().join("go.MODULE.bazel"), include).expect("include");
+        fs::write(scratch.path().join(".bazelrc"), bazelrc).expect("bazelrc");
+        let result = check_backend_settings(scratch.path(), &set);
+        match want {
+            None => assert_eq!(result, Ok(()), "{include}{bazelrc}"),
+            Some(name) => {
+                let detail = go_detail(result);
+                assert!(detail.contains(name), "{include}{bazelrc}: {detail}");
+            }
+        }
     }
 }

@@ -1,6 +1,6 @@
 use super::{
     NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
-    manifest_of, named, run_with,
+    manifest_of, named, results_complete, run_with,
 };
 use crate::audit_live_tests::{write_advisory, write_cached};
 use crate::test_support::Harness;
@@ -352,6 +352,108 @@ fn consumer_go_set_reads_its_go_mod_and_the_go_snapshot() {
     let (code_5, out_5, err_3) = run_with(&["security", "--output=json", "go"], &runner, &harness);
     assert_eq!(code_5, 0i32, "{out_5}{err_3}");
     assert_eq!(findings(&out_5), [], "{out_5}");
+}
+
+#[test]
+fn a_go_module_that_the_project_marks_private_is_unassessed() {
+    let env =
+        |name: &str, value: &str| format!("go_deps.config(go_env = {{\"{name}\": \"{value}\"}})\n");
+    let own = "https://corp.example.com";
+    let proxy = "https://go.example.com";
+    let public = "https://proxy.golang.org";
+    let git = Some(format!("the Git repository {own}"));
+    let private = Some(format!("the private registry {proxy}"));
+    let unnamed = Some("a registry that the lock file does not name".to_owned());
+    for (case, config, bazelrc, source) in [
+        ("public", String::new(), String::new(), None),
+        (
+            "other",
+            env("GOPRIVATE", "example.org"),
+            String::new(),
+            None,
+        ),
+        (
+            "private",
+            env("GOPRIVATE", "example.org,corp.*.com"),
+            String::new(),
+            git.clone(),
+        ),
+        (
+            "no-proxy",
+            env("GONOPROXY", "corp.example.com/own/"),
+            String::new(),
+            git.clone(),
+        ),
+        (
+            "no-sum",
+            env("GONOSUMDB", "corp.example.com"),
+            String::new(),
+            git.clone(),
+        ),
+        (
+            "proxy",
+            env("GOPROXY", &format!("{proxy}/made-up,direct")),
+            String::new(),
+            private.clone(),
+        ),
+        (
+            "public-proxy",
+            env("GOPROXY", &format!("{public},direct")),
+            String::new(),
+            None,
+        ),
+        (
+            "both-proxies",
+            env("GOPROXY", &format!("{public}|{proxy}")),
+            String::new(),
+            private,
+        ),
+        (
+            "direct",
+            env("GOPROXY", "direct"),
+            String::new(),
+            unnamed.clone(),
+        ),
+        (
+            "no-sum-db",
+            env("GOSUMDB", "off"),
+            String::new(),
+            unnamed.clone(),
+        ),
+        (
+            "inherited",
+            "go_deps.config(go_env_inherit = [\"GOPRIVATE\"])\n".to_owned(),
+            String::new(),
+            unnamed,
+        ),
+        (
+            "bazelrc",
+            String::new(),
+            "common --repo_env=GOPRIVATE=corp.example.com\n".to_owned(),
+            git,
+        ),
+    ] {
+        let module = format!("{}{config}", go_module());
+        let harness = consumer_harness(&format!("go-{case}"), &module, false);
+        harness.write_source(
+            &format!("g/{}", manifest_of(Ecosystem::Go)),
+            "module example.com/m\n\ngo 1.22\n\nrequire corp.example.com/own v1.0.0\n",
+        );
+        harness.write_source(
+            &format!("g/{}", Ecosystem::Go.lockfile()),
+            "corp.example.com/own v1.0.0 h1:abc=\n",
+        );
+        harness.write_source(".bazelrc", &bazelrc);
+        write_advisory(&harness, "go", NO_ADVISORIES);
+        let runner = clean_runner();
+        let (code, out, err) = run_with(&["security", "--output=json", "go"], &runner, &harness);
+        assert_eq!(code, i32::from(source.is_some()), "{case}: {out}{err}");
+        assert_eq!(results_complete(&out), source.is_none(), "{case}: {out}");
+        if let Some(source) = source {
+            let wanted = format!("corp.example.com/own in go comes from {source} at v1.0.0");
+            assert!(error_event(&out).1.contains(&wanted), "{case}: {out}");
+        }
+    }
 }
 
 #[test]

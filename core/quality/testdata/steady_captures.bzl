@@ -4,7 +4,7 @@ load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
+load("//core/quality:quality_tool.bzl", "DxQualityToolInfo", "helper_attr", "helper_target")
 load("//core/testing:config_subject.bzl", "config_attr", "config_transition")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "replay_aspect_requiring", "replay_tool")
@@ -23,7 +23,7 @@ _ToolsInfo = provider(
 )
 
 def _tools_aspect_impl(_target, ctx):
-    tools = [ctx.attr._dart_summary_analyzer, ctx.attr._jvm_host, ctx.attr._quality_exec, ctx.attr._quality_plan]
+    tools = [ctx.attr._dart_summary_analyzer] + [helper_target(dep) for dep in [ctx.attr._jvm_host, ctx.attr._quality_exec, ctx.attr._quality_plan]]
     for name in TOOL_DEFAULTS:
         flag = getattr(ctx.attr, "_" + name)
         tools.append(flag[DxQualityToolInfo].binary if DxQualityToolInfo in flag else flag)
@@ -34,9 +34,9 @@ _tools_aspect = aspect(
     doc = "Finds the tools of the quality actions, whose runfiles trees a replay stages.",
     attrs = {
         "_dart_summary_analyzer": attr.label(cfg = "exec", default = "@dart_analyzer_source//:summary_analyzer", executable = True),
-        "_jvm_host": attr.label(cfg = "exec", default = "@dx_prebuilt//:jvm_host", executable = True),
-        "_quality_exec": attr.label(cfg = "exec", default = "@dx_prebuilt//:quality_exec", executable = True),
-        "_quality_plan": attr.label(cfg = "exec", default = "@dx_prebuilt//dx:quality_plan", executable = True),
+        "_jvm_host": helper_attr("jvm_host"),
+        "_quality_exec": helper_attr("quality_exec"),
+        "_quality_plan": helper_attr("quality_plan"),
     } | {"_" + name: attr.label(default = "//config:" + name) for name in TOOL_DEFAULTS},
 )
 

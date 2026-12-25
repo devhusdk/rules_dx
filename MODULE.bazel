@@ -1033,6 +1033,8 @@ register_toolchains("//cc/private/toolchain/resource_compiler:all")
 
 register_toolchains("//core/exec:all")
 
+register_toolchains("//config/toolchains:all")
+
 gcc_toolchains = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains", dev_dependency = True)
 gcc_toolchains.toolchain(
     name = "custom_gcc_x86_64",

@@ -79,6 +79,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - Compilers and other tools that come from a Bazel toolchain, such as `clippy`, have no flag. Change the toolchain instead.
 - A flag that names any other kind of target fails and tells you how to wrap it.
 - `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
+- Bazel downloads a tool the first time a check runs it. `bazel query 'deps(//...)'` downloads none of them.
 
 ## Native languages
 

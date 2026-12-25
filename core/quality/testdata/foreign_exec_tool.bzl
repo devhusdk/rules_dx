@@ -1,4 +1,4 @@
-"""Names a quality tool that alone resolves on one foreign execution platform."""
+"""Names a shipped quality tool that alone resolves on one foreign execution platform."""
 
 load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
 
@@ -14,14 +14,14 @@ _exec_platform_transition = transition(
 )
 
 def _foreign_exec_tool_impl(ctx):
-    return [DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = None)]
+    return [ctx.attr.tool[DxQualityToolInfo]]
 
 foreign_exec_tool = rule(
     implementation = _foreign_exec_tool_impl,
-    doc = "Wraps a tool for a --@rules_dx//config:tool_<name> flag, built for platform as the execution platform.",
+    doc = "Forwards a shipped tool to a --@rules_dx//config:tool_<name> flag, built for platform as the execution platform.",
     cfg = _exec_platform_transition,
     attrs = {
-        "binary": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The tool: an executable target or a single file."),
         "platform": attr.label(mandatory = True, providers = [platform_common.PlatformInfo], doc = "Execution platform the tool resolves on."),
+        "tool": attr.label(mandatory = True, providers = [DxQualityToolInfo], doc = "The default of the tool's flag."),
     },
 )

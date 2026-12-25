@@ -1,10 +1,10 @@
 Upstream: held (hermeticbuild/hermetic-launcher)
-Why: Lets a launcher that is a data dependency of another program find the runfiles tree it is in when it starts without `RUNFILES_DIR` and `RUNFILES_MANIFEST_FILE`, as the shell launcher of rules_js does. The variables and the runfiles beside the launcher still come first. Goes after prefer_own_runfiles.patch.
+Why: Lets a launcher that is a data dependency of another program find the runfiles tree it is in when it starts without `RUNFILES_DIR` and `RUNFILES_MANIFEST_FILE`, as the shell launcher of rules_js does. It takes the innermost tree that holds the first runfile the launcher needs. The variables and the runfiles beside the launcher still come first, and a variable with an unusable value is an error that names it. Needs prefer_own_runfiles.patch first, whose search it shares. Before it can go upstream it needs a test in `integration-tests/integration_test.py`.
 diff --git a/README.md b/README.md
-index 36b6b94..7709bd6 100644
+index 36b6b94..b436688 100644
 --- a/README.md
 +++ b/README.md
-@@ -359,10 +359,11 @@ template for longer invocations. The finalizer also accepts the internal
+@@ -359,10 +359,12 @@ template for longer invocations. The finalizer also accepts the internal
  
  ### Runfiles discovery
  
@@ -13,62 +13,134 @@ index 36b6b94..7709bd6 100644
  
  1. `$RUNFILES_DIR` and `$RUNFILES_MANIFEST_FILE`
  2. `<executable>.runfiles/` and `<executable>.runfiles_manifest`
-+3. The innermost `*.runfiles/` directory that contains the launcher
++3. The innermost `*.runfiles/` directory around the launcher that holds the first
++   runfile it needs, only when both variables are unset or empty
  
  Valid environment-provided sources take precedence over adjacent sources. When both
  sources exist at the same precedence, the runfiles directory wins on platforms that
+diff --git a/launcher/private/runtime/launcher.h b/launcher/private/runtime/launcher.h
+index d8157de..176a65d 100644
+--- a/launcher/private/runtime/launcher.h
++++ b/launcher/private/runtime/launcher.h
+@@ -43,6 +43,35 @@ static Str readText(Str &cursor) {
+   cursor += len(cursor) + 1;
+   return s;
+ }
++#if HL_RUNFILES
++// Return the first runfile that the arguments or the environment name.
++static Str firstRunfile(Str cur) {
++  for (bool environment = false;;) {
++    if (!*cur) {
++      if (environment)
++        return nullptr;
++      environment = true;
++      ++cur;
++      continue;
++    }
++    if (environment) {
++      readText(cur);
++      cur += *cur == '<' || *cur == '>';
++    }
++    bool pieces = *cur == 't';
++    cur += pieces;
++    while (!pieces || *cur) {
++      bool runfile = *cur++ == 'r';
++      Str s = readText(cur);
++      if (runfile && *s && !absolute(s))
++        return s;
++      if (!pieces)
++        break;
++    }
++    cur += pieces;
++  }
++}
++#endif
+ static Str value(Arena &a, Runfiles &rf, Str &cur, Str *identity = nullptr) {
+   char type = *cur++;
+ #if HL_TEMPLATES
+@@ -164,7 +193,7 @@ extern "C" [[noreturn]] void start_linux(usize *stack) {
+   Runfiles rf;
+ #if HL_RUNFILES
+   if (flags & 3)
+-    rf.discover(p, flags & 8 ? cur + 1 : nullptr);
++    rf.discover(p, flags & 8 ? cur + 1 : nullptr, firstRunfile(cur));
+ #endif
+   Str identity = nullptr;
+ #ifdef HL_ARGC
 diff --git a/launcher/private/runtime/runfiles.h b/launcher/private/runtime/runfiles.h
-index 1bf47e2..769156a 100644
+index 1bf47e2..dc5e3ae 100644
 --- a/launcher/private/runtime/runfiles.h
 +++ b/launcher/private/runtime/runfiles.h
-@@ -151,19 +151,27 @@ struct Runfiles {
+@@ -151,39 +151,57 @@ struct Runfiles {
  #endif
      return file;
    }
-+  // Return the innermost runfiles tree around file[0, end) and move end to it.
-+  static Str enclosingTree(Arena &a, Str file, usize &end) {
-+    while (end && end-- > 9) {
-+      bool separator = file[end] == '/';
-+#ifdef _WIN32
-+      separator = separator || file[end] == '\\';
-+#endif
-+      if (separator && prefix(file + end - 9, ".runfiles"))
-+        return a.copy(file, end);
-+    }
-+    return nullptr;
-+  }
- #if HL_OWN
-   bool selectOwn(Arena &a, Str file, Str key) {
-     Str tree = a.cat(file, ".runfiles");
-     bool found = exists(joinPath(a, tree, key));
+-#if HL_OWN
+-  bool selectOwn(Arena &a, Str file, Str key) {
+-    Str tree = a.cat(file, ".runfiles");
+-    bool found = exists(joinPath(a, tree, key));
 -    for (usize n = len(file); !found && n-- > 9;) {
--      bool separator = file[n] == '/';
--#ifdef _WIN32
--      separator = separator || file[n] == '\\';
--#endif
--      if (separator && prefix(file + n - 9, ".runfiles")) {
++  // Use the innermost runfiles tree around the launcher that holds key. A
++  // source directory can have the name of a tree.
++  bool selectEnclosing(Arena &a, Str file, Str key) {
++    for (usize n = len(file); n-- > 9;) {
+       bool separator = file[n] == '/';
+ #ifdef _WIN32
+       separator = separator || file[n] == '\\';
+ #endif
+       if (separator && prefix(file + n - 9, ".runfiles")) {
 -        tree = a.copy(file, n);
 -        found = exists(joinPath(a, tree, key));
--      }
-+    for (usize end = len(file); !found;) {
-+      tree = enclosingTree(a, file, end);
-+      if (!tree)
-+        break;
-+      found = exists(joinPath(a, tree, key));
++        Str tree = a.copy(file, n);
++        if (!key || exists(joinPath(a, tree, key))) {
++          dir = tree;
++          return true;
++        }
+       }
      }
-     if (found)
-       dir = tree;
-@@ -182,7 +190,12 @@ struct Runfiles {
+-    if (found)
+-      dir = tree;
+-    return found;
++    return false;
++  }
++#if HL_OWN
++  bool selectOwn(Arena &a, Str file, Str key) {
++    Str tree = a.cat(file, ".runfiles");
++    if (!exists(joinPath(a, tree, key)))
++      return selectEnclosing(a, file, key);
++    dir = tree;
++    return true;
+   }
+ #endif
+-  void discover(Process &p, Str own) {
++  void discover(Process &p, Str own, Str key) {
+     Arena &a = p.mem;
+ #if HL_OWN
+     if (own && selectOwn(a, launcherPath(p), own))
+       return;
+ #endif
+-    if (select(a, envValue(p.env, "RUNFILES_DIR"),
+-               envValue(p.env, "RUNFILES_MANIFEST_FILE"), false,
++    Str envDir = envValue(p.env, "RUNFILES_DIR");
++    Str envManifest = envValue(p.env, "RUNFILES_MANIFEST_FILE");
++    if (select(a, envDir, envManifest, false,
+                envValue(p.env, "RUNFILES_MANIFEST_ONLY")))
        return;
      Str file = launcherPath(p);
      Str d = a.cat(file, ".runfiles");
 -    if (!select(a, d, a.cat(d, "_manifest"), true))
+-      fail("Failed to initialize runfiles for ", file);
 +    if (select(a, d, a.cat(d, "_manifest"), true))
 +      return;
-+    // A data dependency started without the runfiles environment.
-+    usize end = len(file);
-+    dir = enclosingTree(a, file, end);
-+    if (!dir)
-       fail("Failed to initialize runfiles for ", file);
++    bool badDir = envDir && *envDir, badManifest = envManifest && *envManifest;
++    // Only an unset environment falls back, so a wrong value stays an error.
++    if (!badDir && !badManifest && selectEnclosing(a, file, key))
++      return;
++    if (badDir)
++      file = a.cat(file, a.cat(", unusable RUNFILES_DIR=", envDir));
++    if (badManifest)
++      file = a.cat(file, a.cat(", unusable RUNFILES_MANIFEST_FILE=", envManifest));
++    fail("Failed to initialize runfiles for ", file);
    }
    // A leading space marks an escaped Bazel manifest line. Only the
+   // logical name escapes spaces. Both fields escape backslashes and LF.

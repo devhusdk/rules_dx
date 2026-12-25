@@ -1,4 +1,4 @@
-"""Tests of the native launcher of a js_binary, the one it always has on Windows, built from our patched source on every host."""
+"""Tests of the native launcher of a js_binary, the one it always has on Windows, and of the one built from our patched source."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
@@ -11,8 +11,8 @@ _HERMETIC = "@aspect_rules_js//js:use_hermetic_launcher"
 _EXTRA_TOOLCHAINS = "//command_line_option:extra_toolchains"
 _LAUNCHER_KINDS = ["finalizer", "template"]
 
-def _hermetic_transition_impl(settings, _attr):
-    launchers = [str(Label("//javascript/tests:source_launcher_%s" % kind)) for kind in _LAUNCHER_KINDS]
+def _hermetic_transition_impl(settings, attr):
+    launchers = [str(Label("//javascript/tests:source_launcher_%s" % kind)) for kind in _LAUNCHER_KINDS] if attr.from_source else []
     return {
         _EXTRA_TOOLCHAINS: settings[_EXTRA_TOOLCHAINS] + launchers,
         _HERMETIC: True,
@@ -33,13 +33,16 @@ def _native_js_binary_impl(ctx):
     )]
 
 native_js_binary = rule(
-    doc = "Exposes a js_binary with its native launcher from our patched source, on every host.",
+    doc = "Exposes a js_binary with its native launcher, on every host.",
     implementation = _native_js_binary_impl,
-    attrs = {"binary": attr.label(cfg = _hermetic_transition, doc = "The js_binary.", executable = True, mandatory = True)},
+    attrs = {
+        "binary": attr.label(cfg = _hermetic_transition, doc = "The js_binary.", executable = True, mandatory = True),
+        "from_source": attr.bool(doc = "Whether to take the launcher built from our patched source instead of the one users get on the host."),
+    },
 )
 
 def source_launcher_toolchains(name):
-    """Declares the toolchains of the launchers built from source, <name>_<kind>, which native_js_binary selects."""
+    """Declares the toolchains of the launchers built from source, <name>_<kind>, which native_js_binary selects with from_source."""
     for kind in _LAUNCHER_KINDS:
         native.toolchain(
             name = "%s_%s" % (name, kind),

@@ -109,8 +109,7 @@ fn consumer_npm_license_reports_unknown_until_inventoried() {
 fn an_npm_package_comes_from_the_registry_that_its_set_configures() {
     let own = "https://npm.example.com/own/";
     let public = "https://registry.npmjs.org/";
-    let wanted =
-        "react in frontend comes from the private registry https://npm.example.com at sha512-abc";
+    let wanted = "react in frontend comes from the private registry https://npm.example.com#65565c68c6c65b15f261e60d1f0015f4 at sha512-abc";
     for (case, file, settings, vulnerable, is_private) in [
         (
             "npm-public",

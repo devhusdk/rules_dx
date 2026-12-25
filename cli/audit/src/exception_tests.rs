@@ -725,6 +725,62 @@ fn a_package_exception_covers_its_source_in_its_set_only() {
 }
 
 #[test]
+fn a_package_exception_fits_only_the_exact_private_source() {
+    let accepted = "https://nexus.example.com/team-a/simple";
+    let target_source = |url: &str| PackageSource::PrivateRegistry(url.to_owned()).address();
+    for (source, found, covered) in [
+        (accepted, accepted, true),
+        (accepted, "https://nexus.example.com/team-a/simple/", true),
+        (
+            accepted,
+            "https://ci:made-up@nexus.example.com/team-a/simple?sig=made-up#made-up",
+            true,
+        ),
+        (accepted, "https://nexus.example.com/team-b/simple", false),
+        (accepted, "https://nexus.example.com/team-a", false),
+        (accepted, "https://nexus.example.com", false),
+        (
+            accepted,
+            "https://nexus.example.com:8443/team-a/simple",
+            false,
+        ),
+        (accepted, "http://nexus.example.com/team-a/simple", false),
+        (accepted, "https://other.example.com/team-a/simple", false),
+        ("https://[::1]:80a/a", "https://[::1]:80a/a", false),
+        ("https://[::1]:80a/a", "https://[::1]:80a/b", false),
+    ] {
+        let entry = PackageException {
+            target: PackageTarget {
+                package: "x".to_owned(),
+                revision: Some("1.0".to_owned()),
+                set: "web".to_owned(),
+                source: target_source(source),
+            },
+            reason: "Reviewed.".to_owned(),
+            expires: "2027-01-01".to_owned(),
+            line: 0,
+        };
+        for kind in [
+            PackageSource::Git,
+            PackageSource::PrivateRegistry,
+            PackageSource::Url,
+        ] {
+            let unassessed = Unassessed {
+                package: "x".to_owned(),
+                reason: UnassessedReason::Source(kind(found.to_owned())),
+                revision: Some("1.0".to_owned()),
+                set: "uv".to_owned(),
+            };
+            assert_eq!(
+                entry.covers_package("web", &unassessed),
+                covered,
+                "{source} {unassessed:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn every_bad_entry_keeps_its_line_and_label() {
     let text = "\
 [[exception]]

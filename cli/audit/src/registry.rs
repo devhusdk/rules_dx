@@ -1,7 +1,7 @@
 use url::Url;
 
 use crate::vuln::PackageSource;
-use crate::vuln_address::printed_address;
+use crate::vuln_address::site_address;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RegistryMirror {
@@ -13,7 +13,7 @@ impl RegistryMirror {
     #[must_use]
     #[inline]
     pub fn address(&self) -> String {
-        printed_address(self.url.as_str())
+        site_address(&self.url)
     }
 
     #[must_use]

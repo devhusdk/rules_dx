@@ -195,7 +195,11 @@ fn pnpm_tarballs_keep_their_version_and_are_never_assessed_as_registry_packages(
         [
             ("bar", "2.0.0", "the archive bar.tgz".to_owned()),
             ("foo", "1.2.0", "its public registry".to_owned()),
-            ("foo", "1.2.0", "the URL https://host".to_owned()),
+            (
+                "foo",
+                "1.2.0",
+                "the URL https://host#b8b11aa200992e486c705d6d8755bcdd".to_owned()
+            ),
         ]
     );
 }

@@ -229,14 +229,14 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
             "url",
             "{ url = \"https://made:up@example.com/made-up/x-1.0.tar.gz?sig=made-up\" }",
             "URL",
-            "https://example.com",
+            "https://example.com#46dd33573de7ddf2516b8cf4aae9d120",
             "1.0",
         ),
         (
             "private",
             "{ registry = \"https://pypi.corp.example/made-up/simple\" }",
             "private registry",
-            "https://pypi.corp.example",
+            "https://pypi.corp.example#e3ce0dd6b47fb71e0516607684cc9134",
             "1.0",
         ),
     ] {
@@ -367,6 +367,65 @@ fn a_package_exception_accepts_that_package_until_it_expires() {
 }
 
 #[test]
+fn a_package_exception_fits_only_the_exact_private_registry() {
+    let from = |address: &str| {
+        lock_with(&registry_package("x", "1.0").replace("https://pypi.org/simple", address))
+    };
+    let accepted = "https://nexus.example.com/team-a/simple";
+    let harness = consumer_harness("exact-registry", &uv_module(), true);
+    harness.write_source(&frontend_lock(), &from(accepted));
+    write_advisory(&harness, "pypi", NO_ADVISORIES);
+    let audit = || run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    let (code, out, err) = audit();
+    assert_eq!(code, 1i32, "{out}{err}");
+    let (_, message) = error_event(&out);
+    let spec = message
+        .split_once("--accept '")
+        .and_then(|(_, rest)| rest.split_once('\''))
+        .map(|(spec, _)| spec)
+        .expect("a line to paste");
+    let accept = [
+        "security",
+        "--output=json",
+        "--accept",
+        spec,
+        "--reason",
+        "Reviewed.",
+        "--expires",
+        "2999-01-01",
+    ];
+    let (accept_code, accept_out, accept_err) = run_with(&accept, &clean_runner(), &harness);
+    assert_eq!(accept_code, 0i32, "{accept_out}{accept_err}");
+    let policy = fs::read_to_string(harness.workspace.join("security.toml")).expect("policy");
+    for text in [&message, &policy] {
+        assert!(!text.contains("team-a"), "{text}");
+    }
+    for (address, exit) in [
+        (accepted, 0i32),
+        ("https://ci:made-up@nexus.example.com/team-a/simple", 0i32),
+        ("https://nexus.example.com/team-b/simple", 1i32),
+    ] {
+        harness.write_source(&frontend_lock(), &from(address));
+        let (found, found_out, found_err) = audit();
+        assert_eq!(found, exit, "{address}: {found_out}{found_err}");
+    }
+}
+
+#[test]
+fn a_package_from_an_unreadable_address_cannot_be_accepted() {
+    let git = git_package("x").replace("https://github.com/o/x.git", "https://[::1]:80a/made-up");
+    let harness = consumer_harness("unreadable", &uv_module(), true);
+    harness.write_source(&frontend_lock(), &lock_with(&git));
+    write_advisory(&harness, "pypi", NO_ADVISORIES);
+    let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        error_event(&out).1,
+        "audit security: incomplete assessment: x in pypi-frontend comes from the Git repository an unreadable address at abc"
+    );
+}
+
+#[test]
 fn accept_writes_an_entry_for_an_unassessed_package_and_renews_it() {
     let harness = consumer_harness("accept", &uv_module(), true);
     harness.write_source(&frontend_lock(), &lock_with(&git_package("x")));
@@ -429,7 +488,7 @@ fn consumer_one_version_from_two_sources_is_assessed_for_each() {
         );
         assert!(
             out.contains(
-                "django in pypi-frontend comes from the private registry https://pypi.corp.example at 3.2.0"
+                "django in pypi-frontend comes from the private registry https://pypi.corp.example#33af5c167627ef8c994721e2118716ca at 3.2.0"
             ),
             "{order}: {out}"
         );

@@ -146,8 +146,11 @@ fn git_and_private_packages_are_incomplete_never_clean() {
         .iter()
         .map(|item| (item.package.as_str(), item.reason.to_string()))
         .collect();
-    let git = "comes from the Git repository https://example.com".to_owned();
-    let private = "comes from the private registry https://example.com".to_owned();
+    let git = "comes from the Git repository https://example.com#fa139a0ca90f80656331d419576b6199"
+        .to_owned();
+    let private =
+        "comes from the private registry https://example.com#c556aac0297d8ab9a3d32deb48d2d881"
+            .to_owned();
     assert_eq!(
         reasons,
         [

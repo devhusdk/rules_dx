@@ -1602,7 +1602,7 @@ func TestRulesDxEditionMatchesVersions(t *testing.T) {
 func TestGenerateCargoAPIAndFailures(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "crates/app/Cargo.toml", "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\nserde_json = \"1\"\n[dev-dependencies]\ntempfile = \"3\"\n[lib]\npath = \"src/lib.rs\"\n")
-	fixture.Write(t, root, "crates/app/src/lib.rs", "use serde_json::Value;\n#[cfg(test)] use tempfile::tempdir;\n")
+	fixture.Write(t, root, "crates/app/src/lib.rs", "use serde_json::Value;\n#[cfg(test)] use tempfile::tempdir;\n#[test]\nfn t() {}\n")
 	l := &rustLang{}
 	result := fixture.GenerateAndFinish(l, withSubdirs(withBuildFile(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root, Exts: map[string]any{languageName: &rustConfig{corpus: true}}},

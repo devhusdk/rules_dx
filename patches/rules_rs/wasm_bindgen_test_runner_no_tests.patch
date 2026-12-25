@@ -1,0 +1,46 @@
+Upstream: held (wasm-bindgen/wasm-bindgen)
+Why: a `rust_wasm_bindgen_test` whose crate has no `#[wasm_bindgen_test]` function fails instead of passing with "no tests to run!". The `wasm-bindgen-cli` crate gets `test_runner_no_tests.patch`; it acts only under Bazel, where `TEST_TARGET` is set, and not when a filter leaves nothing. `//rust/tests/fixtures/empty:browser_test` checks it (held for wasm-bindgen/wasm-bindgen)
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -142,6 +142,8 @@
+         "wasm-bindgen",
+         "wasm-bindgen-test-runner",
+     ],
++    patch_args = ["-p1"],
++    patches = ["//rs/private/wasm_bindgen:test_runner_no_tests.patch"],
+     repositories = ["rrwbd"],
+ )
+ crate.annotation(
+diff --git a/rs/private/wasm_bindgen/BUILD.bazel b/rs/private/wasm_bindgen/BUILD.bazel
+--- a/rs/private/wasm_bindgen/BUILD.bazel
++++ b/rs/private/wasm_bindgen/BUILD.bazel
+@@ -7,6 +7,7 @@
+     "Cargo.lock",
+     "Cargo.toml",
+     "ring_clang_cl_aarch64_windows.patch",
++    "test_runner_no_tests.patch",
+ ])
+ 
+ [
+diff --git a/rs/private/wasm_bindgen/test_runner_no_tests.patch b/rs/private/wasm_bindgen/test_runner_no_tests.patch
+new file mode 100644
+--- /dev/null
++++ b/rs/private/wasm_bindgen/test_runner_no_tests.patch
+@@ -0,0 +1,16 @@
++Upstream: held (wasm-bindgen/wasm-bindgen)
++--- a/src/wasm_bindgen_test_runner.rs
+++++ b/src/wasm_bindgen_test_runner.rs
++@@ -198,6 +198,12 @@
++         }
++     }
++ 
+++    if tests.tests.is_empty() && tests.filtered == 0 {
+++        if let Ok(target) = env::var("TEST_TARGET") {
+++            bail!("{target} contains no tests. Add one, or remove the target.");
+++        }
+++    }
+++
++     if cli.list {
++         for test in tests.tests {
++             println!("{}: test", test.name);

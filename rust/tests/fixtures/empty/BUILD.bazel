@@ -7,20 +7,23 @@ load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
 package(default_testonly = True)
 
-[
-    rust_test(
-        name = kind + "_subject_test",
-        size = "small",
-        srcs = ["helpers_only.rs"],
-        crate_root = "helpers_only.rs",
-        tags = ["manual"],
-        **kwargs
-    )
-    for kind, kwargs in {
-        "sharded": {"shard_count": 2},
-        "wasi": {"platforms": ["wasip1_wasm32"]},
-    }.items()
-]
+rust_test(
+    name = "sharded_subject_test",
+    size = "small",
+    srcs = ["helpers_only.rs"],
+    crate_root = "helpers_only.rs",
+    shard_count = 2,
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "wasi_subject_test",
+    size = "small",
+    srcs = ["helpers_only.rs"],
+    crate_root = "helpers_only.rs",
+    platforms = ["wasip1_wasm32"],
+    tags = ["manual"],
+)
 
 [
     dx_conformance_fail_test(
@@ -29,10 +32,25 @@ package(default_testonly = True)
         text = "contains no tests. Add one, or remove the target.",
     )
     for kind in [
+        "browser",
         "sharded",
         "wasi",
     ]
 ]
+
+rust_wasm_bindgen_binary(
+    name = "browser_crate",
+    srcs = ["own_main.rs"],
+    crate_root = "own_main.rs",
+    tags = ["manual"],
+)
+
+rust_wasm_bindgen_test(
+    name = "browser_subject_test",
+    size = "small",
+    crate = ":browser_crate",
+    tags = ["manual"],
+)
 
 rust_test(
     name = "empty_shard_test",
@@ -74,17 +92,12 @@ rust_test(
     platforms = ["wasip1_wasm32"],
 )
 
-rust_wasm_bindgen_binary(
-    name = "browser_crate",
-    srcs = ["own_main.rs"],
-    crate_root = "own_main.rs",
-    tags = ["manual"],
-)
-
 rust_wasm_bindgen_test(
-    name = "browser_subject_test",
-    crate = ":browser_crate",
-    tags = ["manual"],
+    name = "browser_unmatched_filter_test",
+    size = "small",
+    srcs = ["browser.rs"],
+    args = ["no_such_test"],
+    deps = ["@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test"],
 )
 
 real_source_target(

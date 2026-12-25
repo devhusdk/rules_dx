@@ -137,8 +137,9 @@ needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
 
 ## Tests
 
-A `rust_test` without a `#[test]` or `#[bench]` function fails. A filter that
-matches nothing, an empty shard or an ignored test does not. With
+A `rust_test` without a `#[test]` or `#[bench]` function fails, and so does a
+`rust_wasm_bindgen_test` without a `#[wasm_bindgen_test]` function. A filter
+that matches nothing, an empty shard or an ignored test does not. With
 `use_libtest_harness = False`, your own `main` decides what fails.
 
 ## Bench and fuzz

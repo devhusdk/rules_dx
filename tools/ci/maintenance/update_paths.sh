@@ -26,6 +26,7 @@ check_path() {
         pins.json | */pins.json | core/quality/artifacts/lock.json | \
         core/pins_data.bzl | core/quality_pins_data.bzl | core/pins/*.bzl | \
         gazelle/erlang/otp_modules.txt | \
+        gazelle/ocaml/stdlib_modules.txt | \
         patches/*.patch | \
         python/tests/stdlib_bytecode_*.sha256) return ;;
       *) ;;

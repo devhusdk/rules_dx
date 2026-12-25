@@ -1,0 +1,25 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:dx_ignore_import rust test
+
+package(default_visibility = ["//:__subpackages__"])
+
+rust_library(
+    name = "test_harness",
+    testonly = True,
+    srcs = ["src/lib.rs"],
+    crate_name = "dx_test_harness",
+    crate_root = "src/lib.rs",
+    rustc_env = {"RUSTC_BOOTSTRAP": "1"},
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

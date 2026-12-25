@@ -1,0 +1,26 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+SRCS = ["src/lib.rs"]
+
+rust_library(
+    name = "item_macro_computed",
+    srcs = SRCS,
+    crate_name = "item_macro_computed",
+    crate_root = "src/lib.rs",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "item_macro_computed_bin",
+    srcs = ["src/main.rs"],
+    crate_name = "item_macro_computed",
+    crate_root = "src/main.rs",
+    visibility = ["//visibility:public"],
+    deps = [":item_macro_computed"],
+)
+
+rust_test(
+    name = "item_macro_computed_test",
+    size = "small",
+    crate = ":item_macro_computed",
+)

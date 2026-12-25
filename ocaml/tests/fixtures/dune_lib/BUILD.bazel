@@ -1,6 +1,6 @@
 load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_compiler_headers_test", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -54,18 +54,12 @@ ocaml_dune_not_cc_test(
     target_under_test = ":greet",
 )
 
-ocaml_module(
-    name = "greet_dune_test_main",
-    testonly = True,
-    struct = "greet_dune_test.ml",
-    deps = [":farewell"],
-)
-
 ocaml_test(
     name = "greet_dune_run_test",
     size = "small",
-    main = ":greet_dune_test_main",
+    main = "greet_dune_test.ml",
     target_compatible_with = only_on(["//ocaml/private/toolchain:emitter_sys"]),
+    deps = [":farewell"],
 )
 
 sys_cell_test(

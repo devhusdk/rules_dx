@@ -29,6 +29,7 @@ single_version_override(
         "//patches/rules_rs:crate_directories.patch",
         "//patches/rules_rs:crate_license_texts.patch",
         "//patches/rules_rs:libfuzzer_sys_windows_abort.patch",
+        "//patches/rules_rs:wasm_bindgen_test_runner_no_tests.patch",
     ],
     version = "0.2.7",
 )
@@ -84,6 +85,7 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_config_remap.patch",
         "//patches/rules_rust:build_script_host_target_cc.patch",
         "//patches/rules_rust:rust_check_action.patch",
+        "//patches/rules_rust:extern_noprelude.patch",
     ],
     strip = 1,
 )
@@ -1566,8 +1568,10 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_perl:manifest_runfiles_tree.patch",
+        "//patches/rules_perl:signal_fails.patch",
         "//patches/rules_perl:toolchain_type_alias.patch",
         "//patches/rules_perl:macos_pod.patch",
+        "//patches/rules_perl:empty_test_fails.patch",
     ],
     pins = "//perl:pins.json",
     starlark = "BUILD.bazel",
@@ -1917,6 +1921,7 @@ dx_pins.archive(
         "//patches/rules_julia:fixed_host_inputs.patch",
         "//patches/rules_julia:precompiled_entrypoint.patch",
         "//patches/rules_julia:windows_launcher_reads.patch",
+        "//patches/rules_julia:empty_test_fails.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2018,6 +2023,7 @@ dx_pins.archive(
     name = "rules_powershell",
     patches = [
         "//patches/rules_powershell:toolchain_type_alias.patch",
+        "//patches/rules_powershell:describe_outside_invoke_pester.patch",
     ],
     pins = "//powershell:pins.json",
     starlark = "BUILD.bazel",

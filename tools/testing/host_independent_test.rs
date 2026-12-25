@@ -75,8 +75,8 @@ flutter_application(
 
 flutter_android_app(
     name = "flutter_apk",
+    app_id = "dk.devhus.hostindependent",
     application = ":flutter_app",
-    application_id = "dk.devhus.hostindependent",
 )
 "#;
 

@@ -70,6 +70,14 @@ perl_test(
     deps = [":conformance"],
 )
 
+perl_test(
+    name = "empty_subject_test",
+    size = "small",
+    testonly = True,
+    srcs = ["t/empty_test.t"],
+    tags = ["manual"],
+)
+
 perl_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.pl"],
@@ -82,6 +90,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "lib/Greet.pm",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "not ok 1 - {case}",

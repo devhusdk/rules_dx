@@ -1,3 +1,3 @@
 # Eunit Tests
 
-A `test/*_tests.erl` next to an app gets a test app, the compiled tests and an eunit test.
+A `test/*_tests.erl` next to an app gets one `erlang_test` that runs them with EUnit.

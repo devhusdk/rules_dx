@@ -8,10 +8,7 @@ powershell_test(
     size = "small",
     srcs = ["coverage_test.ps1"],
     data = ["Coverage.Describe.ps1"],
-    deps = [
-        "//powershell:dx_coverage",
-        "//powershell:pester",
-    ],
+    deps = ["//powershell:dx_coverage"],
 )
 
 real_source_target(

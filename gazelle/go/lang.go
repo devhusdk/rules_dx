@@ -65,6 +65,7 @@ func (*goLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.I
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	var testSources []string
+	hasTest := false
 	hasBench := false
 	files := make(map[string]File)
 	for _, name := range args.RegularFiles {
@@ -87,8 +88,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		files[name] = file
 		if IsTestSource(name) {
 			testSources = append(testSources, name)
-			bench, hasErr := HasBenchmarks(content)
-			hasBench = hasBench || bench || hasErr != nil && hasKind(args.File, BenchmarkKind)
+			tests, testsErr := ParseTests(content)
+			hasTest = hasTest || tests.Any || testsErr != nil
+			hasBench = hasBench || tests.Benchmarks || testsErr != nil && hasKind(args.File, BenchmarkKind)
 			continue
 		}
 		sources = append(sources, name)
@@ -177,7 +179,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if handwrittenBinary {
 		claimants = nil
 	}
-	if len(testSources) > 0 {
+	if hasTest {
 		claimants = append(claimants, Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
 	if hasBench {
@@ -211,7 +213,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 		}
 	}
-	if len(testSources) > 0 {
+	if hasTest {
 		t := rule.NewRule(TestKind, testName)
 		common.SizeSmall(t)
 		if !isMain {

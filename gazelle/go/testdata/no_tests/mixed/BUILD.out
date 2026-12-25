@@ -1,0 +1,18 @@
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+
+go_library(
+    name = "mixed",
+    srcs = ["mixed.go"],
+    importpath = "example.com/no_tests/mixed",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "mixed_test",
+    size = "small",
+    srcs = [
+        "fuzz_test.go",
+        "helpers_test.go",
+    ],
+    embed = [":mixed"],
+)

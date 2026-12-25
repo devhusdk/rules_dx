@@ -16,9 +16,9 @@ ocaml_signature(
 
 ocaml_module(
     name = "crowbar",
+    src = "src/crowbar.ml",
     opts = _OPTS,
     sig = ":crowbar_sig",
-    struct = "src/crowbar.ml",
     warnings_as_errors = False,
     deps = [
         "//afl-persistent",

@@ -1,0 +1,23 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
+
+ocaml_test(
+    name = "kept_test",
+    size = "small",
+    deps = [
+        ":greet",
+        "//vendor:words",
+    ],
+)
+
+ocaml_module(
+    name = "greet",
+    src = "greet.ml",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_test(
+    name = "greet_test",
+    size = "small",
+    main = "greet_test.ml",
+    deps = [":greet"],
+)

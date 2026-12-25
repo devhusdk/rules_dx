@@ -1,0 +1,13 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
+
+ocaml_module(
+    name = "greet",
+    src = "greet.ml",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_module(
+    name = "shape",
+    src = "shape.ml",
+    visibility = ["//visibility:public"],
+)

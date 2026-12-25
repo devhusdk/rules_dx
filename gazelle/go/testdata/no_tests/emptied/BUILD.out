@@ -1,0 +1,8 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "emptied",
+    srcs = ["emptied.go"],
+    importpath = "example.com/no_tests/emptied",
+    visibility = ["//visibility:public"],
+)

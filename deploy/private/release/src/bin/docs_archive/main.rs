@@ -102,4 +102,4 @@ fn main() {
 }
 
 #[cfg(test)]
-mod bin_docs_archive_tests;
+mod tests;

@@ -200,7 +200,7 @@ binary_exit_test(
 
 rust_binary(
     name = "nfpm_stage",
-    srcs = ["src/bin_nfpm_stage.rs"],
+    srcs = ["src/bin/nfpm_stage.rs"],
     visibility = ["//visibility:public"],
     deps = [
         ":dx_deploy_tools",

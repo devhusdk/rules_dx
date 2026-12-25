@@ -10,7 +10,7 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "nfpm_stage"
-path = "src/bin_nfpm_stage.rs"
+path = "src/bin/nfpm_stage.rs"
 
 [dependencies]
 base64 = "0.23"

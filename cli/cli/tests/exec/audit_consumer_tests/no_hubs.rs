@@ -591,11 +591,11 @@ fn unused_files_of_a_nested_module_are_named_once() {
 }
 
 #[test]
-fn an_uncovered_entry_that_matches_nothing_fails_a_whole_run() {
+fn a_package_exception_that_matches_nothing_fails_a_whole_run() {
     let harness = hubless("stale");
     harness.write_source(
         "security.toml",
-        "[[uncovered]]\nset = \"web\"\npackage = \"p\"\nsource = \"https://host/o/p\"\nreason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n",
+        "[[exception]]\nset = \"web\"\npackage = \"p\"\nsource = \"https://host/o/p\"\nreason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n",
     );
     assert_stale(&harness, "web:p:https://host/o/p");
 }
@@ -608,7 +608,7 @@ fn assert_stale(harness: &Harness, target: &str) {
         (1i32, ErrorCode::AuditFailed.name()),
         "{target}: {out}"
     );
-    let problem = ExceptionProblem::UncoveredObsolete {
+    let problem = ExceptionProblem::PackageObsolete {
         target: target.to_owned(),
     };
     assert!(
@@ -620,7 +620,7 @@ fn assert_stale(harness: &Harness, target: &str) {
 #[test]
 fn a_broken_security_toml_fails_the_run() {
     let harness = hubless("broken-policy");
-    harness.write_source("security.toml", "[[uncovered]\n");
+    harness.write_source("security.toml", "[[exception]\n");
     let (code, out) = audit(&harness, &clean_runner(), &["security", "//..."]);
     let (name, message) = error_event(&out);
     assert_eq!(
@@ -640,7 +640,7 @@ fn accept_takes_no_file() {
     let argv = [
         "security",
         "--accept",
-        &format!("uncovered:{lock}"),
+        &format!("package:{lock}"),
         "--reason",
         "Reviewed.",
         "--expires",

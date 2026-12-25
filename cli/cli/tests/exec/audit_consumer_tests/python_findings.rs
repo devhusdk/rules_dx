@@ -256,7 +256,7 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
             (
                 "audit_failed".to_owned(),
                 format!(
-                    "audit security: incomplete assessment: x in pypi-frontend comes from the {kind} {address} at {revision}\nadvisories cover only registry releases; use a release from the registry,{mirror} or accept a package you have reviewed: dx security --accept 'uncovered:pypi-frontend:x:{address}:{revision}' --reason '<reason>' --expires <YYYY-MM-DD>"
+                    "audit security: incomplete assessment: x in pypi-frontend comes from the {kind} {address} at {revision}\nadvisories cover only registry releases; use a release from the registry,{mirror} or accept a package you have reviewed: dx security --accept 'package:pypi-frontend:x:{address}:{revision}' --reason '<reason>' --expires <YYYY-MM-DD>"
                 )
             ),
             "{case}: {out}"
@@ -291,12 +291,12 @@ fn git_package(name: &str) -> String {
 
 fn accept_entry(package: &str, expires: &str) -> String {
     format!(
-        "[[uncovered]]\nset = \"pypi-frontend\"\npackage = \"{package}\"\nsource = \"https://github.com/o/{package}.git\"\nrevision = \"abc\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n"
+        "[[exception]]\nset = \"pypi-frontend\"\npackage = \"{package}\"\nsource = \"https://github.com/o/{package}.git\"\nrevision = \"abc\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n"
     )
 }
 
 #[test]
-fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
+fn a_package_exception_accepts_that_package_until_it_expires() {
     let live = "2999-01-01";
     let git = git_package("x");
     let two = [git.clone(), git_package("y")].concat();
@@ -305,7 +305,7 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
     let accepted_x = accept_entry("x", live);
     let moved = git.replace("#abc", "#def");
     let forked = git.replace("/o/x", "/other/x");
-    let obsolete = "matches no uncovered package; remove it explicitly";
+    let obsolete = "matches no package from outside a registry; remove it explicitly";
     for (case, packages, policy, problem) in [
         ("accepted", &git, accepted_x.clone(), None),
         (
@@ -313,28 +313,28 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
             &git,
             accept_entry("x", "2000-01-01"),
             Some(
-                "uncovered acceptance for pypi-frontend:x:https://github.com/o/x.git:abc expired 2000-01-01",
+                "pypi-frontend:x:https://github.com/o/x.git:abc: risk exception expired 2000-01-01",
             ),
         ),
         (
             "second",
             &two,
             accepted_x.clone(),
-            Some("dx security --accept 'uncovered:pypi-frontend:y:https://github.com/o/y.git:abc'"),
+            Some("dx security --accept 'package:pypi-frontend:y:https://github.com/o/y.git:abc'"),
         ),
         (
             "quoted",
             &quoted,
             accepted_x.clone(),
             Some(
-                "dx security --accept 'uncovered:pypi-frontend:it'\\''s:https://github.com/o/it'\\''s.git:abc'",
+                "dx security --accept 'package:pypi-frontend:it'\\''s:https://github.com/o/it'\\''s.git:abc'",
             ),
         ),
         (
             "other_commit",
             &moved,
             accepted_x.clone(),
-            Some("dx security --accept 'uncovered:pypi-frontend:x:https://github.com/o/x.git:def'"),
+            Some("dx security --accept 'package:pypi-frontend:x:https://github.com/o/x.git:def'"),
         ),
         ("stale_commit", &moved, accepted_x.clone(), Some(obsolete)),
         (
@@ -342,7 +342,7 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
             &forked,
             accepted_x.clone(),
             Some(
-                "dx security --accept 'uncovered:pypi-frontend:x:https://github.com/other/x.git:abc'",
+                "dx security --accept 'package:pypi-frontend:x:https://github.com/other/x.git:abc'",
             ),
         ),
         ("stale_source", &forked, accepted_x.clone(), Some(obsolete)),
@@ -385,17 +385,17 @@ fn accept_writes_an_entry_for_an_unassessed_package_and_renews_it() {
         run_with(&argv, &clean_runner(), &harness)
     };
     let policy = harness.workspace.join("security.toml");
-    let (missed, missed_out, _) = accept("uncovered:pypi-frontend:x", "2999-01-01");
+    let (missed, missed_out, _) = accept("package:pypi-frontend:x", "2999-01-01");
     assert_eq!(missed, 2i32, "{missed_out}");
     assert!(!policy.exists());
     for expires in ["2998-01-01", "2999-01-01"] {
         let (code, out, err) = accept(
-            "uncovered:pypi-frontend:x:https://github.com/o/x.git:abc",
+            "package:pypi-frontend:x:https://github.com/o/x.git:abc",
             expires,
         );
         assert_eq!(code, 0i32, "{out}{err}");
         let written = fs::read_to_string(&policy).expect("security.toml");
-        assert_eq!(written.matches("[[uncovered]]").count(), 1, "{written}");
+        assert_eq!(written.matches("[[exception]]").count(), 1, "{written}");
         for line in [
             "set = \"pypi-frontend\"",
             "package = \"x\"",

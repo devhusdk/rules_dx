@@ -1,0 +1,12 @@
+load("@rules_dx//core:defs.bzl", "cue_library")
+
+# gazelle:exclude vendor
+
+cue_library(
+    name = "cue",
+    srcs = [
+        "b.cue",
+        "vendor/v.cue",
+    ],
+    visibility = ["//visibility:public"],
+)

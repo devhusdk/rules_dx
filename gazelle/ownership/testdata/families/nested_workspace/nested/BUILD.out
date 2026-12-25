@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "cue_library", "yaml_library")
+
+cue_library(
+    name = "cue",
+    srcs = ["n.cue"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["n.yaml"],
+    visibility = ["//visibility:public"],
+)

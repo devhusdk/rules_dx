@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:dx_external pub dart/private/deps/pubspec.lock dx_dart_deps
@@ -10,4 +11,9 @@ real_source_target(
     markdown_srcs = ["README.md"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
 )

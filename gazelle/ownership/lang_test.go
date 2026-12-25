@@ -46,6 +46,29 @@ func TestNames(t *testing.T) {
 	}
 }
 
+func TestLeftoverNames(t *testing.T) {
+	for name, want := range map[string]bool{
+		"index.html":       true,
+		"page.html.jinja":  true,
+		"page.htm.j2":      true,
+		"page.html.tmpl":   true,
+		"page.gohtml":      true,
+		"list.hbs":         true,
+		"nginx.conf.j2":    false,
+		"deploy.yaml.tmpl": false,
+		"base.jinja":       false,
+	} {
+		if got := isHTMLTemplate(name); got != want {
+			t.Errorf("isHTMLTemplate(%q) = %v, want %v", name, got, want)
+		}
+	}
+	for name, want := range map[string]bool{"config.yaml": true, "config.yml": true, "pnpm-lock.yaml": false} {
+		if got := isLeftoverYAML(name); got != want {
+			t.Errorf("isLeftoverYAML(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestDockerfileNames(t *testing.T) {
 	for _, name := range []string{
 		"Dockerfile",

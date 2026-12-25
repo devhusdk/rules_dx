@@ -41,15 +41,26 @@ func ExprSources(file *rule.File, expr build.Expr) []string {
 }
 
 func ExprStrings(file *rule.File, expr build.Expr) []*build.StringExpr {
+	if file == nil || file.File == nil {
+		return exprStrings(file, nil, expr)
+	}
+	return exprStrings(file, file.File.Stmt, expr)
+}
+
+func exprStrings(file *rule.File, stmts []build.Expr, expr build.Expr) []*build.StringExpr {
 	var out []*build.StringExpr
 	add := func(exprs ...build.Expr) {
 		for _, x := range exprs {
-			out = append(out, ExprStrings(file, x)...)
+			out = append(out, exprStrings(file, stmts, x)...)
 		}
 	}
 	switch e := expr.(type) {
 	case *build.StringExpr:
 		return []*build.StringExpr{e}
+	case *build.Ident:
+		if value, before := constant(stmts, e.Name); value != nil {
+			return exprStrings(file, before, value)
+		}
 	case *build.ListExpr:
 		add(e.List...)
 	case *build.ParenExpr:

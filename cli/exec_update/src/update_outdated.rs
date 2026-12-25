@@ -722,14 +722,14 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         let catalog = Path::new(manifest)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
-        let parsed = fs::read_to_string(workspace.join(manifest))
-            .map_err(|error| {
-                DxError::from_io(error.to_string(), &error)
-                    .with_location(Some(Location::new(manifest.as_str())))
-            })
-            .and_then(|text| {
-                if catalog {
-                    return Ok(maven::outdated_catalog(
+        let parsed = if catalog {
+            fs::read_to_string(workspace.join(manifest))
+                .map_err(|error| {
+                    DxError::from_io(error.to_string(), &error)
+                        .with_location(Some(Location::new(manifest.as_str())))
+                })
+                .map(|text| {
+                    maven::outdated_catalog(
                         name,
                         &text,
                         &resolved,
@@ -737,22 +737,25 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                         prereleases,
                         maven::DEFAULT_BASE,
                         fetch,
+                    )
+                })
+        } else {
+            module_files(workspace).map(|modules| {
+                let mut found = Findings::default();
+                for module in modules.iter().take(1) {
+                    found.merge(maven::outdated(
+                        name,
+                        module,
+                        &resolved,
+                        cx.scope(),
+                        prereleases,
+                        maven::DEFAULT_BASE,
+                        fetch,
                     ));
                 }
-                ModuleFile::parse(&text)
-                    .map_err(|error| invalid_module(manifest, &error))
-                    .map(|module| {
-                        maven::outdated(
-                            name,
-                            &module,
-                            &resolved,
-                            cx.scope(),
-                            prereleases,
-                            maven::DEFAULT_BASE,
-                            fetch,
-                        )
-                    })
-            });
+                found
+            })
+        };
         match parsed {
             Ok(findings) => acc.found.merge(findings),
             Err(error) => acc.found.fail(name, manifest, &error),
@@ -1199,7 +1202,7 @@ fn root_module(workspace: &Path) -> Result<String, DxError> {
     })
 }
 
-fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
+pub(crate) fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
     let text = root_module(workspace)?;
     included_modules(workspace, &text)
         .map_err(|error| DxError::from(&DependencySetsError::from(error)))

@@ -41,9 +41,10 @@ fn owned_file_drift_reports_an_unreadable_file() {
 
 #[test]
 fn a_gitlab_pin_moves_only_the_commit() {
-    let old = render_gitlab_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
-    let merged = merge_owned(FileKind::GitlabPin, &old, &render_gitlab_caller()).expect("merge");
-    assert_eq!(merged, render_gitlab_caller());
+    let old = render_gitlab_caller(RULES_DX).replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
+    let merged =
+        merge_owned(FileKind::GitlabPin, &old, &render_gitlab_caller(RULES_DX)).expect("merge");
+    assert_eq!(merged, render_gitlab_caller(RULES_DX));
 }
 
 fn old_ci() -> String {
@@ -197,7 +198,7 @@ fn pin_update_repins_release_and_keeps_added_jobs() {
     let stale = "0123456789abcdef0123456789abcdef01234567";
     let old = format!(
         "{}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
-        render_release_caller().replace(CONSUMER_WORKFLOW_PIN, stale)
+        render_release_caller(RULES_DX).replace(CONSUMER_WORKFLOW_PIN, stale)
     );
     fs::write(&release, &old).expect("write");
     drop(refreshed(root));

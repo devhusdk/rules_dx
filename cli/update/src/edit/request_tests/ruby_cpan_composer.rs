@@ -21,6 +21,15 @@ fn ruby_request(package: &str, version: &str) -> UpdateRequest {
 }
 
 #[test]
+fn ruby_edits_name_a_refresh_that_runs_under_any_repo_name() {
+    let request = ruby_request("rake", "13.2.1");
+    assert_eq!(
+        request.target().refresh_command(),
+        "dx update --apply set:rake"
+    );
+}
+
+#[test]
 fn ruby_widen_rewrites_only_the_gem_line_version() {
     let source = "source 'https://rubygems.org'\ngem 'rake', '1.0'\ngem \"rails\", \"~> 7.0\", require: false\ngem 'rake-extra', '1.0'\n";
     let edited = ruby_request("rake", "13.2.1")

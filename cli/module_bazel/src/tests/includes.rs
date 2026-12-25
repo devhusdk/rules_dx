@@ -190,8 +190,8 @@ fn labeled_loader_pairs_files_with_include_labels() {
 
 const DX_DEP: &str = "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"my_dx\")\n";
 
-fn missing(label: &str) -> Result<String, String> {
-    Err(format!("workspace input {label}"))
+fn missing(label: &str) -> Result<String, DxError> {
+    Err(DxError::failure(format!("workspace input {label}")))
 }
 
 #[test]
@@ -207,9 +207,7 @@ fn repo_name_comes_from_an_included_module_file() {
 #[test]
 fn root_bazel_dep_wins_over_an_included_one() {
     let root = format!("{DX_DEP}include(\"//deps:dx.MODULE.bazel\")\n");
-    let read = |_: &str| {
-        Ok::<_, String>("bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n".to_owned())
-    };
+    let read = |_: &str| Ok("bazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n".to_owned());
     assert_eq!(rules_dx_repo_with(&root, &read).as_deref(), Ok("my_dx"));
 }
 
@@ -292,25 +290,159 @@ fn a_module_file_that_cannot_be_read_is_an_error_with_its_path() {
     )
     .expect("module");
     let include_error = rules_dx_repo(root).expect_err("unreadable include");
-    assert_eq!(include_error.path(), include);
+    assert_eq!(
+        include_error.location(),
+        Some(&Location::new("deps/dx.MODULE.bazel"))
+    );
 
     let nested = root.join("nested");
     let module = nested.join("MODULE.bazel");
     fs::create_dir_all(&module).expect("a directory as the module file");
     let module_error = rules_dx_repo(&nested).expect_err("unreadable module file");
-    assert_eq!(module_error.path(), module);
+    assert_eq!(
+        module_error.location(),
+        Some(&Location::new("MODULE.bazel"))
+    );
 }
 
 #[test]
-fn included_repo_name_must_be_valid() {
-    let root = "module(name = \"consumer\")\ninclude(\"//deps:dx.MODULE.bazel\")\n";
-    let read = |_: &str| {
-        Ok::<_, String>(
-            "bazel_dep(name = \"rules_dx\", version = \"0.0.0\", repo_name = \"a//b\")\n"
-                .to_owned(),
+fn the_rules_dx_name_is_read_or_an_error_and_never_guessed() {
+    let include = "include(\"//deps:dx.MODULE.bazel\")
+";
+    let dep = |rest: &str| {
+        format!(
+            "bazel_dep(name = \"rules_dx\"{rest})
+"
         )
     };
-    assert_eq!(rules_dx_repo_with(root, &read).as_deref(), Ok("rules_dx"));
+    let root = "MODULE.bazel";
+    let included = "deps/dx.MODULE.bazel";
+    let found = |repo: &'static str| Ok(repo);
+    for (module, deps, want) in [
+        (String::new(), "", found("rules_dx")),
+        (
+            "module(name = \"consumer\")
+"
+            .to_owned(),
+            "",
+            found("rules_dx"),
+        ),
+        (
+            "module(name = \"other\", repo_name = \"rules_dx\")
+"
+            .to_owned(),
+            "",
+            found("rules_dx"),
+        ),
+        (
+            "module(name = \"rules_dx\")
+"
+            .to_owned(),
+            "",
+            found("rules_dx"),
+        ),
+        (
+            "module(name = \"rules_dx\", repo_name = \"dx\")
+"
+            .to_owned(),
+            "",
+            found("dx"),
+        ),
+        (dep(", repo_name = \"\""), "", found("rules_dx")),
+        (dep(", repo_name = \"dx\""), "", found("dx")),
+        (
+            format!(
+                "bazel_dep(name = NAME)
+{}",
+                dep(", repo_name = \"dx\"")
+            ),
+            "",
+            found("dx"),
+        ),
+        (
+            "bazel_dep(
+"
+            .to_owned(),
+            "",
+            Err((root, 2)),
+        ),
+        (
+            "
+bazel_dep(name = NAME)
+"
+            .to_owned(),
+            "",
+            Err((root, 2)),
+        ),
+        (dep(", repo_name = NAME"), "", Err((root, 1))),
+        (dep(", repo_name = None"), "", Err((root, 1))),
+        (dep(", **ARGS"), "", Err((root, 1))),
+        (dep(", repo_name = \"a//b\""), "", Err((root, 1))),
+        (dep(", repo_name = \"my dx\""), "", Err((root, 1))),
+        (dep(", repo_name = \"1dx\""), "", Err((root, 1))),
+        (dep(", repo_name = \"@dx\""), "", Err((root, 1))),
+        (
+            include.to_owned(),
+            "
+bazel_dep(name = \"rules_dx\", repo_name = NAME)
+",
+            Err((included, 2)),
+        ),
+        (
+            include.to_owned(),
+            "
+bazel_dep(name = \"rules_dx\", repo_name = None)
+",
+            Err((included, 2)),
+        ),
+        (
+            include.to_owned(),
+            "
+bazel_dep(name = )
+",
+            Err((included, 2)),
+        ),
+    ] {
+        let read = |_: &str| Ok(deps.to_owned());
+        let repo = rules_dx_repo_with(&module, &read);
+        assert_eq!(
+            repo.as_deref().map_err(|error| error.location().cloned()),
+            want.map_err(|(file, line)| Some(Location::new(file).with_line(Some(line)))),
+            "{module}{deps}"
+        );
+    }
+}
+
+#[test]
+fn every_file_knows_the_names_that_any_file_gives_a_module() {
+    let hub = "h = use_extension(\"@dx//terraform:extensions.bzl\", \"terraform\")
+m = use_extension(\"@jvm//:extensions.bzl\", \"maven\")
+";
+    let deps = "bazel_dep(name = \"rules_dx\", repo_name = \"dx\")
+bazel_dep(name = \"rules_jvm_external\", repo_name = \"jvm\")
+";
+    let include = "include(\"//:more.MODULE.bazel\")
+";
+    for (root, included, holder) in [
+        (format!("{include}{deps}"), hub, 1_usize),
+        (format!("{include}{hub}"), deps, 0_usize),
+    ] {
+        let read = |_: &str| -> Result<String, DxError> { Ok(included.to_owned()) };
+        let files = load_with_includes(&root, &read).expect("loads");
+        let found: Vec<(usize, usize)> = files
+            .iter()
+            .map(|file| {
+                (
+                    file.hub_bindings("@rules_dx//terraform:extensions.bzl", "terraform")
+                        .len(),
+                    file.maven_proxies().len(),
+                )
+            })
+            .collect();
+        let mut want = [(0_usize, 0_usize); 2];
+        want[holder] = (1, 1);
+        assert_eq!(found, want, "{root}");
+    }
 }
 
 #[test]

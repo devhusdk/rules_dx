@@ -198,8 +198,7 @@ fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Lic
         DxError::failure(format!("MODULE.bazel: {error}"))
             .with_location(Some(place.with_line(error.line())))
     })?;
-    let repo =
-        rules_dx_repo(root).map_err(|error| from_adopt("", &AdoptError::path_io(root, &error)))?;
+    let repo = rules_dx_repo(root)?;
     let accepted = dx_adopt::accepted_license_ids(&parsed, &repo);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing = platform
@@ -246,7 +245,7 @@ fn with_licenses(root: &Path, text: String, ids: &BTreeSet<String>) -> Result<St
             .with_location(Some(Location::new(MODULE_BAZEL).with_line(error.line()))),
         path: MODULE_BAZEL.to_owned(),
     })?;
-    let repo = rules_dx_repo(root).map_err(|error| AdoptError::path_io(root, &error))?;
+    let repo = rules_dx_repo(root).map_err(|detail| AdoptError::LoadModuleFile { detail })?;
     let accept = dx_adopt::render_license_accept(&parsed, &repo, ids);
     let gap = if text.is_empty() || text.ends_with('\n') {
         ""

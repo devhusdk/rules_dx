@@ -53,6 +53,11 @@ on:
         required: false
         default: ""
         type: string
+      rules_dx_repo:
+        description: "The repo_name your MODULE.bazel gives rules_dx."
+        required: false
+        default: "rules_dx"
+        type: string
     secrets:
       REMOTE_CACHE_HEADER:
         description: "Header for the remote cache as name=value. Optional; used with remote_cache."
@@ -71,6 +76,7 @@ env:
   REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
   MSYS2_ARG_CONV_EXCL: "//"
   BAZELISK_VERSION: "1.29.0"
+  RULES_DX_REPO: ${{ inputs.rules_dx_repo }}
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
@@ -120,7 +126,7 @@ jobs:
         run: |
           read -ra bazel_args <<<"${BB_ARGS-}"
           set -- --lockfile_mode=error "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//tools/ci/input_validation:input_validation_bin
+          bazel run "$@" "@$RULES_DX_REPO//tools/ci/input_validation:input_validation_bin"
   checks:
     name: checks (${{ matrix.platform }})
     needs: [validate]
@@ -234,8 +240,8 @@ jobs:
           set -o pipefail
           failed=0
           check_ran_tests=false
-          bazel build "$@" @rules_dx//dx/launch:dx
-          built="$(bazel cquery "$@" --output=files @rules_dx//dx/launch:dx | grep -v '\.pdb$' | head -n 1)"
+          bazel build "$@" "@$RULES_DX_REPO//dx/launch:dx"
+          built="$(bazel cquery "$@" --output=files "@$RULES_DX_REPO//dx/launch:dx" | grep -v '\.pdb$' | head -n 1)"
           built="$(bazel info execution_root)/$built"
           if [ ! -f "$built" ]; then
             echo "::error::cannot find the built dx binary at $built"
@@ -377,7 +383,7 @@ jobs:
           set -- --lockfile_mode=error "${bazel_args[@]}"
           inner=()
           for flag in "$@"; do inner+=("--bazel-option=$flag"); done
-          bazel run "$@" @rules_dx//dx/launch:dx -- run "${inner[@]}" @rules_dx//dx/launch:dx -- --version
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- run "${inner[@]}" "@$RULES_DX_REPO//dx/launch:dx" -- --version
       - name: Check the upload holds no secret
         id: scan-coverage
         if: ${{ always() }}
@@ -445,7 +451,7 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
-          bazel run --lockfile_mode=error "${bazel_args[@]}" @rules_dx//cli/coverage_summary -- \
+          bazel run --lockfile_mode=error "${bazel_args[@]}" "@$RULES_DX_REPO//cli/coverage_summary" -- \
             --runner-temp "$RUNNER_TEMP" \
             --step-summary "$GITHUB_STEP_SUMMARY" \
             --platform "$PLATFORM" \
@@ -524,7 +530,7 @@ jobs:
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- --lockfile_mode=error "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --var DX_GITLEAKS_BIN -- "$@"
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- tool_resolve --label "@$RULES_DX_REPO//core/quality/artifacts:gitleaks" --var DX_GITLEAKS_BIN -- "$@"
       - name: Audit against current advisories
         env:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
@@ -567,7 +573,7 @@ jobs:
           ) &
           heartbeat=$!
           trap 'kill "$heartbeat"' EXIT
-          bazel run "$@" @rules_dx//dx/launch:dx -- security //... -- "$@"
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- security //... -- "$@"
       - *flush-profiles
       - *scan-profiles
       - name: Upload the Bazel profiles
@@ -625,7 +631,7 @@ jobs:
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- --lockfile_mode=error "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- fuzz --budget "${FUZZ_TIME:-300s}" //...
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- fuzz --budget "${FUZZ_TIME:-300s}" //...
       - name: Check the upload holds no secret
         id: scan-corpus
         if: ${{ success() && github.ref == format('refs/heads/{0}', steps.corpus.outputs.branch) }}
@@ -680,7 +686,7 @@ jobs:
           set -euo pipefail
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- --lockfile_mode=error "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- deploy //... < /dev/null
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- deploy //... < /dev/null
   bench:
     name: bench
     needs: [validate]
@@ -709,7 +715,7 @@ jobs:
           set -- --lockfile_mode=error "${bazel_args[@]}"
           if [ "$EVENT" = pull_request ]; then
             status=0
-            bazel run "$@" @rules_dx//dx/launch:dx -- bench --compare "$BASE_REF" "--max-regression=${REGRESSION_PCT:-20}" //... -- "$@" | tee "$RUNNER_TEMP/bench.txt" || status=$?
+            bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- bench --compare "$BASE_REF" "--max-regression=${REGRESSION_PCT:-20}" //... -- "$@" | tee "$RUNNER_TEMP/bench.txt" || status=$?
             {
               echo "## dx bench"
               echo '```'
@@ -718,7 +724,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit "$status"
           fi
-          bazel run "$@" @rules_dx//dx/launch:dx -- bench //... -- "$@"
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- bench //... -- "$@"
       - name: Check the upload holds no secret
         id: scan-bench
         if: ${{ github.event_name == 'push' && !cancelled() }}
@@ -768,4 +774,4 @@ jobs:
         run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[]' > "$DX_JOBS"
           read -ra bazel_args <<<"${BB_ARGS-}"
-          bazel run --lockfile_mode=error "${bazel_args[@]}" @rules_dx//tools/ci/input_validation:input_validation_bin -- aggregate
+          bazel run --lockfile_mode=error "${bazel_args[@]}" "@$RULES_DX_REPO//tools/ci/input_validation:input_validation_bin" -- aggregate

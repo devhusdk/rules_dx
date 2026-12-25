@@ -12,7 +12,7 @@ use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use dx_families::Hub;
-use dx_module_bazel::{Arg, ModuleFile, NewTag, Value, respell_rules_dx, rules_dx_repo_in};
+use dx_module_bazel::{Arg, ModuleFile, NewTag, Value, respell_rules_dx, rules_dx_repo_of_files};
 use dx_platforms::RUST_TRIPLES;
 use std::fs;
 use std::path::Path;
@@ -575,10 +575,13 @@ fn plan_over(
     .map_err(|error| error.into_error(refuse_at))?;
     let files: Vec<&ModuleFile> = loaded.iter().map(|entry| &entry.1).collect();
 
+    let repo = rules_dx_repo_of_files(&loaded)
+        .map_err(refuse_at)?
+        .to_owned();
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
-        repo: rules_dx_repo_in(files.iter().copied()),
+        repo,
         root,
         text: text.clone(),
         tree,

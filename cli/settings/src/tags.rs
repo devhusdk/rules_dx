@@ -112,7 +112,7 @@ fn read_tag(spec: &TagSpec, call: &Call) -> Result<BTreeMap<&'static str, Attr>,
 }
 
 pub(crate) fn read(files: &[(Option<String>, ModuleFile)]) -> Result<Vec<Tag>, DxError> {
-    let labels = rules_dx_labels(files, EXTENSION_FILE);
+    let labels = rules_dx_labels(files, EXTENSION_FILE)?;
     let mut tags = Vec::new();
     for entry in files {
         let (label, file) = (&entry.0, &entry.1);

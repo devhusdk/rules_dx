@@ -217,7 +217,7 @@ pub(super) fn plan_init_files_full(
     match provider {
         CiProvider::Github => files.extend(vec![
             ScaffoldFile {
-                content: render_consumer_caller_for(branch),
+                content: render_consumer_caller_for(repo, branch),
                 kind: FileKind::CiPin(CONSUMER_WORKFLOW_PATH),
                 path: ".github/workflows/ci.yml".to_owned(),
             },
@@ -231,13 +231,13 @@ pub(super) fn plan_init_files_full(
                 path: ".github/workflows/dx-update.yml".to_owned(),
             },
             ScaffoldFile {
-                content: render_release_caller(),
+                content: render_release_caller(repo),
                 kind: FileKind::CiPin(RELEASE_WORKFLOW_PATH),
                 path: ".github/workflows/release.yml".to_owned(),
             },
         ]),
         CiProvider::Gitlab => files.push(ScaffoldFile {
-            content: render_gitlab_caller(),
+            content: render_gitlab_caller(repo),
             kind: FileKind::GitlabPin,
             path: GITLAB_CI.to_owned(),
         }),

@@ -157,7 +157,7 @@ pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
         file = ModuleFile::parse(&out).map_err(refuse)?;
     }
     let extension_bzl = respell_rules_dx(
-        &rules_dx_repo_in(once(&file).chain(&includes)),
+        rules_dx_repo_in(once(&file).chain(&includes)).map_err(refuse)?,
         EXTENSION_BZL,
     );
     let included_override = includes.iter().any(|module| {

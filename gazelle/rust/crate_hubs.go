@@ -210,7 +210,7 @@ func labelNamesCrate(from label.Label, dep, crate string) bool {
 	return strings.ReplaceAll(name, "-", "_") == crate || strings.ReplaceAll(name, "-", "") == crate
 }
 
-// externalsNaming returns one label for each external target in deps that provides the crate under its own name.
+// externalsNaming returns one label for each external target in deps that provides the crate.
 func externalsNaming(c *config.Config, from label.Label, deps []string, crate string) []string {
 	seen := make(map[label.Label]bool)
 	var out []string
@@ -229,20 +229,18 @@ func listedCrates(c *config.Config, from label.Label, imports targetImports, cra
 	if !imports.noManifest {
 		return nil
 	}
-	if listed := externalsNaming(c, from, slices.Concat(imports.listed, imports.fixedDeps), crate); len(listed) > 0 {
+	if listed := externalsNaming(c, from, slices.Concat(imports.listed, imports.fixedDeps, imports.inheritedDeps), crate); len(listed) > 0 {
 		return listed
 	}
 	return externalsNaming(c, from, imports.testedDeps, crate)
 }
 
-// testedLibrary is the crate that a unit test tests: the rule of this run and the one in the file. Either can be nil.
 type testedLibrary struct {
 	file      *rule.File
 	made, old *rule.Rule
 	inherit   bool
 }
 
-// testedBy returns the crate of a unit test. A self-contained test compiles the crate in the file, so it inherits its deps.
 func testedBy(file *rule.File, gen []*rule.Rule, test, compiled *rule.Rule) *testedLibrary {
 	for _, r := range gen {
 		if compiled != nil && r.Name() == compiled.Name() || test.AttrString("crate") == ":"+r.Name() {
@@ -255,8 +253,7 @@ func testedBy(file *rule.File, gen []*rule.Rule, test, compiled *rule.Rule) *tes
 	return &testedLibrary{file: file, old: compiled, inherit: true}
 }
 
-// deps returns the deps that the library has after this run.
-func (library *testedLibrary) deps() (deps bzl.Expr, kept bool) {
+func (library *testedLibrary) depsAfterThisRun() (deps bzl.Expr, kept bool) {
 	old := library.old
 	if old == nil {
 		return library.made.Attr("deps"), false
@@ -265,7 +262,6 @@ func (library *testedLibrary) deps() (deps bzl.Expr, kept bool) {
 		return old.Attr("deps"), kept
 	}
 	if len(splitDeps(library.file, old.Attr("deps")).unread) > 0 {
-		// Gazelle adds nothing to deps that it cannot read. The merge of the library reports that.
 		return old.Attr("deps"), false
 	}
 	merged := rule.NewRule(old.Kind(), old.Name())
@@ -276,19 +272,27 @@ func (library *testedLibrary) deps() (deps bzl.Expr, kept bool) {
 	return merged.Attr("deps"), false
 }
 
-// renamed reports whether resolve lines give the label only to imports with another name than its crate. A line that a
-// package below overrides does not count.
-func renamed(c *config.Config, target label.Label) bool {
-	resolves := func(name string) bool {
-		override, found := lookupOverride(c, name)
-		return found && crateTarget(label.NoLabel, override.String()) == target
-	}
-	return !resolves(crateOf(target)) && slices.ContainsFunc(mappedImports(c)[target], func(name string) bool { return name == "" || resolves(name) })
+func resolvesTo(c *config.Config, name string, target label.Label) bool {
+	override, found := lookupOverride(c, name)
+	return found && crateTarget(label.NoLabel, override.String()) == target
 }
 
-// sameCrates returns a check for two different labels of one crate. Only a label into a crate hub names a crate. Two
-// versions or hubs are one crate, unless a resolve line maps one of the labels to another import.
-func (l *rustLang) sameCrates(c *config.Config, f *rule.File, from label.Label) func(a, b string) bool {
+func namesInUse(c *config.Config, target label.Label) []string {
+	return slices.DeleteFunc(slices.Clone(mappedImports(c)[target]), func(name string) bool { return name != "" && !resolvesTo(c, name, target) })
+}
+
+func renamed(c *config.Config, target label.Label) bool {
+	return !resolvesTo(c, crateOf(target), target) && len(namesInUse(c, target)) > 0
+}
+
+func provides(c *config.Config, target label.Label, name string) bool {
+	if _, found := lookupOverride(c, name); found {
+		return resolvesTo(c, name, target)
+	}
+	return labelNamesCrate(label.NoLabel, target.String(), name) && !renamed(c, target)
+}
+
+func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) func(dep, other string, used []string) bool {
 	hubs := setOf(append(loadedHubs(f), cratesHub(c)))
 	if c.RepoRoot != "" {
 		// The import that needs a hub reports the error.
@@ -298,24 +302,28 @@ func (l *rustLang) sameCrates(c *config.Config, f *rule.File, from label.Label) 
 			}
 		}
 	}
-	return func(a, b string) bool {
-		one, other := crateTarget(from, a), crateTarget(from, b)
-		for _, target := range []label.Label{one, other} {
+	return func(dep, other string, used []string) bool {
+		old, successor := crateTarget(from, dep), crateTarget(from, other)
+		for _, target := range []label.Label{old, successor} {
 			if target.Repo == "" || !hubs[target.Repo] || target.Pkg != target.Name {
 				return false
 			}
 		}
-		if one == other {
-			return common.CanonicalLabel(from, a) != common.CanonicalLabel(from, b)
+		if old == successor {
+			return common.CanonicalLabel(from, dep) != common.CanonicalLabel(from, other)
 		}
-		return cratePackage(one.Name) == cratePackage(other.Name) && !renamed(c, one) && !renamed(c, other)
+		names := mappedImports(c)[old]
+		if len(names) == 0 {
+			names = []string{crateOf(old)}
+		}
+		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, used), func(name string) bool {
+			return name != "" && provides(c, old, name) && !provides(c, successor, name)
+		})
 	}
 }
 
-// followLibrary leaves a unit test one label for each crate that its library lists too: the label of the library, or the
-// one in fixed, the labels of the test that Gazelle cannot change.
-func (imports *targetImports) followLibrary(library *testedLibrary, same func(a, b string) bool, stale func(string) bool, fixed []string) {
-	deps, kept := library.deps()
+func (imports *targetImports) followLibrary(library *testedLibrary, succeeds func(dep, other string, used []string) bool, stale func(string) bool, fixed []string) {
+	deps, kept := library.depsAfterThisRun()
 	hand := splitDeps(library.file, deps)
 	if !library.inherit {
 		imports.testedFixed = hand.fixedLabels(library.file)
@@ -325,16 +333,18 @@ func (imports *targetImports) followLibrary(library *testedLibrary, same func(a,
 			imports.testedDeps = append(imports.testedDeps, item.Value)
 		}
 	}
+	slices.Sort(imports.testedDeps)
+	used := slices.Concat(imports.production, imports.test, imports.mirrorPaths, imports.pathRefs, imports.pathRefsTest)
 	otherLabel := func(others []string) func(string) bool {
 		return func(dep string) bool {
-			return slices.ContainsFunc(others, func(other string) bool { return same(dep, other) })
+			return slices.ContainsFunc(others, func(other string) bool { return succeeds(dep, other, used) })
 		}
 	}
 	imports.testedDeps = slices.DeleteFunc(imports.testedDeps, otherLabel(fixed))
 	if library.inherit {
 		imports.inheritedDeps = imports.testedDeps
 	}
-	replaced := otherLabel(slices.Concat(imports.testedDeps, imports.testedFixed))
+	replaced := otherLabel(imports.testedDeps)
 	for _, dep := range imports.listed {
 		if !slices.Contains(fixed, dep) && replaced(dep) {
 			imports.cargoDeps.replaced = append(imports.cargoDeps.replaced, dep)

@@ -392,10 +392,16 @@ func (h hubCrates) stays(item *bzl.StringExpr) bool {
 }
 
 // staying returns the listed labels in deps that Gazelle leaves alone.
-func (h hubCrates) staying(deps bzl.Expr) []string {
+func (h hubCrates) staying(file *rule.File, deps bzl.Expr) []string {
 	var out []string
+	hand := splitDeps(file, deps)
+	fixed := make(map[label.Label]bool)
+	for _, dep := range hand.fixedLabels(file) {
+		fixed[common.CanonicalLabel(label.NoLabel, dep)] = true
+	}
 	for _, item := range common.ListStrings(deps) {
-		if h.stays(item) {
+		yields := fixed[common.CanonicalLabel(label.NoLabel, item.Value)] && slices.Contains(hand.items, item) && !rule.ShouldKeep(item)
+		if h.stays(item) && !yields {
 			out = append(out, item.Value)
 		}
 	}
@@ -540,8 +546,8 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	if !ok {
 		return
 	}
-	if imports.follow != nil {
-		imports.follow(&imports)
+	if imports.resolveFollow != nil {
+		imports.resolveFollow(&imports)
 	}
 	all := append([]string{}, imports.production...)
 	if r.Kind() == testKind {
@@ -648,6 +654,16 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 		return addOnly(name, labels)
 	}
+	naming := func(labels []string, name string) []string {
+		return slices.DeleteFunc(slices.Clone(labels), func(dep string) bool { return !labelNamesCrate(from, dep, name) })
+	}
+	keepWritten := func(name string) bool {
+		written := naming(imports.writtenDeps, name)
+		for _, dep := range written {
+			addDep(name, dep)
+		}
+		return len(written) > 0
+	}
 	for _, name := range all {
 		spec := resolve.ImportSpec{Lang: languageName, Imp: name}
 		if override, found := resolve.FindRuleWithOverride(c, spec, languageName); found {
@@ -737,12 +753,16 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		if !imports.declared[name] && addLocked(name) {
 			continue
 		}
-		written := slices.DeleteFunc(slices.Clone(imports.writtenDeps), func(dep string) bool { return !labelNamesCrate(from, dep, name) || renamed(c, crateTarget(from, dep)) })
-		if addOnly(name, common.UnionLabels(from, written)) {
+		if keepWritten(name) {
 			continue
 		}
 		if !imports.declared[name] {
 			unknown = append(unknown, name)
+		}
+	}
+	for _, name := range imports.libraryRefs {
+		if len(naming(slices.Concat(imports.testedDeps, imports.testedFixed), name)) == 0 {
+			keepWritten(name)
 		}
 	}
 	for _, dep := range imports.inheritedDeps {
@@ -819,9 +839,8 @@ func mappedImports(c *config.Config) map[label.Label][]string {
 }
 
 func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
-	mapped := mappedImports(c)
 	for _, dep := range written {
-		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] && len(mapped[crateTarget(from, dep)]) == 0 {
+		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] && len(namesInUse(c, crateTarget(from, dep))) == 0 {
 			l.fail(common.InPackage(from.Pkg), "rust: %s: no import needs dep %q, but no known crate provides the path root %s; add \"# gazelle:resolve rust <crate> %s\" for the crate it provides, or remove the dep", from, dep, strings.Join(unknown, ", "), dep)
 		}
 	}

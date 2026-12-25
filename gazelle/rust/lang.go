@@ -96,8 +96,7 @@ type rustConfig struct {
 	corpus     bool
 	moduleSrcs bool
 	cratesHub  string
-	// mapped holds the imports that resolve lines give to a label. A pattern for other imports counts as "".
-	mapped map[label.Label][]string
+	mapped     map[label.Label][]string
 }
 
 type targetImports struct {
@@ -106,6 +105,7 @@ type targetImports struct {
 	mirrorPaths   []string
 	pathRefs      []string
 	pathRefsTest  []string
+	libraryRefs   []string
 	siblingLib    string
 	scriptDep     string
 	renames       map[string]string
@@ -122,10 +122,9 @@ type targetImports struct {
 	testedDeps    []string
 	testedFixed   []string
 	staleDeps     []string
-	// follow takes over the crates of the tested library. Resolve calls it, when the deps of the library are known.
-	follow     func(*targetImports)
-	noManifest bool
-	declared   map[string]bool
+	resolveFollow func(*targetImports)
+	noManifest    bool
+	declared      map[string]bool
 }
 
 func NewLanguage() language.Language { return &rustLang{} }
@@ -492,7 +491,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 	if selfContained {
 		return imports
 	}
-	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, declared: imports.declared}
+	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, libraryRefs: imports.pathRefs, declared: imports.declared}
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
@@ -522,7 +521,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 	if !hasCargoManifest(args) && args.Config.RepoRoot != "" {
 		stale = l.staleCrates(args.Config, args.Rel)
 	}
-	same := l.sameCrates(args.Config, args.File, label.New("", args.Rel, ""))
+	succeeds := l.successors(args.Config, args.File, label.New("", args.Rel, ""))
 	for i, raw := range result.Imports {
 		current, ok := raw.(targetImports)
 		if !ok {
@@ -549,17 +548,19 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 						current.staleDeps = append(current.staleDeps, item.Value)
 						continue
 					}
-					current.listed = append(current.listed, item.Value)
 					if kept {
 						fixed = append(fixed, item.Value)
+					} else {
+						current.listed = append(current.listed, item.Value)
 					}
 					if current.noManifest && !kept {
 						current.writtenDeps = append(current.writtenDeps, item.Value)
 					}
 				}
 			}
+			current.listed = slices.Concat(fixed[len(current.fixedDeps):], current.listed)
 			if library := testedBy(args.File, result.Gen, result.Gen[i], inherited[result.Gen[i]]); library != nil {
-				current.follow = func(imports *targetImports) { imports.followLibrary(library, same, stale, fixed) }
+				current.resolveFollow = func(imports *targetImports) { imports.followLibrary(library, succeeds, stale, fixed) }
 			}
 		}
 		result.Imports[i] = current

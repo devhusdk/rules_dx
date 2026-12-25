@@ -2,6 +2,7 @@ package rust
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -441,6 +442,23 @@ func TestUnitTestFollowsItsLibraryInOneRun(t *testing.T) {
 			source: "use rand::Rng;\n", tests: "use old::Rng;\n" + useRand, library: `"@tools//rand-0.9.1"`, test: `"@tools//rand-0.8.5"`,
 			want: []string{"@tools//rand-0.8.5", "@tools//rand-0.9.1"},
 		},
+		"another name over the one of a parent, with a manifest": {
+			manifest: true,
+			parent:   "# gazelle:resolve rust old @tools//rand-0.8.5\n", directive: "# gazelle:resolve rust old @tools//rand-0.9.1\n",
+			source: "use old::Rng;\n", tests: "use old::Rng;\n#[test]\nfn t() {}\n", library: `"@tools//rand-0.9.1"`, test: `"@tools//rand-0.8.5"`,
+			want: []string{"@tools//rand-0.9.1"},
+		},
+		"another name over the pattern of a parent, with a manifest": {
+			manifest: true,
+			parent:   "# gazelle:resolve_regexp rust ^old$ @tools//rand-0.8.5\n", directive: "# gazelle:resolve rust old @tools//rand-0.9.1\n",
+			source: "use old::Rng;\n", tests: "use old::Rng;\n#[test]\nfn t() {}\n", library: `"@tools//rand-0.9.1"`, test: `"@tools//rand-0.8.5"`,
+			want: []string{"@tools//rand-0.9.1"},
+		},
+		"a crate that lost its other name and is used under its own": {
+			parent: "# gazelle:resolve rust old @tools//zed-1.0.8\n", directive: "# gazelle:resolve rust old @tools//zed-1.0.9\n",
+			source: "use old::Rng;\n", tests: "use zed::Rng;\n#[test]\nfn t() {}\n", library: `"@tools//zed-1.0.9"`, test: `"@tools//zed-1.0.8"`,
+			want: []string{"@tools//zed-1.0.8", "@tools//zed-1.0.9"},
+		},
 		"a pattern over the one of a parent, with a manifest": {
 			manifest: true,
 			parent:   "# gazelle:resolve_regexp rust ^rand$ @tools//rand-0.8.5\n", directive: "# gazelle:resolve rust rand @tools//rand-0.9.1\n",
@@ -520,4 +538,251 @@ func TestImportDoesNotTakeACrateThatIsMappedToAnotherName(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCrateWithAnotherNameStaysForAPathThatNothingElseProvides(t *testing.T) {
+	const zed = "@vendor//zed-1.0.9"
+	for name, line := range map[string]string{"a line": "# gazelle:resolve rust old ", "a pattern": "# gazelle:resolve_regexp rust ^old$ "} {
+		t.Run(name, func(t *testing.T) {
+			build := line + zed + "\n" + unitTestBuild("[\""+zed+"\"]", "[\""+zed+"\"]", false)
+			source := "use serde_json::Value;\npub fn f() { zed::to_string(1); }\n#[cfg(test)]\nmod tests;\n"
+			file := mergeUnitTest(t, false, source, "#[test]\nfn t() {}\n", build)
+			for _, r := range file.Rules {
+				if !slices.Contains(r.AttrStrings("deps"), zed) {
+					t.Errorf("%s deps = %q, want %q in it", r.Name(), r.AttrStrings("deps"), zed)
+				}
+			}
+		})
+	}
+}
+
+func unitTestBuild(library, test string, crateTest bool) string {
+	attrs := `srcs = ["src/lib.rs", "src/tests.rs"], crate_root = "src/lib.rs"`
+	if crateTest {
+		attrs = `crate = ":gen"`
+	}
+	return fmt.Sprintf("rust_library(name = \"gen\", srcs = [\"src/lib.rs\"], crate_root = \"src/lib.rs\", deps = %s)\nrust_test(name = \"gen_test\", %s, deps = %s)\n", library, attrs, test)
+}
+
+func TestCrateTestKeepsACrateThatItsLibraryHasInASelect(t *testing.T) {
+	const listed = "@tools//rand-0.8.5"
+	source := "#[cfg(test)]\nmod tests {\nuse rand::Rng;\n#[test]\nfn t() {}\n}\n"
+	for _, manifest := range []bool{false, true} {
+		t.Run(fmt.Sprintf("manifest %t", manifest), func(t *testing.T) {
+			build := unitTestBuild(`select({"//:x": ["@main//rand-0.8.5"], "//conditions:default": []})`, "[\""+listed+"\"]", true)
+			first := string(mergeUnitTest(t, manifest, source, "", build).Format())
+			file := mergeUnitTest(t, manifest, source, "", first)
+			if second := string(file.Format()); second != first {
+				t.Errorf("the second run changed\n%s\nto\n%s", first, second)
+			}
+			for _, r := range file.Rules {
+				if got := r.AttrStrings("deps"); r.Kind() == testKind && !slices.Equal(got, []string{listed}) {
+					t.Errorf("deps = %q, want %q", got, listed)
+				}
+			}
+		})
+	}
+}
+
+type generatedCrate struct{ label, name string }
+
+type generatedLine struct {
+	name    string
+	pattern bool
+	crate   generatedCrate
+}
+
+type generatedCase struct {
+	manifest, crateTest bool
+	parent, directives  []generatedLine
+	library, test       generatedDeps
+	source, tests       []string
+}
+
+type generatedDeps struct{ list, kept, branch []generatedCrate }
+
+func (d generatedDeps) String() string {
+	out := "[\n"
+	for _, crate := range d.list {
+		out += fmt.Sprintf("%q,\n", crate.label)
+	}
+	for _, crate := range d.kept {
+		out += fmt.Sprintf("%q,  # keep\n", crate.label)
+	}
+	out += "]"
+	for _, crate := range d.branch {
+		out += fmt.Sprintf(" + select({\"//:x\": [%q], \"//conditions:default\": []})", crate.label)
+	}
+	return out
+}
+
+func generatedDirectives(lines []generatedLine) string {
+	out := ""
+	for _, line := range lines {
+		if line.pattern {
+			out += "# gazelle:resolve_regexp rust ^" + line.name + "$ " + line.crate.label + "\n"
+		} else {
+			out += "# gazelle:resolve rust " + line.name + " " + line.crate.label + "\n"
+		}
+	}
+	return out
+}
+
+func (c generatedCase) mapped(name string) (generatedCrate, bool) {
+	lines := slices.Concat(c.parent, c.directives)
+	slices.Reverse(lines)
+	for _, pattern := range []bool{false, true} {
+		for _, line := range lines {
+			if line.name == name && line.pattern == pattern {
+				return line.crate, true
+			}
+		}
+	}
+	return generatedCrate{}, false
+}
+
+func (c generatedCase) provides(crate generatedCrate, name string) bool {
+	if chosen, ok := c.mapped(name); ok && !c.manifest {
+		return chosen.label == crate.label
+	}
+	return crate.name == name
+}
+
+func (c generatedCase) code() (source, tests string) {
+	write := func(items []string) string {
+		out := ""
+		for i, item := range items {
+			if name, isPath := strings.CutSuffix(item, "::"); isPath {
+				out += fmt.Sprintf("pub fn f%d() { %s::make(); }\n", i, name)
+			} else {
+				out += "use " + item + "::Thing" + fmt.Sprint(i) + ";\n"
+			}
+		}
+		return out
+	}
+	source, tests = write(c.source)+"#[cfg(test)]\nmod tests;\n", write(c.tests)+"#[test]\nfn t() {}\n"
+	if c.crateTest {
+		source = write(c.source) + "#[cfg(test)]\nmod tests {\n" + tests + "}\n"
+	}
+	return source, tests
+}
+
+func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
+	pool := []generatedCrate{
+		{"@main//rand-0.8.5", "rand"},
+		{"@main//rand-0.9.1", "rand"},
+		{"@main//:rand-0.9.1", "rand"},
+		{"@tools//rand-0.8.5", "rand"},
+		{"@tools//rand-0.9.1", "rand"},
+		{"@vendor//zed-1.0.8", "zed"},
+		{"@vendor//zed-1.0.9", "zed"},
+	}
+	random := rand.New(rand.NewPCG(20347, 1))
+	some := func(most int) []generatedCrate {
+		var out []generatedCrate
+		for range random.IntN(most + 1) {
+			if crate := pool[random.IntN(len(pool))]; !slices.Contains(out, crate) {
+				out = append(out, crate)
+			}
+		}
+		return out
+	}
+	lines := func() []generatedLine {
+		var out []generatedLine
+		for _, crate := range some(2) {
+			out = append(out, generatedLine{name: []string{"rand", "zed", "old"}[random.IntN(3)], pattern: random.IntN(3) == 0, crate: crate})
+		}
+		return out
+	}
+	deps := func() generatedDeps {
+		d := generatedDeps{list: some(2), kept: some(random.IntN(2)), branch: some(random.IntN(2))}
+		d.list = slices.DeleteFunc(d.list, func(crate generatedCrate) bool { return slices.Contains(d.kept, crate) })
+		return d
+	}
+	code := func() []string {
+		var out []string
+		for _, item := range []string{"rand", "rand::", "zed", "zed::", "old", "old::", "serde_json", "unknown_root::"} {
+			if random.IntN(5) == 0 {
+				out = append(out, item)
+			}
+		}
+		return out
+	}
+	const cases = 1500
+	settled := 0
+	for i := range cases {
+		c := generatedCase{
+			manifest: random.IntN(2) == 0, crateTest: random.IntN(2) == 0,
+			parent: lines(), directives: lines(), library: deps(), test: deps(), source: code(), tests: code(),
+		}
+		source, tests := c.code()
+		build := generatedDirectives(c.directives) + unitTestBuild(c.library.String(), c.test.String(), c.crateTest)
+		file, errs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, build)
+		if len(errs) != 0 {
+			continue
+		}
+		settled++
+		first := string(file.Format())
+		again, errs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, first)
+		if second := string(again.Format()); second != first || len(errs) != 0 {
+			t.Errorf("case %d: %+v\nthe second run reports %v and changed\n%s\nto\n%s", i, c, errs, first, second)
+		}
+		for _, lost := range c.lostCrates(file) {
+			t.Errorf("case %d: %+v\n%s without an error; from\n%s\nto\n%s", i, c, lost, build, first)
+		}
+	}
+	if settled < cases/3 {
+		t.Errorf("only %d of %d cases report no error", settled, cases)
+	}
+}
+
+func (c generatedCase) lostCrates(file *rule.File) []string {
+	left := make(map[string][]string)
+	calls := make(map[string]bool)
+	for _, r := range file.Rules {
+		hand := splitDeps(file, r.Attr("deps"))
+		left[r.Kind()] = hand.fixedLabels(file)
+		for _, item := range hand.items {
+			left[r.Kind()] = append(left[r.Kind()], item.Value)
+		}
+		calls[r.Kind()] = hand.call != nil
+	}
+	if c.crateTest {
+		left[testKind] = append(left[testKind], left[libraryKind]...)
+		calls[testKind] = calls[testKind] || calls[libraryKind]
+	}
+	crate := func(label string) generatedCrate {
+		return generatedCrate{label, cratePackage(label[strings.LastIndexAny(label, ":/")+1:])}
+	}
+	var lost []string
+	for kind, before := range map[string]generatedDeps{libraryKind: c.library, testKind: c.test} {
+		code := c.source
+		if kind == testKind {
+			code = c.tests
+			if !c.crateTest {
+				code = slices.Concat(c.source, c.tests)
+			}
+		}
+		for _, dep := range slices.Concat(before.kept, before.branch) {
+			if !slices.Contains(left[kind], dep.label) {
+				lost = append(lost, fmt.Sprintf("%s lost the fixed %s", kind, dep.label))
+			}
+		}
+		for _, dep := range before.list {
+			if slices.Contains(left[kind], dep.label) {
+				continue
+			}
+			successor := calls[kind] || slices.ContainsFunc(left[kind], func(label string) bool { return crate(label).name == dep.name })
+			if c.manifest && !successor && !strings.HasPrefix(dep.label, "@main//") {
+				lost = append(lost, fmt.Sprintf("%s lost %s", kind, dep.label))
+			}
+			for _, item := range code {
+				name := strings.TrimSuffix(item, "::")
+				if c.provides(dep, name) && !calls[kind] && !slices.ContainsFunc(left[kind], func(label string) bool { return c.provides(crate(label), name) }) {
+					lost = append(lost, fmt.Sprintf("%s lost %s, which provides %s", kind, dep.label, name))
+				}
+			}
+		}
+	}
+	return lost
 }

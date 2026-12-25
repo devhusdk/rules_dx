@@ -292,7 +292,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		used := importedCrates(imports, includeDev)
 		listed := existingDeps(args, manifest.edition, r)
 		pending := maps.Clone(used)
-		dropListedCrates(pending, listed, manifest, owned)
+		dropListedCrates(pending, args.File, listed, manifest, owned)
 		crateLabels := exactCrateLabels(manifest, includeDev, pending, libNameImports(args.Config, manifest, pending, includeDev), hub.repo, locked, false)
 		policy := setCargoAttrs(r, manifest, includeDev, pending, libNameImports(args.Config, manifest, pending, includeDev), owned, crateLabels != nil)
 		var resultImports targetImports
@@ -328,10 +328,10 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			}
 			setInitialAttrs(args, t, manifest.edition)
 			testUsed := importedCrates(imports, true)
-			dropListedCrates(testUsed, listed, manifest, owned)
+			dropListedCrates(testUsed, args.File, listed, manifest, owned)
 			if args.File != nil {
 				if old := matchingRule(args.File.Rules, t); old != nil {
-					dropListedCrates(testUsed, old.Attr("deps"), manifest, owned)
+					dropListedCrates(testUsed, args.File, old.Attr("deps"), manifest, owned)
 				}
 			}
 			testLibNames := libNameImports(args.Config, manifest, testUsed, true)
@@ -1695,9 +1695,9 @@ func closestRule(args language.GenerateArgs, edition string, r *rule.Rule, match
 	return closest
 }
 
-func dropListedCrates(used map[string]bool, deps bzl.Expr, manifest *cargoManifest, owned hubCrates) {
+func dropListedCrates(used map[string]bool, file *rule.File, deps bzl.Expr, manifest *cargoManifest, owned hubCrates) {
 	listed := make(map[string]bool)
-	for _, dep := range owned.staying(deps) {
+	for _, dep := range owned.staying(file, deps) {
 		if strings.HasPrefix(dep, "@") {
 			// Hub crates are @hub//name; legacy hubs used @hub//:name.
 			listed[cratePackage(dep[strings.LastIndexAny(dep, ":/")+1:])] = true

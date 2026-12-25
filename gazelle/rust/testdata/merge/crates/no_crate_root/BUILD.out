@@ -6,7 +6,6 @@ rust_library(
         "src/lib.rs",
         "src/run.rs",
     ],
-    crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
 )
 
@@ -20,5 +19,4 @@ rust_test(
     ],
     coverage_lib = ":dx_no_crate_root",
     crate_name = "dx_no_crate_root",
-    crate_root = "src/lib.rs",
 )

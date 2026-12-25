@@ -5,14 +5,9 @@ load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
-load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", _LUA_ENTRY_FORMAT = "LUA_ENTRY_FORMAT", _LUA_ENTRY_SUFFIX = "LUA_ENTRY_SUFFIX", _LuaEntryInfo = "LuaEntryInfo", _LuaInfo = "LuaInfo")
+load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
 
 visibility(["//lua", "//lua/tests"])
-
-LuaInfo = _LuaInfo
-LuaEntryInfo = _LuaEntryInfo
-LUA_ENTRY_FORMAT = _LUA_ENTRY_FORMAT
-LUA_ENTRY_SUFFIX = _LUA_ENTRY_SUFFIX
 
 LUA_SOURCE_SPECS = [("lua", ["lua"])]
 
@@ -26,8 +21,8 @@ def _entry_runfiles(ctx):
 def _test_entry_runfiles(ctx):
     if not ctx.configuration.coverage_enabled:
         return _entry_runfiles(ctx)
-    upstream = dx_upstream(ctx)[_LuaEntryInfo]
-    coverage = ctx.attr._lua_coverage[_LuaInfo]
+    upstream = dx_upstream(ctx)[LuaEntryInfo]
+    coverage = ctx.attr._lua_coverage[LuaInfo]
     modules = depset(transitive = [upstream.modules, coverage.modules])
     if LUA_COVERAGE_MODULE not in [name for name, _ in coverage.modules.to_list()]:
         fail("%s: %s provides no %s module" % (ctx.label, ctx.attr._lua_coverage.label, LUA_COVERAGE_MODULE))
@@ -40,9 +35,9 @@ _LUA = dx_language_spec(what = "lua_*", quality_specs = LUA_SOURCE_SPECS, allow_
 _lua_library_forward = dx_library_forward_rule(
     _LUA,
     dx_forward_spec(
-        provides = [_LuaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        required_providers = [(_LuaInfo, "LuaInfo")],
-        upstream_providers = [[_LuaInfo]],
+        provides = [LuaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        required_providers = [(LuaInfo, "LuaInfo")],
+        upstream_providers = [[LuaInfo]],
         runtime = "mandatory",
     ),
 )
@@ -64,7 +59,7 @@ _lua_forward_test = dx_executable_forward_rule(
         extra_attrs = dx_lcov_merger_attr() | {
             "_lua_coverage": attr.label(
                 default = Label("//lua/private/coverage:libs"),
-                providers = [_LuaInfo],
+                providers = [LuaInfo],
                 doc = "luacov, its LCOV reporter and the dx_coverage hook, empty outside bazel coverage.",
             ),
         },
@@ -88,7 +83,7 @@ def lua_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
 
 _lua_runner_lib = dx_private_dep_rule(
     Label("//lua/private:bench"),
-    [_LuaInfo, DefaultInfo, InstrumentedFilesInfo, OutputGroupInfo, QualitySourcesInfo],
+    [LuaInfo, DefaultInfo, InstrumentedFilesInfo, OutputGroupInfo, QualitySourcesInfo],
     "Provides the dx_bench module lua_bench requires.",
 )
 

@@ -88,8 +88,6 @@ rust_library(
         "src/recovery.rs",
         "src/report.rs",
     ],
-    crate_name = "dx_update",
-    crate_root = "src/lib.rs",
     rustc_env = UV_RUSTC_ENV,
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
@@ -112,7 +110,6 @@ rust_library(
 
 rust_test(
     name = "dx_update_test",
-    size = "small",
     srcs = [
         "src/accept.rs",
         "src/backend.rs",
@@ -208,7 +205,6 @@ rust_test(
     compile_data = ["//:MODULE.bazel"],
     coverage_lib = ":dx_update",
     crate_name = "dx_update",
-    crate_root = "src/lib.rs",
     rustc_env = UV_RUSTC_ENV,
     deps = all_crate_deps(
         normal = True,

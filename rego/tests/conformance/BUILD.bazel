@@ -20,7 +20,6 @@ rego_library(
 
 rego_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.rego"],
     tags = ["manual"],
     deps = [":conformance"],
@@ -28,14 +27,12 @@ rego_test(
 
 rego_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.rego"],
     tags = ["manual"],
 )
 
 rego_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.rego"],
     tags = ["manual"],
 )

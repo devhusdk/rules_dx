@@ -31,10 +31,7 @@ exec_tool(
 
 rust_test(
     name = "jet_cli_test",
-    size = "small",
     srcs = ["jet_cli_test.rs"],
-    crate_name = "jet_cli_test",
-    crate_root = "jet_cli_test.rs",
     data = [":jet_exec"],
     env = {"JULIA_JET": "$(rootpath :jet_exec)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH,

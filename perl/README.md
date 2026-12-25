@@ -70,8 +70,7 @@ shipped profile and how to change it. To use another binary, wrap it in a
 `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 
-Perl has no type checker in dx, so the Perl rules tag every target
-`no-typecheck`.
+Perl has no type checker in dx.
 
 ## Tests
 

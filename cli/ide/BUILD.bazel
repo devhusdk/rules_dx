@@ -21,8 +21,6 @@ rust_library(
         "src/rust_analyzer.rs",
         "src/typescript.rs",
     ],
-    crate_name = "dx_ide",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cc/private/tools/context:cc_context",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -38,7 +36,6 @@ rust_library(
 
 rust_test(
     name = "dx_ide_test",
-    size = "small",
     crate = ":dx_ide",
     deps = all_crate_deps(
         normal = True,
@@ -60,10 +57,7 @@ rust_test(
 
 rust_test(
     name = "python_packages_test",
-    size = "small",
     srcs = ["tests/python_packages_test.rs"],
-    crate_name = "python_packages_test",
-    crate_root = "tests/python_packages_test.rs",
     data = [
         "//python/private/ide:python_tool",
         "@dx_pypi_fixtures//:install_dirs",

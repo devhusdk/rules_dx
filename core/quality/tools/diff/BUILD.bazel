@@ -9,7 +9,6 @@ rust_library(
     name = "diff_lib",
     srcs = ["src/lib.rs"],
     crate_name = "unified_diff",
-    crate_root = "src/lib.rs",
     deps = ["@dx_crates//similar"],
 )
 
@@ -24,7 +23,6 @@ check_binary(
 
 rust_test(
     name = "diff_test",
-    size = "small",
     crate = ":diff_lib",
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )

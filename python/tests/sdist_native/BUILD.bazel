@@ -77,7 +77,6 @@ python_test(
 
 python_test(
     name = "build_helper_placeholder_test",
-    size = "small",
     srcs = ["build_helper_placeholder_test.py"],
     data = ["@rules_py//uv/private/pep517_whl/tools:build_helper.py"],
     env = {"BUILD_HELPER": "$(rootpath @rules_py//uv/private/pep517_whl/tools:build_helper.py)"},

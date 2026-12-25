@@ -10,8 +10,6 @@ rust_library(
     name = "dx_lsp",
     testonly = True,
     srcs = ["src/lib.rs"],
-    crate_name = "dx_lsp",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
         "//cli/test_wait:dx_test_wait",
@@ -20,7 +18,6 @@ rust_library(
 
 rust_test(
     name = "dx_lsp_test",
-    size = "small",
     crate = ":dx_lsp",
     data = ["//tools/testing/process_probe"],
     env = {

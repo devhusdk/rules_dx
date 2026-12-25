@@ -20,10 +20,7 @@ build_test(
 
 rust_test(
     name = "bash_runfiles_test",
-    size = "small",
     srcs = ["bash_runfiles_test.rs"],
-    crate_name = "bash_runfiles_test",
-    crate_root = "bash_runfiles_test.rs",
     data = ["//core/msys2:bash"],
     env = {"DX_MSYS2_BASH": "$(rlocationpath //core/msys2:bash)"},
     target_compatible_with = ["@platforms//os:windows"],

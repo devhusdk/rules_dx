@@ -27,7 +27,6 @@ python_test(
 
 python_test(
     name = "embed_snippets_unit_test",
-    size = "small",
     srcs = [
         "embed_snippets.py",
         "embed_snippets_unit_test.py",

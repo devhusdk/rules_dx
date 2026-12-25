@@ -30,10 +30,7 @@ alias(
 
 rust_test(
     name = "imports_test",
-    size = "small",
     srcs = ["imports_test.rs"],
-    crate_name = "imports_test",
-    crate_root = "imports_test.rs",
     data = [":files"],
     env = {"DX_GIT_FILES": "$(rlocationpaths :files)"},
     target_compatible_with = ["@platforms//os:windows"],

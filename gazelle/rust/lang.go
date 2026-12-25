@@ -285,21 +285,17 @@ func effectiveCrateRoot(r *rule.Rule) string {
 		return srcs[0]
 	}
 	defaultRoot := "lib.rs"
-	if r.Kind() == binaryKind {
+	if r.Kind() == binaryKind || r.Kind() == benchmarkKind || r.Kind() == scriptKind {
 		defaultRoot = "main.rs"
 	} else if r.Kind() == testKind {
 		if harness, ok := r.Attr("use_libtest_harness").(*bzl.Ident); ok && harness.Name == "False" {
 			defaultRoot = "main.rs"
 		}
 	}
-	crateName := r.AttrString("crate_name")
-	if crateName == "" {
-		crateName = r.Name()
-	}
-	for _, base := range []string{defaultRoot, r.Name() + ".rs", crateName + ".rs"} {
+	for _, base := range []string{defaultRoot, effectiveCrateName(r) + ".rs"} {
 		shortest := ""
 		for _, src := range srcs {
-			if path.Base(src) == base && (shortest == "" || len(path.Dir(src)) < len(path.Dir(shortest))) {
+			if path.Base(src) == base && (shortest == "" || len(src) < len(shortest)) {
 				shortest = src
 			}
 		}
@@ -315,7 +311,54 @@ func (*rustLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
 	defer common.OriginalKinds(args, l.Kinds())()
-	return l.generateRules(args)
+	result := l.generateRules(args)
+	omitDefaults(args.File, result.Gen)
+	return result
+}
+
+func omitDefaults(file *rule.File, gen []*rule.Rule) {
+	for _, r := range gen {
+		var prior *rule.Rule
+		if file != nil {
+			prior = matchingRule(file.Rules, r)
+		}
+		omitDefault(prior, r, "crate_name", effectiveCrateName)
+		if prior == nil || listsOnlySources(prior) {
+			omitDefault(prior, r, "crate_root", conventionalCrateRoot)
+		}
+	}
+}
+
+func omitDefault(prior, r *rule.Rule, attr string, effective func(*rule.Rule) string) {
+	value := r.Attr(attr)
+	if value == nil || prior != nil && prior.Attr(attr) != nil {
+		return
+	}
+	written := r.AttrString(attr)
+	r.DelAttr(attr)
+	if effective(r) != written {
+		r.SetAttr(attr, value)
+	}
+}
+
+func conventionalCrateRoot(r *rule.Rule) string {
+	root := effectiveCrateRoot(r)
+	if len(plainStrings(r.Attr("srcs"))) == 1 || path.Base(root) == "lib.rs" {
+		return root
+	}
+	return ""
+}
+
+func listsOnlySources(r *rule.Rule) bool {
+	srcs := r.Attr("srcs")
+	if srcs == nil {
+		return true
+	}
+	list, ok := srcs.(*bzl.ListExpr)
+	return ok && !keptAttr(r, "srcs") && !slices.ContainsFunc(list.List, func(item bzl.Expr) bool {
+		_, literal := item.(*bzl.StringExpr)
+		return !literal || rule.ShouldKeep(item)
+	})
 }
 
 func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateResult {
@@ -436,6 +479,12 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
 	result, held := yieldToHandwritten(args.Config, args.File, result)
 	names := adoptExistingNames(args, edition, result.Gen)
+	crates, err := l.packageCrates(args)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
+	names.crates = crates
 	maps.Copy(names.rivals, held)
 	separateTestNames(args, walked, edition, names, result.Gen)
 	if !hasCargoManifest(args) {
@@ -495,7 +544,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return mergeStale(args, walked, edition, names.rivals, result)
+	return mergeStale(args, walked, edition, names, result)
 }
 
 func yieldToHandwritten(c *config.Config, file *rule.File, result language.GenerateResult) (language.GenerateResult, map[*rule.Rule]bool) {
@@ -604,6 +653,7 @@ type adoption struct {
 	renamed map[string]string
 	adopted map[*rule.Rule]bool
 	rivals  map[*rule.Rule]bool
+	crates  []string
 }
 
 func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.Rule) adoption {

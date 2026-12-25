@@ -27,7 +27,6 @@ rust_library(
         "src/linemap.rs",
     ],
     crate_name = "collect_native",
-    crate_root = "src/lib.rs",
     visibility = VIS_TOOLS + ["//cli/cli:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -61,10 +60,7 @@ dx_subcommand(
 
 rust_test(
     name = "collect_process_test",
-    size = "small",
     srcs = ["tests/collect_process_test.rs"],
-    crate_name = "collect_process_test",
-    crate_root = "tests/collect_process_test.rs",
     data = [
         ":apple_post_action_subcommand",
         ":collect_native",
@@ -83,10 +79,7 @@ rust_test(
 
 rust_test(
     name = "gcov_native_test",
-    size = "small",
     srcs = ["tests/gcov_native_test.rs"],
-    crate_name = "gcov_native_test",
-    crate_root = "tests/gcov_native_test.rs",
     data = [
         ":collect_native",
         "//cc/tests/fixtures/gcc_coverage:gcov_fixture",
@@ -109,7 +102,6 @@ rust_test(
 
 rust_test(
     name = "collect_native_test",
-    size = "small",
     crate = ":collect_native_lib",
     deps = all_crate_deps(
         normal = True,

@@ -8,7 +8,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 rust_test(
     name = "dsym_test",
-    size = "small",
     srcs = [
         "dsym_test.rs",
         "known_source.rs",
@@ -41,7 +40,6 @@ rust_test(
 
 rust_test(
     name = "pdb_test",
-    size = "small",
     srcs = [
         "known_source.rs",
         "pdb_test.rs",
@@ -72,7 +70,6 @@ rust_test(
 
 rust_test(
     name = "symbols_test",
-    size = "small",
     srcs = [
         "known_source.rs",
         "symbols_test.rs",
@@ -123,8 +120,6 @@ rust_library(
         "src/entry.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_symbols",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -155,7 +150,6 @@ subcommand_binary(
 
 rust_test(
     name = "dx_symbols_test",
-    size = "small",
     srcs = [
         "src/cli.rs",
         "src/entry.rs",
@@ -164,7 +158,6 @@ rust_test(
     ],
     coverage_lib = ":dx_symbols",
     crate_name = "dx_symbols",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

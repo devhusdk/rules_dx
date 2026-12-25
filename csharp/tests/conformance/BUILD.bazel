@@ -53,7 +53,6 @@ csharp_binary(
 
 csharp_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["PassTest.cs"],
     tags = ["manual"],
     deps = [":greet"],
@@ -61,7 +60,6 @@ csharp_test(
 
 csharp_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["FailTest.cs"],
     tags = ["manual"],
     deps = [":greet"],
@@ -69,7 +67,6 @@ csharp_test(
 
 csharp_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["EmptyTest.cs"],
     tags = ["manual"],
     deps = [
@@ -85,7 +82,6 @@ csharp_test(
 
 csharp_test(
     name = "filtered_test",
-    size = "small",
     srcs = ["SkippedTest.cs"],
     args = [
         "-class",
@@ -104,7 +100,6 @@ csharp_test(
 
 csharp_test(
     name = "skipped_test",
-    size = "small",
     srcs = ["SkippedTest.cs"],
     deps = [
         "@nuget//microsoft.testing.platform",

@@ -24,14 +24,11 @@ rust_library(
         "src/merge3.rs",
         "src/yaml_scalar.rs",
     ],
-    crate_name = "dx_merge",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_merge_test",
-    size = "small",
     crate = ":dx_merge",
     deps = all_crate_deps(
         normal = True,

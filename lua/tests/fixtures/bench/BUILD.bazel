@@ -13,7 +13,6 @@ lua_bench(
 
 lua_test(
     name = "bench_report_test",
-    size = "small",
     testonly = True,
     srcs = ["report_test.lua"],
     deps = ["//lua/private:bench"],

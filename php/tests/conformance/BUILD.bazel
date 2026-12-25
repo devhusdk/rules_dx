@@ -59,7 +59,6 @@ php_binary(
 
 php_test(
     name = "pass_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["test/PassTest.php"],
     tags = ["manual"],
@@ -68,7 +67,6 @@ php_test(
 
 php_test(
     name = "fail_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["test/FailTest.php"],
     tags = ["manual"],
@@ -77,7 +75,6 @@ php_test(
 
 php_test(
     name = "empty_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["test/EmptyTest.php"],
     tags = ["manual"],
@@ -86,7 +83,6 @@ php_test(
 [
     php_test(
         name = issue + "_subject_test",
-        size = "small",
         testonly = True,
         srcs = ["test/IssueTest.php"],
         env = {"PHP_TEST_ISSUE": issue},

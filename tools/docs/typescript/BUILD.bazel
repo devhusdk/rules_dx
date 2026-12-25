@@ -12,10 +12,7 @@ exports_files(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         "//tools/docs/typescript/fixture:geometry_docs",
         "//tools/docs/typescript/fixture:geometry_docs.typedoc.json",
@@ -35,10 +32,7 @@ rust_test(
 
 rust_test(
     name = "isolation_test",
-    size = "small",
     srcs = ["isolation_test.rs"],
-    crate_name = "isolation_test",
-    crate_root = "isolation_test.rs",
     data = [
         "//tools/docs/typescript/fixture/declared:alias_alone.json",
         "//tools/docs/typescript/fixture/declared:alias_glob.json",

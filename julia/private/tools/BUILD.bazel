@@ -70,10 +70,7 @@ julia_pkg_resolve_test(
 
 rust_test(
     name = "format_cli_test",
-    size = "small",
     srcs = ["format_cli_test.rs"],
-    crate_name = "format_cli_test",
-    crate_root = "format_cli_test.rs",
     data = [":julia_format_exec"],
     env = {"JULIA_FORMAT": "$(rootpath :julia_format_exec)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH,
@@ -86,14 +83,11 @@ rust_test(
 rust_binary(
     name = "julia_src_gen",
     srcs = ["julia_src_gen.rs"],
-    crate_name = "julia_src_gen",
-    crate_root = "julia_src_gen.rs",
     deps = ["//cli/process_core:dx_process_core"],
 )
 
 rust_test(
     name = "julia_src_gen_test",
-    size = "small",
     crate = ":julia_src_gen",
     deps = ["//cli/process_core:dx_process_core"],
 )

@@ -8,8 +8,6 @@ rust_binary(
     name = "wasi_test_runner",
     testonly = True,
     srcs = ["wasi_test_runner.rs"],
-    crate_name = "wasi_test_runner",
-    crate_root = "wasi_test_runner.rs",
     deps = [
         "//rust:wasi_run",
         "//tools/testing:dx_testing",

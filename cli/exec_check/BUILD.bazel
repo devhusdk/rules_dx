@@ -13,8 +13,6 @@ rust_library(
         "src/lib.rs",
         "src/relay.rs",
     ],
-    crate_name = "dx_exec_check",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/conventional:dx_conventional",
@@ -35,7 +33,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_check_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/relay.rs",
@@ -58,7 +55,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_check",
     crate_name = "dx_exec_check",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

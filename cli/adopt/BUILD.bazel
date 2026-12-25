@@ -76,8 +76,6 @@ rust_library(
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
     ],
-    crate_name = "dx_adopt",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
         "//.devcontainer:__pkg__",
         "//core/modules:__pkg__",
@@ -123,7 +121,6 @@ rust_library(
 
 rust_test(
     name = "dx_adopt_test",
-    size = "small",
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
@@ -233,7 +230,6 @@ rust_test(
     ],
     coverage_lib = ":dx_adopt",
     crate_name = "dx_adopt",
-    crate_root = "src/lib.rs",
     data = glob(["src/*.rs"]) + [
         "//:.bazelversion",
         "//:.gitattributes",

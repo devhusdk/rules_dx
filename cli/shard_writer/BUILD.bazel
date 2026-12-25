@@ -22,8 +22,6 @@ rust_library(
         "src/check.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_shard_writer",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/output:dx_output",
@@ -33,7 +31,6 @@ rust_library(
 
 rust_test(
     name = "dx_shard_writer_test",
-    size = "small",
     crate = ":dx_shard_writer",
     deps = all_crate_deps(
         normal = True,

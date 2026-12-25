@@ -12,7 +12,6 @@ julia_library(
 
 julia_test(
     name = "circles_test",
-    size = "small",
     srcs = ["circles_test.jl"],
     deps = [":Circles"],
 )

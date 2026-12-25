@@ -14,7 +14,6 @@ rust_library(
         "src/lib.rs",
     ],
     crate_name = "lsp_check",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/path_core:dx_path_core",
         "@dx_crates//serde_json",
@@ -42,7 +41,6 @@ rust_binary(
     name = "fake_server",
     testonly = True,
     srcs = ["testdata/fake_server.rs"],
-    crate_root = "testdata/fake_server.rs",
     deps = [
         ":lsp_check_lib",
         "@dx_crates//serde_json",
@@ -51,7 +49,6 @@ rust_binary(
 
 rust_test(
     name = "lsp_check_test",
-    size = "small",
     srcs = [
         "src/entry.rs",
         "src/lib.rs",
@@ -59,7 +56,6 @@ rust_test(
     ],
     coverage_lib = ":lsp_check_lib",
     crate_name = "lsp_check",
-    crate_root = "src/lib.rs",
     data = [":fake_server"],
     env = {"DX_FAKE_LSP_SERVER": "$(rlocationpath :fake_server)"},
     deps = [

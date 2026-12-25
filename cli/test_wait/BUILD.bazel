@@ -11,15 +11,12 @@ rust_library(
     name = "dx_test_wait",
     testonly = True,
     srcs = ["src/lib.rs"],
-    crate_name = "dx_test_wait",
-    crate_root = "src/lib.rs",
     visibility = ["//:__subpackages__"],
     deps = all_crate_deps(normal = True) + ["//cli/os_sys:dx_os_sys"],
 )
 
 rust_test(
     name = "dx_test_wait_test",
-    size = "small",
     testonly = True,
     crate = ":dx_test_wait",
     deps = all_crate_deps(

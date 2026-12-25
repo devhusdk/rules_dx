@@ -35,7 +35,6 @@ config_setting(
 
 cc_test(
     name = "run_test",
-    size = "small",
     srcs = ["run_test.cc"],
     args = ["$(rlocationpaths :app)"] + select({
         ":consumer_probe": ["on"],

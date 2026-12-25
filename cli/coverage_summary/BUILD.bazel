@@ -18,8 +18,6 @@ exports_files([
 rust_binary(
     name = "coverage_summary",
     srcs = ["src/main.rs"],
-    crate_name = "coverage_summary",
-    crate_root = "src/main.rs",
     deps = [
         ":dx_coverage_summary",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -30,22 +28,18 @@ rust_binary(
 rust_library(
     name = "dx_coverage_summary",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_coverage_summary",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI,
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_coverage_summary_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":dx_coverage_summary",
     crate_name = "dx_coverage_summary",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -54,7 +48,6 @@ rust_test(
 
 rust_test(
     name = "coverage_summary_bin_test",
-    size = "small",
     srcs = [
         "src/main.rs",
         "src/main_tests.rs",

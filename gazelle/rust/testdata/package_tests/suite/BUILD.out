@@ -18,8 +18,5 @@ rust_test_suite(
 
 rust_test(
     name = "free_test",
-    size = "small",
     srcs = ["free_test.rs"],
-    crate_name = "free_test",
-    crate_root = "free_test.rs",
 )

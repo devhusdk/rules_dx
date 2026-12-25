@@ -38,7 +38,6 @@ java_binary(
 
 java_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["PassTest.java"],
     tags = ["manual"],
     test_class = "conformance.PassTest",
@@ -50,7 +49,6 @@ java_test(
 
 java_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["FailTest.java"],
     tags = ["manual"],
     test_class = "conformance.FailTest",
@@ -62,7 +60,6 @@ java_test(
 
 java_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["EmptyTest.java"],
     tags = ["manual"],
     test_class = "conformance.EmptyTest",
@@ -73,7 +70,6 @@ java_test(
 
 java_test(
     name = "empty_console_subject_test",
-    size = "small",
     srcs = ["EmptyConsoleTest.java"],
     main_class = "org.junit.platform.console.ConsoleLauncher",
     tags = ["manual"],
@@ -100,7 +96,6 @@ dx_conformance_fail_test(
 
 java_test(
     name = "filtered_console_test",
-    size = "small",
     srcs = ["DisabledConsoleTest.java"],
     args = [
         "execute",
@@ -122,7 +117,6 @@ java_test(
 
 java_test(
     name = "disabled_console_test",
-    size = "small",
     srcs = ["DisabledConsoleTest.java"],
     args = [
         "execute",

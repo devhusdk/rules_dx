@@ -1,8 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
+load("@rules_dx//tools/testing:javac_lint.bzl", "javac_lint_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
-load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load(":toolchain_tests.bzl", "kotlin_binary_coverage_runner_test", "kotlin_compile_locale_test", "kotlin_report_unused_deps_off_test")
 
 package(
@@ -30,6 +31,47 @@ kotlin_library(
     ],
     kotlinc_opts = ":jvm21_opts",
 )
+
+kt_javac_options(
+    name = "release_opts",
+    release = "21",
+)
+
+kt_javac_options(
+    name = "own_lint_opts",
+    x_lint = ["unchecked"],
+)
+
+[
+    kotlin_library(
+        name = "mixed_" + opts,
+        srcs = [
+            "Greeter.java",
+            "Mixed.kt",
+        ],
+        javac_opts = ":" + opts,
+        kotlinc_opts = ":jvm21_opts",
+        tags = ["manual"],
+    )
+    for opts in [
+        "own_lint_opts",
+        "release_opts",
+    ]
+]
+
+[
+    javac_lint_test(
+        name = library + "_lint_test",
+        size = "small",
+        lint = lint,
+        target_under_test = ":" + library + "_upstream",
+    )
+    for library, lint in {
+        "mixed_lib": ["-Xlint:all,-processing,-serial"],
+        "mixed_own_lint_opts": ["-Xlint:unchecked"],
+        "mixed_release_opts": ["-Xlint:all,-processing,-serial"],
+    }.items()
+]
 
 dx_direct_sources_test(
     name = "mixed_sources_test",

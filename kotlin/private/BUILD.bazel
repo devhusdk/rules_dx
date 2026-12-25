@@ -2,6 +2,7 @@ load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load("//core:wrapper.bzl", "dx_warnings_as_errors")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":javac_opts.bzl", "kotlin_javac_options")
 
 package(default_visibility = ["//kotlin:__subpackages__"])
 
@@ -26,6 +27,14 @@ kt_javac_options(
     warn = "off",
 )
 
+kt_javac_options(name = "javac_defaults")
+
+kotlin_javac_options(
+    name = "javac_lint",
+    base = ":javac_defaults",
+    visibility = ["//visibility:public"],
+)
+
 exports_files([
     "defs.bzl",
     "toolchains.BUILD.bazel",
@@ -36,6 +45,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "javac_opts.bzl",
         "kwargs.bzl",
         "toolchains.BUILD.bazel",
     ],

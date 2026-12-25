@@ -25,8 +25,8 @@ dx_wrapper_contract_tests(
             kotlin_kotlinc_opts_with_warnings_as_errors(
                 "x",
                 {"warnings_as_errors": False},
-            ),
-            {"kotlinc_opts": ":x_kotlinc_opts"},
+            )["kotlinc_opts"],
+            ":x_kotlinc_opts",
         ),
         expect_equal(
             "none opts gain warnings-as-errors",

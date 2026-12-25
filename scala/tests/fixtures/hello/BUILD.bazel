@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
+load("@rules_dx//tools/testing:javac_lint.bzl", "javac_lint_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
 package(
@@ -19,6 +20,13 @@ scala_library(
         "Greeter.java",
         "Mixed.scala",
     ],
+)
+
+javac_lint_test(
+    name = "mixed_lib_lint_test",
+    size = "small",
+    lint = ["-Xlint:all,-processing,-serial"],
+    target_under_test = ":mixed_lib_upstream",
 )
 
 dx_direct_sources_test(

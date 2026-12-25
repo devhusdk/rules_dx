@@ -41,7 +41,9 @@ reads that one.
 Warnings fail the build unless a target turns that off.
 
 `kotlin_test` works out `test_class` from the sources and the package path.
-Set it to override. Other attributes pass through to `kt_jvm_library`,
+Set it to override. The Java sources of a target get the same lint as
+`java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
+with your own `x_lint`. Other attributes pass through to `kt_jvm_library`,
 `kt_jvm_binary` and `kt_jvm_test`.
 
 ## Tests

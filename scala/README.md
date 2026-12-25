@@ -26,7 +26,8 @@ reads that one.
 Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
 `-Xlint:_`. Warnings fail the build unless a target turns that off. In Scala
 2.13, using a class from a dependency that is not in the target's own `deps` is
-such a warning. Other attributes pass through to `rules_scala`.
+such a warning. The Java sources of a target get the same lint as
+`java_library`. Other attributes pass through to `rules_scala`.
 
 ## Tests
 

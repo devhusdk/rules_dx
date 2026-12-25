@@ -669,6 +669,7 @@ real_source_target(
         "crate_tests.bzl",
         "hello_output.bzl",
         "host_build_test.bzl",
+        "javac_lint.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
         "extensions.bzl",

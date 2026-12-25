@@ -9,6 +9,7 @@ load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forwa
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load("//java/private:kwargs.bzl", "junit_console_kwargs", "jvm_android_kwargs")
+load(":javac_opts.bzl", "kotlin_javac_options")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
@@ -26,7 +27,10 @@ _kotlin_binary_forward = jvm_binary_forward_rule(_KOTLIN)
 _kotlin_forward_test = jvm_test_forward_rule(_KOTLIN)
 
 def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
-    """Declares the per-target options rule when kotlinc_opts or warnings_as_errors is set."""
+    """Declares the per-target options rules: javac's when javac_opts is set, kotlinc's when kotlinc_opts or warnings_as_errors is."""
+    common = dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with"))
+    if kwargs.get("javac_opts") != None:
+        kotlin_javac_options(name = name + "_javac_opts", base = kwargs["javac_opts"], visibility = ["//visibility:private"], **common)
     if not kotlin_has_own_opts(kwargs):
         return
     kt_kotlinc_options(
@@ -34,7 +38,7 @@ def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
         base = kwargs.get("kotlinc_opts") or Label("//kotlin/private:base_opts"),
         visibility = ["//visibility:private"],
         warn = dx_warnings_as_errors(kwargs, "error", None)[1],
-        **dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with")),
+        **common,
     )
 
 def kotlin_library(name, srcs = None, visibility = None, **kwargs):

@@ -45,7 +45,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             },
             "lint",
             None,
-            r#"{"context":{},"max_rounds":10,"schema_version":34,"sources":{},"stages":[{"check_budget":24000,"checks":[{"command":{"argv":["external/xml_check/xml_check","quality_xml","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["a.xml"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"xml_check","tool_files":[]}]}"#,
+            r#"{"context":{},"max_rounds":10,"schema_version":34,"sources":{},"stages":[{"check_budget":24000,"checks":[{"command":{"argv":["external/xml_check/xml_check","${files}"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["a.xml"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"xml_check","tool_files":[]}]}"#,
         ),
         (
             Tool {
@@ -515,7 +515,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             },
             "lint",
             None,
-            r#"{"context":{},"max_rounds":10,"schema_version":34,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/markdown_check/markdown_check","quality_markdown","--kind","unclosed-code-fence","--kind","heading-hierarchy","--kind","missing-code-fence-language","--source","d/a.md=${scratch}/d/a.md"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["d/a.md"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"markdown_check","tool_files":[]}]}"#,
+            r#"{"context":{},"max_rounds":10,"schema_version":34,"sources":{},"stages":[{"check_budget":null,"checks":[{"command":{"argv":["external/markdown_check/markdown_check","--kind","unclosed-code-fence","--kind","heading-hierarchy","--kind","missing-code-fence-language","--source","d/a.md=${scratch}/d/a.md"],"argv_limit":32000,"cwd":"","dll_dirs":[],"env":[],"inherit":["SystemRoot"],"make_archives":[],"make_copies":[],"make_dirs":[],"make_extracts":[],"make_files":[],"outputs":[],"path_tools":[],"resolve_args":[],"resolve_program":false,"runfiles":"none","scrub":[],"short_tmp":false,"sort_json":false},"files":null,"if_ok":false,"rendered":null,"results":{"codes":[],"phrases":[],"report":"none"},"stdout_to":null}],"config":null,"files":["d/a.md"],"fix":null,"per_file_on_failure":false,"placeholders":[],"tool":"markdown_check","tool_files":[]}]}"#,
         ),
         (
             Tool {

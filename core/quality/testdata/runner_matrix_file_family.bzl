@@ -982,8 +982,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         src = "//core/quality/tests/fixtures/consumer_policy:terraform_module",
         stages = ["terraform;terraform;" + ",".join([
             _TERRAFORM_MODULE + "main.tf",
@@ -1004,8 +1003,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_fail.tf": "resource \"terraform_data\" \"sample\" {\n  bogus = 1\n}\n",
         },
@@ -1019,8 +1017,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_syntax_error.tf": "locals {\n  a = \n}\n",
         },
@@ -1034,8 +1031,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_remote/main.tf": "module \"consul\" {\n  source = \"hashicorp/consul/aws\"\n}\n",
         },
@@ -1049,8 +1045,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_remote_test/main.tf": "resource \"terraform_data\" \"sample\" {}\n",
             "matrix/terraform_tc_remote_test/tests/remote.tftest.hcl": "run \"remote\" {\n  module {\n    source  = \"hashicorp/consul/aws\"\n    version = \"0.12.0\"\n  }\n}\n",
@@ -1065,8 +1060,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "core/quality/testdata/matrix/terraform_shared/main.tf": "resource \"terraform_data\" \"sample\" {}\n",
         },
@@ -1081,8 +1075,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_missing_provider.tf": "resource \"null_resource\" \"sample\" {}\n",
         },
@@ -3435,8 +3428,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["trivy_config"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/trivy_clean/main.tf": "variable \"name\" {\n  type = string\n}\n",
         },
@@ -3449,8 +3441,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["trivy_config"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/trivy_dirty/main.tf": "resource \"aws_cloudwatch_log_group\" \"logs\" {\n  name = \"app\"\n}\n",
         },
@@ -3465,8 +3456,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["trivy_config"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/trivy_module/main.tf": "module \"net\" {\n  source = \"./net\"\n}\n",
             "matrix/trivy_module/net/main.tf": "variable \"name\" {\n  type = string\n}\n",
@@ -3480,8 +3470,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["trivy_config"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/trivy_remote/main.tf": "module \"consul\" {\n  source = \"hashicorp/consul/aws\"\n}\n",
         },

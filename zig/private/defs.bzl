@@ -145,10 +145,13 @@ def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_relea
     upstream = dict(kwargs, main = main, tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
     dx_wrap_binary(name, _zig_binary, _zig_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, **kwargs)
 
+_TEST_RUNNER = Label("//zig/private:test_runner.zig")
+
 def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
-    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src; coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
+    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src. A test without test blocks fails. Coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("zig_test", name, main, srcs, dx_main_candidates(name, ".zig"))
+    test_runner = kwargs.get("test_runner") or _TEST_RUNNER
     if dx_is_wasi_test("zig_test", name, kwargs.get("platforms")):
         dx_wrap_wasi_test(
             name,
@@ -156,7 +159,7 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             _zig_wasi_forward_test,
             srcs,
             visibility = visibility,
-            upstream_kwargs = dict(kwargs, main = main, zigopts = _zigopts(kwargs)),
+            upstream_kwargs = dict(kwargs, main = main, test_runner = test_runner, zigopts = _zigopts(kwargs)),
             extra_forward_kwargs = {"allow_release_fast": allow_release_fast},
             quality_srcs = dx_entry_quality_srcs(main, srcs),
             main = main,
@@ -173,9 +176,9 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             "//conditions:default": [],
         }),
         test_runner = select({
-            Label("//zig:sancov_build"): Label("//zig/private:coverage_runner.zig"),
-            Label("//zig:sancov_windows_build"): Label("//zig/private:coverage_runner.zig"),
-            "//conditions:default": kwargs.get("test_runner"),
+            Label("//zig:sancov_build"): _TEST_RUNNER,
+            Label("//zig:sancov_windows_build"): _TEST_RUNNER,
+            "//conditions:default": test_runner,
         }),
         dsymutil = select({
             Label("//zig:sancov_build"): Label("@llvm//tools:dsymutil"),

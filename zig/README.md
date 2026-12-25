@@ -66,6 +66,13 @@ flag or from the `zigopts` of the target or of a `zig_library` it depends on,
 fails unless the binary or test sets `allow_release_fast = True`. An
 `@file` in `zigopts` does the same.
 
+## Tests
+
+A `zig_test` without a `test` block fails. A skipped test does not. The target
+runs every `test` block: Zig ignores `--test_filter`.
+
+Set `test_runner` to use your own runner. It then decides what fails.
+
 ## Generate
 
 `dx generate` writes one `zig_library` per directory:

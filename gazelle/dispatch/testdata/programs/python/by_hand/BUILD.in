@@ -8,6 +8,12 @@ python_binary(
 )
 
 python_binary(
+    name = "prober",
+    main = ":probe.py",
+    deps = [":probe"],
+)
+
+python_binary(
     name = "port",
     srcs = ["port.py"],
 )

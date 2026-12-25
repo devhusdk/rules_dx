@@ -1,0 +1,111 @@
+load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//ruby:defs.bzl", "ruby_test")
+load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem", "rb_gem_build")
+
+# gazelle:dx_ignore_import ruby minitest/autorun
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+rb_gem_build(
+    name = "configure_probe-1.0.0",
+    srcs = ["ext/configure_probe/extconf.rb"],
+    data = [
+        "ext/configure_probe/bundled/bundled.c",
+        "ext/configure_probe/configure",
+        "ext/configure_probe/configure_probe.c",
+    ],
+    gemspec = "configure_probe.gemspec",
+)
+
+rb_gem(
+    name = "configure_probe",
+    gem = ":configure_probe-1.0.0",
+)
+
+rb_gem_build(
+    name = "native_probe-1.0.0",
+    srcs = ["ext/native_probe/extconf.rb"],
+    data = ["ext/native_probe/native_probe.cc"],
+    gemspec = "native_probe.gemspec",
+)
+
+rb_gem(
+    name = "native_probe",
+    gem = ":native_probe-1.0.0",
+)
+
+cc_library(
+    name = "greeting_cc",
+    srcs = ["greeting/greeting.c"],
+    hdrs = ["greeting/greeting.h"],
+)
+
+cc_static_library(
+    name = "greeting",
+    deps = [":greeting_cc"],
+)
+
+rb_bundle_install(
+    name = "gems",
+    data = [
+        "greeting/greeting.h",
+        ":greeting",
+        ":native_probe-1.0.0",
+    ],
+    env = select({
+        "@platforms//os:windows": {
+            "BUNDLE_BUILD__NATIVE_PROBE": "--with-greeting-include=%CD:\\=/%/$(execpath greeting/greeting.h)/.. --with-greeting-lib=%CD:\\=/%/$(execpath :greeting)/..",
+            "BUNDLE_CACHE_PATH": "%CD:\\=/%/$(execpath :native_probe-1.0.0)/..",
+        },
+        "//conditions:default": {
+            "GREETING_H": "$PWD/$(execpath greeting/greeting.h)",
+            "GREETING_LIB": "$PWD/$(execpath :greeting)",
+            "BUNDLE_BUILD__NATIVE_PROBE": "\"--with-greeting-include=${GREETING_H%/*} --with-greeting-lib=${GREETING_LIB%/*}\"",
+            "PROBE_GEM": "$PWD/$(execpath :native_probe-1.0.0)",
+            "BUNDLE_CACHE_PATH": "${PROBE_GEM%/*}",
+        },
+    }),
+    gemfile = "Gemfile",
+    gemfile_lock = "Gemfile.lock",
+    gems = [
+        ":configure_probe",
+        ":native_probe",
+    ],
+)
+
+filegroup(
+    name = "installed_gems",
+    srcs = [":gems"],
+    output_group = "gems",
+)
+
+cc_binary(
+    name = "compiler",
+    srcs = ["compiler.cc"],
+)
+
+ruby_test(
+    name = "native_gem_test",
+    size = "small",
+    srcs = ["native_gem_test.rb"],
+    data = [
+        ":compiler",
+        ":installed_gems",
+    ],
+    env = {
+        "COMPILER": "$(rootpath :compiler)",
+        "GEMS": "$(rootpath :installed_gems)",
+    },
+    main = "native_gem_test.rb",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

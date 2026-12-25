@@ -2,17 +2,24 @@
 
 -export([main/1]).
 
+main(["list", Suite, Dir, Out]) ->
+    ok = io:setopts(standard_io, [{encoding, latin1}]),
+    true = code:add_patha(Dir),
+    ok = file:write_file(Out, term_to_binary(shard_suite:list(list_to_atom(Suite))));
 main([Mode | Argv]) ->
     ok = io:setopts(standard_io, [{encoding, latin1}]),
     Flags = [flag(Arg) || Arg <- Argv],
     Root = filename:join(os:getenv("TEST_SRCDIR"), os:getenv("TEST_WORKSPACE")),
     setup(Mode, Flags),
-    case is_empty(Mode, Root, Flags) of
-        true ->
-            io:format("~s contains no tests. Add one, or remove the target.~n", [os:getenv("TEST_TARGET", "The target")]),
+    Tests = tests(Mode, Root, Flags),
+    case Tests of
+        stopped ->
+            halt(stopped());
+        [] ->
+            io:format("~s contains no tests. Add one, or remove the target.~n", [target()]),
             halt(1);
-        false ->
-            halt(run(Mode, Root, Flags))
+        _ ->
+            halt(run(Mode, Root, Tests, Flags))
     end.
 
 flag("--" ++ Flag) ->
@@ -93,13 +100,20 @@ cover_dirs(Flags) ->
 pa_args(Flags) ->
     lists:append([["-pa", Dir] || Dir <- values("pa", Flags)]).
 
-is_empty("ct", Root, Flags) ->
-    true = code:add_patha(filename:join(package_dir(Root, Flags), "test")),
-    ok = code:add_pathsz(app_dirs(Flags)),
-    shard_suite:is_empty(list_to_atom(value("suite", Flags)));
-is_empty("eunit", Root, Flags) ->
+tests("ct", Root, Flags) ->
+    Out = filename:join(os:getenv("TEST_TMPDIR"), "cases." ++ os:getpid()),
+    Dir = filename:join(package_dir(Root, Flags), "test"),
+    _ = spawn_tool("escript", ".", [escript:script_name(), "list", value("suite", Flags), Dir, Out]),
+    case file:read_file(Out) of
+        {ok, Cases} ->
+            ok = file:delete(Out),
+            binary_to_term(Cases);
+        {error, enoent} ->
+            stopped
+    end;
+tests("eunit", Root, Flags) ->
     Dirs = [filename:join(package_dir(Root, Flags), Dir) || Dir <- values("pa", Flags)] ++ app_dirs(Flags),
-    not lists:any(fun(Module) -> has_tests(Module, Dirs) end, values("module", Flags)).
+    [Module || Module <- values("module", Flags), has_tests(Module, Dirs)].
 
 app_dirs(Flags) ->
     [filename:join(runfile(Lib), Dir) || Lib <- values("erl_lib", Flags), Dir <- filelib:wildcard("*/ebin", runfile(Lib))].
@@ -128,9 +142,9 @@ exports_test(Beam) ->
 is_test_name(Name) ->
     lists:suffix("_test", Name) orelse lists:suffix("_test_", Name).
 
-run("ct", Root, Flags) ->
+run("ct", Root, Cases, Flags) ->
     Suite = value("suite", Flags),
-    case filter(Suite, Flags) of
+    case filter(Suite, Cases, Flags) of
         skip ->
             0;
         Filter ->
@@ -141,7 +155,7 @@ run("ct", Root, Flags) ->
                 Status -> Status
             end
     end;
-run("eunit", Root, Flags) ->
+run("eunit", Root, _, Flags) ->
     Mods = lists:join(",", [io_lib:write_atom(list_to_atom(M)) || M <- values("module", Flags)]),
     Run = ["case eunit:test([", Mods, "],[", value("opts", Flags), "]) of ok -> ok; error -> halt(2) end, "],
     Expr = case covering(Flags) of
@@ -163,14 +177,14 @@ run("eunit", Root, Flags) ->
         values("arg", Flags) ++ ["-eval", lists:flatten(Expr)],
     finish(spawn_tool("erl", package_dir(Root, Flags), Args), Flags).
 
-filter(Suite, Flags) ->
+filter(Suite, Cases, Flags) ->
     Sharding = os:getenv("TEST_SHARD_STATUS_FILE") =/= false,
     Index = list_to_integer(os:getenv("TEST_SHARD_INDEX", "0")),
     case os:getenv("FOCUS") of
         false when Sharding ->
             Total = list_to_integer(os:getenv("TEST_TOTAL_SHARDS")),
             Method = list_to_atom(value("sharding", Flags)),
-            case shard_suite:filter(Method, list_to_atom(Suite), Index, Total) of
+            case shard_suite:filter(Method, list_to_atom(Suite), Cases, Index, Total) of
                 {ok, Args} ->
                     Args;
                 {error, Reason} ->
@@ -238,17 +252,22 @@ ct_run(Root, Filter, Logdir, Flags) ->
 
 suite_status(Logdir) ->
     Logs = [read_log(filename:join(Logdir, Log)) || Log <- filelib:wildcard("ct_run.*/*/run.*/suite.log", Logdir)],
-    Target = os:getenv("TEST_TARGET", "The target"),
     case {lists:any(fun has_suite_error/1, Logs), Logs =/= [] andalso lists:all(fun is_finished/1, Logs)} of
         {true, _} ->
-            io:format("~s has a suite that Common Test cannot run. Fix the error above.~n", [Target]),
+            io:format("~s has a suite that Common Test cannot run. Fix the error above.~n", [target()]),
             1;
         {false, false} ->
-            io:format("~s stopped before Common Test finished. Remove calls such as halt/1 from the suite.~n", [Target]),
-            1;
+            stopped();
         {false, true} ->
             0
     end.
+
+stopped() ->
+    io:format("~s stopped before Common Test finished. Remove calls such as halt/1 from the suite.~n", [target()]),
+    1.
+
+target() ->
+    os:getenv("TEST_TARGET", "The target").
 
 read_log(Path) ->
     {ok, Text} = file:read_file(Path),

@@ -102,6 +102,21 @@ dx_conformance_fail_test(
 )
 
 erlang_ct_test(
+    name = "halting_all_subject_test",
+    size = "small",
+    srcs = ["test/halting_all_SUITE.erl"],
+    app = ":dx_inline",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "halting_all_test",
+    subject = ":halting_all_subject_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    text = "stopped before Common Test finished.",
+)
+
+erlang_ct_test(
     name = "logdir_subject_test",
     size = "small",
     srcs = ["test/two_groups_SUITE.erl"],

@@ -54,6 +54,8 @@ def _macos_llvm_impl(env, actions):
         asserts.equals(env, 1, len(_suffixes(merge_flags, flag)))
     cc_args = _wrapper_args(env, actions)["toolchain_info"]["ghc_cc_args"]
     asserts.equals(env, "$CC", cc_args[cc_args.index("-pgmlm") + 1])
+    cabal = [a for a in actions if a.mnemonic == "HaskellCabalLibrary"][0]
+    asserts.equals(env, "14.0", cabal.env.get("MACOSX_DEPLOYMENT_TARGET"))
 
 def _has_zig(target):
     return "zig" in [f.basename for f in target[DefaultInfo].default_runfiles.files.to_list()]
@@ -66,6 +68,7 @@ def _merges_without_zig_impl(env, target):
 
 _MACOS_LLVM = {
     "//command_line_option:host_platform": str(Label("//tools/platforms:macos_arm64")),
+    "//command_line_option:macos_minimum_os": "14.0",
     "//command_line_option:platforms": [str(Label("//tools/platforms:macos_arm64"))],
     str(Label("//cc/private/toolchain:macos_llvm")): True,
 }

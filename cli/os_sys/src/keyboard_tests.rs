@@ -39,6 +39,7 @@ fn typed_keys_are_dropped_and_later_ones_are_read() {
 fn a_raw_terminal_hands_over_one_key_and_is_restored() {
     use crate::fd::{pipe_nonblocking, wait_either, write_byte};
     use crate::keyboard::Raw;
+    use rustix::termios::{LocalModes, Termios};
     use std::ffi::OsStr;
     use std::fs::File;
     use std::io::{Read as _, Write as _};
@@ -67,5 +68,14 @@ fn a_raw_terminal_hands_over_one_key_and_is_restored() {
         write_byte(&waker).expect("wake");
         wait_either(&keys, &wake).expect("the other descriptor ends the wait");
     }
-    assert_eq!(modes().local_modes, before.local_modes);
+    let after = modes();
+    let set_by_programs = |state: &Termios| state.local_modes.difference(LocalModes::PENDIN);
+    assert_eq!(set_by_programs(&after), set_by_programs(&before));
+    assert_eq!(after.input_modes, before.input_modes);
+    assert_eq!(after.output_modes, before.output_modes);
+    assert_eq!(after.control_modes, before.control_modes);
+    assert_eq!(
+        format!("{:?}", after.special_codes),
+        format!("{:?}", before.special_codes)
+    );
 }

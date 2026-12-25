@@ -7,7 +7,13 @@ main([Mode | Argv]) ->
     Flags = [flag(Arg) || Arg <- Argv],
     Root = filename:join(os:getenv("TEST_SRCDIR"), os:getenv("TEST_WORKSPACE")),
     setup(Mode, Flags),
-    halt(run(Mode, Root, Flags)).
+    case is_empty(Mode, Root, Flags) of
+        true ->
+            io:format("~s contains no tests. Add one, or remove the target.~n", [os:getenv("TEST_TARGET", "The target")]),
+            halt(1);
+        false ->
+            halt(run(Mode, Root, Flags))
+    end.
 
 flag("--" ++ Flag) ->
     case string:split(Flag, "=", leading) of
@@ -87,9 +93,44 @@ cover_dirs(Flags) ->
 pa_args(Flags) ->
     lists:append([["-pa", Dir] || Dir <- values("pa", Flags)]).
 
+is_empty("ct", Root, Flags) ->
+    true = code:add_patha(filename:join(package_dir(Root, Flags), "test")),
+    ok = code:add_pathsz(app_dirs(Flags)),
+    shard_suite:is_empty(list_to_atom(value("suite", Flags)));
+is_empty("eunit", Root, Flags) ->
+    Dirs = [filename:join(package_dir(Root, Flags), Dir) || Dir <- values("pa", Flags)] ++ app_dirs(Flags),
+    not lists:any(fun(Module) -> has_tests(Module, Dirs) end, values("module", Flags)).
+
+app_dirs(Flags) ->
+    [filename:join(runfile(Lib), Dir) || Lib <- values("erl_lib", Flags), Dir <- filelib:wildcard("*/ebin", runfile(Lib))].
+
+has_tests(Module, Dirs) ->
+    case beam(Module, Dirs) of
+        false -> true;
+        Beam -> exports_test(Beam) orelse exports_test(beam(Module ++ "_tests", Dirs))
+    end.
+
+beam(Module, Dirs) ->
+    case file:path_open(Dirs, Module ++ ".beam", [read]) of
+        {ok, File, Path} ->
+            ok = file:close(File),
+            Path;
+        {error, enoent} ->
+            false
+    end.
+
+exports_test(false) ->
+    false;
+exports_test(Beam) ->
+    {ok, {_, [{exports, Exports}]}} = beam_lib:chunks(Beam, [exports]),
+    lists:any(fun({Name, Arity}) -> Arity =:= 0 andalso is_test_name(atom_to_list(Name)) end, Exports).
+
+is_test_name(Name) ->
+    lists:suffix("_test", Name) orelse lists:suffix("_test_", Name).
+
 run("ct", Root, Flags) ->
     Suite = value("suite", Flags),
-    case filter(Root, Suite, Flags) of
+    case filter(Suite, Flags) of
         skip ->
             0;
         Filter ->
@@ -119,12 +160,11 @@ run("eunit", Root, Flags) ->
         values("arg", Flags) ++ ["-eval", lists:flatten(Expr)],
     finish(spawn_tool("erl", package_dir(Root, Flags), Args), Flags).
 
-filter(Root, Suite, Flags) ->
+filter(Suite, Flags) ->
     Sharding = os:getenv("TEST_SHARD_STATUS_FILE") =/= false,
     Index = list_to_integer(os:getenv("TEST_SHARD_INDEX", "0")),
     case os:getenv("FOCUS") of
         false when Sharding ->
-            true = code:add_path(filename:join(package_dir(Root, Flags), "test")),
             Total = list_to_integer(os:getenv("TEST_TOTAL_SHARDS")),
             Method = list_to_atom(value("sharding", Flags)),
             case shard_suite:filter(Method, list_to_atom(Suite), Index, Total) of

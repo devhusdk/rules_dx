@@ -83,6 +83,8 @@ erlang_ct_test(
   `<name>_SUITE.erl` and the modules it uses.
 - Tests run against `app` compiled with `TEST` defined.
 - Applications the tests use, but `app` does not, go in `deps`.
+- A target without a test function, or whose suite lists no test case, fails.
+  A skipped suite or a group filter that matches nothing does not.
 
 ## Move from rules_erlang
 

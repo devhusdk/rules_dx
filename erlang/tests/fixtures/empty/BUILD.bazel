@@ -1,0 +1,94 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+# gazelle:ignore
+load("//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_test")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(default_testonly = True)
+
+erlang_app(
+    name = "dx_inline",
+    app_version = "1.0.0",
+)
+
+erlang_test(
+    name = "inline_test",
+    size = "small",
+    app = ":dx_inline",
+)
+
+erlang_test(
+    name = "no_instances_test",
+    size = "small",
+    srcs = ["test/no_instances_tests.erl"],
+    app = "//erlang/tests/conformance:hello_app",
+)
+
+erlang_ct_test(
+    name = "empty_group_subject_test",
+    size = "small",
+    srcs = ["test/empty_group_SUITE.erl"],
+    app = ":dx_inline",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "empty_group_test",
+    subject = ":empty_group_subject_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+erlang_ct_test(
+    name = "no_all_subject_test",
+    size = "small",
+    srcs = ["test/no_all_SUITE.erl"],
+    app = ":dx_inline",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "no_all_test",
+    subject = ":no_all_subject_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+erlang_ct_test(
+    name = "sharded_test",
+    size = "small",
+    srcs = ["test/two_groups_SUITE.erl"],
+    app = ":dx_inline",
+    shard_count = 2,
+)
+
+erlang_ct_test(
+    name = "skipped_test",
+    size = "small",
+    srcs = ["test/skipped_SUITE.erl"],
+    app = ":dx_inline",
+)
+
+erlang_ct_test(
+    name = "skipped_shards_test",
+    size = "small",
+    srcs = ["test/skipped_SUITE.erl"],
+    app = ":dx_inline",
+    shard_count = 2,
+)
+
+erlang_ct_test(
+    name = "unmatched_filter_test",
+    size = "small",
+    srcs = ["test/two_groups_SUITE.erl"],
+    app = ":dx_inline",
+    test_env = {"FOCUS": "-group sums -case subtracts"},
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

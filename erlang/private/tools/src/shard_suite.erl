@@ -1,9 +1,19 @@
 -module(shard_suite).
 
--export([filter/4]).
+-export([filter/4, is_empty/1]).
+
+is_empty(Suite) ->
+    try
+        {module, Suite} = code:ensure_loaded(Suite),
+        not erlang:function_exported(Suite, all, 0) orelse cases(Suite) =:= []
+    catch
+        _:_ -> false
+    end.
 
 filter(Method, Suite, Index, Total) ->
     try cases(Suite) of
+        skipped ->
+            {ok, ["-suite", atom_to_list(Suite)]};
         Cases when length(Cases) < Total ->
             {error, {fewer_cases_than_shards, length(Cases), Total}};
         Cases ->
@@ -44,7 +54,12 @@ by_group(Cases) ->
     ).
 
 cases(Suite) ->
-    All = Suite:all(),
+    case Suite:all() of
+        {skip, _} -> skipped;
+        All -> cases(Suite, All)
+    end.
+
+cases(Suite, All) ->
     Groups = case erlang:function_exported(Suite, groups, 0) of
         true -> checked_groups(All, Suite:groups());
         false -> []

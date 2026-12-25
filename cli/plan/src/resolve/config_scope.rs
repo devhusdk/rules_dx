@@ -153,8 +153,17 @@ impl ScopedSources {
         startup_options: &[String],
     ) -> Result<Widened, ResolveError> {
         if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
-            let patterns = patterns_of(scopes);
-            let (inert, checks) = query_inert(&patterns, workspace, runner, startup_options)?;
+            let (named, patterns): (Vec<String>, Vec<String>) = scopes
+                .iter()
+                .map(|scope| with_target_name(scope))
+                .partition(|scope| names_one_target(scope));
+            let (inert, mut checks) = query_inert(&patterns, workspace, runner, startup_options)?;
+            if !named.is_empty() {
+                checks.add(
+                    self.widen(&named, workspace, runner, startup_options)?
+                        .checks,
+                );
+            }
             return Ok(Widened {
                 checks,
                 inert,
@@ -163,7 +172,7 @@ impl ScopedSources {
                 scopes: scopes.to_vec(),
             });
         }
-        let unique: BTreeSet<String> = scopes.iter().cloned().collect();
+        let unique: BTreeSet<String> = scopes.iter().map(|scope| with_target_name(scope)).collect();
         let (targets, patterns): (Vec<String>, Vec<String>) = unique
             .iter()
             .cloned()
@@ -230,6 +239,15 @@ impl ScopedSources {
             );
         }
         self.targets.extend(found.targets);
+    }
+}
+
+fn with_target_name(scope: &str) -> String {
+    match Label::parse(scope) {
+        Some(label) if !scope.contains(':') && label.name != "..." => {
+            format!("{}//{}:{}", label.repo, label.package, label.name)
+        }
+        _ => scope.to_owned(),
     }
 }
 

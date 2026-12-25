@@ -1,7 +1,9 @@
 use super::*;
+use crate::resolve::exclude::apply;
 use crate::resolve::types::KEEP_GOING_PARTIAL;
-use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
+use crate::resolve::{FakeQuery, NeverQuery, QueryResult, ResolvedScope};
 use core::cell::RefCell;
+use dx_path::pattern::pattern_covers;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
 use std::fs;
@@ -173,19 +175,11 @@ fn expand<'graph>(
     nodes: &'graph BTreeMap<String, Node>,
     scope: &str,
 ) -> Vec<(&'graph str, &'graph Node)> {
-    let tree = scope
-        .strip_suffix("/...")
-        .or_else(|| scope.strip_suffix(":all-targets"));
+    let is_rule = |node: &Node| matches!(node, Node::Rule(..) | Node::Attributed(..));
     nodes
         .iter()
-        .filter(|(name, node)| match tree {
-            Some(tree) => {
-                matches!(node, Node::Rule(..) | Node::Attributed(..))
-                    && name
-                        .split_once(':')
-                        .is_some_and(|(package, _)| package == tree)
-            }
-            None => name.as_str() == scope,
+        .filter(|(name, node)| {
+            pattern_covers(scope, name) && (is_rule(node) || pattern_covers(name, scope))
         })
         .map(|(name, node)| (name.as_str(), node))
         .collect()
@@ -197,6 +191,15 @@ fn workspace() -> dx_test_scratch::TempDir {
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "app/BUILD.bazel", "").unwrap();
     scratch
+}
+
+fn labels(targets: &[String]) -> ResolvedScope {
+    ResolvedScope {
+        scope: dx_process::Scope::Labels(targets.to_vec()),
+        targets: targets.to_vec(),
+        excluded: Vec::new(),
+        kept: Vec::new(),
+    }
 }
 
 fn widened(scopes: &[String], root: &Path, runner: &dyn QueryRunner) -> Widened {
@@ -264,61 +267,144 @@ fn every_run_asks_bazel_and_sees_its_current_graph() {
     assert!(after.contains(&"//app:added.in".to_owned()), "{after:?}");
 }
 
-#[test]
-fn a_scope_finds_the_checks_of_the_owners_its_names_lead_to() {
-    let scratch = workspace();
-    let root = scratch.path();
+fn owned_graph() -> GraphQuery {
     let graph = GraphQuery::new();
     let tagged = |tags: &[&str]| {
-        Node::Attributed("rust_binary", vec![("tags", "STRING_LIST", strings(tags))])
+        let tags = [&["dx-has-checks"], tags].concat();
+        Node::Attributed("rust_binary", vec![("tags", "STRING_LIST", strings(&tags))])
     };
-    let check = |owner: &str| {
+    let check = |owner: &str, target: &str, tags: &[&str]| {
+        let tags = [&["dx-check", "dx-lint", "manual"], tags].concat();
         Node::Attributed(
             "dx_lint_check",
             vec![
                 ("owner", "STRING", strings(&[owner])),
-                ("tags", "STRING_LIST", strings(&["dx-check", "dx-lint"])),
-                ("target", "LABEL", vec![format!("//own:{owner}")]),
+                ("tags", "STRING_LIST", strings(&tags)),
+                ("target", "LABEL", strings(&[target])),
             ],
         )
     };
+    let leads = |class: &'static str, to: &str| Node::Rule(class, strings(&[to]));
     graph.nodes.borrow_mut().extend(
         [
-            ("//own:lib", tagged(&["dx-has-checks"])),
-            ("//own:lib.lint", check("lib")),
-            ("//own:fz_bin", tagged(&["dx-has-checks", "dx-public-fz"])),
-            ("//own:fz_bin.lint", check("fz_bin")),
+            ("//own:fz", leads("fuzz_wrapper", "//own:fz_bin")),
+            ("//own:fz_bin", tagged(&["dx-public-fz"])),
+            ("//own:fz_bin.lint", check("fz_bin", "//own:fz_bin", &[])),
+            ("//own:hand", tagged(&["manual"])),
             (
-                "//own:fz",
-                Node::Rule("fuzz_wrapper", strings(&["//own:fz_bin"])),
+                "//own:hand.lint",
+                check("hand", "//own:hand", &["dx-manual-owner"]),
             ),
-            ("//far:alias", Node::Rule("alias", strings(&["//own:lib"]))),
+            ("//own:min", tagged(&[])),
+            ("//own:min.lint", check("min", "//own:min_min_os", &[])),
+            ("//own:min_min_os", tagged(&[])),
+            ("//own:own", tagged(&[])),
+            ("//own:own.lint", check("own", "//own:own", &[])),
+            ("//own:quiet", tagged(&["no-lint"])),
+            ("//own/deep:deep", tagged(&[])),
             (
-                "//far:alias_of_alias",
-                Node::Rule("alias", strings(&["//far:alias"])),
+                "//own/deep:deep.lint",
+                check("deep", "//own/deep:deep", &[]),
             ),
+            ("//far:deep", leads("alias", "//own/deep:deep")),
+            ("//far:hand", leads("alias", "//own:hand")),
+            ("//far:min", leads("alias", "//own:min_min_os")),
+            ("//far:own", leads("alias", "//own:own")),
+            ("//far:quiet", leads("alias", "//own:quiet")),
+            ("//far:suite", leads("test_suite", "//own:own")),
+            ("//far:twice", leads("alias", "//far:own")),
         ]
         .map(|(name, node)| (name.to_owned(), node)),
     );
-    for (name, expected) in [
-        ("//own:lib", "//own:lib.lint"),
-        ("//own:fz", "//own:fz_bin.lint"),
-        ("//far:alias", "//own:lib.lint"),
-        ("//far:alias_of_alias", "//own:lib.lint"),
-        ("//own:lib.lint", "//own:lib.lint"),
+    graph
+}
+
+#[test]
+fn every_owner_in_scope_is_checked_or_noted() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = owned_graph();
+    let excludes = strings(&["//own/deep/..."]);
+    let hand = &["//own:hand"][..];
+    let quiet = &["//own:quiet"][..];
+    let none = &[][..];
+    for (targets, checked, manual, opted_out) in [
+        (&["//own"][..], &["own"][..], none, none),
+        (&["//own:own"], &["own"], none, none),
+        (&["//own:own.lint"], &["own"], none, none),
+        (&["//own:fz"], &["fz_bin"], none, none),
+        (&["//own:min_min_os"], &["min"], none, none),
+        (&["//own:hand"], &["hand"], none, none),
+        (&["//own:quiet"], &[], none, quiet),
+        (&["//own/deep"], &["deep"], none, none),
+        (&["//far:own"], &["own"], none, none),
+        (&["//far:twice"], &["own"], none, none),
+        (&["//far:suite"], &["own"], none, none),
+        (&["//far:min"], &["min"], none, none),
+        (&["//far:hand"], &["hand"], none, none),
+        (&["//far:quiet"], &[], none, quiet),
+        (&["//far:deep"], &["deep"], none, none),
+        (&["//far/..."], &["min", "own"], hand, quiet),
+        (
+            &["//far:all", "//far:deep"],
+            &["deep", "min", "own"],
+            hand,
+            quiet,
+        ),
+        (&["//own/..."], &["fz_bin", "min", "own"], hand, quiet),
+        (
+            &["//own/...", "//own/deep/..."],
+            &["deep", "fz_bin", "min", "own"],
+            hand,
+            quiet,
+        ),
+        (&["//..."], &["fz_bin", "min", "own"], hand, quiet),
+        (
+            &["//...", "//own/deep/..."],
+            &["deep", "fz_bin", "min", "own"],
+            hand,
+            quiet,
+        ),
+        (
+            &["//...", "//own/deep"],
+            &["deep", "fz_bin", "min", "own"],
+            hand,
+            quiet,
+        ),
+        (
+            &["//...", "//far:deep"],
+            &["deep", "fz_bin", "min", "own"],
+            hand,
+            quiet,
+        ),
+        (
+            &["//...", "//far:hand"],
+            &["fz_bin", "hand", "min", "own"],
+            none,
+            quiet,
+        ),
+        (
+            &["//...", "//own:hand"],
+            &["fz_bin", "hand", "min", "own"],
+            none,
+            quiet,
+        ),
     ] {
-        let scope = strings(&[name]);
-        let resolved = crate::resolve::ResolvedScope {
-            scope: dx_process::Scope::Labels(scope.clone()),
-            targets: scope.clone(),
-            excluded: Vec::new(),
-            kept: Vec::new(),
-        };
-        let selected = widened(&scope, root, &graph)
+        let targets = strings(targets);
+        let resolved = apply(labels(&targets), &excludes, &targets).expect("scope");
+        let selected = widened(&resolved.targets, root, &graph)
             .checks
-            .select(&resolved, &[], crate::args::Command::Lint)
-            .expect("select");
-        assert_eq!(selected.labels(), strings(&[expected]), "{name}");
+            .select(&resolved, &excludes, crate::args::Command::Lint)
+            .expect("every owner has a check or opts out");
+        let owners: BTreeSet<&str> = selected
+            .owners
+            .values()
+            .filter_map(|owner| Some(owner.rsplit_once(':')?.1))
+            .collect();
+        assert_eq!(owners, checked.iter().copied().collect(), "{targets:?}");
+        let set = |labels: &[&str]| strings(labels).into_iter().collect::<BTreeSet<_>>();
+        assert_eq!(selected.manual, set(manual), "{targets:?}");
+        assert_eq!(selected.opted_out, set(opted_out), "{targets:?}");
     }
 }
 
@@ -341,15 +427,8 @@ fn only_an_owner_whose_package_did_not_load_may_lack_a_check() {
         &graph,
     )
     .checks;
-    let select = |name: &str| {
-        let resolved = crate::resolve::ResolvedScope {
-            scope: dx_process::Scope::Labels(strings(&[name])),
-            targets: strings(&[name]),
-            excluded: Vec::new(),
-            kept: Vec::new(),
-        };
-        checks.select(&resolved, &[], crate::args::Command::Lint)
-    };
+    let select =
+        |name: &str| checks.select(&labels(&strings(&[name])), &[], crate::args::Command::Lint);
     let [bad, good] = owners;
     let unsure = select(bad).expect("its package did not load").unsure;
     assert_eq!(unsure, [bad.to_owned()].into());

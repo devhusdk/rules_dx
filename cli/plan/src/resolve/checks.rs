@@ -79,7 +79,8 @@ impl Wanted<'_> {
     }
 
     fn by_pattern(&self, label: &str) -> bool {
-        covered(&self.0.targets, label) && !covered(&self.0.excluded, label)
+        covered(&self.0.kept, label)
+            || (covered(&self.0.targets, label) && !covered(&self.0.excluded, label))
     }
 }
 
@@ -225,11 +226,10 @@ impl Checks {
         let named = |owner: &String| {
             wanted.by_name(owner) || leading_here(owner).any(|name| wanted.by_name(name))
         };
-        let in_patterns = |owner: &String| {
-            wanted.by_pattern(owner)
-                || (!covered(excludes, owner)
-                    && leading_here(owner).any(|name| wanted.by_pattern(name)))
+        let led_to = |owner: &String| {
+            !covered(excludes, owner) && leading_here(owner).any(|name| wanted.by_pattern(name))
         };
+        let in_patterns = |owner: &String| wanted.by_pattern(owner) || led_to(owner);
         let mut selected = SelectedChecks::default();
         for (label, check) in &self.found {
             let Check { owner, target, .. } = check;
@@ -238,7 +238,7 @@ impl Checks {
             }
             if wanted.by_name(label) || named(owner) || named(target) {
                 drop(selected.owners.insert(label.clone(), owner.clone()));
-            } else if in_patterns(owner) {
+            } else if in_patterns(owner) || led_to(target) {
                 if check.manual_owner {
                     let _manual = selected.manual.insert(owner.clone());
                 } else {

@@ -51,7 +51,7 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 - `-include_lib("kv/include/kv.hrl")` adds the `erlang_app` of `kv`, or the
   `kv` package in `hex.lock.json`, to `deps`. For any other application, add a
   line such as `# gazelle:resolve erlang app:kv //third_party/kv`. Without one,
-  the application stays out of `deps`.
+  generation fails.
 - OTP applications other than kernel and stdlib go to `extra_apps`.
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.

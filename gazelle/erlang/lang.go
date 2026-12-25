@@ -15,7 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang cow_http @hex//cowlib) or a dx_ignore_import"
+const UnresolvedHint = "add an erlang_app that defines that module or application, or a # gazelle:resolve erlang mapping on it (for example # gazelle:resolve erlang cow_http @hex//cowlib; the application of an -include_lib is app:<name>)"
 
 const unnamedHint = "name the handwritten erlang_app, for example after its application, so dx generate can merge into it"
 
@@ -204,7 +204,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			apps[a] = true
 		case a != meta.Name:
 			key := appImport(a)
-			imports = append(imports, common.ImportRef{Spec: key, Root: key, Optional: true})
+			imports = append(imports, common.ImportRef{Spec: key, Root: key})
 		}
 	}
 	for a := range apps {

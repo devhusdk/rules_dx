@@ -224,8 +224,7 @@ func TestResolveLockedModulesAndApps(t *testing.T) {
 		Content: `{"ecosystem": "hex", "packages": [{"name": "cowboy"}, {"name": "cowlib"}]}`,
 		Imports: common.WrapRefImportSet([]common.ImportRef{
 			{Spec: "cowboy_req", Root: "cowboy_req"},
-			{Spec: appImport("cowlib"), Root: appImport("cowlib"), Optional: true},
-			{Spec: appImport("absent"), Root: appImport("absent"), Optional: true},
+			{Spec: appImport("cowlib"), Root: appImport("cowlib")},
 		}),
 		Deps: "@hex//cowboy,@hex//cowlib",
 	})

@@ -126,6 +126,36 @@ def swift_linux_stub_build(cpu):
         ],
     ) + "\n"
 
+# Why: the package unpacks to 5 GB, which took an Intel runner over ten minutes. No action and no `swift` command for Apple platforms reads LLDB, the editor servers, the embedded standard library, the linkers for other systems, the LLVM tools Xcode has too, or the `._` copies of code signatures.
+SWIFT_MACOS_UNUSED = [
+    "._*",
+    "Developer",
+    "System",
+    "usr/bin/clangd",
+    "usr/bin/ld.lld",
+    "usr/bin/ld64.lld",
+    "usr/bin/lld",
+    "usr/bin/lld-link",
+    "usr/bin/lldb*",
+    "usr/bin/llvm-ar",
+    "usr/bin/llvm-nm",
+    "usr/bin/llvm-objcopy",
+    "usr/bin/llvm-objdump",
+    "usr/bin/llvm-profdata",
+    "usr/bin/llvm-ranlib",
+    "usr/bin/llvm-symbolizer",
+    "usr/bin/sourcekit-lsp",
+    "usr/bin/wasm-ld",
+    "usr/bin/wasmkit",
+    "usr/lib/libLTO.dylib",
+    "usr/lib/libSwiftSourceKit*",
+    "usr/lib/sourcekitd*",
+    "usr/lib/swift/FrameworkABIBaseline",
+    "usr/lib/swift/embedded",
+    "usr/lib/swift_static/embedded",
+    "usr/share/sourcekit-lsp",
+]
+
 # Why: the BUILD file of rules_swift loads only if every pattern of its strict globs finds a file.
 _SWIFT_MACOS_STUB_FILES = [
     "usr/bin/clang",

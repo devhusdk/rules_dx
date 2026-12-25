@@ -225,7 +225,7 @@ Swift runtime statically and need only the system C library.
 
 On macOS, the rules build macOS and iOS targets with the Swift 6.4.2 macOS
 package from swift.org, pinned by sha256. The first Swift build downloads about
-1.6 GB. The build host needs macOS 13 or newer.
+1.6 GB and unpacks 2.7 GB. The build host needs macOS 13 or newer.
 
 The SDKs, the linker and the C/C++ toolchain come from the Xcode installed on
 the host, so install Xcode first. Your `MODULE.bazel` needs no edits. Binaries
@@ -236,6 +236,9 @@ link the Swift runtime of the operating system dynamically.
 - iOS tests use the Swift Testing library and macros of Xcode, because swift.org
   ships none for iOS.
 - With Xcode 16, a binary that uses `Span` needs macOS 26 or iOS 26 to start.
+- LLDB, `sourcekit-lsp`, `clangd`, `lld`, most LLVM tools and the Embedded Swift
+  modules are left out of the unpacked toolchain. The Swift REPL needs LLDB, so
+  it does not run.
 
 ```sh
 dx build //app:hello

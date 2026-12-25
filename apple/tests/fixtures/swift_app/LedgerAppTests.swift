@@ -20,7 +20,7 @@ final class LedgerAppTests: XCTestCase {
   }
 
   @MainActor func testHostAppLoadedTheBundledEntries() throws {
-    let delegate = try XCTUnwrap(UIApplication.shared.delegate)
+    let delegate = try unsafe XCTUnwrap(UIApplication.shared.delegate)
     XCTAssertTrue(NSStringFromClass(type(of: delegate)).contains("LedgerAppDelegate"))
     let path = try XCTUnwrap(Bundle.main.path(forResource: "entries", ofType: "txt"))
     let text = try String(contentsOfFile: path, encoding: .utf8)

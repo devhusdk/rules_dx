@@ -2609,6 +2609,7 @@ single_version_override(
         "//patches/rules_swift:windows_response_file_quoting.patch",
         "//patches/rules_swift:linux_link_deps_runtime_root.patch",
         "//patches/rules_swift:xcode_swift_tools.patch",
+        "//patches/rules_swift:macos_package_extraction.patch",
     ],
     version = "4.5.0",
 )

@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//perl:defs.bzl", "perl_library")
+load("//perl:defs.bzl", "perl_library", "perl_test")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
 load("//tools/docs/perl:defs.bzl", "perl_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -17,6 +17,20 @@ perl_library(
 perl_doc_shard(
     name = "geometry_docs",
     lib = ":geometry",
+)
+
+perl_test(
+    name = "pod_dump_test",
+    size = "small",
+    srcs = ["pod_dump.t"],
+    args = [
+        "$(rootpath //tools/docs/perl:pod_dump.pl)",
+        "$(rootpath lib/Geometry.pm)",
+    ],
+    data = [
+        "lib/Geometry.pm",
+        "//tools/docs/perl:pod_dump.pl",
+    ],
 )
 
 dx_extract_test(

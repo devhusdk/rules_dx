@@ -25,10 +25,6 @@ const REQUEST_SCHEMA_VERSION: u32 = 1;
 
 const SCRATCH_TOKEN: &str = "$SCRATCH";
 
-const TEST_SRCDIR_ENV: &str = "TEST_SRCDIR";
-
-const TEST_SRCDIR_TOKEN: &str = "$TEST_SRCDIR";
-
 const TEST_TMPDIR_ENV: &str = "TEST_TMPDIR";
 
 const TMPDIR_ENV: &str = "TMPDIR";
@@ -259,17 +255,22 @@ fn body_rows(lines: &[&str], prefix: &str) -> usize {
 pub fn build_request(
     resolved: &Resolved,
     scratch_parent: &Path,
-    test_srcdir: &str,
+    runfiles_env: (&str, &Path),
 ) -> Result<Vec<u8>, HarnessError> {
     let manifest = &resolved.manifest;
     let mut tools = BTreeMap::new();
     for (tool, entry) in &manifest.tools {
         let paths = resolved.tools.get(tool);
+        let binary = paths.and_then(|paths| paths.binary.as_deref()).map(display);
+        let runfiles = binary.as_ref().map(|_| RequestEnv {
+            key: runfiles_env.0.to_owned(),
+            value: display(runfiles_env.1),
+        });
         let _unused = tools.insert(
             tool.as_str(),
             RequestTool {
                 args: entry.args.clone(),
-                binary: paths.and_then(|paths| paths.binary.as_deref()).map(display),
+                binary,
                 config: entry.config.clone(),
                 dialect: entry.dialect.clone(),
                 edition: entry.edition.clone(),
@@ -278,8 +279,9 @@ pub fn build_request(
                     .iter()
                     .map(|env| RequestEnv {
                         key: env.key.clone(),
-                        value: substitute_test_srcdir(&env.value, test_srcdir),
+                        value: env.value.clone(),
                     })
+                    .chain(runfiles)
                     .collect(),
                 files: paths
                     .map(|paths| paths.files.as_slice())
@@ -798,7 +800,7 @@ fn run() -> Result<(), HarnessError> {
     let manifest_ref = &plan.manifest;
     let paths = work_paths()?;
     plant_ambient_files(&paths.scratch_parent, &manifest_ref.ambient_files)?;
-    let request = build_request(&plan, &paths.scratch_parent, &test_srcdir(&resolver))?;
+    let request = build_request(&plan, &paths.scratch_parent, resolver.env())?;
     let mut params = format!("--output\n{}\n--json=", display(&paths.out_pb)).into_bytes();
     params.extend(request);
     params.push(b'\n');
@@ -870,14 +872,6 @@ pub fn run_child(program: &Path, argv: &[String], role: &str) -> Result<ChildOut
     })
 }
 
-fn runfiles_root(resolver: &Resolver) -> PathBuf {
-    let source = resolver.source();
-    if source.is_dir() {
-        return source.to_path_buf();
-    }
-    source.parent().map(Path::to_path_buf).unwrap_or_default()
-}
-
 #[must_use]
 #[inline]
 pub fn runner_error_text(stderr: &str, runner_name: &str) -> Option<String> {
@@ -906,19 +900,6 @@ fn status_text(code: Option<i32>) -> String {
     match code {
         Some(code) => format!("exit {code}"),
         None => "terminated by signal".to_owned(),
-    }
-}
-
-#[must_use]
-#[inline]
-pub fn substitute_test_srcdir(value: &str, test_srcdir: &str) -> String {
-    value.replace(TEST_SRCDIR_TOKEN, test_srcdir)
-}
-
-fn test_srcdir(resolver: &Resolver) -> String {
-    match env::var(TEST_SRCDIR_ENV) {
-        Ok(dir) if !dir.is_empty() => dir,
-        Ok(_) | Err(_) => display(&runfiles_root(resolver)),
     }
 }
 
@@ -1026,8 +1007,12 @@ mod tests {
     #[test]
     fn build_request_passes_the_runner_parser() {
         let resolved = resolved_fixture(two_tool_manifest());
-        let bytes =
-            build_request(&resolved, Path::new("/tmp/scratch"), "/runfiles").expect("request");
+        let bytes = build_request(
+            &resolved,
+            Path::new("/tmp/scratch"),
+            ("RUNFILES_DIR", Path::new("/runfiles")),
+        )
+        .expect("request");
         let request =
             request::parse_real_request(&bytes, &request::Lists::new()).expect("runner parses");
         assert_eq!(request.producer, "//core/quality/testdata:matrix_probe");
@@ -1087,18 +1072,27 @@ mod tests {
     }
 
     #[test]
-    fn build_request_substitutes_test_srcdir_in_env() {
+    fn build_request_gives_each_program_the_runfiles_of_the_test() {
         let resolved = resolved_fixture(two_tool_manifest());
-        let bytes = build_request(&resolved, Path::new("/s"), "/runfiles").expect("request");
-        let request =
-            request::parse_real_request(&bytes, &request::Lists::new()).expect("runner parses");
-        assert_eq!(
-            request.tools["rustfmt"].env,
-            [
-                ("B".to_owned(), "/runfiles/b".to_owned()),
-                ("A".to_owned(), "1".to_owned())
-            ]
-        );
+        for runfiles_env in [
+            ("RUNFILES_DIR", Path::new("/runfiles")),
+            (
+                "RUNFILES_MANIFEST_FILE",
+                Path::new("/bin/t.runfiles_manifest"),
+            ),
+        ] {
+            let bytes = build_request(&resolved, Path::new("/s"), runfiles_env).expect("request");
+            let request =
+                request::parse_real_request(&bytes, &request::Lists::new()).expect("runner parses");
+            assert_eq!(
+                request.tools["rustfmt"].env,
+                [
+                    ("A".to_owned(), "1".to_owned()),
+                    (runfiles_env.0.to_owned(), display(runfiles_env.1)),
+                ]
+            );
+            assert_eq!(request.tools["clippy"].env, []);
+        }
     }
 
     #[test]
@@ -1435,22 +1429,6 @@ mod tests {
         serde_json::to_vec(&doc).expect("skeleton encodes")
     }
 
-    #[test]
-    fn srcdir_substitution_replaces_only_the_token() {
-        assert_eq!(
-            substitute_test_srcdir("RUNFILES_DIR=$TEST_SRCDIR", "/runfiles"),
-            "RUNFILES_DIR=/runfiles"
-        );
-        assert_eq!(
-            substitute_test_srcdir("JS_BINARY__NO_CD_BINDIR=1", "/runfiles"),
-            "JS_BINARY__NO_CD_BINDIR=1"
-        );
-        assert_eq!(
-            substitute_test_srcdir("$TEST_SRCDIR/x=$TEST_SRCDIR", "/r"),
-            "/r/x=/r"
-        );
-    }
-
     fn two_tool_manifest() -> Manifest {
         parse_manifest(
             &skeleton(serde_json::json!({
@@ -1465,7 +1443,6 @@ mod tests {
                         "config": "rustfmt.toml",
                         "edition": "2021",
                         "env": [
-                            {"key": "B", "value": "$TEST_SRCDIR/b"},
                             {"key": "A", "value": "1"},
                         ],
                         "upstream_keys": [],

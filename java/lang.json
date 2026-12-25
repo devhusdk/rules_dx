@@ -17,9 +17,6 @@
     "gradle.lockfile": "maven"
   },
   "setup": {
-    "flags": [
-      "build --javacopt=-Xlint:all"
-    ],
     "hubs": [
       {
         "ecosystem": "maven",

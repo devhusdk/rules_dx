@@ -99,6 +99,19 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
+            "Java gains lint and errors",
+            scala_scalacopts_with_warnings_as_errors(_ON)["javacopts"],
+            [
+                "-Xlint:all,-processing,-serial",
+                "-Werror",
+            ],
+        ),
+        expect_equal(
+            "turned off keeps the Java lint",
+            scala_scalacopts_with_warnings_as_errors({"warnings_as_errors": False})["javacopts"],
+            ["-Xlint:all,-processing,-serial"],
+        ),
+        expect_equal(
             "other kwargs survive",
             scala_scalacopts_with_warnings_as_errors(dict(
                 _ON,

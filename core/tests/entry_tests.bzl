@@ -2,6 +2,7 @@
 
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_main_rejection", "dx_srcs_rejection")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
+load("//java/private:jazzer.bzl", "jazzer_target_class_rejection")
 
 visibility("private")
 
@@ -30,6 +31,18 @@ def _checks():
         expect_equal("a missing main names the target and what to add", dx_main_rejection("k", "x/tool", candidates), "k //core/tests:x/tool has no main; add tool.dart or bin/tool.dart or set main."),
         expect_equal("no srcs is rejected with the target", dx_srcs_rejection("k", "tool", None), "k //core/tests:tool needs srcs."),
         expect_equal("empty srcs are rejected with the target", dx_srcs_rejection("k", "tool", []), "k //core/tests:tool needs srcs."),
+        expect_equal(
+            "the Go and Elixir tests, fuzz tests and benches name themselves",
+            [dx_srcs_rejection(kind, "t", None) for kind in ["go_test", "go_fuzz_test", "go_bench", "elixir_test", "elixir_bench"]],
+            [
+                "go_test //core/tests:t needs srcs.",
+                "go_fuzz_test //core/tests:t needs srcs.",
+                "go_bench //core/tests:t needs srcs.",
+                "elixir_test //core/tests:t needs srcs.",
+                "elixir_bench //core/tests:t needs srcs.",
+            ],
+        ),
+        expect_equal("a Java fuzz test without a class is rejected with the target", jazzer_target_class_rejection("java_fuzz_test", "t", "pkg"), "java_fuzz_test //pkg:t needs target_class."),
         expect_equal("srcs are accepted", dx_srcs_rejection("k", "tool", ["a.dart"]), None),
         expect_equal("select srcs are accepted", dx_srcs_rejection("k", "tool", select({"//conditions:default": []})), None),
         expect_equal("main is owned first and once", dx_entry_quality_srcs("a.pl", ["b.pl", "a.pl"]), ["a.pl", "b.pl"]),

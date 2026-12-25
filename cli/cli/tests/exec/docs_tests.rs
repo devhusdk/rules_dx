@@ -537,7 +537,7 @@ fn docs_full_disk_is_disk_full_not_bazel_failed() {
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], serde_json::json!("disk_full"), "{out}");
     assert_eq!(errors[0]["cause"], serde_json::json!("host"), "{out}");
-    assert_eq!(errors[0]["status"], serde_json::json!(36i32), "{out}");
+    assert_eq!(errors[0]["exit_code"], serde_json::json!(36i32), "{out}");
     assert_eq!(event_codes(&events), ["disk_low", "disk_full"], "{out}");
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(36i32), "{out}");
@@ -553,7 +553,7 @@ fn docs_bazel_failure_names_unit_and_pin() {
     let error = event(&events, "error");
     assert_eq!(error["code"], serde_json::json!("bazel_failed"), "{out}");
     assert_eq!(error["cause"], serde_json::json!("bazel"), "{out}");
-    assert_eq!(error["status"], serde_json::json!(3i32), "{out}");
+    assert_eq!(error["exit_code"], serde_json::json!(3i32), "{out}");
     assert_eq!(error["phase"], serde_json::json!("execute"), "{out}");
     assert_eq!(
         error["message"], "Bazel docs build failed with exit 3 for //... (see stderr diagnostics)",

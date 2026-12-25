@@ -1911,7 +1911,7 @@ pub(crate) mod tests {
             .lines()
             .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("event"))
             .filter(|event| event["event"] == "error")
-            .map(|event| (event["file"].clone(), event["line"].clone()))
+            .map(|event| (event["path"].clone(), event["line"].clone()))
             .collect();
         assert_eq!(
             places,
@@ -2596,7 +2596,7 @@ pub(crate) mod tests {
                 .lines()
                 .map(|event| serde_json::from_str::<serde_json::Value>(event).expect("event"))
                 .filter(|event| event["event"] == "error")
-                .map(|event| (event["file"].clone(), event["line"].clone()))
+                .map(|event| (event["path"].clone(), event["line"].clone()))
                 .collect();
             assert_eq!(places, [(lock.into(), 3i32.into())], "{out}");
         }

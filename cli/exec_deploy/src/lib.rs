@@ -1,8 +1,19 @@
 use dx_atomic_fs::path_io::read_to_string_if_exists;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
+use dx_exec_core::app_events::{
+    application_failed_event, emit_target_operation, target_correlation,
+};
 use dx_exec_core::common::{
-    AppExit, Env, Failure, app_exited_line, app_signalled_line, pre_exec, report_failure,
+    AppExit, Env, Failure, app_exited_line, app_signalled_line, bazel_exit_event,
+    bazel_failure_code, emit_built, emit_event, kept_child, pre_exec, report_failure,
     resolve_failed, run_bazel, run_bazel_app,
+};
+use dx_exec_core::failure::{error_event_of, report_target_failure};
+use dx_output::{
+    Excerpt, FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started,
+    notice_event, with_correlation,
 };
 use dx_plan::args::{BuildMode, Command, DX_BUILD_MODE_ENV, Invocation, resolve_build_mode};
 use dx_plan::plan::quality;
@@ -52,21 +63,98 @@ fn deploy_build_mode(invocation: &Invocation, build_mode_raw: &str) -> BuildMode
     )
 }
 
-fn write_artifact_notes(err: &mut dyn Write, workspace: &Path, label: &str, info: &DeployInfo) {
-    if !info.size_budget.is_empty() {
-        dx_output::write_stderr(
-            err,
-            format_args!(
-                "Size of {label}: {}\n",
-                size_line(workspace, &info.size_stamp, &info.size_budget)
-            ),
-        );
+struct Session<'env, 'input> {
+    err: &'env mut dyn Write,
+    invocation: &'input Invocation,
+    out: &'env mut dyn Write,
+    query_runner: &'input dyn QueryRunner,
+    runner: &'input dyn dx_process::Runner,
+    workspace: &'input Path,
+}
+
+impl Session<'_, '_> {
+    fn json(&self) -> bool {
+        self.invocation.output == OutputMode::Json
     }
-    if !info.sbom.is_empty() {
-        dx_output::write_stderr(
-            err,
-            format_args!("SBOM of {label}: {}\n", sbom_line(workspace, &info.sbom)),
-        );
+
+    fn start(&mut self) -> Result<(), i32> {
+        if !self.json() {
+            return Ok(());
+        }
+        let mode = if self.invocation.applies() {
+            "default"
+        } else {
+            "check"
+        };
+        emit_built(
+            self.out,
+            command_started(self.invocation.command.name(), mode),
+        )
+    }
+
+    fn finish(&mut self, code: i32) -> i32 {
+        if self.json()
+            && let Err(exit) = emit_event(
+                self.out,
+                &command_finished(code, &FinishedCounts::default()),
+            )
+        {
+            return kept_child(self.err, code, exit);
+        }
+        code
+    }
+
+    fn note(&mut self, notice: &NoticeEvent, correlation: &str) -> Result<(), i32> {
+        if self.json() {
+            return emit_built(
+                self.out,
+                notice_event(notice).and_then(|event| with_correlation(event, correlation)),
+            );
+        }
+        if !self.invocation.quiet {
+            dx_output::write_stderr(self.err, format_args!("{}\n", notice.message));
+        }
+        Ok(())
+    }
+
+    fn artifact_notes(
+        &mut self,
+        label: &str,
+        correlation: &str,
+        info: &DeployInfo,
+    ) -> Result<(), i32> {
+        if !info.size_budget.is_empty() {
+            let size = size_line(self.workspace, &info.size_stamp, &info.size_budget);
+            self.note(
+                &NoticeEvent::info(NoticeCode::DeploySize, format!("Size of {label}: {size}")),
+                correlation,
+            )?;
+        }
+        if !info.sbom.is_empty() {
+            let sbom = sbom_line(self.workspace, &info.sbom);
+            self.note(
+                &NoticeEvent::info(NoticeCode::DeploySbom, format!("SBOM of {label}: {sbom}")),
+                correlation,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn publish_note(
+        &mut self,
+        code: NoticeCode,
+        label: &str,
+        correlation: &str,
+    ) -> Result<(), i32> {
+        let publish = publish_command(self.invocation, label);
+        let message = if code == NoticeCode::DeployDryRun {
+            format!("Dry run of {label} (nothing published; publish with: {publish})")
+        } else {
+            format!("Validated {label} (built, not published; publish with: {publish})")
+        };
+        let mut notice = NoticeEvent::info(code, message);
+        notice.related_command = Some(publish);
+        self.note(&notice, correlation)
     }
 }
 
@@ -75,9 +163,16 @@ fn deploy_plans(
     label: &str,
     build_mode: BuildMode,
 ) -> Result<(BuildPlan, BuildPlan), dx_error::DxError> {
-    let build = plan_deploy_build(label, build_mode, &invocation.bazel_startup_options)?;
+    let options = invocation.agent_quiet_flags();
+    let build = plan_deploy_build(
+        label,
+        &options,
+        build_mode,
+        &invocation.bazel_startup_options,
+    )?;
     plan_deploy_run(
         label,
+        &options,
         invocation.app_args(),
         build_mode,
         &invocation.bazel_startup_options,
@@ -86,35 +181,45 @@ fn deploy_plans(
 }
 
 fn run_deploy_app(
-    invocation: &Invocation,
-    (out, err): (&mut dyn Write, &mut dyn Write),
-    (workspace, runner): (&Path, &dyn dx_process::Runner),
+    session: &mut Session<'_, '_>,
     label: &str,
+    correlation: &str,
     argv: &[String],
     build_mode: BuildMode,
 ) -> Result<i32, i32> {
-    let live = if invocation.applies() { "1" } else { "0" };
-    let app = run_bazel_app(
-        invocation,
-        out,
-        err,
-        workspace,
-        runner,
+    let live = if session.invocation.applies() {
+        "1"
+    } else {
+        "0"
+    };
+    let AppExit { code, signal } = run_bazel_app(
+        session.invocation,
+        session.out,
+        session.err,
+        session.workspace,
+        session.runner,
         argv,
         &[
             (DX_BUILD_MODE_ENV, build_mode.name()),
             (DEPLOY_LIVE_ENV, live),
         ],
     )?;
-    match app {
-        AppExit {
-            signal: Some(signo),
-            ..
-        } => app_signalled_line(err, label, signo),
-        AppExit { code: 0i32, .. } => {}
-        AppExit { code, .. } => app_exited_line(err, label, code),
+    if code == 0i32 {
+        return Ok(code);
     }
-    Ok(app.code)
+    if session.json() {
+        emit_built(
+            session.out,
+            application_failed_event(label, correlation, code, signal),
+        )
+        .map_err(|exit| kept_child(session.err, code, exit))?;
+    } else {
+        match signal {
+            Some(signo) => app_signalled_line(session.err, label, signo),
+            None => app_exited_line(session.err, label, code),
+        }
+    }
+    Ok(code)
 }
 
 #[inline]
@@ -138,163 +243,152 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
         Ok(target) => target,
         Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
-    let label = match target {
-        DeployTarget::Label(label) => label,
-        DeployTarget::Release(pattern) => {
-            return dry_run_release(
-                invocation,
-                (out, err),
-                env.runner,
-                query_runner,
-                workspace,
-                &pattern,
-            );
-        }
-    };
-    deploy_one(
+    let mut session = Session {
+        err,
         invocation,
-        (out, err),
-        env.runner,
+        out,
         query_runner,
+        runner: env.runner,
         workspace,
-        &label,
-    )
-    .unwrap_or_else(|exit| exit)
+    };
+    match target {
+        DeployTarget::Label(label) => session
+            .start()
+            .and_then(|()| deploy_one(&mut session, &label)),
+        DeployTarget::Release(pattern) => dry_run_release(&mut session, &pattern),
+    }
+    .map_or_else(|exit| exit, |code| session.finish(code))
 }
 
-fn dry_run_release(
-    invocation: &Invocation,
-    (out, err): (&mut dyn Write, &mut dyn Write),
-    runner: &dyn dx_process::Runner,
-    query_runner: &dyn QueryRunner,
-    workspace: &Path,
-    pattern: &str,
-) -> i32 {
-    let found = match release_deployments(
+fn dry_run_release(session: &mut Session<'_, '_>, pattern: &str) -> Result<i32, i32> {
+    let output = session.invocation.output;
+    let found = release_deployments(
         pattern,
-        workspace,
-        query_runner,
-        &invocation.bazel_startup_options,
-    ) {
-        Ok(found) => found,
-        Err(error) => return resolve_failed(invocation.output, out, err, &error),
-    };
+        session.workspace,
+        session.query_runner,
+        &session.invocation.bazel_startup_options,
+    )
+    .map_err(|error| resolve_failed(output, session.out, session.err, &error))?;
+    session.start()?;
     for line in &found.load_errors {
-        dx_output::write_stderr(err, format_args!("{line}\n"));
+        dx_output::write_stderr(session.err, format_args!("{line}\n"));
     }
-    if found.labels.is_empty() && !invocation.quiet {
-        dx_output::write_stderr(
-            err,
-            format_args!("dx: no release deployments in {pattern}\n"),
-        );
+    if found.labels.is_empty() {
+        let message = format!("no release deployments in {pattern}");
+        if session.json() {
+            emit_built(
+                session.out,
+                notice_event(&NoticeEvent::info(
+                    NoticeCode::NoReleaseDeployments,
+                    message,
+                )),
+            )?;
+        } else if !session.invocation.quiet {
+            dx_output::write_stderr(session.err, format_args!("dx: {message}\n"));
+        }
     }
     let mut status = 0i32;
     for label in &found.labels {
-        match deploy_one(
-            invocation,
-            (out, err),
-            runner,
-            query_runner,
-            workspace,
-            label,
-        ) {
-            Ok(0i32) => {}
-            Ok(code) => {
-                if status == 0i32 {
-                    status = code;
-                }
-            }
-            Err(exit) => return exit,
+        let code = deploy_one(session, label)?;
+        if status == 0i32 {
+            status = code;
         }
     }
-    if status == 0i32 && !found.load_errors.is_empty() {
-        dx_output::write_stderr(
-            err,
-            format_args!(
-                "dx: some packages in {pattern} did not load, so their release deployments did not run\n"
-            ),
-        );
+    if found.load_errors.is_empty() {
+        return Ok(status);
+    }
+    let message = format!(
+        "some packages in {pattern} did not load, so their release deployments did not run"
+    );
+    if status == 0i32 {
+        dx_output::write_stderr(session.err, format_args!("dx: {message}\n"));
         status = 1i32;
     }
-    status
+    if session.json() {
+        let mut failure = Failure::new(ErrorCode::QueryFailed, &message, status);
+        failure.phase = Some("resolve");
+        failure.excerpt = Some(Box::new(Excerpt {
+            text: found.load_errors.join("\n"),
+            truncated: false,
+        }));
+        emit_event(session.out, &error_event_of(&failure)?)?;
+    }
+    Ok(status)
 }
 
-fn deploy_one(
-    invocation: &Invocation,
-    (out, err): (&mut dyn Write, &mut dyn Write),
-    runner: &dyn dx_process::Runner,
-    query_runner: &dyn QueryRunner,
-    workspace: &Path,
-    label: &str,
-) -> Result<i32, i32> {
+fn deploy_one(session: &mut Session<'_, '_>, label: &str) -> Result<i32, i32> {
+    let invocation = session.invocation;
+    let command = invocation.command.name();
+    let correlation = target_correlation(command, label);
+    if session.json() {
+        emit_target_operation(session.out, command, label, &correlation)?;
+    }
+    let failed = |run: &mut Session<'_, '_>, failure: &Failure| {
+        report_target_failure(invocation.output, run.out, run.err, failure, &correlation)
+    };
     let info = match check_deployable(
         label,
-        workspace,
-        query_runner,
+        session.workspace,
+        session.query_runner,
         &invocation.bazel_startup_options,
     ) {
         Ok(info) => info,
-        Err(error) => return Ok(resolve_failed(invocation.output, out, err, &error)),
+        Err(error) => return failed(session, &Failure::resolve(&error)),
     };
     let build_mode = deploy_build_mode(invocation, &info.build_mode_raw);
     let (build_plan, run_plan) = match deploy_plans(invocation, label, build_mode) {
         Ok(plans) => plans,
-        Err(error) => return Ok(pre_exec(invocation.output, out, err, &error.to_string())),
+        Err(error) => {
+            return failed(session, &Failure::invalid_arguments(&error.to_string()));
+        }
     };
-    if !invocation.quiet {
+    if invocation.chatty() {
         let summary = if invocation.applies() {
             format!(
                 "Running deploy for {label} (build_mode {})",
                 build_mode.name()
             )
         } else {
-            build_plan.summary.clone()
+            build_plan.summary
         };
-        dx_output::write_stderr(err, format_args!("{summary}\n"));
+        dx_output::write_stderr(session.err, format_args!("{summary}\n"));
     }
     let built = run_bazel(
         invocation,
-        out,
-        err,
-        workspace,
-        runner,
+        session.out,
+        session.err,
+        session.workspace,
+        session.runner,
         &build_plan.argv,
         &[],
     )?;
     if built != 0i32 {
+        if session.json() {
+            emit_built(
+                session.out,
+                bazel_exit_event(
+                    bazel_failure_code(built),
+                    &format!("bazel build {label} exited {built} (see stderr diagnostics)"),
+                    built,
+                    "execute",
+                )
+                .and_then(|event| with_correlation(event, &correlation)),
+            )
+            .map_err(|exit| kept_child(session.err, built, exit))?;
+        }
         return Ok(built);
     }
-    if !invocation.applies() && !invocation.quiet {
-        write_artifact_notes(err, workspace, label, &info);
+    if invocation.applies() {
+        return run_deploy_app(session, label, &correlation, &run_plan.argv, build_mode);
     }
-    if !invocation.applies() && !info.has_provider {
-        if !invocation.quiet {
-            dx_output::write_stderr(
-                err,
-                format_args!(
-                    "Validated {label} (built, not published; publish with: {})\n",
-                    publish_command(invocation, label)
-                ),
-            );
-        }
+    session.artifact_notes(label, &correlation, &info)?;
+    if !info.has_provider {
+        session.publish_note(NoticeCode::DeployValidated, label, &correlation)?;
         return Ok(0);
     }
-    let code = run_deploy_app(
-        invocation,
-        (out, err),
-        (workspace, runner),
-        label,
-        &run_plan.argv,
-        build_mode,
-    )?;
-    if code == 0i32 && !invocation.applies() && !invocation.quiet {
-        dx_output::write_stderr(
-            err,
-            format_args!(
-                "Dry run of {label} (nothing published; publish with: {})\n",
-                publish_command(invocation, label)
-            ),
-        );
+    let code = run_deploy_app(session, label, &correlation, &run_plan.argv, build_mode)?;
+    if code == 0i32 {
+        session.publish_note(NoticeCode::DeployDryRun, label, &correlation)?;
     }
     Ok(code)
 }

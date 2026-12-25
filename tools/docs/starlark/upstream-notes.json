@@ -164,7 +164,7 @@
 		"//d:defs.bzl": [
 			{
 				"attribute": "dopts",
-				"note": "rules_dx adds `-w` and `-de` to your list. Set `warnings_as_errors = False` to leave out both. `-release` and `-boundscheck=off` need `unchecked_dopts = True`.",
+				"note": "rules_dx adds `-w` and `-de` to your list. Set `warnings_as_errors = False` to leave out both. `-release` and `-boundscheck=off` need `allow_unchecked_dopts = True`.",
 				"rules": ["d_binary", "d_library", "d_test"]
 			}
 		],

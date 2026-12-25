@@ -199,7 +199,7 @@ impl Report {
         });
         let totals = self.totals.as_ref().map(|totals| {
             json!({
-                "wall_ms": totals.wall_ms,
+                "duration_ms": totals.wall_ms,
                 "peak_heap_bytes": totals.peak_heap_bytes,
                 "critical_path_ms": totals.critical_path_ms,
                 "mnemonics": totals.mnemonics.iter().map(|row| json!({
@@ -211,7 +211,7 @@ impl Report {
         });
         json!({
             "build_metrics": totals,
-            "wall_micros": self.wall_micros(),
+            "duration_micros": self.wall_micros(),
             "critical_path_micros": self.critical_micros,
             "critical_path": timed(&self.critical),
             "slowest_actions": timed(&self.slowest),
@@ -559,7 +559,8 @@ mod tests {
         });
         let text = report.text();
         assert!(text.contains("wall time 4.2s"), "{text}");
-        assert_eq!(report.json()["wall_micros"], 4_200_000i32);
+        assert_eq!(report.json()["duration_micros"], 4_200_000i32);
+        assert_eq!(report.json()["build_metrics"]["duration_ms"], 4200i32);
         assert_eq!(report.json()["build_metrics"]["critical_path_ms"], 900i32);
         assert!(text.contains("peak heap 3.0 MB"), "{text}");
         assert!(text.contains("1.5s  CppCompile x7"), "{text}");

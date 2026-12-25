@@ -4,6 +4,9 @@
   "title": "dx --output=json event",
   "oneOf": [
     {
+      "$ref": "#/$defs/benchmark"
+    },
+    {
       "$ref": "#/$defs/build_failure"
     },
     {
@@ -78,15 +81,77 @@
       "type": "object",
       "properties": {
         "major": {
-          "const": 4
+          "const": 5
         },
         "minor": {
-          "const": 9
+          "const": 0
         }
       },
       "required": [
         "major",
         "minor"
+      ],
+      "additionalProperties": false
+    },
+    "benchmark": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/schema"
+        },
+        "event": {
+          "const": "benchmark"
+        },
+        "correlation": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "mean": {
+                "type": "number"
+              },
+              "stddev": {
+                "type": "number"
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "baseline": {
+                "type": "number"
+              },
+              "delta_pct": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "name",
+              "unit",
+              "mean",
+              "stddev",
+              "iterations"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "event",
+        "target",
+        "results"
       ],
       "additionalProperties": false
     },
@@ -353,7 +418,8 @@
         "kind": {
           "enum": [
             "modify",
-            "create"
+            "create",
+            "delete"
           ]
         },
         "edit_count": {
@@ -465,7 +531,7 @@
             "type": "string"
           }
         },
-        "result": {
+        "status": {
           "enum": [
             "pass",
             "fail",
@@ -488,7 +554,7 @@
         "eligible_lines",
         "uncovered",
         "uninstrumented",
-        "result",
+        "status",
         "dx_version"
       ],
       "additionalProperties": false
@@ -607,7 +673,7 @@
               "phase": {
                 "type": "string"
               },
-              "wall_ms": {
+              "duration_ms": {
                 "type": "integer",
                 "minimum": 0
               },
@@ -668,7 +734,7 @@
             },
             "required": [
               "phase",
-              "wall_ms"
+              "duration_ms"
             ],
             "additionalProperties": false
           }
@@ -835,7 +901,7 @@
         "tool": {
           "type": "string"
         },
-        "file": {
+        "path": {
           "type": "string"
         },
         "role": {
@@ -858,7 +924,7 @@
         "schema",
         "event",
         "tool",
-        "file",
+        "path",
         "role"
       ],
       "additionalProperties": false
@@ -907,7 +973,7 @@
           "type": "integer",
           "minimum": 0
         },
-        "result": {
+        "status": {
           "enum": [
             "pass",
             "fail"
@@ -948,7 +1014,7 @@
         "support_files",
         "excluded_files",
         "unsupported_files",
-        "result",
+        "status",
         "errors",
         "cell",
         "dx_version"
@@ -1214,11 +1280,8 @@
         "cause": {
           "type": "string"
         },
-        "status": {
+        "exit_code": {
           "type": "integer"
-        },
-        "file": {
-          "type": "string"
         },
         "line": {
           "type": "integer",
@@ -1245,7 +1308,7 @@
         "fix": {
           "type": "object",
           "properties": {
-            "file": {
+            "path": {
               "type": "string"
             },
             "directive": {
@@ -1253,7 +1316,7 @@
             }
           },
           "required": [
-            "file",
+            "path",
             "directive"
           ],
           "additionalProperties": false
@@ -1785,7 +1848,7 @@
         "target": {
           "type": "string"
         },
-        "outcome": {
+        "status": {
           "type": "string"
         },
         "configuration": {
@@ -1812,7 +1875,14 @@
         "final": {
           "const": false
         },
-        "duration_millis": {
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "string"
+        },
+        "timeout_seconds": {
           "type": "integer",
           "minimum": 0
         },
@@ -1862,13 +1932,13 @@
               "name": {
                 "type": "string"
               },
-              "outcome": {
+              "status": {
                 "type": "string"
               },
               "classname": {
                 "type": "string"
               },
-              "file": {
+              "path": {
                 "type": "string"
               },
               "line": {
@@ -1881,7 +1951,7 @@
             },
             "required": [
               "name",
-              "outcome"
+              "status"
             ],
             "additionalProperties": false
           }
@@ -1904,7 +1974,7 @@
         "schema",
         "event",
         "target",
-        "outcome"
+        "status"
       ],
       "additionalProperties": false
     },

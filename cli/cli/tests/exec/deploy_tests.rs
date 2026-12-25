@@ -2,7 +2,10 @@ use super::test_support::{Harness, Launch, invocation};
 use dx_plan::args::parse;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
-use dx_testing::cli::{next_steps, stderr_diagnostics};
+use dx_testing::cli::{
+    event, event_kinds, events_of_kind, json_events, next_steps, stderr_diagnostics,
+};
+use serde_json::{Value, json};
 
 fn deploy_query_output(output: &str) -> QueryResult {
     QueryResult {
@@ -462,7 +465,7 @@ fn deploy_app_exit_36_on_a_nearly_full_disk_keeps_the_code() {
 }
 
 #[test]
-fn deploy_bad_report_and_json_are_pre_exec() {
+fn deploy_with_a_report_is_pre_exec() {
     let args: Vec<String> = ["deploy", "//a:bin", "--report=sarif=a.sarif"]
         .iter()
         .map(ToString::to_string)
@@ -471,15 +474,6 @@ fn deploy_bad_report_and_json_are_pre_exec() {
     assert_eq!(
         err.to_string(),
         r#"option "--report=sarif=a.sarif" is not supported by dx deploy: use it with dx build|check|coverage|license|lint|security|test|typecheck|watch"#
-    );
-    let args_2: Vec<String> = ["deploy", "//a:bin", "--output=json"]
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    let err_5 = parse(&args_2).expect_err("deploy json must fail parse");
-    assert_eq!(
-        err_5.to_string(),
-        r#"option "--output=json" is not supported by dx deploy: use it with dx bench|build|check|clean|config|coverage|docs|fetch|format|fuzz|generate|init|license|lint|lock|run|security|status|sync|test|typecheck|update|upgrade|watch|worktree"#
     );
 }
 
@@ -552,5 +546,125 @@ fn deploy_check_prints_the_size_and_budget() {
             "Running deploy build for //deploy:prod\n{}",
             dry_run("//deploy:prod", "")
         )
+    );
+}
+
+fn json_run(harness: &Harness, words: &[&str], codes: &[Option<i32>]) -> (i32, Vec<Value>, String) {
+    let mut args = words.to_vec();
+    args.push("--output=json");
+    let run = harness.probe_with(&invocation(&args), codes);
+    let events = json_events(&run.out);
+    let finished = events.last().expect("a finished event");
+    assert_eq!(finished["event"], "command_finished", "{events:?}");
+    assert_eq!(finished["exit_code"], json!(run.code), "{events:?}");
+    assert_eq!(events_of_kind(&events, "command_finished").len(), 1usize);
+    (run.code, events, run.err)
+}
+
+#[test]
+fn deploy_json_dry_run_names_the_publish_command() {
+    let harness = harness_with_deploy("deploy-json-dry", "True|release|None|True|1MB|stamp");
+    let (code, events, err) = json_run(
+        &harness,
+        &["deploy", "//deploy:prod"],
+        &[Some(0i32), Some(0i32)],
+    );
+    assert_eq!(code, 0i32, "{err}");
+    assert_eq!(
+        event_kinds(&events),
+        [
+            "command_started",
+            "operation",
+            "notice",
+            "notice",
+            "command_finished"
+        ]
+    );
+    assert_eq!(events[0]["mode"], "check");
+    assert_eq!(events[1]["scope"], json!(["//deploy:prod"]));
+    assert_eq!(events[2]["code"], "deploy_size");
+    assert_eq!(events[3]["code"], "deploy_dry_run");
+    assert_eq!(
+        events[3]["related_command"],
+        "dx deploy --apply //deploy:prod"
+    );
+    assert_eq!(events[3]["correlation"], events[1]["correlation"]);
+}
+
+#[test]
+fn deploy_json_reports_a_publish_and_its_failure() {
+    let words = ["deploy", "--apply", "//deploy:prod"];
+    let harness = harness_with_deploy("deploy-json-apply", "True|release|None|True");
+    let (code, events, err) = json_run(&harness, &words, &[Some(0i32), Some(0i32)]);
+    assert_eq!(code, 0i32, "{err}");
+    assert_eq!(
+        event_kinds(&events),
+        ["command_started", "operation", "command_finished"]
+    );
+    assert_eq!(events[0]["mode"], "default");
+    let failing = harness_with_deploy("deploy-json-fail", "True|release|None|True");
+    let (exit, failed, _) = json_run(&failing, &words, &[Some(0i32), Some(7i32)]);
+    assert_eq!(exit, 7i32);
+    let error = event(&failed, "error");
+    assert_eq!(error["code"], "application_failed");
+    assert_eq!(error["exit_code"], json!(7i32));
+    assert_eq!(
+        error["correlation"],
+        event(&failed, "operation")["correlation"]
+    );
+}
+
+#[test]
+fn deploy_json_reports_a_failed_build() {
+    let harness = harness_with_deploy("deploy-json-build", "True|release|None|True");
+    let (code, events, _) = json_run(&harness, &["deploy", "//deploy:prod"], &[Some(1i32)]);
+    assert_eq!(code, 1i32);
+    let error = event(&events, "error");
+    assert_eq!(error["code"], "bazel_failed");
+    assert_eq!(error["exit_code"], json!(1i32));
+}
+
+#[test]
+fn deploy_json_pattern_names_the_target_that_failed_and_runs_the_rest() {
+    let harness = harness_with_queries(
+        "deploy-json-pattern",
+        vec![
+            deploy_query_output("//deploy:a\n//deploy:b\n"),
+            deploy_query_output("False|NONE|NONE|False"),
+            deploy_query_output("True|release|None|True"),
+        ],
+    );
+    harness.write_source("vendor/BUILD.bazel", "# dx:exclude\n");
+    let (code, events, _) = json_run(&harness, &["deploy", "//..."], &[Some(0i32), Some(0i32)]);
+    assert_eq!(code, 2i32);
+    let operations = events_of_kind(&events, "operation");
+    let scopes: Vec<&Value> = operations.iter().map(|found| &found["scope"]).collect();
+    assert_eq!(scopes, [&json!(["//deploy:a"]), &json!(["//deploy:b"])]);
+    let error = event(&events, "error");
+    assert_eq!(error["code"], "not_deployable");
+    assert_eq!(error["correlation"], operations[0]["correlation"]);
+    let notice = event(&events, "notice");
+    assert_eq!(notice["code"], "deploy_dry_run");
+    assert_eq!(notice["correlation"], operations[1]["correlation"]);
+}
+
+#[test]
+fn deploy_json_pattern_reports_packages_that_do_not_load() {
+    let harness = harness_with_queries(
+        "deploy-json-partial",
+        vec![QueryResult {
+            code: Some(3),
+            stderr: b"ERROR: /w/broken/BUILD.bazel:1:1: name 'x' is not defined\n".to_vec(),
+            stdout: Vec::new(),
+        }],
+    );
+    let (code, events, _) = json_run(&harness, &["deploy", "//..."], &[]);
+    assert_eq!(code, 1i32);
+    assert_eq!(event(&events, "notice")["code"], "no_release_deployments");
+    let error = event(&events, "error");
+    assert_eq!(error["code"], "query_failed");
+    assert!(
+        error.to_string().contains("name 'x' is not defined"),
+        "{error}"
     );
 }

@@ -25,6 +25,23 @@ pub struct FamilyToolsEvent {
     pub tools: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct BenchmarkEvent {
+    pub results: Vec<BenchmarkResult>,
+    pub target: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BenchmarkResult {
+    pub baseline: Option<f64>,
+    pub delta_pct: Option<f64>,
+    pub iterations: u64,
+    pub mean: f64,
+    pub name: String,
+    pub stddev: f64,
+    pub unit: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigFileEvent {
     pub base: Option<String>,
@@ -150,6 +167,7 @@ pub struct TestOutcome {
     pub artifacts_invalid: u64,
     pub artifacts_missing: u64,
     pub attempt: Option<u32>,
+    pub bazel_status: Option<String>,
     pub cached: Option<bool>,
     pub cases: Vec<TestCase>,
     pub cases_error: Option<u64>,
@@ -167,7 +185,6 @@ pub struct TestOutcome {
     pub run: Option<u32>,
     pub shard: Option<u32>,
     pub size: Option<String>,
-    pub status: Option<String>,
     pub superseded: bool,
     pub target: String,
     pub timeout_seconds: Option<u64>,

@@ -63,10 +63,10 @@ dx_wrapper_contract_tests(
             [],
         ),
         expect_equal(
-            "the unchecked_dopts opt-in does not reach rules_d",
-            "unchecked_dopts" in d_kwargs({
+            "the allow_unchecked_dopts opt-in does not reach rules_d",
+            "allow_unchecked_dopts" in d_kwargs({
                 "dopts": ["-release"],
-                "unchecked_dopts": True,
+                "allow_unchecked_dopts": True,
             }),
             False,
         ),
@@ -74,7 +74,7 @@ dx_wrapper_contract_tests(
             "an opted-in target passes its dopts on",
             type(d_kwargs({
                 "dopts": ["-release"],
-                "unchecked_dopts": True,
+                "allow_unchecked_dopts": True,
             })["dopts"]),
             "select",
         ),

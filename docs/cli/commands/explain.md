@@ -7,7 +7,7 @@ dx explain lock_stale
 dx explain
 ```
 
-When a command fails, dx prints a line that starts with `dx: `, then the error code and what went wrong. Pass that code to `dx explain`. With `--output json`, the `error` event has the same facts: `code`, `cause`, `message` and, in `next`, the step to take. It also has `file` and `line` when dx knows where the problem is. A usage error, such as a wrong flag, shows the usage line instead of a code.
+When a command fails, dx prints a line that starts with `dx: `, then the error code and what went wrong. Pass that code to `dx explain`. With `--output json`, the `error` event has the same facts: `code`, `cause`, `message` and, in `next`, the step to take. It also has `path` and `line` when dx knows where the problem is. A usage error, such as a wrong flag, shows the usage line instead of a code.
 
 Without a code, `dx explain` lists every code with a short summary. It works outside a workspace too, and it runs no Bazel.
 

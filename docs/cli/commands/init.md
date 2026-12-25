@@ -208,7 +208,19 @@ dx: <path> (absent-only, left untouched)
 
 `--quiet` hides the stdout lines. The stderr lines still print. When a write fails, `--apply` still lists the files it already wrote, then the `init_failed` error. Closing stdout early does not stop the writes.
 
-`--output json` covers the check only. It reports absent paths as an `init_absent` notice and the plan as `init_plan` events; see [Init plan](#init-plan). `--apply` refuses `--output json` and prints text.
+`--output json` prints one event per line on stdout. The [stream rules](README.md#output) apply. The check reports absent paths as an `init_absent` notice and the plan as `init_plan` events; see [Init plan](#init-plan).
+
+```sh
+dx init --apply --output=json
+```
+
+With `--apply`, the events are:
+
+- `change` for each file. `kind` is `create`, `modify` or `delete`, and `effect` is `applied`. A file that is kept has `effect` `refused` and `reason` `exists`.
+- `notice` with code `wiring` for each stderr note, and with code `init_next_step` for each next step.
+- `error` when init fails, after the changes it already made.
+
+`--apply` runs in two phases, `files` and `generate`. Each has a `phase_started` and a `phase_finished` event. The events of the second phase are those of [`dx generate`](generate.md). With a `<dir>`, their paths start at that directory. `--no-generate` has no phases.
 
 `dx init` writes no reports.
 

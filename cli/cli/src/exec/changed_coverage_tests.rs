@@ -126,7 +126,7 @@ fn gate(
         "eligible_lines": eligible,
         "uncovered": [],
         "uninstrumented": [],
-        "result": result,
+        "status": result,
         "dx_version": dx_adopt::DX_VERSION,
     })
 }

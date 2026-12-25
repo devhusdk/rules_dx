@@ -10,6 +10,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_core",
     srcs = [
+        "src/app_events.rs",
         "src/audit_policy.rs",
         "src/bazel_hint.rs",
         "src/common.rs",
@@ -41,6 +42,7 @@ rust_test(
     name = "dx_exec_core_test",
     size = "small",
     srcs = [
+        "src/app_events.rs",
         "src/audit_policy.rs",
         "src/audit_policy_tests.rs",
         "src/bazel_hint.rs",

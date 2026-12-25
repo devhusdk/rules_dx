@@ -8,6 +8,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -200,17 +201,21 @@ func cratePackage(name string) string {
 	return name
 }
 
+func crateOf(target label.Label) string {
+	return crateNameEscaper.Replace(cratePackage(target.Name))
+}
+
 func labelNamesCrate(from label.Label, dep, crate string) bool {
 	name := cratePackage(common.CanonicalLabel(from, dep).Name)
 	return strings.ReplaceAll(name, "-", "_") == crate || strings.ReplaceAll(name, "-", "") == crate
 }
 
-// externalsNaming returns one label for each external target in deps that provides the crate.
-func externalsNaming(from label.Label, deps []string, crate string) []string {
+// externalsNaming returns one label for each external target in deps that provides the crate under its own name.
+func externalsNaming(c *config.Config, from label.Label, deps []string, crate string) []string {
 	seen := make(map[label.Label]bool)
 	var out []string
 	for _, dep := range deps {
-		if target := crateTarget(from, dep); target.Repo != "" && labelNamesCrate(from, dep, crate) && !seen[target] {
+		if target := crateTarget(from, dep); target.Repo != "" && labelNamesCrate(from, dep, crate) && !seen[target] && !renamed(c, target) {
 			seen[target] = true
 			out = append(out, dep)
 		}
@@ -220,14 +225,65 @@ func externalsNaming(from label.Label, deps []string, crate string) []string {
 
 // listedCrates returns the labels of other repositories that the rule already lists for the crate. The user may have
 // chosen them on purpose, so they win over every other source of the crate.
-func listedCrates(from label.Label, imports targetImports, crate string) []string {
+func listedCrates(c *config.Config, from label.Label, imports targetImports, crate string) []string {
 	if !imports.noManifest {
 		return nil
 	}
-	if listed := externalsNaming(from, slices.Concat(imports.listed, imports.fixedDeps), crate); len(listed) > 0 {
+	if listed := externalsNaming(c, from, slices.Concat(imports.listed, imports.fixedDeps), crate); len(listed) > 0 {
 		return listed
 	}
-	return externalsNaming(from, imports.testedDeps, crate)
+	return externalsNaming(c, from, imports.testedDeps, crate)
+}
+
+// testedLibrary is the crate that a unit test tests: the rule of this run and the one in the file. Either can be nil.
+type testedLibrary struct {
+	file      *rule.File
+	made, old *rule.Rule
+	inherit   bool
+}
+
+// testedBy returns the crate of a unit test. A self-contained test compiles the crate in the file, so it inherits its deps.
+func testedBy(file *rule.File, gen []*rule.Rule, test, compiled *rule.Rule) *testedLibrary {
+	for _, r := range gen {
+		if compiled != nil && r.Name() == compiled.Name() || test.AttrString("crate") == ":"+r.Name() {
+			return &testedLibrary{file: file, made: r, old: matchingRule(file.Rules, r), inherit: compiled != nil}
+		}
+	}
+	if compiled == nil {
+		return nil
+	}
+	return &testedLibrary{file: file, old: compiled, inherit: true}
+}
+
+// deps returns the deps that the library has after this run.
+func (library *testedLibrary) deps() (deps bzl.Expr, kept bool) {
+	old := library.old
+	if old == nil {
+		return library.made.Attr("deps"), false
+	}
+	if kept = old.ShouldKeep() || keptAttr(old, "deps"); kept || library.made == nil {
+		return old.Attr("deps"), kept
+	}
+	if len(splitDeps(library.file, old.Attr("deps")).unread) > 0 {
+		// Gazelle adds nothing to deps that it cannot read. The merge of the library reports that.
+		return old.Attr("deps"), false
+	}
+	merged := rule.NewRule(old.Kind(), old.Name())
+	if written := old.Attr("deps"); written != nil {
+		merged.SetAttr("deps", written)
+	}
+	rule.MergeRules(library.made, merged, map[string]bool{"deps": true}, library.file.Path)
+	return merged.Attr("deps"), false
+}
+
+// renamed reports whether resolve lines give the label only to imports with another name than its crate. A line that a
+// package below overrides does not count.
+func renamed(c *config.Config, target label.Label) bool {
+	resolves := func(name string) bool {
+		override, found := lookupOverride(c, name)
+		return found && crateTarget(label.NoLabel, override.String()) == target
+	}
+	return !resolves(crateOf(target)) && slices.ContainsFunc(mappedImports(c)[target], func(name string) bool { return name == "" || resolves(name) })
 }
 
 // sameCrates returns a check for two different labels of one crate. Only a label into a crate hub names a crate. Two
@@ -242,14 +298,6 @@ func (l *rustLang) sameCrates(c *config.Config, f *rule.File, from label.Label) 
 			}
 		}
 	}
-	mapped := mappedLabels(c)
-	renamed := func(target label.Label) bool {
-		if !mapped[target] {
-			return false
-		}
-		override, found := lookupOverride(c, crateNameEscaper.Replace(cratePackage(target.Name)))
-		return !found || crateTarget(from, override.String()) != target
-	}
 	return func(a, b string) bool {
 		one, other := crateTarget(from, a), crateTarget(from, b)
 		for _, target := range []label.Label{one, other} {
@@ -260,20 +308,32 @@ func (l *rustLang) sameCrates(c *config.Config, f *rule.File, from label.Label) 
 		if one == other {
 			return common.CanonicalLabel(from, a) != common.CanonicalLabel(from, b)
 		}
-		return cratePackage(one.Name) == cratePackage(other.Name) && !renamed(one) && !renamed(other)
+		return cratePackage(one.Name) == cratePackage(other.Name) && !renamed(c, one) && !renamed(c, other)
 	}
 }
 
 // followLibrary leaves a unit test one label for each crate that its library lists too: the label of the library, or the
 // one in fixed, the labels of the test that Gazelle cannot change.
-func (imports *targetImports) followLibrary(same func(a, b string) bool, fixed []string) {
+func (imports *targetImports) followLibrary(library *testedLibrary, same func(a, b string) bool, stale func(string) bool, fixed []string) {
+	deps, kept := library.deps()
+	hand := splitDeps(library.file, deps)
+	if !library.inherit {
+		imports.testedFixed = hand.fixedLabels(library.file)
+	}
+	for _, item := range hand.items {
+		if kept || rule.ShouldKeep(item) || !imports.cargoDeps.owned.owns(item.Value) && !stale(item.Value) {
+			imports.testedDeps = append(imports.testedDeps, item.Value)
+		}
+	}
 	otherLabel := func(others []string) func(string) bool {
 		return func(dep string) bool {
 			return slices.ContainsFunc(others, func(other string) bool { return same(dep, other) })
 		}
 	}
-	imports.testedDeps = slices.DeleteFunc(slices.Clone(imports.testedDeps), otherLabel(fixed))
-	imports.inheritedDeps = slices.DeleteFunc(slices.Clone(imports.inheritedDeps), otherLabel(fixed))
+	imports.testedDeps = slices.DeleteFunc(imports.testedDeps, otherLabel(fixed))
+	if library.inherit {
+		imports.inheritedDeps = imports.testedDeps
+	}
 	replaced := otherLabel(slices.Concat(imports.testedDeps, imports.testedFixed))
 	for _, dep := range imports.listed {
 		if !slices.Contains(fixed, dep) && replaced(dep) {

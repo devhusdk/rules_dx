@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -95,7 +96,8 @@ type rustConfig struct {
 	corpus     bool
 	moduleSrcs bool
 	cratesHub  string
-	mapped     map[label.Label]bool
+	// mapped holds the imports that resolve lines give to a label. A pattern for other imports counts as "".
+	mapped map[label.Label][]string
 }
 
 type targetImports struct {
@@ -120,8 +122,10 @@ type targetImports struct {
 	testedDeps    []string
 	testedFixed   []string
 	staleDeps     []string
-	noManifest    bool
-	declared      map[string]bool
+	// follow takes over the crates of the tested library. Resolve calls it, when the deps of the library are known.
+	follow     func(*targetImports)
+	noManifest bool
+	declared   map[string]bool
 }
 
 func NewLanguage() language.Language { return &rustLang{} }
@@ -153,7 +157,7 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	corpus := false
 	moduleSrcs := false
 	cratesHub := ""
-	mapped := make(map[label.Label]bool)
+	mapped := make(map[label.Label][]string)
 	if raw, ok := c.Exts[languageName]; ok {
 		parent := common.MustAs[*rustConfig](raw)
 		corpus = parent.corpus
@@ -163,8 +167,17 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	}
 	if file != nil {
 		for _, directive := range file.Directives {
-			if dep, ok := resolvedCrate(directive); ok {
-				mapped[crateTarget(label.New("", rel, ""), dep)] = true
+			if name, dep, ok := resolvedCrate(directive); ok {
+				target := crateTarget(label.New("", rel, ""), dep)
+				if directive.Key == "resolve_regexp" {
+					crate := crateOf(target)
+					if matches, err := regexp.MatchString(name, crate); err == nil && matches {
+						name = crate
+					} else {
+						name = ""
+					}
+				}
+				mapped[target] = append(slices.Clip(mapped[target]), name)
 				continue
 			}
 			if directive.Key == cratesHubDirective {
@@ -198,12 +211,12 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	c.Exts[languageName] = &rustConfig{Ignores: inherited, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
 }
 
-func resolvedCrate(directive rule.Directive) (string, bool) {
+func resolvedCrate(directive rule.Directive) (name, dep string, ok bool) {
 	fields := strings.Fields(directive.Value)
 	if directive.Key != "resolve" && directive.Key != "resolve_regexp" || len(fields) < 3 || fields[0] != languageName {
-		return "", false
+		return "", "", false
 	}
-	return fields[len(fields)-1], true
+	return fields[len(fields)-2], fields[len(fields)-1], true
 }
 
 func corpusEnabled(c *config.Config) bool {
@@ -509,20 +522,6 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 	if !hasCargoManifest(args) && args.Config.RepoRoot != "" {
 		stale = l.staleCrates(args.Config, args.Rel)
 	}
-	for i, r := range result.Gen {
-		if crate := inherited[r]; crate != nil && i < len(result.Imports) {
-			if current, ok := result.Imports[i].(targetImports); ok {
-				for _, item := range common.ListStrings(crate.Attr("deps")) {
-					if kept := keptAttr(crate, "deps") || rule.ShouldKeep(item); kept || !current.cargoDeps.owned.owns(item.Value) && !stale(item.Value) {
-						current.inheritedDeps = append(current.inheritedDeps, item.Value)
-					}
-				}
-				slices.Sort(current.inheritedDeps)
-				current.testedDeps = current.inheritedDeps
-				result.Imports[i] = current
-			}
-		}
-	}
 	same := l.sameCrates(args.Config, args.File, label.New("", args.Rel, ""))
 	for i, raw := range result.Imports {
 		current, ok := raw.(targetImports)
@@ -559,18 +558,9 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 					}
 				}
 			}
-			for _, tested := range result.Gen {
-				if old := matchingRule(args.File.Rules, tested); old != nil && result.Gen[i].AttrString("crate") == ":"+tested.Name() {
-					hand := splitDeps(args.File, old.Attr("deps"))
-					current.testedFixed = hand.fixedLabels(args.File)
-					for _, item := range hand.items {
-						if keptAttr(old, "deps") || rule.ShouldKeep(item) || !current.cargoDeps.owned.owns(item.Value) && !stale(item.Value) {
-							current.testedDeps = append(current.testedDeps, item.Value)
-						}
-					}
-				}
+			if library := testedBy(args.File, result.Gen, result.Gen[i], inherited[result.Gen[i]]); library != nil {
+				current.follow = func(imports *targetImports) { imports.followLibrary(library, same, stale, fixed) }
 			}
-			current.followLibrary(same, fixed)
 		}
 		result.Imports[i] = current
 	}

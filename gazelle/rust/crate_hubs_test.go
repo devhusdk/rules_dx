@@ -9,6 +9,8 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/merger"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -229,6 +231,15 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 
 func mergeUnitTest(t *testing.T, manifest bool, library, tests, build string) *rule.File {
 	t.Helper()
+	file, errs := generateUnitTest(t, manifest, "", library, tests, build)
+	if len(errs) != 0 {
+		t.Fatalf("errors = %v, file:\n%s", errs, file.Format())
+	}
+	return file
+}
+
+func generateUnitTest(t *testing.T, manifest bool, parent, library, tests, build string) (*rule.File, []common.GenerationError) {
+	t.Helper()
 	files := map[string]string{
 		"MODULE.bazel":         twoHubModule,
 		"Cargo.toml":           "[workspace]\nmembers = []\n",
@@ -247,10 +258,13 @@ func mergeUnitTest(t *testing.T, manifest bool, library, tests, build string) *r
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := fixture.ResolverConfig(t, file.Directives)
+	root := fixture.DirectivesFile(t, parent)
+	cfg := fixture.ResolverConfig(t, root.Directives)
+	(&resolve.Configurer{}).Configure(cfg, "scripts", file)
 	cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
 	args.Config, args.File = cfg, file
 	l := &rustLang{}
+	l.Configure(cfg, "", root)
 	l.Configure(cfg, "scripts", file)
 	result := l.GenerateRules(withSubdirs(args))
 	if len(result.Gen) != 2 {
@@ -261,10 +275,10 @@ func mergeUnitTest(t *testing.T, manifest bool, library, tests, build string) *r
 		l.Resolve(cfg, resolverIndex(l), nil, r, result.Imports[i], label.New("", "scripts", r.Name()))
 	}
 	merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, l.Kinds(), nil)
-	if len(l.errors) != 0 || len(file.Rules) != 2 {
-		t.Fatalf("errors = %v, file:\n%s", l.errors, file.Format())
+	if len(file.Rules) != 2 {
+		t.Fatalf("file:\n%s", file.Format())
 	}
-	return file
+	return file, l.errors
 }
 
 func TestUnitTestTakesTheCratesOfItsLibrary(t *testing.T) {
@@ -394,6 +408,113 @@ func TestUnitTestKeepsTheCratesThatItsLibraryDoesNotProvide(t *testing.T) {
 					if got := slices.Sorted(slices.Values(r.AttrStrings("deps"))); r.Kind() == testKind && !slices.Equal(got, c.want) {
 						t.Errorf("%s run: deps = %q, want %q", run, got, c.want)
 					}
+				}
+				build = string(file.Format())
+			}
+		})
+	}
+}
+
+func TestUnitTestFollowsItsLibraryInOneRun(t *testing.T) {
+	const useRand = "use rand::Rng;\n#[test]\nfn t() {}\n"
+	for name, c := range map[string]struct {
+		manifest          bool
+		parent, directive string
+		source, tests     string
+		library, test     string
+		want              []string
+	}{
+		"a resolve line over the one of a parent": {
+			parent: "# gazelle:resolve rust rand @main//rand-0.8.5\n", directive: "# gazelle:resolve rust rand @main//rand-0.9.1\n",
+			source: "use rand::Rng;\n", tests: useRand, library: `"@main//rand-0.9.1"`, test: `"@main//rand-0.8.5"`,
+			want: []string{"@main//rand-0.9.1"},
+		},
+		"a resolve line over the one of a parent, with a manifest": {
+			manifest: true,
+			parent:   "# gazelle:resolve rust rand @tools//rand-0.8.5\n", directive: "# gazelle:resolve rust rand @tools//rand-0.9.1\n",
+			source: "use rand::Rng;\n", tests: useRand, library: `"@tools//rand-0.9.1"`, test: `"@tools//rand-0.8.5"`,
+			want: []string{"@tools//rand-0.9.1"},
+		},
+		"an alias over the one of a parent, with a manifest": {
+			manifest: true,
+			parent:   "# gazelle:resolve rust rand @tools//rand-0.8.5\n# gazelle:resolve rust old @tools//rand-0.8.5\n", directive: "# gazelle:resolve rust rand @tools//rand-0.9.1\n",
+			source: "use rand::Rng;\n", tests: "use old::Rng;\n" + useRand, library: `"@tools//rand-0.9.1"`, test: `"@tools//rand-0.8.5"`,
+			want: []string{"@tools//rand-0.8.5", "@tools//rand-0.9.1"},
+		},
+		"a pattern over the one of a parent, with a manifest": {
+			manifest: true,
+			parent:   "# gazelle:resolve_regexp rust ^rand$ @tools//rand-0.8.5\n", directive: "# gazelle:resolve rust rand @tools//rand-0.9.1\n",
+			source: "use rand::Rng;\n", tests: useRand, library: `"@tools//rand-0.9.1"`, test: `"@tools//rand-0.8.5"`,
+			want: []string{"@tools//rand-0.9.1"},
+		},
+		"a new resolve line": {
+			directive: "# gazelle:resolve rust rand @main//rand-0.9.1\n",
+			source:    "use rand::Rng;\n", tests: useRand, library: `"@main//rand-0.8.5"`, test: `"@main//rand-0.8.5"`,
+			want: []string{"@main//rand-0.9.1"},
+		},
+		"an import that is gone": {
+			tests: "#[test]\nfn t() {}\n", library: `"@main//rand-0.8.5"`, test: `"@main//rand-0.8.5"`,
+		},
+		"a kept label": {
+			directive: "# gazelle:resolve rust rand @main//rand-0.9.1\n",
+			source:    "use rand::Rng;\n", tests: useRand, library: "\"@tools//serde_json\",  # keep\n", test: `"@main//serde_json"`,
+			want: []string{"@main//rand-0.9.1", "@tools//serde_json"},
+		},
+		"a new crate in the library": {
+			source: "use serde_json::Value;\n", tests: "#[test]\nfn t() {}\n", test: `"@tools//serde_json"`,
+			want: []string{"@main//serde_json"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			build := c.directive + "rust_library(name = \"gen\", srcs = [\"src/lib.rs\"], crate_root = \"src/lib.rs\", deps = [" + c.library + "])\n" +
+				"rust_test(name = \"gen_test\", srcs = [\"src/lib.rs\", \"src/tests.rs\"], crate_root = \"src/lib.rs\", deps = [" + c.test + "])\n"
+			first := ""
+			for _, run := range []string{"first", "second"} {
+				file, errs := generateUnitTest(t, c.manifest, c.parent, c.source+"#[cfg(test)]\nmod tests;\n", c.tests, build)
+				if len(errs) != 0 {
+					t.Fatalf("%s run: errors = %v", run, errs)
+				}
+				for _, r := range file.Rules {
+					if got := slices.Sorted(slices.Values(r.AttrStrings("deps"))); r.Kind() == testKind && !slices.Equal(got, c.want) {
+						t.Errorf("%s run: deps = %q, want %q", run, got, c.want)
+					}
+				}
+				build = string(file.Format())
+				if run == "second" && build != first {
+					t.Errorf("the second run changed\n%s\nto\n%s", first, build)
+				}
+				first = build
+			}
+		})
+	}
+}
+
+func TestUnitTestThatCompilesItsLibraryNeedsTheCratesInItsSelect(t *testing.T) {
+	build := `rust_library(name = "gen", srcs = ["src/lib.rs"], crate_root = "src/lib.rs", deps = select({"//conditions:default": ["@tools//serde_json"]}))
+rust_test(name = "gen_test", srcs = ["src/lib.rs", "src/tests.rs"], crate_root = "src/lib.rs")
+`
+	file := mergeUnitTest(t, false, "use serde_json::Value;\n#[cfg(test)]\nmod tests;\n", "#[test]\nfn t() {}\n", build)
+	for _, r := range file.Rules {
+		if got := r.AttrStrings("deps"); r.Kind() == testKind && !slices.Equal(got, []string{"@main//serde_json"}) {
+			t.Errorf("deps = %q, want the crate", got)
+		}
+	}
+}
+
+func TestImportDoesNotTakeACrateThatIsMappedToAnotherName(t *testing.T) {
+	const directive = "# gazelle:resolve rust rand08 @main//rand-0.8.5\n"
+	for name, crateTest := range map[string]bool{"self-contained": false, "crate": true} {
+		t.Run(name, func(t *testing.T) {
+			tests := "use rand::Rng;\n#[test]\nfn t() {}\n"
+			source := "use rand08::Rng;\n#[cfg(test)]\nmod tests;\n"
+			if crateTest {
+				source = "use rand08::Rng;\n#[cfg(test)]\nmod tests {\n" + tests + "}\n"
+			}
+			build := directive + "rust_library(name = \"gen\", srcs = [\"src/lib.rs\"], crate_root = \"src/lib.rs\", deps = [\"@main//rand-0.8.5\"])\n"
+			for _, run := range []string{"first", "second"} {
+				file, errs := generateUnitTest(t, false, "", source, tests, build)
+				if len(errs) != 1 || !strings.Contains(errs[0].Message, `ambiguous import "rand" resolves to [@main//rand-0.8.5, @main//rand-0.9.1]`) {
+					t.Errorf("%s run: errors = %v, want one ambiguous import", run, errs)
 				}
 				build = string(file.Format())
 			}

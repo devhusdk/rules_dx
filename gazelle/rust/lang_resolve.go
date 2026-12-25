@@ -540,6 +540,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	if !ok {
 		return
 	}
+	if imports.follow != nil {
+		imports.follow(&imports)
+	}
 	all := append([]string{}, imports.production...)
 	if r.Kind() == testKind {
 		all = append(all, imports.test...)
@@ -615,10 +618,10 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		return len(labels) == 1
 	}
 	addListed := func(name string) bool {
-		labels := listedCrates(from, imports, name)
+		labels := listedCrates(c, from, imports, name)
 		if len(labels) == 0 {
 			// A test gets the deps of the crate it tests, and Gazelle never drops the fixed ones.
-			return imports.noManifest && len(externalsNaming(from, imports.testedFixed, name)) > 0
+			return imports.noManifest && len(externalsNaming(c, from, imports.testedFixed, name)) > 0
 		}
 		if !slices.ContainsFunc(labels, func(dep string) bool { return !slices.Contains(imports.fixedDeps, dep) }) {
 			// The branches of a select may each name their own crate.
@@ -631,10 +634,6 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			if match.Label != from && lists(match.Label.String()) {
 				labels = append(labels, match.Label.Rel(from.Repo, from.Pkg).String())
 			}
-		}
-		if len(labels) > 1 {
-			// An exact resolve line for this import was used before, so a mapped label provides another import.
-			labels = slices.DeleteFunc(labels, func(dep string) bool { return mappedLabels(c)[crateTarget(from, dep)] })
 		}
 		return addOnly(name, labels)
 	}
@@ -697,7 +696,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				continue
 			}
 			hint := "add a local crate, Cargo mapping, or exact # gazelle:resolve"
-			if stale := externalsNaming(from, imports.staleDeps, name); len(stale) > 0 {
+			if stale := externalsNaming(c, from, imports.staleDeps, name); len(stale) > 0 {
 				hint = fmt.Sprintf("the Cargo.lock of the hub no longer offers %s from deps; add the crate to Cargo.toml, or map the import with an exact # gazelle:resolve", strings.Join(stale, ", "))
 			}
 			l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, hint))
@@ -738,7 +737,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		if !imports.declared[name] && addLocked(name) {
 			continue
 		}
-		written := slices.DeleteFunc(slices.Clone(imports.writtenDeps), func(dep string) bool { return !labelNamesCrate(from, dep, name) })
+		written := slices.DeleteFunc(slices.Clone(imports.writtenDeps), func(dep string) bool { return !labelNamesCrate(from, dep, name) || renamed(c, crateTarget(from, dep)) })
 		if addOnly(name, common.UnionLabels(from, written)) {
 			continue
 		}
@@ -812,7 +811,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	}
 }
 
-func mappedLabels(c *config.Config) map[label.Label]bool {
+func mappedImports(c *config.Config) map[label.Label][]string {
 	if cfg, ok := c.Exts[languageName].(*rustConfig); ok {
 		return cfg.mapped
 	}
@@ -820,9 +819,9 @@ func mappedLabels(c *config.Config) map[label.Label]bool {
 }
 
 func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
-	mapped := mappedLabels(c)
+	mapped := mappedImports(c)
 	for _, dep := range written {
-		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] && !mapped[crateTarget(from, dep)] {
+		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] && len(mapped[crateTarget(from, dep)]) == 0 {
 			l.fail(common.InPackage(from.Pkg), "rust: %s: no import needs dep %q, but no known crate provides the path root %s; add \"# gazelle:resolve rust <crate> %s\" for the crate it provides, or remove the dep", from, dep, strings.Join(unknown, ", "), dep)
 		}
 	}

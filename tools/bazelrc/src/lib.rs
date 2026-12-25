@@ -203,7 +203,7 @@ const WINDOWS_FLAGS: [Flag; 6] = [
     ),
 ];
 
-const MACOS_FLAGS: [Flag; 8] = [
+const MACOS_FLAGS: [Flag; 6] = [
     (
         "common:macos --action_env=PATH=/bin:/usr/bin",
         "On macOS, give actions only the system directories, so a Homebrew program in /usr/local/bin cannot change a result.",
@@ -223,14 +223,6 @@ const MACOS_FLAGS: [Flag; 8] = [
     (
         "common:macos --host_macos_minimum_os=14.0",
         "On macOS, build host tools for macOS 14.0 too.",
-    ),
-    (
-        "common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-        "On macOS, give Cargo build scripts the same macOS 14.0 deployment target.",
-    ),
-    (
-        "common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-        "On macOS, give host-tool Cargo build scripts the same macOS 14.0 deployment target.",
     ),
     (
         "build:macos --sandbox_default_allow_network=false",
@@ -1091,9 +1083,7 @@ mod tests {
         let versions: BTreeSet<&str> = MACOS_FLAGS
             .iter()
             .filter_map(|(line, _)| line.rsplit_once('='))
-            .filter(|(name, _)| {
-                name.ends_with("macos_minimum_os") || name.ends_with("MACOSX_DEPLOYMENT_TARGET")
-            })
+            .filter(|(name, _)| name.ends_with("macos_minimum_os"))
             .map(|(_, version)| version)
             .collect();
         assert_eq!(versions.len(), 1, "{versions:?}");

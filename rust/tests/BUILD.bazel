@@ -18,6 +18,7 @@ load(":defs_tests.bzl", "rust_compile_data_tests", "rust_wrapper_registry_tests"
 load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test", "rustc_check_dep_srcs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":linkopts_tests.bzl", "linkopts_tests")
+load(":macos_minimum_tests.bzl", "macos_minimum_tests")
 load(":member_crates.bzl", "member_crate")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
 load(":path_mapping_tests.bzl", "path_mapping_unmapped_test")
@@ -57,6 +58,7 @@ real_source_target(
         "rustfmt_platform_tests.bzl",
         "cross_lint_fixtures.bzl",
         "raw_crt_link_tests.bzl",
+        "macos_minimum_tests.bzl",
         "unwind_table_tests.bzl",
     ],
     tags = ["corpus"],
@@ -126,6 +128,12 @@ toolchain_identity_tests(
 cross_link_tests(
     name = "cross_link",
     size = "small",
+)
+
+macos_minimum_tests(
+    name = "library_macos_minimum_test",
+    size = "small",
+    lib_src = "crt_link_lib.rs",
 )
 
 unwind_table_tests(

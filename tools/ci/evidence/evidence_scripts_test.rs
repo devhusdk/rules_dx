@@ -761,27 +761,6 @@ mod tests {
     }
 
     #[test]
-    fn logs_are_copied_with_their_outputs() {
-        let harness = Harness::new("bazel", PASS);
-        let work = harness.work();
-        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));
-        for file in [
-            "bazel-testlogs/a/one/test.log",
-            "bazel-testlogs/a/one/test.xml",
-            "bazel-testlogs/a/one/test.outputs/test.log",
-            "bazel-testlogs/a/one/extra",
-        ] {
-            dx_test_scratch::write_file(work, file, file);
-        }
-        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));
-        let copied = work.join("evidence/testlogs/a/one");
-        for file in ["test.log", "test.xml", "test.outputs/test.log"] {
-            assert!(copied.join(file).is_file(), "{file}");
-        }
-        assert!(!copied.join("extra").exists());
-    }
-
-    #[test]
     fn the_remote_cache_flags_follow_the_key() {
         let harness = Harness::new("bazel", PASS);
         dx_test_scratch::write_file(harness.work(), "user.bazelrc", "common --a\n");

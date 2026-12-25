@@ -1,0 +1,27 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//scala:defs.bzl", "scala_test")
+load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
+
+# gazelle:exclude GreeterTest.scala
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+[
+    scala_test(
+        name = "greeter{}_test".format(version_suffix(version)),
+        size = "small",
+        srcs = ["GreeterTest.scala"],
+        scala_version = version,
+    )
+    for version in SCALA_RELEASES
+]
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

@@ -1630,6 +1630,14 @@ ARCHIVES = {
         ],
         "version": "2.0.17",
     },
+    "dx_wartremover_2_12_21": {
+        "sha256": "cc8c99fef71ed9a1c0e73c614341ce7502a1f4386b64b2e73f09edfe19419d4b",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_2.12.21/3.6.3/wartremover_2.12.21-3.6.3.jar",
+        ],
+        "version": "3.6.3",
+    },
     "dx_wartremover_2_13_18": {
         "sha256": "664ca85db1aca4c7b490e31d6bba542294f53141ba9c190aa51613a8d3863373",
         "type": "jar",
@@ -1638,11 +1646,67 @@ ARCHIVES = {
         ],
         "version": "3.6.3",
     },
+    "dx_wartremover_3_10_0": {
+        "sha256": "346921ec90c7335a02d4b7b568d4ba82d33f639f5ceeac39ffc55c4f2056d648",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.10.0/3.6.3/wartremover_3.10.0-3.6.3.jar",
+        ],
+        "version": "3.6.3",
+    },
     "dx_wartremover_3_3_9": {
         "sha256": "ba34f810de13d8d8882e63d809d056c35b09c74e30a867855bf3f76fda44f126",
         "type": "jar",
         "urls": [
             "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.3.9/3.6.3/wartremover_3.3.9-3.6.3.jar",
+        ],
+        "version": "3.6.3",
+    },
+    "dx_wartremover_3_4_3": {
+        "sha256": "f039e77c93947fe6fee54f7de6a318e474b7f8816b9ebbfb10fb87385eb5d7b7",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.4.3/3.5.8/wartremover_3.4.3-3.5.8.jar",
+        ],
+        "version": "3.5.8",
+    },
+    "dx_wartremover_3_5_2": {
+        "sha256": "5dd49ec68ea35cd92b2c9026f1b73fd08613007cee5dd05a3ffdd595aad43ad3",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.5.2/3.5.8/wartremover_3.5.2-3.5.8.jar",
+        ],
+        "version": "3.5.8",
+    },
+    "dx_wartremover_3_6_4": {
+        "sha256": "38ebddf0ace1c390fc60edbcfaac49f15b395fe603896d6e3fcea61979b133be",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.6.4/3.5.8/wartremover_3.6.4-3.5.8.jar",
+        ],
+        "version": "3.5.8",
+    },
+    "dx_wartremover_3_7_4": {
+        "sha256": "a3f1d8b4167b8f4fe42c974f663307d367a837558f20f296cc9263f15ff0ca7c",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.7.4/3.6.3/wartremover_3.7.4-3.6.3.jar",
+        ],
+        "version": "3.6.3",
+    },
+    "dx_wartremover_3_8_4": {
+        "sha256": "3e216f3f238be3ed7f3b85f5bfdfc3e6c1d85dc7358241d579b9eb48286614e9",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.8.4/3.6.3/wartremover_3.8.4-3.6.3.jar",
+        ],
+        "version": "3.6.3",
+    },
+    "dx_wartremover_3_9_0": {
+        "sha256": "085ce8ce3354919bb4405207ad39264f9cbe2d390f096cacbd2e7a08832dac8e",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/wartremover/wartremover_3.9.0/3.6.3/wartremover_3.9.0-3.6.3.jar",
         ],
         "version": "3.6.3",
     },

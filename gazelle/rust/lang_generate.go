@@ -886,7 +886,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 	}
 	extra := spell(c.extra, listed)
 	for _, item := range hand.items {
-		if !in(listed)(item.Value) && c.policy.owned.stays(item) {
+		if !in(listed)(item.Value) && c.policy.owned.stays(item) && !slices.Contains(c.policy.replaced, item.Value) {
 			extra = append(extra, spell([]string{item.Value}, listed)...)
 		}
 	}

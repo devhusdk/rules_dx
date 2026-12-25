@@ -230,6 +230,31 @@ func listedCrates(from label.Label, imports targetImports, crate string) []strin
 	return externalsNaming(from, imports.testedDeps, crate)
 }
 
+// followLibrary leaves a unit test one label for each crate that its library lists too: the label of the library, or the
+// one in fixed, the labels of the test that Gazelle cannot change.
+func (imports *targetImports) followLibrary(from label.Label, fixed []string) {
+	otherLabel := func(others []string) func(string) bool {
+		return func(dep string) bool {
+			target := common.CanonicalLabel(from, dep)
+			crate := crateNameEscaper.Replace(cratePackage(target.Name))
+			return target.Repo != "" && slices.ContainsFunc(externalsNaming(from, others, crate), func(other string) bool {
+				return common.CanonicalLabel(from, other) != target
+			})
+		}
+	}
+	imports.testedDeps = slices.DeleteFunc(slices.Clone(imports.testedDeps), otherLabel(fixed))
+	imports.inheritedDeps = slices.DeleteFunc(slices.Clone(imports.inheritedDeps), otherLabel(fixed))
+	replaced := otherLabel(slices.Concat(imports.testedDeps, imports.testedFixed))
+	for _, dep := range imports.listed {
+		if !slices.Contains(fixed, dep) && replaced(dep) {
+			imports.cargoDeps.replaced = append(imports.cargoDeps.replaced, dep)
+		}
+	}
+	gone := func(dep string) bool { return slices.Contains(imports.cargoDeps.replaced, dep) }
+	imports.listed = slices.DeleteFunc(imports.listed, gone)
+	imports.writtenDeps = slices.DeleteFunc(imports.writtenDeps, gone)
+}
+
 // staleCrates returns a check for labels into the hubs of the workspace around pkg that their lock no longer offers.
 func (l *rustLang) staleCrates(c *config.Config, pkg string) func(dep string) bool {
 	hubs, err := l.hubsForFolder(c, pkg)

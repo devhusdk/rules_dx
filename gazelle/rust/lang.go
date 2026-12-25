@@ -537,10 +537,12 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		current.cargoDeps.file = args.File
 		current.noManifest = !hasCargoManifest(args)
 		if args.File != nil {
+			var fixed []string
 			if old := matchingRule(args.File.Rules, result.Gen[i]); old != nil {
 				hand := splitDeps(args.File, old.Attr("deps"))
 				current.cargoDeps.computed = len(hand.rest) > 0
 				current.fixedDeps = hand.fixedLabels(args.File)
+				fixed = slices.Clone(current.fixedDeps)
 				for _, item := range hand.items {
 					kept := keptAttr(old, "deps") || rule.ShouldKeep(item)
 					if !kept && stale(item.Value) {
@@ -548,6 +550,9 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 						continue
 					}
 					current.listed = append(current.listed, item.Value)
+					if kept {
+						fixed = append(fixed, item.Value)
+					}
 					if current.noManifest && !kept {
 						current.writtenDeps = append(current.writtenDeps, item.Value)
 					}
@@ -558,12 +563,13 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 					hand := splitDeps(args.File, old.Attr("deps"))
 					current.testedFixed = hand.fixedLabels(args.File)
 					for _, item := range hand.items {
-						if keptAttr(old, "deps") || rule.ShouldKeep(item) || !stale(item.Value) {
+						if keptAttr(old, "deps") || rule.ShouldKeep(item) || !current.cargoDeps.owned.owns(item.Value) && !stale(item.Value) {
 							current.testedDeps = append(current.testedDeps, item.Value)
 						}
 					}
 				}
 			}
+			current.followLibrary(label.New("", args.Rel, result.Gen[i].Name()), fixed)
 		}
 		result.Imports[i] = current
 	}

@@ -414,6 +414,7 @@ type cargoDeps struct {
 	file     *rule.File
 	computed bool
 	owned    hubCrates
+	replaced []string
 	dropCall bool
 }
 
@@ -781,7 +782,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 	}
 	android := slices.Sorted(maps.Keys(androidDeps))
-	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed {
+	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed && len(imports.cargoDeps.replaced) == 0 {
 		return
 	}
 	policy := imports.cargoDeps

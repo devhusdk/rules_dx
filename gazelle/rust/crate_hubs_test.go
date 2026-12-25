@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -226,39 +227,86 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 	}
 }
 
-func TestSelfContainedTestTakesTheCratesOfItsLibrary(t *testing.T) {
-	for name, c := range map[string]struct{ listed, want string }{
-		"another hub":            {`"@tools//serde_json"`, "@tools//serde_json"},
-		"a removed version":      {`"@main//serde_json-0.9.0"`, "@main//serde_json"},
-		"a kept removed version": {"\"@main//serde_json-0.9.0\",  # keep\n", "@main//serde_json-0.9.0"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			args := fixture.Args(t, "scripts", map[string]string{
-				"MODULE.bazel":         twoHubModule,
-				"Cargo.toml":           "[workspace]\nmembers = []\n",
-				"Cargo.lock":           twoRandLock,
-				"scripts/src/lib.rs":   "use serde_json::Value;\n#[cfg(test)]\nmod tests;\n",
-				"scripts/src/tests.rs": "use super::*;\n#[test]\nfn t() {}\n",
-			}, nil)
-			file, err := rule.LoadData("BUILD.bazel", "scripts", []byte(`rust_library(name = "gen", srcs = ["src/lib.rs"], deps = [`+c.listed+`])`))
-			if err != nil {
-				t.Fatal(err)
+func TestUnitTestTakesTheCratesOfItsLibrary(t *testing.T) {
+	const (
+		tools = `"@tools//serde_json"`
+		kept  = "\"@main//serde_json-0.9.0\",  # keep\n"
+		split = "#[cfg(test)]\nmod tests;\n"
+		same  = "#[cfg(test)]\nmod tests { use serde_json::json; #[test] fn t() {} }\n"
+	)
+	for _, manifest := range []bool{false, true} {
+		for name, c := range map[string]struct {
+			tests, library, test string
+			want, wantTest       string
+		}{
+			"another hub":                    {tests: split, library: tools, want: "@tools//serde_json"},
+			"a removed version":              {tests: split, library: `"@main//serde_json-0.9.0"`, want: "@main//serde_json"},
+			"a kept removed version":         {tests: split, library: kept, want: "@main//serde_json-0.9.0"},
+			"a test on the old hub":          {tests: split, library: tools, test: `"@main//serde_json"`, want: "@tools//serde_json"},
+			"a test on both hubs":            {tests: split, library: tools, test: `"@main//serde_json", ` + tools, want: "@tools//serde_json"},
+			"a test with another spelling":   {tests: split, library: tools, test: `"@tools//:serde_json"`, want: "@tools//serde_json"},
+			"a test with a kept label":       {tests: split, library: tools, test: kept, want: "@tools//serde_json", wantTest: "@main//serde_json-0.9.0"},
+			"a crate test on the old hub":    {tests: same, library: tools, test: `"@main//serde_json"`, want: "@tools//serde_json"},
+			"a crate test with a kept label": {tests: same, library: tools, test: kept, want: "@tools//serde_json", wantTest: "@main//serde_json-0.9.0"},
+			"an old hub and an unknown path": {tests: split + "pub fn f() { unknown_root::g(); }\n", library: tools, test: `"@main//serde_json"`, want: "@tools//serde_json"},
+		} {
+			if manifest && c.want != "@tools//serde_json" {
+				continue
 			}
-			cfg := fixture.ResolverConfig(t, nil)
-			cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
-			args.Config, args.File = cfg, file
-			l := &rustLang{}
-			l.Configure(cfg, "scripts", file)
-			result := l.GenerateRules(withSubdirs(args))
-			if len(result.Gen) != 2 {
-				t.Fatalf("rules = %v, errors = %v", result.Gen, l.errors)
-			}
-			for i, r := range result.Gen {
-				l.Resolve(cfg, resolverIndex(l), nil, r, result.Imports[i], label.New("", "scripts", r.Name()))
-				if got := r.AttrStrings("deps"); !slices.Equal(got, []string{c.want}) || len(l.errors) != 0 {
-					t.Errorf("%s deps = %q, errors %v; want %q", r.Name(), got, l.errors, c.want)
+			t.Run(fmt.Sprintf("%s, manifest %t", name, manifest), func(t *testing.T) {
+				files := map[string]string{
+					"MODULE.bazel":         twoHubModule,
+					"Cargo.toml":           "[workspace]\nmembers = []\n",
+					"Cargo.lock":           twoRandLock,
+					"scripts/src/lib.rs":   "use serde_json::Value;\n" + c.tests,
+					"scripts/src/tests.rs": "use super::*;\n#[test]\nfn t() {}\n",
 				}
-			}
-		})
+				var regular []string
+				if manifest {
+					regular = []string{"Cargo.toml"}
+					files["Cargo.toml"] = "[workspace]\nmembers = [\"scripts\"]\n"
+					files["scripts/Cargo.toml"] = "[package]\nname = \"gen\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nserde_json = \"1\"\nrand = \"0.9\"\n"
+				}
+				args := fixture.Args(t, "scripts", files, regular)
+				build := "rust_library(name = \"gen\", srcs = [\"src/lib.rs\"], crate_root = \"src/lib.rs\", deps = [" + c.library + "])\n"
+				if c.test != "" && c.tests == same {
+					build += "rust_test(name = \"gen_test\", crate = \":gen\", deps = [" + c.test + "])\n"
+				} else if c.test != "" {
+					build += "rust_test(name = \"gen_test\", srcs = [\"src/lib.rs\", \"src/tests.rs\"], crate_root = \"src/lib.rs\", deps = [" + c.test + "])\n"
+				}
+				file, err := rule.LoadData("BUILD.bazel", "scripts", []byte(build))
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg := fixture.ResolverConfig(t, nil)
+				cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
+				args.Config, args.File = cfg, file
+				l := &rustLang{}
+				l.Configure(cfg, "scripts", file)
+				result := l.GenerateRules(withSubdirs(args))
+				if len(result.Gen) != 2 {
+					t.Fatalf("rules = %v, errors = %v", result.Gen, l.errors)
+				}
+				merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
+				for i, r := range result.Gen {
+					l.Resolve(cfg, resolverIndex(l), nil, r, result.Imports[i], label.New("", "scripts", r.Name()))
+				}
+				merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, l.Kinds(), nil)
+				if len(l.errors) != 0 || len(file.Rules) != 2 {
+					t.Fatalf("errors = %v, file:\n%s", l.errors, file.Format())
+				}
+				for _, r := range file.Rules {
+					want := []string{c.want}
+					if r.Kind() == testKind && c.wantTest != "" {
+						want = []string{c.wantTest}
+					} else if r.Kind() == testKind && manifest && c.tests == same {
+						want = nil // The library already passes the crate on.
+					}
+					if got := r.AttrStrings("deps"); !slices.Equal(got, want) {
+						t.Errorf("%s deps = %q, want %q", r.Name(), got, want)
+					}
+				}
+			})
+		}
 	}
 }

@@ -105,13 +105,14 @@ _dx_fuzz_run = rule(
     executable = True,
 )
 
-def dx_fuzz_runner(name, fuzz, engine = "libfuzzer", target = "", harness = None, args = None, env = None, data = None, toolchains = None, visibility = None):
+def dx_fuzz_runner(name, fuzz, engine = "libfuzzer", target = "", harness = None, args = None, env = None, data = None, tags = None, toolchains = None, visibility = None):
     """Defines the runner for a fuzz binary. The fuzz binary runs with args and env, which may expand the labels in data and the make variables of toolchains."""
     _dx_fuzz_run(
         name = name + "_run",
         args = [engine, "$(rootpath {})".format(fuzz)] + ([target] if target else []) + (["$(rootpath {})".format(harness)] if harness else []) + (["--program-args"] + args + ["--end-program-args"] if args else []),
         data = [fuzz] + ([harness] if harness else []) + ((data or []) if args or env else []),
         env = env,
+        tags = [tag for tag in (tags or []) if tag != "dx-fuzz"],
         testonly = True,
         toolchains = toolchains,
         visibility = visibility,
@@ -126,7 +127,7 @@ def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libf
         visibility = visibility,
         **attrs,
     )
-    dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, args = attrs.get("args"), env = run_env, data = attrs.get("data"), toolchains = attrs.get("toolchains"), visibility = visibility)
+    dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, args = attrs.get("args"), env = run_env, data = attrs.get("data"), tags = tags, toolchains = attrs.get("toolchains"), visibility = visibility)
 
 def dx_libfuzzer_inputs(name, driver_rule, driver_tags, **driver_kwargs):
     """Declares the fuzz driver and returns its flags and target."""

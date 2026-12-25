@@ -2125,6 +2125,7 @@ dx_pins.archive(
         "//patches/rules_ruby:native_gem_toolchain.patch",
         "//patches/rules_ruby:windows_bundler_script.patch",
         "//patches/rules_ruby:native_gem_platform.patch",
+        "//patches/rules_ruby:install_without_coverage.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

@@ -266,7 +266,8 @@ fn gap(id: &Id) -> EventGap {
         | Id::BuildMetadata(_)
         | Id::ConvenienceSymlinksIdentified(_)
         | Id::ExecRequest(_)
-        | Id::SkyvalueUploaded(_) => {}
+        | Id::SkyvalueUploaded(_)
+        | Id::Package(_) => {}
     }
     gap
 }
@@ -364,6 +365,19 @@ mod tests {
         assert_eq!(gaps.len(), 1);
         assert_eq!(gaps[0].kind, "skyvalueUploaded");
         assert_eq!(gaps[0].label, None);
+    }
+
+    #[test]
+    fn a_package_that_fails_to_load_is_a_gap_of_its_own_kind() {
+        let found = ledger(&[
+            r#"{"id":{"package":{"name":"//a"}},"aborted":{"reason":"LOADING_FAILURE","description":"no such package"}}"#,
+        ]);
+        let gaps = found.gaps(&["package"]);
+        assert_eq!(gaps.len(), 1);
+        assert_eq!(gaps[0].kind, "package");
+        assert_eq!(gaps[0].label, None);
+        assert_eq!(gaps[0].detail.as_deref(), Some("no such package"));
+        assert_eq!(gaps[0].outcome(), "failed_to_build");
     }
 
     #[test]

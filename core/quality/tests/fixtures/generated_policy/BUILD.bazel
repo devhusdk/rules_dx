@@ -1,5 +1,3 @@
-# gazelle:ignore
-
 load("@rules_dx//core:defs.bzl", "dx_generated_policy")
 
 package(default_visibility = ["//visibility:public"])

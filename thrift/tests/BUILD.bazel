@@ -1,8 +1,4 @@
 # gazelle:ignore
-# gazelle:resolve cc color_types.h //thrift/tests:shapes_cc
-# gazelle:resolve cc common_types.h //thrift/tests:shapes_cc
-# gazelle:resolve cc leaf_types.h //thrift/tests:group_cc
-# gazelle:resolve cc shape_types.h //thrift/tests:shapes_cc
 
 load("//cc:defs.bzl", "cc_test")
 load("//core:failure_test.bzl", "failure_test")

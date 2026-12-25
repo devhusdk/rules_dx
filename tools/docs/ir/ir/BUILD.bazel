@@ -6,7 +6,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 # gazelle:resolve rust proto //tools/docs/ir/proto:doc_ir_proto_rs
-# gazelle:resolve rust doc_ir_proto //tools/docs/ir/proto:doc_ir_proto_rs
 
 package(default_visibility = VIS_TOOLS)
 

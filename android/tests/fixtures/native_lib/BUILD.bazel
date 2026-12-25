@@ -1,5 +1,3 @@
-# gazelle:ignore
-
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load("//android/tests:defs_tests.bzl", "native_lib_msvc_crt_tests")
 load("//android/tests:ndk_runtime_libs_tests.bzl", "ndk_stages_runtime_libs_test")

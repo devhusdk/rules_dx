@@ -18,6 +18,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
+load(":app_runner_tests.bzl", "app_runner_tests")
 load(":binary_check_tests.bzl", "ios_binary_check_tests")
 load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "debug_config_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library", "unless_debug_config_subject", "unless_debug_config_test")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
@@ -109,6 +110,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "app_runner_tests.bzl",
         "binary_check_tests.bzl",
         "cell_config_tests.bzl",
         "cell_tests.bzl",
@@ -551,6 +553,22 @@ runtime_launcher_test(
     tool = "apple_ops",
 )
 
+app_runner_tests(
+    name = "app_runner_tests",
+    template = ":simulator_enter_stub",
+)
+
+apple_hook_test(
+    name = "claim_test_simulator_test",
+    size = "small",
+    prefixes = [
+        "arg=apple_ops",
+        "arg=claim-test-simulator",
+    ],
+    program = "apple_ops",
+    target_under_test = "//apple/private/tools/ops:claim_test_simulator",
+)
+
 apple_hook_test(
     name = "create_test_simulator_test",
     size = "small",
@@ -571,6 +589,17 @@ apple_hook_test(
     ],
     program = "apple_ops",
     target_under_test = "//apple/private/tools/ops:delete_test_simulator",
+)
+
+apple_hook_test(
+    name = "release_test_simulator_test",
+    size = "small",
+    prefixes = [
+        "arg=apple_ops",
+        "arg=release-test-simulator",
+    ],
+    program = "apple_ops",
+    target_under_test = "//apple/private/tools/ops:release_test_simulator",
 )
 
 apple_hook_test(

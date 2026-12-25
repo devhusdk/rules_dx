@@ -124,6 +124,12 @@ on the exact iOS `os_version` runtime. It runs the XCTest cases inside
 the app, then deletes the simulator. The next test run on that host
 deletes any simulator that an interrupted or timed-out run left behind.
 
+Booting a simulator can take minutes, and it counts as test time. When
+`simulator_runtime` equals `os_version` and `device_type` is
+`iPhone 16`, the test runs in the simulator you already booted for
+[iOS tests](#ios-tests). One test at a time uses it. The test removes
+every app you installed on that simulator, before and after its run.
+
 Install the runtime first. A missing runtime fails the test and creates
 no simulator; the test never falls back to another runtime. An
 `os_version` below the test's `min_os` fails analysis.

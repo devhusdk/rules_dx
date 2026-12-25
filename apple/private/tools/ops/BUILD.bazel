@@ -60,6 +60,13 @@ subcommand_binary(
 )
 
 dx_subcommand(
+    name = "claim_test_simulator",
+    subcommand = "apple_ops",
+    subcommand_args = ["claim-test-simulator"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
+
+dx_subcommand(
     name = "create_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["create-test-simulator"],
@@ -70,6 +77,13 @@ dx_subcommand(
     name = "delete_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["delete-test-simulator"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
+
+dx_subcommand(
+    name = "release_test_simulator",
+    subcommand = "apple_ops",
+    subcommand_args = ["release-test-simulator"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 

@@ -6,7 +6,9 @@ load("//apple/private/xcode:launcher.bzl", "APPLE_OPS_LAUNCHER_ATTRS", "apple_op
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
 
-visibility(["//apple", "//apple/tests"])
+visibility(["//apple", "//apple/private/toolchain", "//apple/tests"])
+
+DECLARED_SIMULATOR_DEVICE = "iPhone 16"
 
 def simulator_errors(simulator):
     """Returns one error string when the simulator is missing or spans lines."""
@@ -141,3 +143,29 @@ declared_simulator = rule(
     },
     fragments = ["apple"],
 )
+
+def test_simulator(name, device_type, os_version):
+    """Declares the config_setting name and returns the hooks that give an app test its simulator and whether that is the one the machine declares."""
+    own = struct(
+        clean_up = Label("//apple/private/tools/ops:delete_test_simulator"),
+        create = Label("//apple/private/tools/ops:create_test_simulator"),
+        declared = False,
+    )
+    if device_type != DECLARED_SIMULATOR_DEVICE or not os_version:
+        return own
+
+    # Why: a second booted simulator beside the declared one starves both, and its boot counts as test time.
+    native.config_setting(
+        name = name,
+        flag_values = {Label("//apple:simulator_runtime"): os_version},
+        visibility = ["//visibility:private"],
+    )
+
+    def on_declared(value, default):
+        return select({":" + name: value, "//conditions:default": default})
+
+    return struct(
+        clean_up = on_declared(Label("//apple/private/tools/ops:release_test_simulator"), own.clean_up),
+        create = on_declared(Label("//apple/private/tools/ops:claim_test_simulator"), own.create),
+        declared = on_declared(True, own.declared),
+    )

@@ -118,8 +118,10 @@ pub fn run(args: &[String]) -> u8 {
             };
             report(app_check::PREFIX, app_check::run(&tools, rest))
         }
+        "claim-test-simulator" => claim_test_simulator(),
         "create-test-simulator" => create_test_simulator(),
         "delete-test-simulator" => delete_test_simulator(),
+        "release-test-simulator" => release_test_simulator(),
         "xcframework-check" => {
             let tools = Tools {
                 developer_dir: process_env("DEVELOPER_DIR").map(PathBuf::from),
@@ -133,7 +135,7 @@ pub fn run(args: &[String]) -> u8 {
         _ => report(
             "dx-apple-ops",
             Err(usage(
-                "usage: apple_ops <simctl|spawn-test|swift|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|create-test-simulator|delete-test-simulator> ...",
+                "usage: apple_ops <simctl|spawn-test|swift|run-macos-app|export|codesign|notarize|library-check|macos-app-check|xcframework-check|claim-test-simulator|create-test-simulator|delete-test-simulator|release-test-simulator> ...",
             )),
         ),
     }
@@ -143,6 +145,21 @@ fn group_alive(group: i32) -> bool {
     matches!(
         probe(group.saturating_neg()),
         Presence::Reachable | Presence::NotPermitted
+    )
+}
+
+fn claim_test_simulator() -> u8 {
+    report(
+        test_sim::PREFIX,
+        xcode::for_test_runner(&process_env).and_then(|developer_dir| {
+            let tools = Tools {
+                developer_dir: Some(developer_dir),
+                runner: &System,
+            };
+            let udid = test_sim::claim(&tools, &process_env)?;
+            println!("{udid}");
+            Ok(0)
+        }),
     )
 }
 
@@ -170,6 +187,19 @@ fn delete_test_simulator() -> u8 {
                 runner: &System,
             };
             test_sim::delete(&tools, &process_env)
+        }),
+    )
+}
+
+fn release_test_simulator() -> u8 {
+    report(
+        test_sim::PREFIX,
+        xcode::for_test_runner(&process_env).and_then(|developer_dir| {
+            let tools = Tools {
+                developer_dir: Some(developer_dir),
+                runner: &System,
+            };
+            test_sim::release(&tools, &process_env)
         }),
     )
 }

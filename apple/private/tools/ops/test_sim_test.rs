@@ -4,7 +4,7 @@ use alloc::rc::Rc;
 use core::cell::Cell;
 use std::path::PathBuf;
 
-use dx_apple_ops::test_sim::{create, delete, owner};
+use dx_apple_ops::test_sim::{claim, create, delete, owner, release};
 use dx_apple_ops::xcode::Tools;
 use dx_apple_ops_fake::{Fake, env, fail, ok};
 
@@ -216,5 +216,99 @@ fn a_failed_delete_does_not_fail_the_test() {
     assert_eq!(
         delete(&tools(&fake), &env(&[("SIMULATOR_UDID", CREATED)])),
         Ok(0)
+    );
+}
+
+const APPS: &str = r#"{
+    "com.apple.Bridge" =     {
+        ApplicationType = System;
+        CFBundleDisplayName = Watch;
+        CFBundleIdentifier = "com.apple.Bridge";
+        GroupContainers =         {
+            "group.com.apple.bridge" = "file:///groups/bridge/";
+        };
+        SBAppTags =         (
+        );
+    };
+    "dev.example.ledger" =     {
+        ApplicationType = User;
+        CFBundleIdentifier = "dev.example.ledger";
+        GroupContainers =         {
+            ApplicationType = User;
+        };
+    };
+    ledger =     {
+        ApplicationType = User;
+    };
+}
+"#;
+
+fn declared(apps: &'static str, uninstall: i32) -> Fake {
+    Fake::new(move |cmd| match cmd.args[1].as_str() {
+        "list" => ok(&format!(
+            "== Devices ==\n-- iOS 18.5 --\n    dx-template iPhone 16 iOS 18.5 ({KEEP}) (Booted)\n"
+        )),
+        "listapps" => ok(apps),
+        _ if uninstall == 0i32 => ok(""),
+        _ => fail(uninstall, "busy"),
+    })
+}
+
+#[test]
+fn the_declared_simulator_is_claimed_without_the_apps_of_earlier_tests() {
+    let fake = declared(APPS, 0);
+    assert_eq!(claim(&tools(&fake), &request()).unwrap(), KEEP);
+    assert_eq!(
+        fake.log(),
+        [
+            "simctl list devices".to_owned(),
+            format!("simctl listapps {KEEP}"),
+            format!("simctl uninstall {KEEP} dev.example.ledger"),
+            format!("simctl uninstall {KEEP} ledger"),
+        ]
+    );
+}
+
+#[test]
+fn a_claim_fails_when_the_simulator_is_missing_or_cannot_be_cleaned() {
+    let absent = simulator();
+    let failure = claim(&tools(&absent), &request()).unwrap_err();
+    assert!(
+        failure
+            .message
+            .starts_with("no simulator named \"dx-template iPhone 16 iOS 18.5\""),
+        "{}",
+        failure.message
+    );
+    let unread = claim(&tools(&declared("{\n}\n", 0)), &request()).unwrap_err();
+    assert_eq!(
+        unread.message,
+        "xcrun simctl listapps names no application, so the installed apps are unknown"
+    );
+    let busy = claim(&tools(&declared(APPS, 4)), &request()).unwrap_err();
+    assert_eq!(busy.code, 4);
+    assert_eq!(
+        busy.message,
+        "xcrun simctl uninstall dev.example.ledger failed: busy"
+    );
+}
+
+#[test]
+fn a_released_simulator_stays_booted_without_the_app() {
+    let fake = declared(APPS, 0);
+    let used = env(&[("SIMULATOR_UDID", KEEP)]);
+    assert_eq!(release(&tools(&fake), &used), Ok(0));
+    assert_eq!(
+        fake.log(),
+        [
+            format!("simctl listapps {KEEP}"),
+            format!("simctl uninstall {KEEP} dev.example.ledger"),
+            format!("simctl uninstall {KEEP} ledger"),
+        ]
+    );
+    assert_eq!(release(&tools(&declared(APPS, 4)), &used), Ok(0));
+    assert_eq!(
+        release(&tools(&fake), &env(&[])).unwrap_err().message,
+        "SIMULATOR_UDID names the simulator to release"
     );
 }

@@ -32,7 +32,7 @@ These rules hold for every test. `docs/design/test-guards.md` covers the guards 
 - The declared device is an input of the test. The test fails when it finds another device.
 - Its rule behaviour is also proven by a unit, analysis or in-graph fixture test that needs no device.
 - `--@rules_dx//android:emulator_serial=<serial>` declares an Android emulator. Its tests read the serial from `//android:declared_emulator` and are incompatible under `//android:emulator_undeclared`.
-- `--@rules_dx//apple:simulator_runtime=<version>` declares an iOS simulator runtime. Its tests read the runtime and the Xcode version from `//apple:declared_simulator` and are incompatible under `//apple:simulator_undeclared`. They install into the booted host template simulator, then uninstall.
+- `--@rules_dx//apple:simulator_runtime=<version>` declares an iOS simulator runtime. Its tests read the runtime and the Xcode version from `//apple:declared_simulator` and are incompatible under `//apple:simulator_undeclared`. They install into the booted host template simulator, then uninstall. `apple_ios_app_test` stays compatible without the flag: it then boots a simulator of its own, as it does when the declared runtime or device differs from its own.
 - A device test carries a `resources:<device>:1` tag. The root `.bazelrc` sets `--local_resources=<device>=<n>`.
 
 ## Test kinds

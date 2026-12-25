@@ -14,7 +14,7 @@ exports_files([
 ])
 
 erlang_app(
-    name = "erlang_app",
+    name = "lock_hello_app",
     testonly = True,
     srcs = ["src/lock_hello.erl"],
     app_description = "Conformance locked package.",
@@ -25,7 +25,7 @@ erlang_app(
 
 erlang_escript_archive(
     name = "lock_hello",
-    app = ":erlang_app",
+    app = ":lock_hello_app",
     headers = [
         "shebang",
         "{emu_args, \"-escript main lock_hello\"}",

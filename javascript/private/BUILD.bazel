@@ -47,7 +47,6 @@ real_source_target(
         "frameworks.bzl",
         "source_specs.bzl",
         "web.bzl",
-        "windows_tool.bzl",
     ],
     tags = ["corpus"],
 )

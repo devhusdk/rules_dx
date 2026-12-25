@@ -137,9 +137,9 @@ cross_lint_absent(
 rust_test(
     name = "lint_runtime_inputs",
     size = "small",
-    srcs = ["greet.rs"],
+    srcs = ["pass_test.rs"],
     args = ["$(rlocationpath :lint_runtime_input)"],
-    crate_root = "greet.rs",
+    crate_root = "pass_test.rs",
     data = [
         "data.txt",
         ":lint_runtime_input",
@@ -147,6 +147,7 @@ rust_test(
     edition = "2024",
     env = {"DX_RUNTIME_INPUT": "$(rlocationpath :lint_runtime_input)"},
     rustc_env = {"DX_COMPILE_INPUT": "$(rlocationpath data.txt)"},
+    deps = [":conformance"],
 )
 
 clippy_out_dir_test(
@@ -316,6 +317,15 @@ rust_test(
 )
 
 rust_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.rs"],
+    crate_root = "empty_test.rs",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+rust_test(
     name = "sharded_subject_test",
     size = "small",
     srcs = ["sharded_pass_test.rs"],
@@ -355,6 +365,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.rs",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "test {case} ... FAILED",

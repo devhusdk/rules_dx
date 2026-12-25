@@ -85,8 +85,9 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml_module` for each other `.ml` file. It writes `deps` from the modules
 that the `.ml` and `.mli` files name.
 
-Generate finds the `ocaml_module` targets of your workspace and the libraries
-of the compiler. For a module from an opam package, an `ocaml_dune_library` or
+Generate finds the `ocaml_module` targets of your workspace, the
+`ocaml_signature` targets that no module uses as `sig`, and the libraries of
+the compiler. For a module from an opam package, an `ocaml_dune_library` or
 an `ocaml_library`, add one line to the BUILD file of the package or of a
 parent directory:
 
@@ -95,6 +96,12 @@ parent directory:
 ```
 
 `Astring` is the module name and `@opam//astring` the target that provides it.
+
+A name such as `Domain` can be a module of the standard library and one of
+yours. Generate takes yours when it is in the same package, when `deps` already
+lists it, or when the file is `domain_test.ml` and only one target provides
+`Domain`. Otherwise it takes the standard library. To choose your module, add it
+to `deps` or write a `# gazelle:resolve` line.
 
 ### Sources
 

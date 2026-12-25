@@ -66,7 +66,7 @@ real_javascript_docs_aspect = aspect(
         ),
         "_typedoc": attr.label(
             cfg = "exec",
-            default = Label("//javascript/private/quality/bin:typedoc_tool"),
+            default = Label("//javascript/private/quality/bin:typedoc"),
             executable = True,
         ),
     },

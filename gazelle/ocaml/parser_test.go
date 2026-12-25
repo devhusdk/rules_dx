@@ -35,13 +35,31 @@ func TestReferences(t *testing.T) {
 		{"open of a stdlib module", "open Format\nlet x = Args.empty\nlet z = Other.y", []string{"Format", "Other"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			checkReferences(t, ParseImplementation([]byte(tc.source+"\n")), tc.required, tc.optional)
+			checkReferences(t, ParseImplementation([]byte(tc.source+"\n"), Prelude{}), tc.required, tc.optional)
+		})
+	}
+}
+
+func TestPreludeReferences(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		prelude            Prelude
+		required, optional []string
+	}{
+		{"none", Prelude{}, []string{"Args", "Other"}, nil},
+		{"module", Prelude{Modules: []string{"Greet.Inner"}}, []string{"Greet"}, []string{"Args", "Other"}},
+		{"stdlib module", Prelude{Modules: []string{"Format"}}, []string{"Format", "Other"}, nil},
+		{"target", Prelude{Targets: true}, nil, []string{"Args", "Other"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkReferences(t, ParseImplementation([]byte("let x = Args.empty Other.y\n"), tc.prelude), tc.required, tc.optional)
+			checkReferences(t, ParseInterface([]byte("val x : Args.t -> Other.t\n"), tc.prelude), tc.required, tc.optional)
 		})
 	}
 }
 
 func TestInterfaceReferences(t *testing.T) {
-	refs := ParseInterface([]byte("open Greet\nmodule M : Sig.S\nval x : Shape.t -> M.t\nmodule type T = module type of Impl\n"))
+	refs := ParseInterface([]byte("open Greet\nmodule M : Sig.S\nval x : Shape.t -> M.t\nmodule type T = module type of Impl\n"), Prelude{})
 	checkReferences(t, refs, []string{"Greet"}, []string{"Impl", "Shape", "Sig"})
 }
 

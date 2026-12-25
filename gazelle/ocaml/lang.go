@@ -26,16 +26,17 @@ const (
 	sourceExt    = ".ml"
 	interfaceExt = ".mli"
 
-	signatureKind  = "ocaml_signature"
-	testSuffix     = "_test" + sourceExt
-	writtenDepsKey = "ocaml_written_deps"
+	signatureKind = "ocaml_signature"
+	testSuffix    = "_test"
+	writtenKey    = "ocaml_written"
 )
 
 var executableKinds = []string{"ocaml_bench", "ocaml_binary", "ocaml_fuzz_test", TestKind}
 
 var ocamlKinds = map[string]rule.KindInfo{
-	ModuleKind: kindInfo("src"),
-	TestKind:   kindInfo("main"),
+	ModuleKind:    kindInfo("src"),
+	TestKind:      kindInfo("main"),
+	signatureKind: {},
 }
 
 func kindInfo(source string) rule.KindInfo {
@@ -61,7 +62,6 @@ func NewLanguage() language.Language {
 		ImportAttr:     "src",
 		IsStdLib:       IsStdLib,
 		WellKnown:      toolchainLibraries,
-		Lookups:        func(pkg, module string) []string { return []string{packageModule(pkg, module), module} },
 		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Cmdliner @opam//cmdliner",
 		Generate:       generateRules,
 	})}
@@ -74,44 +74,106 @@ func ModuleName(stem string) string {
 	return strings.ToUpper(stem[:1]) + stem[1:]
 }
 
-func packageModule(pkg, module string) string { return "//" + pkg + ":" + module }
+func moduleSpec(module string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: module}
+}
 
-func compiledModule(r *rule.Rule, f *rule.File) string {
+func signatureSpec(module string) resolve.ImportSpec { return moduleSpec("signature " + module) }
+
+func implementationSpec(signature label.Label) resolve.ImportSpec {
+	return moduleSpec("implementation " + signature.String())
+}
+
+func moduleName(r *rule.Rule, fallback string) string {
 	if name := r.AttrString("module_name"); name != "" {
 		return ModuleName(name)
 	}
-	sig, local := common.LocalSource(f.Pkg, r.AttrString("sig"))
-	if !local || strings.HasSuffix(sig, interfaceExt) {
-		return ModuleName(r.Name())
-	}
-	for _, other := range f.Rules {
-		if other.Kind() != signatureKind || other.Name() != sig {
-			continue
-		}
-		if name := other.AttrString("module_name"); name != "" {
-			return ModuleName(name)
-		}
-		return ModuleName(strings.TrimSuffix(path.Base(strings.ReplaceAll(other.AttrString("src"), ":", "/")), interfaceExt))
-	}
-	return ModuleName(r.Name())
+	return ModuleName(fallback)
 }
 
-func (l *ocamlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if r.Kind() != ModuleKind {
+func (l *ocamlLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	switch r.Kind() {
+	case signatureKind:
+		src := path.Base(strings.ReplaceAll(r.AttrString("src"), ":", "/"))
+		return []resolve.ImportSpec{signatureSpec(moduleName(r, strings.TrimSuffix(src, interfaceExt)))}
+	case ModuleKind:
+		if sig := r.AttrString("sig"); sig != "" && !strings.HasSuffix(sig, interfaceExt) {
+			return []resolve.ImportSpec{implementationSpec(common.CanonicalLabel(label.New(c.RepoName, f.Pkg, r.Name()), sig))}
+		}
+		return []resolve.ImportSpec{moduleSpec(moduleName(r, r.Name()))}
+	}
+	return nil
+}
+
+func providers(c *config.Config, ix *resolve.RuleIndex, module string, from label.Label) []resolve.FindResult {
+	find := func(spec resolve.ImportSpec) []resolve.FindResult {
+		return ix.FindRulesByImportWithConfig(c, spec, languageName)
+	}
+	found := find(moduleSpec(module))
+	var bare []resolve.FindResult
+	for _, sig := range find(signatureSpec(module)) {
+		if modules := find(implementationSpec(common.CanonicalLabel(from, sig.Label.String()))); len(modules) > 0 {
+			found = append(found, modules...)
+		} else {
+			bare = append(bare, sig)
+		}
+	}
+	for _, sig := range bare {
+		if !slices.ContainsFunc(found, func(m resolve.FindResult) bool { return m.Label.Pkg == sig.Label.Pkg }) {
+			found = append(found, sig)
+		}
+	}
+	return found
+}
+
+func matching(found []resolve.FindResult, keep func(label.Label) bool) []resolve.FindResult {
+	var out []resolve.FindResult
+	for _, m := range found {
+		if keep(m.Label) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+type writtenRule struct {
+	file *rule.File
+	deps []string
+}
+
+func chooseProviders(found []resolve.FindResult, module string, from label.Label, written []string) []resolve.FindResult {
+	stdlib := IsStdLib(module)
+	if stdlib {
+		found = matching(found, func(l label.Label) bool { return l != from })
+	}
+	if siblings := matching(found, func(l label.Label) bool { return l.Pkg == from.Pkg }); len(siblings) > 0 {
+		return siblings
+	}
+	listed := matching(found, func(l label.Label) bool {
+		target := common.CanonicalLabel(from, l.String())
+		return slices.ContainsFunc(written, func(dep string) bool { return common.CanonicalLabel(from, dep) == target })
+	})
+	if len(listed) > 0 {
+		return listed
+	}
+	subject, tests := strings.CutSuffix(from.Name, testSuffix)
+	if stdlib && (len(found) != 1 || !tests || ModuleName(subject) != module) {
 		return nil
 	}
-	module := compiledModule(r, f)
-	return []resolve.ImportSpec{
-		{Lang: languageName, Imp: module},
-		{Lang: languageName, Imp: packageModule(f.Pkg, module)},
-	}
+	return found
 }
 
 func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	written := common.As[writtenRule](r.PrivateAttr(writtenKey))
 	spec := l.ResolveSpecFor(c, r, from)
+	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
+		if override, found := resolve.FindRuleWithOverride(c, moduleSpec(ref.Root), languageName); found {
+			return common.JSLookup{Override: override, HasOverride: true}
+		}
+		return common.JSLookup{Matches: chooseProviders(providers(c, ix, ref.Root, from), ref.Root, from, written.deps)}
+	}
 	spec.IsStdLib = func(module string) bool {
-		sibling := resolve.ImportSpec{Lang: languageName, Imp: packageModule(from.Pkg, module)}
-		return IsStdLib(module) && !slices.ContainsFunc(ix.FindRulesByImportWithConfig(c, sibling, languageName), func(m resolve.FindResult) bool { return m.Label != from })
+		return IsStdLib(module) && len(spec.Find(c, ix, common.ImportRef{Root: module}).Matches) == 0
 	}
 	guessed := make(map[string]bool)
 	if refs, ok := common.UnwrapRefImportSet(raw); ok {
@@ -128,30 +190,46 @@ func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		return guessed[module]
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
-	file, written := r.PrivateAttr(writtenDepsKey).(*rule.File)
-	if !unknown || !written {
+	if !unknown || written.file == nil {
 		return
 	}
 	generated := r.Attr("deps")
 	if generated == nil {
 		generated = &build.ListExpr{}
 	}
-	r.SetAttr("deps", common.KeepListed(from, file, "deps", generated))
+	r.SetAttr("deps", common.KeepListed(from, written.file, "deps", generated))
 }
 
-func moduleRefs(args language.GenerateArgs, impl string, sig bool) ([]common.ImportRef, string, error) {
+func preludeOf(file *rule.File, r *rule.Rule) Prelude {
+	var prelude Prelude
+	if open := r.Attr("open"); open != nil {
+		list, literal := open.(*build.ListExpr)
+		prelude.Targets = !literal || len(list.List) > 0
+	}
+	opts := common.ExprSources(file, r.Attr("opts"))
+	for i, opt := range opts {
+		if module, ok := strings.CutPrefix(opt, "-open="); ok {
+			prelude.Modules = append(prelude.Modules, module)
+		} else if opt == "-open" && i+1 < len(opts) {
+			prelude.Modules = append(prelude.Modules, opts[i+1])
+		}
+	}
+	return prelude
+}
+
+func moduleRefs(args language.GenerateArgs, impl string, sig bool, prelude Prelude) ([]common.ImportRef, string, error) {
 	content, err := common.ReadOptional(filepath.Join(args.Dir, impl))
 	if err != nil {
 		return nil, impl, err
 	}
-	refs := ParseImplementation(content)
+	refs := ParseImplementation(content, prelude)
 	if !sig {
 		return refs, "", nil
 	}
 	if content, err = common.ReadOptional(filepath.Join(args.Dir, impl+"i")); err != nil {
 		return nil, impl + "i", err
 	}
-	return mergeRefs(refs, ParseInterface(content)), "", nil
+	return mergeRefs(refs, ParseInterface(content, prelude)), "", nil
 }
 
 func mergeRefs(a, b []common.ImportRef) []common.ImportRef {
@@ -165,7 +243,7 @@ func mergeRefs(a, b []common.ImportRef) []common.ImportRef {
 	return slices.SortedFunc(maps.Values(merged), func(x, y common.ImportRef) int { return strings.Compare(x.Root, y.Root) })
 }
 
-func isTestSource(file string) bool { return strings.HasSuffix(file, testSuffix) }
+func isTestSource(file string) bool { return strings.HasSuffix(file, testSuffix+sourceExt) }
 
 func generatedRule(args language.GenerateArgs, file string) *rule.Rule {
 	name := strings.TrimSuffix(file, sourceExt)
@@ -199,16 +277,19 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if sig := f + "i"; present[sig] {
 			r.SetAttr("sig", sig)
 		}
+		var prelude Prelude
 		if old := existingFor(args, f); old != nil {
-			if sig := old.AttrString("sig"); sig != "" && !strings.HasSuffix(sig, interfaceExt) {
+			sig := old.AttrString("sig")
+			if _, local := common.LocalSource(args.Rel, sig); sig != "" && (!local || !strings.HasSuffix(sig, interfaceExt)) {
 				r.SetAttr("sig", sig)
 			}
-			if old.Attr("deps") != nil {
-				r.SetPrivateAttr(writtenDepsKey, args.File)
+			if deps := old.Attr("deps"); deps != nil {
+				r.SetPrivateAttr(writtenKey, writtenRule{file: args.File, deps: common.ExprSources(args.File, deps)})
 			}
+			prelude = preludeOf(args.File, old)
 		}
 		result.Gen = append(result.Gen, r)
-		refs, file, err := moduleRefs(args, f, present[f+"i"])
+		refs, file, err := moduleRefs(args, f, present[f+"i"], prelude)
 		if err != nil {
 			common.FailRead(rep.Fail, languageName, args.Rel, file, err)
 		}
@@ -221,7 +302,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	outs := common.RuleOutputs(existingRules(args)...)
 	owns := func(r *rule.Rule) bool {
-		return !slices.ContainsFunc(entrySources(args, r), func(src string) bool {
+		return r.Kind() != signatureKind && !slices.ContainsFunc(entrySources(args, r), func(src string) bool {
 			return strings.ContainsAny(src, ":/@") || present[src] || outs[src]
 		})
 	}

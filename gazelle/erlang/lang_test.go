@@ -44,7 +44,7 @@ func TestGenerateRefusals(t *testing.T) {
 		name, build, demo, want string
 	}{
 		{"unnamed app", "erlang_app()\n", "-module(demo).\n", "erlang: pkg/demo: unnamed erlang_app; name the handwritten erlang_app"},
-		{"NIF named like the app", "", "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"./erlang_app\", 0).\n", `erlang: pkg/demo: the NIF name "erlang_app" collides with the erlang_app target`},
+		{"NIF named like the target of the app", "erlang_app(name = \"demo\")\n", "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"./demo\", 0).\n", `erlang: pkg/demo: the NIF name "demo" collides with the erlang_app target`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := fixture.Args(t, "pkg/demo", map[string]string{
@@ -82,7 +82,7 @@ func TestRootAppWithoutRepoName(t *testing.T) {
 		Dir:          dir,
 		RegularFiles: []string{RebarConfig},
 	})
-	if len(result.Gen) != 1 || result.Gen[0].AttrString("app_name") != "lib" {
+	if len(result.Gen) != 1 || result.Gen[0].Name() != "lib" {
 		t.Fatalf("GenerateRules gave %v, want one app named lib", result.Gen)
 	}
 }
@@ -102,15 +102,21 @@ func TestStdLib(t *testing.T) {
 }
 
 func TestImportsPublishAppName(t *testing.T) {
-	app := rule.NewRule(AppKind, AppTarget)
-	app.SetAttr("srcs", []string{"src/kv_base.erl", "src/kv_base.hrl"})
-	app.SetAttr("app_name", "kv_base")
-	var got []string
-	for _, spec := range common.MustAs[*erlangLang](NewLanguage()).Imports(nil, app, nil) {
-		got = append(got, spec.Imp)
-	}
-	if want := []string{"kv_base", "app:kv_base"}; !slices.Equal(got, want) {
-		t.Errorf("Imports = %v, want %v", got, want)
+	for _, tc := range []struct{ target, appName string }{{"kv_base", ""}, {"base", "kv_base"}} {
+		t.Run(tc.target, func(t *testing.T) {
+			app := rule.NewRule(AppKind, tc.target)
+			app.SetAttr("srcs", []string{"src/kv_base.erl", "src/kv_base.hrl"})
+			if tc.appName != "" {
+				app.SetAttr("app_name", tc.appName)
+			}
+			var got []string
+			for _, spec := range common.MustAs[*erlangLang](NewLanguage()).Imports(nil, app, nil) {
+				got = append(got, spec.Imp)
+			}
+			if want := []string{"kv_base", "app:kv_base"}; !slices.Equal(got, want) {
+				t.Errorf("Imports = %v, want %v", got, want)
+			}
+		})
 	}
 }
 

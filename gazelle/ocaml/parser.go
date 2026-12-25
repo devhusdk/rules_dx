@@ -20,9 +20,18 @@ func interfaceSource(content []byte) []byte {
 	return slices.Concat([]byte(interfacePrefix), content, []byte("\nend\n"))
 }
 
-func ParseImplementation(content []byte) []common.ImportRef { return references(content) }
+type Prelude struct {
+	Modules []string
+	Targets bool
+}
 
-func ParseInterface(content []byte) []common.ImportRef { return references(interfaceSource(content)) }
+func ParseImplementation(content []byte, prelude Prelude) []common.ImportRef {
+	return references(content, prelude)
+}
+
+func ParseInterface(content []byte, prelude Prelude) []common.ImportRef {
+	return references(interfaceSource(content), prelude)
+}
 
 func InterfaceModules(content []byte) []string {
 	tree := treesitter.Parse(grammar(), interfaceSource(content))
@@ -57,6 +66,16 @@ func (s *scope) binds(name string) bool {
 	return s != nil && (s.bound[name] || s.parent.binds(name))
 }
 
+func (s *scope) open(module string) {
+	if !IsStdLib(module) || s.binds(module) {
+		s.opaque = true
+		return
+	}
+	for _, inner := range stdlibModules[module] {
+		s.bound[inner] = true
+	}
+}
+
 func (s *scope) opened() bool { return s != nil && (s.opaque || s.parent.opened()) }
 
 type refScanner struct {
@@ -64,7 +83,7 @@ type refScanner struct {
 	optional map[string]bool
 }
 
-func references(content []byte) []common.ImportRef {
+func references(content []byte, prelude Prelude) []common.ImportRef {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	if tree.Root == nil {
@@ -73,6 +92,12 @@ func references(content []byte) []common.ImportRef {
 	s := &refScanner{tree: tree, optional: make(map[string]bool)}
 	file := (*scope)(nil).child()
 	file.opaque = tree.HasError
+	for _, module := range prelude.Modules {
+		head, _, _ := strings.Cut(module, ".")
+		s.refer(head, file)
+		file.open(head)
+	}
+	file.opaque = file.opaque || prelude.Targets
 	s.walk(tree.Root, file)
 	refs := make([]common.ImportRef, 0, len(s.optional))
 	for _, name := range slices.Sorted(maps.Keys(s.optional)) {
@@ -189,12 +214,9 @@ func (s *refScanner) open(n *treesitter.Node, in *scope) {
 		}
 		head = children[0]
 	}
-	name := s.tree.Text(head)
-	if s.tree.Type(head) != "module_name" || !IsStdLib(name) || in.binds(name) {
+	if s.tree.Type(head) != "module_name" {
 		in.opaque = true
 		return
 	}
-	for _, module := range stdlibModules[name] {
-		in.bound[module] = true
-	}
+	in.open(s.tree.Text(head))
 }

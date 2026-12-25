@@ -1,1 +1,3 @@
-let () = assert (Greet.hello = "hello")
+open Greet
+
+let () = assert (Words.count hello = 1)

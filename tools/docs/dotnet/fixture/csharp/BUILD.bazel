@@ -56,19 +56,19 @@ csharp_library(
 
 csharp_doc_shard(
     name = "aliases_docs",
-    library = ":aliases",
+    lib = ":aliases",
     package = "Dx.Fixture.Ledger",
 )
 
 csharp_doc_shard(
     name = "ledger_docs",
-    library = ":ledger",
+    lib = ":ledger",
     package = "Dx.Fixture.Ledger",
 )
 
 csharp_doc_shard(
     name = "ledger_extra_docs",
-    library = ":ledger_extra",
+    lib = ":ledger_extra",
     package = "Dx.Fixture.Ledger",
 )
 

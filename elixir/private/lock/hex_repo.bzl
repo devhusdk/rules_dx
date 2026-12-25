@@ -17,7 +17,6 @@ def build_file(package, lang = "elixir"):
         "",
         "%s_app(" % lang,
         '    name = "%s",' % name,
-        '    app_name = "%s",' % name,
         '    app_version = "%s",' % package["version"],
         "    target_compatible_with = %s_COMPATIBLE_WITH," % lang.upper(),
         '    visibility = ["//visibility:public"],',

@@ -129,7 +129,7 @@ def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""
     _flutter_web_bundle(name = name, application = application, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
-def flutter_android_app(name, application, application_id, platforms = ["android_arm64"], visibility = None, **kwargs):
+def flutter_android_app(name, application, app_id, platforms = ["android_arm64"], visibility = None, **kwargs):
     """Thin wrapper over flutter_android_app, one APK that holds the ABI of each of its platforms."""
     android_platforms = platform_labels(platforms)
     known = [PLATFORM_LABELS[platform] for platform in _ANDROID_PLATFORMS]
@@ -141,7 +141,7 @@ def flutter_android_app(name, application, application_id, platforms = ["android
     _flutter_android_app(
         name = name + "_apk",
         application = application,
-        application_id = application_id,
+        application_id = app_id,
         visibility = ["//visibility:private"],
         **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"]),
     )

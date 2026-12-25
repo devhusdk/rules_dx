@@ -190,6 +190,14 @@ ocaml_module(name = "impl", src = "greet.ml", sig = ":hello_sig")
 `, "let x = Greet.y", `[":greet"]`},
 		{"written dep for a module behind an open", modules + `ocaml_test(name = "a_test", main = "a_test.ml", deps = ["//lib:other"])
 `, "open Greet\nlet x = Other.y", `[":greet", "//lib:other"]`},
+		{"signature without a module", modules + `ocaml_signature(name = "types", src = "hello.mli")
+`, "let x : Hello.t = Greet.y", `[":greet", ":types"]`},
+		{"module beside its own signature target", modules + `ocaml_signature(name = "greet_sig", src = "greet.mli")
+`, "let x = Greet.y", `[":greet"]`},
+		{"behind an open target", modules + `ocaml_test(name = "a_test", main = "a_test.ml", open = [":prelude"], deps = ["//lib:other"])
+`, "let x = Unknown.y Greet.y", `[":greet", "//lib:other"]`},
+		{"behind an open option", modules + `ocaml_test(name = "a_test", main = "a_test.ml", opts = ["-w", "-a", "-open", "Greet"])
+`, "let x = Unknown.y", `[":greet"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{"greet.ml": "let y = 1\n", "hello.mli": "", "h.mli": "", "a_test.ml": tc.source + "\n"}
@@ -206,16 +214,26 @@ func TestUnknownModuleIsReported(t *testing.T) {
 	r := rule.NewRule(TestKind, "a_test")
 	ix := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	ix.Finish()
-	lang.Resolve(cfg, ix, nil, r, common.WrapRefImportSet(ParseImplementation([]byte("let x = Gone.y"))), label.New("", "app", "a_test"))
+	lang.Resolve(cfg, ix, nil, r, common.WrapRefImportSet(ParseImplementation([]byte("let x = Gone.y"), Prelude{})), label.New("", "app", "a_test"))
 	fixture.WantRefusal(t, fixture.Refusal(t, lang), "Gone")
 	if r.Attr("deps") != nil {
 		t.Errorf("deps = %q, want none", r.AttrStrings("deps"))
 	}
 }
 
+func TestSignatureTargetsAreNeverStale(t *testing.T) {
+	file := ocamlFile(t, `ocaml_signature(name = "types", src = "types.mli")`)
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"types.mli"}})
+	if got := emptyNames(res); len(got) != 0 {
+		t.Fatalf("stale = %v, want none", got)
+	}
+}
+
 func TestSignatureLabels(t *testing.T) {
 	for _, tc := range []struct{ name, sig, want string }{
 		{"signature target", ":a_sig", ":a_sig"},
+		{"signature target elsewhere", "//lib:a_sig", "//lib:a_sig"},
+		{"interface elsewhere", "//lib:a.mli", "//lib:a.mli"},
 		{"deleted interface", "a.mli", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

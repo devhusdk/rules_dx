@@ -42,7 +42,7 @@ python_library(
 
 python_doc_shard(
     name = "mylib_docs",
-    library = ":mylib",
+    lib = ":mylib",
     package = "mylib",
 )
 
@@ -67,7 +67,7 @@ python_library(
 python_doc_shard(
     name = "npylib_docs",
     docstyle = "numpy",
-    library = ":npylib",
+    lib = ":npylib",
     package = "npylib",
 )
 
@@ -75,7 +75,7 @@ python_docs(
     name = "npylib_site",
     book_toml = "book.toml",
     docstyle = "numpy",
-    library = ":npylib",
+    lib = ":npylib",
     package = "npylib",
     prose = ["guide.md"],
     source_url = "https://example.invalid/npylib/blob/main/",

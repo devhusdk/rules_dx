@@ -144,8 +144,9 @@ _erlang_bytecode = rule(
     toolchains = [_EXEC_TOOLCHAIN_TYPE],
 )
 
-def _beam_name(src):
-    return src.rpartition("/")[2].rpartition(":")[2].removesuffix(".erl") + ".beam"
+def module_name(src):
+    """Returns the module an .erl file or label compiles to."""
+    return src.rpartition("/")[2].rpartition(":")[2].removesuffix(".erl")
 
 def erlang_bytecode(name, srcs, outs = None, dest = None, **kwargs):
     """Compiles Erlang sources with erlc into outs, or into one dest/<module>.beam per source."""
@@ -154,5 +155,5 @@ def erlang_bytecode(name, srcs, outs = None, dest = None, **kwargs):
     if (outs == None) == (dest == None):
         fail(name + ": set exactly one of outs and dest")
     if outs == None:
-        outs = [dest + "/" + _beam_name(src) for src in srcs]
+        outs = [dest + "/" + module_name(src) + ".beam" for src in srcs]
     _erlang_bytecode(name = name, srcs = srcs, outs = outs, **kwargs)

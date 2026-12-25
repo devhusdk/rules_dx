@@ -45,9 +45,10 @@ type FileFacts struct {
 	Locals       []LocalName
 	PathRefs     []UseDecl
 	Includes     []IncludeRef
-	HasTestAttr  bool
-	HasCfgTest   bool
+	HasTests     bool
+	HasExpansion bool
 	InnerCfgTest bool
+	CfgTest      bool
 	TestOnly     bool
 	Parent       string
 	ParentScope  string
@@ -221,6 +222,10 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 		itemTest := testScope || slices.ContainsFunc(attrs, func(a syntaxNode) bool {
 			return isTestAttr(a.attribute()) || isCfgTestAttr(a.attribute())
 		})
+		if !inFn && (isItemMacro(parent, child) || slices.ContainsFunc(attrs, func(a syntaxNode) bool { return expandsItem(a.attribute()) })) {
+			facts.HasExpansion = true
+			facts.HasTests = facts.HasTests || itemTest
+		}
 		for _, a := range attrs {
 			w.attributeRefs(a.attribute(), itemTest, facts)
 			w.attributeIncludes(a.attribute(), itemTest, facts)
@@ -333,9 +338,6 @@ func (w *walker) tokenPathRefs(tt syntaxNode, cfgTest bool, facts *FileFacts) {
 			}
 		}
 		facts.PathRefs = append(facts.PathRefs, UseDecl{Path: l.text(), CfgTest: cfgTest})
-		if cfgTest {
-			facts.HasCfgTest = true
-		}
 	}
 }
 
@@ -369,9 +371,6 @@ func (w *walker) stringPathRefs(tt syntaxNode, cfgTest bool, facts *FileFacts) {
 			continue
 		}
 		facts.PathRefs = append(facts.PathRefs, UseDecl{Path: head, CfgTest: cfgTest})
-		if cfgTest {
-			facts.HasCfgTest = true
-		}
 	}
 }
 
@@ -412,8 +411,10 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 			return itemsErr
 		}
 	}
-	if isTest {
-		facts.HasTestAttr = true
+	if !inFn && slices.ContainsFunc(attrs, func(a syntaxNode) bool {
+		return isTestAttr(a.attribute()) || isTestMacro(a.attribute())
+	}) {
+		facts.HasTests = true
 	}
 	return nil
 }
@@ -429,9 +430,6 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 		if v, ok := pathAttr(a.attribute()); ok {
 			pathOverride = v
 		}
-	}
-	if cfgTest {
-		facts.HasCfgTest = true
 	}
 	body := m.field("body")
 	if !body.valid() {
@@ -473,12 +471,8 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	facts.Locals = append(facts.Locals, sub.Locals...)
 	facts.PathRefs = append(facts.PathRefs, sub.PathRefs...)
 	facts.Includes = append(facts.Includes, sub.Includes...)
-	if sub.HasTestAttr {
-		facts.HasTestAttr = true
-	}
-	if sub.HasCfgTest {
-		facts.HasCfgTest = true
-	}
+	facts.HasTests = facts.HasTests || sub.HasTests
+	facts.HasExpansion = facts.HasExpansion || sub.HasExpansion
 	return nil
 }
 
@@ -486,9 +480,6 @@ func (w *walker) use(u syntaxNode, cfgTest bool, facts *FileFacts) {
 	arg := u.field("argument")
 	for _, p := range w.expandUse(arg, "", facts) {
 		facts.Uses = append(facts.Uses, UseDecl{Path: p, Glob: strings.HasSuffix(p, "::*"), CfgTest: cfgTest})
-	}
-	if cfgTest {
-		facts.HasCfgTest = true
 	}
 }
 
@@ -513,9 +504,6 @@ func (w *walker) pathRef(n syntaxNode, cfgTest bool, facts *FileFacts) {
 		return
 	}
 	facts.PathRefs = append(facts.PathRefs, UseDecl{Path: n.text(), CfgTest: cfgTest})
-	if cfgTest {
-		facts.HasCfgTest = true
-	}
 }
 
 func joinUse(prefix, rest string) string {
@@ -568,9 +556,6 @@ func (w *walker) extern(e syntaxNode, cfgTest bool, facts *FileFacts) {
 		ex.As = alias.text()
 	}
 	facts.Externs = append(facts.Externs, ex)
-	if cfgTest {
-		facts.HasCfgTest = true
-	}
 }
 
 func (w *walker) gatesTest(what string, item syntaxNode) (bool, error) {
@@ -590,6 +575,44 @@ func (w *walker) gatesTest(what string, item syntaxNode) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func isItemMacro(parent, child syntaxNode) bool {
+	if child.kind() != "macro_invocation" {
+		return false
+	}
+	switch parent.kind() {
+	case "source_file", "declaration_list", "expression_statement":
+		return true
+	}
+	return false
+}
+
+var inertAttrs = setOf([]string{
+	"allow", "automatically_derived", "cfg", "cold", "default", "deny", "deprecated", "doc", "expect", "export_name", "forbid",
+	"global_allocator", "ignore", "inline", "link", "link_name", "link_section", "macro_export", "macro_use", "must_use", "no_mangle",
+	"non_exhaustive", "panic_handler", "path", "proc_macro", "proc_macro_attribute", "proc_macro_derive", "repr", "should_panic",
+	"target_feature", "test", "track_caller", "unsafe", "used", "warn",
+})
+
+var toolAttrs = setOf([]string{"clippy", "diagnostic", "miri", "rust_analyzer", "rustfmt"})
+
+var inertDerives = setOf([]string{"Clone", "Copy", "Debug", "Default", "Eq", "Hash", "Ord", "PartialEq", "PartialOrd", "(", ")", ","})
+
+func expandsItem(attr syntaxNode) bool {
+	if !attr.valid() {
+		return false
+	}
+	toks := attr.tokens()
+	switch {
+	case len(toks) == 0:
+		return false
+	case toks[0] == "derive":
+		return slices.ContainsFunc(toks[1:], func(tok string) bool { return !inertDerives[tok] })
+	case len(toks) > 1 && toks[1] == "::":
+		return !toolAttrs[toks[0]]
+	}
+	return !inertAttrs[toks[0]]
 }
 
 func isTestAttr(attr syntaxNode) bool {

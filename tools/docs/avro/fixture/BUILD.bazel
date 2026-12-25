@@ -25,7 +25,7 @@ avro_library(
 avro_doc_shard(
     name = "shop_docs",
     testonly = True,
-    avro = ":shop_avro",
+    lib = ":shop_avro",
     package = "shop",
 )
 

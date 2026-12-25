@@ -15,15 +15,12 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript:defs.bzl", "javascript_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
-load("//javascript/private:windows_tool.bzl", "js_build_tool")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
 load(":kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
 
 visibility(["//..."])
-
-_TS_BUILD_TOOLS = ["tsc", "validator"]
 
 _TS_COVERAGE_ARGS = ["--inlineSourceMap", "--inlineSources"]
 
@@ -40,19 +37,9 @@ def typescript_coverage_args(source_map):
     return [] if source_map else _TS_COVERAGE_ARGS
 
 def dx_ts_project(**kwargs):
-    """Declares a ts_project whose tsc and validator default to per-project tools that also run on Windows; under coverage tsc writes inline source maps."""
-    for key in _TS_BUILD_TOOLS:
-        if key in kwargs:
-            continue
-        tool_name = kwargs["name"] + "_" + key
-        js_build_tool(
-            name = tool_name,
-            tool = Label("//javascript/private/quality/typescript:" + key),
-            tags = dx_upstream_tags(None),
-            visibility = ["//visibility:private"],
-        )
-        kwargs[key] = ":" + tool_name
-    kwargs.setdefault("tsc_worker", Label("//javascript/private/quality/typescript:tsc_worker"))
+    """Declares a ts_project that uses the tsc and validator of the dx npm hub by default; under coverage tsc writes inline source maps."""
+    for key in ["tsc", "tsc_worker", "validator"]:
+        kwargs.setdefault(key, Label("//javascript/private/quality/typescript:" + key))
     kwargs["args"] = (kwargs.get("args", None) or []) + select({
         Label("//core:coverage_on"): typescript_coverage_args(typescript_source_map(kwargs)),
         "//conditions:default": [],

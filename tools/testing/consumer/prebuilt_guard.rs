@@ -21,6 +21,12 @@ pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
 pub const UPSTREAM_RUST_REPO: &str = "rules_rs++toolchains+default_rust_toolchains";
 
+const GO_TOOL_REPO: &str = "dx_go_prebuilt_";
+
+const PREBUILT_HUB: &str = "@dx_prebuilt//:";
+
+const TOOLS_HUB: &str = "@dx_tools//:";
+
 const WRAPPER: &str = "@rules_dx//core/quality/testdata:prebuilt_guard.bzl";
 
 const WRAPPER_DOC: &str = "\"\"\"The check and docs aspects of the prebuilt guard's languages; refresh with `bazel run //core/quality/testdata:update_prebuilt_guard`.\"\"\"";
@@ -405,6 +411,87 @@ pub fn lazy_repos(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>, Stri
         }
     }
     Ok(repos)
+}
+
+#[inline]
+#[must_use]
+pub fn linter_repos(
+    fetched: &BTreeSet<String>,
+    linters: &BTreeMap<String, String>,
+    go_targets: &[&str],
+) -> BTreeMap<String, BTreeSet<String>> {
+    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for repo in fetched {
+        let Some((_, apparent)) = repo.rsplit_once('+') else {
+            continue;
+        };
+        let words = format!("_{}_", apparent.replace(['-', '.'], "_"));
+        for (tool, label) in linters {
+            let served_by_go = label
+                .strip_prefix(PREBUILT_HUB)
+                .is_some_and(|target| go_targets.contains(&target));
+            if words.contains(&format!("_{tool}_"))
+                || served_by_go && apparent.starts_with(GO_TOOL_REPO)
+            {
+                let _new = found.entry(tool.clone()).or_default().insert(repo.clone());
+            }
+        }
+    }
+    found
+}
+
+#[inline]
+pub fn linters(text: &str) -> Result<BTreeMap<String, String>, String> {
+    let linters: BTreeMap<String, String> =
+        serde_json::from_str(text).map_err(|error| format!("linters.json: {error}"))?;
+    if linters.is_empty() {
+        return Err("linters.json names no linter".to_owned());
+    }
+    Ok(linters)
+}
+
+#[inline]
+#[must_use]
+pub fn plain_build_problems(found: &BTreeMap<String, BTreeSet<String>>) -> Vec<String> {
+    found
+        .iter()
+        .flat_map(|(tool, repos)| {
+            repos.iter().map(move |repo| {
+                format!("`bazel build //...` fetches @@{repo} of the linter {tool}")
+            })
+        })
+        .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn unrecognized_linters(
+    cquery: &str,
+    linters: &BTreeMap<String, String>,
+    found: &BTreeMap<String, BTreeSet<String>>,
+) -> Vec<String> {
+    let reached: BTreeSet<&str> = cquery
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(2))
+        .collect();
+    let hub_linters: Vec<&String> = linters
+        .iter()
+        .filter_map(|(tool, label)| Some((tool, label.strip_prefix(TOOLS_HUB)?)))
+        .filter(|(_, target)| {
+            reached.contains(format!("@@rules_dx++dx_tools+dx_tools//:{target}").as_str())
+        })
+        .map(|(tool, _)| tool)
+        .collect();
+    if hub_linters.is_empty() {
+        return vec![format!("the check aspects reach no linter of {TOOLS_HUB}")];
+    }
+    hub_linters
+        .into_iter()
+        .filter(|tool| !found.contains_key(*tool))
+        .map(|tool| {
+            format!("the check aspects reach {tool}, but no fetched repository has its name")
+        })
+        .collect()
 }
 
 #[inline]
@@ -1149,6 +1236,95 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     fn the_lazy_repos_file_parses() {
         let lazy = lazy_repos(include_str!("lazy_repos.txt")).expect("parses");
         assert!(lazy.contains_key("rules_flutter+"));
+    }
+
+    fn some_linters() -> BTreeMap<String, String> {
+        linters(
+            r#"{"capnp": "@dx_prebuilt//:capnp", "clippy": "", "gofumpt": "@dx_prebuilt//:dx_gofumpt",
+                "ty": "@dx_tools//:ty", "typos": "@dx_tools//:typos"}"#,
+        )
+        .expect("parses")
+    }
+
+    fn repo_set(repos: &[&str]) -> BTreeSet<String> {
+        repos.iter().map(|&repo| repo.to_owned()).collect()
+    }
+
+    #[test]
+    fn linter_repos_hold_the_name_of_a_linter_as_whole_words() {
+        let found = linter_repos(
+            &repo_set(&[
+                "rules_clippy+",
+                "rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64",
+                "rules_dx++dx_tools+dx_tools",
+                "rules_dx++dx_tools+dx_typos_linux_x86_64",
+                "rules_dx++dx_tools+jvm_type_linux",
+                "rules_rs++toolchains+clippy_linux_x86_64_1_99_1",
+                "typos",
+            ]),
+            &some_linters(),
+            &["dx_gofumpt"],
+        );
+        assert_eq!(
+            found,
+            BTreeMap::from([
+                (
+                    "clippy".to_owned(),
+                    repo_set(&["rules_rs++toolchains+clippy_linux_x86_64_1_99_1"])
+                ),
+                (
+                    "gofumpt".to_owned(),
+                    repo_set(&["rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64"])
+                ),
+                (
+                    "typos".to_owned(),
+                    repo_set(&["rules_dx++dx_tools+dx_typos_linux_x86_64"])
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn linters_need_an_entry() {
+        assert_eq!(
+            linters("{}"),
+            Err("linters.json names no linter".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_plain_build_names_each_linter_repository_it_fetches() {
+        let found = BTreeMap::from([(
+            "typos".to_owned(),
+            repo_set(&["rules_dx++dx_tools+dx_typos_linux_x86_64"]),
+        )]);
+        assert_eq!(
+            plain_build_problems(&found),
+            [
+                "`bazel build //...` fetches @@rules_dx++dx_tools+dx_typos_linux_x86_64 of the linter typos"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_reached_hub_linter_needs_a_repository_with_its_name() {
+        let reached = "alias rule @@rules_dx++dx_tools+dx_tools//:typos (abc)\n";
+        let found = BTreeMap::from([(
+            "typos".to_owned(),
+            repo_set(&["rules_dx++dx_tools+dx_typos_linux_x86_64"]),
+        )]);
+        assert_eq!(
+            unrecognized_linters(reached, &some_linters(), &found),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            unrecognized_linters(reached, &some_linters(), &BTreeMap::new()),
+            ["the check aspects reach typos, but no fetched repository has its name"]
+        );
+        assert_eq!(
+            unrecognized_linters("", &some_linters(), &found),
+            ["the check aspects reach no linter of @dx_tools//:"]
+        );
     }
 
     #[test]

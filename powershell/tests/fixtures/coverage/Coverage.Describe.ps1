@@ -1,5 +1,4 @@
 BeforeAll {
-    Import-Module DxCoverage -Force
     $script:Saved = @{
         RUNFILES_MANIFEST_FILE         = $env:RUNFILES_MANIFEST_FILE
         RUNFILES_DIR                   = $env:RUNFILES_DIR

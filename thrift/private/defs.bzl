@@ -1,14 +1,10 @@
 """Apache Thrift schema ownership for dx quality."""
 
-load("//core:stage.bzl", "SCHEMA_INFO_FIELDS", "stage_schemas")
+load("//core:stage.bzl", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
+load(":providers.bzl", "ThriftInfo")
 
-visibility(["//thrift", "//thrift/private/quality", "//thrift/tests"])
-
-ThriftInfo = provider(
-    doc = "Thrift schemas of one library and its transitive dependencies.",
-    fields = SCHEMA_INFO_FIELDS,
-)
+visibility(["//thrift", "//thrift/tests"])
 
 def _thrift_library_impl(ctx):
     return [

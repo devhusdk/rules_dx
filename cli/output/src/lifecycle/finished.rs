@@ -61,7 +61,7 @@ pub fn command_finished(exit_code: i32, counts: &FinishedCounts) -> Value {
             .phases
             .iter()
             .map(|phase| {
-                let mut entry = json!({"phase": phase.phase, "wall_ms": phase.wall_ms});
+                let mut entry = json!({"phase": phase.phase, "duration_ms": phase.wall_ms});
                 if let (Some(fields), Some(processes)) = (
                     entry.as_object_mut(),
                     phase.actions.as_ref().and_then(processes_json),

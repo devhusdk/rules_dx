@@ -113,10 +113,10 @@ pages list the rest.
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
-| `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
+| `--offline` | Use no network. Commands that build use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
-| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
-| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `run`. |
+| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `bench`, `run`, `deploy`, `fetch`, `watch`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `bench`, `run`. |
 | `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
@@ -162,10 +162,12 @@ dx lint //... --output=json
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
-- An `error` event has a `file` when the problem is in one, such as a `MODULE.bazel`
-  or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
-  is relative to the workspace root. A file outside the workspace has its
-  absolute path.
+- An `error` event has a `path` when the problem is in a file or directory, such
+  as a `MODULE.bazel` or `BUILD.bazel` that does not parse, and a `line` when dx
+  knows it. The path is relative to the workspace root. A file outside the
+  workspace has its absolute path.
+- An `error` event has an `exit_code` when a program dx ran failed: the exit code
+  of that program. The one of dx is in `command_finished`.
 - Accept added fields and any `minor`. Reject a `major` you do not know.
 
 The schema is
@@ -223,7 +225,7 @@ Any other finding only reports, and the exit code stays as it was.
 
 These discards are not findings:
 
-- a `dx lint --platforms` host build where only `--platforms` changed;
+- a `dx lint --hosts` host build where only `--platforms` changed;
 - a switch between coverage and plain runs, when the changed options are
   `--collect_code_coverage` and, at most, `--instrument_test_targets` and
   `--instrumentation_filter`.

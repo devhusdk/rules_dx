@@ -436,7 +436,7 @@ fn managed_live_json_bazel_failure_emits_explainer() {
     let error = event(&events, "error");
     assert_eq!(error["code"], serde_json::json!("bazel_failed"), "{out}");
     assert_eq!(error["cause"], serde_json::json!("bazel"), "{out}");
-    assert_eq!(error["status"], serde_json::json!(3i32), "{out}");
+    assert_eq!(error["exit_code"], serde_json::json!(3i32), "{out}");
     assert_eq!(error["phase"], serde_json::json!("collect"), "{out}");
     assert_eq!(finished_event(&events)["exit_code"], 3i32, "{out}");
 }

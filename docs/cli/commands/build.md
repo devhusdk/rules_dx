@@ -131,7 +131,7 @@ See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 ## Build modes
 
-A build mode sets how code is compiled. `dx build`, `dx test` and `dx run` use `dx_build_dev` unless you pass `--debug` or `--release`. The two flags conflict with each other, and with another dx build mode passed as `--config` after `--`. `dx coverage` sets no build mode.
+A build mode sets how code is compiled. `dx build`, `dx test`, `dx bench` and `dx run` use `dx_build_dev` unless you pass `--debug` or `--release`. The two flags conflict with each other, and with another dx build mode passed as `--config` after `--`. `dx coverage` sets no build mode.
 
 `dx generate`, `format`, `lint`, `typecheck`, `check`, `docs` and `sync` also use `dx_build_dev` when a `.bazelrc` file defines it, unless you pass another dx build mode after `--`. Bazel can then reuse its work between `dx check` and `dx test`.
 

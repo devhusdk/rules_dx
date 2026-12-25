@@ -346,6 +346,7 @@ real_source_target(
         "//deploy/private/pins:gh.BUILD.bazel",
         "//deploy/private/pins:semver_checks.BUILD.bazel",
         "//deploy/private/symbols/fixture:BUILD.bazel",
+        "//deploy/private/symbols/fixture:gate_tests.bzl",
         "//deploy/tests/fixtures/helm_chart:BUILD.bazel",
         "//deploy/tests/fixtures/hex_package:BUILD.bazel",
         "//deploy/tests/fixtures/linux_package:BUILD.bazel",

@@ -2,6 +2,7 @@
 mod tests {
 
     use dx_archive::{read_zip_member, zip_names};
+    use dx_testing::contains_bytes;
     use std::env;
     use std::fs::File;
     use std::path::PathBuf;
@@ -27,12 +28,6 @@ mod tests {
         let file =
             File::open(&path).unwrap_or_else(|error| panic!("open {}: {error}", path.display()));
         zip_names(file).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
-    }
-
-    fn contains(haystack: &[u8], needle: &str) -> bool {
-        haystack
-            .windows(needle.len())
-            .any(|window| window == needle.as_bytes())
     }
 
     #[test]
@@ -68,7 +63,10 @@ mod tests {
             .expect("AndroidManifest.xml");
         manifest.retain(|byte| *byte != 0);
         for want in [var("DX_APK_APP_ID"), var("DX_APK_ACTIVITY")] {
-            assert!(contains(&manifest, &want), "manifest misses {want}");
+            assert!(
+                contains_bytes(&manifest, want.as_bytes()),
+                "manifest misses {want}"
+            );
         }
     }
 }

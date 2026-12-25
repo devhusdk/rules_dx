@@ -177,13 +177,15 @@ fn outcome(full: bool) -> TestOutcome {
     };
     if full {
         built.configuration = Some("c".to_owned());
-        built.status = Some("PASSED".to_owned());
+        built.bazel_status = Some("PASSED".to_owned());
         built.cached = Some(true);
         built.run = Some(1);
         built.shard = Some(1);
         built.attempt = Some(1);
         built.superseded = true;
         built.duration_millis = Some(5);
+        built.size = Some("small".to_owned());
+        built.timeout_seconds = Some(60);
         built.cases_total = Some(2);
         built.cases_failed = Some(1);
         built.cases_error = Some(1);

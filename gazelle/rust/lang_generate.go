@@ -730,11 +730,9 @@ func yieldBinaries(args, left language.GenerateArgs, result language.GenerateRes
 			claimants[i].Yield = func() { yielded[r] = true }
 		}
 	}
-	for _, test := range result.Gen {
-		of := unitTestOf(test)
-		if i := slices.IndexFunc(claimants, func(c common.Claimant) bool { return of != "" && c.Name == of }); i >= 0 {
-			claimants[i].Test = test
-		}
+	subjects := testSubjects(result.Gen)
+	for test, subject := range subjects {
+		claimants[slices.Index(result.Gen, subject)].Test = test
 	}
 	settledFirst := func(a, b common.Claimant) int {
 		switch {
@@ -748,10 +746,8 @@ func yieldBinaries(args, left language.GenerateArgs, result language.GenerateRes
 	slices.SortStableFunc(claimants, settledFirst)
 	common.YieldClaims(left, languageName, claimants)
 	kept := language.GenerateResult{Empty: result.Empty}
-	named := make(map[string]*rule.Rule, len(result.Gen))
 	for i, r := range result.Gen {
-		named[r.Name()] = r
-		if yielded[r] || yielded[named[unitTestOf(r)]] {
+		if yielded[r] || yielded[subjects[r]] {
 			continue
 		}
 		kept.Gen = append(kept.Gen, r)

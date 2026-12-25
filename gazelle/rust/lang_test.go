@@ -536,7 +536,11 @@ func TestTwoFilesOfOneBinaryName(t *testing.T) {
 				}
 				noTest := ""
 				if slices.Contains(tested, tc.lost) {
-					noTest = fmt.Sprintf(" and no rust_test %q", tc.lostTest)
+					lostTest := tc.lostTest
+					if len(tested) == 2 && tc.keptTest == tc.lostTest {
+						lostTest = "tool_bin_unit_test"
+					}
+					noTest = fmt.Sprintf(" and no rust_test %q", lostTest)
 				}
 				notice := fmt.Sprintf(`demo/%s gets no rust_binary %q%s and is in no other target: generated rust_binary %q (demo/%s) has that name; rename one of the files`, tc.lost, tc.binary, noTest, tc.binary, tc.kept)
 				if notices := common.TakeNamesTaken(); len(notices) != 1 || notices[0].Message != notice {
@@ -544,6 +548,53 @@ func TestTwoFilesOfOneBinaryName(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestUnitTestsFollowTheirOwnBinary(t *testing.T) {
+	const file, dir = "src/bin/tool.rs", "src/bin/tool/main.rs"
+	for _, tc := range []struct {
+		name, build string
+		want        map[string]string
+	}{
+		{
+			name: "the test of the directory binary has its own name",
+			build: `rust_binary(name = "tool", srcs = ["src/bin/tool/main.rs"])
+rust_test(name = "tool_check", crate = ":tool")`,
+			want: map[string]string{"tool": dir, "tool_check": ":tool"},
+		},
+		{
+			name: "the test of the directory binary lists its sources",
+			build: `rust_binary(name = "tool", srcs = ["src/bin/tool/main.rs"])
+rust_test(name = "tool_check", srcs = ["src/bin/tool/main.rs"], crate_name = "tool")`,
+			want: map[string]string{"tool": dir, "tool_check": ":tool"},
+		},
+		{
+			name:  "the directory binary has its own name",
+			build: `rust_binary(name = "served", srcs = ["src/bin/tool/main.rs"])`,
+			want:  map[string]string{"served": dir, "tool": file, "tool_bin_test": ":tool", "tool_bin_unit_test": ":served"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const source = "fn main() {}\n#[test]\nfn works() {}\n"
+			args := fixture.Args(t, "demo", map[string]string{"demo/" + file: source, "demo/" + dir: source}, nil)
+			args.Config.Exts = map[string]any{}
+			build, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = build
+			l := &rustLang{}
+			l.Configure(args.Config, args.Rel, build)
+			got := map[string]string{}
+			for _, r := range l.GenerateRules(withSubdirs(args)).Gen {
+				got[r.Name()] = cmp.Or(r.AttrString("crate"), effectiveCrateRoot(r))
+			}
+			common.TakeNamesTaken()
+			if len(l.errors) != 0 || !maps.Equal(got, tc.want) {
+				t.Errorf("generated %v (errors %v), want %v", got, l.errors, tc.want)
+			}
+		})
 	}
 }
 

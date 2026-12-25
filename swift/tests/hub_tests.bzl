@@ -12,6 +12,7 @@ _PACKAGE = {
         "swift_targets": {
             "LibCore": {
                 "deps": ["Helper"],
+                "language_mode": "6",
                 "module": "LibCore",
                 "path": "Sources/LibCore",
                 "product_deps": ["other:Other"],
@@ -19,6 +20,7 @@ _PACKAGE = {
             },
             "Helper": {
                 "deps": [],
+                "language_mode": "6",
                 "module": "Helper",
                 "path": "Sources/Helper",
                 "product_deps": [],
@@ -33,6 +35,7 @@ _PACKAGE = {
 def _target(name, deps = []):
     return {
         "deps": deps,
+        "language_mode": "6",
         "module": name,
         "path": "Sources/" + name,
         "product_deps": [],
@@ -67,11 +70,15 @@ _C_PACKAGE = {
             },
             "Wrap": {
                 "defines": ["WRAP"],
+                "linkopts": ["-lz"],
                 "deps": ["CCore"],
+                "experimental_features": ["AccessLevelOnImport"],
+                "language_mode": "5",
                 "module": "Wrap",
                 "path": "Sources/Wrap",
                 "product_deps": [],
                 "srcs": ["Sources/Wrap/Wrap.swift"],
+                "upcoming_features": ["ExistentialAny"],
             },
             "Extra": _target("Extra"),
         },
@@ -79,6 +86,38 @@ _C_PACKAGE = {
     "name": "multi",
     "version": "1.0.0",
 }
+
+_LINUX_DEBUG = str(Label("//swift/private/platforms:linux_debug"))
+_WINDOWS_DEBUG = str(Label("//swift/private/platforms:windows_debug"))
+
+_SWIFT_VARIANTS = {
+    "linux_debug": {"defines": ["POSIX"], "language_mode": "5"},
+    "windows_debug": {"language_mode": "6"},
+}
+
+_VARIANTS = _package("variants", {"Lib": ["Lib"], "CLib": ["CLib"]}, {
+    "Lib": {
+        "deps": [],
+        "module": "Lib",
+        "path": "Sources/Lib",
+        "product_deps": [],
+        "srcs": ["Sources/Lib/a.swift"],
+        "variants": _SWIFT_VARIANTS,
+    },
+    "CLib": {
+        "deps": [],
+        "include": "Sources/CLib/include",
+        "kind": "clang",
+        "module": "CLib",
+        "path": "Sources/CLib",
+        "product_deps": [],
+        "srcs": ["Sources/CLib/c.c"],
+        "variants": {
+            "linux_debug": {"defines": ["POSIX"], "linkopts": ["-lz"]},
+            "windows_debug": {"header_paths": ["Sources/CLib/win"]},
+        },
+    },
+})
 
 def _call(kind, *args, **kwargs):
     return struct(args = list(args), kind = kind, kwargs = kwargs)
@@ -89,6 +128,7 @@ def _attrs(call, keys):
 def _checks():
     c_targets = build_targets(build_file(_C_PACKAGE))
     targets = build_targets(build_file(_PACKAGE))
+    variants = build_targets(build_file(_VARIANTS))
     headers = ["Sources/CCore/include/**/*" + ext for ext in [".h", ".hh", ".hpp", ".hxx", ".inc"]]
     return [
         expect_equal("a product named like its target has only the package alias", {name: call.kwargs["actual"] for name, call in build_targets(_SAME_NAME).items() if call.kind == "alias"}, {"same": ":Same"}),
@@ -99,16 +139,17 @@ def _checks():
             parse_build(_NONE),
             struct(
                 calls = [
-                    _call("load", str(Label("//swift:defs.bzl")), "swift_interop_hint", "swift_library", "swift_library_group"),
+                    _call("load", str(Label("//swift:defs.bzl")), "swift_interop_hint", "swift_library_group"),
+                    _call("load", str(Label("//swift/private/lock:package.bzl")), "swift_package_library"),
                     _call("load", str(Label("//cc:defs.bzl")), "cc_library"),
                 ],
                 error = "",
             ),
         ),
         expect_equal(
-            "a target is a swift_library with its dependency labels that does not fail on upstream warnings",
-            _attrs(targets["LibCore"], ["module_name", "srcs", "deps", "warnings_as_errors"]),
-            struct(kind = "swift_library", module_name = "LibCore", srcs = ["Sources/LibCore/a.swift"], deps = [":Helper", "//other:Other"], warnings_as_errors = False),
+            "a target has its sources, dependency labels and language mode",
+            _attrs(targets["LibCore"], ["module_name", "srcs", "deps", "settings"]),
+            struct(kind = "swift_package_library", module_name = "LibCore", srcs = ["Sources/LibCore/a.swift"], deps = [":Helper", "//other:Other"], settings = {"language_mode": "6"}),
         ),
         expect_equal("a product with another name is an alias", _attrs(targets["Lib"], ["actual"]), struct(kind = "alias", actual = ":LibCore")),
         expect_equal("the only product is the package label", _attrs(targets["lib-pkg"], ["actual"]), struct(kind = "alias", actual = ":Lib")),
@@ -126,7 +167,28 @@ def _checks():
             ),
         ),
         expect_equal("the interop hint names the C module", _attrs(c_targets["CCore_hint"], ["module_name"]), struct(kind = "swift_interop_hint", module_name = "CCore")),
-        expect_equal("a Swift target has its defines", _attrs(c_targets["Wrap"], ["srcs", "defines", "deps"]), struct(kind = "swift_library", srcs = ["Sources/Wrap/Wrap.swift"], defines = ["WRAP"], deps = [":CCore"])),
+        expect_equal(
+            "a Swift target has the settings of its package",
+            _attrs(c_targets["Wrap"], ["srcs", "deps", "settings"]),
+            struct(
+                kind = "swift_package_library",
+                srcs = ["Sources/Wrap/Wrap.swift"],
+                deps = [":CCore"],
+                settings = {"defines": ["WRAP"], "experimental_features": ["AccessLevelOnImport"], "language_mode": "5", "linkopts": ["-lz"], "upcoming_features": ["ExistentialAny"]},
+            ),
+        ),
+        expect_equal("a Swift target keeps settings that differ by platform", _attrs(variants["Lib"], ["settings"]), struct(kind = "swift_package_library", settings = {"variants": _SWIFT_VARIANTS})),
+        expect_equal(
+            "a C target selects settings that differ by platform",
+            _attrs(variants["CLib"], ["srcs", "defines", "includes", "linkopts"]),
+            struct(
+                kind = "cc_library",
+                srcs = _call("+", ["Sources/CLib/c.c"], _call("glob", ["Sources/CLib/win/**/*.h"])),
+                defines = _call("select", {_LINUX_DEBUG: ["POSIX"], _WINDOWS_DEBUG: []}),
+                includes = _call("select", {_LINUX_DEBUG: ["Sources/CLib/include"], _WINDOWS_DEBUG: ["Sources/CLib/include", "Sources/CLib/win"]}),
+                linkopts = _call("select", {_LINUX_DEBUG: ["-lz"], _WINDOWS_DEBUG: []}),
+            ),
+        ),
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 

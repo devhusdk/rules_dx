@@ -127,7 +127,7 @@ def zig_mode_test(name, target, mode, size, opt = False):
 
 def zig_release_fast_failure_test(name, target, size):
     """Asserts that target fails analysis under mode release_fast without allow_release_fast."""
-    _release_fast_failure_test(name = name, size = size, target_under_test = target, message = "Zig mode release_fast drops safety checks")
+    _release_fast_failure_test(name = name, size = size, target_under_test = target, message = "{}: Zig mode release_fast drops safety checks".format(native.package_relative_label(target)))
 
 def zig_zigopts_failure_test(name, target, size, message = "zigopts set ReleaseFast"):
     """Asserts that target fails analysis on ReleaseFast from zigopts without allow_release_fast."""

@@ -38,9 +38,6 @@ def warning_opts(opts, warnings_as_errors = None):
     """Returns opts with the warning set last; a target with warnings_as_errors = False gets it first and may change it."""
     if warnings_as_errors == False:
         return WARNING_OPTS + opts
-    own = own_warning_flags(opts) if type(opts) == "list" else []
-    if own:
-        fail("opts sets %s, but rules_dx sets the OCaml warnings. Fix the warning in the source, or set warnings_as_errors = False to use your own warning flags." % ", ".join(own))
     return opts + WARNING_OPTS
 
 def bin_annot_opts(opts):

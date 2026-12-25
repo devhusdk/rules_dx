@@ -64,8 +64,6 @@ def dx_framework_library(name, srcs, upstream_rule, forward_rule, visibility = N
 
 def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose transform compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""
-    if "config" in kwargs:
-        fail(name + ": config is set by the framework test rule")
     rejection = node_fixed_runner_rejection(kind, name, "jest", node_modules, kwargs)
     if rejection != None:
         fail(rejection)

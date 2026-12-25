@@ -22,7 +22,7 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 14] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 13] = [
     (
         "--offline",
         &["--offline"],
@@ -56,7 +56,6 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 14] = [
         &["build", "test", "coverage", "bench", "run"],
     ),
     ("--hosts", &["--hosts=linux_x86_64"], &["lint"]),
-    ("--frozen", &["--frozen"], &["update"]),
     ("--unsafe", &["--diff", "--unsafe"], &["lint", "check"]),
     (
         "--include-edits",
@@ -604,27 +603,16 @@ fn fetch_takes_scopes_and_an_optional_vendor_dir() {
 }
 
 #[test]
-fn offline_and_frozen_are_independent_policies() {
+fn offline_goes_only_with_commands_that_take_it() {
     for command in ["security", "license", "update"] {
         let got = parse(&strings(&[command, "--offline"])).expect("offline parses");
         assert!(got.offline, "command: {command}");
-        assert!(!got.frozen, "command: {command}");
         let bare = parse(&strings(&[command])).expect("bare parses");
         assert!(!bare.offline, "command: {command}");
-        assert!(!bare.frozen, "command: {command}");
     }
-    let frozen = parse(&strings(&["update", "--frozen"])).expect("frozen parses");
-    assert!(frozen.frozen && !frozen.offline);
-    let both = parse(&strings(&["update", "--offline", "--frozen"])).expect("combined parses");
-    assert!(both.offline && both.frozen);
     let update = parse(&strings(&["update", "cargo:anyhow", "1.2.3", "--offline"]))
         .expect("version offline");
     assert!(update.offline);
-    assert!(!update.frozen);
-    let update_frozen =
-        parse(&strings(&["update", "cargo:anyhow", "1.2.3", "--frozen"])).expect("version frozen");
-    assert!(update_frozen.frozen);
-    assert!(!update_frozen.offline);
     for words in [
         vec!["deploy", "//a:one", "--offline"],
         vec!["generate", "--offline"],
@@ -640,24 +628,6 @@ fn offline_and_frozen_are_independent_policies() {
             Err(ArgsError::UnsupportedOption {
                 command: words[0],
                 option: "--offline".to_owned(),
-            }),
-            "words: {words:?}"
-        );
-    }
-    for words in [
-        vec!["security", "--frozen"],
-        vec!["license", "--frozen"],
-        vec!["lint", "--frozen"],
-        vec!["build", "//a:one", "--frozen"],
-        vec!["clean", "--frozen"],
-        vec!["status", "--frozen"],
-        vec!["docs", "--frozen"],
-    ] {
-        assert_eq!(
-            parse(&strings(&words)),
-            Err(ArgsError::UnsupportedOption {
-                command: words[0],
-                option: "--frozen".to_owned(),
             }),
             "words: {words:?}"
         );
@@ -919,8 +889,6 @@ fn update_refuses_flags_its_mode_does_not_read() {
             &["update", "--pr", "--fail-on=error"],
             "--fail-on without --outdated",
         ),
-        (&["update", "--pr", "--frozen"], "--frozen"),
-        (&["update", "--outdated", "--frozen"], "--frozen"),
     ] {
         assert_unsupported(words, option);
     }
@@ -964,10 +932,6 @@ fn update_prune_needs_apply() {
     );
     for (words, option) in [
         (&["update", "--prune"][..], "--prune without --apply"),
-        (
-            &["update", "--apply", "--prune", "--frozen"],
-            "--prune with --frozen",
-        ),
         (&["update", "--pr", "--apply", "--prune"], "--prune"),
         (&["build", "--prune"], "--prune"),
     ] {
@@ -995,10 +959,6 @@ fn update_add_missing_needs_apply_and_network() {
         (
             &["update", "--add-missing"][..],
             "--add-missing without --apply",
-        ),
-        (
-            &["update", "--apply", "--add-missing", "--frozen"],
-            "--add-missing with --frozen",
         ),
         (
             &["update", "--apply", "--add-missing", "--offline"],

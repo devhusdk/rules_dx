@@ -1,0 +1,24 @@
+Upstream: held (tweag/rules_haskell)
+Why: GHC's object files get the minimum macOS version of the build instead of the SDK's, so the linker does not warn about newer objects
+diff --git a/haskell/cc.bzl b/haskell/cc.bzl
+--- a/haskell/cc.bzl
++++ b/haskell/cc.bzl
+@@ -182,11 +182,15 @@ def cc_interop_info(ctx, override_cc_toolchain = None, unsupported_features = []
+     # An Xcode cc toolchain (apple_support's wrapped_clang) reads DEVELOPER_DIR
+     # and SDKROOT. Bazel fills both in for local darwin spawns only when the
+     # action env names the Xcode and SDK versions, as native cc actions do.
++    # GHC assembles and links without a version flag, so the C compiler takes
++    # the minimum macOS version from MACOSX_DEPLOYMENT_TARGET.
+     xcode_config = getattr(real_ctx.attr, "_xcode_config", None)
+-    if hs_toolchain.is_darwin and xcode_config and paths.basename(cc_toolchain.ar_executable) != "llvm-libtool-darwin":
++    if hs_toolchain.is_darwin and xcode_config:
+         xcode_config = xcode_config[apple_common.XcodeVersionConfig]
+-        env.update(apple_common.apple_host_system_env(xcode_config))
+-        env.update(apple_common.target_apple_env(xcode_config, apple_common.platform.macos))
++        env["MACOSX_DEPLOYMENT_TARGET"] = str(xcode_config.minimum_os_for_platform_type(apple_common.platform_type.macos))
++        if paths.basename(cc_toolchain.ar_executable) != "llvm-libtool-darwin":
++            env.update(apple_common.apple_host_system_env(xcode_config))
++            env.update(apple_common.target_apple_env(xcode_config, apple_common.platform.macos))
+ 
+     # GHC's rts/ghc_ffi.h includes "ffi.h", which the macOS SDK keeps under
+     # usr/include/ffi. -iwithsysroot resolves it against whichever SDK the cc

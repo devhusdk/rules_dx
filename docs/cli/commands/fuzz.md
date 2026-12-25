@@ -95,8 +95,8 @@ cc_fuzz_test(
 | D | `d_fuzz_test(name, srcs)` | `@rules_dx//d:defs.bzl` | Builds with LDC's `-fsanitize=fuzzer,address` and the pinned LLVM's libFuzzer. `srcs` define `LLVMFuzzerTestOneInput`, for example through `ldc.libfuzzer`. |
 | Rust | `rust_fuzz_test(name, srcs, deps = ["@crates//libfuzzer-sys"])` | `@rules_dx//rust:defs.bzl` | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `@crates` is your own crate hub. Linux, macOS and Windows x86_64. On Windows a panic writes a crash file when `libfuzzer-sys` is 0.4.9 to 0.4.13. A direct call to `std::process::abort` writes none there. |
 | Python | `python_fuzz_test(name, srcs, deps = ["@pypi//atheris"])` | `@rules_dx//python:defs.bzl` | A binary that calls `atheris.Setup` and `atheris.Fuzz`. Linux x86_64 only. |
-| JavaScript | `javascript_fuzz_test(name, srcs, node_modules)` | `@rules_dx//javascript:defs.bzl` | Runs the `fuzz(data)` function that `main` (`<name>.js`, `.mjs` or `.cjs` in `srcs`, else the single source) exports with [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js). |
-| TypeScript | `typescript_fuzz_test(name, srcs, node_modules)` | `@rules_dx//typescript:defs.bzl` | Same as JavaScript, with `.ts`, `.mts` or `.cts`. |
+| JavaScript | `javascript_fuzz_test(name, srcs)` | `@rules_dx//javascript:defs.bzl` | Runs the `fuzz(data)` function that `main` (`<name>.js`, `.mjs` or `.cjs` in `srcs`, else the single source) exports with [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js). |
+| TypeScript | `typescript_fuzz_test(name, srcs)` | `@rules_dx//typescript:defs.bzl` | Same as JavaScript, with `.ts`, `.mts` or `.cts`. |
 | C# | `csharp_fuzz_test(name, srcs, deps)` | `@rules_dx//csharp:defs.bzl` | A harness that calls `Fuzzer.LibFuzzer.Run` from SharpFuzz. Each library in `deps` is instrumented at build time. NuGet packages are not. Linux and macOS. |
 | F# | `fsharp_fuzz_test(name, srcs, deps)` | `@rules_dx//fsharp:defs.bzl` | Same as C# with an F# harness. Linux and macOS. |
 | OCaml | `ocaml_fuzz_test(name, main, deps)` | `@rules_dx//ocaml:defs.bzl` | Runs Crowbar with fresh seeds until the budget is up. |
@@ -105,7 +105,7 @@ cc_fuzz_test(
 | Scala | `scala_fuzz_test(name, srcs, target_class)` | `@rules_dx//scala:defs.bzl` | Same as Java. The method is on a top-level `object`. |
 | Swift | `swift_fuzz_test(name, srcs)` | `@rules_dx//swift:defs.bzl` | A libFuzzer binary with AddressSanitizer. The source exports `LLVMFuzzerTestOneInput` with `@_cdecl`. Linux only. |
 
-For Jazzer.js, list `@jazzer.js/core` in `package.json` so `node_modules` links it. With pnpm, add `packageExtensions` that give `@jazzer.js/bug-detectors` the deps `@babel/core` and `@babel/types`, and give `@jazzer.js/instrumentor` the dep `@babel/types`. Jazzer.js runs on Linux, macOS arm64 and x64, and Windows x64.
+For Jazzer.js, list `@jazzer.js/core` in the root `package.json`, or set `node_modules` to the packages of another one. With pnpm, add `packageExtensions` that give `@jazzer.js/bug-detectors` the deps `@babel/core` and `@babel/types`, and give `@jazzer.js/instrumentor` the dep `@babel/types`. Jazzer.js runs on Linux, macOS arm64 and x64, and Windows x64.
 
 ## Write your own runner
 

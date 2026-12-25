@@ -164,7 +164,7 @@ fn edit_manifests(
             err,
         )?;
     }
-    if !invocation.offline && !invocation.frozen {
+    if !invocation.offline {
         add_named(invocation, workspace, registry, &fetch, out, err)?;
     }
     Ok(())
@@ -451,7 +451,6 @@ fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status 
             format!("cannot {verb} {name}: {error}"),
         ),
         BackendError::OfflineRequired { .. }
-        | BackendError::FrozenLocked { .. }
         | BackendError::NonUtf8Path { .. }
         | BackendError::BackendUnavailable { .. }
         | BackendError::NoCacheDir { .. }

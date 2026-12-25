@@ -3,6 +3,7 @@ package typescript
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -28,7 +29,7 @@ const (
 
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
-	testKind:    common.LibraryKindInfo("node_modules"),
+	testKind:    common.LibraryKindInfo(),
 	binaryKind:  common.LibraryKindInfo("main"),
 	configKind:  configKindInfo(),
 	packageKind: {
@@ -239,7 +240,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
-	if tsconfig == "" && !allHaveTSConfig(args, plans) {
+	if tsconfig == "" && !hasDefaultConfig(args) && !allHaveTSConfig(args, plans) {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
 	}
@@ -255,7 +256,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
 				return language.GenerateResult{}
 			}
-			setTSConfig(r, tsconfig)
+			setTSConfig(args.File, r, tsconfig)
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			continue
@@ -265,9 +266,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
 				bin.SetAttr("srcs", []string{p.Src})
 				bin.SetAttr("main", p.Src)
-				if tsconfig != "" {
-					bin.SetAttr("tsconfig", tsconfig)
-				}
+				setTSConfig(args.File, bin, tsconfig)
 				result.Gen = append(result.Gen, bin)
 				result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			}
@@ -282,7 +281,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			r.SetAttr("srcs", []string{p.Src})
 			common.CarryAttr(args.File, r, "declaration_srcs")
 		}
-		setTSConfig(r, tsconfig)
+		setTSConfig(args.File, r, tsconfig)
 		libraries = append(libraries, ":"+p.Name)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
@@ -299,11 +298,15 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	return mergeStale(args, result)
 }
 
-func setTSConfig(r *rule.Rule, tsconfig string) {
-	if tsconfig != "" {
+func setTSConfig(file *rule.File, r *rule.Rule, tsconfig string) {
+	existing := common.ExistingRule(file, r.Kind(), r.Name())
+	if tsconfig != "" && tsconfig != common.RootTSConfig && (existing == nil || !extendsOnly(existing)) {
 		r.SetAttr("tsconfig", tsconfig)
 	}
-	r.SetAttr("declaration", true)
+}
+
+func extendsOnly(r *rule.Rule) bool {
+	return r.Attr("extends") != nil && r.Attr("tsconfig") == nil
 }
 
 func newConfig() *rule.Rule {
@@ -332,18 +335,30 @@ func usesGoneConfig(args language.GenerateArgs, r *rule.Rule) bool {
 	if target.Repo != "" || target.Name != configName || common.IsFile(args.Config, path.Join(target.Pkg, tsconfigFile)) {
 		return false
 	}
-	if target.Pkg != args.Rel {
-		args.Rel, args.Dir = target.Pkg, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(target.Pkg))
-		args.File = common.BuildFile(args.Config, target.Pkg)
+	return configGoes(inPackage(args, target.Pkg))
+}
+
+func inPackage(args language.GenerateArgs, pkg string) language.GenerateArgs {
+	if pkg != args.Rel {
+		args.Rel, args.Dir = pkg, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(pkg))
+		args.File = common.BuildFile(args.Config, pkg)
 	}
-	return configGoes(args)
+	return args
+}
+
+func hasDefaultConfig(args language.GenerateArgs) bool {
+	root := inPackage(args, "")
+	if root.File == nil || configGoes(root) {
+		return false
+	}
+	return slices.ContainsFunc(root.File.Rules, func(r *rule.Rule) bool { return r.Name() == configName })
 }
 
 func allHaveTSConfig(args language.GenerateArgs, plans []common.JSSource) bool {
 	set := map[string]bool{}
 	if args.File != nil {
 		for _, r := range args.File.Rules {
-			if r.Attr("tsconfig") != nil && !usesGoneConfig(args, r) {
+			if extendsOnly(r) || r.Attr("tsconfig") != nil && !usesGoneConfig(args, r) {
 				set[r.Name()] = true
 			}
 		}
@@ -392,10 +407,9 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 			if _, managed := typescriptKinds[r.Kind()]; !managed || !usesGoneConfig(args, r) {
 				continue
 			}
-			if common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) != nil {
-				r.DelAttr("tsconfig")
-			} else {
-				r.SetAttr("tsconfig", tsconfig)
+			r.DelAttr("tsconfig")
+			if common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) == nil {
+				setTSConfig(args.File, r, tsconfig)
 			}
 		}
 	}

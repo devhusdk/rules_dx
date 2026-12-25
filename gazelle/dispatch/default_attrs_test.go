@@ -22,6 +22,10 @@ func TestOmittedDefaultsAreWhatTheMacrosSet(t *testing.T) {
 	}
 	for kind, attrs := range defaults {
 		for attr, value := range attrs {
+			if value == nil {
+				t.Errorf("%s declares other targets without %s", kind, attr)
+				continue
+			}
 			r := rule.NewRule(kind, "demo")
 			r.SetAttr(attr, value)
 			if !common.OmittedDefault(r, attr) {

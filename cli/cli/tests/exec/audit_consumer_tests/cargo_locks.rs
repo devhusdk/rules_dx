@@ -162,7 +162,7 @@ fn consumer_cargo_license_comes_from_the_inventory() {
     );
     harness.write_source(
         "license.toml",
-        "[[inventory]]\npackage = \"smallvec\"\nset = \"cargo\"\nlicense = \"MIT OR Apache-2.0\"\nversions = \"1.6.0\"\n",
+        "[[inventory]]\npackage = \"smallvec\"\nfamily = \"cargo\"\nlicense = \"MIT OR Apache-2.0\"\nversions = \"1.6.0\"\n",
     );
     let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
     assert_eq!(

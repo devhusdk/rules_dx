@@ -5,8 +5,8 @@ use super::{
 };
 use crate::exception;
 use crate::exception::{
-    ExceptionProblem, FindingRef, RiskException, cargo_assess, check_expiry, npm_assess,
-    validate_exception,
+    ExceptionProblem, ExceptionTarget, FindingRef, RiskException, cargo_assess, check_expiry,
+    npm_assess, validate_exception,
 };
 use alloc::collections::BTreeMap;
 
@@ -271,7 +271,9 @@ pub fn apply_exceptions(
     let mut active: Vec<&RiskException> = Vec::new();
     for exception in valid {
         let mut canonical = exception.clone();
-        canonical.package = package_identity(&exception.set, &exception.package);
+        if let ExceptionTarget::Set(set) = &exception.target {
+            canonical.package = package_identity(set, &exception.package);
+        }
         match exception::check_applies(&canonical, &finding_refs) {
             Ok(()) => active.push(exception),
             Err(problem) => problems.push(problem),

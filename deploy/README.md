@@ -1338,7 +1338,8 @@ oci_deploy(
 - `scan`: `off`, `warn` or `fail`. Defaults to `fail`. Scans the staged
   image for vulnerabilities with `trivy`. See below.
 - `scan_severity`: the lowest severity the scan reports: `LOW`, `MEDIUM`,
-  `HIGH` or `CRITICAL`. Defaults to `HIGH`.
+  `HIGH` or `CRITICAL`. Defaults to `HIGH`. It is an error with
+  `scan = "off"`.
 - `sign`: `auto`, `off` or `required`. Defaults to `auto`. See below.
 
 The scan runs `trivy`, from `DX_TRIVY_BIN` or else `PATH`, offline against a
@@ -1516,7 +1517,8 @@ pypi_deploy(
 - `api_package`: the import name the API check reads. Defaults to the
   distribution name.
 - `api_src`: the workspace-relative source directory the API check reads at
-  the git tag. `api_baseline = "git"` needs it.
+  the git tag. `api_baseline = "git"` needs it. `api_src` and `api_package`
+  are an error with `api_compat = "off"`.
 
 Project names are PEP 503 normalized: lowercased, with each run of `.`, `_`
 or `-` replaced by one `-`.
@@ -2002,7 +2004,8 @@ the breaking changes.
   `warn`, they are only printed.
 - `api_baseline`: `registry` or `git`. Defaults to `registry`. `registry`
   reads the highest published version below the new one from the registry.
-  `git` uses the highest `v*` tag below the new version.
+  `git` uses the highest `v*` tag below the new version. It is an error with
+  `api_compat = "off"`.
 
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.

@@ -59,18 +59,14 @@ javascript_test(
     name = "build_errors_test",
     srcs = ["build_errors.test.js"],
     data = [build + ".json" for build in _BUILDS],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
 javascript_test(
     name = "render_ssr_test",
     srcs = ["render_ssr.test.js"],
     data = ["//svelte/tests/fixtures/app_errors/throwing:site_ssr"],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
 javascript_test(
@@ -80,9 +76,7 @@ javascript_test(
         "//:node_modules/jest-environment-jsdom",
         "//svelte/tests/fixtures/app_errors/throwing:site",
     ],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
 real_source_target(

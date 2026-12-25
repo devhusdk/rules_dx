@@ -105,7 +105,7 @@ examples/   tested examples
 - Every Node tool has one target in `javascript/private/quality/bin/`.
 - `javascript/private/quality/js.bzl` defines one shard per Node tool, plus the `js` shard for `tsc`: the `real_js_*` aspects. A check resolves only the Node tools its targets run.
 - `javascript/private/quality/js_tools.bzl` holds the rows of Biome, ESLint, remark, Stylelint and `tsc`. The rows of the other Node tools are in `core/quality/families/core_tools.bzl`.
-- `typescript/private/quality/` holds the `tsc` aspect and its report. Its tool defaults point at the hub.
+- `javascript/private/quality/tsc.bzl` holds the `tsc` aspect. It loads no TypeScript rules, so a check of JavaScript fetches none. `typescript/private/quality/` holds the gate and the report over it.
 - Another directory uses a hub tool through `//javascript/private/quality/bin:<tool>` as an attribute default and copies no entry point.
 
 ## Language manifest

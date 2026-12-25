@@ -1069,6 +1069,7 @@ command_args! {
     };
     Deploy => 11, AppTail, {
         own: BuildModeArgs,
+        output: OutputFlag,
         apply: ApplyFlag,
     };
     Check => 12, BazelTail, {

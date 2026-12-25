@@ -2,14 +2,19 @@ use core::iter;
 use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    BAZEL_NO_TESTS, Env, check_stdout_write, kept_child, operational, pre_exec, report_dx_error,
-    resolve_failed, run_bazel, temp_path_not_utf8,
+    BAZEL_NO_TESTS, BAZEL_TESTS_FAILED, Env, bazel_failure_code, check_stdout_write,
+    emit_bazel_exit, emit_built, emit_event, emit_started, kept_child, operational, pre_exec,
+    report_dx_error, resolve_failed, run_bazel, temp_path_not_utf8,
 };
-use dx_exec_core::failure::{Failure, report_failure, report_problems};
+use dx_exec_core::failure::{Failure, error_event_of, report_failure, report_problems};
 use dx_http::Method;
 use dx_http::github::{self, GitHub};
-use dx_output::OutputMode;
+use dx_output::{
+    BenchmarkEvent, BenchmarkResult, FinishedCounts, NoticeEvent, OutputMode, benchmark_event,
+    command_finished, notice_event,
+};
 use dx_path::host::Os;
 use dx_path::state;
 use dx_plan::args::Invocation;
@@ -330,27 +335,27 @@ fn merged_document(targets: &[TargetResults]) -> Value {
     json!({"schema": SCHEMA, "targets": targets})
 }
 
-fn add_deltas(document: &mut Value, baseline: &Baseline) {
-    let Some(targets) = document["targets"].as_array_mut() else {
-        return;
-    };
-    for target in targets {
-        let label = target["label"].as_str().unwrap_or_default().to_owned();
-        let Some(results) = target["results"].as_array_mut() else {
-            continue;
-        };
-        for result in results {
-            let Ok(row) = serde_json::from_value::<Measurement>(result.clone()) else {
-                continue;
-            };
-            let found = baseline
-                .find(&label, &row.name)
-                .and_then(|base| delta(&row, base));
-            if let Some(change) = found {
-                result["baseline"] = change.baseline.into();
-                result["delta_pct"] = change.percent.into();
-            }
-        }
+fn target_event(target: &TargetResults, baseline: Option<&Baseline>) -> BenchmarkEvent {
+    BenchmarkEvent {
+        results: target
+            .results
+            .iter()
+            .map(|row| {
+                let change = baseline
+                    .and_then(|known| known.find(&target.label, &row.name))
+                    .and_then(|base| delta(row, base));
+                BenchmarkResult {
+                    baseline: change.as_ref().map(|found| found.baseline),
+                    delta_pct: change.as_ref().map(|found| found.percent),
+                    iterations: row.iterations,
+                    mean: row.mean,
+                    name: row.name.clone(),
+                    stddev: row.stddev,
+                    unit: row.unit.clone(),
+                }
+            })
+            .collect(),
+        target: target.label.clone(),
     }
 }
 
@@ -417,6 +422,11 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     let query_runner = env.query_runner;
     let out = env.out;
     let err = env.err;
+    if invocation.output == OutputMode::Json
+        && let Err(exit) = emit_started(invocation, out)
+    {
+        return exit;
+    }
     if invocation.chatty()
         && let Err(exit) = check_stdout_write(writeln!(out, "{}", plan.summary))
     {
@@ -448,26 +458,18 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         Err(message) if bazel_code == 0i32 => {
             return operational(invocation, out, err, ErrorCode::InvalidBep, &message);
         }
+        Err(_) if invocation.output == OutputMode::Json => {
+            return finish(out, bazel_code, bazel_code)
+                .err()
+                .map_or(bazel_code, |exit| kept_child(err, bazel_code, exit));
+        }
         Err(_) => return bazel_code,
     };
     let (targets, problems) = passed_targets(&events.results);
-    let mut document = merged_document(&targets);
-    if let Err(exit) = save_last(invocation, workspace, &document, out, err) {
+    if let Err(exit) = save_last(invocation, workspace, &merged_document(&targets), out, err) {
         return exit;
     }
-    if let Some(known) = baseline.as_ref() {
-        add_deltas(&mut document, known);
-    }
-    let shown = if invocation.output == OutputMode::Json {
-        format!("{document}\n")
-    } else {
-        targets
-            .iter()
-            .map(|target| render_table(&target.label, &target.results, baseline.as_ref()))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-    if let Err(exit) = check_stdout_write(out.write_all(shown.as_bytes())) {
+    if let Err(exit) = show_results(invocation.output, out, &targets, baseline.as_ref()) {
         return kept_child(err, bazel_code, exit);
     }
     report_problems(err, ErrorCode::BenchResults, &problems);
@@ -476,10 +478,75 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         _ => Vec::new(),
     };
     report_problems(err, ErrorCode::BenchRegression, &slower);
-    if bazel_code == 0i32 && (!problems.is_empty() || !slower.is_empty()) {
-        return 1;
+    let code = if bazel_code == 0i32 && (!problems.is_empty() || !slower.is_empty()) {
+        1i32
+    } else {
+        bazel_code
+    };
+    if invocation.output != OutputMode::Json {
+        return code;
     }
-    bazel_code
+    match emit_problems(
+        out,
+        &[
+            (ErrorCode::BenchResults, &problems),
+            (ErrorCode::BenchRegression, &slower),
+        ],
+        code,
+    )
+    .and_then(|()| finish(out, bazel_code, code))
+    {
+        Ok(()) => code,
+        Err(exit) => kept_child(err, bazel_code, exit),
+    }
+}
+
+fn show_results(
+    output: OutputMode,
+    out: &mut dyn Write,
+    targets: &[TargetResults],
+    baseline: Option<&Baseline>,
+) -> Result<(), i32> {
+    if output == OutputMode::Json {
+        return targets.iter().try_for_each(|target| {
+            emit_built(out, benchmark_event(&target_event(target, baseline)))
+        });
+    }
+    let tables: Vec<String> = targets
+        .iter()
+        .map(|target| render_table(&target.label, &target.results, baseline))
+        .collect();
+    check_stdout_write(out.write_all(tables.join("\n").as_bytes()))
+}
+
+fn emit_problems(
+    out: &mut dyn Write,
+    groups: &[(ErrorCode, &[String])],
+    exit: i32,
+) -> Result<(), i32> {
+    for &(code, problems) in groups {
+        for problem in problems {
+            emit_event(out, &error_event_of(&Failure::new(code, problem, exit))?)?;
+        }
+    }
+    Ok(())
+}
+
+fn finish(out: &mut dyn Write, bazel_code: i32, code: i32) -> Result<(), i32> {
+    if bazel_code != 0i32 {
+        let failure = if bazel_code == BAZEL_TESTS_FAILED {
+            ErrorCode::TestsFailed
+        } else {
+            bazel_failure_code(bazel_code)
+        };
+        emit_bazel_exit(
+            out,
+            failure,
+            &format!("bazel test exited {bazel_code} (see stderr diagnostics)"),
+            bazel_code,
+        )?;
+    }
+    emit_event(out, &command_finished(code, &FinishedCounts::default()))
 }
 
 fn load_compare_baseline(
@@ -583,15 +650,23 @@ fn no_benchmarks_in_workspace(
     if let Err(exit) = save_last(invocation, workspace, &document, out, err) {
         return exit;
     }
+    let message = "the workspace has no test tagged dx-bench";
     if invocation.output == OutputMode::Json {
-        return check_stdout_write(writeln!(out, "{document}"))
+        return emit_started(invocation, out)
+            .and_then(|()| {
+                emit_built(
+                    out,
+                    notice_event(&NoticeEvent::info(
+                        NoticeCode::WorkspaceWithoutBenchmarks,
+                        message,
+                    )),
+                )
+            })
+            .and_then(|()| finish(out, 0, 0))
             .err()
             .unwrap_or(0i32);
     }
-    dx_output::write_stderr(
-        err,
-        format_args!("dx: the workspace has no test tagged dx-bench\n"),
-    );
+    dx_output::write_stderr(err, format_args!("dx: {message}\n"));
     0
 }
 

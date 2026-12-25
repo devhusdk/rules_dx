@@ -761,9 +761,9 @@ impl Command {
             Typecheck, Update, Upgrade, Watch, Worktree,
         };
         let (json, streamed) = match self {
-            Completion | Deploy | Explain => (false, false),
+            Completion | Explain => (false, false),
             Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
-            | Check | Update | Sync | Watch | Docs | Fuzz | Fetch => (true, true),
+            | Check | Update | Sync | Watch | Docs | Fuzz | Fetch | Deploy => (true, true),
             Security | License | Clean | Lock | Init | Upgrade | Status | Worktree | Config => {
                 (true, false)
             }

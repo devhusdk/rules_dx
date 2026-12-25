@@ -85,6 +85,7 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_config_remap.patch",
         "//patches/rules_rust:build_script_host_target_cc.patch",
         "//patches/rules_rust:rust_check_action.patch",
+        "//patches/rules_rust:build_script_extra_rustc_flags.patch",
         "//patches/rules_rust:extern_noprelude.patch",
     ],
     strip = 1,

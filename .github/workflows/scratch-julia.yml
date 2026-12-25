@@ -13,41 +13,14 @@ defaults:
   run:
     shell: bash
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: {persist-credentials: false}
-      - run: python3 fetch.py linux "$RUNNER_TEMP/w"
-      - run: python3 build.py linux "$RUNNER_TEMP/w" all both
-      - run: for v in fix fixset fixrev; do python3 build.py linux "$RUNNER_TEMP/w" $v codegen || exit 1; done
-      - run: for v in all fix+all fixset+all fixrev+all; do python3 measure.py linux "$RUNNER_TEMP/w" $v sysimage; done; python3 measure.py linux "$RUNNER_TEMP/w" stock sysimage; grep . "$RUNNER_TEMP"/w/sysout/*
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: {persist-credentials: false}
-      - run: python fetch.py windows D:/w
-      - run: cygpath -w /d/w/winlibs/mingw64/bin >> "$GITHUB_PATH"
-      - run: which gcc ld patch && gcc --version && python build.py windows D:/w all codegen
-      - run: python measure.py windows D:/w all+stock smoke,preserve,packages
-      - run: python build.py windows D:/w all internal && python measure.py windows D:/w all smoke,preserve,packages
-      - run: python build.py windows D:/w fix codegen && python measure.py windows D:/w fix+all preserve
-      - run: for p in deterministic_image_fields deterministic_objectid zeroed_image_allocations zeroed_image_padding uncached_clock_boxes; do python build.py windows D:/w no-$p internal && python measure.py windows D:/w all+no-$p packages; done; python measure.py windows D:/w stock+all packages
-      - if: always()
-        run: for v in stock all stock+all all+no-deterministic_image_fields all+no-deterministic_objectid all+no-zeroed_image_allocations all+no-zeroed_image_padding all+no-uncached_clock_boxes; do python measure.py windows D:/w $v sysimage; done; true
   macos:
     runs-on: macos-15
-    timeout-minutes: 350
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: {persist-credentials: false}
-      - run: python3 --version; python3 fetch.py macos "$RUNNER_TEMP/w"
-      - run: for v in stock4 stock; do python3 measure.py macos "$RUNNER_TEMP/w" $v preserve; done; python3 measure.py macos "$RUNNER_TEMP/w" stock smoke,packages
-      - run: python3 build.py macos "$RUNNER_TEMP/w" all both && python3 measure.py macos "$RUNNER_TEMP/w" all smoke,preserve,packages
-      - run: python3 build.py macos "$RUNNER_TEMP/w" fix codegen && python3 measure.py macos "$RUNNER_TEMP/w" fix+all preserve
-      - run: for p in deterministic_image_fields deterministic_objectid zeroed_image_allocations zeroed_image_padding uncached_clock_boxes; do python3 build.py macos "$RUNNER_TEMP/w" no-$p internal && python3 measure.py macos "$RUNNER_TEMP/w" all+no-$p packages; done; python3 measure.py macos "$RUNNER_TEMP/w" stock+all packages
-      - if: always()
-        run: for v in stock all stock+all all+no-deterministic_image_fields all+no-deterministic_objectid all+no-zeroed_image_allocations all+no-zeroed_image_padding all+no-uncached_clock_boxes; do python3 measure.py macos "$RUNNER_TEMP/w" $v sysimage; done; true
+      - run: python3 fetch.py macos "$RUNNER_TEMP/w"; clang --version; xcodebuild -version; sw_vers
+      - run: otool -L "$RUNNER_TEMP"/w/julia/lib/julia/libjulia-codegen.1.13.5.dylib; otool -l "$RUNNER_TEMP"/w/julia/lib/julia/libjulia-codegen.1.13.5.dylib | grep -A4 -E 'LC_BUILD_VERSION|LC_RPATH|tool '; nm -mu "$RUNNER_TEMP"/w/julia/lib/julia/libjulia-codegen.1.13.5.dylib | sort > official.txt; wc -l official.txt
+      - run: python3 build.py macos "$RUNNER_TEMP/w" none codegen; python3 build.py macos "$RUNNER_TEMP/w" all codegen
+      - run: otool -L "$RUNNER_TEMP"/w/out/none/libjulia-codegen.1.13.5.dylib; nm -mu "$RUNNER_TEMP"/w/out/none/libjulia-codegen.1.13.5.dylib | sort > ours.txt; diff official.txt ours.txt | head -150 || true
+      - run: for v in none+stock all+stock; do python3 measure.py macos "$RUNNER_TEMP/w" $v smoke || true; lldb --batch -o 'settings set target.env-vars JULIA_NUM_THREADS=1' -o run -k 'bt 40' -k 'register read' -k 'disassemble --pc' -k quit -- "$RUNNER_TEMP"/w/julia/bin/julia --startup-file=no -e 'print(1+1)' 2>&1 | tail -90; done

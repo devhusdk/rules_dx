@@ -52,7 +52,7 @@ shutil.rmtree(SRC, ignore_errors=True); shutil.copytree(pristine, SRC)
 dropped = VARIANT.removeprefix("no-") if VARIANT.startswith("no-") else None
 assert dropped is None or dropped in ORDER, dropped
 for name in ORDER:
-    if name == dropped: continue
+    if name == dropped or VARIANT == "none": continue
     data = (HERE/"patches"/f"{name}.patch").read_bytes().decode()
     if VARIANT == "fix" and name == "deterministic_codegen_order":
         parts = re.split(r"(?m)^(?=--- a/)", data)

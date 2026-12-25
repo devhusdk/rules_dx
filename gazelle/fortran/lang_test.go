@@ -1,0 +1,194 @@
+package fortran
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
+)
+
+const (
+	greetModule = "module greet\nend module greet\n"
+	mainProgram = "program main\n  use greet\nend program main\n"
+)
+
+func TestNames(t *testing.T) {
+	for name, want := range map[string]bool{"greet.f90": true, "greet.F08": true, "legacy.f": true, "greet.f90.bak": false, "greet.inc": false} {
+		if got := isSupported(name); got != want {
+			t.Errorf("isSupported(%q) = %v, want %v", name, got, want)
+		}
+	}
+	for name, want := range map[string]bool{"greet_test.f90": true, "greet_test.F": true, "greet.f90": false, "greet_test.inc": false} {
+		if got := IsTestSource(name); got != want {
+			t.Errorf("IsTestSource(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestGenerate(t *testing.T) {
+	type files = map[string]string
+	for _, tc := range []struct {
+		name, build string
+		steps       []fixture.Step
+	}{
+		{
+			name: "a program leaves the library",
+			steps: []fixture.Step{
+				{Write: files{"greet.f90": greetModule, "main.f90": mainProgram}, Want: files{"demo": LibraryKind, "demo.srcs": `["greet.f90"]`, "main": BinaryKind, "main.srcs": `["main.f90"]`}},
+				{Remove: []string{"main.f90"}, Want: files{"demo.srcs": `["greet.f90"]`, "main": ""}},
+			},
+		},
+		{
+			name: "a test program is a test",
+			steps: []fixture.Step{
+				{Write: files{"greet.f90": greetModule, "greet_test.f90": mainProgram}, Want: files{"demo.srcs": `["greet.f90"]`, "greet_test": TestKind, "greet_test.srcs": `["greet_test.f90"]`}},
+			},
+		},
+		{
+			name: "a module named like a test belongs to the library",
+			steps: []fixture.Step{
+				{Write: files{"greet_test.f90": greetModule}, Want: files{"demo.srcs": `["greet_test.f90"]`, "greet_test": ""}},
+			},
+		},
+		{
+			name: "included files are headers",
+			steps: []fixture.Step{
+				{
+					Write: files{
+						"greet.f90":  "module greet\ninclude 'body.f90'\ninclude 'mpif.h'\nend module greet\n",
+						"body.f90":   "integer :: x\n",
+						"main.f90":   "#include \"size.h\"\n" + mainProgram,
+						"size.h":     "",
+						"a_test.f90": "program t\ninclude 'size.h'\nend program t\n",
+					},
+					Want: files{"demo.srcs": `["greet.f90"]`, "demo.hdrs": `["body.f90"]`, "main.hdrs": `["size.h"]`, "a_test.hdrs": `["size.h"]`},
+				},
+				{Write: files{"greet.f90": greetModule}, Remove: []string{"body.f90"}, Want: files{"demo.srcs": `["greet.f90"]`, "demo.hdrs": ""}},
+			},
+		},
+		{
+			name:  "a written library keeps its sources",
+			build: "fortran_library(\n    name = \"fortran\",\n    srcs = [\"greet.f90\"],\n    visibility = [\"//visibility:public\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"greet.f90": greetModule, "more.f90": "module more\nend module more\n"}, Want: files{"fortran.srcs": `["greet.f90"]`, "demo.srcs": `["more.f90"]`}},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) { fixture.Rerun(t, NewLanguage, tc.build, tc.steps...) })
+	}
+}
+
+func TestIncludedFilesAreRead(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, "pkg/demo/body.inc", func(t *testing.T) language.GenerateArgs {
+		return fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/greet.f90": "include 'body.inc'\n", "pkg/demo/body.inc": ""}, []string{"body.inc", "greet.f90"})
+	})
+}
+
+func TestUnreadableSourcesAreReported(t *testing.T) {
+	fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, "srcs", "greet.f90")
+}
+
+func TestLocalModules(t *testing.T) {
+	sources := map[string]string{
+		"one/a.f90":   "module Alpha\nend module Alpha\n",
+		"two/b.f90":   "module beta\nend module beta\nmodule shared\nend module shared\n",
+		"three/c.f90": "module shared\nend module shared\n",
+		"four/d.f":    "C     module hidden\n      module legacy\n      end module\n",
+	}
+	for _, tc := range []struct{ name, module, directives, deps, problem string }{
+		{"one provider", "alpha", "", "//one", ""},
+		{"fixed form", "legacy", "", "//four", ""},
+		{"two providers", "shared", "", "", "//three, //two"},
+		{"two providers and a mapping", "shared", "# gazelle:resolve fortran shared //two\n", "//two", ""},
+		{"a module in a comment", "hidden", "", "", common.ManifestName(ecosystem)},
+		{"no provider", "gone", "", "", common.ManifestName(ecosystem)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			common.Errors.Reset()
+			lang := common.MustAs[*common.SingleLang](NewLanguage())
+			r := fixture.ResolveImports(t, lang, LibraryKind, tc.directives, sources, tc.module)
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.deps {
+				t.Errorf("deps = %q, want %q", got, tc.deps)
+			}
+			lang.AfterResolvingDeps(t.Context())
+			var want []string
+			if tc.problem != "" {
+				want = []string{tc.problem}
+			}
+			fixture.WantErrors(t, common.Messages(common.Errors.Take()), want...)
+		})
+	}
+}
+
+func TestImportsInAConditionAreOptional(t *testing.T) {
+	const guarded = "program main\n#ifdef USE_MPI\n  use mpi\n#endif\nend program main\n"
+	const plain = "program main\n  use mpi\nend program main\n"
+	const withDeps = "fortran_binary(\n    name = \"main\",\n    srcs = [\"main.f90\"],\n    deps = [\"@fpm//stdlib\"],\n)\n"
+	const provider = "module mpi\nend module mpi\n"
+	for _, tc := range []struct{ name, src, build, provider, deps, problem string }{
+		{"guarded and unresolved", guarded, "", "", "", ""},
+		{"guarded and resolved", guarded, "", provider, "//lib", ""},
+		{"unguarded and unresolved", plain, "", "", "", `unresolved import "mpi"`},
+		{"unguarded in a binary with deps", plain, withDeps, "", "", `unresolved import "mpi"`},
+		{"unguarded after a condition", "#ifdef A\nuse other\n#endif\n" + plain, "", "", "", `unresolved import "mpi"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			common.Errors.Reset()
+			args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/main.f90": tc.src, "lib/mpi.f90": tc.provider}, []string{"main.f90"})
+			args.File = fixture.DirectivesFile(t, tc.build)
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = args.Config.RepoRoot
+			args.Config = cfg
+			lang := common.MustAs[*common.SingleLang](NewLanguage())
+			lang.Before(t.Context())
+			lang.Configure(cfg, "pkg/demo", args.File)
+			result := lang.GenerateRules(args)
+			if len(result.Gen) != 1 {
+				t.Fatalf("generated %d rules, want 1", len(result.Gen))
+			}
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+			lib := rule.NewRule(LibraryKind, "lib")
+			lib.SetAttr("srcs", []string{"mpi.f90"})
+			index.AddRule(cfg, lib, rule.EmptyFile(filepath.Join(cfg.RepoRoot, "lib", "BUILD.bazel"), "lib"))
+			index.Finish()
+			main := rule.NewRule(BinaryKind, "main")
+			lang.Resolve(cfg, index, nil, main, result.Imports[0], label.New("", "pkg/demo", "main"))
+			if got := strings.Join(main.AttrStrings("deps"), ","); got != tc.deps {
+				t.Errorf("deps = %q, want %q", got, tc.deps)
+			}
+			lang.AfterResolvingDeps(t.Context())
+			var want []string
+			if tc.problem != "" {
+				want = []string{tc.problem}
+			}
+			fixture.WantErrors(t, common.Messages(common.Errors.Take()), want...)
+		})
+	}
+}
+
+func TestLockedModules(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    LibraryKind,
+		Lock:    common.LockName(ecosystem),
+		Content: `{"ecosystem": "fpm", "packages": [{"name": "stdlib", "provides": ["stdlib_kinds"]}, {"name": "test-drive", "provides": ["testdrive"]}]}`,
+		Imports: common.WrapImportSet([]string{"stdlib_kinds", "testdrive"}),
+		Deps:    "@fpm//stdlib,@fpm//test-drive",
+	})
+}
+
+func TestGenerateRootPackage(t *testing.T) {
+	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"greet.f90": greetModule}, "greet.f90")
+}
+
+func TestMergedDeps(t *testing.T) {
+	files := map[string]string{"greet.f90": greetModule, "main.f90": mainProgram}
+	fixture.CheckMergedDeps(t, NewLanguage, files, "", `[":app"]`)
+	fixture.CheckMergedDeps(t, NewLanguage, files, "fortran_binary(\n    name = \"main\",\n    srcs = [\"main.f90\"],\n    deps = [\"//cc:by_hand\"],\n)\n", `["//cc:by_hand", ":app"]`)
+}

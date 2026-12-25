@@ -858,6 +858,13 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a test goes with its file", lang: "fortran",
+			steps: []fixture.Step{
+				{Write: files{"demo.f90": "module demo\nend module demo\n", "demo_test.f90": "program t\nuse demo\nend program t\n"}, Want: files{"demo": "fortran_library", "demo_test.srcs": `["demo_test.f90"]`}},
+				{Remove: []string{"demo_test.f90"}, Want: files{"demo": "fortran_library", "demo_test": ""}},
+			},
+		},
+		{
 			name: "a changed test outlives its file", lang: "zig",
 			build: "zig_test(\n    name = \"demo_test\",\n    size = \"large\",\n    main = \"demo_test.zig\",\n)\n",
 			steps: []fixture.Step{{Want: files{"demo_test": "zig_test"}}},

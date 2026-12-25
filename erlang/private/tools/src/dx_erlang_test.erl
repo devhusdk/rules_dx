@@ -14,7 +14,7 @@ main([Mode | Argv]) ->
     Tests = tests(Mode, Root, Flags),
     case Tests of
         stopped ->
-            halt(stopped());
+            halt(stopped("Common Test"));
         [] ->
             io:format("~s contains no tests. Add one, or remove the target.~n", [target()]),
             halt(1);
@@ -156,8 +156,10 @@ run("ct", Root, Cases, Flags) ->
             end
     end;
 run("eunit", Root, _, Flags) ->
+    Done = filename:join(os:getenv("TEST_TMPDIR"), "done." ++ os:getpid()),
     Mods = lists:join(",", [io_lib:write_atom(list_to_atom(M)) || M <- values("module", Flags)]),
     Run = ["case eunit:test([", Mods, "],[", value("opts", Flags), "]) of ok -> ok; error -> halt(2) end, "],
+    End = ["ok = file:write_file(", io_lib:write_string(Done), ", []), halt()."],
     Expr = case covering(Flags) of
         true ->
             Dirs = lists:join(",", [io_lib:write_string(D) || D <- cover_dirs(Flags)]),
@@ -168,14 +170,19 @@ run("eunit", Root, _, Flags) ->
                 Run,
                 "cover:export(",
                 io_lib:write_string(coverage_file(".coverdata")),
-                "), halt()."
+                "), ",
+                End
             ];
         false ->
-            [Run, "halt()."]
+            [Run, End]
     end,
     Args = ["+A1", "-noinput", "-boot", "no_dot_erlang"] ++ pa_args(Flags) ++
         values("arg", Flags) ++ ["-eval", lists:flatten(Expr)],
-    finish(spawn_tool("erl", package_dir(Root, Flags), Args), Flags).
+    Status = spawn_tool("erl", package_dir(Root, Flags), Args),
+    case {Status, file:delete(Done)} of
+        {0, {error, enoent}} -> stopped("EUnit");
+        _ -> finish(Status, Flags)
+    end.
 
 filter(Suite, Cases, Flags) ->
     Sharding = os:getenv("TEST_SHARD_STATUS_FILE") =/= false,
@@ -257,13 +264,13 @@ suite_status(Logdir) ->
             io:format("~s has a suite that Common Test cannot run. Fix the error above.~n", [target()]),
             1;
         {false, false} ->
-            stopped();
+            stopped("Common Test");
         {false, true} ->
             0
     end.
 
-stopped() ->
-    io:format("~s stopped before Common Test finished. Remove calls such as halt/1 from the suite.~n", [target()]),
+stopped(Framework) ->
+    io:format("~s stopped before ~s finished. Remove calls such as halt/1 from the tests.~n", [target(), Framework]),
     1.
 
 target() ->

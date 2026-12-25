@@ -26,6 +26,21 @@ erlang_test(
     app = "//erlang/tests/conformance:hello_app",
 )
 
+erlang_test(
+    name = "halting_eunit_subject_test",
+    size = "small",
+    srcs = ["test/halting_tests.erl"],
+    app = ":dx_inline",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "halting_eunit_test",
+    subject = ":halting_eunit_subject_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    text = "stopped before EUnit finished.",
+)
+
 erlang_ct_test(
     name = "empty_group_subject_test",
     size = "small",

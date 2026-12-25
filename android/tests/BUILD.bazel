@@ -48,7 +48,7 @@ rust_test(
     crate_root = "ops_test.rs",
     deps = [
         "//android/private/packaging/ops",
-        "//cli/archive:dx_archive_testing",
+        "//cli/archive/testing:dx_archive_testing",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

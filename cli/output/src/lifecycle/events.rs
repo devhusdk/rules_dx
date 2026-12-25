@@ -274,11 +274,11 @@ pub fn family_tools_event(entry: &FamilyToolsEvent) -> Result<Value, OutputError
 #[inline]
 pub fn config_file_event(file: &ConfigFileEvent) -> Result<Value, OutputError> {
     nonempty("tool", &file.tool)?;
-    nonempty("file", &file.file)?;
+    nonempty("path", &file.file)?;
     nonempty("role", &file.role)?;
     let mut map = base("config_file");
     let _unused33 = map.insert("tool".to_owned(), Value::String(file.tool.clone()));
-    let _unused34 = map.insert("file".to_owned(), Value::String(file.file.clone()));
+    let _unused34 = map.insert("path".to_owned(), Value::String(file.file.clone()));
     let _unused35 = map.insert("role".to_owned(), Value::String(file.role.clone()));
     if let Some(base) = file.base.as_ref() {
         nonempty("base", base)?;
@@ -371,7 +371,7 @@ pub fn coverage_event(coverage: &CoverageEvent) -> Result<Value, OutputError> {
         let _unused53 = map.insert("minimum".to_owned(), Value::from(minimum));
     }
     let _unused54 = map.insert(
-        "result".to_owned(),
+        "status".to_owned(),
         Value::String(if coverage.passed { "pass" } else { "fail" }.to_owned()),
     );
     let _unused55 = map.insert("errors".to_owned(), Value::from(coverage.errors));
@@ -394,7 +394,7 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
     nonempty("dx_version", &gate.dx_version)?;
     if !CHANGED_LINE_RESULTS.contains(&gate.result.as_str()) {
         return Err(OutputError::BadValue {
-            field: "changed_line_coverage result",
+            field: "changed_line_coverage status",
             value: gate.result.clone(),
         });
     }
@@ -432,7 +432,7 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
         nonempty("uninstrumented path", path)?;
     }
     let _unused66 = map.insert("uninstrumented".to_owned(), json!(gate.uninstrumented));
-    let _unused67 = map.insert("result".to_owned(), Value::String(gate.result.clone()));
+    let _unused67 = map.insert("status".to_owned(), Value::String(gate.result.clone()));
     let _unused68 = map.insert(
         "dx_version".to_owned(),
         Value::String(gate.dx_version.clone()),

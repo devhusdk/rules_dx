@@ -71,8 +71,8 @@ Your program writes to your terminal. When the build fails, Bazel prints the com
 
 JSON emits `command_started`, an `operation` event for each program, and `command_finished`:
 
-- A failed build adds an error such as `bazel_failed`, with Bazel's exit code in `status`. The compiler errors are only on stderr. There are no `build_failure` events, and `command_finished` has no `actions`.
-- A program that fails adds an `application_failed` error, with its exit code in `status`.
+- A failed build adds an error such as `bazel_failed`, with Bazel's exit code in `exit_code`. The compiler errors are only on stderr. There are no `build_failure` events, and `command_finished` has no `actions`.
+- A program that fails adds an `application_failed` error, with its exit code in `exit_code`.
 - Each skipped program adds a `targets_skipped` notice.
 
 ## Reports

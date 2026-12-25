@@ -102,7 +102,7 @@ fn gate_line(events: &[Value]) -> Option<String> {
     events
         .iter()
         .find(|event| {
-            event["event"] == "coverage" && event["result"] == "pass" && !event["minimum"].is_null()
+            event["event"] == "coverage" && event["status"] == "pass" && !event["minimum"].is_null()
         })
         .map(|event| {
             format!(

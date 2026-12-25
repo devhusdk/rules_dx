@@ -71,7 +71,7 @@ dx: least covered files:
 
 With a [minimum](#coverage-minimums), the line about the minimum has the total instead. A `coverage sources` line counts the lines and files dx measured, excluded and could not measure.
 
-JSON emits the events of `dx test` and a `coverage` event with the totals, such as `covered_lines` and `eligible_lines`.
+JSON emits the events of `dx test` and a `coverage` event with the totals, such as `covered_lines` and `eligible_lines`, and `status`: `pass` or `fail`.
 
 ## Reports
 

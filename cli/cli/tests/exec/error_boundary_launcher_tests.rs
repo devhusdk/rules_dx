@@ -401,7 +401,7 @@ fn a_failed_query_keeps_its_status_and_excerpt_and_never_builds() {
             outcome.context()
         );
         let error = &outcome.events()[0];
-        assert_eq!(error["status"], 7i32, "{}", outcome.context());
+        assert_eq!(error["exit_code"], 7i32, "{}", outcome.context());
         assert_eq!(error["phase"], "resolve", "{}", outcome.context());
         assert_eq!(error["truncated"], false, "{}", outcome.context());
         let excerpt = error["excerpt"].as_str().expect("excerpt");
@@ -433,7 +433,7 @@ fn a_query_that_cannot_launch_is_not_an_empty_selection() {
             outcome.context()
         );
         assert!(
-            outcome.events()[0].get("status").is_none(),
+            outcome.events()[0].get("exit_code").is_none(),
             "{}",
             outcome.context()
         );

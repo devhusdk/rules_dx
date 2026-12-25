@@ -110,7 +110,7 @@ fn the_below_minimum_error_wins_over_a_pass_event() {
     let mut cell = inputs("");
     cell.dx_rc = Some("1".to_owned());
     cell.events = [
-        r#"{"event":"coverage","result":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
+        r#"{"event":"coverage","status":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
         "not json",
         r#"{"event":"error","code":"coverage_below_minimum","message":"coverage 50% below 80%"}"#,
     ]
@@ -129,8 +129,8 @@ fn the_below_minimum_error_wins_over_a_pass_event() {
 fn a_pass_with_a_minimum_names_the_counts() {
     let mut cell = inputs("");
     cell.events = [
-        r#"{"event":"coverage","result":"pass","minimum":null,"covered_lines":1,"eligible_lines":2,"cell":"y"}"#,
-        r#"{"event":"coverage","result":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
+        r#"{"event":"coverage","status":"pass","minimum":null,"covered_lines":1,"eligible_lines":2,"cell":"y"}"#,
+        r#"{"event":"coverage","status":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
     ]
     .join("\n");
     assert_eq!(

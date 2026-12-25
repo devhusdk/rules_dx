@@ -1067,7 +1067,7 @@ mod tests {
         let json = json_events(&status_with(&files, &["status", "--output=json"]));
         let config = event(&json, "config_file");
         assert_eq!(config["tool"], "ruff");
-        assert_eq!(config["file"], "ruff.toml");
+        assert_eq!(config["path"], "ruff.toml");
     }
 
     fn assert_module_fails(module: &str, hint: &str) {

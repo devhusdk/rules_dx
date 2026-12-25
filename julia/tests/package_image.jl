@@ -1,9 +1,14 @@
+address_order(addresses) = """
+let addresses = UInt.($addresses)
+    println(evalpoly(UInt64(2), addresses[1:63] .< addresses[2:64]))
+end
+"""
+
 malloc_holes(size) = """
 let first = parse(Int, ENV["DX_TICKS"])
     holes = [Libc.malloc(size) for _ in 1:20_000 for size in $(size-40:16:size+88)][1:2:end]
     foreach(i -> Libc.free(holes[abs(i)]), first:first+length(holes)-1)
-    blocks = [Libc.malloc($size) for _ in 1:64]
-    println(count(i -> blocks[i] < blocks[i+1], 1:63))
+    $(address_order("[Libc.malloc($size) for _ in 1:64]"))
 end
 """
 
@@ -64,7 +69,7 @@ const PACKAGES = Dict(
     let first = parse(Int, ENV["DX_TICKS"])
         foreach(i -> PLACED[abs(i)] = Ref(abs(i)), first:first+63)
     end
-    println(count(i -> pointer_from_objref(PLACED[i]) < pointer_from_objref(PLACED[i+1]), 1:63))
+    $(address_order("pointer_from_objref.(PLACED)"))
 
     @noinline pair(i) = (Ref(i), Ref(-i), i)
     @noinline total(pairs...) = sum(p -> p[1][] + p[2][] + p[3], pairs)
@@ -89,9 +94,7 @@ const PACKAGES = Dict(
     const FILLERS = Ref{Any}(Any[Filler() for _ in 1:20_000])
     foreach(i -> FILLERS[][i] = nothing, 1:50:20_000)
     foreach(_ -> GC.gc(), 1:parse(Int, ENV["DX_TICKS"]))
-    let holes = [UInt(pointer_from_objref(Filler())) for _ in 1:64]
-        println(count(i -> holes[i] < holes[i+1], 1:63))
-    end
+    $(address_order("[pointer_from_objref(Filler()) for _ in 1:64]"))
 
     for i in 1:8
         item = Symbol(:Item, i)

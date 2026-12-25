@@ -125,6 +125,8 @@ DX_SUBCOMMANDS = {
     "symbols_split": "@rules_dx//deploy/private/symbols:symbols_split",
 } | _DOCS_SUBCOMMANDS | _LOCK_SUBCOMMANDS
 
+SUBCOMMAND_BINARIES = DX_SUBCOMMANDS | {"starlark_api": "@rules_dx//tools/docs/starlark:starlark_api"}
+
 DX_ARGV0_TOOLS = {
     "ghc_musl": "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",
     "msvc_lib": "@rules_dx//rust/private/tools/msvc_paths:msvc_lib",

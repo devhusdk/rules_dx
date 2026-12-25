@@ -1,10 +1,9 @@
-"""The table of the binaries that hold one dx subcommand: every DX_SUBCOMMANDS entry and starlark_api."""
+"""One test per binary that holds one dx subcommand."""
 
-load("//cli/prebuilt:tools.bzl", "DX_SUBCOMMANDS")
+load("//cli/prebuilt:tools.bzl", "SUBCOMMAND_BINARIES")
+load("//core:native_test.bzl", "native_test")
 
 visibility("private")
-
-_BINARIES = DX_SUBCOMMANDS | {"starlark_api": "//tools/docs/starlark:starlark_api"}
 
 _UNKNOWN_FLAG = "--dx-unknown-flag"
 
@@ -34,26 +33,21 @@ _STDERR = {
     "swift_lock": "--swift is missing",
 }
 
-_UNIX_ONLY = ["apple_ops"]
-
-def _test_inputs(names):
-    """Returns the data and env of a test that runs the binaries of names."""
-    unknown = [name for name in _ARGS.keys() + _STDERR.keys() + _UNIX_ONLY if name not in _BINARIES]
+def subcommand_tests(name, check):
+    """Declares `<subcommand>_<name>` for each of SUBCOMMAND_BINARIES: `check` runs the binary with its _ARGS and wants its _STDERR."""
+    unknown = [subcommand for subcommand in _ARGS.keys() + _STDERR.keys() if subcommand not in SUBCOMMAND_BINARIES]
     if unknown:
         fail("no dx subcommand is named " + ", ".join(unknown))
-    return struct(
-        data = [_BINARIES[name] for name in names],
-        env = {"DX_SUBCOMMAND_CASES": json.encode([
-            {
-                "args": _ARGS.get(name, [_UNKNOWN_FLAG]),
-                "binary": "$(rootpath {})".format(_BINARIES[name]),
-                "name": name,
-                "stderr": _STDERR.get(name, _UNKNOWN_FLAG),
-            }
-            for name in names
-        ])},
-    )
-
-SUBCOMMANDS = _test_inputs([name for name in _BINARIES if name not in _UNIX_ONLY])
-
-UNIX_SUBCOMMANDS = _test_inputs(_UNIX_ONLY)
+    for subcommand, binary in SUBCOMMAND_BINARIES.items():
+        native_test(
+            name = "{}_{}".format(subcommand, name),
+            size = "small",
+            src = check,
+            data = [binary],
+            env = {
+                "DX_SUBCOMMAND": subcommand,
+                "DX_SUBCOMMAND_ARGS": "\n".join(_ARGS.get(subcommand, [_UNKNOWN_FLAG])),
+                "DX_SUBCOMMAND_BINARY": "$(rootpath {})".format(binary),
+                "DX_SUBCOMMAND_STDERR": _STDERR.get(subcommand, _UNKNOWN_FLAG),
+            },
+        )

@@ -99,6 +99,17 @@ dx_prebuilt = use_extension("@rules_dx//core:extensions.bzl", "dx_prebuilt")
 dx_prebuilt.asset(name = "dx", os = "linux", cpu = "x86_64", url = "https://...", sha256 = "...")
 ```
 
+This replaces `dx` alone. When the release pins no other tools, a project that
+overrides only `dx` builds `quality_exec`, which starts every check, and the
+check tools such as `quality_xml` from source, which needs the Rust and C
+toolchains. To use your own binaries for them too, add one line per tool and
+platform. `cli/prebuilt/tools.bzl` lists the names:
+
+```starlark
+dx_prebuilt.asset(name = "quality_exec", os = "linux", cpu = "x86_64", url = "https://...", sha256 = "...")
+dx_prebuilt.asset(name = "quality_xml", os = "linux", cpu = "x86_64", url = "https://...", sha256 = "...")
+```
+
 `name` is the tool, and `os` and `cpu` are the `@platforms` values the binary
 runs on. A jar tool such as `javac_check` takes `os = "any"` and
 `cpu = "any"`. Only the root module's tags count.

@@ -1094,13 +1094,13 @@ mod tests {
         )
         .unwrap_err();
         let _unused4 = parse_real_request(&doc("chktex", ok.clone()), &Lists::new()).unwrap_err();
-        let diff = json!([{"name": "diff", "binary": "bin/dx", "args": ["buf_diff"]}]);
+        let diff = json!([{"name": "diff", "binary": "bin/dx", "args": ["quality_parse"]}]);
         assert_eq!(
             parse_real_request(&doc("buf", diff.clone()), &Lists::new())
                 .expect("parses")
                 .tools["buf"]
                 .path_tools,
-            [helper("diff", "bin/dx", &["buf_diff"])]
+            [helper("diff", "bin/dx", &["quality_parse"])]
         );
         let _unused5 = parse_real_request(&doc("buf", ok), &Lists::new()).unwrap_err();
         let _unused6 = parse_real_request(&doc("vale", diff), &Lists::new()).unwrap_err();

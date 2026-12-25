@@ -59,6 +59,62 @@ mod tests {
         assert!(stderr.contains(reason), "{stderr}");
     }
 
+    fn listed(job: &str, platform: &str) -> Vec<[String; 2]> {
+        dx_testing::read(&dx_testing::env_file("DX_RELEASE_ASSETS"))
+            .lines()
+            .map(|line| line.split(' ').map(str::to_owned).collect::<Vec<_>>())
+            .filter(|words| words[0] == job && (platform.is_empty() || words[2] == platform))
+            .map(|words| {
+                [
+                    words[3].clone(),
+                    words.get(4).cloned().unwrap_or_default(),
+                ]
+            })
+            .collect()
+    }
+
+    #[track_caller]
+    fn assert_ships(harness: &Harness, out: &str, job: &str, platform: &str) {
+        let mut shipped: Vec<String> = std::fs::read_dir(harness.work().join(out))
+            .expect("read the output directory")
+            .map(|entry| {
+                entry
+                    .expect("read an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        shipped.sort_unstable();
+        let mut wanted: Vec<String> = listed(job, platform)
+            .into_iter()
+            .map(|[asset, _]| asset)
+            .collect();
+        wanted.sort_unstable();
+        assert_eq!(shipped, wanted, "the {job} assets of cli/prebuilt/tools.bzl");
+    }
+
+    #[test]
+    fn the_jars_job_builds_every_listed_jar() {
+        let harness = Harness::new("jars", "echo \"${target##*:}\"");
+        dx_test_scratch::write_file(
+            harness.work(),
+            "root/release_assets",
+            &dx_testing::read(&dx_testing::env_file("DX_RELEASE_ASSETS")),
+        );
+        let jars = listed("jars", "");
+        for [_, label] in &jars {
+            let file = label.rsplit(':').next().unwrap_or(label);
+            dx_test_scratch::write_file(harness.work(), &format!("root/{file}"), label);
+        }
+        harness.stub("unzip", "");
+        dx_testing::assert_success(&harness.run("DX_JVM_TOOLS_SH", &[]));
+        assert_ships(&harness, "jars-out", "jars", "");
+        for [asset, label] in &jars {
+            assert_eq!(&harness.read(&format!("jars-out/{asset}")), label);
+        }
+    }
+
     fn cells(verify: &str) -> Harness {
         let harness = Harness::new("cells", "echo \"${target##*:}\"");
         dx_testing::shell_script(
@@ -164,6 +220,7 @@ mod tests {
     fn every_go_binary_has_the_format_of_its_host() {
         let harness = go(FORMATS);
         dx_testing::assert_success(&harness.run("DX_GO_TOOLS_SH", &[]));
+        assert_ships(&harness, "go-out", "go", "");
         let replaced = harness.read("go-out/dx-go-windows-arm64");
         assert!(replaced.contains("dx_modfmt"), "{replaced}");
         assert_refused(
@@ -173,19 +230,22 @@ mod tests {
         );
     }
 
-    fn haskell(readelf: &str) -> Output {
+    fn haskell(readelf: &str) -> (Harness, Output) {
         let harness = Harness::new("haskell", "printf '%s\\n' wrapper.sh hpc_lcov");
         dx_testing::shell_script(&harness.work().join("root/hpc_lcov"), "");
         harness.stub("readelf", readelf);
-        harness.run("DX_HASKELL_TOOLS_SH", &[("PLATFORM", "linux_arm64")])
+        let done = harness.run("DX_HASKELL_TOOLS_SH", &[("PLATFORM", "linux_arm64")]);
+        (harness, done)
     }
 
     #[test]
     fn a_linux_haskell_tool_is_static_and_uses_musl() {
-        dx_testing::assert_success(&haskell("echo LOAD"));
-        assert_refused(&haskell("echo INTERP"), "is dynamically linked");
+        let (harness, done) = haskell("echo LOAD");
+        dx_testing::assert_success(&done);
+        assert_ships(&harness, "haskell-out", "haskell", "linux_arm64");
+        assert_refused(&haskell("echo INTERP").1, "is dynamically linked");
         assert_refused(
-            &haskell("echo .note.ABI-tag"),
+            &haskell("echo .note.ABI-tag").1,
             "links glibc instead of musl",
         );
     }
@@ -219,6 +279,8 @@ mod tests {
     fn a_gmp_source_comes_from_the_first_mirror_that_serves_the_pinned_bytes() {
         let (harness, done) = gmp_sources("down changed pinned never");
         dx_testing::assert_success(&done);
+        std::fs::remove_file(harness.work().join("haskell-out/keep")).expect("remove keep");
+        assert_ships(&harness, "haskell-out", "haskell", "any");
         for source in ["source.tar.xz", "source.patch", "ghc-source.tar.xz"] {
             assert_eq!(
                 harness.read(&format!("haskell-out/dx-haskell-gmp-{source}")),

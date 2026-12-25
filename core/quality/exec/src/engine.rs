@@ -651,7 +651,10 @@ impl Engine<'_> {
             env_key::prepend_paths(&mut env, "PATH", dirs)
                 .map_err(|err| failed(tool, format!("dll search path: {err}")))?;
         }
-        if let Some(program) = argv.first() {
+        let declared = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE"]
+            .iter()
+            .any(|name| env_key::has(&env, name));
+        if !declared && let Some(program) = argv.first() {
             env.extend(launcher::runfiles_env(command.runfiles, Path::new(program)));
         }
         let short_tmp = if uses_short_tmp(self.os, command.short_tmp) {

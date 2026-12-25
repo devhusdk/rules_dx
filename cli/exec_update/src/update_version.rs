@@ -5,15 +5,14 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
-    Env, Failure, check_stdout_write, emit_built, emit_event, frozen_summary, offline_summary,
-    pre_exec, report_dx_error, report_failure,
+    Env, Failure, check_stdout_write, emit_built, emit_event, offline_summary, pre_exec,
+    report_dx_error, report_failure,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
 };
 use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
-use dx_plan::reports::plan_reports;
 use dx_update::discover::Fetch;
 use dx_update::discover::github;
 use dx_update::edit::EditError;
@@ -60,15 +59,6 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         edit_commit_json,
         ..
     } = env;
-    match plan_reports(
-        workspace,
-        invocation.command,
-        &invocation.reports,
-        &invocation.output,
-    ) {
-        Ok(_) => {}
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    }
     let [ref selector, ref version] = *invocation.targets.as_slice() else {
         return pre_exec(
             invocation.output,
@@ -92,10 +82,7 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         Ok(summary) => summary,
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     };
-    let summary = frozen_summary(
-        offline_summary(request_summary, invocation.offline),
-        invocation.frozen,
-    );
+    let summary = offline_summary(request_summary, invocation.offline);
     let verbose = invocation.chatty();
     if !invocation.applies() {
         return check_edit(
@@ -212,9 +199,6 @@ fn finish_pins(
         err,
         ..
     } = io;
-    if invocation.frozen && !lock_is_behind(request, workspace) {
-        return emit_update_no_change(invocation, out, request, planned, verbose);
-    }
     let selector = request.selector();
     if let Err(exit) = dep_edit::preflight(
         &EDIT_VERB,

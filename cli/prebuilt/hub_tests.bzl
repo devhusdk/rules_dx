@@ -382,7 +382,7 @@ def _prebuilt_error(prebuilt):
 
 def _prebuilt_file_checks():
     good = {"release": "topiary-1a2b", "sha256": {"linux_x86_64": _HASH}}
-    archive = {"key": "k", "release": "llvm_runtimes-1a2b", "sha256": {"macos_aarch64": _HASH}}
+    archive = {"inputs_sha256": "k", "release": "llvm_runtimes-1a2b", "sha256": {"macos_aarch64": _HASH}}
     urls = "urls is a non-empty list of https URLs with {release} and {asset}"
     shape = "takes tools, an entry by tool, and urls"
     return [
@@ -411,7 +411,7 @@ def _prebuilt_file_checks():
         expect_equal("the hub's prebuilt.bzl holds every checked entry, archives too", prebuilt_bzl(_read({"llvm_runtimes": archive, "topiary": good}).entries).split("PREBUILT = ")[1], json.encode_indent({"llvm_runtimes": archive, "topiary": good}, indent = "    ") + "\n"),
         expect_true("the hub writes prebuilt.bzl from its pins", "topiary-1a2b" in _hub([_mod("rules_dx", True)], prebuilt = {"topiary": good}).files["prebuilt.bzl"]),
         expect_equal("an archive entry names no hub release", _read({"llvm_runtimes": archive}).urls, {}),
-        expect_contains("an archive entry names its key", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes a key, a release name"),
+        expect_contains("an archive entry names the hash of its inputs", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes an inputs_sha256, a release name"),
         expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),
     ]
 

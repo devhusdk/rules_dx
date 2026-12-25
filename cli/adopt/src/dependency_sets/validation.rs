@@ -90,6 +90,20 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
             });
         }
     }
+    if set.ecosystem == Ecosystem::Npm {
+        let want = set.ecosystem.lockfile();
+        if let Some(lock) = set
+            .locks
+            .iter()
+            .find(|lock| lock.rsplit('/').next() != Some(want))
+        {
+            return Err(DependencySetsError::InvalidLock {
+                name: name.clone(),
+                path: lock.clone(),
+                want,
+            });
+        }
+    }
     if let Some(repository) = set.repository.as_ref()
         && !valid_repository(repository)
     {

@@ -68,31 +68,35 @@ fn assert_listed(file: &str, table: &str, keys: Vec<&'static str>) {
 
 #[test]
 fn config_page_lists_every_security_key() {
-    use crate::exception::{RiskException, SecurityFile, UncoveredAcceptance};
+    use crate::exception::{ExceptionEntry, SecurityFile, UncoveredEntry};
     assert_listed("security.toml", "top level", SecurityFile::key_names());
     assert_listed(
         "security.toml",
         "`[[exception]]`",
-        RiskException::key_names(),
+        ExceptionEntry::key_names(),
     );
     assert_listed(
         "security.toml",
         "`[[uncovered]]`",
-        UncoveredAcceptance::key_names(),
+        UncoveredEntry::key_names(),
     );
 }
 
 #[test]
 fn config_page_lists_every_license_key() {
     use crate::license_policy::{
-        Distribution, LicenseException, LicenseInventory, LicensesFile, PolicyFile, PolicyLists,
-        SetReview,
+        Distribution, FamilyReview, LicenseException, LicenseInventory, LicensesFile, PolicyFile,
+        PolicyLists,
     };
     let file = "license.toml";
     assert_listed(file, "top level", LicensesFile::key_names());
     assert_listed(file, "`[policy]`", PolicyFile::key_names());
     assert_listed(file, "`[policy.distributed]`", PolicyLists::key_names());
-    assert_listed(file, "`[policy.sets.<set>]`", SetReview::key_names());
+    assert_listed(
+        file,
+        "`[policy.families.<family>]`",
+        FamilyReview::key_names(),
+    );
     assert_listed(file, "`[distribution]`", Distribution::key_names());
     assert_listed(file, "`[[exception]]`", LicenseException::key_names());
     assert_listed(file, "`[[inventory]]`", LicenseInventory::key_names());

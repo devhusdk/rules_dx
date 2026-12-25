@@ -6,10 +6,7 @@ exports_files(["compiler/src/main/schema/capnp/java.capnp"])
 cc_binary(
     name = "capnpc-java",
     srcs = ["compiler/src/main/cpp/capnpc-java.c++"],
-    copts = [
-        "-std=c++17",
-        "-w",
-    ],
+    copts = ["-w"],
     visibility = ["//visibility:public"],
     deps = ["@dx_capnproto//src/capnp:capnpc"],
 )

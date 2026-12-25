@@ -5,7 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "cc_coverage_settings")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:coverage_tools.bzl", "coverage_tool", "coverage_tool_attrs", "coverage_tools_initializer")
-load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates")
+load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_rejection")
 load("//core:fuzz.bzl", "dx_fuzz_runner")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
@@ -29,7 +29,7 @@ load(
 )
 load("//ocaml/private/rules:signature.bzl", _ocaml_signature = "ocaml_signature")
 load(":kwargs.bzl", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults", _OCAML_COMPATIBLE_WITH = "OCAML_COMPATIBLE_WITH")
-load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
+load(":providers.bzl", "OCamlCmtInfo", "WARNINGS_AS_ERRORS_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
 
 visibility("public")
 
@@ -287,16 +287,26 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
     dx_declare_library(forward_rule, name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
 
-def _strict_kwargs(kwargs):
+def ocaml_warnings_rejection(kind, name, opts, warnings_as_errors):
+    """Returns the rejection for opts that change the warnings without warnings_as_errors = False, or None."""
+    own = own_warning_flags(opts) if type(opts) == "list" and warnings_as_errors != False else []
+    if not own:
+        return None
+    return dx_rejection(kind, name, "sets {} in opts, but rules_dx sets the OCaml warnings. Fix the warning in the source, or set warnings_as_errors = False to use your own warning flags.".format(", ".join(own)))
+
+def _strict_kwargs(kind, name, kwargs):
+    rejection = ocaml_warnings_rejection(kind, name, kwargs.get("opts"), kwargs.get("warnings_as_errors"))
+    if rejection != None:
+        fail(rejection)
     opts = warning_opts(bin_annot_opts(kwargs.get("opts")), kwargs.get("warnings_as_errors"))
     kwargs, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_OPTS)
     return dict(kwargs, opts = opts + warning_flags)
 
-def _compile_kwargs(kwargs, src, sig, instrument_coverage, coverage_ppx):
+def _compile_kwargs(kind, name, kwargs, src, sig, instrument_coverage, coverage_ppx):
     """Returns the kwargs a rule that compiles src needs: sig, the warning set and coverage."""
     if sig != None:
         kwargs = dict(kwargs, sig = sig)
-    kwargs = _strict_kwargs(kwargs)
+    kwargs = _strict_kwargs(kind, name, kwargs)
     return ocaml_coverage_kwargs(kwargs, src, native.package_name(), coverage_ppx) if instrument_coverage else kwargs
 
 def ocaml_module(name, src, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
@@ -305,12 +315,12 @@ def ocaml_module(name, src, sig = None, visibility = None, instrument_coverage =
         module_name = ocaml_default_module_name(name, sig)
         if module_name != None:
             kwargs["module_name"] = module_name
-    kwargs = _compile_kwargs(kwargs, src, sig, instrument_coverage, coverage_ppx)
+    kwargs = _compile_kwargs("ocaml_module", name, kwargs, src, sig, instrument_coverage, coverage_ppx)
     _library_shape(name, _ocaml_module, _module_forward, owned_sources(src, sig), visibility, dict(kwargs, src = src), {"instrument_coverage": instrument_coverage})
 
 def ocaml_signature(name, src, visibility = None, **kwargs):
     """One OCaml interface that modules name in sig."""
-    kwargs = _strict_kwargs(kwargs)
+    kwargs = _strict_kwargs("ocaml_signature", name, kwargs)
     _library_shape(name, _ocaml_signature, _signature_forward, owned_sources(src), visibility, dict(kwargs, src = src))
 
 def ocaml_library(name, visibility = None, **kwargs):
@@ -321,7 +331,7 @@ def ocaml_binary(name, *, main = None, sig = None, visibility = None, instrument
     """A program built from `main`, by default `<name>.ml`; bytecode on the pinned ocamlrun."""
     main = dx_infer_main("ocaml_binary", name, main, None, dx_main_candidates(name, ".ml"))
     kwargs = ocaml_with_defaults(kwargs)
-    upstream = dx_binary_upstream_kwargs(_compile_kwargs(kwargs, main, sig, instrument_coverage, coverage_ppx), None)
+    upstream = dx_binary_upstream_kwargs(_compile_kwargs("ocaml_binary", name, kwargs, main, sig, instrument_coverage, coverage_ppx), None)
     _ocaml_binary(name = name + "_upstream", main = main, **upstream)
     _ocaml_forward_binary(
         name = name,
@@ -339,7 +349,7 @@ def ocaml_test(name, *, main = None, **kwargs):
 def _test_shape(kind, name, forward_rule, main, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
     main = dx_infer_main(kind, name, main, None, dx_main_candidates(name, ".ml"))
     kwargs = ocaml_with_defaults(kwargs)
-    upstream = ocaml_test_upstream_kwargs(dx_test_upstream_kwargs(_compile_kwargs(kwargs, main, sig, instrument_coverage, coverage_ppx)))
+    upstream = ocaml_test_upstream_kwargs(dx_test_upstream_kwargs(_compile_kwargs(kind, name, kwargs, main, sig, instrument_coverage, coverage_ppx)))
     _ocaml_binary(name = name + "_upstream", testonly = True, main = main, **upstream)
     forward_rule(
         name = name,
@@ -354,7 +364,7 @@ def _test_shape(kind, name, forward_rule, main, sig = None, visibility = None, i
 def ocaml_fuzz_test(name, *, main = None, visibility = None, tags = None, **kwargs):
     """A Crowbar test plus a `<name>_run` runner for `dx fuzz`."""
     _test_shape("ocaml_fuzz_test", name, _ocaml_forward_test, main, visibility = visibility, tags = merge_tags(tags, "dx-fuzz"), **with_default_size(kwargs))
-    dx_fuzz_runner(name, ":" + name, engine = "crowbar", visibility = visibility)
+    dx_fuzz_runner(name, ":" + name, engine = "crowbar", args = kwargs.get("args"), env = kwargs.get("env"), data = kwargs.get("data"), toolchains = kwargs.get("toolchains"), visibility = visibility)
 
 _ocaml_benchmark_lib = dx_private_dep_rule(
     Label("//ocaml/private/bench:dx_bench"),

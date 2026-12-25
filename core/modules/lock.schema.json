@@ -34,6 +34,7 @@
       "uniqueItems": true,
       "items": {"type": "string", "minLength": 1}
     },
+    "swift_language_mode": {"enum": ["4", "4.2", "5", "6"]},
     "names": {
       "type": "array",
       "uniqueItems": true,
@@ -132,6 +133,8 @@
           "minProperties": 1,
           "additionalProperties": {"type": "string", "minLength": 1}
         },
+        "swift_c_standard": {"type": ["string", "null"], "minLength": 1},
+        "swift_cxx_standard": {"type": ["string", "null"], "minLength": 1},
         "swift_products": {
           "type": "object",
           "additionalProperties": {
@@ -148,18 +151,41 @@
             "additionalProperties": false,
             "required": ["deps", "module", "path", "product_deps", "srcs"],
             "properties": {
+              "copts": {"$ref": "#/$defs/strings"},
               "defines": {"$ref": "#/$defs/strings"},
               "deps": {"$ref": "#/$defs/strings"},
+              "experimental_features": {"$ref": "#/$defs/strings"},
               "header_paths": {"$ref": "#/$defs/strings"},
               "include": {"type": "string", "minLength": 1},
               "kind": {"enum": ["clang"]},
+              "language_mode": {"$ref": "#/$defs/swift_language_mode"},
+              "linkopts": {"$ref": "#/$defs/strings"},
               "module": {"type": "string", "minLength": 1},
               "path": {"type": "string", "minLength": 1},
               "product_deps": {"$ref": "#/$defs/strings"},
-              "srcs": {"$ref": "#/$defs/strings"}
+              "srcs": {"$ref": "#/$defs/strings"},
+              "upcoming_features": {"$ref": "#/$defs/strings"},
+              "variants": {
+                "type": "object",
+                "propertyNames": {"pattern": "^(ios|linux|macos|windows)_(debug|release)$"},
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "copts": {"$ref": "#/$defs/strings"},
+                    "defines": {"$ref": "#/$defs/strings"},
+                    "experimental_features": {"$ref": "#/$defs/strings"},
+                    "header_paths": {"$ref": "#/$defs/strings"},
+                    "language_mode": {"$ref": "#/$defs/swift_language_mode"},
+                    "linkopts": {"$ref": "#/$defs/strings"},
+                    "upcoming_features": {"$ref": "#/$defs/strings"}
+                  }
+                }
+              }
             }
           }
-        }
+        },
+        "swift_traits": {"$ref": "#/$defs/strings"}
       }
     }
   }

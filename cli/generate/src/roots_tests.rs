@@ -10,7 +10,7 @@ use crate::{Detected, GITIGNORE, SyncReport, sync};
 
 const BLOCK: &str = "# dx:begin\n/ruff.toml\n# dx:end\n";
 const MODULE: &str = "module(name = \"ws\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
-const OFF: &str = "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"python\", disabled = True)\n";
+const OFF: &str = "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"python\", lint = [], format = [], typecheck = [])\n";
 const RECORD: &str = ".cache/dx/config/ruff/root.toml";
 const RUFF: &str = "ruff.toml";
 const VALE: &str = ".vale.ini";

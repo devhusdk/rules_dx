@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_inputs", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
 load("//core/testing:defs.bzl", "expect_equal", "target_test")
 load("//javascript/private:defs.bzl", "javascript_binary_rejection", "javascript_binary_upstream_data", "javascript_test_rejection")
@@ -38,9 +38,27 @@ def javascript_wrapper_contract_tests(name):
                 "javascript_test //javascript/tests:t runner must be \"jest\" or \"node\", got \"vitest\".",
             ),
             expect_equal(
-                "jest needs node_modules",
+                "jest uses the npm packages and manifest of the root package unless set",
+                [
+                    node_jest_inputs("jest", None, None),
+                    node_jest_inputs("jest", "//web:node_modules", None),
+                    node_jest_inputs("jest", None, "//web:package_json"),
+                ],
+                [
+                    struct(node_modules = "//:node_modules", package_json = "//:package_json"),
+                    struct(node_modules = "//web:node_modules", package_json = "//:package_json"),
+                    struct(node_modules = "//:node_modules", package_json = "//web:package_json"),
+                ],
+            ),
+            expect_equal(
+                "plain Node gets no npm packages or manifest by default",
+                node_jest_inputs("node", None, None),
+                struct(node_modules = None, package_json = None),
+            ),
+            expect_equal(
+                "jest without node_modules is clean",
                 javascript_test_rejection("t", "jest", None, None, {}),
-                "javascript_test //javascript/tests:t with runner = \"jest\" needs node_modules.",
+                None,
             ),
             expect_equal(
                 "jest rejects main",
@@ -71,10 +89,11 @@ def javascript_wrapper_contract_tests(name):
                 "a macro that always runs jest names itself",
                 [
                     node_fixed_runner_rejection("vue_test", "t", "jest", node_modules, kwargs)
-                    for node_modules, kwargs in [(None, {}), ("//:nm", {"auto_configure_reporters": False}), ("//:nm", {"snapshots": True})]
+                    for node_modules, kwargs in [(None, {}), ("//:nm", {"config": "jest.config.cjs"}), ("//:nm", {"auto_configure_reporters": False}), ("//:nm", {"snapshots": True})]
                 ],
                 [
                     "vue_test //javascript/tests:t needs node_modules.",
+                    "vue_test //javascript/tests:t sets `config` itself.",
                     "vue_test //javascript/tests:t keeps the standard reporters.",
                     None,
                 ],

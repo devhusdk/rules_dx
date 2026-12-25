@@ -67,7 +67,26 @@ Declare fuzz targets in a `BUILD` file, the file in each package directory that 
 - `<name>_bin` is the private program. `ocaml_fuzz_test` has none: `<name>` holds the source itself.
 - `<name>_run` is the runner dx calls.
 
-`args` and `target_compatible_with` go to `<name>`. `go_fuzz_test` also passes `size`, `timeout`, `env`, `data`, `flaky`, `local` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. `ocaml_fuzz_test` takes the attributes of `ocaml_test`. Your `tags` are merged with `dx-fuzz`.
+`args` goes to `<name>`, `env` goes to `<name>_run`, and `target_compatible_with`, `deprecation` and `toolchains` go to `<name>` and `<name>_bin`. `args` and `env` can use the make variables of `toolchains`. `go_fuzz_test` also passes `size`, `timeout`, `env`, `data`, `flaky`, `local` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. `ocaml_fuzz_test` takes the attributes of `ocaml_test`. Your `tags` are merged with `dx-fuzz`. A fuzz target is always `testonly`, so `testonly = False` is an error.
+
+`dx fuzz` runs the program with the `args` and `env` of the target, also when it replays a crash:
+
+```starlark
+cc_fuzz_test(
+    name = "parser_fuzz",
+    srcs = ["parser_fuzz.cc"],
+    args = [
+        "-dict=$(rootpath parser.dict)",
+        "-max_len=4096",
+    ],
+    data = ["parser.dict"],
+)
+```
+
+- When `args` and dx set the same flag, such as `-max_total_time`, the value from dx wins.
+- A replay leaves out arguments that do not start with `-`, such as a corpus directory, for the libFuzzer and Jazzer engines.
+- Go and Jazzer programs start in a temporary directory. dx makes a file path in `args` absolute, but not one in `env`.
+- With `ocaml_fuzz_test`, `args` can only hold `-r <n>` or `--repeat=<n>`, the number of inputs per seed (500 by default), `-v` or `--verbose`, and `-s <n>` or `--seed=<n>`. The seed counts only for `dx test`: `dx fuzz` picks its own.
 
 | Language | Macro | Load from | Notes |
 | --- | --- | --- | --- |
@@ -76,8 +95,8 @@ Declare fuzz targets in a `BUILD` file, the file in each package directory that 
 | D | `d_fuzz_test(name, srcs)` | `@rules_dx//d:defs.bzl` | Builds with LDC's `-fsanitize=fuzzer,address` and the pinned LLVM's libFuzzer. `srcs` define `LLVMFuzzerTestOneInput`, for example through `ldc.libfuzzer`. |
 | Rust | `rust_fuzz_test(name, srcs, deps = ["@crates//libfuzzer-sys"])` | `@rules_dx//rust:defs.bzl` | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `@crates` is your own crate hub. Linux, macOS and Windows x86_64. On Windows a panic writes a crash file when `libfuzzer-sys` is 0.4.9 to 0.4.13. A direct call to `std::process::abort` writes none there. |
 | Python | `python_fuzz_test(name, srcs, deps = ["@pypi//atheris"])` | `@rules_dx//python:defs.bzl` | A binary that calls `atheris.Setup` and `atheris.Fuzz`. Linux x86_64 only. |
-| JavaScript | `javascript_fuzz_test(name, srcs, node_modules)` | `@rules_dx//javascript:defs.bzl` | Runs the `fuzz(data)` function that `main` (`<name>.js`, `.mjs` or `.cjs` in `srcs`, else the single source) exports with [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js). |
-| TypeScript | `typescript_fuzz_test(name, srcs, node_modules)` | `@rules_dx//typescript:defs.bzl` | Same as JavaScript, with `.ts`, `.mts` or `.cts`. |
+| JavaScript | `javascript_fuzz_test(name, srcs)` | `@rules_dx//javascript:defs.bzl` | Runs the `fuzz(data)` function that `main` (`<name>.js`, `.mjs` or `.cjs` in `srcs`, else the single source) exports with [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js). |
+| TypeScript | `typescript_fuzz_test(name, srcs)` | `@rules_dx//typescript:defs.bzl` | Same as JavaScript, with `.ts`, `.mts` or `.cts`. |
 | C# | `csharp_fuzz_test(name, srcs, deps)` | `@rules_dx//csharp:defs.bzl` | A harness that calls `Fuzzer.LibFuzzer.Run` from SharpFuzz. Each library in `deps` is instrumented at build time. NuGet packages are not. Linux and macOS. |
 | F# | `fsharp_fuzz_test(name, srcs, deps)` | `@rules_dx//fsharp:defs.bzl` | Same as C# with an F# harness. Linux and macOS. |
 | OCaml | `ocaml_fuzz_test(name, main, deps)` | `@rules_dx//ocaml:defs.bzl` | Runs Crowbar with fresh seeds until the budget is up. |
@@ -86,7 +105,7 @@ Declare fuzz targets in a `BUILD` file, the file in each package directory that 
 | Scala | `scala_fuzz_test(name, srcs, target_class)` | `@rules_dx//scala:defs.bzl` | Same as Java. The method is on a top-level `object`. |
 | Swift | `swift_fuzz_test(name, srcs)` | `@rules_dx//swift:defs.bzl` | A libFuzzer binary with AddressSanitizer. The source exports `LLVMFuzzerTestOneInput` with `@_cdecl`. Linux only. |
 
-For Jazzer.js, list `@jazzer.js/core` in `package.json` so `node_modules` links it. With pnpm, add `packageExtensions` that give `@jazzer.js/bug-detectors` the deps `@babel/core` and `@babel/types`, and give `@jazzer.js/instrumentor` the dep `@babel/types`. Jazzer.js runs on Linux, macOS arm64 and x64, and Windows x64.
+For Jazzer.js, list `@jazzer.js/core` in the root `package.json`, or set `node_modules` to the packages of another one. With pnpm, add `packageExtensions` that give `@jazzer.js/bug-detectors` the deps `@babel/core` and `@babel/types`, and give `@jazzer.js/instrumentor` the dep `@babel/types`. Jazzer.js runs on Linux, macOS arm64 and x64, and Windows x64.
 
 ## Write your own runner
 

@@ -277,7 +277,6 @@ rust_test(
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
-        "//core/quality/request:quality_real_tools",
         "//core/quality/request:quality_request",
         "//core/quality/result:quality_result",
         "//rust:prost",

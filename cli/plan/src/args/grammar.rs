@@ -177,7 +177,6 @@ pub(crate) struct Flags {
     pub budget: Option<String>,
     pub bundle: Option<String>,
     pub capabilities: bool,
-    pub cases: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
     pub color: Option<String>,
@@ -194,7 +193,6 @@ pub(crate) struct Flags {
     pub fail_on: Option<String>,
     pub files: bool,
     pub force: bool,
-    pub frozen: bool,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -685,13 +683,6 @@ flag_group! {
 }
 
 flag_group! {
-    FrozenFlag, {
-        #[arg(long, overrides_with = "frozen", help = "Keep manifest and lock resolution unchanged")]
-        frozen: bool,
-    }
-}
-
-flag_group! {
     OutdatedFlag, {
         #[arg(long, overrides_with = "outdated", help = "List packages whose newest stable version is outside the declared range (not with --apply, --pr or a version)")]
         outdated: bool,
@@ -700,28 +691,28 @@ flag_group! {
 
 flag_group! {
     CleanBazelFlag, {
-        #[arg(long = "bazel", overrides_with = "clean_bazel", help = "Also run `bazel clean`")]
+        #[arg(long = "bazel", overrides_with = "clean_bazel", conflicts_with = "expunge", help = "Also run `bazel clean` (not with --expunge)")]
         clean_bazel: bool,
     }
 }
 
 flag_group! {
     ExpungeFlag, {
-        #[arg(long, overrides_with = "expunge", help = "Also run `bazel clean --expunge`")]
+        #[arg(long, overrides_with = "expunge", conflicts_with = "clean_bazel", help = "Also run `bazel clean --expunge` (not with --bazel)")]
         expunge: bool,
     }
 }
 
 flag_group! {
     PruneFlag, {
-        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply; not with --frozen)")]
+        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply)")]
         prune: bool,
     }
 }
 
 flag_group! {
     AddMissingFlag, {
-        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest stable version (needs --apply; not with --frozen or --offline)")]
+        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest stable version (needs --apply; not with --offline)")]
         add_missing: bool,
     }
 }
@@ -967,7 +958,6 @@ command_args! {
     Security => 0, BazelTail, {
         output: OutputFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         fail_on: FailOnFlag,
         accept: AcceptArgs,
         verify: VerifyArgs,
@@ -977,7 +967,6 @@ command_args! {
     License => 1, NoPassthroughTail, {
         output: OutputFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         fail_on: FailOnFlag,
         accept: AcceptArgs,
         report: ReportFlag,
@@ -1005,7 +994,6 @@ command_args! {
         include_edits: IncludeEditsFlag,
         max_findings: MaxFindingsFlag,
         apply: ApplyFlag,
-        unsafe_fixes: UnsafeFlag,
         fail_on: FailOnFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -1017,7 +1005,6 @@ command_args! {
         include_edits: IncludeEditsFlag,
         max_findings: MaxFindingsFlag,
         apply: ApplyFlag,
-        unsafe_fixes: UnsafeFlag,
         fail_on: FailOnFlag,
         here: HereFlag,
     };
@@ -1102,7 +1089,6 @@ command_args! {
         output: OutputFlag,
         fail_on: FailOnFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         apply: ApplyFlag,
         outdated: OutdatedFlag,
         prune: PruneFlag,

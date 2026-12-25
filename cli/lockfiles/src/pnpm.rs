@@ -13,11 +13,24 @@ pub struct Dependency {
     pub version: String,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Package {
     pub name: String,
+    pub reference: String,
     pub resolution: BTreeMap<String, String>,
-    pub version: String,
+    pub version: Option<String>,
+}
+
+impl Package {
+    #[inline]
+    #[must_use]
+    pub fn is_from_registry(&self) -> bool {
+        is_registry_reference(&self.reference)
+    }
+}
+
+fn is_registry_reference(reference: &str) -> bool {
+    !reference.contains(':')
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -104,7 +117,7 @@ fn read_importer(key: &str, body: &Value, lock: &mut Lock) -> Result<(), Error> 
 }
 
 fn package(key: &str, detail: &Value) -> Result<Package, Error> {
-    let (name, version) =
+    let (name, reference) =
         split_key(key).ok_or_else(|| Error::new(format!("cannot resolve package key `{key}`")))?;
     let resolution = detail
         .get("resolution")
@@ -113,18 +126,23 @@ fn package(key: &str, detail: &Value) -> Result<Package, Error> {
         .flatten()
         .filter_map(|(field, value)| Some((field.as_str()?.to_owned(), value.as_str()?.to_owned())))
         .collect();
+    let version = detail
+        .get("version")
+        .and_then(Value::as_str)
+        .or_else(|| is_registry_reference(reference).then_some(reference));
     Ok(Package {
         name: name.to_owned(),
+        reference: reference.to_owned(),
         resolution,
-        version: version.to_owned(),
+        version: version.map(str::to_owned),
     })
 }
 
 fn split_key(key: &str) -> Option<(&str, &str)> {
     let (at, _) = key.char_indices().skip(1).find(|&(_, ch)| ch == '@')?;
     let (name, rest) = key.split_at_checked(at)?;
-    let version = rest.strip_prefix('@')?.split('(').next()?;
-    (!version.is_empty()).then_some((name, version))
+    let reference = rest.strip_prefix('@')?.split('(').next()?;
+    (!reference.is_empty()).then_some((name, reference))
 }
 
 fn mapping<'value>(value: &'value Value, place: &str) -> Result<&'value Mapping, Error> {
@@ -172,11 +190,12 @@ mod tests {
         };
         let package = |name: &str, version: &str, resolution: &[(&str, &str)]| Package {
             name: name.to_owned(),
+            reference: version.to_owned(),
             resolution: resolution
                 .iter()
                 .map(|&(field, value)| (field.to_owned(), value.to_owned()))
                 .collect(),
-            version: version.to_owned(),
+            version: Some(version.to_owned()),
         };
         assert_eq!(
             lock(text),
@@ -197,6 +216,38 @@ mod tests {
                 ],
             }))
         );
+    }
+
+    #[test]
+    fn a_package_from_elsewhere_takes_the_version_the_lock_records() {
+        for (entry, reference, version, from_registry) in [
+            ("foo@1.2.0: {}", "1.2.0", Some("1.2.0"), true),
+            (
+                "foo@https://host/foo.tgz: {version: 1.2.0}",
+                "https://host/foo.tgz",
+                Some("1.2.0"),
+                false,
+            ),
+            (
+                "foo@file:foo.tgz: {version: 1.2.0}",
+                "file:foo.tgz",
+                Some("1.2.0"),
+                false,
+            ),
+            (
+                "foo@git+https://host/foo.git#abc: {}",
+                "git+https://host/foo.git#abc",
+                None,
+                false,
+            ),
+        ] {
+            let text = format!("lockfileVersion: '9.0'\npackages:\n  {entry}\n");
+            let packages = lock(&text).expect(entry).expect(entry).packages;
+            assert_eq!(packages.len(), 1, "{entry}");
+            assert_eq!(packages[0].reference, reference, "{entry}");
+            assert_eq!(packages[0].version.as_deref(), version, "{entry}");
+            assert_eq!(packages[0].is_from_registry(), from_registry, "{entry}");
+        }
     }
 
     #[test]

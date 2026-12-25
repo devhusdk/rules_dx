@@ -102,7 +102,7 @@ _pypi_config = rule(
     },
 )
 
-def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, api_compat = "fail", api_baseline = "registry", api_package = "", api_src = "", size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, api_compat = "fail", api_baseline = None, api_package = "", api_src = "", size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes one wheel plus an optional sdist as a local-first PyPI deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     name_error = pypi_name_error(name)
@@ -111,7 +111,10 @@ def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_
     api_error = api_compat_error("pypi_deploy", api_compat, api_baseline)
     if api_error != "":
         fail(api_error + " (in " + native.package_name() + ":" + name + ")")
-    if api_compat != "off" and api_baseline == "git" and api_src == "":
+    if api_compat == "off" and (api_package != "" or api_src != ""):
+        fail("pypi_deploy: api_package and api_src have no effect with api_compat = \"off\"; remove them (in " +
+             native.package_name() + ":" + name + ")")
+    if api_baseline == "git" and api_src == "":
         fail("pypi_deploy: api_baseline = \"git\" needs api_src (in " +
              native.package_name() + ":" + name + ")")
     registry_error = pypi_registry_url_error(registry_url)

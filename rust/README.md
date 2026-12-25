@@ -147,6 +147,28 @@ under `#[cfg(test)]` that may write one. When only a macro or derive outside
 `#[cfg(test)]` writes your tests, add the `rust_test` yourself. `dx generate`
 then keeps it.
 
+When a test compiles the sources of a library itself instead of using `crate`,
+name the library in `coverage_lib`. Coverage then counts those sources as
+production code. `dx generate` writes it for you:
+
+```python
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "parser",
+    srcs = ["src/lib.rs"],
+)
+
+rust_test(
+    name = "parser_test",
+    srcs = [
+        "src/lib.rs",
+        "src/tests.rs",
+    ],
+    coverage_lib = ":parser",
+)
+```
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:
@@ -324,6 +346,25 @@ host building for Linux, the linker can take the library's `.so` instead, and
 the binary fails with `cannot open shared object file`. If the sandbox is off,
 set `linkstatic = True` on those `cc_library` targets.
 
+A Windows program finds a DLL that lies next to it. List the DLLs in
+`runtime_dlls` of a `rust_binary` or `rust_test`:
+
+```python
+load("@rules_dx//platforms:defs.bzl", "platform_select")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "viewer",
+    srcs = ["main.rs"],
+    runtime_dlls = platform_select({
+        "windows": ["//third_party/codec:codec.dll"],
+        "default": [],
+    }),
+)
+```
+
+Two DLLs with the same file name fail the build.
+
 To pass options to the linker, set `linkopts`. `platform_select` picks them per
 platform:
 
@@ -414,6 +455,8 @@ let input = std::fs::read_to_string(format!("/{path}")).unwrap();
 
 A test is for WASI or for other platforms, not both: write one `rust_test` for
 each. Proc macros and build scripts still build for the execution platform.
+`coverage_lib` and `runtime_dlls` are for native tests: on a WASI test they are
+an error.
 
 To check a built WASI binary from the outside, write a native `rust_test`:
 

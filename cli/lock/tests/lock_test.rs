@@ -1133,6 +1133,8 @@ mod tests {
         let mut lock: serde_json::Value =
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         lock["packages"][0]["extra"] = serde_json::json!({
+            "swift_c_standard": null,
+            "swift_cxx_standard": "c++20",
             "swift_products": {"A": ["A"]},
             "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
         });

@@ -29,6 +29,7 @@ impl fmt::Debug for Swift<'_> {
 struct Pin {
     identity: String,
     strip_prefix: String,
+    traits: Option<BTreeSet<String>>,
     url: String,
     version: String,
 }
@@ -36,17 +37,27 @@ struct Pin {
 struct Described {
     pin: Pin,
     products: BTreeMap<String, Vec<String>>,
-    settings: BTreeMap<String, Settings>,
+    settings: BTreeMap<String, Map<String, Value>>,
     sha256: String,
+    standards: [(&'static str, Value); 2],
     targets: BTreeMap<String, Value>,
 }
 
+const PLATFORMS: [&str; 4] = ["ios", "linux", "macos", "windows"];
+const CONFIGURATIONS: [&str; 2] = ["debug", "release"];
+const LANGUAGE_MODES: [&str; 4] = ["4", "4.2", "5", "6"];
+
 #[derive(Default)]
 struct Settings {
-    c_defines: Vec<String>,
+    cxx_interoperability: bool,
+    default_isolation: Option<String>,
     defines: Vec<String>,
+    experimental_features: Vec<String>,
     header_paths: Vec<String>,
-    include: String,
+    language_mode: Option<&'static str>,
+    linkopts: Vec<String>,
+    strict_memory_safety: bool,
+    upcoming_features: Vec<String>,
 }
 
 impl<'a> Swift<'a> {
@@ -78,21 +89,35 @@ impl<'a> Swift<'a> {
         .map_err(|error| failed(error.to_string()))?;
         let package = source.join(&pin.strip_prefix);
         let dumped = self
-            .package_json(scratch, &package, "dump-package", &[])
+            .package_json(scratch, &package, &["dump-package"])
             .map_err(failed)?;
         if !elements(dumped.get("dependencies")).is_empty() {
             return Err(failed("declares dependencies on other packages; only packages without dependencies are supported".to_owned()));
         }
+        let traits = enabled_traits(&dumped, pin.traits.as_ref()).map_err(failed)?;
+        let list = Vec::from_iter(traits.iter().map(String::as_str)).join(",");
+        let mut args = Vec::new();
+        if !list.is_empty() {
+            args.extend(["--traits", &list]);
+        } else if pin.traits.is_some() {
+            args.push("--disable-default-traits");
+        }
+        args.extend(["describe", "--type", "json"]);
         let described = self
-            .package_json(scratch, &package, "describe", &["--type", "json"])
+            .package_json(scratch, &package, &args)
             .map_err(failed)?;
-        let (settings, conditional) = target_settings(&dumped).map_err(failed)?;
-        let (products, targets) = library_targets(&described, &conditional).map_err(failed)?;
+        let (products, targets) = library_targets(&described).map_err(failed)?;
+        let settings = target_settings(&dumped, &targets, &traits).map_err(failed)?;
         Ok(Described {
             pin,
             products,
             settings,
             sha256,
+            standards: [
+                ("swift_c_standard", "cLanguageStandard"),
+                ("swift_cxx_standard", "cxxLanguageStandard"),
+            ]
+            .map(|(key, declared)| (key, dumped.get(declared).cloned().unwrap_or_default())),
             targets,
         })
     }
@@ -112,7 +137,6 @@ impl<'a> Swift<'a> {
         &self,
         scratch: &Scratch,
         package: &std::path::Path,
-        command: &str,
         args: &[&str],
     ) -> Result<Value, String> {
         let mut swift = scratch.command(&self.binary);
@@ -120,7 +144,6 @@ impl<'a> Swift<'a> {
             swift
                 .arg("package")
                 .arg("--disable-sandbox")
-                .arg(command)
                 .args(args)
                 .current_dir(package),
             RESOLVER_TIMEOUT,
@@ -130,9 +153,14 @@ impl<'a> Swift<'a> {
     }
 
     fn pins(&self, scratch: &Scratch) -> Result<Vec<Pin>, Error> {
+        let dumped = self
+            .package_json(scratch, scratch.set(), &["dump-package"])
+            .map_err(|message| Error::new(format!("{}: {message}", self.manifest)))?;
+        let mut traits = requested_traits(&dumped)
+            .map_err(|message| Error::new(format!("{}: {message}", self.manifest)))?;
         let path = scratch.set().join(&self.state);
         if !path.exists() {
-            self.write_state(scratch)?;
+            self.write_state(scratch, &dumped)?;
         }
         let text = std::fs::read_to_string(&path)
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
@@ -153,8 +181,9 @@ impl<'a> Swift<'a> {
                     ))
                 })?;
                 Ok(Pin {
-                    identity,
                     strip_prefix: format!("{repo}-{revision}"),
+                    traits: traits.remove(&identity),
+                    identity,
                     url: format!("https://github.com/{owner}/{repo}/archive/{revision}.tar.gz"),
                     version: pin.version.unwrap_or(revision),
                 })
@@ -162,12 +191,9 @@ impl<'a> Swift<'a> {
             .collect()
     }
 
-    fn write_state(&self, scratch: &Scratch) -> Result<(), Error> {
+    fn write_state(&self, scratch: &Scratch, dumped: &Value) -> Result<(), Error> {
         let text = std::fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let dumped = self
-            .package_json(scratch, scratch.set(), "dump-package", &[])
-            .map_err(|message| Error::new(format!("{}: {message}", self.manifest)))?;
         let mut pins = BTreeMap::new();
         for Dependency {
             line,
@@ -175,7 +201,7 @@ impl<'a> Swift<'a> {
             repo,
             url,
             version,
-        } in exact_dependencies(&self.manifest, &text, &dumped)?
+        } in exact_dependencies(&self.manifest, &text, dumped)?
         {
             let at = |message: String| Error::new(format!("{}:{line}: {message}", self.manifest));
             let reference =
@@ -337,82 +363,316 @@ fn github_repository(location: &str) -> Option<(&str, &str)> {
         .filter(|&(owner, repo)| !owner.is_empty() && !repo.is_empty() && !repo.contains('/'))
 }
 
-fn set_field(value: &mut Value, key: &str, field: Value) {
-    if let Some(map) = value.as_object_mut() {
-        map.extend([(key.to_owned(), field)]);
-    }
-}
-
 fn elements(value: Option<&Value>) -> &[Value] {
     value.and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
-fn setting_values(setting: &Value, kind: &str) -> Vec<String> {
-    let value = setting
-        .get("kind")
-        .and_then(|kinds| kinds.get(kind))
-        .and_then(|kind| kind.get("_0"));
-    value
-        .map(strings)
-        .unwrap_or_default()
-        .into_iter()
-        .chain(value.and_then(Value::as_str).map(str::to_owned))
-        .collect()
-}
-
-fn target_settings(
-    dumped: &Value,
-) -> Result<(BTreeMap<String, Settings>, BTreeSet<String>), String> {
-    let mut all = BTreeMap::new();
-    let mut conditional = BTreeSet::new();
-    for target in elements(dumped.get("targets")) {
-        let name = target["name"].as_str().ok_or("a target has no name")?;
-        let mut settings = Settings {
-            include: target["publicHeadersPath"]
-                .as_str()
-                .unwrap_or("include")
-                .to_owned(),
-            ..Settings::default()
-        };
-        for setting in elements(target.get("settings")) {
-            let tool = setting["tool"].as_str().unwrap_or_default();
-            if !matches!(tool, "swift" | "c" | "cxx") {
-                continue;
-            }
-            let defines = setting_values(setting, "define");
-            let paths = setting_values(setting, "headerSearchPath");
-            if defines.is_empty() && paths.is_empty() {
-                continue;
-            }
-            if !setting["condition"].is_null() {
-                let _new = conditional.insert(name.to_owned());
-                continue;
-            }
-            if tool == "swift" {
-                settings.defines.extend(
-                    defines
-                        .into_iter()
-                        .map(|define| define.split('=').next().unwrap_or_default().to_owned()),
-                );
-            } else {
-                settings.c_defines.extend(defines);
-            }
-            settings.header_paths.extend(paths);
-        }
-        settings.defines.sort();
-        settings.defines.dedup();
-        settings.c_defines.sort();
-        settings.c_defines.dedup();
-        all.extend([(name.to_owned(), settings)]);
-    }
-    Ok((all, conditional))
+fn language_mode(version: &str) -> Option<&'static str> {
+    let version = version.strip_suffix(".0").unwrap_or(version);
+    LANGUAGE_MODES.into_iter().find(|&mode| mode == version)
 }
 
 #[inline]
-pub fn library_targets(
-    described: &Value,
-    unsupported: &BTreeSet<String>,
-) -> Result<LibraryTargets, String> {
+pub fn package_language_mode(dumped: &Value) -> Result<&'static str, String> {
+    let declared = strings(&dumped["swiftLanguageVersions"]);
+    if !declared.is_empty() {
+        return declared
+            .iter()
+            .filter_map(|version| language_mode(version))
+            .max()
+            .ok_or_else(|| {
+                format!(
+                    "declares the Swift language modes {}; supported are {}",
+                    declared.join(", "),
+                    LANGUAGE_MODES.join(", ")
+                )
+            });
+    }
+    let tools = dumped
+        .pointer("/toolsVersion/_version")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let mut parts = tools.split('.');
+    match (parts.next(), parts.next()) {
+        (Some("4"), Some("0" | "1")) => Ok("4"),
+        (Some("4"), _) => Ok("4.2"),
+        (Some("5"), _) => Ok("5"),
+        (Some("6"), _) => Ok("6"),
+        _ => Err(format!("has the unsupported tools version {tools:?}")),
+    }
+}
+
+#[inline]
+pub fn enabled_traits(
+    dumped: &Value,
+    requested: Option<&BTreeSet<String>>,
+) -> Result<BTreeSet<String>, String> {
+    let declared: BTreeMap<&str, Vec<String>> = elements(dumped.get("traits"))
+        .iter()
+        .filter_map(|described| {
+            Some((
+                described["name"].as_str()?,
+                strings(&described["enabledTraits"]),
+            ))
+        })
+        .collect();
+    if declared.is_empty() {
+        return if requested.is_some_and(BTreeSet::is_empty) {
+            Err("declares no traits, so `traits: []` cannot turn any off".to_owned())
+        } else {
+            Ok(BTreeSet::new())
+        };
+    }
+    let mut pending = requested.map_or_else(
+        || vec!["default".to_owned()],
+        |names| names.iter().cloned().collect(),
+    );
+    if let Some(unknown) = pending
+        .iter()
+        .find(|name| *name != "default" && !declared.contains_key(name.as_str()))
+    {
+        return Err(format!(
+            "has no trait {unknown}; it declares {}",
+            Vec::from_iter(declared.into_keys()).join(", ")
+        ));
+    }
+    let mut enabled = BTreeSet::new();
+    while let Some(name) = pending.pop() {
+        if enabled.insert(name.clone()) {
+            pending.extend(declared.get(name.as_str()).into_iter().flatten().cloned());
+        }
+    }
+    let _default = enabled.remove("default");
+    Ok(enabled)
+}
+
+#[inline]
+pub fn requested_traits(dumped: &Value) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let own = enabled_traits(dumped, None)?;
+    let default = BTreeSet::from(["default".to_owned()]);
+    let mut all = BTreeMap::new();
+    for dependency in elements(dumped.get("dependencies")) {
+        let Some(source) = dependency.pointer("/sourceControl/0") else {
+            continue;
+        };
+        let Some(traits) = source.get("traits").and_then(Value::as_array) else {
+            continue;
+        };
+        let requested: BTreeSet<String> = traits
+            .iter()
+            .filter(|requested| {
+                requested
+                    .pointer("/condition/traits")
+                    .is_none_or(|wanted| strings(wanted).iter().any(|name| own.contains(name)))
+            })
+            .filter_map(|requested| requested["name"].as_str().map(str::to_owned))
+            .collect();
+        if requested != default {
+            let identity = source["identity"]
+                .as_str()
+                .ok_or("a dependency has no identity")?;
+            all.extend([(identity.to_owned(), requested)]);
+        }
+    }
+    Ok(all)
+}
+
+fn applies(
+    condition: &Value,
+    platform: &str,
+    configuration: &str,
+    traits: &BTreeSet<String>,
+) -> bool {
+    let platforms = strings(&condition["platformNames"]);
+    let wanted = strings(&condition["traits"]);
+    (platforms.is_empty() || platforms.iter().any(|name| name == platform))
+        && condition["config"]
+            .as_str()
+            .is_none_or(|config| config == configuration)
+        && (wanted.is_empty() || wanted.iter().any(|name| traits.contains(name)))
+}
+
+impl Settings {
+    fn add(
+        &mut self,
+        kind: &str,
+        value: &Value,
+        swift: bool,
+        platform: &str,
+    ) -> Result<(), String> {
+        let values = value
+            .as_str()
+            .map_or_else(|| strings(value), |one| vec![one.to_owned()]);
+        let first = values.first().map(String::as_str).unwrap_or_default();
+        match kind {
+            "define" if swift => self.defines.extend(
+                values
+                    .iter()
+                    .map(|define| define.split('=').next().unwrap_or_default().to_owned()),
+            ),
+            "define" => self.defines.extend(values),
+            "headerSearchPath" => self.header_paths.extend(values),
+            "enableUpcomingFeature" => self.upcoming_features.extend(values),
+            "enableExperimentalFeature" => self.experimental_features.extend(values),
+            "swiftLanguageMode" => {
+                let mode = language_mode(first).ok_or_else(|| {
+                    format!(
+                        "swiftLanguageMode {first}; supported are {}",
+                        LANGUAGE_MODES.join(", ")
+                    )
+                })?;
+                self.language_mode = Some(mode);
+            }
+            "defaultIsolation" => self.default_isolation = Some(first.to_owned()),
+            "linkedLibrary" if platform == "windows" => {
+                let library = first.strip_suffix(".lib").unwrap_or(first);
+                self.link(format!("-DEFAULTLIB:{library}.lib"));
+            }
+            "linkedLibrary" => self.link(format!("-l{first}")),
+            "linkedFramework" if matches!(platform, "ios" | "macos") => {
+                self.link(format!("-Wl,-framework,{first}"));
+            }
+            "interoperabilityMode" if first == "Cxx" => self.cxx_interoperability = true,
+            "strictMemorySafety" => self.strict_memory_safety = true,
+            "interoperabilityMode"
+            | "linkedFramework"
+            | "treatAllWarnings"
+            | "treatWarning"
+            | "enableWarning"
+            | "disableWarning" => {}
+            other => return Err(format!("the unknown setting {other}")),
+        }
+        Ok(())
+    }
+
+    fn link(&mut self, flag: String) {
+        if !self.linkopts.contains(&flag) {
+            self.linkopts.push(flag);
+        }
+    }
+
+    fn fields(mut self, path: &str, cxx_standard: Option<&str>) -> Map<String, Value> {
+        for list in [
+            &mut self.defines,
+            &mut self.upcoming_features,
+            &mut self.experimental_features,
+        ] {
+            list.sort();
+            list.dedup();
+        }
+        let header_paths = self
+            .header_paths
+            .iter()
+            .map(|header| format!("{path}/{header}"))
+            .collect();
+        let mut copts = Vec::new();
+        if self.cxx_interoperability {
+            copts.push("-cxx-interoperability-mode=default".to_owned());
+            if let Some(standard) = cxx_standard {
+                copts.extend(["-Xcc".to_owned(), format!("-std={standard}")]);
+            }
+        }
+        if let Some(isolation) = self.default_isolation {
+            copts.extend(["-default-isolation".to_owned(), isolation]);
+        }
+        if self.strict_memory_safety {
+            copts.push("-strict-memory-safety".to_owned());
+        }
+        let lists = [
+            ("copts", copts),
+            ("defines", self.defines),
+            ("experimental_features", self.experimental_features),
+            ("header_paths", header_paths),
+            ("linkopts", self.linkopts),
+            ("upcoming_features", self.upcoming_features),
+        ];
+        lists
+            .into_iter()
+            .filter(|(_, list)| !list.is_empty())
+            .map(|(key, list)| (key.to_owned(), json!(list)))
+            .chain(
+                self.language_mode
+                    .map(|mode| ("language_mode".to_owned(), json!(mode))),
+            )
+            .collect()
+    }
+}
+
+#[inline]
+pub fn target_settings(
+    dumped: &Value,
+    targets: &BTreeMap<String, Value>,
+    traits: &BTreeSet<String>,
+) -> Result<BTreeMap<String, Map<String, Value>>, String> {
+    let cxx_standard = dumped["cxxLanguageStandard"].as_str();
+    let mut all = BTreeMap::new();
+    for target in elements(dumped.get("targets")) {
+        let name = target["name"].as_str().ok_or("a target has no name")?;
+        let Some(described) = targets.get(name) else {
+            continue;
+        };
+        let path = field(described, "path").map_err(|error| error.to_string())?;
+        let swift = described["module_type"] != "ClangTarget";
+        let mut settings = Vec::new();
+        for setting in elements(target.get("settings")) {
+            let tool = setting["tool"].as_str().unwrap_or_default();
+            let (kind, value) = setting["kind"]
+                .as_object()
+                .and_then(|kind| kind.iter().next())
+                .ok_or_else(|| format!("target {name} has a setting with no kind"))?;
+            if kind == "unsafeFlags" {
+                return Err(format!(
+                    "target {name} uses unsafeFlags, which a locked package may not use"
+                ));
+            }
+            if tool != "linker" && (tool == "swift") != swift {
+                continue;
+            }
+            settings.push((kind, &value["_0"], &setting["condition"]));
+        }
+        let mut variants = BTreeMap::new();
+        for platform in PLATFORMS {
+            for configuration in CONFIGURATIONS {
+                let mut found = Settings::default();
+                for &(kind, value, condition) in &settings {
+                    if applies(condition, platform, configuration, traits) {
+                        found
+                            .add(kind, value, swift, platform)
+                            .map_err(|error| format!("target {name} uses {error}"))?;
+                    }
+                }
+                if swift {
+                    found.defines.extend(traits.iter().cloned());
+                    if found.language_mode.is_none() {
+                        found.language_mode = Some(package_language_mode(dumped)?);
+                    }
+                }
+                variants.extend([(
+                    format!("{platform}_{configuration}"),
+                    found.fields(path, cxx_standard),
+                )]);
+            }
+        }
+        let mut distinct: Vec<_> = variants.values().collect();
+        distinct.dedup();
+        let mut fields = match distinct.as_slice() {
+            &[same] => same.clone(),
+            _ => Map::from_iter([("variants".to_owned(), json!(variants))]),
+        };
+        if !swift {
+            let include = target["publicHeadersPath"].as_str().unwrap_or("include");
+            fields.extend([
+                ("include".to_owned(), json!(format!("{path}/{include}"))),
+                ("kind".to_owned(), json!("clang")),
+            ]);
+        }
+        all.extend([(name.to_owned(), fields)]);
+    }
+    Ok(all)
+}
+
+#[inline]
+pub fn library_targets(described: &Value) -> Result<LibraryTargets, String> {
     let all: BTreeMap<&str, &Value> = described["targets"]
         .as_array()
         .into_iter()
@@ -437,9 +697,7 @@ pub fn library_targets(
                 .get(target_name.as_str())
                 .ok_or_else(|| format!("target {target_name} is not described"))?;
             let module_type = target["module_type"].as_str().unwrap_or_default();
-            if !matches!(module_type, "SwiftTarget" | "ClangTarget")
-                || target["type"] != "library"
-                || unsupported.contains(&target_name)
+            if !matches!(module_type, "SwiftTarget" | "ClangTarget") || target["type"] != "library"
             {
                 continue 'products;
             }
@@ -455,10 +713,11 @@ pub fn library_targets(
 fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {
     old.locked(&pin.identity, &pin.version, &pin.url)
         .filter(|package| {
-            package
-                .archives
-                .iter()
-                .all(|archive| archive.strip_prefix == pin.strip_prefix)
+            package.extra.get("swift_traits") == pin.traits.as_ref().map(|all| json!(all)).as_ref()
+                && package
+                    .archives
+                    .iter()
+                    .all(|archive| archive.strip_prefix == pin.strip_prefix)
         })
 }
 
@@ -515,7 +774,7 @@ fn check_kept_products(kept: &[Package], owners: &BTreeMap<&str, Vec<&str>>) -> 
 fn target_json(
     identity: &str,
     target: &Value,
-    setting: Option<&Settings>,
+    settings: Option<&Map<String, Value>>,
     owners: &BTreeMap<&str, Vec<&str>>,
 ) -> Result<(Value, Vec<String>), Error> {
     let mut product_deps = Vec::new();
@@ -551,38 +810,8 @@ fn target_json(
         "product_deps": product_deps,
         "srcs": srcs,
     });
-    if target["module_type"] == "ClangTarget" {
-        set_field(&mut value, "kind", json!("clang"));
-    }
-    if let Some(settings) = setting {
-        if target["module_type"] == "ClangTarget" {
-            set_field(
-                &mut value,
-                "include",
-                json!(format!("{path}/{}", settings.include)),
-            );
-        }
-        let defines = if target["module_type"] == "ClangTarget" {
-            &settings.c_defines
-        } else {
-            &settings.defines
-        };
-        if !defines.is_empty() {
-            set_field(&mut value, "defines", json!(defines));
-        }
-        if !settings.header_paths.is_empty() {
-            set_field(
-                &mut value,
-                "header_paths",
-                json!(
-                    settings
-                        .header_paths
-                        .iter()
-                        .map(|header| format!("{path}/{header}"))
-                        .collect::<Vec<_>>()
-                ),
-            );
-        }
+    if let (Some(fields), Some(settings)) = (value.as_object_mut(), settings) {
+        fields.extend(settings.clone());
     }
     Ok((value, deps))
 }
@@ -601,10 +830,19 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
         .values()
         .filter_map(|target| target["c99name"].as_str().map(str::to_owned))
         .collect();
-    let extra = BTreeMap::from([
+    let mut extra = BTreeMap::from([
         ("swift_products".to_owned(), json!(entry.products)),
         ("swift_targets".to_owned(), Value::Object(targets)),
     ]);
+    extra.extend(
+        entry
+            .standards
+            .iter()
+            .map(|(key, standard)| ((*key).to_owned(), standard.clone())),
+    );
+    if let Some(traits) = &entry.pin.traits {
+        extra.extend([("swift_traits".to_owned(), json!(traits))]);
+    }
     Ok(Package {
         archives: vec![Archive {
             kind: String::new(),

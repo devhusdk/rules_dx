@@ -52,10 +52,9 @@ def flag_tools(flag):
 def selected_tools(families, policy, defaults = CURATED_DEFAULTS):
     """Lists the ids of the tools the policy runs for the detected families."""
     customized = policy.get("families", {})
-    disabled = policy.get("disabled", [])
     found = {}
     for family in families:
-        selection = customized.get(family, {} if family in disabled else defaults.get(family, {}))
+        selection = customized.get(family, defaults.get(family, {}))
         for capability in _CAPABILITIES:
             for tool in selection.get(capability, []):
                 found[tool] = True
@@ -278,8 +277,6 @@ package(default_visibility = ["//visibility:public"])
             text += _unbound(name, problems)
     text += "\nfilegroup(\n    name = \"clippy_config\",\n    srcs = %s,\n)\n" % _list([clippy_toml] if clippy_toml else [], 4)
     text += "\ndx_generated_policy(\n    name = \"policy\",\n"
-    if policy.get("disabled"):
-        text += "    disabled = %s,\n" % _list(sorted(policy["disabled"]), 4)
     families = policy.get("families", {})
     entries = [_family_entry(family, families[family]) for family in sorted(families)]
     if entries:
@@ -458,7 +455,7 @@ def _dx_workspace_repo_impl(rctx):
 dx_workspace_repo = repository_rule(
     implementation = _dx_workspace_repo_impl,
     attrs = {
-        "policy": attr.string(default = "{}", doc = "JSON of the disabled families and of the tools of each family that differs from the curated defaults."),
+        "policy": attr.string(default = "{}", doc = "JSON of the tools of each family that differs from the curated defaults."),
     },
     environ = ["DX_CONFIGS", "DX_FAMILIES"],
     doc = "Binds the policy and the tool configs that `dx` lists in .dx/bazelrc for the families it lists there; without --repo_env=DX_FAMILIES it binds no config and turns no tool off.",

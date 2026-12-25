@@ -241,13 +241,11 @@ toolchain. On Linux and Windows hosts, macOS targets build with `@llvm` and
 the pinned `@macos_sdk`.
 
 The minimum macOS version is 14.0 for target and host builds. To change it,
-set all four flags in `.bazelrc`:
+set both flags in `.bazelrc`:
 
 ```text
 common --macos_minimum_os=15.0
 common --host_macos_minimum_os=15.0
-common --action_env=MACOSX_DEPLOYMENT_TARGET=15.0
-common --host_action_env=MACOSX_DEPLOYMENT_TARGET=15.0
 ```
 
 ### Objective-C

@@ -181,7 +181,6 @@ typescript_library(
     name = "wasm_ts_consumer",
     testonly = True,
     srcs = ["wasm_ts_consumer.ts"],
-    declaration = True,
     declaration_srcs = [":wasm_nodejs_types"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",

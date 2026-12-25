@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
-    use std::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
     use std::path::PathBuf;
@@ -158,6 +157,30 @@ let package = Package(
     }
 
     #[test]
+    fn a_lock_from_before_the_language_standards_is_written_again() {
+        let dir = set("https://github.com/example/multi");
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let path = dir.path().join(hub.lock.as_deref().expect("lock"));
+        let archives = Archives::new(fs::read(dx_testing::env_file("ARCHIVE")).expect("archive"));
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        let current = fs::read_to_string(&path).expect("lock");
+        let mut old: serde_json::Value = serde_json::from_str(&current).expect("json");
+        let extra = old["packages"][0]["extra"].as_object_mut().expect("extra");
+        for key in ["swift_c_standard", "swift_cxx_standard"] {
+            assert!(extra.remove(key).is_some(), "{key}");
+        }
+        for manifest in [MANIFEST.to_owned(), format!("{MANIFEST}\n")] {
+            fs::write(dir.path().join(&hub.manifest), &manifest).expect("manifest");
+            fs::write(&path, old.to_string()).expect("lock");
+            assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+            let written: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(&path).expect("lock")).expect("json");
+            let want: serde_json::Value = serde_json::from_str(&current).expect("json");
+            assert_eq!(written["packages"], want["packages"]);
+        }
+    }
+
+    #[test]
     fn a_pin_outside_github_fails() {
         let dir = set("https://gitlab.com/example/multi");
         let error = lock(dir.path(), &Archives::new(Vec::new())).expect_err("refused");
@@ -238,6 +261,354 @@ let package = Package(
         );
     }
 
+    #[test]
+    fn the_language_mode_is_the_newest_declared_one_else_that_of_the_tools_version() {
+        for (tools, declared, mode) in [
+            ("5.9.0", serde_json::Value::Null, "5"),
+            ("6.1.0", serde_json::Value::Null, "6"),
+            ("6.0.0", serde_json::json!(["5"]), "5"),
+            ("5.9.0", serde_json::json!(["5", "6"]), "6"),
+            ("4.0.0", serde_json::Value::Null, "4"),
+            ("4.2.0", serde_json::Value::Null, "4.2"),
+            ("5.0.0", serde_json::json!(["3", "4", "4.2"]), "4.2"),
+        ] {
+            let dumped = serde_json::json!({
+                "swiftLanguageVersions": declared,
+                "toolsVersion": {"_version": tools},
+            });
+            assert_eq!(
+                swift_lock::package_language_mode(&dumped).expect("mode"),
+                mode,
+                "{dumped}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_with_only_unsupported_language_modes_is_refused() {
+        let error = swift_lock::package_language_mode(&serde_json::json!({
+            "swiftLanguageVersions": ["3"],
+            "toolsVersion": {"_version": "5.0.0"},
+        }))
+        .expect_err("mode 3");
+        assert_eq!(
+            error,
+            "declares the Swift language modes 3; supported are 4, 4.2, 5, 6"
+        );
+    }
+
+    fn settings_of(
+        module_type: &str,
+        settings: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let dumped = serde_json::json!({
+            "targets": [
+                {"name": "Lib", "settings": settings},
+                {"name": "LibTests", "settings": [
+                    {"tool": "swift", "kind": {"unsafeFlags": {"_0": ["-Ounchecked"]}}},
+                ]},
+            ],
+            "toolsVersion": {"_version": "6.0.0"},
+            "traits": [
+                {"name": "default", "enabledTraits": ["Fast"]},
+                {"name": "Fast", "enabledTraits": ["Inline"]},
+                {"name": "Inline", "enabledTraits": []},
+                {"name": "Slow", "enabledTraits": []},
+            ],
+        });
+        let targets = std::iter::once((
+            "Lib".to_owned(),
+            serde_json::json!({"module_type": module_type, "path": "Sources/Lib"}),
+        ))
+        .collect();
+        let traits = swift_lock::enabled_traits(&dumped, None)?;
+        swift_lock::target_settings(&dumped, &targets, &traits)
+            .map(|all| serde_json::Value::Object(all["Lib"].clone()))
+    }
+
+    #[test]
+    fn a_setting_that_applies_everywhere_is_recorded_once() {
+        let settings = settings_of(
+            "SwiftTarget",
+            &serde_json::json!([
+                {"tool": "swift", "kind": {"defaultIsolation": {"_0": "MainActor"}}},
+                {"tool": "swift", "kind": {"interoperabilityMode": {"_0": "Cxx"}}},
+                {"tool": "swift", "kind": {"strictMemorySafety": {}}},
+                {"tool": "swift", "kind": {"swiftLanguageMode": {"_0": "4.2"}}},
+                {"tool": "swift", "kind": {"define": {"_0": "INLINE"}}, "condition": {"platformNames": [], "traits": ["Inline"]}},
+                {"tool": "swift", "kind": {"define": {"_0": "SLOW"}}, "condition": {"platformNames": [], "traits": ["Slow"]}},
+            ]),
+        );
+        assert_eq!(
+            settings.expect("settings"),
+            serde_json::json!({
+                "copts": [
+                    "-cxx-interoperability-mode=default",
+                    "-default-isolation",
+                    "MainActor",
+                    "-strict-memory-safety",
+                ],
+                "defines": ["Fast", "INLINE", "Inline"],
+                "language_mode": "4.2",
+            })
+        );
+    }
+
+    #[test]
+    fn a_conditional_setting_is_recorded_for_each_platform_and_configuration() {
+        let settings = settings_of(
+            "SwiftTarget",
+            &serde_json::json!([
+                {"tool": "swift", "kind": {"enableExperimentalFeature": {"_0": "Extern"}}, "condition": {"platformNames": ["linux", "windows"]}},
+                {"tool": "swift", "kind": {"define": {"_0": "CHECKS"}}, "condition": {"platformNames": [], "config": "debug"}},
+            ]),
+        )
+        .expect("settings");
+        assert_eq!(
+            settings,
+            serde_json::json!({"variants": {
+                "ios_debug": {"defines": ["CHECKS", "Fast", "Inline"], "language_mode": "6"},
+                "ios_release": {"defines": ["Fast", "Inline"], "language_mode": "6"},
+                "linux_debug": {"defines": ["CHECKS", "Fast", "Inline"], "experimental_features": ["Extern"], "language_mode": "6"},
+                "linux_release": {"defines": ["Fast", "Inline"], "experimental_features": ["Extern"], "language_mode": "6"},
+                "macos_debug": {"defines": ["CHECKS", "Fast", "Inline"], "language_mode": "6"},
+                "macos_release": {"defines": ["Fast", "Inline"], "language_mode": "6"},
+                "windows_debug": {"defines": ["CHECKS", "Fast", "Inline"], "experimental_features": ["Extern"], "language_mode": "6"},
+                "windows_release": {"defines": ["Fast", "Inline"], "experimental_features": ["Extern"], "language_mode": "6"},
+            }})
+        );
+    }
+
+    #[test]
+    fn a_conditional_c_setting_keeps_the_target() {
+        let settings = settings_of(
+            "ClangTarget",
+            &serde_json::json!([
+                {"tool": "c", "kind": {"headerSearchPath": {"_0": "win"}}, "condition": {"platformNames": ["windows"]}},
+                {"tool": "swift", "kind": {"define": {"_0": "SWIFT_ONLY"}}},
+            ]),
+        )
+        .expect("settings");
+        assert_eq!(settings["include"], "Sources/Lib/include");
+        assert_eq!(
+            settings["variants"]["windows_debug"],
+            serde_json::json!({"header_paths": ["Sources/Lib/win"]})
+        );
+        assert_eq!(settings["variants"]["linux_debug"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn the_last_repeated_language_mode_and_isolation_win() {
+        let settings = settings_of(
+            "SwiftTarget",
+            &serde_json::json!([
+                {"tool": "swift", "kind": {"swiftLanguageMode": {"_0": "6"}}},
+                {"tool": "swift", "kind": {"defaultIsolation": {"_0": "MainActor"}}},
+                {"tool": "swift", "kind": {"swiftLanguageMode": {"_0": "5"}}},
+                {"tool": "swift", "kind": {"defaultIsolation": {"_0": "nonisolated"}}},
+            ]),
+        )
+        .expect("settings");
+        assert_eq!(settings["language_mode"], "5");
+        assert_eq!(
+            settings["copts"],
+            serde_json::json!(["-default-isolation", "nonisolated"])
+        );
+    }
+
+    #[test]
+    fn linked_libraries_and_frameworks_are_recorded_for_each_platform() {
+        for module_type in ["SwiftTarget", "ClangTarget"] {
+            let settings = settings_of(
+                module_type,
+                &serde_json::json!([
+                    {"tool": "linker", "kind": {"linkedLibrary": {"_0": "z"}}},
+                    {"tool": "linker", "kind": {"linkedLibrary": {"_0": "z"}}, "condition": {"platformNames": ["linux"]}},
+                    {"tool": "linker", "kind": {"linkedLibrary": {"_0": "Bcrypt.lib"}}, "condition": {"platformNames": ["windows"]}},
+                    {"tool": "linker", "kind": {"linkedFramework": {"_0": "Metal"}}},
+                    {"tool": "linker", "kind": {"linkedFramework": {"_0": "AppKit"}}, "condition": {"platformNames": ["macos"]}},
+                ]),
+            )
+            .expect("settings");
+            for (variant, linkopts) in [
+                ("ios_debug", vec!["-lz", "-Wl,-framework,Metal"]),
+                ("linux_release", vec!["-lz"]),
+                (
+                    "macos_debug",
+                    vec!["-lz", "-Wl,-framework,Metal", "-Wl,-framework,AppKit"],
+                ),
+                (
+                    "windows_release",
+                    vec!["-DEFAULTLIB:z.lib", "-DEFAULTLIB:Bcrypt.lib"],
+                ),
+            ] {
+                assert_eq!(
+                    settings["variants"][variant]["linkopts"],
+                    serde_json::json!(linkopts),
+                    "{module_type} {variant}"
+                );
+            }
+        }
+    }
+
+    const TRAITS_MANIFEST: &str = "// swift-tools-version: 6.1
+import PackageDescription
+
+let package = Package(
+    name: \"multi\",
+    products: [.library(name: \"Multi\", targets: [\"Multi\"])],
+    traits: [.default(enabledTraits: [\"Fast\"]), \"Fast\", \"Quiet\"],
+    targets: [
+        .target(
+            name: \"Multi\",
+            dependencies: [.target(name: \"Silent\", condition: .when(traits: [\"Quiet\"]))],
+            swiftSettings: [.define(\"NO_LOG\", .when(traits: [\"Quiet\"]))]
+        ),
+        .target(name: \"Silent\"),
+    ]
+)
+";
+
+    fn traits_archive() -> Vec<u8> {
+        let mut writer = dx_archive::TarWriter::new();
+        for (name, text) in [
+            ("Package.swift", TRAITS_MANIFEST),
+            ("Sources/Multi/Multi.swift", "public let multi = 1\n"),
+            ("Sources/Silent/Silent.swift", "public let silent = 1\n"),
+        ] {
+            writer
+                .add_file(&format!("multi-{REVISION}/{name}"), text.as_bytes(), 0o644)
+                .expect("entry");
+        }
+        writer.finish().expect("tar.gz")
+    }
+
+    fn manifest_with_traits(traits: &str) -> String {
+        MANIFEST.replace("6.0", "6.1").replace(
+            "exact: \"1.0.0\"",
+            &format!("exact: \"1.0.0\", traits: [{traits}]"),
+        )
+    }
+
+    #[test]
+    fn the_traits_a_dependency_asks_for_replace_the_defaults() {
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let dir = set("https://github.com/example/multi");
+        for (traits, recorded, defines, deps) in [
+            (
+                "\"Quiet\"",
+                serde_json::json!(["Quiet"]),
+                serde_json::json!(["NO_LOG", "Quiet"]),
+                serde_json::json!(["Silent"]),
+            ),
+            (
+                "",
+                serde_json::json!([]),
+                serde_json::Value::Null,
+                serde_json::json!([]),
+            ),
+            (
+                ".defaults, \"Quiet\"",
+                serde_json::json!(["Quiet", "default"]),
+                serde_json::json!(["Fast", "NO_LOG", "Quiet"]),
+                serde_json::json!(["Silent"]),
+            ),
+            (
+                ".defaults",
+                serde_json::Value::Null,
+                serde_json::json!(["Fast"]),
+                serde_json::json!([]),
+            ),
+        ] {
+            fs::write(dir.path().join(&hub.manifest), manifest_with_traits(traits))
+                .expect("manifest");
+            let archives = Archives::new(traits_archive());
+            assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+            let text = fs::read_to_string(dir.path().join(hub.lock.as_deref().expect("lock")))
+                .expect("lock");
+            let locked: serde_json::Value = serde_json::from_str(&text).expect("json");
+            let extra = &locked["packages"][0]["extra"];
+            assert_eq!(extra["swift_traits"], recorded, "{traits}");
+            let target = &extra["swift_targets"]["Multi"];
+            assert_eq!(target["defines"], defines, "{traits}");
+            assert_eq!(target["deps"], deps, "{traits}");
+        }
+    }
+
+    #[test]
+    fn a_trait_the_package_does_not_have_is_refused() {
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let dir = set("https://github.com/example/multi");
+        fs::write(
+            dir.path().join(&hub.manifest),
+            manifest_with_traits("\"Loud\""),
+        )
+        .expect("manifest");
+        let error = lock(dir.path(), &Archives::new(traits_archive())).expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("pin multi: has no trait Loud; it declares Fast, Quiet, default"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_conditional_trait_follows_the_traits_of_the_manifest() {
+        let dumped = serde_json::json!({
+            "dependencies": [{"sourceControl": [{"identity": "log", "traits": [
+                {"name": "Quiet", "condition": {"traits": ["Fast"]}},
+                {"name": "Loud", "condition": {"traits": ["Slow"]}},
+            ]}]}],
+            "traits": [
+                {"name": "default", "enabledTraits": ["Fast"]},
+                {"name": "Fast", "enabledTraits": []},
+                {"name": "Slow", "enabledTraits": []},
+            ],
+        });
+        let requested = swift_lock::requested_traits(&dumped).expect("traits");
+        assert_eq!(
+            serde_json::json!(requested),
+            serde_json::json!({"log": ["Quiet"]})
+        );
+    }
+
+    #[test]
+    fn traits_cannot_be_turned_off_in_a_package_without_traits() {
+        let none = std::collections::BTreeSet::new();
+        let error = swift_lock::enabled_traits(&serde_json::json!({"traits": []}), Some(&none))
+            .expect_err("refused");
+        assert_eq!(
+            error,
+            "declares no traits, so `traits: []` cannot turn any off"
+        );
+    }
+
+    #[test]
+    fn a_setting_that_cannot_be_recorded_is_refused_with_its_target() {
+        for (kind, message) in [
+            (
+                serde_json::json!({"unsafeFlags": {"_0": ["-Ounchecked"]}}),
+                "target Lib uses unsafeFlags, which a locked package may not use",
+            ),
+            (
+                serde_json::json!({"swiftLanguageMode": {"_0": "7"}}),
+                "target Lib uses swiftLanguageMode 7; supported are 4, 4.2, 5, 6",
+            ),
+            (
+                serde_json::json!({"futureSetting": {"_0": "x"}}),
+                "target Lib uses the unknown setting futureSetting",
+            ),
+        ] {
+            let error = settings_of(
+                "SwiftTarget",
+                &serde_json::json!([{"tool": "swift", "kind": kind}]),
+            )
+            .expect_err("refused");
+            assert_eq!(error, message);
+        }
+    }
+
     fn described(products: &str, targets: &str) -> serde_json::Value {
         serde_json::from_str(&format!(
             "{{\"products\": {products}, \"targets\": {targets}}}"
@@ -252,8 +623,7 @@ let package = Package(
             r#"[{"name": "Swifty", "module_type": "SwiftTarget", "type": "library", "target_dependencies": ["Native"]},
             {"name": "Native", "module_type": "ClangTarget", "type": "library", "target_dependencies": []}]"#,
         );
-        let (products, targets) =
-            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
+        let (products, targets) = swift_lock::library_targets(&value).expect("targets");
         assert_eq!(products["Both"], ["Swifty", "Native"]);
         assert_eq!(targets.keys().collect::<Vec<_>>(), ["Native", "Swifty"]);
     }
@@ -267,8 +637,7 @@ let package = Package(
             {"name": "Fine", "module_type": "SwiftTarget", "type": "library", "target_dependencies": []},
             {"name": "Macros", "module_type": "SwiftTarget", "type": "macro", "target_dependencies": []}]"#,
         );
-        let (products, targets) =
-            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
+        let (products, targets) = swift_lock::library_targets(&value).expect("targets");
         assert_eq!(products.keys().collect::<Vec<_>>(), ["Ok"]);
         assert_eq!(targets.keys().collect::<Vec<_>>(), ["Fine"]);
     }
@@ -280,19 +649,7 @@ let package = Package(
             r#"[{"name": "Lib", "module_type": "SwiftTarget", "type": "library", "target_dependencies": ["Gen"]},
             {"name": "Gen", "module_type": "PluginTarget", "type": "plugin", "target_dependencies": []}]"#,
         );
-        let (products, _) =
-            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
-        assert!(products.is_empty());
-    }
-
-    #[test]
-    fn a_product_with_an_unsupported_target_is_skipped() {
-        let value = described(
-            r#"[{"name": "Lib", "targets": ["Lib"], "type": {"library": ["automatic"]}}]"#,
-            r#"[{"name": "Lib", "module_type": "SwiftTarget", "type": "library", "target_dependencies": []}]"#,
-        );
-        let unsupported = std::iter::once("Lib".to_owned()).collect();
-        let (products, _) = swift_lock::library_targets(&value, &unsupported).expect("targets");
+        let (products, _) = swift_lock::library_targets(&value).expect("targets");
         assert!(products.is_empty());
     }
 }

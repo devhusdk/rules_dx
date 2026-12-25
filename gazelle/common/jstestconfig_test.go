@@ -102,8 +102,8 @@ func TestNewJestSetup(t *testing.T) {
 		}
 		r := rule.NewRule("typescript_test", "t")
 		setup.Apply(r)
-		if r.AttrString("node_modules") != RootNodeModules || r.AttrString("package_json") != RootPackageJSON {
-			t.Errorf("%s: node_modules %q package_json %q", tc.pkg, r.AttrString("node_modules"), r.AttrString("package_json"))
+		if r.Attr("node_modules") != nil || r.Attr("package_json") != nil {
+			t.Errorf("%s: writes the defaults node_modules %q package_json %q", tc.pkg, r.AttrString("node_modules"), r.AttrString("package_json"))
 		}
 		if got := r.AttrString("config"); got != tc.config {
 			t.Errorf("%s: config = %q, want %q", tc.pkg, got, tc.config)

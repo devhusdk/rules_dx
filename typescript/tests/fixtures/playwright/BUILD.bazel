@@ -19,7 +19,6 @@ typescript_playwright_test(
     srcs = ["hello.spec.ts"],
     app = ":server",
     config = "playwright.config.ts",
-    node_modules = "//:node_modules",
     package_json = "//:package_json",
 )
 

@@ -27,7 +27,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     match *selection {
         Selection::Full => {
             request.online()?;
-            request.unfrozen()?;
             Ok(BackendPlan::Run {
                 argv: resolver_argv(workspace, set, head, false)?,
                 env: Vec::new(),

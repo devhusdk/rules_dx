@@ -1,13 +1,17 @@
 use super::{scratch_dir, write_artifact};
 use crate::{
-    BcrError, PROVENANCE_BUILDER_RELEASE, SbomError, basename, lock_entries, parse_notice_manifest,
-    pretty_json, render_bcr_source, render_provenance, render_spdx, render_spdx_full,
-    render_spdx_with_crates, runtimes, write_bcr_source, write_provenance, write_spdx_locked,
+    BcrError, PROVENANCE_BUILDER_RELEASE, SbomEntry, SbomError, basename, lock_entries,
+    parse_notice_manifest, pretty_json, render_bcr_source, render_provenance, render_spdx,
+    render_spdx_full, render_spdx_with_crates, runtimes, write_bcr_source, write_provenance,
+    write_spdx_locked,
 };
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use core::error::Error;
 use std::fs;
 use std::path::Path;
+
+const PNPM_LOCK: &str = include_str!("../../../sbom_demo/pnpm-lock.yaml");
 
 const DIGEST: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
 
@@ -99,7 +103,7 @@ const PROVENANCE_GOLDEN: &str = r#"{
 
 #[test]
 fn lock_entries_read_each_ecosystem() {
-    let npm = r#"{"lockfileVersion":3,"packages":{"":{},"node_modules/a":{"version":"1.0.0"}}}"#;
+    let npm = "lockfileVersion: '9.0'\npackages:\n  a@1.0.0: {}\n";
     let entries = lock_entries("npm", npm).expect("npm");
     assert_eq!(entries.len(), 1);
     assert_eq!(
@@ -146,6 +150,145 @@ fn lock_entries_render_as_package_urls() {
 }
 
 #[test]
+fn a_pnpm_lock_lists_every_package_with_its_integrity_and_purl() {
+    let entries = lock_entries("npm", PNPM_LOCK).expect("pnpm lock");
+    let text = render_spdx_with_crates("a", "00", "a", "s", &entries).expect("render");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let mut listed = Vec::new();
+    for package in &value["packages"].as_array().expect("packages")[1..] {
+        let integrity: Vec<String> = package["checksums"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|checksum| {
+                assert_eq!(checksum["algorithm"], "SHA512", "{package}");
+                let digest = checksum["checksumValue"].as_str().expect("digest");
+                let raw = hex_bytes(digest);
+                format!("sha512-{}", STANDARD.encode(raw))
+            })
+            .collect();
+        listed.push((
+            package["name"].as_str().expect("name"),
+            package["versionInfo"].as_str().expect("version"),
+            integrity.join(" "),
+            package["externalRefs"][0]["referenceLocator"]
+                .as_str()
+                .expect("purl"),
+        ));
+    }
+    let expected = [
+        (
+            "@emotion/use-insertion-effect-with-fallbacks",
+            "1.2.0",
+            "sha512-yJMtVdH59sxi/aVJBpk9FQq+OR8ll5GT8oWd57UpeaKEVGab41JWaCFA7FRLoMLloOZF/c/wsPoe+bfGmRKgDg==",
+            "pkg:npm/%40emotion/use-insertion-effect-with-fallbacks@1.2.0",
+        ),
+        (
+            "is-number",
+            "6.0.0",
+            "sha512-Wu1VHeILBK8KAWJUAiSZQX94GmOE45Rg6/538fKwiloUu21KncEkYGPqob2oSZ5mUT73vLGrHQjKw3KMPwfDzg==",
+            "pkg:npm/is-number@6.0.0",
+        ),
+        (
+            "is-odd",
+            "3.0.1",
+            "sha512-CQpnWPrDwmP1+SMHXZhtLtJv90yiyVfluGsX5iNCVkrhQtU3TQHsUWPG9wkdk9Lgd5yNpAg9jQEo90CBaXgWMA==",
+            "pkg:npm/is-odd@3.0.1",
+        ),
+        (
+            "isarray",
+            "2.0.5",
+            "",
+            "pkg:npm/isarray@2.0.5?download_url=https:%2F%2Fgithub.com%2Fjuliangruber%2Fisarray%2Farchive%2Frefs%2Ftags%2Fv2.0.5.tar.gz",
+        ),
+        (
+            "left-pad",
+            "1.3.0",
+            "sha512-XI5MPzVNApjAyhQzphX8BkmKsKUxD4LdyK24iZeQGinBN9yTQT3bFlCBy/aVx2HrNcqQGsdot8ghrjyrvMCoEA==",
+            "pkg:npm/left-pad@1.3.0",
+        ),
+        (
+            "left-pad",
+            "1.3.0",
+            "",
+            "pkg:npm/left-pad@1.3.0?vcs_url=git%2Bhttps:%2F%2Fgithub.com%2Fstevemao%2Fleft-pad.git%40ff8e7ba8b4122829cf66125ca8445cac7f073bce",
+        ),
+        (
+            "local-tar",
+            "4.5.6",
+            "sha512-zW34h4ENUe9x8LOk3CALJ8xHtsYWpfqy8+Cqym+mFjEX8RZdDS0aONDimkePfPAJIZeME+V7sip5ZIn/mj8niA==",
+            "pkg:npm/local-tar@4.5.6",
+        ),
+        (
+            "react",
+            "19.1.0",
+            "sha512-FS+XFBNvn3GTAWq26joslQgWNoFu08F4kl0J4CgdNKADkdSGXQyTCnKteIAJy96Br6YbpEU1LSzV5dYtjMkMDg==",
+            "pkg:npm/react@19.1.0",
+        ),
+        (
+            "repeat-string",
+            "1.6.1",
+            "",
+            "pkg:npm/repeat-string@1.6.1?download_url=https:%2F%2Fcodeload.github.com%2Fjonschlinkert%2Frepeat-string%2Ftar.gz%2F4398e75c25f694eae2052cd3d108d6b04913492c",
+        ),
+    ]
+    .map(|(name, version, integrity, purl)| (name, version, integrity.to_owned(), purl));
+    assert_eq!(listed, expected);
+    assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
+}
+
+fn hex_bytes(digest: &str) -> Vec<u8> {
+    digest
+        .as_bytes()
+        .chunks(2)
+        .map(|pair| {
+            let pair = str::from_utf8(pair).expect("ascii");
+            u8::from_str_radix(pair, 16).expect("hex")
+        })
+        .collect()
+}
+
+#[test]
+fn an_unreadable_integrity_names_its_package() {
+    for integrity in [
+        "sha512",
+        "sha512-YQ==",
+        "sha512-!",
+        "md4-YQ==",
+        "sha1-2jmj7l5rSw0yVb/vlWAYkK/YBwk= sha512-YQ==",
+    ] {
+        let lock = format!(
+            "lockfileVersion: '9.0'\npackages:\n  '@s/a@1.0.0':\n    resolution: {{integrity: '{integrity}'}}\n"
+        );
+        let error = lock_entries("npm", &lock).expect_err(integrity);
+        assert!(matches!(error, SbomError::Integrity { .. }), "{error:?}");
+        let message = error.to_string();
+        for part in ["@s/a", "1.0.0", integrity] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+    }
+}
+
+#[test]
+fn packages_whose_ids_would_be_equal_stay_apart() {
+    let entries = lock_entries(
+        "npm",
+        "lockfileVersion: '9.0'\npackages:\n  a_b@1.0.0: {}\n  a-b@1.0.0: {}\n",
+    )
+    .expect("pnpm lock");
+    let text = render_spdx_with_crates("a", "00", "a", "s", &entries).expect("render");
+    let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let ids: BTreeSet<&str> = value["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .map(|package| package["SPDXID"].as_str().expect("id"))
+        .collect();
+    assert_eq!(ids.len(), 1 + entries.len());
+    assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
+}
+
+#[test]
 fn basename_rejects_missing_name() {
     let err = basename(Path::new("/")).expect_err("root has no basename");
     assert!(matches!(err, SbomError::Basename { .. }), "got {err:?}");
@@ -165,7 +308,11 @@ fn spdx_bytes_match_python_golden() {
 #[test]
 fn spdx_lists_inventory_crates() {
     let manifest = "zed|cargo|2.0.0|MIT||\nalpha|cargo|1.0.0|MIT OR Apache-2.0||\n";
-    let crates = parse_notice_manifest(manifest).expect("manifest");
+    let crates: Vec<SbomEntry> = parse_notice_manifest(manifest)
+        .expect("manifest")
+        .into_iter()
+        .map(SbomEntry::from)
+        .collect();
     let text =
         render_spdx_with_crates("artifact.bin", DIGEST, "dx", "rules_dx", &crates).expect("render");
     let value: serde_json::Value = serde_json::from_str(&text).expect("json");

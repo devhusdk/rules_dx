@@ -281,7 +281,7 @@ pub(super) fn reclaim_locked(
         }
     }
     let mut versions = 0usize;
-    let binaries = unpinned_bazel(pool, host);
+    let binaries = unpinned_bazel(pool, host, None);
     for binary in binaries.iter().flatten() {
         if host.interrupted().is_none() && disk_low(host, &binary.dir) && drop_binary(host, binary)
         {

@@ -136,7 +136,7 @@ pub(crate) fn scan_layout(
 
 pub(crate) fn run_trivy(env: &Env, args: &[OsString]) -> Result<String, ScanError> {
     let binary = env
-        .var_os("DX_TRIVY")
+        .var_os("DX_TRIVY_BIN")
         .map_or_else(|| "trivy".into(), OsStr::to_os_string);
     let mut cmd = scrubbed_command(
         env,
@@ -203,7 +203,7 @@ mod tests {
 
     fn exception(advisory: &str, package: &str, expires: &str) -> String {
         format!(
-            "[[exception]]\nadvisory = \"{advisory}\"\npackage = \"{package}\"\nset = \"oci\"\nversions = \"*\"\nreason = \"base image\"\nexpires = \"{expires}\"\n"
+            "[[exception]]\nadvisory = \"{advisory}\"\npackage = \"{package}\"\nscanner = \"oci\"\nversions = \"*\"\nreason = \"base image\"\nexpires = \"{expires}\"\n"
         )
     }
 
@@ -225,11 +225,11 @@ mod tests {
     }
 
     #[test]
-    fn an_exception_matches_set_and_version() {
+    fn an_exception_matches_scanner_and_version() {
         let found = parse_report(REPORT).expect("report");
-        let pinned = |set: &str, versions: &str| {
+        let pinned = |target: &str, versions: &str| {
             exception("CVE-2024-0001", "openssl", "2999-01-01")
-                .replace("set = \"oci\"", &format!("set = \"{set}\""))
+                .replace("scanner = \"oci\"", target)
                 .replace("versions = \"*\"", &format!("versions = \"{versions}\""))
         };
         let run = |toml: String| {
@@ -237,26 +237,26 @@ mod tests {
                 .expect("policy")
                 .len()
         };
-        assert_eq!(run(pinned("oci", "1.0")), 1);
-        assert_eq!(run(pinned("oci", "2.0")), 2);
-        assert_eq!(run(pinned("cargo", "*")), 2);
+        assert_eq!(run(pinned("scanner = \"oci\"", "1.0")), 1);
+        assert_eq!(run(pinned("scanner = \"oci\"", "2.0")), 2);
+        assert_eq!(run(pinned("set = \"oci\"", "*")), 2);
     }
 
     #[test]
     fn a_label_pattern_exception_covers_the_deployment() {
         let found = parse_report(REPORT).expect("report");
         let toml = exception("CVE-2024-0001", "openssl", "2999-01-01");
-        let run = |set: &str, label: &str| {
-            let toml_owned = toml.replace("set = \"oci\"", &format!("set = \"{set}\""));
+        let run = |target: &str, label: &str| {
+            let toml_owned = toml.replace("scanner = \"oci\"", target);
             apply_exceptions(found.clone(), label, Some(&toml_owned), "2026-01-01")
                 .expect("policy")
                 .len()
         };
-        assert_eq!(run("//app/...", "//app:image"), 1);
-        assert_eq!(run("//app:image", "//app:image"), 1);
-        assert_eq!(run("//other/...", "//app:image"), 2);
-        assert_eq!(run("//app/...", ""), 2);
-        assert_eq!(run("oci", "//app:image"), 1);
+        assert_eq!(run("path = \"//app/...\"", "//app:image"), 1);
+        assert_eq!(run("path = \"//app:image\"", "//app:image"), 1);
+        assert_eq!(run("path = \"//other/...\"", "//app:image"), 2);
+        assert_eq!(run("path = \"//app/...\"", ""), 2);
+        assert_eq!(run("scanner = \"oci\"", "//app:image"), 1);
     }
 
     #[test]
@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].id, "CVE-2022-3602");
         let toml = format!(
-            "{}\n[[exception]]\nadvisory = \"CVE-2023-0286\"\npackage = \"libssl1.1\"\nset = \"oci\"\nversions = \"1.1.1n-0+deb11u3\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n",
+            "{}\n[[exception]]\nadvisory = \"CVE-2023-0286\"\npackage = \"libssl1.1\"\nscanner = \"oci\"\nversions = \"1.1.1n-0+deb11u3\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n",
             exception("CVE-2022-3602", "libssl1.1", "2999-01-01")
         );
         assert_eq!(scan_recorded(Some(&toml)), []);
@@ -339,7 +339,7 @@ mod tests {
         let scratch = scratch_dir();
         let tool = stub_tool(scratch.path(), "env-dump");
         let env = fake_env(&[
-            ("DX_TRIVY", tool.to_str()),
+            ("DX_TRIVY_BIN", tool.to_str()),
             ("OCI_API_TOKEN", Some("fake-oci-token")),
             ("GH_TOKEN", Some("fake-gh-token")),
             ("TRIVY_PASSWORD", Some("fake-trivy-password")),
@@ -359,7 +359,7 @@ mod tests {
         use crate::test_support::{fake_env, stub_tool};
         let scratch = scratch_dir();
         let tool = stub_tool(scratch.path(), "fail");
-        let env = fake_env(&[("DX_TRIVY", tool.to_str())]);
+        let env = fake_env(&[("DX_TRIVY_BIN", tool.to_str())]);
         let error = run_trivy(&env, &[]).expect_err("trivy failed");
         assert!(matches!(error, ScanError::TrivyFailed { .. }), "{error}");
     }

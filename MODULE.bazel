@@ -85,7 +85,9 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_config_remap.patch",
         "//patches/rules_rust:build_script_host_target_cc.patch",
         "//patches/rules_rust:rust_check_action.patch",
+        "//patches/rules_rust:build_script_extra_rustc_flags.patch",
         "//patches/rules_rust:extern_noprelude.patch",
+        "//patches/rules_rust:library_apple_deployment_target.patch",
     ],
     strip = 1,
 )
@@ -138,8 +140,23 @@ single_version_override(
     patches = [
         "//patches/avro-cpp:iterator.patch",
         "//patches/avro-cpp:imported_schemas.patch",
+        "//patches/avro-cpp:json_unused_variable.patch",
     ],
     version = "1.12.0.bcr.1",
+)
+
+single_version_override(
+    module_name = "boost.filesystem",
+    patch_strip = 1,
+    patches = ["//patches/boost.filesystem:posix_symloop_max.patch"],
+    version = "1.87.0",
+)
+
+single_version_override(
+    module_name = "zstd",
+    patch_strip = 1,
+    patches = ["//patches/zstd:clang_cl_unused_functions.patch"],
+    version = "1.5.7.bcr.1",
 )
 
 # Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #20158
@@ -354,6 +371,12 @@ single_version_override(
 )
 
 bazel_dep(name = "googletest", version = "1.18.0.bcr.1", dev_dependency = True)
+single_version_override(
+    module_name = "googletest",
+    patch_strip = 1,
+    patches = ["//patches/googletest:unused_path_separator.patch"],
+    version = "1.18.0.bcr.1",
+)
 
 # floor: equals tested
 bazel_dep(name = "google_benchmark", version = "1.10.0")
@@ -628,6 +651,7 @@ single_version_override(
         "//patches/protobuf:upb_encoder_clang_cl_arm64.patch",
         "//patches/protobuf:edition_defaults_python_reset.patch",
         "//patches/protobuf:descriptor_set_path_mapping.patch",
+        "//patches/protobuf:clang_cl_diagnostics.patch",
     ],
     version = "37.1",
 )
@@ -642,6 +666,7 @@ single_version_override(
         "//patches/grpc:register_toolchains_dev.patch",
         "//patches/grpc:native_proto_plugins.patch",
         "//patches/grpc:proto_toolchain_protoc.patch",
+        "//patches/grpc:windows_warnings.patch",
     ],
     version = "1.86.1.bcr.1",
 )
@@ -678,6 +703,7 @@ single_version_override(
         "//patches/grpc-java:proto_lang_toolchain.patch",
         "//patches/grpc-java:prebuilt_plugin.patch",
         "//patches/grpc-java:register_toolchains_dev.patch",
+        "//patches/grpc-java:noop_ssl_session_removal_warning.patch",
     ],
     version = "1.84.0",
 )
@@ -721,6 +747,7 @@ single_version_override(
         "//patches/rules_kotlin:utf8_environment.patch",
         "//patches/rules_kotlin:binary_coverage_runfiles.patch",
         "//patches/rules_kotlin:options_base.patch",
+        "//patches/rules_kotlin:jvm_target_of_java_toolchain.patch",
     ],
     version = "2.5.0",
 )
@@ -732,6 +759,13 @@ scala = use_extension("//scala:extensions.bzl", "scala")
 scala.toolchain(scala_versions = [
     "3.3.9",
     "2.12.21",
+    "3.4.3",
+    "3.5.2",
+    "3.6.4",
+    "3.7.4",
+    "3.8.4",
+    "3.9.0",
+    "3.10.0",
 ])
 use_repo(scala, "dx_scala_toolchains", "rules_scala_config")
 
@@ -1733,6 +1767,7 @@ dx_pins.archive(
         "//patches/rules_d:toolchain_type_alias.patch",
         "//patches/rules_d:cc_common_bzl_library.patch",
         "//patches/rules_d:string_srcs_files.patch",
+        "//patches/rules_d:toolchain_macos_minimum_os.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",
@@ -1838,6 +1873,7 @@ dx_pins.archive(
         "//patches/rules_haskell:mingw_external_include_paths.patch",
         "//patches/rules_haskell:external_headers.patch",
         "//patches/rules_haskell:cc_wrapper_assembler_flags.patch",
+        "//patches/rules_haskell:macos_minimum_os.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1958,11 +1994,43 @@ dx_pins.archive(
     starlark = "cuda/BUILD.bazel",
 )
 dx_pins.archive(
+    name = "dx_wartremover_2_12_21",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
     name = "dx_wartremover_2_13_18",
     pins = "//scala:pins.json",
 )
 dx_pins.archive(
+    name = "dx_wartremover_3_10_0",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
     name = "dx_wartremover_3_3_9",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_4_3",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_5_2",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_6_4",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_7_4",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_8_4",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_9_0",
     pins = "//scala:pins.json",
 )
 dx_pins.archive(
@@ -1998,6 +2066,7 @@ dx_pins.archive(
         "//patches/rules_scala:windows_coverage_launcher.patch",
         "//patches/rules_scala:sorted_sdeps.patch",
         "//patches/rules_scala:empty_test_fails.patch",
+        "//patches/rules_scala:plugin_build_warnings.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",
@@ -2048,6 +2117,7 @@ dx_pins.archive(
         "//patches/rules_ruby:share_package.patch",
         "//patches/rules_ruby:toolchains_hub.patch",
         "//patches/rules_ruby:runfiles_dir_launcher.patch",
+        "//patches/rules_ruby:macos_minimum_os.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2394,8 +2464,16 @@ use_repo(
     "dx_swift_format__macos_arm64",
     "dx_thrift_commons_lang3",
     "dx_thrift_slf4j",
+    "dx_wartremover_2_12_21",
     "dx_wartremover_2_13_18",
+    "dx_wartremover_3_10_0",
     "dx_wartremover_3_3_9",
+    "dx_wartremover_3_4_3",
+    "dx_wartremover_3_5_2",
+    "dx_wartremover_3_6_4",
+    "dx_wartremover_3_7_4",
+    "dx_wartremover_3_8_4",
+    "dx_wartremover_3_9_0",
     "dx_windows_support",
     "gh_linux_arm64",
     "gh_linux_x86_64",

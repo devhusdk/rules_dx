@@ -1,1 +1,2 @@
 # gazelle:resolve erlang app:mapped @hex//mapped
+# gazelle:dx_ignore_import erlang app:unknown

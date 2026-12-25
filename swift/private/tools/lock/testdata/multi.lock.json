@@ -8,7 +8,7 @@
     {
       "archives": [
         {
-          "sha256": "780546315df406fb79e0544210bb5f349355b3696fa571028c2201b7a634d2d1",
+          "sha256": "31908127e1423d3de1f214f30aa2950f2d4f78714b16dc0e5c29ee0669b022c9",
           "strip_prefix": "multi-1111111111111111111111111111111111111111",
           "urls": [
             "https://github.com/example/multi/archive/1111111111111111111111111111111111111111.tar.gz"
@@ -17,6 +17,8 @@
       ],
       "deps": [],
       "extra": {
+        "swift_c_standard": "gnu11",
+        "swift_cxx_standard": "c++20",
         "swift_products": {
           "Multi": [
             "Wrap",
@@ -39,7 +41,13 @@
             ]
           },
           "Extra": {
+            "copts": [
+              "-cxx-interoperability-mode=default",
+              "-Xcc",
+              "-std=c++20"
+            ],
             "deps": [],
+            "language_mode": "6",
             "module": "Extra",
             "path": "Sources/Extra",
             "product_deps": [],
@@ -54,11 +62,18 @@
             "deps": [
               "CCore"
             ],
+            "experimental_features": [
+              "AccessLevelOnImport"
+            ],
+            "language_mode": "5",
             "module": "Wrap",
             "path": "Sources/Wrap",
             "product_deps": [],
             "srcs": [
               "Sources/Wrap/Wrap.swift"
+            ],
+            "upcoming_features": [
+              "ExistentialAny"
             ]
           }
         }

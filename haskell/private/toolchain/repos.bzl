@@ -528,9 +528,17 @@ def _drop_import_libs(rctx):
     for path in dropped_import_libs(_files_under(root)):
         rctx.delete(path)
 
-def _package_confs(rctx):
-    confs = sorted([entry for entry in rctx.path(LIBDIR + "/package.conf.d").readdir() if entry.basename.endswith(".conf")], key = lambda entry: entry.basename)
-    return [package_conf(rctx.read(conf)) for conf in confs]
+def _conf_files(rctx):
+    return sorted([entry for entry in rctx.path(LIBDIR + "/package.conf.d").readdir() if entry.basename.endswith(".conf")], key = lambda entry: entry.basename)
+
+def _move_registrations_to_cache(rctx, ghc_pkg):
+    """Returns the parsed registrations of the global package database, whose package.cache is left without the .conf files that ghc-pkg compares its modification time with."""
+    confs = _conf_files(rctx)
+    _execute(rctx, ghc_pkg + ["recache", "--global"])
+    packages = [package_conf(rctx.read(conf)) for conf in confs]
+    for conf in confs:
+        rctx.delete(conf)
+    return packages
 
 def _package_imports(rctx, packages):
     header_dirs, library_dirs = package_dirs(packages, LIBDIR)
@@ -705,16 +713,15 @@ def _ghc_repo_impl(rctx):
     lists_directories = _lists_directories(host)
     if lists_directories:
         _move_profiling_files(rctx)
-    for entry in rctx.path(LIBDIR + "/package.conf.d").readdir():
-        if entry.basename.endswith(".conf"):
-            conf = rctx.read(entry)
-            stripped = host_cxx_library_dirs(drop_host_sdk_dirs(conf), CLOSURE_DIR)
-            if apks and links_extra_libraries(stripped):
-                stripped = closure_library_dirs(stripped, CLOSURE_DIR)
-            if lists_directories:
-                stripped = profiling_dirs(stripped)
-            if stripped != conf:
-                rctx.file(entry, stripped, executable = False)
+    for entry in _conf_files(rctx):
+        conf = rctx.read(entry)
+        stripped = host_cxx_library_dirs(drop_host_sdk_dirs(conf), CLOSURE_DIR)
+        if apks and links_extra_libraries(stripped):
+            stripped = closure_library_dirs(stripped, CLOSURE_DIR)
+        if lists_directories:
+            stripped = profiling_dirs(stripped)
+        if stripped != conf:
+            rctx.file(entry, stripped, executable = False)
     if apks:
         config = _musl_config(rctx, cell, library_dir)
         bin_dir = rctx.path("bin")
@@ -723,7 +730,7 @@ def _ghc_repo_impl(rctx):
     else:
         ghc_pkg = ["bin/ghc-pkg" + host.exe_suffix]
         ghc = ["bin/ghc" + host.exe_suffix]
-    _execute(rctx, ghc_pkg + ["recache", "--global"])
+    packages = _move_registrations_to_cache(rctx, ghc_pkg)
     version = _execute(rctx, ghc + ["--numeric-version"]).stdout.strip()
     if version != rctx.attr.version:
         fail("GHC bindist reports {}, not {}".format(version, rctx.attr.version))
@@ -732,7 +739,6 @@ def _ghc_repo_impl(rctx):
         fail("Windows bindist ships no mingw/bin/clang.exe")
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
-    packages = _package_confs(rctx)
     shipped = boot_packages(packages)
     if shipped != cell.boot_packages:
         fail("the GHC bindist of {} does not ship the boot_packages of haskell/pins.json, but:\n{}".format(cell.host, json.encode_indent(shipped, indent = "  ")))

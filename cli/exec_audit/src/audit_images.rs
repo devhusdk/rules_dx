@@ -1,6 +1,6 @@
 use super::audit_accept::VulnCandidate;
 use super::audit_thresholds::severity_for_level;
-use dx_audit::exception::{RiskException, SecurityPolicy};
+use dx_audit::exception::{ExceptionTarget, RiskException, SecurityPolicy};
 use dx_audit::image_scan;
 use dx_audit::image_scan::{IMAGE_SET, ImageFinding, SEVERITIES, covers, parse_report, trivy_args};
 use dx_audit::vuln::{AdvisoryKind, normalize_level};
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 mod tests;
 
 const TRIVY: PinnedTool<'static> = PinnedTool {
-    var: "DX_TRIVY",
+    var: "DX_TRIVY_BIN",
     label: dx_families::TRIVY,
 };
 
@@ -225,30 +225,43 @@ impl<'trivy> Scanner<'trivy> {
             .map(str::trim)
             .find(|line| !line.is_empty())
             .ok_or_else(|| DxError::failure("the image output group is empty"))?;
-        let image_path = self.root.join(image);
-        let report = inputs.temp_dir.join(format!(
-            "audit-trivy-{}-{}-{}.json",
+        let built = self.root.join(image);
+        let name = format!(
+            "audit-trivy-{}-{}-{}",
             inputs.pid,
             inputs.nonce,
             config.replace(['/', ':', '@'], "_")
-        ));
+        );
+        let report = inputs.temp_dir.join(format!("{name}.json"));
+        let layout = inputs.temp_dir.join(name);
+        if !built.is_dir() {
+            return self.scan_input(inputs, &built, &report);
+        }
+        let findings = dx_tool_sys::tree::copy(&built, &layout)
+            .map_err(|error| DxError::from_io(format!("image layout: {error}"), &error))
+            .and_then(|()| self.scan_input(inputs, &layout, &report));
+        dx_atomic_fs::discard_dir(&layout);
+        findings
+    }
+
+    fn scan_input(
+        &self,
+        inputs: &ImagesInputs<'_>,
+        image: &Path,
+        report: &Path,
+    ) -> Result<Vec<ImageFinding>, DxError> {
         let mut argv = vec![self.trivy.to_string_lossy().into_owned()];
         argv.extend(
-            trivy_args(
-                &image_path,
-                &self.severities,
-                self.cache.as_deref(),
-                Some(&report),
-            )
-            .iter()
-            .map(|arg| arg.to_string_lossy().into_owned()),
+            trivy_args(image, &self.severities, self.cache.as_deref(), Some(report))
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned()),
         );
         let status = inputs
             .runner
             .run_hermetic(&argv, inputs.workspace, &[])
             .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
-        let text = fs::read_to_string(&report);
-        dx_atomic_fs::discard_file(&report);
+        let text = fs::read_to_string(report);
+        dx_atomic_fs::discard_file(report);
         if status.code != Some(0i32) {
             return Err(DxError::failure(format!(
                 "trivy exited with {:?}",
@@ -279,7 +292,7 @@ fn report_image(
         result.candidates.push(VulnCandidate {
             advisory: found.id.clone(),
             package: found.package.clone(),
-            set: label.to_owned(),
+            target: ExceptionTarget::Path(label.to_owned()),
             lock_set: IMAGE_SET.to_owned(),
             version: found.installed.clone(),
         });

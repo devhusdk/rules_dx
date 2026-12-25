@@ -185,6 +185,7 @@ rust_test(
         "src/spdx.rs",
         "src/tool.rs",
     ],
+    compile_data = ["//deploy/private/sbom_demo:pnpm-lock.yaml"],
     coverage_lib = ":dx_release_tools",
     crate_name = "dx_release_tools",
     data = [

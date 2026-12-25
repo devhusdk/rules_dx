@@ -150,10 +150,6 @@ def module_name(src):
 
 def erlang_bytecode(name, srcs, outs = None, dest = None, **kwargs):
     """Compiles Erlang sources with erlc into outs, or into one dest/<module>.beam per source."""
-    if not srcs:
-        fail(name + ": srcs must not be empty")
-    if (outs == None) == (dest == None):
-        fail(name + ": set exactly one of outs and dest")
     if outs == None:
         outs = [dest + "/" + module_name(src) + ".beam" for src in srcs]
     _erlang_bytecode(name = name, srcs = srcs, outs = outs, **kwargs)

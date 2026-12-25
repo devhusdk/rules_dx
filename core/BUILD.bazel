@@ -81,6 +81,7 @@ real_source_target(
         "quality_pins.bzl",
         "quality_pins_data.bzl",
         "target_toolchain.bzl",
+        "cc_driver.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

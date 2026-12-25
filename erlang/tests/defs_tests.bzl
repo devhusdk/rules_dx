@@ -8,8 +8,10 @@ load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor", "split_test_sources", "test_app_label")
+load("//erlang/private:app.bzl", "erlang_app_rejection")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_bytecode_rejection", "erlang_nif", "erlang_nif_rejection", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "split_test_sources", "test_app_label")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
+load("//erlang/private:launch.bzl", "otp_launch_descriptor")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
@@ -61,6 +63,32 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("bytecode hands back its erlc_opts target", erlang_bytecode_kwargs({"warnings_as_errors": True, "erlc_opts": ":opts"})[1:], (":opts", ["-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars", "+warn_export_all", "+warn_missing_spec"])),
             expect_equal("testonly bytecode may export_all and leave out specs", erlang_bytecode_kwargs({"warnings_as_errors": True, "testonly": True})[2], ["-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars", "+nowarn_export_all"]),
             expect_equal("bytecode kwargs drop erlc_opts", "erlc_opts" in erlang_bytecode_kwargs({"erlc_opts": ":opts"})[0], False),
+            expect_equal(
+                "bad attributes are rejected with the target",
+                [
+                    erlang_app_rejection("erlang_app", "a", [":beams"], ["+debug_info"], {}),
+                    erlang_app_rejection("erlang_test_app", "a", None, None, {"extra_hdrs": [], "extra_srcs": [":gen"]}),
+                    erlang_bytecode_rejection("b", None, None),
+                    erlang_bytecode_rejection("b", ["b.beam"], "ebin"),
+                    erlang_nif_rejection("c/d"),
+                ],
+                [
+                    "erlang_app //erlang/tests:a cannot combine erlc_opts with beam_files.",
+                    "erlang_test_app //erlang/tests:a cannot combine extra_srcs with beam_files, hdrs, srcs, priv or license_files.",
+                    "erlang_bytecode //erlang/tests:b needs exactly one of outs and dest.",
+                    "erlang_bytecode //erlang/tests:b needs exactly one of outs and dest.",
+                    "erlang_nif //erlang/tests:c/d needs a file name as its name, not a path.",
+                ],
+            ),
+            expect_equal(
+                "good attributes are accepted",
+                [
+                    erlang_app_rejection("erlang_app", "a", [":beams"], None, {"extra_srcs": []}),
+                    erlang_bytecode_rejection("b", None, "ebin"),
+                    erlang_nif_rejection("c"),
+                ],
+                [None, None, None],
+            ),
             expect_equal("erlang keeps user tags", erlang_kwargs({"tags": ["t"]})["tags"], ["t"]),
             expect_equal("native priv keeps libraries", native_priv_files(["priv/a.so", "priv/b.dylib", "priv/c.dll", "priv/d.txt", "priv/e.so.1"]), ["priv/a.so", "priv/b.dylib", "priv/c.dll"]),
             expect_contains("nif refusal names label", escript_nif_message("//x:cli", [("app", "x/priv/a.so")]), "//x:cli"),

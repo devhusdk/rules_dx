@@ -48,6 +48,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     let pins = bazel_pins(
         pool,
         host.bazelisk().and_then(|tool| tool.pinned).as_deref(),
+        None,
     );
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
@@ -109,7 +110,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     }
     let mut versions = 0usize;
     let mut maybe_used = 0usize;
-    let binaries = unpinned_bazel(pool, host);
+    let binaries = unpinned_bazel(pool, host, None);
     for binary in binaries.iter().flatten() {
         if !unused(bazelisk::last_used(binary, &labels)) {
             continue;

@@ -35,6 +35,16 @@ def android_apk_manifest_errors(app_id, min_os, version_code, activity):
         errors.append("android_apk: activity must not be empty")
     return errors
 
+def android_apk_own_manifest_errors(manifest, manifest_values, generated):
+    """Returns one error string per setting that would have no effect. generated maps the attributes of the generated manifest to their values, None when unset."""
+    errors = []
+    if type(manifest_values) == "dict" and "applicationId" in manifest_values:
+        errors.append("android_apk: set applicationId with app_id, not in manifest_values")
+    unused = [attribute for attribute, value in generated.items() if value != None]
+    if manifest != None and unused:
+        errors.append("android_apk: " + ", ".join(unused) + " cannot be set with manifest: write them in your own manifest")
+    return errors
+
 KNOWN_SCHEMES = ["v1", "v2", "v3", "v4"]
 
 def android_release_sign_errors(schemes, min_sdk):

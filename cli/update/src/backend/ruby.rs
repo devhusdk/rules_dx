@@ -23,7 +23,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     request.online()?;
-    request.unfrozen()?;
     let tail: Vec<&str> = match *selection {
         Selection::Full => Vec::new(),
         Selection::Packages(ref gems) => gems

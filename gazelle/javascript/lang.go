@@ -48,9 +48,8 @@ func testKindInfo() rule.KindInfo {
 		MatchAttrs:    []string{"srcs"},
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
-			"srcs":         true,
-			"data":         true,
-			"node_modules": true,
+			"srcs": true,
+			"data": true,
 		},
 		ResolveAttrs: map[string]bool{"data": true},
 	}

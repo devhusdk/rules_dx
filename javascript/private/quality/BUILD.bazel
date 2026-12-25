@@ -19,6 +19,7 @@ real_source_target(
         "BUILD.bazel",
         "js.bzl",
         "js_tools.bzl",
+        "tsc.bzl",
     ],
     tags = ["corpus"],
 )

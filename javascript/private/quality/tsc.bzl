@@ -1,13 +1,11 @@
 """Type-checks a typescript_library with its own tsc and records the diagnostics."""
 
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
-load("@aspect_rules_ts//ts:defs.bzl", "TsConfigInfo")
-load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES")
 
-visibility(["//core/quality", "//javascript/private/quality"])
+visibility(["//core/quality", "//javascript/private/quality", "//typescript/private/quality"])
 
 TscInfo = provider(
     doc = "Output of one non-failing tsc run over a TypeScript project.",
@@ -20,11 +18,19 @@ TscInfo = provider(
     },
 )
 
+_ConfigFilesInfo = provider(
+    doc = "The files a ts_config brings, read without loading the TypeScript rules.",
+    fields = {"files": "depset of File: the bin copy of the tsconfig and every file it extends."},
+)
+
+_OptionsArgsInfo = provider(
+    doc = "The tsc flags that the global TypeScript options add to every ts_project, read without loading the TypeScript rules.",
+    fields = {"args": "list of str: the flags, without those that only print more."},
+)
+
 _RULES_TS = "aspect_rules_ts 3.10.1"
 
 _SPAWN = "@bazel_lib//lib:spawn_binary_toolchain_type"
-
-_VERBOSE_FLAGS = ["--listFiles", "--listEmittedFiles", "--traceResolution", "--diagnostics", "--extendedDiagnostics"]
 
 def bin_relative(ctx, file):
     prefix = ctx.bin_dir.path + "/"
@@ -74,7 +80,7 @@ def _run_tsc(ctx, tool, progress_message, inputs, stdout, status, args):
     )
 
 def _project_tsconfigs(target, ctx):
-    """Maps each project tsconfig that a js_library could mean to the files it extends: the deepest tsconfig.json of its sources, else those that its direct deps give, as a ts_config or as the tsconfig.json of its package. A ts_project also provides TsConfigInfo, but its files are its outputs, not a config."""
+    """Maps each project tsconfig that a js_library could mean to the files it extends: the deepest tsconfig.json of its sources, else those that its direct deps give, as a ts_config or as the tsconfig.json of its package."""
     found = None
     for f in target[JsInfo].sources.to_list():
         if f.basename == "tsconfig.json" and (found == None or len(f.path) > len(found.path)):
@@ -83,10 +89,10 @@ def _project_tsconfigs(target, ctx):
         return {found: depset()}
     configs = {}
     for dep in getattr(ctx.rule.attr, "deps", []):
-        extended = dep[TsConfigInfo].deps if TsConfigInfo in dep else depset()
-        known = extended.to_list()
+        is_config = _ConfigFilesInfo in dep
+        extended = dep[_ConfigFilesInfo].files if is_config else depset()
         for f in dep[DefaultInfo].files.to_list():
-            if f in known or (f.basename == "tsconfig.json" and dep.label.package == target.label.package):
+            if is_config or (f.basename == "tsconfig.json" and dep.label.package == target.label.package):
                 configs[f] = extended
     return configs
 
@@ -158,12 +164,41 @@ def _tsc_js_impl(target, ctx):
         outputs.append(_tsc_js_run(ctx, target, name, fw, files, base, base_deps))
     return [TscInfo(logs = [out[0] for out in outputs], statuses = [out[1] for out in outputs], inputs = depset(), tsconfig = None, skipped = "")]
 
+_admits = quality_helper_admits("javascript")
+
+def _config_files_impl(target, ctx):
+    if ctx.rule.kind != "ts_config":
+        return []
+    deps = ctx.rule.attr.deps
+    copies = [f for action in target.actions for f in action.outputs.to_list()]
+    generated = [f for f in ctx.rule.files.deps if not f.is_source]
+    transitive = [target[DefaultInfo].files]
+    for dep in deps:
+        if JsInfo in dep:
+            info = dep[JsInfo]
+            transitive += [info.sources, info.types, info.transitive_sources, info.transitive_types, info.npm_sources]
+        if _ConfigFilesInfo in dep:
+            transitive.append(dep[_ConfigFilesInfo].files)
+    return [_ConfigFilesInfo(files = depset(copies + generated, transitive = transitive))]
+
+def _config_edges(ctx):
+    return ["deps"] if ctx.rule.qualified_kind.rule_name in ["js_library", "ts_config"] else []
+
+_config_files_aspect = aspect(
+    implementation = _config_files_impl,
+    doc = "Collects the files of the ts_config targets that a js_library depends on.",
+    attr_aspects = _config_edges,
+    propagation_predicate = _admits,
+)
+
 _PROJECT_ATTRS = ["ts_project", "upstream"]
 
 def _tsc_impl(target, ctx):
     attrs = ctx.rule.attr
     if ctx.rule.kind == "js_library" and JsInfo in target:
         return _tsc_js_impl(target, ctx)
+    if ctx.rule.kind == "options" and hasattr(attrs, "skip_lib_check"):
+        return [_OptionsArgsInfo(args = ["--skipLibCheck"] if attrs.skip_lib_check == "always" else [])]
     if not is_ts_project(attrs):
         for name in _PROJECT_ATTRS:
             project = single_target(getattr(attrs, name, None))
@@ -179,7 +214,7 @@ def _tsc_impl(target, ctx):
     stdout = ctx.actions.declare_file("dx_tsc/%s.stdout" % target.label.name)
     status = ctx.actions.declare_file("dx_tsc/%s.exit" % target.label.name)
     args = ctx.actions.args()
-    args.add_all([a for a in attrs._options[OptionsInfo].args if a not in _VERBOSE_FLAGS])
+    args.add_all(attrs._options[_OptionsArgsInfo].args)
     args.add_all(attrs.args)
     args.add("--project", tsconfig_path)
     args.add("--noEmit")
@@ -198,8 +233,9 @@ def _tsc_impl(target, ctx):
 tsc_aspect = aspect(
     implementation = _tsc_impl,
     doc = "Runs the project's own tsc with --noEmit over a TypeScript library, test or binary and records stdout and the exit code without failing the build.",
-    attr_aspects = _PROJECT_ATTRS,
-    propagation_predicate = quality_helper_admits("javascript"),
+    attr_aspects = _PROJECT_ATTRS + ["_options"],
+    propagation_predicate = _admits,
+    requires = [_config_files_aspect],
     toolchains = [_SPAWN],
     attrs = {
         "_astro_tsc": attr.label(

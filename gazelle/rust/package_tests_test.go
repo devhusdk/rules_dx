@@ -59,11 +59,11 @@ func TestPackageTestOwners(t *testing.T) {
 		want     []string
 	}{
 		"the unit test of the crate has the name": {
-			files: map[string]string{"src/lib.rs": "#[test]\nfn a() {}\n", "demo_test.rs": ""},
+			files: map[string]string{"src/lib.rs": "#[test]\nfn a() {}\n", "demo_test.rs": "#[test]\nfn t() {}\n"},
 			want:  []string{"demo_unit_test=", "demo_test=demo_test.rs"},
 		},
 		"a hand-written library compiles the file": {
-			files:    map[string]string{"a_test.rs": ""},
+			files:    map[string]string{"a_test.rs": "#[test]\nfn t() {}\n"},
 			existing: []*rule.Rule{ruleWithSrcs(libraryKind, "a", "a_test.rs")},
 		},
 		"a macro call owns a file that does not load": {
@@ -71,17 +71,17 @@ func TestPackageTestOwners(t *testing.T) {
 			existing: []*rule.Rule{ruleWithSrcs("wrapper_test", "a", ":a_test.rs")},
 		},
 		"a file group also names the file of a test": {
-			files:    map[string]string{"a_test.rs": ""},
+			files:    map[string]string{"a_test.rs": "#[test]\nfn t() {}\n"},
 			existing: []*rule.Rule{ruleWithSrcs("filegroup", "files", "a_test.rs"), ruleWithSrcs(testKind, "other", "a_test.rs")},
 			want:     []string{"other=a_test.rs"},
 		},
 		"a test whose module declaration is gone": {
-			files:    map[string]string{"a_test.rs": "", "b_test.rs": ""},
+			files:    map[string]string{"a_test.rs": "#[test]\nfn t() {}\n", "b_test.rs": "#[test]\nfn t() {}\n"},
 			existing: []*rule.Rule{ruleWithSrcs(testKind, "a_test", "a_test.rs", "b_test.rs")},
 			want:     []string{"a_test=a_test.rs", "b_test=b_test.rs"},
 		},
 		"a test shares a source with the library": {
-			files: map[string]string{"src/lib.rs": "mod shared;\n", "src/shared.rs": "", "a_test.rs": "#[path = \"src/shared.rs\"]\nmod shared;\n"},
+			files: map[string]string{"src/lib.rs": "mod shared;\n", "src/shared.rs": "", "a_test.rs": "#[path = \"src/shared.rs\"]\nmod shared;\n#[test]\nfn t() {}\n"},
 			want:  []string{"a_test=a_test.rs"},
 		},
 	}
@@ -108,7 +108,7 @@ func TestPackageTestWithoutItsModuleFails(t *testing.T) {
 
 func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
 	const lib = "#[cfg(test)]\nmod foo_test;\n"
-	crate := map[string]string{"lib.rs": lib, "foo_test.rs": "", "alone_test.rs": ""}
+	crate := map[string]string{"lib.rs": lib, "foo_test.rs": "#[test]\nfn t() {}\n", "alone_test.rs": "#[test]\nfn t() {}\n"}
 	alone := []string{"alone_test=alone_test.rs"}
 	cases := map[string]struct {
 		files map[string]string
@@ -121,15 +121,15 @@ func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
 		},
 		"a macro around the library": {files: crate, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`, want: alone},
 		"a root with another name": {
-			files: map[string]string{"demo.rs": lib, "foo_test.rs": ""}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
+			files: map[string]string{"demo.rs": lib, "foo_test.rs": "#[test]\nfn t() {}\n"}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
 		},
 		"a module below its parent": {
-			files: map[string]string{"demo.rs": "mod foo_test;\n", "demo/foo_test.rs": "", "foo_test.rs": ""},
+			files: map[string]string{"demo.rs": "mod foo_test;\n", "demo/foo_test.rs": "#[test]\nfn t() {}\n", "foo_test.rs": "#[test]\nfn t() {}\n"},
 			build: `my_library(name = "demo", srcs = glob(["demo/*.rs"]))`,
 			want:  []string{"foo_test=foo_test.rs"},
 		},
 		"a crate with a generated module": {
-			files: map[string]string{"lib.rs": "mod made;\n" + lib, "foo_test.rs": ""}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
+			files: map[string]string{"lib.rs": "mod made;\n" + lib, "foo_test.rs": "#[test]\nfn t() {}\n"}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
 		},
 		"a suite of all tests":        {files: crate, build: `rust_test_suite(name = "demo", srcs = glob(["*_test.rs"]))`},
 		"a suite of a constant":       {files: crate, build: "TESTS = glob([\"*_test.rs\"])\nrust_test_suite(name = \"demo\", srcs = TESTS)"},
@@ -166,12 +166,12 @@ func TestDirectoriesOfAnotherPackageGetNoTests(t *testing.T) {
 		files map[string]string
 		want  []string
 	}{
-		"the tests directory of a package": {rel: "demo/tests", files: map[string]string{"demo/tests/smoke_test.rs": ""}},
-		"the tests directory of the root":  {rel: "tests", files: map[string]string{"tests/smoke_test.rs": ""}},
-		"modules of an inline module":      {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "mod parts { mod deep_test; }\n", "demo/parts/deep_test.rs": ""}},
-		"a module named by its path":       {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "#[path = \"parts/deep_test.rs\"]\nmod deep;\n", "demo/parts/deep_test.rs": ""}},
+		"the tests directory of a package": {rel: "demo/tests", files: map[string]string{"demo/tests/smoke_test.rs": "#[test]\nfn t() {}\n"}},
+		"the tests directory of the root":  {rel: "tests", files: map[string]string{"tests/smoke_test.rs": "#[test]\nfn t() {}\n"}},
+		"modules of an inline module":      {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "mod parts { mod deep_test; }\n", "demo/parts/deep_test.rs": "#[test]\nfn t() {}\n"}},
+		"a module named by its path":       {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "#[path = \"parts/deep_test.rs\"]\nmod deep;\n", "demo/parts/deep_test.rs": "#[test]\nfn t() {}\n"}},
 		"a directory beside a file of that name": {
-			rel: "demo/parts", files: map[string]string{"demo/parts.rs": "", "demo/parts/deep_test.rs": ""}, want: []string{"deep_test=demo/parts/deep_test.rs"},
+			rel: "demo/parts", files: map[string]string{"demo/parts.rs": "", "demo/parts/deep_test.rs": "#[test]\nfn t() {}\n"}, want: []string{"deep_test=demo/parts/deep_test.rs"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -204,7 +204,7 @@ func TestTestsDirectoryOfAnIgnoredPackageIsNoticed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			build := path.Join(path.Dir(c.rel), "BUILD.bazel")
-			args := fixture.Args(t, c.rel, map[string]string{build: c.parent, c.rel + "/a_test.rs": "", c.rel + "/b_test.rs": ""}, nil)
+			args := fixture.Args(t, c.rel, map[string]string{build: c.parent, c.rel + "/a_test.rs": "#[test]\nfn t() {}\n", c.rel + "/b_test.rs": "#[test]\nfn t() {}\n"}, nil)
 			l := &rustLang{}
 			var got []string
 			notes := stderrOf(t, func() { got = testRoots(l.GenerateRules(withSubdirs(args))) })

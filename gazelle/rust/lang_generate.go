@@ -256,6 +256,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			l.fail(common.InPackage(args.Rel), "%v", claimErr)
 			continue
 		}
+		if target.kind == testKind && target.harness && !hasIntegrationTests(tree) {
+			continue
+		}
 		splitTests := excludesTestOnly(target) && hasTestOnly(tree)
 		r := crateRule(dxKindFor(target), target.name, target.crate(), root, tree, args.Rel, splitTests)
 		if target.discovered {
@@ -1083,7 +1086,16 @@ func sourceFiles(c *config.Config, rel string, lists func(match func(src string)
 
 func hasUnitTests(tree map[string]*FileFacts) bool {
 	for _, facts := range tree {
-		if facts.HasTestAttr || facts.HasCfgTest || facts.InnerCfgTest {
+		if facts.HasTests || facts.CfgTest && facts.HasExpansion {
+			return true
+		}
+	}
+	return false
+}
+
+func hasIntegrationTests(tree map[string]*FileFacts) bool {
+	for _, facts := range tree {
+		if facts.HasTests || facts.HasExpansion {
 			return true
 		}
 	}

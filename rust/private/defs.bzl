@@ -345,6 +345,16 @@ def rust_binary(
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
     _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {})
 
+_TEST_HARNESS = Label("//rust/private/tools/test_harness")
+
+def _with_test_harness(kwargs):
+    """Returns the upstream test kwargs with a crate in place of libtest that fails when the crate registers no test."""
+    if kwargs.get("use_libtest_harness") == False:
+        return kwargs
+    out = dx_append_flags(kwargs, "deps", [_TEST_HARNESS])
+    out["aliases"] = (out.get("aliases") or {}) | {_TEST_HARNESS: "test"}
+    return out
+
 def _manifest_dir_env(name):
     """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
     label = native.package_relative_label(name)
@@ -372,7 +382,7 @@ def rust_test(
     if sharded:
         kwargs["env"] = (kwargs.get("env") or {}) | {"DX_RUNTIME_TOOL": "shard_runner"}
     kwargs = rust_target_lint(name, cross_lint_compile_only(kwargs))
-    upstream_kwargs = rust_libstdcxx_upstream(kwargs, link = True)
+    upstream_kwargs = _with_test_harness(rust_libstdcxx_upstream(kwargs, link = True))
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
@@ -414,7 +424,7 @@ def rust_bench(
 
 def _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs):
     """Builds the test crate for WASI preview 1 and runs it under Wasmtime."""
-    upstream_kwargs = _rust_warnings_as_errors(kwargs)
+    upstream_kwargs = _with_test_harness(_rust_warnings_as_errors(kwargs))
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))

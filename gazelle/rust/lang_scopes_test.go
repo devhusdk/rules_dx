@@ -168,7 +168,7 @@ func TestDxKindForFlavors(t *testing.T) {
 }
 
 func TestWantsUnitTestKinds(t *testing.T) {
-	tested := map[string]*FileFacts{"src/lib.rs": {HasTestAttr: true}}
+	tested := map[string]*FileFacts{"src/lib.rs": {HasTests: true}}
 	plain := map[string]*FileFacts{"src/lib.rs": {}}
 	cases := []struct {
 		name   string

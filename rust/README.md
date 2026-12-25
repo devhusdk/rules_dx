@@ -135,6 +135,12 @@ common --@rules_dx//config:warnings_as_errors=false
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
 [Quality tools](../docs/cli/commands/quality-tools.md#rust) for the other rules.
 
+## Tests
+
+A `rust_test` without a `#[test]` or `#[bench]` function fails. A filter that
+matches nothing, an empty shard or an ignored test does not. With
+`use_libtest_harness = False`, your own `main` decides what fails.
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:

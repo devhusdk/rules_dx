@@ -61,7 +61,6 @@ qt empty_test * #20212
 qt identical_test windows_arm64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 ruby empty_test * #20212
-rust empty_test * #20212
 scala empty_test * #20212
 swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 swift identical_test windows_arm64 #19942 SwiftCompile:main.swift.o

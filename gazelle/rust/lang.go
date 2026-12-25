@@ -411,6 +411,9 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		}
 	}
 	for _, test := range append(shape.Tests, packageTests...) {
+		if !hasIntegrationTests(trees[test.Root]) {
+			continue
+		}
 		r := crateRule(testKind, test.Name, strings.TrimSuffix(path.Base(test.Root), ".rs"), test.Root, trees[test.Root], args.Rel, false)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))

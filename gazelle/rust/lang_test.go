@@ -32,8 +32,8 @@ func TestGenerateSourceOnlyCrate(t *testing.T) {
 	result := generateFixture(t, map[string]string{
 		"crates/demo/src/lib.rs":          "mod model;\nuse local_dep::Thing;\n#[cfg(test)] mod tests;\n",
 		"crates/demo/src/model.rs":        "use std::fmt::Debug;\n",
-		"crates/demo/src/tests.rs":        "use test_dep::Helper;\n",
-		"crates/demo/tests/common.rs":     "use demo::Thing;\n",
+		"crates/demo/src/tests.rs":        "use test_dep::Helper;\n#[test]\nfn t() {}\n",
+		"crates/demo/tests/common.rs":     "use demo::Thing;\n#[test]\nfn t() {}\n",
 		"crates/demo/tests/helper/mod.rs": "use ignored_nested_root::Nope;\n",
 	})
 	if len(result.Gen) != 3 || len(result.Imports) != 3 {
@@ -220,8 +220,8 @@ func TestGenerateSkipsExcludedCrateRoots(t *testing.T) {
 			"demo/Cargo.toml":      "[package]\nname = \"demo\"\n",
 			"demo/src/lib.rs":      "mod wire_gen;\n",
 			"demo/src/wire_gen.rs": "",
-			"demo/tests/fast.rs":   "",
-			"demo/tests/slow.rs":   "",
+			"demo/tests/fast.rs":   "#[test]\nfn t() {}\n",
+			"demo/tests/slow.rs":   "#[test]\nfn t() {}\n",
 		}, regular)
 		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte("# gazelle:exclude tests/slow.rs\n# gazelle:exclude src/*_gen.rs\n"))
 		if err != nil {
@@ -331,6 +331,9 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 			files := map[string]string{"demo/Cargo.toml": "[package]\nname = \"demo\"\n" + tc.manifest}
 			for _, name := range tc.files {
 				files["demo/"+name] = "fn main() {}\n"
+				if strings.HasPrefix(name, "tests/") {
+					files["demo/"+name] = "#[test]\nfn t() {}\n"
+				}
 			}
 			args := fixture.Args(t, "demo", files, []string{"Cargo.toml"})
 			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
@@ -495,7 +498,7 @@ rust_build_script(name = "generate", srcs = ["build.rs"])`,
 				"demo/src/lib.rs":   "",
 				"demo/src/tool.rs":  "#[cfg(test)] mod tests;\nfn main() { demo::run(); }\n",
 				"demo/src/tests.rs": "#[test]\nfn works() {}\n",
-				"demo/tests/api.rs": "use demo::run;\n",
+				"demo/tests/api.rs": "use demo::run;\n#[test]\nfn t() {}\n",
 			}
 			if tc.script {
 				files["demo/build.rs"] = "fn main() {}\n"
@@ -1900,7 +1903,7 @@ func TestGenerateCargoTestLinksSiblingAndMirror(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\nlocal = { path = \"../local\" }\n")
 	fixture.Write(t, root, "src/lib.rs", "#[test]\nfn probe() {}\n")
-	fixture.Write(t, root, "tests/smoke.rs", "use app as _;\n")
+	fixture.Write(t, root, "tests/smoke.rs", "use app as _;\n#[test]\nfn t() {}\n")
 	l := &rustLang{}
 	result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
 	if len(l.errors) != 0 {

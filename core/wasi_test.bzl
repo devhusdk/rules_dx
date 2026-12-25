@@ -50,13 +50,15 @@ def _wasi_launcher(ctx):
 
 _FILTER = "TESTBRIDGE_TEST_ONLY"
 
+_TARGET = "TEST_TARGET"
+
 def _wasi_run_environment(filter_argument):
-    """Returns the extra_providers function with the wiring the runner reads; the guest gets the variables DX_WASI_ENV names and the files DX_WASI_DATA names, nothing else."""
+    """Returns the extra_providers function with the wiring the runner reads; the guest gets the variables DX_WASI_ENV names, among them the test's label, and the files DX_WASI_DATA names, nothing else."""
 
     def _environment(ctx, _upstream):
         return [RunEnvironmentInfo(environment = {
             "DX_WASI_DATA": json.encode([file.short_path for file in ctx.files.data]),
-            "DX_WASI_ENV": json.encode(ctx.attr.env.keys() + ctx.attr.env_inherit + ([] if filter_argument else [_FILTER])),
+            "DX_WASI_ENV": json.encode(ctx.attr.env.keys() + ctx.attr.env_inherit + [_TARGET] + ([] if filter_argument else [_FILTER])),
             "DX_WASI_FILTER_ARGUMENT": _FILTER if filter_argument else "",
             "DX_WASI_RUNTIME": ctx.file._wasmtime.short_path,
         })]

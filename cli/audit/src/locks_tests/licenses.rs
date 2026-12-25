@@ -1,8 +1,9 @@
+use crate::license_policy::LicenseInventory;
 use crate::locks::{
     cargo_cached_license, cargo_env_license, cargo_manifest_license, inventory_licenses,
     inventory_text_present,
 };
-use crate::vuln::{LockedPackage, PackageSource};
+use crate::vuln::LockedPackage;
 use core::slice;
 
 #[test]
@@ -57,7 +58,6 @@ fn cargo_cached_license_reads_the_crate_manifest() {
 
 #[test]
 fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
-    use crate::license_policy::LicenseInventory;
     let inventory = [
         LicenseInventory {
             package: "react".to_owned(),
@@ -96,15 +96,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
             texts: Vec::new(),
         },
     ];
-    let npm_pkgs = [LockedPackage {
-        name: "react".to_owned(),
-        version: "18.2.0".to_owned(),
-        set: "npm".to_owned(),
-        location: None,
-        platform: None,
-        revision: None,
-        source: PackageSource::Registry,
-    }];
+    let npm_pkgs = [LockedPackage::new("npm", "react", "18.2.0")];
     let licensed = inventory_licenses(&npm_pkgs, &inventory, "npm");
     assert_eq!(licensed[0].license, "MIT");
     assert!(inventory_text_present(&npm_pkgs[0], &inventory));
@@ -115,15 +107,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
     let licensed_2 = inventory_licenses(slice::from_ref(&upgraded), &inventory, "npm");
     assert_eq!(licensed_2[0].license, "UNKNOWN");
     assert!(!inventory_text_present(&upgraded, &inventory));
-    let maven = LockedPackage {
-        name: "junit:junit".to_owned(),
-        version: "4.13.2".to_owned(),
-        set: "maven".to_owned(),
-        location: None,
-        platform: None,
-        revision: None,
-        source: PackageSource::Registry,
-    };
+    let maven = LockedPackage::new("maven", "junit:junit", "4.13.2");
     assert_eq!(
         inventory_licenses(slice::from_ref(&maven), &inventory, "maven")[0].license,
         "EPL-1.0"
@@ -136,15 +120,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         inventory_licenses(slice::from_ref(&maven_out), &inventory, "maven")[0].license,
         "UNKNOWN"
     );
-    let unknown = LockedPackage {
-        name: "other".to_owned(),
-        version: "1.0.0".to_owned(),
-        set: "go".to_owned(),
-        location: None,
-        platform: None,
-        revision: None,
-        source: PackageSource::Registry,
-    };
+    let unknown = LockedPackage::new("go", "other", "1.0.0");
     assert_eq!(
         inventory_licenses(slice::from_ref(&unknown), &inventory, "go")[0].license,
         "UNKNOWN"
@@ -159,6 +135,30 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         "UNKNOWN"
     );
     assert!(!inventory_text_present(&neighbour, &inventory));
+}
+
+#[test]
+fn an_inventory_entry_overrides_the_license_a_package_carries() {
+    let entry = LicenseInventory {
+        package: "own".to_owned(),
+        family: "cargo".to_owned(),
+        license: "ISC".to_owned(),
+        versions: "1.0.0".to_owned(),
+        text_present: false,
+        copyright: Vec::new(),
+        texts: Vec::new(),
+    };
+    let package = LockedPackage {
+        license: Some("MIT".to_owned()),
+        ..LockedPackage::new("cargo", "own", "1.0.0")
+    };
+    let license_with = |inventory: &[LicenseInventory]| {
+        inventory_licenses(slice::from_ref(&package), inventory, "cargo")
+            .remove(0)
+            .license
+    };
+    assert_eq!(license_with(&[]), "MIT");
+    assert_eq!(license_with(&[entry]), "ISC");
 }
 
 #[test]

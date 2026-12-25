@@ -206,6 +206,8 @@ expires = "2027-04-24"
 [[uncovered]]
 set = "app"
 package = "http"
+source = "https://github.com/dart-lang/http.git"
+revision = "4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e"
 reason = "Reviewed at the pinned commit."
 expires = "2027-04-24"
 
@@ -216,7 +218,7 @@ expires = "2027-04-24"
 ```
 
 - An `[[exception]]` needs `advisory`, `package`, `versions`, `reason`, `expires` and exactly one of `set`, `path` and `scanner`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `path` and `scanner` accept [image](#container-images) and [lint](quality.md) findings. `versions` uses the range syntax of the set's ecosystem.
-- An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is a set or hub name. With `package`, the entry accepts only that [package](#packages-outside-a-registry) of the set. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
+- An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is a set or hub name. With `package`, the entry accepts only that [package](#packages-outside-a-registry) of the set. It then also needs `source`, and `revision` when the message of `dx security` names one. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
 - An expired entry fails the run.
 - On `//...`, an `[[uncovered]]` entry that matches no uncovered set, package, hub or file fails `dx security`. Remove the entry.
 - On `//...`, an `[[exception]]` whose `set` is not the name of an audited set fails `dx security`. Use `path` for image targets and `scanner` for a scanner.

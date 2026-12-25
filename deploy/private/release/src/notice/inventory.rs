@@ -10,7 +10,7 @@ use dx_audit::license_policy::{
 };
 use dx_audit::locks::{cargo_manifest_license, first_inventory_match};
 use dx_audit::notice_manifest::NoticeEntry;
-use dx_audit::vuln::{LockedPackage, PackageSource};
+use dx_audit::vuln::LockedPackage;
 use dx_ecosystems::Ecosystem;
 use dx_error::DxError;
 use serde::Deserialize;
@@ -147,15 +147,7 @@ fn quoted(text: &str) -> String {
 }
 
 fn locked_package(krate: &ShippedCrate) -> LockedPackage {
-    LockedPackage {
-        name: krate.name.clone(),
-        version: krate.version.clone(),
-        set: SET.to_owned(),
-        location: None,
-        platform: None,
-        revision: None,
-        source: PackageSource::Registry,
-    }
+    LockedPackage::new(SET, krate.name.as_str(), krate.version.as_str())
 }
 
 fn parse_shipped(text: &str) -> Result<Vec<ShippedCrate>, InventoryError> {

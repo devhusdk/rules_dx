@@ -300,23 +300,10 @@ fn npm_git_reference_markers_are_explicit_only() {
 fn npm_private_packages_are_incomplete_never_clean() {
     let pkgs = [
         LockedPackage {
-            name: "@internal/pkg".to_owned(),
-            version: "1.0.0".to_owned(),
-            set: "npm".to_owned(),
-            location: None,
-            platform: None,
-            revision: None,
             source: PackageSource::PrivateRegistry("https://npm.example.com".to_owned()),
+            ..LockedPackage::new("npm", "@internal/pkg", "1.0.0")
         },
-        LockedPackage {
-            name: "react".to_owned(),
-            version: "18.2.0".to_owned(),
-            set: "npm".to_owned(),
-            location: None,
-            platform: None,
-            revision: None,
-            source: PackageSource::Registry,
-        },
+        LockedPackage::new("npm", "react", "18.2.0"),
     ];
     let (findings, unassessed) = vuln::match_packages(&pkgs, &[]);
     assert_eq!(findings, Vec::<vuln::VulnFinding>::new());

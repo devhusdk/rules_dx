@@ -29,6 +29,10 @@ name = "cc_windows_facts_test"
 path = "cc_windows_facts_test.rs"
 
 [[test]]
+name = "docs_rule_files_test"
+path = "docs_rule_files_test.rs"
+
+[[test]]
 name = "dx_generated_fresh_test"
 path = "dx_generated_fresh_test.rs"
 

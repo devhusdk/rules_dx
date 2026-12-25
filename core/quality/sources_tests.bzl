@@ -99,7 +99,11 @@ _CC_INFO_KINDS = [
 _NO_CC_INFO_KINDS = [
     _kind(Label("@rules_go//go/private/rules:library.bzl"), "go_library"),
     _kind(Label("@rules_kotlin//kotlin/internal/jvm:kt_jvm_library.bzl"), "kt_jvm_library"),
+    _kind(Label("//csharp/private:defs.bzl"), "_csharp_library_forward"),
+    _kind(Label("//scala/private:defs.bzl"), "_scala_library_forward"),
     _kind(Label("//typescript/private:defs.bzl"), "_typescript_library_forward"),
+    _kind(Label("@rules_dotnet//dotnet/private/rules/fsharp:library.bzl"), "fsharp_library"),
+    _kind(Label("@rules_java//java/bazel/rules:bazel_java_library.bzl"), "java_library"),
     _kind(Label("@rules_py//py/private:py_library.bzl"), "py_library"),
 ]
 

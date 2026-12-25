@@ -19,6 +19,11 @@
 		"build_settings": true
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_scala//scala/private:rules/scala_binary.bzl",
+		"@rules_scala//scala/private:rules/scala_library.bzl",
+		"@rules_scala//scala/private:rules/scala_test.bzl"
+	],
 	"quality": {
 		"bzl": "scala/private/quality:scala.bzl",
 		"defaults": {
@@ -30,7 +35,6 @@
 		"capabilities": ["format", "lint", "typecheck"]
 	},
 	"docs": {
-		"bzl": "tools/docs/scala:aspect.bzl",
-		"file_extensions": [".scala"]
+		"bzl": "tools/docs/scala:aspect.bzl"
 	}
 }

@@ -6,6 +6,7 @@ _STARLARK_KEYS = [
     "limits",
     "platforms",
     "quality",
+    "rule_files",
     "setup",
     "title",
     "toolchains",
@@ -32,10 +33,7 @@ def with_defaults(manifest):
     quality = manifest.get("quality")
     docs = manifest.get("docs")
     if docs != None:
-        docs_defaults = {"aspects": ["real_{}_docs_aspect".format(manifest["name"])]}
-        if quality != None and "file_extensions" in quality:
-            docs_defaults["file_extensions"] = quality["file_extensions"]
-        filled["docs"] = docs_defaults | docs
+        filled["docs"] = {"aspects": ["real_{}_docs_aspect".format(manifest["name"])]} | docs
     if quality != None:
         family = quality.get("family", manifest["name"])
         filled_quality = {"classes": [family]} | quality

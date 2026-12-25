@@ -70,9 +70,10 @@ impl RepoOwners {
 }
 
 fn file_extensions(manifest: &Value) -> impl Iterator<Item = &str> {
-    ["quality", "docs"]
+    manifest
+        .get("quality")
+        .and_then(|quality| quality.get("file_extensions")?.as_array())
         .into_iter()
-        .filter_map(move |key| manifest.get(key)?.get("file_extensions")?.as_array())
         .flatten()
         .filter_map(|extension| extension.as_str()?.strip_prefix('.'))
 }
@@ -109,7 +110,7 @@ mod tests {
             ),
             (
                 "javascript".to_owned(),
-                json!({"docs": {"file_extensions": [".js"]}}),
+                json!({"quality": {"file_extensions": [".js"]}}),
             ),
         ]);
         RepoOwners::new(MODULE, &manifests).expect("the module file parses")

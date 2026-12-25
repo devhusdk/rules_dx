@@ -110,6 +110,11 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_zig//zig/private:zig_binary.bzl",
+		"@rules_zig//zig/private:zig_library.bzl",
+		"@rules_zig//zig/private:zig_test.bzl"
+	],
 	"quality": {
 		"bzl": "zig/private/quality:zig.bzl",
 		"defaults": {

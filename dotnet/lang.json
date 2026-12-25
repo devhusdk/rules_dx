@@ -46,9 +46,5 @@
 		"classes": [],
 		"file_extensions": [],
 		"capabilities": ["format", "lint", "typecheck"]
-	},
-	"docs": {
-		"bzl": "tools/docs/dotnet:aspect.bzl",
-		"file_extensions": [".cs", ".fs"]
 	}
 }

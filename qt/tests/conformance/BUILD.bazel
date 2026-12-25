@@ -42,6 +42,15 @@ qt_cc_test(
     deps = [":greet"],
 )
 
+qt_cc_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.cc"],
+    moc_hdrs = ["empty_test.h"],
+    tags = ["manual"],
+    deps = [":greet"],
+)
+
 qt_cc_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.cc"],
@@ -75,6 +84,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.cc",
     cross_platforms = "//qt:qt_",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "FAIL!  : FailTest::{case}()",

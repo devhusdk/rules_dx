@@ -191,6 +191,7 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:gui` | `qtbase` | QtGui headers and library |
 | `@dx_qt//:widgets` | `qtbase` | QtWidgets headers and library |
 | `@dx_qt//:test` | `qtbase` | QtTest headers and library |
+| `@dx_qt//:count_tests` | `qtbase` | Fails a QtTest or QtQuickTest program without a test function; `qt_cc_test` links it |
 | `@dx_qt//:fonts` | `qtbase` | `fonts.conf` and the DejaVu Sans fonts |
 | `@dx_qt//:platforms` | `qtbase` | `minimal` and `offscreen` platform plugins |
 | `@dx_qt//:display_cocoa` | `qtbase` | `cocoa` platform plugin, macOS only |
@@ -268,6 +269,10 @@ int main(int argc, char **argv) {
 ```
 
 The last argument is the test directory, relative to the workspace root.
+
+A `qt_cc_test` with `test` or `quick_test` in `modules` fails when it has no
+test function. `initTestCase` and `cleanupTestCase` do not count. Tests that
+are skipped do count.
 
 `dx lint` and `dx format` see only the hand-written C, C++ and QML files.
 Generated `moc`, `uic`, `rcc` and registration sources are never checked.

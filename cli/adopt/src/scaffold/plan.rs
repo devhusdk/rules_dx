@@ -18,6 +18,7 @@ use dx_path::state;
 use dx_preset::PRESET_BAZEL_PIN;
 use std::path::Path;
 
+pub const RELEASE_CALLER: &str = ".github/workflows/release.yml";
 pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
     "in GitHub branch protection, require the check `dx-ci (aggregate)`, not the per-platform jobs",
     "set the Actions variable DX_REMOTE_CACHE to your remote cache URL",
@@ -122,11 +123,29 @@ pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptErro
     )
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Deployments {
+    Absent,
+    InBuildFiles,
+    Present,
+}
+
+impl Deployments {
+    fn exist(self, tree: &SourceTree) -> Result<bool, AdoptError> {
+        match self {
+            Self::Absent => Ok(false),
+            Self::InBuildFiles => families::has_deployment(tree),
+            Self::Present => Ok(true),
+        }
+    }
+}
+
 #[inline]
 pub fn plan_init_files_at(
     root: &Path,
     module_name: &str,
     ci: Option<CiProvider>,
+    deployments: Deployments,
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
     let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
     let tree = SourceTree::settled(root);
@@ -151,8 +170,8 @@ pub fn plan_init_files_at(
         &tools,
         provider,
     )?;
-    if !families::has_deployment(&tree)? {
-        files.retain(|file| file.path != ".github/workflows/release.yml");
+    if !root.join(RELEASE_CALLER).exists() && !deployments.exist(&tree)? {
+        files.retain(|file| file.path != RELEASE_CALLER);
     }
     if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {
         files.push(ScaffoldFile {
@@ -233,7 +252,7 @@ pub(super) fn plan_init_files_full(
             ScaffoldFile {
                 content: render_release_caller(repo),
                 kind: FileKind::CiPin(RELEASE_WORKFLOW_PATH),
-                path: ".github/workflows/release.yml".to_owned(),
+                path: RELEASE_CALLER.to_owned(),
             },
         ]),
         CiProvider::Gitlab => files.push(ScaffoldFile {

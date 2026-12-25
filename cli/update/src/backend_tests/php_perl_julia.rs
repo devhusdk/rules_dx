@@ -1,15 +1,16 @@
 use super::{no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, Request, UvClosure, check_configured, plan_configured,
+    BackendError, BackendPlan, CheckPlan, JuliaTargets, Request, UvClosure, check_configured,
+    plan_configured,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
+use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_process::rc;
 use std::env;
 use std::path::Path;
 
 const COMPOSER_LOCKS: [&str; 2] = ["php/composer.lock.json", "php/composer.lock"];
-
-const JULIA_BUILD: &str = "julia_pkg_resolve(name = \"resolve\")\njulia_pkg_resolve_test(name = \"resolve_test\", resolver = \":resolve\")\n";
 
 fn composer_set(locks: &[&str]) -> ResolvedSet {
     ResolvedSet {
@@ -243,111 +244,113 @@ fn julia_set() -> ResolvedSet {
     }
 }
 
-fn julia_workspace(build: &str) -> dx_test_scratch::TempDir {
-    let dir = dx_test_scratch::tempdir("julia_backend");
-    dx_test_scratch::write(dir.path(), "app/BUILD.bazel", build).unwrap();
-    dir
+fn julia_targets(julia: JuliaTargets) -> UvClosure {
+    UvClosure {
+        julia,
+        ..UvClosure::default()
+    }
+}
+
+fn julia_found() -> UvClosure {
+    julia_targets(JuliaTargets {
+        resolve: Some("//app:resolve".to_owned()),
+        resolve_test: Some("//app:resolve_test".to_owned()),
+        unread: None,
+    })
+}
+
+fn julia_unread() -> UvClosure {
+    julia_targets(JuliaTargets {
+        unread: Some(DxError::failure("query failed: bad syntax")),
+        ..JuliaTargets::default()
+    })
 }
 
 fn julia_update(
-    workspace: &Path,
+    closure: &UvClosure,
     request: &Selection,
     offline: bool,
 ) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
-        workspace,
+        workspace: ws(),
         set: &julia_set(),
         selection: request,
         offline,
         head: &no_head(),
-        closure: &UvClosure::default(),
+        closure,
+    })
+}
+
+fn julia_check(closure: &UvClosure, offline: bool) -> Result<CheckPlan, BackendError> {
+    check_configured(&Request {
+        workspace: ws(),
+        set: &julia_set(),
+        selection: &Selection::Full,
+        offline,
+        head: &no_head(),
+        closure,
     })
 }
 
 #[test]
 fn julia_update_runs_pkg_update_then_the_resolver() {
-    let dir = julia_workspace(JULIA_BUILD);
-    let request = Selection::Packages(vec!["JSON".to_owned()]);
-    let BackendPlan::Sequence(runs) = julia_update(dir.path(), &request, false).expect("plan")
-    else {
-        panic!("expected a sequence");
-    };
-    assert_eq!(runs.len(), 2);
-    let app = dir.path().join("app").to_string_lossy().into_owned();
-    assert_eq!(
-        runs[0].argv[runs[0].argv.len() - 4..],
-        [
+    let app = ws().join("app").to_string_lossy().into_owned();
+    for (request, package) in [
+        (Selection::Packages(vec!["JSON".to_owned()]), Some("JSON")),
+        (Selection::Full, None),
+    ] {
+        let BackendPlan::Sequence(runs) =
+            julia_update(&julia_found(), &request, false).expect("plan")
+        else {
+            panic!("expected a sequence");
+        };
+        assert_eq!(runs.len(), 2);
+        let mut tail = vec![
             "@rules_dx//julia/private/tools:pkg_update",
             "--",
             app.as_str(),
-            "JSON"
-        ]
-    );
-    assert!(runs[0].env.iter().any(|entry| {
-        let name = &entry.0;
-        name == "JULIA_DEPOT_PATH"
-    }));
-    assert_eq!(
-        runs[1].argv.last().map(String::as_str),
-        Some("//app:resolve")
-    );
-}
-
-#[test]
-fn julia_full_update_names_no_package() {
-    let dir = julia_workspace(JULIA_BUILD);
-    let BackendPlan::Sequence(runs) =
-        julia_update(dir.path(), &Selection::Full, false).expect("plan")
-    else {
-        panic!("expected a sequence");
-    };
-    assert_eq!(
-        runs[0].argv.last().map(String::as_str),
-        dir.path().join("app").to_str()
-    );
-}
-
-#[test]
-fn julia_update_refuses_without_a_resolver_and_offline() {
-    let bare = julia_workspace("");
-    let error = julia_update(bare.path(), &Selection::Full, false).expect_err("refused");
-    assert!(error.to_string().contains("add a julia_pkg_resolve"));
-    let broken = julia_workspace("julia_pkg_resolve(name = ");
-    let unparsed = julia_update(broken.path(), &Selection::Full, false).expect_err("malformed");
-    assert!(
-        unparsed.to_string().contains("app/BUILD.bazel"),
-        "{unparsed}"
-    );
-    let dir = julia_workspace(JULIA_BUILD);
-    assert!(matches!(
-        julia_update(dir.path(), &Selection::Full, true),
-        Err(BackendError::OfflineRequired { .. })
-    ));
+        ];
+        tail.extend(package);
+        let argv: Vec<&str> = runs[0].argv.iter().map(String::as_str).collect();
+        assert!(argv.ends_with(&tail), "{argv:?}");
+        assert!(runs[0].env.iter().any(|entry| {
+            let name = &entry.0;
+            name == "JULIA_DEPOT_PATH"
+        }));
+        assert_eq!(
+            runs[1].argv.last().map(String::as_str),
+            Some("//app:resolve")
+        );
+    }
 }
 
 #[test]
 fn julia_check_runs_the_resolve_test() {
-    let check = |workspace: &Path, request: &Selection, offline: bool| {
-        check_configured(&Request {
-            workspace,
-            set: &julia_set(),
-            selection: request,
-            offline,
-            head: &no_head(),
-            closure: &UvClosure::default(),
-        })
-    };
-    let dir = julia_workspace(JULIA_BUILD);
-    let CheckPlan::Run { argv, .. } = check(dir.path(), &Selection::Full, false).expect("plan")
-    else {
+    let CheckPlan::Run { argv, .. } = julia_check(&julia_found(), false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(argv.last().map(String::as_str), Some("//app:resolve_test"));
-    let bare = julia_workspace("");
-    let error = check(bare.path(), &Selection::Full, false).expect_err("refused");
-    assert!(error.to_string().contains("add a julia_pkg_resolve_test"));
-    assert!(matches!(
-        check(dir.path(), &Selection::Full, true),
-        Err(BackendError::OfflineRequired { .. })
-    ));
+}
+
+#[test]
+fn julia_refuses_without_a_target_offline_and_when_the_graph_is_unread() {
+    let refused = |closure: &UvClosure, offline: bool| {
+        [
+            julia_update(closure, &Selection::Full, offline).expect_err("update"),
+            julia_check(closure, offline).expect_err("check"),
+        ]
+    };
+    for (error, want) in refused(&UvClosure::default(), false).into_iter().zip([
+        "add a julia_pkg_resolve from",
+        "add a julia_pkg_resolve_test from",
+    ]) {
+        assert!(error.to_string().contains(want), "{error}");
+    }
+    for error in refused(&julia_unread(), false) {
+        assert_eq!(error.code(), ErrorCode::QueryFailed);
+        assert_eq!(error.to_string(), "query failed: bad syntax");
+    }
+    for error in refused(&julia_found(), true) {
+        assert!(matches!(error, BackendError::OfflineRequired { .. }));
+    }
 }

@@ -203,6 +203,67 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_without_packages_is_no_targets_whatever_the_exit() {
+        let stderr = "ERROR: no targets found beneath 'plain'\n";
+        let argv = strings(&["bazel", "query"]);
+        for (code, partial) in [
+            (1, false),
+            (2, true),
+            (KEEP_GOING_PARTIAL, true),
+            (7, false),
+        ] {
+            let query = FakeQuery::new(vec![QueryResult {
+                code: Some(code),
+                ..FakeQuery::failed(stderr)
+            }]);
+            let run = if partial {
+                ResolveError::run_partial
+            } else {
+                ResolveError::run
+            };
+            assert_eq!(
+                run(&query, &argv, Path::new("/ws"), "q"),
+                Err(ResolveError::NoTargets {
+                    scope: "//plain/...".to_owned(),
+                    suggestions: Vec::new(),
+                }),
+                "exit {code}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_folder_whose_package_does_not_load_keeps_the_error_from_bazel() {
+        let stderr = "ERROR: error loading package 'app': cannot load '//:no.bzl': no such file\nERROR: no targets found beneath 'app'\n";
+        let argv = strings(&["bazel", "query"]);
+        let answer = |code| QueryResult {
+            code: Some(code),
+            ..FakeQuery::failed(stderr)
+        };
+        let failed = ResolveError::run(
+            &FakeQuery::new(vec![answer(7)]),
+            &argv,
+            Path::new("/ws"),
+            "q",
+        )
+        .expect_err("a broken package");
+        assert!(
+            failed.with_cause().contains("cannot load '//:no.bzl'"),
+            "{failed:?}"
+        );
+        assert_eq!(
+            ResolveError::run_partial(
+                &FakeQuery::new(vec![answer(KEEP_GOING_PARTIAL)]),
+                &argv,
+                Path::new("/ws"),
+                "q",
+            )
+            .map(|result| result.code),
+            Ok(Some(KEEP_GOING_PARTIAL))
+        );
+    }
+
+    #[test]
     fn other_exits_never_probe_the_disk() {
         let (result, probed) = run(7, Some(1 << 20i32));
         assert!(probed.is_empty(), "{probed:?}");
@@ -220,6 +281,7 @@ use core::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::no_targets;
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_error::{DxError, Location};
@@ -345,7 +407,7 @@ pub enum ResolveError {
     )]
     NoRunnable { scopes: Vec<String> },
     #[error(
-        "no targets found for {scope:?}: no BUILD file exists under that package path{hint}",
+        "no targets found for {scope:?}: Bazel finds no package under that path{hint}",
         hint = did_you_mean(suggestions),
     )]
     NoTargets {
@@ -529,19 +591,11 @@ impl ResolveError {
         cwd: &Path,
         label: &str,
     ) -> Result<QueryResult, Self> {
-        let result = runner
-            .run_query(argv, cwd)
-            .map_err(|error| Self::query(label, QueryFailure::launch(&error)))?;
-        if result.code != Some(0i32) {
-            return Err(Self::query(
-                label,
-                Self::classify(runner, argv, cwd, &result),
-            ));
-        }
-        Ok(result)
+        Self::run_accepting(&[0], runner, argv, cwd, label)
     }
 
-    pub(crate) fn run_partial(
+    fn run_accepting(
+        accepted: &[i32],
         runner: &dyn QueryRunner,
         argv: &[String],
         cwd: &Path,
@@ -550,13 +604,27 @@ impl ResolveError {
         let result = runner
             .run_query(argv, cwd)
             .map_err(|error| Self::query(label, QueryFailure::launch(&error)))?;
-        if !matches!(result.code, Some(0i32 | KEEP_GOING_PARTIAL)) {
-            return Err(Self::query(
-                label,
-                Self::classify(runner, argv, cwd, &result),
-            ));
+        if result.code != Some(0)
+            && let Some(error) = no_targets(&String::from_utf8_lossy(&result.stderr), cwd)
+        {
+            return Err(error);
         }
-        Ok(result)
+        if result.code.is_some_and(|code| accepted.contains(&code)) {
+            return Ok(result);
+        }
+        Err(Self::query(
+            label,
+            Self::classify(runner, argv, cwd, &result),
+        ))
+    }
+
+    pub(crate) fn run_partial(
+        runner: &dyn QueryRunner,
+        argv: &[String],
+        cwd: &Path,
+        label: &str,
+    ) -> Result<QueryResult, Self> {
+        Self::run_accepting(&[0, KEEP_GOING_PARTIAL], runner, argv, cwd, label)
     }
 }
 

@@ -5,6 +5,7 @@ use super::{
     Kind, MAIN_EXPRESSION, Record, RuleGraph, Unloaded, expression_argv, kind_flags,
     main_expression, packages_expression, query_flags,
 };
+use crate::resolve::no_targets::has_no_packages;
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
@@ -86,7 +87,9 @@ impl RuleGraph {
         runner: &dyn QueryRunner,
     ) -> Result<Self, ResolveError> {
         let result = ResolveError::run_partial(runner, argv, workspace, expression)?;
-        let unloaded = if result.code == Some(0i32) {
+        let unloaded = if result.code == Some(0i32)
+            || has_no_packages(&String::from_utf8_lossy(&result.stderr), workspace)
+        {
             None
         } else {
             let failure = QueryFailure::exited(&result, workspace);

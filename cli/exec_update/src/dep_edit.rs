@@ -1,4 +1,5 @@
 use super::guard::{FileGuard, Rollback};
+use super::julia_targets::julia_closure;
 use super::step;
 use core::slice;
 use dx_adopt::dependency_sets;
@@ -592,7 +593,7 @@ fn report_plan_failure(
             ErrorCode::UpdateFailed,
             &DxError::failure(unavailable.coded()).with_location(unavailable.location().cloned()),
         ),
-        unread @ BackendError::Read { .. } => refresh_failed(
+        unread @ (BackendError::Graph { .. } | BackendError::Read { .. }) => refresh_failed(
             edit,
             invocation,
             out,
@@ -979,10 +980,21 @@ fn refresh_plan(
         | ConfiguredKind::Composer
         | ConfiguredKind::SwiftPm
         | ConfiguredKind::Opam
-        | ConfiguredKind::Hex
-        | ConfiguredKind::Julia => (
+        | ConfiguredKind::Hex => (
             Selection::Packages(vec![target.package.clone()]),
             UvClosure::default(),
+        ),
+        ConfiguredKind::Julia => (
+            Selection::Packages(vec![target.package.clone()]),
+            match tools {
+                Some((_, query_runner)) if !invocation.offline => julia_closure(
+                    workspace,
+                    query_runner,
+                    &invocation.bazel_startup_options,
+                    &set,
+                ),
+                _ => UvClosure::default(),
+            },
         ),
         ConfiguredKind::Cargo => (
             Selection::Full,

@@ -225,6 +225,8 @@ pub enum BackendError {
         detail: Option<String>,
     },
     #[error("{detail}")]
+    Graph { detail: DxError },
+    #[error("{detail}")]
     Hubs { detail: DxError },
     #[error(
         "cannot run {tool} for {set}: set XDG_CACHE_HOME, HOME or LOCALAPPDATA to give it a cache directory"
@@ -250,6 +252,7 @@ impl BackendError {
             Self::NonUtf8Path { .. } => ErrorCode::InvalidPath,
             Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable,
             Self::NoCacheDir { .. } => ErrorCode::NoCacheDir,
+            Self::Graph { .. } => ErrorCode::QueryFailed,
             Self::Hubs { .. } => ErrorCode::SetupHubs,
             Self::Read { .. } => ErrorCode::IoFailed,
         }
@@ -259,7 +262,9 @@ impl BackendError {
     #[inline]
     pub const fn location(&self) -> Option<&Location> {
         match *self {
-            Self::Hubs { ref detail } | Self::Read { ref detail } => detail.location(),
+            Self::Graph { ref detail } | Self::Hubs { ref detail } | Self::Read { ref detail } => {
+                detail.location()
+            }
             Self::BackendUnavailable { .. }
             | Self::NoCacheDir { .. }
             | Self::NonUtf8Path { .. }
@@ -273,7 +278,10 @@ impl BackendError {
     pub fn coded(&self) -> String {
         match *self {
             // Why: their messages already name the failure, so a code prefix would only repeat it.
-            Self::Hubs { .. } | Self::Read { .. } | Self::Unsupported { .. } => self.to_string(),
+            Self::Graph { .. }
+            | Self::Hubs { .. }
+            | Self::Read { .. }
+            | Self::Unsupported { .. } => self.to_string(),
             Self::OfflineRequired { .. }
             | Self::NonUtf8Path { .. }
             | Self::BackendUnavailable { .. }
@@ -286,7 +294,9 @@ impl From<BackendError> for DxError {
     #[inline]
     fn from(error: BackendError) -> Self {
         match error {
-            BackendError::Hubs { detail } | BackendError::Read { detail } => detail,
+            BackendError::Graph { detail }
+            | BackendError::Hubs { detail }
+            | BackendError::Read { detail } => detail,
             BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
                 Self::infra(error.coded())
             }
@@ -298,9 +308,27 @@ impl From<BackendError> for DxError {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct JuliaTargets {
+    pub resolve: Option<String>,
+    pub resolve_test: Option<String>,
+    pub unread: Option<DxError>,
+}
+
+impl JuliaTargets {
+    fn readable(&self) -> Result<&Self, BackendError> {
+        self.unread.as_ref().map_or(Ok(self), |detail| {
+            Err(BackendError::Graph {
+                detail: detail.clone(),
+            })
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UvClosure {
     pub cargo: Option<String>,
     pub cargo_detail: Option<String>,
+    pub julia: JuliaTargets,
     pub rustc: Option<String>,
     pub python: Option<String>,
     pub python_detail: Option<String>,

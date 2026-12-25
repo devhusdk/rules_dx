@@ -130,6 +130,36 @@ fn named_and_excluded_targets_are_not_negated_again() {
 }
 
 #[test]
+fn check_targets_are_read_from_the_same_answer() {
+    let scratch = workspace("app");
+    let mut owner = record("//app:lib", "rust_library", "rust_library");
+    owner["rule"]["attribute"] = serde_json::json!([
+        {"name": "tags", "type": "STRING_LIST", "stringListValue": ["dx-has-checks"]},
+    ]);
+    let mut check = record("//app:lib.lint", "filegroup", "filegroup");
+    check["rule"]["attribute"] = serde_json::json!([
+        {"name": "owner", "type": "STRING", "stringValue": "lib"},
+        {"name": "tags", "type": "STRING_LIST", "stringListValue": ["dx-check", "dx-lint"]},
+        {"name": "target", "type": "LABEL", "stringValue": "//app:lib"},
+    ]);
+    let resolved = scope(&["//..."]);
+    let widened = ScopedSources::default()
+        .widen(
+            &resolved.targets,
+            scratch.path(),
+            &answer(&[owner, check]),
+            &[],
+        )
+        .expect("query");
+    assert_eq!(widened.inert, Inert::default());
+    let selected = widened
+        .checks
+        .select(&resolved, crate::args::Command::Lint)
+        .expect("select");
+    assert_eq!(selected.labels(), strings(&["//app:lib.lint"]));
+}
+
+#[test]
 fn a_target_named_like_a_wildcard_stays_in_the_build() {
     let scratch = workspace("app");
     let query = records(&[

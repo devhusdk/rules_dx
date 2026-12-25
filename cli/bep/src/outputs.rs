@@ -141,7 +141,7 @@ impl OutputEvents {
                 && !mentions_group(&completion.output_groups, config.output_group())
             {
                 no_work.push(TargetOutput {
-                    label: completion.label.clone(),
+                    label: config.owner_of(&completion.label).to_owned(),
                     aspect: completion.aspect.clone(),
                     configuration: completion.configuration.clone(),
                     success: completion.success,
@@ -157,7 +157,7 @@ impl OutputEvents {
                 declared: !set_ids.is_empty(),
                 incomplete,
                 event: completion.event,
-                label: completion.label.clone(),
+                label: config.owner_of(&completion.label).to_owned(),
                 set_ids,
                 success: completion.success,
             });
@@ -186,7 +186,13 @@ impl OutputEvents {
                 .gaps
                 .iter()
                 .filter(|gap| !config.is_foreign(gap.label.as_deref(), gap.aspect.as_deref()))
-                .cloned()
+                .map(|gap| EventGap {
+                    label: gap
+                        .label
+                        .as_deref()
+                        .map(|label| config.owner_of(label).to_owned()),
+                    ..gap.clone()
+                })
                 .collect(),
             no_work,
             problem: self
@@ -505,6 +511,33 @@ mod tests {
             path.push(part);
         }
         path
+    }
+
+    #[test]
+    fn a_check_target_is_accounted_under_its_owner() {
+        let lines = [
+            completed("@@//a:x.lint", true, ""),
+            completed("//a:y", true, ""),
+        ];
+        let mut owned = config();
+        drop(
+            owned
+                .foreign
+                .owners
+                .insert("//a:x.lint".to_owned(), "//a:x".to_owned()),
+        );
+        let artifacts = FakeArtifacts {
+            files: HashMap::new(),
+        };
+        let account = read_output_events(events(&lines.join("\n")))
+            .account(&owned, &artifacts, None)
+            .expect("account");
+        let labels: Vec<&str> = account
+            .no_work
+            .iter()
+            .map(|target| target.label.as_str())
+            .collect();
+        assert_eq!(labels, ["//a:x", "//a:y"]);
     }
 
     #[test]

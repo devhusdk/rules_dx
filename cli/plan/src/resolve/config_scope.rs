@@ -1,14 +1,17 @@
 use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::mem;
 use dx_path::label::Label;
 use serde::Deserialize;
 
+use super::checks::{Checks, Noted};
 use super::classify::normalize_rel;
 use super::exclude::covered;
 use super::inert::{Inert, query_inert};
 use super::packages::PackageCache;
 use super::query::run_partial_query_file;
+use super::rule_graph::packages_expression;
 use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
 
 const EVERYTHING: &str = "//...";
@@ -88,6 +91,7 @@ pub fn unchecked_files(scopes: &[String], workspace: &Path, owned: &[String]) ->
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Widened {
+    pub checks: Checks,
     pub inert: Inert,
     pub owned_files: Option<Vec<String>>,
     pub rule_kinds: Option<BTreeSet<String>>,
@@ -134,6 +138,7 @@ fn merge(known: &mut Option<BTreeSet<String>>, more: Option<&BTreeSet<String>>) 
 
 #[derive(Debug, Default)]
 pub struct ScopedSources {
+    checks: Checks,
     patterns: BTreeMap<String, (Scoped, Inert)>,
     targets: BTreeMap<String, Scoped>,
 }
@@ -148,13 +153,11 @@ impl ScopedSources {
         startup_options: &[String],
     ) -> Result<Widened, ResolveError> {
         if scopes.is_empty() || scopes.iter().any(|scope| scope == EVERYTHING) {
-            let patterns: Vec<String> = scopes
-                .iter()
-                .filter(|scope| !names_one_target(scope))
-                .cloned()
-                .collect();
+            let patterns = patterns_of(scopes);
+            let (inert, checks) = query_inert(&patterns, workspace, runner, startup_options)?;
             return Ok(Widened {
-                inert: query_inert(&patterns, workspace, runner, startup_options)?,
+                checks,
+                inert,
                 owned_files: None,
                 rule_kinds: None,
                 scopes: scopes.to_vec(),
@@ -191,7 +194,8 @@ impl ScopedSources {
             .collect();
         let asked: Vec<String> = unknown.iter().chain(&missing).cloned().collect();
         if !asked.is_empty() {
-            let found = scoped_sources(&asked, workspace, runner, startup_options)?;
+            let mut found = scoped_sources(&asked, workspace, runner, startup_options)?;
+            self.checks.add(mem::take(&mut found.checks));
             widened.add(&found.scoped(|_| true));
             if !unknown.is_empty() {
                 inert.clone_from(&found.inert);
@@ -199,6 +203,7 @@ impl ScopedSources {
             self.record(&unknown, &missing, found);
         }
         Ok(Widened {
+            checks: self.checks.clone(),
             inert,
             owned_files: widened.owned.map(|owned| {
                 owned
@@ -238,6 +243,7 @@ pub(crate) fn names_one_target(scope: &str) -> bool {
 
 #[derive(Debug, Default)]
 struct Found {
+    checks: Checks,
     files: BTreeSet<String>,
     inert: Inert,
     loaded: bool,
@@ -315,6 +321,26 @@ fn scoped_sources(
         asked.extend(pending);
         graph.push(records);
     }
+    let mut checks = Checks::default();
+    for records in &mut graph {
+        checks.add(mem::take(&mut records.checks));
+    }
+    if !loaded {
+        checks.mark_partial();
+    }
+    let patterns = patterns_of(scopes);
+    let unseen = reach_owners(&graph, &mut checks)
+        .into_iter()
+        .filter(|owner| !covered(&patterns, owner))
+        .collect::<Vec<_>>();
+    if !unseen.is_empty() {
+        let (complete, records) = query(packages_expression(&unseen))?;
+        checks.add(records.checks);
+        if !complete {
+            checks.mark_partial();
+        }
+        let _reached = reach_owners(&graph, &mut checks);
+    }
     let sources: BTreeSet<String> = graph
         .iter()
         .flat_map(|records| records.sources.iter().cloned())
@@ -349,12 +375,43 @@ fn scoped_sources(
         })
         .collect();
     Ok(Found {
+        checks,
         files,
         inert,
         loaded,
         resolved,
         targets,
     })
+}
+
+fn patterns_of(scopes: &[String]) -> Vec<String> {
+    scopes
+        .iter()
+        .filter(|scope| !names_one_target(scope))
+        .cloned()
+        .collect()
+}
+
+fn reach_owners(graph: &[Records], checks: &mut Checks) -> BTreeSet<String> {
+    let mut reached = BTreeSet::new();
+    for name in graph.first().into_iter().flat_map(|direct| &direct.names) {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![name];
+        while let Some(at) = pending.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            let owners = checks.owners_at(at);
+            if owners.is_empty() {
+                pending.extend(graph.iter().flat_map(|records| records.followed(at)));
+            }
+            for owner in owners {
+                checks.reach(name, &owner);
+                let _owner = reached.insert(owner);
+            }
+        }
+    }
+    reached
 }
 
 fn is_known(graph: &[Records], label: &str) -> bool {
@@ -501,6 +558,7 @@ fn is_local(label: &str) -> bool {
 
 #[derive(Debug, Default)]
 struct Records {
+    checks: Checks,
     classes: BTreeMap<String, String>,
     data_only: BTreeMap<String, BTreeSet<String>>,
     edges: BTreeMap<String, BTreeSet<String>>,
@@ -567,6 +625,23 @@ impl Attribute {
     }
 }
 
+fn noted(rule: &RuleRecord) -> Noted<'_> {
+    let attribute = |wanted: &str| {
+        rule.attribute
+            .iter()
+            .find(|attribute| attribute.name == wanted)
+    };
+    let text = |wanted: &str| attribute(wanted)?.value.get("stringValue")?.as_str();
+    Noted {
+        name: &rule.name,
+        owner: text("owner"),
+        tags: attribute("tags")
+            .map(Attribute::strings)
+            .unwrap_or_default(),
+        target: text("target"),
+    }
+}
+
 fn data_only(attributes: &[Attribute]) -> BTreeSet<String> {
     let mut data = BTreeSet::new();
     let mut named = BTreeSet::new();
@@ -620,6 +695,9 @@ impl Records {
                 malformed(format!("query output is not a target record: {error}"))
             })?;
             if let Some(rule) = target.rule {
+                if records.checks.note(&noted(&rule)).map_err(malformed)? {
+                    continue;
+                }
                 if FORWARDING_CLASSES.contains(&rule.rule_class.as_str()) {
                     let _forwarding = records.forwarding.insert(rule.name.clone());
                 }

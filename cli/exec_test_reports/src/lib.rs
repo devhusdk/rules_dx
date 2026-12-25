@@ -14,7 +14,7 @@ use crate::changed_coverage::ChangedGate;
 use crate::coverage_candidate::{Candidate, Unavailable, candidate, tracked_orphans};
 use alloc::collections::BTreeMap;
 use dx_bep::{
-    ArtifactReader, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
+    ArtifactReader, Foreign, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
     collect_test_events,
 };
 use dx_error::code::ErrorCode;
@@ -28,7 +28,7 @@ use dx_exec_core::common::{
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
-use dx_exec_reports::build_failures::report_build_failures;
+use dx_exec_reports::build_failures::report_own_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::skipped_notice;
 use dx_lcov::{CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, parse_source_manifest};
@@ -72,7 +72,7 @@ struct Ctx<'input> {
     bazel_code: i32,
     bep: &'input Path,
     invocation: &'input Invocation,
-    joined: bool,
+    joined: Option<&'input Foreign>,
     query_runner: &'input dyn QueryRunner,
     streamed: &'input Streamed,
     targets: &'input [String],
@@ -235,7 +235,7 @@ fn gather(
             ));
         }
     };
-    if joined {
+    if joined.is_some() {
         events.filtered.clear();
     }
     if verb == WorkflowVerb::Test
@@ -465,9 +465,11 @@ fn failure_phase(
         joined,
         ..
     } = *ctx;
-    let elsewhere = joined && matches!(bazel_code, BAZEL_TESTS_FAILED | BAZEL_NO_TESTS);
+    let elsewhere = joined.is_some() && matches!(bazel_code, BAZEL_TESTS_FAILED | BAZEL_NO_TESTS);
+    let unjoined = Foreign::default();
+    let foreign = joined.unwrap_or(&unjoined);
     let failure_count = if bazel_code != 0i32 && !elsewhere {
-        match report_build_failures(bep, invocation.output, out, err) {
+        match report_own_build_failures(bep, foreign, invocation.output, out, err) {
             Ok(reported) => reported.count,
             Err(exit) => return Err(kept_child(err, bazel_code, exit)),
         }

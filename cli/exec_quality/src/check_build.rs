@@ -39,6 +39,7 @@ pub struct SharedChecks {
 #[derive(Debug, Default)]
 pub(crate) struct Notified {
     pub(crate) bound_configs: bool,
+    pub(crate) skipped: BTreeSet<(String, String)>,
     pub(crate) unchecked: bool,
     pub(crate) unread: BTreeSet<String>,
     pub(crate) unrecognized: BTreeSet<String>,
@@ -176,6 +177,7 @@ impl JoinedTests {
 pub struct TestRun {
     pub code: i32,
     pub events: Rc<EventFile>,
+    pub foreign: Foreign,
     pub started: Instant,
     pub stopped: bool,
 }
@@ -303,6 +305,7 @@ struct SharedBuild {
 #[derive(Debug)]
 struct Member {
     aspects: BTreeSet<String>,
+    checks: BTreeMap<String, String>,
     command: Command,
     resolved: ResolvedScope,
 }
@@ -475,6 +478,10 @@ impl SharedChecks {
                 tests.run = Some(TestRun {
                     code: build.tests_code(),
                     events: Rc::clone(&build.bep),
+                    foreign: Foreign {
+                        labels: build.check_labels(),
+                        ..Foreign::default()
+                    },
                     started,
                     stopped: build.stopped,
                 });
@@ -495,6 +502,13 @@ impl SharedChecks {
 }
 
 impl SharedBuild {
+    fn check_labels(&self) -> BTreeSet<String> {
+        self.members
+            .iter()
+            .flat_map(|member| member.checks.keys().cloned())
+            .collect()
+    }
+
     fn foreign(&self, command: Command) -> Foreign {
         let (own, others): (Vec<&Member>, Vec<&Member>) = self
             .members
@@ -507,6 +521,7 @@ impl SharedBuild {
         let own_labels: BTreeSet<String> = own
             .iter()
             .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
+            .chain(own.iter().flat_map(|member| member.checks.keys().cloned()))
             .collect();
         Foreign {
             aspects: others
@@ -518,7 +533,12 @@ impl SharedBuild {
             labels: others
                 .iter()
                 .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
+                .chain(self.check_labels())
                 .filter(|label| !own_labels.contains(label))
+                .collect(),
+            owners: own
+                .iter()
+                .flat_map(|member| member.checks.clone())
                 .collect(),
             unbuilt_tests: self.unbuilt_tests.clone(),
         }
@@ -563,6 +583,24 @@ impl SharedBuild {
                 ));
             }
         };
+        let mut checks = Vec::new();
+        for (command, resolved) in members {
+            match marked.checks.select(resolved, *command) {
+                Ok(selected) => checks.push(selected.owners),
+                Err(error) => {
+                    return Err(resolve_failed(
+                        request.common.output,
+                        env.out,
+                        env.err,
+                        &error,
+                    ));
+                }
+            }
+        }
+        let check_labels: Vec<String> = checks
+            .iter()
+            .flat_map(|owners| owners.keys().cloned())
+            .collect();
         let inert_free = match test_options {
             Some(_) => exclude_inert(scope, &marked.inert.without_tests()),
             None => exclude_inert(scope, &marked.inert),
@@ -590,6 +628,7 @@ impl SharedBuild {
             bep_text,
             &request.bazel_startup_options,
             Selection {
+                checks: &check_labels,
                 consumer,
                 unsafe_fixes: request.unsafe_fixes,
                 online: request.online,
@@ -627,7 +666,9 @@ impl SharedBuild {
             .map(Rc::new);
         let resolved_members = members
             .iter()
-            .map(|(command, resolved)| Member {
+            .zip(checks)
+            .map(|((command, resolved), checks)| Member {
+                checks,
                 command: *command,
                 aspects: bundles(&[*command], consumer)
                     .aspects
@@ -664,7 +705,18 @@ impl SharedBuild {
             return self.code;
         };
         let tests = events.tests();
-        if tests.aborted > 0 || failing.iter().any(|(_, aspect)| aspect.is_none()) {
+        let checks = self.check_labels();
+        let is_check = |label: &Option<String>| {
+            label
+                .as_deref()
+                .and_then(target_key)
+                .is_some_and(|key| checks.contains(&key))
+        };
+        if tests.aborted > 0
+            || failing
+                .iter()
+                .any(|(label, aspect)| aspect.is_none() && !is_check(label))
+        {
             self.code
         } else if tests.failed > 0 {
             BAZEL_TESTS_FAILED

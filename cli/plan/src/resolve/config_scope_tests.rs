@@ -27,7 +27,7 @@ fn record(
         .iter()
         .map(|(name, kind, labels)| match (*kind, labels.as_slice()) {
             (_, []) => serde_json::json!({"name": name, "type": kind}),
-            ("LABEL", [first, ..]) => {
+            ("LABEL" | "STRING", [first, ..]) => {
                 serde_json::json!({"name": name, "type": kind, "stringValue": first})
             }
             (_, labels) => {
@@ -173,7 +173,9 @@ fn expand<'graph>(
     nodes: &'graph BTreeMap<String, Node>,
     scope: &str,
 ) -> Vec<(&'graph str, &'graph Node)> {
-    let tree = scope.strip_suffix("/...");
+    let tree = scope
+        .strip_suffix("/...")
+        .or_else(|| scope.strip_suffix(":all-targets"));
     nodes
         .iter()
         .filter(|(name, node)| match tree {
@@ -260,6 +262,64 @@ fn every_run_asks_bazel_and_sees_its_current_graph() {
     assert_ne!(graph.take_runs(), Vec::<String>::new());
     assert!(!before.contains(&"//app:added.in".to_owned()), "{before:?}");
     assert!(after.contains(&"//app:added.in".to_owned()), "{after:?}");
+}
+
+#[test]
+fn a_scope_finds_the_checks_of_the_owners_its_names_lead_to() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    let tagged = |tags: &[&str]| {
+        Node::Attributed("rust_binary", vec![("tags", "STRING_LIST", strings(tags))])
+    };
+    let check = |owner: &str| {
+        Node::Attributed(
+            "dx_lint_check",
+            vec![
+                ("owner", "STRING", strings(&[owner])),
+                ("tags", "STRING_LIST", strings(&["dx-check", "dx-lint"])),
+                ("target", "LABEL", vec![format!("//own:{owner}")]),
+            ],
+        )
+    };
+    graph.nodes.borrow_mut().extend(
+        [
+            ("//own:lib", tagged(&["dx-has-checks"])),
+            ("//own:lib.lint", check("lib")),
+            ("//own:fz_bin", tagged(&["dx-has-checks", "dx-public-fz"])),
+            ("//own:fz_bin.lint", check("fz_bin")),
+            (
+                "//own:fz",
+                Node::Rule("fuzz_wrapper", strings(&["//own:fz_bin"])),
+            ),
+            ("//far:alias", Node::Rule("alias", strings(&["//own:lib"]))),
+            (
+                "//far:alias_of_alias",
+                Node::Rule("alias", strings(&["//far:alias"])),
+            ),
+        ]
+        .map(|(name, node)| (name.to_owned(), node)),
+    );
+    for (name, expected) in [
+        ("//own:lib", "//own:lib.lint"),
+        ("//own:fz", "//own:fz_bin.lint"),
+        ("//far:alias", "//own:lib.lint"),
+        ("//far:alias_of_alias", "//own:lib.lint"),
+        ("//own:lib.lint", "//own:lib.lint"),
+    ] {
+        let scope = strings(&[name]);
+        let resolved = crate::resolve::ResolvedScope {
+            scope: dx_process::Scope::Labels(scope.clone()),
+            targets: scope.clone(),
+            excluded: Vec::new(),
+            kept: Vec::new(),
+        };
+        let selected = widened(&scope, root, &graph)
+            .checks
+            .select(&resolved, crate::args::Command::Lint)
+            .expect("select");
+        assert_eq!(selected.labels(), strings(&[expected]), "{name}");
+    }
 }
 
 #[test]

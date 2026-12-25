@@ -4,6 +4,7 @@ use std::path::Path;
 use dx_families::InertRules;
 use serde::Deserialize;
 
+use super::checks::{Checks, Noted};
 use super::config_scope::names_one_target;
 use super::exclude::covered;
 use super::query::run_partial_query_file;
@@ -19,7 +20,7 @@ const TEST_CLASS_SUFFIX: &str = "_test";
 const FLAGS: [&str; 7] = [
     "--output=streamed_jsonproto",
     "--proto:rule_classes",
-    "--proto:output_rule_attrs=tests",
+    "--proto:output_rule_attrs=owner,tags,target,tests",
     "--noproto:rule_inputs_and_outputs",
     "--noproto:default_values",
     "--noproto:locations",
@@ -87,11 +88,21 @@ struct Rule {
     attribute: Vec<Attribute>,
 }
 
+impl Rule {
+    fn attribute(&self, wanted: &str) -> Option<&Attribute> {
+        self.attribute
+            .iter()
+            .find(|attribute| attribute.name == wanted)
+    }
+}
+
 #[derive(Deserialize)]
 struct Attribute {
     name: String,
     #[serde(default, rename = "stringListValue")]
-    labels: Vec<String>,
+    list: Vec<String>,
+    #[serde(default, rename = "stringValue")]
+    text: Option<String>,
 }
 
 pub(crate) fn query_inert(
@@ -99,9 +110,9 @@ pub(crate) fn query_inert(
     workspace: &Path,
     runner: &dyn QueryRunner,
     startup_options: &[String],
-) -> Result<Inert, ResolveError> {
+) -> Result<(Inert, Checks), ResolveError> {
     if patterns.is_empty() {
-        return Ok(Inert::default());
+        return Ok((Inert::default(), Checks::default()));
     }
     let result = run_partial_query_file(
         &format!("kind(rule, set({}))", quote_set(patterns)),
@@ -111,7 +122,11 @@ pub(crate) fn query_inert(
         runner,
         startup_options,
     )?;
-    inert_rules(&result.stdout, dx_adopt::is_rules_dx_root(workspace))
+    let (inert, mut checks) = read_rules(&result.stdout, dx_adopt::is_rules_dx_root(workspace))?;
+    if result.code != Some(0i32) {
+        checks.mark_partial();
+    }
+    Ok((inert, checks))
 }
 
 #[must_use]
@@ -145,22 +160,37 @@ pub fn exclude_inert(mut resolved: ResolvedScope, inert: &Inert) -> ResolvedScop
     resolved
 }
 
-fn inert_rules(stdout: &[u8], rules_dx_root: bool) -> Result<Inert, ResolveError> {
+fn read_rules(stdout: &[u8], rules_dx_root: bool) -> Result<(Inert, Checks), ResolveError> {
     let malformed = |detail: String| ResolveError::query(LABEL, QueryFailure::Output { detail });
     let text = core::str::from_utf8(stdout)
         .map_err(|error| malformed(format!("query output is not UTF-8: {error}")))?;
     let mut inert = Inert::default();
+    let mut checks = Checks::default();
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let line: Line = serde_json::from_str(line)
             .map_err(|error| malformed(format!("query output is not a target record: {error}")))?;
         let Some(rule) = line.rule else {
             continue;
         };
-        let tests = rule
-            .attribute
+        let tags: BTreeSet<&str> = rule
+            .attribute("tags")
             .into_iter()
-            .find(|attribute| attribute.name == "tests")
-            .map(|attribute| attribute.labels)
+            .flat_map(|tags| &tags.list)
+            .map(String::as_str)
+            .collect();
+        let string = |wanted: &str| rule.attribute(wanted)?.text.as_deref();
+        let noted = Noted {
+            name: &rule.name,
+            owner: string("owner"),
+            tags,
+            target: string("target"),
+        };
+        if checks.note(&noted).map_err(malformed)? {
+            continue;
+        }
+        let tests = rule
+            .attribute("tests")
+            .map(|tests| tests.list.clone())
             .unwrap_or_default();
         inert.note(
             &rule.name,
@@ -169,7 +199,7 @@ fn inert_rules(stdout: &[u8], rules_dx_root: bool) -> Result<Inert, ResolveError
             rules_dx_root,
         );
     }
-    Ok(inert)
+    Ok((inert, checks))
 }
 
 fn is_inert(class: &str, class_key: &str, inert: &InertRules, rules_dx_root: bool) -> bool {

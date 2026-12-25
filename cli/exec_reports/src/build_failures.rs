@@ -397,6 +397,9 @@ pub fn report_collected(
         .map(to_event)
         .collect();
     for event in &mut events {
+        if let Some(target) = &mut event.target {
+            *target = foreign.owner_of(target).to_owned();
+        }
         add_skip_reason(event);
     }
     let deduped = dedupe(events);

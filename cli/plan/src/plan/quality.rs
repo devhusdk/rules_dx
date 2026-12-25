@@ -68,6 +68,7 @@ fn recorded_families(bazel_options: &[String]) -> BTreeSet<String> {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Selection<'sel> {
+    pub checks: &'sel [String],
     pub consumer: Option<Consumer<'sel>>,
     pub online: bool,
     pub unsafe_fixes: bool,
@@ -318,7 +319,7 @@ pub(crate) fn plan_build_under(
         bazel_options,
         startup_options,
         &required,
-        &[],
+        selection.checks,
     )
 }
 
@@ -367,7 +368,7 @@ pub fn plan_shared_build(
             bazel_options,
             startup_options,
             &required,
-            &[],
+            selection.checks,
         )
     })
 }
@@ -392,7 +393,7 @@ pub fn plan_checks_with_tests(
             bazel_options,
             startup_options,
             &required,
-            &[],
+            selection.checks,
         )
     })
 }
@@ -412,6 +413,9 @@ fn selected_options(
     }
     let mut required = shaped_options(&aspects, &groups, bazel_options, bep_path);
     required.extend(bundles.repo_env(bazel_options));
+    if !selection.checks.is_empty() {
+        required.push("--build_tag_filters=".to_owned());
+    }
     required
 }
 

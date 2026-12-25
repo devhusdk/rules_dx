@@ -371,6 +371,45 @@ fn skipped_targets_are_not_missing_results() {
 }
 
 #[test]
+fn a_skipped_check_is_kept_under_its_owner_and_other_skips_are_not() {
+    let harness = QualityWorkspace::new("producers-skipped-check");
+    let skipped = |label: &str| {
+        serde_json::json!({
+            "id": {"targetCompleted": {"label": label, "configuration": {"id": "cfg1"}}},
+            "aborted": {"reason": "SKIPPED"},
+        })
+        .to_string()
+    };
+    let bep = harness.temp().join("events.bin");
+    let lines = [
+        skipped("//a:x.lint"),
+        skipped("//a:other"),
+        LAST_EVENT.to_owned(),
+    ];
+    fs::write(&bep, encode(&lines)).expect("bep");
+    let mut foreign = dx_bep::Foreign::default();
+    drop(
+        foreign
+            .owners
+            .insert("//a:x.lint".to_owned(), "//a:x".to_owned()),
+    );
+    let collected = collect_results_in(
+        &events(&bep),
+        &foreign,
+        "dx_results",
+        harness.workspace(),
+        &|| None,
+    )
+    .expect("collected");
+    let labels: Vec<Option<&str>> = collected
+        .skipped
+        .iter()
+        .map(|(_, gap)| gap.label.as_deref())
+        .collect();
+    assert_eq!(labels, [Some("//a:x")]);
+}
+
+#[test]
 fn nobuild_targets_are_not_missing_results() {
     let harness = QualityWorkspace::new("producers-nobuild");
     let mut lines = vec![configured(&["//a:one"])];

@@ -581,6 +581,17 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
             "{\"dependencies\": {\"local\": \"workspace:*\"}}",
             false,
         ),
+        ("vcpkg.json", "{\"dependencies\": [\"fmt\"]}", true),
+        (
+            "vcpkg.json",
+            "{\"features\": {\"gui\": {\"dependencies\": [\"sdl2\"]}}}",
+            true,
+        ),
+        (
+            "vcpkg.json",
+            "{\"name\": \"x\", \"dependencies\": []}",
+            false,
+        ),
     ] {
         let harness = hubless("manifest");
         let path = format!("app/{manifest}");
@@ -602,6 +613,7 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
             ("main.bicep", "bicep"),
             ("PSGallery.requirements.psd1", "powershell"),
             ("requirements.yml", "ansible"),
+            ("vcpkg.json", "vcpkg"),
         ]
         .into_iter()
         .find(|&(name, _)| name == manifest);
@@ -625,6 +637,13 @@ fn a_used_manifest_dx_cannot_parse_is_an_error_at_its_line() {
     );
     use_file(&harness, "app/package.json");
     assert_uncovered_at(&harness, "app/package.json", ("app/package.json", Some(2)));
+}
+
+#[test]
+fn a_vcpkg_manifest_of_the_wrong_shape_is_named() {
+    let harness = hubless("vcpkg-shape");
+    harness.write_source("app/vcpkg.json", "{\"dependencies\": {\"fmt\": \"1\"}}");
+    assert_not_checked(&harness, "not used by MODULE.bazel: app/vcpkg.json (vcpkg)");
 }
 
 #[cfg(unix)]

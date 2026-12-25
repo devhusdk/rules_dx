@@ -3019,6 +3019,16 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_json_typos_lock_pass",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "json",
+        generated = {
+            "matrix/composer.lock.json": "{\"notes\": \"receive\"}\n".replace("ei", "ie"),
+        },
+    ),
+    matrix_case(
         name = "matrix_rust_typos_fail",
         capability = "lint",
         tool = "typos",

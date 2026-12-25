@@ -11,6 +11,23 @@ pub(crate) fn manifest_json(path: &Path) -> Result<Value, DepcheckError> {
     serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)
 }
 
+pub(crate) fn manifest_section<'data>(
+    data: &'data Value,
+    field: &str,
+) -> Result<Option<&'data serde_json::Map<String, Value>>, DepcheckError> {
+    let Some(section) = data.get(field).filter(|found| !found.is_null()) else {
+        return Ok(None);
+    };
+    section
+        .as_object()
+        .map(Some)
+        .ok_or_else(|| wrong_shape(field, "an object"))
+}
+
+pub(crate) fn wrong_shape(field: &str, want: &str) -> DepcheckError {
+    DepcheckError::ManifestParse(format!("{field} must be {want}"))
+}
+
 pub(crate) fn lock_json(path: &Path) -> Result<Value, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     serde_json::from_str(&text).map_err(DepcheckError::LockJson)

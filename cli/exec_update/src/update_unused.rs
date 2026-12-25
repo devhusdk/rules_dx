@@ -507,12 +507,14 @@ fn depcheck_failed(
     .with_location(Some(Location::new(path).with_line(line)))
 }
 
-fn lock_file_name(set: &ResolvedSet) -> Result<&'static str, DxError> {
+fn lock_file_name(set: &ResolvedSet) -> Result<Option<&'static str>, DxError> {
     match set.ecosystem {
+        Ecosystem::Opam => return Ok(None),
         Ecosystem::Dub => dependency_sets::dub_selections(),
         Ecosystem::Hex => dx_adopt::lock_hubs::lock_of("hex"),
-        ecosystem => return Ok(ecosystem.lockfiles().first().map_or("", String::as_str)),
+        ecosystem => return Ok(ecosystem.lockfiles().first().map(String::as_str)),
     }
+    .map(Some)
     .map_err(|error| DxError::failure(error.to_string()).with_location(error.location()))
 }
 
@@ -537,10 +539,7 @@ pub(super) fn find_missing(
         let lock_name = lock_file_name(&target.set)?;
         let lock = target.set.locks.iter().find(|lock| {
             !graph_only(ecosystem)
-                && Path::new(lock.as_str())
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    == Some(lock_name)
+                && lock_name.is_some_and(|name| Path::new(lock).ends_with(name))
                 && workspace.join(lock.as_str()).is_file()
         });
         if ecosystem != Ecosystem::Go && lock.is_none() {
@@ -1425,6 +1424,25 @@ mod tests {
         let found = find_missing(root, &[resolved], &NoBazel, &[]).expect("missing");
         let named: Vec<&str> = found.iter().map(|dep| dep.name.as_str()).collect();
         assert_eq!(named, ["semver"]);
+    }
+
+    #[test]
+    fn an_opam_set_is_not_checked_for_missing_packages() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let locks = ["app/opam.lock.json", "app/app.opam.locked"];
+        write_file(root, "app/app.opam", "depends: [\n  \"astring\"\n]\n");
+        write_file(root, locks[0], "{\"packages\": []}\n");
+        write_file(
+            root,
+            locks[1],
+            "depends: [\n  \"astring\" {= \"0.8.5\"}\n  \"either\" {= \"1.0.0\"}\n]\n",
+        );
+        write_file(root, "app/main.ml", "open Astring\nopen Either\n");
+        let mut resolved = target("app", Ecosystem::Opam, "app/app.opam");
+        resolved.set.locks = locks.map(str::to_owned).to_vec();
+        let found = find_missing(root, &[resolved], &NoBazel, &[]).expect("missing");
+        assert_eq!(found.len(), 0);
     }
 
     #[test]

@@ -34,6 +34,7 @@
 		"windows_x86_64"
 	],
 	"pins": [],
+	"rule_files": ["@rules_dart//dart/private:dart_library.bzl"],
 	"quality": {
 		"bzl": "dart/private/quality:dart.bzl",
 		"defaults": {

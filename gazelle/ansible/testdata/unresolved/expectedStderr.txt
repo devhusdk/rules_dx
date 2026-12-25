@@ -1,0 +1,3 @@
+Generation failed:
+ansible: //app:ansible: unresolved import "community.general"; no package in ansible.lock.json provides community.general; add it to requirements.yml (ansible.lock.json); or add an exact # gazelle:resolve ansible mapping; or add "# gazelle:dx_ignore_import ansible community.general" to app/BUILD.bazel
+ansible: //app:ansible: unresolved import "mount"; collections: lists ansible.posix and community.general, so write the full name of the module, such as ansible.posix.mount; or add an exact # gazelle:resolve ansible mapping; or add "# gazelle:dx_ignore_import ansible mount" to app/BUILD.bazel

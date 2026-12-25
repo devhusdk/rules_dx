@@ -76,7 +76,7 @@ fn run(
     let (table, marks) = guard_consumer(&read(snapshot)?, langs, &scratch)?;
     remove_tree(&scratch).map_err(|error| error.to_string())?;
     fs::write(out, format!("{table:#}\n")).map_err(|error| format!("{out}: {error}"))?;
-    let (check, docs) = guard_aspects(&read(inputs)?, &marks)?;
+    let (check, docs) = guard_aspects(&read(inputs)?, &marks, langs)?;
     fs::write(wrapper, wrapper_bzl(&check, &docs)).map_err(|error| format!("{wrapper}: {error}"))
 }
 

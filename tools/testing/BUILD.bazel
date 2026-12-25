@@ -249,6 +249,23 @@ rust_test(
 )
 
 rust_test(
+    name = "docs_rule_files_test",
+    size = "small",
+    srcs = ["docs_rule_files_test.rs"],
+    data = [
+        "//cli/families:languages_json",
+        "//tools/testing/consumer:guard_module_srcs",
+    ],
+    deps = [
+        ":dx_testing",
+        "//tools/testing/starlark_source:dx_starlark_source",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//starlark_syntax",
+    ],
+)
+
+rust_test(
     name = "quality_carriers_test",
     size = "small",
     srcs = ["quality_carriers_test.rs"],
@@ -409,17 +426,11 @@ nested_bazel_test(
         ":nested_bazel_probe",
         ":nested_remote_probe",
         "//:.bazelversion",
-    ] + on_windows(
-        ["//core/msys2:bash"],
-        [],
-    ),
+    ],
     env = {
         "DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)",
         "DX_NESTED_REMOTE_PROBE": "$(rootpath :nested_remote_probe)",
-    } | on_windows(
-        {"DX_MSYS2_BASH": "$(rlocationpath //core/msys2:bash)"},
-        {},
-    ),
+    },
     shard_count = 4,
     deps = [
         ":dx_testing",

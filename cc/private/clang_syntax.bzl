@@ -11,6 +11,7 @@ load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_i
 load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "quality_helper_admits", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
@@ -313,7 +314,7 @@ def _failing_tidy(ctx, log, src, error):
     ctx.actions.run(
         mnemonic = "ClangTidy",
         progress_message = "clang-tidy %{label}: " + src,
-        executable = ctx.executable._capture,
+        executable = helper_target(ctx.attr._capture).files_to_run,
         arguments = ["capture", "--fail", error],
         outputs = [log],
     )
@@ -534,8 +535,8 @@ def _clang_syntax_impl(target, ctx):
     if CcInfo in target:
         context = target[CcInfo].compilation_context
         headers = depset(context.direct_private_headers, transitive = [context.headers])
-    tidy = ctx.file._clang_tidy
-    tidy_resources = ctx.attr._clang_tidy_resource_dir[DirectoryInfo]
+    tidy = helper_target(ctx.attr._clang_tidy).files.to_list()[0]
+    tidy_resources = helper_target(ctx.attr._clang_tidy_resource_dir)[DirectoryInfo]
     policy = ctx.attr._policy[QualityPolicyInfo]
     tidy_target = bound_config_targets(attrs, policy_config_targets(policy, [ctx.attr._clang_tidy_config]), str(target.label)).get("clang_tidy")
     tidy_config = ""
@@ -570,8 +571,8 @@ def _clang_syntax_impl(target, ctx):
     cuda_sdk_version = ""
     if cuda_keep and ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE] != None:
         cuda_sdk_version = ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE][_NvccInfo].sdk_version
-    if cuda_keep and CcInfo in ctx.attr._cuda_tidy_headers:
-        cuda_context = ctx.attr._cuda_tidy_headers[CcInfo].compilation_context
+    if cuda_keep and CcInfo in helper_target(ctx.attr._cuda_tidy_headers):
+        cuda_context = helper_target(ctx.attr._cuda_tidy_headers)[CcInfo].compilation_context
         cuda_headers = cuda_context.headers
         cuda_includes = cuda_include_dirs(
             cuda_context.system_includes.to_list() + cuda_context.external_includes.to_list() + cuda_context.includes.to_list(),
@@ -598,7 +599,7 @@ def _clang_syntax_impl(target, ctx):
             ctx.actions.run(
                 mnemonic = "ClangTidy",
                 progress_message = "clang-tidy %{label}: " + src,
-                executable = ctx.executable._capture,
+                executable = helper_target(ctx.attr._capture).files_to_run,
                 arguments = _tidy_capture(tidy_log) + tidy_argv.argv,
                 inputs = tidy_action_inputs,
                 outputs = [tidy_log],
@@ -630,7 +631,7 @@ def _clang_syntax_impl(target, ctx):
         ctx.actions.run(
             mnemonic = "ClangSyntax",
             progress_message = "Syntax check %{label}: " + src,
-            executable = ctx.executable._capture,
+            executable = helper_target(ctx.attr._capture).files_to_run,
             arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, src = src, identity = identity))],
             inputs = all_inputs,
             outputs = [log, status],
@@ -649,7 +650,7 @@ def _clang_syntax_impl(target, ctx):
                 ctx.actions.run(
                     mnemonic = "ClangTidy",
                     progress_message = "clang-tidy %{label}: " + src,
-                    executable = ctx.executable._capture,
+                    executable = helper_target(ctx.attr._capture).files_to_run,
                     arguments = _tidy_capture(tidy_log) + [_replay_args(ctx, _tidy_command, struct(
                         action = action,
                         src = src,
@@ -694,10 +695,10 @@ clang_syntax_aspect = aspect(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],
         ),
-        "_clang_tidy": attr.label(default = "@llvm//tools:clang-tidy", allow_single_file = True, cfg = "exec"),
+        "_clang_tidy": helper_attr("clang_tidy"),
         "_clang_tidy_config": attr.label(default = "//config:config_clang_tidy"),
-        "_clang_tidy_resource_dir": attr.label(default = "@llvm//:builtin_resource_dir", providers = [DirectoryInfo], cfg = "exec"),
-        "_cuda_tidy_headers": attr.label(default = "//cuda:clang_tidy_headers"),
-        "_capture": attr.label(default = "@dx_prebuilt//dx:capture", executable = True, cfg = "exec"),
+        "_clang_tidy_resource_dir": helper_attr("clang_tidy_resource_dir"),
+        "_cuda_tidy_headers": helper_attr("cuda_tidy_headers", cfg = "target"),
+        "_capture": helper_attr("capture"),
     },
 )

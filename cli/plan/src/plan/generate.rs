@@ -15,6 +15,8 @@ pub const GENERATE_ENV_LOCK_SETS: &str = "DX_GENERATE_LOCK_SETS";
 pub struct GenerateScopeElement {
     pub dirs: Vec<String>,
     pub element: String,
+    pub excluded: Vec<String>,
+    pub recursive: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -76,10 +78,6 @@ fn generate_traversal(target: &str) -> Traversal {
     )
 }
 
-fn generate_traversal_dir(target: &str) -> String {
-    generate_traversal(target).dir
-}
-
 fn collapse(mut traversals: Vec<Traversal>) -> Vec<Traversal> {
     if traversals.iter().any(Traversal::is_repo_wide) {
         return vec![Traversal::repo_wide()];
@@ -104,9 +102,18 @@ pub fn generate_scope_elements(resolved: &ResolvedScope) -> Vec<GenerateScopeEle
     let (_, labels) = workflow_scope_labels(resolved);
     labels
         .iter()
-        .map(|target| GenerateScopeElement {
-            element: target.clone(),
-            dirs: vec![generate_traversal_dir(target)],
+        .map(|target| {
+            let walk = generate_traversal(target);
+            GenerateScopeElement {
+                element: target.clone(),
+                excluded: if walk.is_repo_wide() {
+                    generate_exclude_dirs(resolved)
+                } else {
+                    Vec::new()
+                },
+                recursive: walk.recursive,
+                dirs: vec![walk.dir],
+            }
         })
         .collect()
 }
@@ -117,7 +124,12 @@ pub fn generate_scope_json(resolved: &ResolvedScope) -> String {
     let items: Vec<serde_json::Value> = generate_scope_elements(resolved)
         .iter()
         .map(|element| {
-            serde_json::json!({"element": element.element.clone(), "dirs": element.dirs.clone()})
+            serde_json::json!({
+                "dirs": element.dirs.clone(),
+                "element": element.element.clone(),
+                "excluded": element.excluded.clone(),
+                "recursive": element.recursive,
+            })
         })
         .collect();
     serde_json::Value::Array(items).to_string()
@@ -410,16 +422,19 @@ mod tests {
         let json = generate_scope_json(&resolved(&["//a:one", "//b/..."]));
         assert_eq!(
             json,
-            r#"[{"dirs":["a"],"element":"//a:one"},{"dirs":["b"],"element":"//b/..."}]"#
+            r#"[{"dirs":["a"],"element":"//a:one","excluded":[],"recursive":false},{"dirs":["b"],"element":"//b/...","excluded":[],"recursive":true}]"#
         );
         assert_eq!(
-            generate_scope_json(&resolved(&[])),
-            r#"[{"dirs":[""],"element":"//..."}]"#
+            generate_scope_json(&ResolvedScope {
+                excluded: vec!["//third_party/...".to_owned()],
+                ..resolved(&[])
+            }),
+            r#"[{"dirs":[""],"element":"//...","excluded":["third_party"],"recursive":true}]"#
         );
     }
 
     #[test]
-    fn generate_traversal_dir_reads_label_forms() {
+    fn generate_traversal_reads_label_forms() {
         for (label, dir) in [
             ("//...", ""),
             ("//...:all", ""),
@@ -439,7 +454,7 @@ mod tests {
             (":n", ""),
             ("pkg:n", ""),
         ] {
-            assert_eq!(generate_traversal_dir(label), dir, "{label}");
+            assert_eq!(generate_traversal(label).dir, dir, "{label}");
         }
     }
 
@@ -481,6 +496,8 @@ mod tests {
             &[GenerateScopeElement {
                 element: "//a:one".to_owned(),
                 dirs: vec!["a".to_owned()],
+                excluded: Vec::new(),
+                recursive: false,
             }]
         );
     }

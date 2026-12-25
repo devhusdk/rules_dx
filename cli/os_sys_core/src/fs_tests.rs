@@ -81,6 +81,25 @@ fn the_user_ids_own_a_new_file() {
     assert_eq!(process::effective_user_id(), owner);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_lock_taken_through_an_inherited_descriptor_lasts_as_long_as_the_descriptor() {
+    use crate::fs::inherited;
+    use std::os::fd::AsRawFd as _;
+    let dir = dx_test_scratch::tempdir("dx-os-sys-inherited-");
+    let path = scratch_file(dir.path(), "lock");
+    let owner = File::open(&path).expect("open");
+    let copy = inherited(owner.as_raw_fd()).expect("copy");
+    copy.try_lock().expect("lock");
+    drop(copy);
+    let other = File::open(&path).expect("open");
+    assert!(other.try_lock().is_err());
+    drop(owner);
+    other.try_lock().expect("free");
+    let closed = inherited(i32::MAX).expect_err("a number that is not open");
+    assert_eq!(closed.raw_os_error(), Some(libc::EBADF));
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn the_write_lock_probe_sees_ofd_locks_and_ignores_flock() {

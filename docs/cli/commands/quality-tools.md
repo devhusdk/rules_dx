@@ -79,6 +79,8 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - Compilers and other tools that come from a Bazel toolchain, such as `clippy`, have no flag. Change the toolchain instead.
 - A flag that names any other kind of target fails and tells you how to wrap it.
 - `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
+- Bazel downloads a tool the first time a check needs it. A build of a Dart, Flutter, Julia, Perl, Swift or Zig target also downloads the tools of its language.
+- `bazel query 'deps(//...)'` downloads no tools, except those that `asciidoc_library`, `rst_library` and `rego_test` depend on: Asciidoctor, rst2html and OPA.
 
 ## Native languages
 

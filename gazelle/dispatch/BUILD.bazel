@@ -41,6 +41,7 @@ go_test(
         "build_loads_test.go",
         "conformance_test.go",
         "default_attrs_test.go",
+        "directiveuse_test.go",
         "lang_test.go",
         "rerun_test.go",
         "test_names_test.go",
@@ -64,6 +65,7 @@ go_test(
         "@gazelle//resolve",
         "@gazelle//rule",
         "@gazelle//v2/label",
+        "@gazelle//walk",
         "@rules_go//go/runfiles",
     ],
 )

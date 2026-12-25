@@ -3,6 +3,7 @@
 visibility(["//cli/prebuilt", "//gazelle/..."])
 
 GAZELLE_LANGUAGES = [
+    "ansible",
     "astro",
     "avro",
     "capnproto",

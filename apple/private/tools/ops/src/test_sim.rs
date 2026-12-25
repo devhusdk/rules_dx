@@ -1,11 +1,18 @@
-use dx_error::exit_byte;
-use dx_error::tool::{Failure, Outcome, usage};
+use std::fs::File;
+use std::io;
+use std::path::PathBuf;
 
-use crate::simctl::{device, list, runtime_id};
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
+use crate::sim_lock;
+use crate::simctl::{device, list, runtime_id, template};
 use crate::util::Env;
 use crate::xcode::Tools;
 
 pub const PREFIX: &str = "dx-apple-test-simulator";
+
+pub const LOCK_DESCRIPTOR: i32 = 9;
 
 #[must_use]
 #[inline]
@@ -20,6 +27,106 @@ pub fn owner(name: &str) -> Option<i32> {
         return None;
     }
     group.parse().ok()
+}
+
+fn wanted(env: Env<'_>) -> Result<(String, String), Failure> {
+    env("SIMULATOR_DEVICE_TYPE")
+        .zip(env("SIMULATOR_OS_VERSION"))
+        .ok_or_else(|| {
+            usage("SIMULATOR_DEVICE_TYPE and SIMULATOR_OS_VERSION name the simulator to test on")
+        })
+}
+
+fn user_apps(listing: &str) -> Result<Vec<&str>, Failure> {
+    let mut depth = 0_usize;
+    let mut app = "";
+    let mut typed = false;
+    let mut found = Vec::new();
+    for line in listing.lines().map(str::trim) {
+        if line.starts_with(['}', ')']) {
+            depth = depth.saturating_sub(1);
+        }
+        if let Some((key, value)) = line.split_once(" = ") {
+            if depth == 1 {
+                app = key.trim_matches('"');
+            } else if depth == 2 && key == "ApplicationType" {
+                typed = true;
+                if value == "User;" {
+                    found.push(app);
+                }
+            }
+        }
+        if line.ends_with(['{', '(']) {
+            depth = depth.saturating_add(1);
+        }
+    }
+    // Why: every booted simulator has system apps, so a list without one is a format this does not read.
+    typed.then_some(found).ok_or_else(|| {
+        reject("xcrun simctl listapps names no application, so the installed apps are unknown")
+    })
+}
+
+fn simctl(tools: &Tools<'_>, args: &[&str]) -> Result<String, Failure> {
+    let args = [&["simctl"], args].concat();
+    let done = tools.xcrun(&args);
+    if !done.success() {
+        return Err(Failure {
+            code: exit_byte(done.code),
+            message: format!(
+                "xcrun {} failed: {}{}",
+                args.join(" "),
+                done.stdout,
+                done.stderr
+            ),
+        });
+    }
+    Ok(done.stdout)
+}
+
+fn clean(tools: &Tools<'_>, udid: &str) -> Result<(), Failure> {
+    let listing = simctl(tools, &["listapps", udid])?;
+    for app in user_apps(&listing)? {
+        let _removed = simctl(tools, &["uninstall", udid, app])?;
+    }
+    // Why: the keychain outlives the app that wrote to it.
+    let _emptied = simctl(tools, &["keychain", udid, "reset"])?;
+    Ok(())
+}
+
+#[inline]
+pub fn lock_file(tools: &Tools<'_>, env: Env<'_>) -> Result<PathBuf, Failure> {
+    let (device_type, os) = wanted(env)?;
+    sim_lock::path(tools, &template(tools, &device_type, &os)?)
+}
+
+#[inline]
+pub fn claim(tools: &Tools<'_>, env: Env<'_>, lock: io::Result<File>) -> Result<String, Failure> {
+    let (device_type, os) = wanted(env)?;
+    let udid = template(tools, &device_type, &os)?;
+    let file = lock.map_err(|error| {
+        usage(format!(
+            "the test runner opened no simulator lock on descriptor {LOCK_DESCRIPTOR}: {error}"
+        ))
+    })?;
+    let runner = env("XCTESTRUN_RUNNER_PID")
+        .ok_or_else(|| usage("XCTESTRUN_RUNNER_PID names the test runner"))?;
+    let path = sim_lock::path(tools, &udid)?;
+    sim_lock::take(&file, &path, &udid, &sim_lock::holder(env, &runner))?;
+    clean(tools, &udid)?;
+    Ok(udid)
+}
+
+#[inline]
+pub fn release(tools: &Tools<'_>, env: Env<'_>) -> Outcome {
+    let udid = env("SIMULATOR_UDID")
+        .ok_or_else(|| usage("SIMULATOR_UDID names the simulator to release"))?;
+    if let Err(failure) = clean(tools, &udid) {
+        eprintln!(
+            "{PREFIX}: warning: {}; the next app test on simulator {udid} cleans it",
+            failure.message
+        );
+    }
+    Ok(0)
 }
 
 fn quiet(tools: &Tools<'_>, args: &[&str]) {
@@ -45,12 +152,7 @@ pub fn create(
     group: i32,
     alive: &dyn Fn(i32) -> bool,
 ) -> Result<String, Failure> {
-    let (Some(device_type), Some(os)) = (env("SIMULATOR_DEVICE_TYPE"), env("SIMULATOR_OS_VERSION"))
-    else {
-        return Err(usage(
-            "SIMULATOR_DEVICE_TYPE and SIMULATOR_OS_VERSION name the simulator to create",
-        ));
-    };
+    let (device_type, os) = wanted(env)?;
     if env("SIMULATOR_REUSE_SIMULATOR").as_deref() == Some("1") {
         return Err(usage(
             "test simulators are never reused; SIMULATOR_REUSE_SIMULATOR must be unset",

@@ -66,7 +66,7 @@ pub(crate) fn devcontainer_json(repo: &str) -> String {
 
 pub(super) fn generated_patterns() -> Vec<&'static str> {
     iter::once(BAZEL_LOCK)
-        .chain(dx_ecosystems::supported_locks())
+        .chain(dx_ecosystems::lock_files().iter().map(String::as_str))
         .collect()
 }
 

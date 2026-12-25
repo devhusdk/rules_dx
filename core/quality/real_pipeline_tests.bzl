@@ -15,6 +15,7 @@ load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
 load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
+load(":quality_tool.bzl", "DxQualityToolInfo")
 load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
 
@@ -1016,6 +1017,14 @@ _marked_tool_subject = platform_subject_rule([], [DxUnavailableToolInfo])
 
 _marked_tool_test = target_test(_marked_tool_impl)
 
+def _resolved_stub_impl(env, target):
+    """Checks a shipped tool without a build for its execution platform resolves to our message, not to a toolchain error."""
+    binary = target[DxQualityToolInfo].binary
+    asserts.equals(env, "zanuda", binary[DxUnavailableToolInfo].tool)
+    asserts.true(env, binary[DxUnavailableToolInfo].message.startswith("not supported on windows_x86_64. Reason: "), "got " + binary[DxUnavailableToolInfo].message)
+
+_resolved_stub_test = target_test(_resolved_stub_impl)
+
 def unsupported_platform_analysis_tests(name):
     """Instantiates the forced unsupported platform analysis test as one suite; the tests on a real foreign exec platform run under --//config:cross_tests only."""
     _haskell_subject(
@@ -1074,4 +1083,10 @@ def unsupported_platform_analysis_tests(name):
         target_compatible_with = cross_tests_compatible_with(),
         target_under_test = name + "_zanuda_windows_subject",
     )
-    native.test_suite(name = name, tests = [name + "_hlint_macos", name + "_zanuda_tool", name + "_swift_format_tool", name + "_zanuda_windows", name + "_zanuda_windows_coverage"])
+    _resolved_stub_test(
+        name = name + "_resolved_stub",
+        size = "small",
+        target_compatible_with = cross_tests_compatible_with(),
+        target_under_test = "//core/quality/testdata:zanuda_windows_x86_64_tool",
+    )
+    native.test_suite(name = name, tests = [name + "_hlint_macos", name + "_resolved_stub", name + "_zanuda_tool", name + "_swift_format_tool", name + "_zanuda_windows", name + "_zanuda_windows_coverage"])

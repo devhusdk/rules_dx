@@ -9,13 +9,22 @@ This page fixes how dx supplies a quality tool on a host where upstream ships no
 - A support row lists a host only when a matrix case ran there.
 - An unlisted host carries an `unsupported` reason, and the tool attribute resolves to `dx_unavailable_tool` there, which prints that reason.
 
+## One source per tool
+
+- A tool comes from one source on every platform: the official program everywhere, or our own build everywhere. Never mix them.
+- Use the official program when it works on every platform we support and does what we need. A bug we can live with is fixed upstream.
+- When it is missing on a platform, or a bug or gap blocks us, build it for all platforms, from the pinned source plus our patches.
+- The cost of building and testing a tool decides how much a bug must hurt before our own build is worth it, so the bar is high for a whole compiler.
+- Libraries are fetched at a pinned version and patched when needed.
+- Never copy third-party source into the repo.
+
 ## Source order
 
-Each tool and host takes the first rule that applies.
+Each tool takes the first rule that applies.
 
-1. **Fetch upstream.** The upstream release carries a binary for the host, and the binary is static or its ABI floor is inside the hub floor.
+1. **Fetch upstream.** The upstream release carries a working binary for every supported host, and each binary is static or its ABI floor is inside the hub floor.
 2. **Consumer build.** The tool belongs to a language family whose rule set the consumer loads and reads compiler output of the consumer's toolchain.
-3. **Release build.** The tool is a core default, upstream ships no usable binary for the host, and the locked source builds there with a hermetic toolchain.
+3. **Release build.** The tool is a core default, upstream ships no usable binary for at least one supported host, and the locked source builds with a hermetic toolchain.
 4. **Unsupported.** The source does not build on the host, or its toolchain has no build for it.
 
 ## Fetch upstream

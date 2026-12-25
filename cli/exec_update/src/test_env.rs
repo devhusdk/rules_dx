@@ -294,6 +294,7 @@ impl TestEnv {
 pub(crate) struct Released {
     pub code: i32,
     pub json: &'static str,
+    pub listed: RefCell<Vec<String>>,
     pub seen: RefCell<Vec<Vec<String>>>,
 }
 
@@ -302,6 +303,7 @@ impl Released {
         Self {
             json,
             code,
+            listed: RefCell::new(Vec::new()),
             seen: RefCell::new(Vec::new()),
         }
     }
@@ -312,6 +314,10 @@ impl Runner for Released {
         self.seen.borrow_mut().push(argv.to_vec());
         if let Some(at) = argv.iter().position(|arg| arg == "--released") {
             fs::write(&argv[at + 1], self.json)?;
+            let list = fs::read_to_string(&argv[at + 2])?;
+            self.listed
+                .borrow_mut()
+                .extend(list.lines().map(str::to_owned));
         }
         Ok(ChildStatus::exited(self.code))
     }

@@ -257,11 +257,17 @@ fn lock_registry_rejects_an_ecosystem_locked_twice() {
 
 #[test]
 fn languages_tables_keep_only_languages_with_entries() {
+    let mut manifests = sample();
+    let _unused = manifests.insert(
+        "go".to_owned(),
+        serde_json::json!({"name": "go", "semver": true, "ecosystems": ["gomod"]}),
+    );
     let ecosystems: Value =
-        serde_json::from_str(&ecosystems_languages_json(&sample()).unwrap()).unwrap();
+        serde_json::from_str(&ecosystems_languages_json(&manifests).unwrap()).unwrap();
     assert_eq!(
         ecosystems,
         serde_json::json!({"languages": [
+            {"ecosystems": ["gomod"], "name": "go", "semver": true},
             {"depcheck": "python", "ecosystems": ["pip"], "name": "py", "semver": "pep440"},
         ]})
     );

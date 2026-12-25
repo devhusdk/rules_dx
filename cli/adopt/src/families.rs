@@ -519,9 +519,10 @@ pub fn project_quality_marks<'path>(
     );
     marks.extend(
         settings
-            .disabled
+            .families
             .iter()
-            .map(|id| dx_families::disabled_mark(id)),
+            .filter(|(_, selection)| selection.tools().next().is_none())
+            .map(|(id, _)| dx_families::disabled_mark(id)),
     );
     marks
 }
@@ -585,7 +586,7 @@ mod tests {
     const MODULE: &str =
         "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
     #[test]
-    fn a_disabled_family_adds_its_mark() {
+    fn a_family_without_tools_adds_its_mark() {
         let settings = |tags: &str| {
             dx_settings::parse(&format!(
                 "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tags}\n"
@@ -596,7 +597,7 @@ mod tests {
         let marks = project_quality_marks(
             paths.iter().map(String::as_str),
             "",
-            &settings("dx.tools(language = \"go\", disabled = True)"),
+            &settings("dx.tools(language = \"go\", lint = [], format = [], typecheck = [])"),
         );
         assert!(
             marks.contains(&dx_families::disabled_mark("go")),

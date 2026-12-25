@@ -5,7 +5,7 @@ These rules hold for every language, for dx, and for tests, CI and docs. They de
 ## Green main
 
 - Main is green on all six platforms: Linux, macOS and Windows, each on x86_64 and arm64.
-- A red check means that something just broke. It is fixed before other work.
+- Green means builds, tests and lint. Any red check except coverage is fixed before other work.
 - No job is stopped by its time limit, and limits aren't raised to get green.
 
 ## Speed
@@ -33,6 +33,7 @@ These rules hold for every language, for dx, and for tests, CI and docs. They de
 
 ## Coverage
 
+- Coverage is its own check, red until it reaches the minimum. It doesn't count for a green main.
 - The minimum is 100% of lines. It is not lowered, and no source is left out to reach it.
 - A report names the source file the user wrote, for every language on every host.
 - Coverage markers are judged the same on every host, also in code for another platform.

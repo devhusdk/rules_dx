@@ -1,0 +1,24 @@
+# gazelle:ignore
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
+
+package(default_visibility = ["//thrift/tests:__subpackages__"])
+
+thrift_library(
+    name = "v1",
+    srcs = ["common.thrift"],
+)
+
+thrift_rust_library(
+    name = "_1_rust",
+    crate_name = "v1_rust",
+    library = ":v1",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//:__pkg__"],
+)

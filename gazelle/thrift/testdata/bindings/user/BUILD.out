@@ -1,0 +1,33 @@
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
+
+thrift_library(
+    name = "user",
+    srcs = ["line.thrift"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api",
+        "//named",
+    ],
+)
+
+thrift_cc_library(
+    name = "user_cc",
+    visibility = ["//visibility:public"],
+    deps = [":user"],
+)
+
+thrift_java_library(
+    name = "user_java",
+    visibility = ["//visibility:public"],
+    deps = [":user"],
+)
+
+thrift_rust_library(
+    name = "user_rust",
+    library = ":user",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api:api_rust",
+        "//named:crate",
+    ],
+)

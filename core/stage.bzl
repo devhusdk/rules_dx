@@ -3,6 +3,7 @@
 visibility(["//capnproto/...", "//core/codegen", "//flatbuffers/...", "//thrift/..."])
 
 SCHEMA_INFO_FIELDS = {
+    "direct_deps": "List[string]: labels of the schema libraries named in deps.",
     "direct_srcs": "List[File]: schemas owned by this library.",
     "direct_imports": "List[struct(path, file, staged)]: the entry of transitive_imports of each of direct_srcs, in the same order.",
     "staged": "depset[File]: the staged copies of transitive_imports.",
@@ -40,16 +41,15 @@ def check_schema_imports(ctx, kind, schemas):
             fail(kind + " codegen " + str(ctx.label) + ": two different files claim the import path " + entry.path + ": " + seen.path + " and " + entry.file.path)
 
 def check_schema_outputs(ctx, kind, schemas, output):
-    """Returns the closure of schemas by output(import path) and fails when two of them generate one file name."""
+    """Fails when two schemas of the closure of schemas generate one file name, output(import path)."""
     outputs = {}
     for entry in depset(transitive = [info.transitive_imports for info in schemas]).to_list():
         name = output(entry.path)
         seen = outputs.setdefault(name, entry)
         if seen.path != entry.path:
             fail(kind + " codegen " + str(ctx.label) + ": " + seen.path + " and " + entry.path + " both generate " + name + "; rename one")
-    return outputs
 
-def stage_schemas(ctx, rule, kind, prefix, resolves, info, implicit_deps = [], **fields):
+def stage_schemas(ctx, rule, kind, prefix, resolves, info, implicit_deps = []):
     """Stages the srcs of a schema library and returns its info: own schemas and the closure with deps and implicit_deps, each with its staged copy."""
     direct = ctx.files.srcs
     for f in direct:
@@ -58,10 +58,10 @@ def stage_schemas(ctx, rule, kind, prefix, resolves, info, implicit_deps = [], *
     own = stage_own(ctx, prefix, [struct(path = f.short_path, file = f) for f in direct])
     deps = implicit_deps + [dep[info] for dep in ctx.attr.deps]
     return info(
+        direct_deps = [str(dep.label) for dep in ctx.attr.deps],
         direct_srcs = direct,
         direct_imports = own,
         staged = depset([entry.staged for entry in own], transitive = [d.staged for d in deps]),
         transitive_srcs = depset(direct, transitive = [d.transitive_srcs for d in deps]),
         transitive_imports = depset(own, transitive = [d.transitive_imports for d in deps]),
-        **fields,
     )

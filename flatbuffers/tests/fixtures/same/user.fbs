@@ -1,0 +1,11 @@
+include "flatbuffers/tests/fixtures/same/a/v1/common.fbs";
+include "flatbuffers/tests/fixtures/same/b/v1/common.fbs";
+
+namespace dx.same;
+
+table User {
+  point: dx.same.a.Point;
+  size: dx.same.b.Size;
+}
+
+root_type User;

@@ -1,0 +1,35 @@
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
+
+thrift_library(
+    name = "written",
+    srcs = ["area.thrift"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//named",
+        "@schemas//shapes",  # keep
+    ],
+)
+
+thrift_rust_library(
+    name = "written_rust",
+    library = ":written",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//named:crate",
+        "//tools:helper",
+        "@crates//:serde_json",
+        "@schemas//shapes:shapes_rust",
+    ],
+)
+
+thrift_cc_library(
+    name = "written_cc",
+    visibility = ["//visibility:public"],
+    deps = [":written"],
+)
+
+thrift_java_library(
+    name = "written_java",
+    visibility = ["//visibility:public"],
+    deps = [":written"],
+)

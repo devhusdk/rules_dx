@@ -1,0 +1,33 @@
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
+
+flatbuffers_library(
+    name = "user",
+    srcs = ["line.fbs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api",
+        "//named",
+    ],
+)
+
+flatbuffers_cc_library(
+    name = "user_cc",
+    visibility = ["//visibility:public"],
+    deps = [":user"],
+)
+
+flatbuffers_java_library(
+    name = "user_java",
+    visibility = ["//visibility:public"],
+    deps = [":user"],
+)
+
+flatbuffers_rust_library(
+    name = "user_rust",
+    library = ":user",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api:api_rust",
+        "//named:crate",
+    ],
+)

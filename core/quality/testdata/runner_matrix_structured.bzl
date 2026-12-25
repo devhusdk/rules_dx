@@ -466,7 +466,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/qmlformat_clean.qml": "import QtQuick\n\nItem {\n    property string greet: \"hello\"\n}\n",
         },
-        tool_env = ["qmlformat=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_qml_format_fail",
@@ -477,7 +476,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/qmlformat_dirty.qml": "import QtQuick\nItem {   property string greet:\"hello\"\n}\n",
         },
-        tool_env = ["qmlformat=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_erlang_format_syntax",
@@ -680,7 +678,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/qmllint_binary_clean.qml": "import QtQuick\n\nItem {\n    property string greet: \"hello\"\n}\n",
         },
-        tool_env = ["qmllint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_qml_lint_binary_fail",
@@ -691,7 +688,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/qmllint_binary_dirty.qml": "import QtQuick\n\nItem {\n    property string greet: foo\n}\n",
         },
-        tool_env = ["qmllint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_qml_typecheck_binary_pass",
@@ -703,7 +699,6 @@ STRUCTURED_CASES = [
             "matrix/qmltypecheck_binary_clean.qml": "import QtQuick\n\nItem {\n    property string greet: foo\n}\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
-        tool_env = ["qmllint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
     matrix_case(
         name = "matrix_qml_typecheck_binary_import",
@@ -714,6 +709,5 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/qmllint_binary_import.qml": "import Nope.Missing\nItem {}\n",
         },
-        tool_env = ["qmllint=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
 ]

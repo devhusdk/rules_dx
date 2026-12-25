@@ -35,7 +35,7 @@ _tools_aspect = aspect(
     attrs = {
         "_dart_summary_analyzer": attr.label(cfg = "exec", default = "@dart_analyzer_source//:summary_analyzer", executable = True),
         "_jvm_host": attr.label(cfg = "exec", default = "@dx_prebuilt//:jvm_host", executable = True),
-        "_quality_exec": attr.label(cfg = "exec", default = "@dx_prebuilt//dx:quality_exec", executable = True),
+        "_quality_exec": attr.label(cfg = "exec", default = "@dx_prebuilt//:quality_exec", executable = True),
         "_quality_plan": attr.label(cfg = "exec", default = "@dx_prebuilt//dx:quality_plan", executable = True),
     } | {"_" + name: attr.label(default = "//config:" + name) for name in TOOL_DEFAULTS},
 )

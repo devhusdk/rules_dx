@@ -1,3 +1,4 @@
+use core::iter;
 use core::time::Duration;
 use std::env;
 use std::fs;
@@ -17,7 +18,7 @@ const GAZELLE: &str = "@dx_gazelle//:gazelle";
 const LAUNCHER: &str = "//cli/launcher:exec_launcher";
 const SHIM: &str = "//cli/shim:dx_shim_bin";
 const LICENSE_CELL: &str = "dx-linux-x86_64";
-const NATIVE_TOOLS: [Tool; 2] = [
+const NATIVE_TOOLS: [Tool; 3] = [
     Tool {
         label: "//tools/docs/lua:ldoc_main",
         licenses: &[
@@ -25,11 +26,19 @@ const NATIVE_TOOLS: [Tool; 2] = [
             "@dx_luafilesystem//:LICENSE",
         ],
         name: "ldoc-main",
+        notice: None,
+    },
+    Tool {
+        label: "//core/quality/exec:quality_exec",
+        licenses: &[],
+        name: "quality-exec",
+        notice: Some("//deploy/private/release:quality_exec_notice"),
     },
     Tool {
         label: "//cli/runtime:dx_runtime",
         licenses: &[],
         name: "runtime",
+        notice: None,
     },
 ];
 const PURE: &str = "--@rules_go//go/config:pure";
@@ -40,6 +49,7 @@ const WINDOWS_TOOLS: [Tool; 1] = [Tool {
     label: "//rust/private/tools/msvc_paths:msvc_link",
     licenses: &[],
     name: "msvc-link",
+    notice: None,
 }];
 
 struct Bazel {
@@ -71,6 +81,7 @@ struct Tool {
     label: &'static str,
     licenses: &'static [&'static str],
     name: &'static str,
+    notice: Option<&'static str>,
 }
 
 impl Bazel {
@@ -236,6 +247,10 @@ fn tool_asset_name(tool: &str, cell: &str) -> String {
     format!("dx-{tool}-{}", cell.strip_prefix("dx-").unwrap_or(cell))
 }
 
+fn notice_asset_name(tool: &str, cell: &str) -> String {
+    format!("{}-LICENSE", tool_asset_name(tool, cell))
+}
+
 fn shim_asset_name(cell: &str) -> String {
     let exe = if cell.starts_with("dx-windows-") {
         ".exe"
@@ -397,6 +412,12 @@ fn copy_tools(main: &Bazel, env: &Env, out: &Path, root: &Path) -> Result<(), St
             &main.file(root, &[], tool.label)?,
             &out.join(tool_asset_name(tool.name, &env.cell)),
         )?;
+        if let Some(notice) = tool.notice {
+            copy(
+                &main.file(root, &[], notice)?,
+                &out.join(notice_asset_name(tool.name, &env.cell)),
+            )?;
+        }
     }
     for tool in native_licenses(&env.cell) {
         write_license(main, &output_base, &workspace, tool, out)?;
@@ -414,7 +435,11 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         format!("{RELEASE}:dx_host_cell_sbom"),
     ];
     let mut targets = vec!["//cli/cli:dx", LAUNCHER, SHIM];
-    targets.extend(cell_tools(&env.cell).iter().map(|tool| tool.label));
+    targets.extend(
+        cell_tools(&env.cell)
+            .iter()
+            .flat_map(|tool| iter::once(tool.label).chain(tool.notice)),
+    );
     targets.extend(release_targets.iter().map(String::as_str));
     main.build(&[], &targets)?;
     let pdb = format!("{RELEASE}:dx_host_cell_pdb");
@@ -555,8 +580,8 @@ pub(crate) fn cell(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NATIVE_TOOLS, cell_tools, is_macos_arm64, native_licenses, shim_asset_name, source_file,
-        symbols_name, tool_asset_name,
+        NATIVE_TOOLS, cell_tools, is_macos_arm64, native_licenses, notice_asset_name,
+        shim_asset_name, source_file, symbols_name, tool_asset_name,
     };
     use std::path::Path;
 
@@ -613,6 +638,10 @@ mod tests {
             tool_asset_name("ldoc-main", "dx-windows-arm64"),
             "dx-ldoc-main-windows-arm64"
         );
+        assert_eq!(
+            notice_asset_name("quality-exec", "dx-linux-arm64"),
+            "dx-quality-exec-linux-arm64-LICENSE"
+        );
     }
 
     #[test]
@@ -634,10 +663,18 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         for cell in ["dx-windows-arm64", "dx-windows-x86_64"] {
-            assert_eq!(tools(cell), ["ldoc-main", "runtime", "msvc-link"], "{cell}");
+            assert_eq!(
+                tools(cell),
+                ["ldoc-main", "quality-exec", "runtime", "msvc-link"],
+                "{cell}"
+            );
         }
         for cell in ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64"] {
-            assert_eq!(tools(cell), ["ldoc-main", "runtime"], "{cell}");
+            assert_eq!(
+                tools(cell),
+                ["ldoc-main", "quality-exec", "runtime"],
+                "{cell}"
+            );
         }
     }
 
@@ -664,7 +701,7 @@ mod tests {
     fn only_the_dx_runtime_ships_without_a_licence() {
         let unlicensed: Vec<_> = NATIVE_TOOLS
             .iter()
-            .filter(|tool| tool.licenses.is_empty())
+            .filter(|tool| tool.licenses.is_empty() && tool.notice.is_none())
             .map(|tool| tool.name)
             .collect();
         assert_eq!(unlicensed, ["runtime"]);

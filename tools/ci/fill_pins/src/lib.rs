@@ -155,12 +155,13 @@ fn companion_of(asset: &str, known: &BTreeMap<&str, &Entry>) -> bool {
         .iter()
         .find_map(|suffix| asset.strip_suffix(suffix))
     {
-        return known.iter().any(|(candidate, entry)| {
-            candidate
-                .strip_prefix(tool)
-                .and_then(|rest| rest.strip_prefix('-'))
-                .is_some_and(|platform| platform.starts_with(&entry.key.replacen('_', "-", 1)))
-        });
+        return known.contains_key(tool)
+            || known.iter().any(|(candidate, entry)| {
+                candidate
+                    .strip_prefix(tool)
+                    .and_then(|rest| rest.strip_prefix('-'))
+                    .is_some_and(|platform| platform.starts_with(&entry.key.replacen('_', "-", 1)))
+            });
     }
     let base = asset.strip_suffix(".spdx.json").unwrap_or(asset);
     COMPANION_SUFFIXES.iter().any(|suffix| {

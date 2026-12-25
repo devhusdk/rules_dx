@@ -214,7 +214,7 @@ Every dx command except `init`, `status` and `upgrade` first brings `.dx` in ste
 - `.dx/.gitattributes`, which marks both files dx writes in `.dx` as generated in the same way. Commit it with the preset.
 - The tool bases under `.cache/dx/config/`.
 
-Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`. dx keeps no files in `.dx/local`: if that directory holds anything, the sync fails before it changes a file. An outdated `dx` on your `PATH` may still write there, so install the current one, move out what you need and delete the directory.
+Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`.
 
 - A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
 - A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.

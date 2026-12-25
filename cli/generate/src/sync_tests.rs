@@ -145,33 +145,6 @@ fn a_stale_pins_file_and_strays_go() {
 }
 
 #[test]
-fn files_in_dx_local_are_refused_not_deleted() {
-    let dir = synced();
-    let crash = dir.path().join(".dx/local/fuzz/crash");
-    write(dir.path(), ".dx/local/fuzz/crash", "x").unwrap();
-    write(dir.path(), ".dx/a-stray", "x").unwrap();
-    fs::remove_file(dir.path().join(RUFF_BASE)).expect("remove");
-    let refused = try_run(dir.path(), &mut 0).unwrap_err();
-    assert!(
-        matches!(refused, SyncError::NotDxState { ref path } if *path == dir.path().join(".dx/local")),
-        "{refused}"
-    );
-    assert!(crash.exists());
-    assert!(dir.path().join(".dx/a-stray").exists());
-    assert!(!dir.path().join(RUFF_BASE).exists());
-}
-
-#[test]
-fn an_empty_dx_local_is_removed() {
-    let dir = synced();
-    let local = dir.path().join(".dx/local");
-    fs::create_dir_all(&local).expect("local");
-    let report = run(dir.path(), &mut 0);
-    assert_eq!(report.deleted, Vec::<String>::new());
-    assert!(!local.exists());
-}
-
-#[test]
 fn a_failed_sync_still_reports_what_it_removed() {
     let dir = synced();
     let root = dir.path();

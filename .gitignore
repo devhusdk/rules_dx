@@ -21,9 +21,6 @@ e2e/**/MODULE.bazel.lock
 /e2e/third_party/rules_dx/
 /e2e/*/third_party/rules_dx/
 
-# dx managed state.
-**/.dx/local/
-
 # Release outputs.
 /dist/
 /release/

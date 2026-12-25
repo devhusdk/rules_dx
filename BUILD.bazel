@@ -109,12 +109,6 @@ javascript_library(
     visibility = ["//visibility:public"],
 )
 
-alias(
-    name = "dx",
-    actual = "//dx/launch:dx",
-    visibility = ["//visibility:public"],
-)
-
 npm_link_all_packages(name = "node_modules")
 
 exports_files([

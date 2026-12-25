@@ -1,3 +1,4 @@
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//perl:defs.bzl", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
@@ -23,6 +24,10 @@ perl_test(
 dx_conformance_fail_test(
     name = "exited_failure_test",
     subject = ":exited_fail_test",
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
     text = "has a failed test in a forked child.",
 )
 

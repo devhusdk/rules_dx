@@ -1,6 +1,6 @@
 use crate::locks::{is_npm_git_reference, parse_pnpm_lock, pnpm_packages, pnpm_purl_source};
 use crate::vuln;
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource, UnassessedReason};
 
 #[test]
 fn pnpm_git_resolution_forms_are_never_assessed_as_registry_packages() {
@@ -15,11 +15,25 @@ fn pnpm_git_resolution_forms_are_never_assessed_as_registry_packages() {
         );
         let packages = parse_pnpm_lock(&text).expect("pnpm");
         assert_eq!(packages.len(), 1);
-        assert!(packages[0].is_git, "{resolution}");
+        assert!(
+            matches!(packages[0].source, PackageSource::Git(_)),
+            "{resolution}"
+        );
     }
     let packages = parse_pnpm_lock("lockfileVersion: '9.0'\npackages:\n  'local@file:../local': {resolution: {directory: ../local, type: directory}}\n  'linked@link:../local': {}\n  'registry@1.0.0': {}\n").expect("pnpm");
-    assert_eq!(packages.len(), 1);
-    assert_eq!(packages[0].name, "registry");
+    let sources: Vec<(&str, &PackageSource)> = packages
+        .iter()
+        .map(|package| (package.name.as_str(), &package.source))
+        .collect();
+    let directory = PackageSource::Directory("../local".to_owned());
+    assert_eq!(
+        sources,
+        [
+            ("linked", &directory),
+            ("local", &directory),
+            ("registry", &PackageSource::Registry)
+        ]
+    );
     for bad in ["42: {}", "'demo@': {}", "'': {}"] {
         let text =
             format!("lockfileVersion: '9.0'\npackages:\n  {bad}\n  'registry@1.0.0': {{}}\n");
@@ -80,23 +94,22 @@ fn pnpm_git_dependency_over_ssh_keeps_its_name() {
 fn pnpm_tarballs_keep_their_version_and_are_never_assessed_as_registry_packages() {
     let text = "lockfileVersion: '9.0'\npackages:\n  foo@1.2.0: {}\n  foo@https://host/foo.tgz:\n    resolution: {tarball: https://host/foo.tgz}\n    version: 1.2.0\n  bar@file:bar.tgz:\n    resolution: {integrity: sha512-a, tarball: file:bar.tgz}\n    version: 2.0.0\n";
     let packages = parse_pnpm_lock(text).expect("parses");
-    let listed: Vec<(&str, &str, bool, bool)> = packages
+    let listed: Vec<(&str, &str, String)> = packages
         .iter()
         .map(|package| {
             (
                 package.name.as_str(),
                 package.version.as_str(),
-                package.is_git,
-                package.is_private,
+                package.source.to_string(),
             )
         })
         .collect();
     assert_eq!(
         listed,
         [
-            ("bar", "2.0.0", false, true),
-            ("foo", "1.2.0", false, false),
-            ("foo", "1.2.0", false, true),
+            ("bar", "2.0.0", "the archive bar.tgz".to_owned()),
+            ("foo", "1.2.0", "its public registry".to_owned()),
+            ("foo", "1.2.0", "the URL https://host".to_owned()),
         ]
     );
 }
@@ -198,13 +211,22 @@ fn pnpm_lock_handles_quoted_bare_scoped_peer_and_link_keys() {
             .iter()
             .any(|package| package.name == "jest" && package.version == "30.2.0")
     );
-    assert!(!packages.iter().any(|package| package.name.contains("link")));
-    assert!(
-        !packages
-            .iter()
-            .any(|package| package.version.contains("link:"))
+    let directories: Vec<_> = packages
+        .iter()
+        .filter(|package| package.source != PackageSource::Registry)
+        .map(|package| (package.name.as_str(), package.source.clone()))
+        .collect();
+    assert_eq!(
+        directories,
+        [
+            ("my-workspace", PackageSource::Directory(".".to_owned())),
+            (
+                "some-pkg",
+                PackageSource::Directory("../some-pkg".to_owned())
+            ),
+        ]
     );
-    assert_eq!(packages.len(), 5);
+    assert_eq!(packages.len(), 7);
 }
 
 #[test]
@@ -226,24 +248,25 @@ fn pnpm_lock_git_resolutions_are_incomplete_never_dropped() {
     assert!(
         packages
             .iter()
-            .any(|package| package.name == "react" && !package.is_git)
+            .any(|package| package.name == "react" && package.source == PackageSource::Registry)
     );
     for name in ["git-dep", "typed-dep", "tarball-git"] {
         let git = packages
             .iter()
             .find(|package| package.name == name)
             .unwrap_or_else(|| panic!("git entry {name}"));
-        assert!(git.is_git, "{name} must be git incomplete");
+        assert!(
+            matches!(git.source, PackageSource::Git(_)),
+            "{name} must be git incomplete"
+        );
     }
-    assert!(!packages.iter().any(|package| package.name == "local"));
     let (findings, unassessed) = vuln::match_packages(&packages, &[]);
     assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
-    assert_eq!(unassessed.len(), 3);
-    assert!(
-        unassessed
-            .iter()
-            .all(|entry| entry.reason == vuln::REASON_GIT)
-    );
+    let names: Vec<&str> = unassessed
+        .iter()
+        .map(|entry| entry.package.as_str())
+        .collect();
+    assert_eq!(names, ["git-dep", "local", "tarball-git", "typed-dep"]);
 }
 
 #[test]
@@ -277,29 +300,19 @@ fn npm_git_reference_markers_are_explicit_only() {
 fn npm_private_packages_are_incomplete_never_clean() {
     let pkgs = [
         LockedPackage {
-            name: "@internal/pkg".to_owned(),
-            version: "1.0.0".to_owned(),
-            set: "npm".to_owned(),
-            is_git: false,
-            is_private: true,
-            location: None,
-            platform: None,
+            source: PackageSource::PrivateRegistry("https://npm.example.com".to_owned()),
+            ..LockedPackage::new("npm", "@internal/pkg", "1.0.0")
         },
-        LockedPackage {
-            name: "react".to_owned(),
-            version: "18.2.0".to_owned(),
-            set: "npm".to_owned(),
-            is_git: false,
-            is_private: false,
-            location: None,
-            platform: None,
-        },
+        LockedPackage::new("npm", "react", "18.2.0"),
     ];
     let (findings, unassessed) = vuln::match_packages(&pkgs, &[]);
     assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
     assert_eq!(unassessed.len(), 1);
     assert_eq!(unassessed[0].package, "@internal/pkg");
-    assert_eq!(unassessed[0].reason, vuln::REASON_PRIVATE);
+    assert_eq!(
+        unassessed[0].reason,
+        UnassessedReason::Source(pkgs[0].source.clone())
+    );
 }
 
 #[test]
@@ -307,7 +320,7 @@ fn npm_name_ending_in_git_is_assessed() {
     let text = "lockfileVersion: '9.0'\npackages:\n  simple-git@3.16.0:\n    resolution: {integrity: sha512-abc}\n";
     let packages = parse_pnpm_lock(text).expect("parses");
     assert_eq!(packages.len(), 1);
-    assert!(!packages[0].is_git);
+    assert_eq!(packages[0].source, PackageSource::Registry);
     let (_, unassessed) = vuln::match_packages(&packages, &[]);
     assert_eq!(unassessed, Vec::<vuln::Unassessed>::new());
 }

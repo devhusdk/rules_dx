@@ -8,12 +8,9 @@ use crate::{Error, is_version, yaml};
 
 pub const LOCK: &str = "stack.yaml.lock";
 
-const OTHER_SOURCES: [&str; 7] = [
-    "archive", "filepath", "git", "github", "hg", "location", "url",
-];
-
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Lock {
+    pub others: Vec<Other>,
     pub packages: Vec<Package>,
     pub snapshot_files: Vec<String>,
     pub snapshots: Vec<Snapshot>,
@@ -24,6 +21,21 @@ pub struct Package {
     pub cabal_sha256: Option<String>,
     pub name: String,
     pub version: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Origin {
+    File(String),
+    Git(String),
+    Url(String),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Other {
+    pub name: Option<String>,
+    pub origin: Origin,
+    pub revision: Option<String>,
+    pub version: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -79,7 +91,10 @@ struct PackageFields {
 
 #[derive(Deserialize)]
 #[serde(try_from = "PackageFields")]
-struct PackageLocation(Option<Package>);
+enum PackageLocation {
+    Hackage(Package),
+    Other(Other),
+}
 
 impl TryFrom<PackageFields> for PackageLocation {
     type Error = String;
@@ -87,17 +102,49 @@ impl TryFrom<PackageFields> for PackageLocation {
     fn try_from(fields: PackageFields) -> Result<Self, Self::Error> {
         if let Some(entry) = fields.hackage {
             return package(&entry)
-                .map(|found| Self(Some(found)))
+                .map(Self::Hackage)
                 .ok_or_else(|| format!("cannot read the hackage entry {entry:?}"));
         }
-        if OTHER_SOURCES
-            .iter()
-            .any(|source| fields.others.contains_key(*source))
-        {
-            return Ok(Self(None));
-        }
-        Err("the package names no source".to_owned())
+        let field = |key: &str| {
+            fields
+                .others
+                .get(key)
+                .and_then(yaml_serde::Value::as_str)
+                .map(str::to_owned)
+        };
+        origin(&fields.others)?
+            .map(|found| {
+                Self::Other(Other {
+                    name: field("name"),
+                    origin: found,
+                    revision: field("commit").or_else(|| field("sha256")),
+                    version: field("version"),
+                })
+            })
+            .ok_or_else(|| "the package names no source".to_owned())
     }
+}
+
+fn origin(fields: &BTreeMap<String, yaml_serde::Value>) -> Result<Option<Origin>, String> {
+    let Some((key, value)) = [
+        "git", "github", "hg", "url", "archive", "location", "filepath",
+    ]
+    .into_iter()
+    .find_map(|key| Some((key, fields.get(key)?))) else {
+        return Ok(None);
+    };
+    let text = value
+        .as_str()
+        .or_else(|| value.get("url")?.as_str())
+        .or_else(|| value.get("filepath")?.as_str())
+        .ok_or_else(|| format!("the package has no text as its {key}"))?;
+    Ok(Some(match key {
+        "git" => Origin::Git(text.to_owned()),
+        "github" => Origin::Git(format!("https://github.com/{text}")),
+        "hg" => Origin::Url(text.to_owned()),
+        _ if text.contains("://") => Origin::Url(text.to_owned()),
+        _ => Origin::File(text.to_owned()),
+    }))
 }
 
 #[derive(Deserialize)]
@@ -145,10 +192,13 @@ fn written<'de, D: Deserializer<'de>>(value: D) -> Result<Option<String>, D::Err
 #[inline]
 pub fn lock(text: &str) -> Result<Lock, Error> {
     let file: LockFile = yaml(text)?;
-    let mut lock = Lock {
-        packages: hackage(file.packages.into_iter().map(|entry| entry.completed)),
-        ..Lock::default()
-    };
+    let mut lock = Lock::default();
+    for entry in file.packages {
+        match entry.completed {
+            PackageLocation::Hackage(package) => lock.packages.push(package),
+            PackageLocation::Other(other) => lock.others.push(other),
+        }
+    }
     for entry in file.snapshots {
         match entry.completed {
             SnapshotLocation::Compiler => {}
@@ -161,14 +211,14 @@ pub fn lock(text: &str) -> Result<Lock, Error> {
 
 #[inline]
 pub fn snapshot(text: &str) -> Result<Vec<Package>, Error> {
-    Ok(hackage(yaml::<SnapshotLayer>(text)?.0))
-}
-
-fn hackage(locations: impl IntoIterator<Item = PackageLocation>) -> Vec<Package> {
-    locations
+    Ok(yaml::<SnapshotLayer>(text)?
+        .0
         .into_iter()
-        .filter_map(|location| location.0)
-        .collect()
+        .filter_map(|location| match location {
+            PackageLocation::Hackage(package) => Some(package),
+            PackageLocation::Other(_) => None,
+        })
+        .collect())
 }
 
 fn package(entry: &str) -> Option<Package> {
@@ -207,14 +257,20 @@ mod tests {
 
     #[test]
     fn a_lock_lists_its_completed_locations() {
-        for (text, packages, snapshots) in [
-            ("packages: []\n", Vec::new(), Vec::new()),
+        for (text, packages, others, snapshots) in [
+            ("packages: []\n", Vec::new(), Vec::new(), Vec::new()),
             (
-                "# comment\n\npackages:\n- completed:\n    hackage: acme-widgets-1.2.3@sha256:0012,100\n    pantry-tree:\n      sha256: ff\n      size: 1\n  original:\n    hackage: acme-widgets-1.2\n- original:\n    hackage: safe-0.3\n  completed:\n    hackage: safe-0.3.21@rev:1\n- completed:\n    name: archived\n    url: https://example.invalid/a.tar.gz\n    version: '1.0'\n  original:\n    url: https://example.invalid/a.tar.gz\nsnapshots:\n- completed:\n    sha256: 1234567\n    size: 7\n    url: https://example.invalid/lts.yaml\n  original: lts-24.15\n- completed:\n    compiler: ghc-9.10.1\n  original:\n    compiler: ghc-9.10.1\n",
+                "# comment\n\npackages:\n- completed:\n    hackage: acme-widgets-1.2.3@sha256:0012,100\n    pantry-tree:\n      sha256: ff\n      size: 1\n  original:\n    hackage: acme-widgets-1.2\n- original:\n    hackage: safe-0.3\n  completed:\n    hackage: safe-0.3.21@rev:1\n- completed:\n    name: archived\n    sha256: 0abc\n    url: https://example.invalid/a.tar.gz\n    version: '1.0'\n  original:\n    url: https://example.invalid/a.tar.gz\nsnapshots:\n- completed:\n    sha256: 1234567\n    size: 7\n    url: https://example.invalid/lts.yaml\n  original: lts-24.15\n- completed:\n    compiler: ghc-9.10.1\n  original:\n    compiler: ghc-9.10.1\n",
                 vec![
                     pinned("acme-widgets", "1.2.3", Some("0012")),
                     pinned("safe", "0.3.21", None),
                 ],
+                vec![Other {
+                    name: Some("archived".to_owned()),
+                    origin: Origin::Url("https://example.invalid/a.tar.gz".to_owned()),
+                    revision: Some("0abc".to_owned()),
+                    version: Some("1.0".to_owned()),
+                }],
                 vec![Snapshot {
                     sha256: "1234567".to_owned(),
                     url: "https://example.invalid/lts.yaml".to_owned(),
@@ -224,16 +280,61 @@ mod tests {
                 "\u{feff}{packages: [{completed: {hackage: 'a-1'}}], snapshots: []}",
                 vec![pinned("a", "1", None)],
                 Vec::new(),
+                Vec::new(),
             ),
         ] {
             assert_eq!(
                 lock(text),
                 Ok(Lock {
+                    others,
                     packages,
                     snapshot_files: Vec::new(),
                     snapshots,
                 }),
                 "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_outside_hackage_keeps_where_it_comes_from() {
+        let text = |value: &str| value.to_owned();
+        for (location, origin) in [
+            (
+                "commit: 'abc123'\n    git: https://example.invalid/a.git",
+                Origin::Git(text("https://example.invalid/a.git")),
+            ),
+            ("github: o/a", Origin::Git(text("https://github.com/o/a"))),
+            (
+                "hg: https://example.invalid/a",
+                Origin::Url(text("https://example.invalid/a")),
+            ),
+            (
+                "archive: https://example.invalid/a.zip",
+                Origin::Url(text("https://example.invalid/a.zip")),
+            ),
+            (
+                "location: {url: 'https://example.invalid/a.zip'}",
+                Origin::Url(text("https://example.invalid/a.zip")),
+            ),
+            (
+                "location: {filepath: ../a.tar.gz}",
+                Origin::File(text("../a.tar.gz")),
+            ),
+            ("filepath: ../a.tar.gz", Origin::File(text("../a.tar.gz"))),
+        ] {
+            let found = lock(&format!("packages:\n- completed:\n    {location}\n"))
+                .expect(location)
+                .others;
+            assert_eq!(
+                found,
+                [Other {
+                    name: None,
+                    origin,
+                    revision: location.contains("commit").then(|| "abc123".to_owned()),
+                    version: None,
+                }],
+                "{location}"
             );
         }
     }
@@ -305,6 +406,10 @@ mod tests {
             (
                 "packages:\n- completed:\n    name: a\n    version: '1'\n",
                 "the package names no source at line 2",
+            ),
+            (
+                "packages:\n- completed:\n    git: 1\n",
+                "the package has no text as its git at line 2",
             ),
             (
                 "packages: []\nsnapshots:\n- completed:\n    size: 7\n",

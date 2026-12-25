@@ -1,7 +1,9 @@
 use crate::audit_error::AuditError;
+use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
+use dx_adopt::cargo_paths::cargo_path_crates;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::DependencySet;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -11,13 +13,16 @@ use dx_adopt::dependency_sets::STACK_LOCK;
 use dx_audit::locks;
 use dx_audit::locks::BazelInventory;
 use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
+use dx_lockfiles::cargo;
 use dx_output::DiagnosticEvent;
 use dx_output::PackageRef;
 use dx_output::Severity;
 use dx_plan::resolve::exclude;
+use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -166,7 +171,7 @@ fn parse_one_lock(
     text: &str,
 ) -> Result<Vec<LockedPackage>, AuditError> {
     match ecosystem {
-        Ecosystem::Uv => locks::parse_uv_lock(text),
+        Ecosystem::Uv => locks::parse_uv_lock_with_members(text),
         Ecosystem::Npm => locks::parse_pnpm_lock(text),
         Ecosystem::Ruby => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::gemfile_lock()? => {
@@ -255,7 +260,102 @@ fn parse_one_lock(
     })
 }
 
+fn lock_folder(lock: &str) -> &str {
+    lock.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn is_in_workspace(
+    workspace: &Path,
+    lock: &str,
+    package: &str,
+    directory: &str,
+) -> Result<bool, AuditError> {
+    let resolve = |path: &Path| {
+        fs::canonicalize(path).map_err(|error| AuditError::Unresolved {
+            directory: directory.to_owned(),
+            error,
+            package: package.to_owned(),
+            rel: lock.to_owned(),
+        })
+    };
+    let found = workspace
+        .join(lock_folder(lock))
+        .join(directory.replace('\\', "/"));
+    Ok(resolve(&found)?.starts_with(resolve(workspace)?))
+}
+
+fn relative_path(from: &Path, to: &Path) -> String {
+    let shared = from
+        .components()
+        .zip(to.components())
+        .take_while(|(left, right)| left == right)
+        .count();
+    if shared == 0 {
+        return dx_path::manifest(to);
+    }
+    let ups = from.components().skip(shared).map(|_| "..".into());
+    let downs = to
+        .components()
+        .skip(shared)
+        .map(|part| part.as_os_str().to_string_lossy());
+    let parts: Vec<Cow<'_, str>> = ups.chain(downs).collect();
+    if parts.is_empty() {
+        return ".".to_owned();
+    }
+    parts.join("/")
+}
+
+fn cargo_path_packages(
+    workspace: &Path,
+    set: &ResolvedSet,
+    rel: &str,
+    text: &str,
+) -> Result<Vec<LockedPackage>, AuditError> {
+    let unreadable = |detail: String| AuditError::LockParse {
+        rel: rel.to_owned(),
+        detail: DxError::failure(detail),
+    };
+    let mut local =
+        cargo::packages(text).map_err(|error| unreadable(format!("invalid lock: {error}")))?;
+    local.retain(|package| matches!(package.source, None | Some(cargo::Source::Path)));
+    if local.is_empty() {
+        return Ok(Vec::new());
+    }
+    let crates = cargo_path_crates(workspace, &set.manifests)?;
+    let folder = workspace.join(lock_folder(rel));
+    let base = fs::canonicalize(&folder).map_err(|error| AuditError::Read {
+        rel: rel.to_owned(),
+        error,
+    })?;
+    let mut out = Vec::new();
+    for package in local {
+        let known = out.len();
+        out.extend(
+            crates
+                .iter()
+                .filter(|found| found.name == package.name)
+                .map(|found| LockedPackage {
+                    license: found.license.clone(),
+                    source: PackageSource::Directory(relative_path(&base, &found.dir)),
+                    ..LockedPackage::new(
+                        set.ecosystem.name(),
+                        package.name.as_str(),
+                        package.version.as_str(),
+                    )
+                }),
+        );
+        if out.len() == known {
+            return Err(unreadable(format!(
+                "no Cargo.toml of {} declares the path crate {}",
+                set.name, package.name
+            )));
+        }
+    }
+    Ok(out)
+}
+
 pub(crate) fn parse_locked_for_configured(
+    workspace: &Path,
     set: &ResolvedSet,
     locks: &[(String, String)],
 ) -> Result<(Vec<LockedPackage>, LockPaths), AuditError> {
@@ -284,14 +384,29 @@ pub(crate) fn parse_locked_for_configured(
     for entry in locks {
         let (rel, text) = (&entry.0, &entry.1);
         let mut packages = parse_one_lock(set.ecosystem, rel, text)?;
-        for package in &packages {
+        if set.ecosystem == Ecosystem::Cargo && set.unread.is_none() {
+            packages.append(&mut cargo_path_packages(workspace, set, rel, text)?);
+        }
+        let mut outside = Vec::new();
+        for package in packages {
+            let is_first_party = match package.source {
+                PackageSource::Directory(ref path) => {
+                    is_in_workspace(workspace, rel, &package.name, path)?
+                }
+                _ => false,
+            };
+            if !is_first_party {
+                outside.push(package);
+            }
+        }
+        for package in &outside {
             for version in [package.displayed_version(), package.version.clone()] {
                 let _path = by_package
                     .entry((package.name.clone(), version))
                     .or_insert_with(|| rel.clone());
             }
         }
-        all.append(&mut packages);
+        all.append(&mut outside);
     }
     locks::sort_unique(&mut all);
     let fallback = locks

@@ -8,7 +8,10 @@ use crate::{Error, checked, read_toml, spanned_error};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Package {
     pub name: String,
+    pub path: Option<String>,
     pub release: Release,
+    pub repository: Option<String>,
+    pub revision: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -67,18 +70,15 @@ pub fn packages(input: &str) -> Result<Vec<Package>, Error> {
             ));
         }
         for entry in entries.into_inner() {
-            let release = release(entry.get_ref(), &mut seen)
+            let package = package(&name, entry.get_ref(), &mut seen)
                 .map_err(|problem| spanned_error(text, &entry, &format!("{name} has {problem}")))?;
-            found.push(Package {
-                name: name.clone(),
-                release,
-            });
+            found.push(package);
         }
     }
     Ok(found)
 }
 
-fn release(entry: &Table, seen: &mut BTreeSet<String>) -> Result<Release, String> {
+fn package(name: &str, entry: &Table, seen: &mut BTreeSet<String>) -> Result<Package, String> {
     let string = |key: &str| match entry.get(key) {
         None => Ok(None),
         Some(Value::String(value)) if !value.trim().is_empty() => Ok(Some(value.clone())),
@@ -100,18 +100,26 @@ fn release(entry: &Table, seen: &mut BTreeSet<String>) -> Result<Release, String
         return Err(format!("the uuid {uuid} of an earlier entry"));
     }
     let path = string("path")?;
-    let git = string("repo-url")?.or(string("git-tree-sha1")?);
-    if let Some(version) = string("version")? {
-        Ok(Release::Version(version))
+    let repository = string("repo-url")?;
+    let tree = string("git-tree-sha1")?;
+    let release = if let Some(version) = string("version")? {
+        Release::Version(version)
     } else if path.is_some() {
-        Ok(Release::Path)
-    } else if git.is_some() {
-        Ok(Release::Git)
+        Release::Path
+    } else if repository.is_some() || tree.is_some() {
+        Release::Git
     } else if is_stdlib {
-        Ok(Release::Stdlib)
+        Release::Stdlib
     } else {
-        Err("no version".to_owned())
-    }
+        return Err("no version".to_owned());
+    };
+    Ok(Package {
+        name: name.to_owned(),
+        path,
+        release,
+        repository,
+        revision: tree,
+    })
 }
 
 #[cfg(test)]
@@ -153,16 +161,25 @@ uuid = "u5"
     fn a_manifest_lists_every_entry() {
         let version = |text: &str| Release::Version(text.to_owned());
         let want: Vec<Package> = [
-            ("Dates", Release::Stdlib),
-            ("Fork", Release::Git),
-            ("JSON", version("0.21.4")),
-            ("JSON", version("1.0.0+1")),
-            ("Local", Release::Path),
+            ("Dates", Release::Stdlib, None, None, None),
+            (
+                "Fork",
+                Release::Git,
+                None,
+                Some("https://example.com/Fork.jl"),
+                Some("abc"),
+            ),
+            ("JSON", version("0.21.4"), None, None, Some("def")),
+            ("JSON", version("1.0.0+1"), None, None, None),
+            ("Local", Release::Path, Some("dev/Local"), None, None),
         ]
         .into_iter()
-        .map(|(name, release)| Package {
+        .map(|(name, release, path, repository, revision)| Package {
             name: name.to_owned(),
+            path: path.map(str::to_owned),
             release,
+            repository: repository.map(str::to_owned),
+            revision: revision.map(str::to_owned),
         })
         .collect();
         for text in [

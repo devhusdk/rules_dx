@@ -577,7 +577,7 @@ fn selections(path: &Path) -> Result<BTreeMap<String, String>, Error> {
         .into_iter()
         .filter_map(|(name, selection)| match selection {
             Selection::Version(version) => Some((name, version)),
-            Selection::Path | Selection::Repository(_) => None,
+            Selection::Path(_) | Selection::Repository { .. } => None,
         })
         .collect())
 }

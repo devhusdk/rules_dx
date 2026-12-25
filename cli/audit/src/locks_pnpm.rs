@@ -1,9 +1,8 @@
-use alloc::collections::BTreeMap;
 use dx_error::DxError;
 use dx_lockfiles::pnpm;
 
 use crate::locks;
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource};
 use std::path::Path;
 use url::Url;
 
@@ -47,27 +46,89 @@ pub(crate) fn is_npm_git_reference(text: &str) -> bool {
     false
 }
 
-fn pnpm_resolution_is_git(resolution: &BTreeMap<String, String>) -> bool {
-    let field = |name: &str| resolution.get(name).map_or("", |value| value.trim());
-    field("type").eq_ignore_ascii_case("git")
+fn pnpm_source(package: &pnpm::Package) -> PackageSource {
+    let field = |name: &str| {
+        package
+            .resolution
+            .get(name)
+            .map_or("", |value| value.trim())
+    };
+    let reference = package.reference.as_str();
+    if let Some(path) = package.resolution.get("directory") {
+        return PackageSource::Directory(path.clone());
+    }
+    if let Some(path) = reference.strip_prefix("link:") {
+        return PackageSource::Directory(path.to_owned());
+    }
+    let is_git = field("type").eq_ignore_ascii_case("git")
         || !field("commit").is_empty()
-        || is_npm_git_reference(field("repo"))
-        || is_npm_git_reference(field("tarball"))
+        || [reference, field("repo"), field("tarball")]
+            .into_iter()
+            .any(is_npm_git_reference);
+    let location = [field("repo"), field("tarball"), reference]
+        .into_iter()
+        .find(|text| !text.is_empty())
+        .unwrap_or_default();
+    if is_git {
+        PackageSource::Git(location.strip_prefix("git+").unwrap_or(location).to_owned())
+    } else if package.is_from_registry() {
+        PackageSource::Registry
+    } else if let Some(path) = location.strip_prefix("file:") {
+        PackageSource::Archive(path.to_owned())
+    } else {
+        PackageSource::Url(location.to_owned())
+    }
+}
+
+fn pnpm_revision(package: &pnpm::Package) -> Option<String> {
+    let field = |name: &str| package.resolution.get(name).map(String::as_str);
+    let commit_of = |location: &str| {
+        location
+            .rsplit(['/', '#'])
+            .next()
+            .filter(|part| part.len() == 40 && part.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .map(str::to_owned)
+    };
+    field("commit")
+        .or_else(|| field("integrity"))
+        .map(str::to_owned)
+        .or_else(|| commit_of(field("tarball").unwrap_or(&package.reference)))
+}
+
+fn linked_directory(link: &pnpm::Link) -> String {
+    if dx_path::is_absolute(&link.path) {
+        return link.path.clone();
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for part in link.importer.split('/').chain(link.path.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|last| *last != "..") => {
+                let _parent = parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    if parts.is_empty() {
+        return ".".to_owned();
+    }
+    parts.join("/")
+}
+
+fn locked_pnpm(text: &str) -> Result<(Vec<pnpm::Package>, Vec<pnpm::Link>), DxError> {
+    let lock =
+        pnpm::lock(text).map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
+    let (mut packages, links) =
+        lock.map_or_else(Default::default, |found| (found.packages, found.links));
+    packages.sort();
+    packages.dedup();
+    Ok((packages, links))
 }
 
 #[inline]
 pub fn pnpm_packages(text: &str) -> Result<Vec<pnpm::Package>, DxError> {
-    let lock =
-        pnpm::lock(text).map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
-    let mut packages: Vec<pnpm::Package> = lock
-        .into_iter()
-        .flat_map(|found| found.packages)
-        .filter(|package| {
-            !package.reference.starts_with("link:") && !package.resolution.contains_key("directory")
-        })
-        .collect();
-    packages.sort();
-    packages.dedup();
+    let (mut packages, _) = locked_pnpm(text)?;
+    packages.retain(|package| !matches!(pnpm_source(package), PackageSource::Directory(_)));
     Ok(packages)
 }
 
@@ -105,18 +166,19 @@ fn remote_url(text: &str) -> Option<Url> {
 
 #[inline]
 pub fn parse_pnpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let mut out: Vec<LockedPackage> = pnpm_packages(text)?
+    let (packages, links) = locked_pnpm(text)?;
+    let mut out: Vec<LockedPackage> = packages
         .into_iter()
-        .map(|package| {
-            let is_git = is_npm_git_reference(&package.reference)
-                || pnpm_resolution_is_git(&package.resolution);
-            LockedPackage {
-                is_git,
-                is_private: !is_git && !package.is_from_registry(),
-                ..LockedPackage::new("npm", package.name, package.version.unwrap_or_default())
-            }
+        .map(|package| LockedPackage {
+            revision: pnpm_revision(&package),
+            source: pnpm_source(&package),
+            ..LockedPackage::new("npm", package.name, package.version.unwrap_or_default())
         })
         .collect();
+    out.extend(links.iter().map(|link| LockedPackage {
+        source: PackageSource::Directory(linked_directory(link)),
+        ..LockedPackage::new("npm", link.name.as_str(), "")
+    }));
     locks::sort_unique(&mut out);
     Ok(out)
 }

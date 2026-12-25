@@ -6,9 +6,17 @@ use serde::{Deserialize, Deserializer};
 
 use crate::{Error, yaml};
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Source {
+    Git(String),
+    Hosted,
+    Path(String),
+    Sdk,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
     Git,
     Hosted,
     Path,
@@ -19,6 +27,7 @@ pub enum Source {
 pub struct Package {
     pub direct: bool,
     pub name: String,
+    pub revision: Option<String>,
     pub source: Source,
     pub version: String,
 }
@@ -32,8 +41,35 @@ struct Document {
 #[derive(Deserialize)]
 struct Entry {
     dependency: String,
-    source: Source,
+    #[serde(default)]
+    description: yaml_serde::Value,
+    source: Kind,
     version: String,
+}
+
+impl Entry {
+    fn revision(&self) -> Option<String> {
+        self.description
+            .get("resolved-ref")
+            .and_then(yaml_serde::Value::as_str)
+            .map(str::to_owned)
+    }
+
+    fn source(&self, name: &str) -> Result<Source, String> {
+        let described = |key: &str| {
+            self.description
+                .get(key)
+                .and_then(yaml_serde::Value::as_str)
+                .map(str::to_owned)
+                .ok_or_else(|| format!("package `{name}` has no {key} in its description"))
+        };
+        Ok(match self.source {
+            Kind::Git => Source::Git(described("url")?),
+            Kind::Hosted => Source::Hosted,
+            Kind::Path => Source::Path(described("path")?),
+            Kind::Sdk => Source::Sdk,
+        })
+    }
 }
 
 struct Packages;
@@ -54,10 +90,12 @@ impl<'de> Visitor<'de> for Packages {
                     "package `{name}` is listed twice"
                 )));
             }
+            let source = entry.source(&name).map_err(A::Error::custom)?;
             packages.push(Package {
                 direct: entry.dependency != "transitive",
                 name,
-                source: entry.source,
+                revision: entry.revision(),
+                source,
                 version: entry.version,
             });
         }
@@ -85,6 +123,7 @@ mod tests {
         Package {
             direct,
             name: name.to_owned(),
+            revision: None,
             source,
             version: version.to_owned(),
         }
@@ -107,7 +146,7 @@ mod tests {
             "  b_2:\n".to_owned(),
             entry("\"direct dev\"", "{url: \"https://example.com/b\", ref: main, resolved-ref: \"0123\", path: \".\"}", "git", "\"0.1.0-dev.1+2\""),
             "  _c:\n".to_owned(),
-            entry("transitive", "{url: \"../c\", tag-pattern: \"v{{version}}\", resolved-ref: \"0123\", path: \".\"}", "git", "\"1.0.0\""),
+            entry("transitive", "{url: \"../c\", tag-pattern: \"v{{version}}\", resolved-ref: \"4567\", path: \".\"}", "git", "\"1.0.0\""),
             "  d.e:\n".to_owned(),
             entry("\"direct overridden\"", "{path: \"../d\", relative: true}", "path", "\"0.0.1\""),
             "  flutter:\n".to_owned(),
@@ -117,9 +156,20 @@ mod tests {
         .concat();
         let wanted = vec![
             found("a", "1.0.0", Source::Hosted, true),
-            found("b_2", "0.1.0-dev.1+2", Source::Git, true),
-            found("_c", "1.0.0", Source::Git, false),
-            found("d.e", "0.0.1", Source::Path, true),
+            Package {
+                revision: Some("0123".to_owned()),
+                ..found(
+                    "b_2",
+                    "0.1.0-dev.1+2",
+                    Source::Git("https://example.com/b".to_owned()),
+                    true,
+                )
+            },
+            Package {
+                revision: Some("4567".to_owned()),
+                ..found("_c", "1.0.0", Source::Git("../c".to_owned()), false)
+            },
+            found("d.e", "0.0.1", Source::Path("../d".to_owned()), true),
             found("flutter", "0.0.0", Source::Sdk, true),
         ];
         for form in [
@@ -167,6 +217,16 @@ mod tests {
                 one.replace("hosted", "mystery"),
                 "unknown variant `mystery`",
                 Some(7),
+            ),
+            (
+                one.replace("hosted", "git").replace("url", "link"),
+                "package `a` has no url in its description",
+                Some(2),
+            ),
+            (
+                one.replace("hosted", "path"),
+                "package `a` has no path in its description",
+                Some(2),
             ),
             (
                 format!("{one}  a:\n{HOSTED}"),

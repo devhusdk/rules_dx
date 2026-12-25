@@ -129,15 +129,7 @@ fn license_packages(plan: &mut Plan, policy: &LicensePolicy) -> Result<BTreeSet<
         if !plan.unlicensed.contains(repo) {
             continue;
         }
-        let package = LockedPackage {
-            is_git: false,
-            is_private: false,
-            location: None,
-            name: name.clone(),
-            platform: None,
-            set: set.clone(),
-            version: version.clone(),
-        };
+        let package = LockedPackage::new(set.as_str(), name.as_str(), version.as_str());
         let Some(entry) = first_inventory_match(&package, &policy.inventory) else {
             continue;
         };

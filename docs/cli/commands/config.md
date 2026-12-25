@@ -235,7 +235,7 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `exception` | array of tables | none | Accepted advisories. |
-| `uncovered` | array of tables | none | Accepted dependency sets, hubs and files that dx cannot check. |
+| `uncovered` | array of tables | none | Accepted dependency sets, packages, hubs and files that dx cannot check. |
 | `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
 
 ### security.toml `[[exception]]`
@@ -261,12 +261,15 @@ Set exactly one of `set`, `path` and `scanner`. The scanners:
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `set` | string | none | Dependency set with no advisory source, or a hub without a lock file. |
+| `set` | string | none | Dependency set with no advisory source, or a hub without a lock file. With `package`, the set that locks the package. |
+| `package` | string | none | Package of `set` that does not come from a public registry, such as a Git dependency. |
+| `source` | string | none | Where `package` comes from, as the message of `dx security` prints it. |
+| `revision` | string | none | Locked commit, hash or version of `package`, as the message prints it. Leave it out only when the message has none. |
 | `path` | string | none | File without a dependency set, or a pattern of such files, such as `**/testdata/**`. |
 | `reason` | string | none | Why you accept the gap. |
 | `expires` | string | none | Date the acceptance ends. |
 
-Set exactly one of `set` and `path`.
+Set exactly one of `set` and `path`. `package` needs `set` and `source`. `source` and `revision` need `package`.
 
 ## license.toml
 

@@ -87,6 +87,7 @@ mod tests {
         Pin {
             branch: None,
             identity: "x".to_owned(),
+            is_local: false,
             location: location.to_owned(),
             revision: Some("r".to_owned()),
             version: Some(version.to_owned()),

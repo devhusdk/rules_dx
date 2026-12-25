@@ -173,7 +173,7 @@ export "$(dx tool_resolve --label @rules_dx//python:interpreter --var DX_UV_PYTH
 - A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. So does a `pyproject.toml` with `[tool.uv.workspace]` in such a parent. A `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies`, `constraint-dependencies`, `no-build-package` or `no-binary-package` also makes the set unsupported.
 - `set:package` without a version is unsupported: the set refreshes as a whole.
 - dx reads `uv.lock` version 1, any revision. A package without a name or a known source is an error that names the file and the line.
-- `dx security` matches every `uv.lock` package against the `pypi` advisories with PEP 440 versions and PEP 503 names. Workspace members are skipped. Packages from git, path, url, directory or a registry other than pypi.org are unassessed and the run exits `1`. A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
+- `dx security` matches every `uv.lock` package against the `pypi` advisories with PEP 440 versions and PEP 503 names. Workspace members and directories inside the workspace are skipped. Other packages from outside pypi.org are [unassessed](audit.md#packages-outside-a-registry). A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
 
 ## go
 

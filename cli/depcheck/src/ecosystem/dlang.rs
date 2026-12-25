@@ -95,7 +95,7 @@ pub fn parse_d_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckErr
         .into_iter()
         .map(|(name, selection)| {
             let version = match selection {
-                Selection::Path | Selection::Repository(_) => "*".to_owned(),
+                Selection::Path(_) | Selection::Repository { .. } => "*".to_owned(),
                 Selection::Version(version) => version,
             };
             (normalize_lower(&name), version)

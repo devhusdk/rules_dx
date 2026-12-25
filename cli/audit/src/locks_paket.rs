@@ -1,5 +1,5 @@
 use crate::vuln;
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::paket::{self, Entry};
 
@@ -7,32 +7,66 @@ use dx_lockfiles::paket::{self, Entry};
 pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let entries = paket::entries(input)
         .map_err(|error| DxError::failure(format!("invalid paket.lock: {error}")))?;
-    let mut out: Vec<_> = entries
-        .into_iter()
-        .filter_map(|(_, entry)| {
-            let (is_git, name, version) = match entry {
-                Entry::Git(name, version) => (true, name, version),
-                Entry::Package(name, version) => (false, name, version),
-                Entry::Dependency(_) | Entry::Files(_) | Entry::Group(_) | Entry::Remote(_) => {
-                    return None;
-                }
-            };
-            Some(LockedPackage {
-                is_git,
-                ..LockedPackage::new("nuget", name, version)
-            })
-        })
-        .collect();
+    let mut out = Vec::new();
+    let (mut section, mut origin) = ("", "");
+    for (_, entry) in entries {
+        let (source, name, version, revision) = match entry {
+            Entry::Dependency(_) | Entry::Files(_) | Entry::Group(_) => continue,
+            Entry::Remote(kind, remote) => {
+                (section, origin) = (kind, remote);
+                continue;
+            }
+            Entry::File(name, _) if section == "HTTP" => (
+                PackageSource::Url(origin.to_owned()),
+                name.to_owned(),
+                "",
+                None,
+            ),
+            Entry::File(_, commit) => {
+                let host = if section == "GIST" {
+                    "gist.github.com"
+                } else {
+                    "github.com"
+                };
+                (
+                    PackageSource::Git(format!("https://{host}/{origin}")),
+                    origin.to_owned(),
+                    "",
+                    commit.map(str::to_owned),
+                )
+            }
+            Entry::Git(name, version) => {
+                let source = PackageSource::Git(origin.to_owned());
+                let name = if name == origin {
+                    source.address()
+                } else {
+                    name.to_owned()
+                };
+                (source, name, version, None)
+            }
+            Entry::Package(name, version) => {
+                (PackageSource::Registry, name.to_owned(), version, None)
+            }
+        };
+        out.push(LockedPackage {
+            revision,
+            source,
+            ..LockedPackage::new("nuget", name, version)
+        });
+    }
     out.sort_by_cached_key(|package| {
         (
             vuln::package_identity("nuget", &package.name),
             package.name.clone(),
             package.version.clone(),
+            package.source.clone(),
+            package.revision.clone(),
         )
     });
     out.dedup_by(|later, earlier| {
-        earlier.is_git == later.is_git
+        earlier.source == later.source
             && earlier.version == later.version
+            && earlier.revision == later.revision
             && vuln::package_identity("nuget", &earlier.name)
                 == vuln::package_identity("nuget", &later.name)
     });

@@ -8,6 +8,7 @@ package(default_visibility = ["//visibility:private"])
 exports_files([
     "cabal.project.freeze",
     "cabal.lock.json",
+    "stack.yaml.lock",
 ])
 
 haskell_binary(

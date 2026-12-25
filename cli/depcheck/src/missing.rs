@@ -203,7 +203,7 @@ fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckErro
             .filter(|package| {
                 matches!(
                     package.source,
-                    Source::Git | Source::Registry(_) | Source::Url
+                    Source::Git(_) | Source::Registry(_) | Source::Url(_)
                 )
             })
             .map(|package| crate::normalize_py(&package.name))

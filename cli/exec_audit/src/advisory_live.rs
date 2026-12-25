@@ -4,7 +4,7 @@ use std::path::Path;
 use dx_audit::advisory;
 use dx_audit::advisory_fetch;
 use dx_audit::advisory_live::{AdvisoryLoadError, download, newest_on_disk, read_text};
-use dx_audit::vuln::{Advisory, LockedPackage};
+use dx_audit::vuln::{Advisory, LockedPackage, PackageSource};
 use dx_error::DxError;
 
 use dx_update::discover::cargo;
@@ -45,7 +45,7 @@ pub(super) fn load_yanked(
     let pypi = key == advisory::PYPI_FAMILY;
     let wanted: BTreeMap<String, Vec<&LockedPackage>> = packages
         .iter()
-        .filter(|package| !package.is_git && !package.is_private)
+        .filter(|package| package.source == PackageSource::Registry)
         .fold(BTreeMap::new(), |mut wanted, package| {
             let name = if pypi {
                 dx_ecosystems::pep503_name(&package.name)

@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::iter;
 use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
@@ -9,6 +8,7 @@ use globset::{GlobBuilder, GlobMatcher};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value, value};
 
 use crate::AdoptError;
+use crate::cargo_paths::declared_paths;
 use crate::dependency_sets::{GLOB_META, cargo_workspace_manifests};
 use crate::lock_hubs::{Excludes, in_dir, skipped_dir};
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
@@ -73,37 +73,11 @@ fn joins_root_workspace(root: &Path, listing: &Listing, dir: &str) -> Result<boo
 }
 
 fn path_dependencies(dir: &str, table: &toml::Table, root: &toml::Table) -> Vec<String> {
-    let inherited = root
-        .get("workspace")
-        .and_then(|workspace| workspace.get("dependencies"));
-    let targets = table
-        .get("target")
-        .and_then(toml::Value::as_table)
+    declared_paths(table, Some(root), true)
         .into_iter()
-        .flat_map(toml::Table::values)
-        .filter_map(toml::Value::as_table);
-    iter::once(table)
-        .chain(targets)
-        .flat_map(|owner| {
-            [
-                "dependencies",
-                "dev-dependencies",
-                "dev_dependencies",
-                "build-dependencies",
-                "build_dependencies",
-            ]
-            .into_iter()
-            .filter_map(|kind| owner.get(kind)?.as_table())
-        })
-        .flatten()
-        .filter_map(|(name, dependency)| {
-            let (from, declared) =
-                if dependency.get("workspace").and_then(toml::Value::as_bool) == Some(true) {
-                    ("", inherited?.get(name)?)
-                } else {
-                    (dir, dependency)
-                };
-            dx_path_core::join_relative(from, declared.get("path")?.as_str()?)
+        .filter_map(|declared| {
+            let from = if declared.is_inherited { "" } else { dir };
+            dx_path_core::join_relative(from, declared.path)
         })
         .collect()
 }

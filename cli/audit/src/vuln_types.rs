@@ -1,22 +1,68 @@
+use core::fmt;
+
 use serde::{Deserialize, Serialize};
 
-pub(crate) const REASON_GIT: &str = "unsupported git revision";
-pub(crate) const REASON_PRIVATE: &str = "unidentified private package";
-pub(crate) const REASON_VERSION_SYNTAX: &str = "unsupported version syntax";
+use crate::vuln_address::printed_address;
 
 pub(crate) const UNKNOWN_SEVERITY: &str = "unknown";
 
 pub const VULN_RULE_PREFIX: &str = "vuln";
 
+#[derive(Clone, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+pub enum PackageSource {
+    Archive(String),
+    Directory(String),
+    Git(String),
+    PrivateRegistry(String),
+    #[default]
+    Registry,
+    Url(String),
+}
+
+impl PackageSource {
+    #[inline]
+    #[must_use]
+    pub fn address(&self) -> String {
+        match *self {
+            Self::Archive(ref path) | Self::Directory(ref path) => path.clone(),
+            Self::Git(ref url) if url.is_empty() => "a Git revision".to_owned(),
+            Self::Git(ref url) | Self::PrivateRegistry(ref url) | Self::Url(ref url) => {
+                printed_address(url)
+            }
+            Self::Registry => "its public registry".to_owned(),
+        }
+    }
+}
+
+impl fmt::Display for PackageSource {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = match *self {
+            Self::Archive(_) => "the archive ",
+            Self::Directory(_) => "the directory ",
+            Self::Git(ref url) if url.is_empty() => "",
+            Self::Git(_) => "the Git repository ",
+            Self::PrivateRegistry(_) => "the private registry ",
+            Self::Registry => "",
+            Self::Url(_) => "the URL ",
+        };
+        write!(f, "{kind}{}", self.address())
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct LockedPackage {
-    pub is_git: bool,
-    pub is_private: bool,
+    #[serde(default)]
+    pub license: Option<String>,
     pub location: Option<String>,
     pub name: String,
     #[serde(default)]
     pub platform: Option<String>,
+    #[serde(default)]
+    pub revision: Option<String>,
     pub set: String,
+    #[serde(default)]
+    pub source: PackageSource,
     pub version: String,
 }
 
@@ -28,12 +74,13 @@ impl LockedPackage {
         version: impl Into<String>,
     ) -> Self {
         Self {
-            is_git: false,
-            is_private: false,
+            license: None,
             location: None,
             name: name.into(),
             platform: None,
+            revision: None,
             set: set.into(),
+            source: PackageSource::Registry,
             version: version.into(),
         }
     }
@@ -108,11 +155,39 @@ pub(crate) enum VersionScope {
     Unaffected,
 }
 
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum UnassessedReason {
+    Source(PackageSource),
+    VersionSyntax,
+}
+
+impl fmt::Display for UnassessedReason {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Source(ref source) => write!(f, "comes from {source}"),
+            Self::VersionSyntax => f.write_str("has an unsupported version syntax"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Unassessed {
     pub package: String,
-    pub reason: &'static str,
+    pub reason: UnassessedReason,
+    pub revision: Option<String>,
     pub set: String,
+}
+
+impl fmt::Display for Unassessed {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.reason)?;
+        match self.revision {
+            Some(ref revision) => write!(f, " at {revision}"),
+            None => Ok(()),
+        }
+    }
 }
 
 pub(crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> VersionScope {

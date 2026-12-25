@@ -147,15 +147,7 @@ fn quoted(text: &str) -> String {
 }
 
 fn locked_package(krate: &ShippedCrate) -> LockedPackage {
-    LockedPackage {
-        name: krate.name.clone(),
-        version: krate.version.clone(),
-        set: SET.to_owned(),
-        is_git: false,
-        is_private: false,
-        location: None,
-        platform: None,
-    }
+    LockedPackage::new(SET, krate.name.as_str(), krate.version.as_str())
 }
 
 fn parse_shipped(text: &str) -> Result<Vec<ShippedCrate>, InventoryError> {

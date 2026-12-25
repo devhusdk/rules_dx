@@ -121,6 +121,7 @@ struct Collected {
     bazel_seen: BTreeSet<(String, String)>,
     incomplete: Option<DxError>,
     licensed_all: Vec<Licensed>,
+    licensed_seen: BTreeSet<[String; 4]>,
     lock_paths: BTreeMap<String, LockPaths>,
     notice_present: BTreeMap<(String, String, String), bool>,
 }
@@ -161,7 +162,7 @@ impl Collected {
     ) {
         let ecosystem = set.ecosystem.name();
         let parsed = lock_texts_for_configured(workspace, set).and_then(|locks| {
-            parse_locked_for_configured(set, &locks).map(|parsed| (locks, parsed))
+            parse_locked_for_configured(workspace, set, &locks).map(|parsed| (locks, parsed))
         });
         let (locks, (locked, paths)) = match parsed {
             Err(error) => {
@@ -224,12 +225,16 @@ impl Collected {
         for item in licensed {
             let probe =
                 LockedPackage::new(item.set.clone(), item.name.clone(), item.version.clone());
-            let key = (item.set.clone(), item.name.clone(), item.version.clone());
-            if self.notice_present.contains_key(&key) {
+            if !self.licensed_seen.insert([
+                item.set.clone(),
+                item.name.clone(),
+                item.version.clone(),
+                item.license.clone(),
+            ]) {
                 continue;
             }
             self.notice_present.extend([(
-                key,
+                (item.set.clone(), item.name.clone(), item.version.clone()),
                 locks::inventory_text_present(&probe, &policy.inventory),
             )]);
             self.licensed_all.push(item);

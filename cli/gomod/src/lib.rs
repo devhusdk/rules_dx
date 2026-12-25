@@ -63,7 +63,6 @@ pub struct GoReplacement {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
 pub enum GoReplacementTarget {
     FilePath(String),
     Module { module: String, version: String },

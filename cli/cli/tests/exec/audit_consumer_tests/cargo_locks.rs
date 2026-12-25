@@ -174,6 +174,66 @@ fn consumer_cargo_license_comes_from_the_inventory() {
 }
 
 #[test]
+fn consumer_cargo_license_of_an_outside_path_crate_comes_from_its_manifest() {
+    let harness = consumer_harness(
+        "cargo-path-license",
+        "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n\
+         crate.from_cargo(name = \"one\", cargo_lock = \"//one:Cargo.lock\", cargo_toml = \"//one:Cargo.toml\")\n\
+         crate.from_cargo(name = \"two\", cargo_lock = \"//two:Cargo.lock\", cargo_toml = \"//two:Cargo.toml\")\n\
+         use_repo(crate, \"one\", \"two\")\n",
+        false,
+    );
+    for (set, license) in [("one", "MIT"), ("two", "GPL-3.0-only")] {
+        let outside = harness.temp.join("vendor").join(set);
+        fs::create_dir_all(&outside).expect("outside crate");
+        fs::write(
+            outside.join("Cargo.toml"),
+            format!("[package]\nname = \"own\"\nversion = \"1.0.0\"\nlicense = \"{license}\"\n"),
+        )
+        .expect("outside manifest");
+        harness.write_source(
+            &format!("{set}/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[dependencies]\nown = {{ path = \"{}\" }}\n",
+                outside.display()
+            ),
+        );
+        harness.write_source(
+            &format!("{set}/Cargo.lock"),
+            "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"own\"]\n\n[[package]]\nname = \"own\"\nversion = \"1.0.0\"\n",
+        );
+    }
+    harness.write_source("license.toml", "[distribution]\ninternal = [\"//...\"]\n");
+    let runner = clean_runner();
+    let (internal, internal_out, internal_err) =
+        run_with(&["license", "--output=json"], &runner, &harness);
+    assert_eq!(internal, 0i32, "{internal_out}{internal_err}");
+    harness.write_source("license.toml", "");
+    let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let mut found: Vec<(String, String)> = findings(&out)
+        .into_iter()
+        .map(|(rule, _)| rule)
+        .zip(
+            package_licenses(&out)
+                .into_iter()
+                .map(|(_, license)| license),
+        )
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ("license/GPL-3.0-only", "GPL-3.0-only"),
+            ("license/missing-notice-text", "MIT"),
+        ]
+        .map(|(rule, license)| (rule.to_owned(), license.to_owned())),
+        "{out}{err}"
+    );
+    assert!(results_complete(&out), "{out}");
+}
+
+#[test]
 fn consumer_cargo_license_comes_from_the_cached_crate_manifest() {
     let harness = cargo_harness("cargo-cached-license");
     let checksum = "fe0f37c9e8f3c5a4a66ad655a93c74daac4ad00c441533bf5c6e7990bb42604e";

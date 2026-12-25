@@ -1,4 +1,5 @@
-use crate::vuln::LockedPackage;
+use crate::locks::is_npm_git_reference;
+use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::opam;
 
@@ -8,8 +9,35 @@ pub fn parse_opam_locked(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         .map_err(|error| DxError::failure(format!("invalid opam.locked: {error}")))?
         .into_iter()
         .filter(|item| !opam::is_toolchain(&item.0))
-        .map(|(name, pin)| LockedPackage::new("opam", name, pin.version))
+        .map(|(name, pin)| LockedPackage {
+            revision: pin
+                .origin
+                .as_deref()
+                .and_then(|origin| origin.split_once('#'))
+                .map(|(_, commit)| commit.to_owned()),
+            source: pin
+                .origin
+                .as_deref()
+                .map_or(PackageSource::Registry, source),
+            ..LockedPackage::new("opam", name, pin.version)
+        })
         .collect())
+}
+
+fn source(reference: &str) -> PackageSource {
+    let plain = reference.strip_prefix("file://").unwrap_or(reference);
+    if is_npm_git_reference(reference) {
+        PackageSource::Git(
+            reference
+                .strip_prefix("git+")
+                .unwrap_or(reference)
+                .to_owned(),
+        )
+    } else if plain.contains("://") {
+        PackageSource::Url(plain.to_owned())
+    } else {
+        PackageSource::Directory(plain.to_owned())
+    }
 }
 
 #[cfg(test)]

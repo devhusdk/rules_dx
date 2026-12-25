@@ -90,7 +90,10 @@ pub fn inventory_licenses(
     packages
         .iter()
         .map(|package| {
-            let mut license = "UNKNOWN".to_owned();
+            let mut license = package
+                .license
+                .clone()
+                .unwrap_or_else(|| "UNKNOWN".to_owned());
             for entry in inventory {
                 if entry.family != set || !vuln::same_package(set, &entry.package, &package.name) {
                     continue;

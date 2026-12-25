@@ -4,7 +4,7 @@ use crate::locks::{
     parse_maven_install, parse_paket_lock, parse_pubspec_lock, parse_uv_lock,
 };
 use crate::vuln;
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource};
 
 const UV_LOCK: &str = r#"
 version = 1
@@ -74,20 +74,17 @@ fn uv_lock_lists_transitive_packages_and_marks_unassessable_sources() {
         ]
     );
     assert!(packages.iter().all(|package| package.set == "uv"));
-    let flags: Vec<(&str, bool, bool)> = packages
-        .iter()
-        .map(|package| (package.name.as_str(), package.is_git, package.is_private))
-        .collect();
+    let sources: Vec<&PackageSource> = packages.iter().map(|package| &package.source).collect();
     assert_eq!(
-        flags,
-        vec![
-            ("direct", false, true),
-            ("django", false, false),
-            ("gitdep", true, false),
-            ("internal", false, true),
-            ("localdir", false, true),
-            ("sqlparse", false, false),
-            ("vendored", false, true),
+        sources,
+        [
+            &PackageSource::Url("https://example.com/direct-1.0.whl".to_owned()),
+            &PackageSource::Registry,
+            &PackageSource::Git("https://example.com/gitdep.git?rev=abc#abc".to_owned()),
+            &PackageSource::PrivateRegistry("https://pypi.corp.example/simple".to_owned()),
+            &PackageSource::Directory("../localdir".to_owned()),
+            &PackageSource::Registry,
+            &PackageSource::Archive("vendor/vendored-1.0.tar.gz".to_owned()),
         ]
     );
 }
@@ -126,12 +123,15 @@ version = "0.0.0"
         .iter()
         .find(|package| package.name == "serde")
         .expect("serde");
-    assert!(!serde.is_git && !serde.is_private);
+    assert_eq!(serde.source, PackageSource::Registry);
     let git = packages
         .iter()
         .find(|package| package.name == "git-dep")
         .expect("git");
-    assert!(git.is_git);
+    assert_eq!(
+        git.source.to_string(),
+        "the Git repository https://github.com/example/git-dep"
+    );
     assert!(!packages.iter().any(|package| package.name == "dx_audit"));
 }
 
@@ -159,7 +159,7 @@ version = "0.0.0"
     assert_eq!(packages.len(), 1);
     let sparse = &packages[0];
     assert_eq!(sparse.name, "sparse-dep");
-    assert!(!sparse.is_git && !sparse.is_private);
+    assert_eq!(sparse.source, PackageSource::Registry);
     assert!(!packages.iter().any(|package| package.name == "path-dep"));
     assert!(
         !packages
@@ -195,13 +195,21 @@ fn maven_install_parses_artifacts() {
 }
 
 #[test]
-fn paket_lock_parses_nuget_section_only() {
+fn paket_lock_names_the_url_of_an_http_file() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (10.1.201)\n    My.Pkg (1.2.3)\nHTTP\n  remote: https://example.com\n    Other (9.9.9)\n";
     let packages = parse_paket_lock(text).expect("parses");
-    assert_eq!(packages.len(), 2);
-    assert!(packages.iter().any(|package| package.name == "FSharp.Core"));
-    assert!(!packages.iter().any(|package| package.name == "Other"));
-    assert!(packages.iter().all(|package| !package.is_git));
+    let found: Vec<(&str, String)> = packages
+        .iter()
+        .map(|package| (package.name.as_str(), package.source.to_string()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("FSharp.Core", "its public registry".to_owned()),
+            ("My.Pkg", "its public registry".to_owned()),
+            ("Other", "the URL https://example.com".to_owned()),
+        ]
+    );
 }
 
 #[test]
@@ -216,23 +224,28 @@ fn paket_lock_ignores_dependency_lines_in_nuget_and_git() {
 fn paket_lock_git_section_is_incomplete_never_dropped() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (10.1.201)\nGIT\n  remote: https://github.com/example/lib.git\n    Git.Lib (1.0.0)\nHTTP\n  remote: https://example.com\n    Other (9.9.9)\n";
     let packages = parse_paket_lock(text).expect("parses");
-    assert_eq!(packages.len(), 2);
+    assert_eq!(packages.len(), 3);
     let assessable = packages
         .iter()
         .find(|package| package.name == "FSharp.Core")
         .expect("nuget entry");
-    assert!(!assessable.is_git);
-    let git = packages
-        .iter()
-        .find(|package| package.name == "Git.Lib")
-        .expect("git entry");
-    assert!(git.is_git);
-    assert!(!packages.iter().any(|package| package.name == "Other"));
+    assert_eq!(assessable.source, PackageSource::Registry);
     let (findings, unassessed) = vuln::match_packages(&packages, &[]);
     assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
-    assert_eq!(unassessed.len(), 1);
-    assert_eq!(unassessed[0].package, "Git.Lib");
-    assert_eq!(unassessed[0].reason, vuln::REASON_GIT);
+    let reasons: Vec<(&str, String)> = unassessed
+        .iter()
+        .map(|entry| (entry.package.as_str(), entry.reason.to_string()))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            (
+                "Git.Lib",
+                "comes from the Git repository https://github.com/example/lib.git".to_owned()
+            ),
+            ("Other", "comes from the URL https://example.com".to_owned()),
+        ]
+    );
 }
 
 #[test]
@@ -254,7 +267,7 @@ fn gemfile_lock_parses_registry_specs_and_skips_dependency_lines() {
     assert!(
         packages
             .iter()
-            .all(|package| !package.is_git && !package.is_private)
+            .all(|package| package.source == PackageSource::Registry)
     );
     assert!(
         !packages
@@ -287,23 +300,19 @@ fn gemfile_lock_git_and_path_specs_are_incomplete_never_dropped() {
     let text = "GIT\n  remote: https://github.com/example/lib.git\n  revision: 0123456789abcdef\n  specs:\n    git.lib (1.0.0)\n\nPATH\n  remote: ../local\n  specs:\n    local.gem (0.1.0)\n\nGEM\n  remote: https://rubygems.org/\n  specs:\n    diff-lcs (1.5.0)\n";
     let packages = parse_gemfile_lock(text).expect("parses");
     assert_eq!(packages.len(), 3);
-    let git = packages
-        .iter()
-        .find(|package| package.name == "git.lib")
-        .expect("git entry");
-    assert!(git.is_git);
-    let local = packages
-        .iter()
-        .find(|package| package.name == "local.gem")
-        .expect("path entry");
-    assert!(local.is_private);
     let (findings, unassessed) = vuln::match_packages(&packages, &[]);
     assert_eq!(findings, Vec::<vuln::VulnFinding>::new());
     assert_eq!(unassessed.len(), 2);
     assert_eq!(unassessed[0].package, "git.lib");
-    assert_eq!(unassessed[0].reason, vuln::REASON_GIT);
+    assert_eq!(
+        unassessed[0].reason.to_string(),
+        "comes from the Git repository https://github.com/example/lib.git"
+    );
     assert_eq!(unassessed[1].package, "local.gem");
-    assert_eq!(unassessed[1].reason, vuln::REASON_PRIVATE);
+    assert_eq!(
+        unassessed[1].reason.to_string(),
+        "comes from the directory ../local"
+    );
 }
 
 #[test]
@@ -377,16 +386,27 @@ fn dub_selections_list_versions() {
                 pkg.set.as_str(),
                 pkg.name.as_str(),
                 pkg.version.as_str(),
-                pkg.is_git,
+                pkg.source.clone(),
             )
         })
         .collect();
     assert_eq!(
         pairs,
         [
-            ("dub", "forked", "0123abc", true),
-            ("dub", "semver", "0.8.0", false),
-            ("dub", "vibe-d", "0.9.6", false)
+            (
+                "dub",
+                "forked",
+                "0123abc",
+                PackageSource::Git("https://example.com/forked.git".to_owned())
+            ),
+            (
+                "dub",
+                "near",
+                "",
+                PackageSource::Directory("../near".to_owned())
+            ),
+            ("dub", "semver", "0.8.0", PackageSource::Registry),
+            ("dub", "vibe-d", "0.9.6", PackageSource::Registry)
         ]
     );
     for case in ["not json", "{}", r#"{"versions": {"a": 1}}"#] {
@@ -419,10 +439,14 @@ fn cpanfile_snapshot_lists_distribution_names_and_versions() {
 }
 
 #[test]
-fn pubspec_lock_lists_hosted_packages() {
+fn pubspec_lock_lists_every_package_outside_the_sdk() {
     let text = "packages:\n  async:\n    dependency: \"direct main\"\n    description:\n      name: async\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"2.11.0\"\n  flutter:\n    dependency: \"direct main\"\n    description: flutter\n    source: sdk\n    version: \"0.0.0\"\n  local:\n    dependency: transitive\n    description:\n      path: ../local\n    source: path\n    version: \"1.0.0\"\nsdks:\n  dart: \">=3.0.0 <4.0.0\"\n";
     let packages = parse_pubspec_lock(text).expect("parses");
-    assert_eq!(packages.len(), 1);
+    assert_eq!(packages.len(), 2);
+    assert_eq!(
+        packages[1].source,
+        PackageSource::Directory("../local".to_owned())
+    );
     assert_eq!(packages[0].set, "pub");
     assert_eq!(packages[0].name, "async");
     assert_eq!(packages[0].version, "2.11.0");
@@ -450,7 +474,7 @@ fn julia_manifest_lists_packages_and_skips_stdlibs() {
 }
 
 #[test]
-fn composer_lock_lists_both_arrays_and_skips_branches() {
+fn composer_lock_lists_both_arrays_and_their_branches() {
     let text = r#"{"packages":[{"name":"b/two","version":"v1.2.0"},{"name":"a/one","version":"2.0.0"},{"name":"c/br","version":"dev-main"}],"packages-dev":[{"name":"d/dev","version":"v0.5.1"}]}"#;
     let packages = parse_composer_lock(text).expect("parses");
     let found: Vec<_> = packages
@@ -468,6 +492,7 @@ fn composer_lock_lists_both_arrays_and_skips_branches() {
         [
             ("packagist", "a/one", "2.0.0"),
             ("packagist", "b/two", "1.2.0"),
+            ("packagist", "c/br", "dev-main"),
             ("packagist", "d/dev", "0.5.1"),
         ]
     );

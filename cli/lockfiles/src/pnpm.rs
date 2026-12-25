@@ -33,9 +33,17 @@ fn is_registry_reference(reference: &str) -> bool {
     !reference.contains(':')
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Link {
+    pub importer: String,
+    pub name: String,
+    pub path: String,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Lock {
     pub importers: BTreeMap<String, Vec<Dependency>>,
+    pub links: Vec<Link>,
     pub packages: Vec<Package>,
 }
 
@@ -72,7 +80,35 @@ fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {
         lock.packages
             .push(package(text_key(key, "packages")?, detail)?);
     }
+    for (key, detail) in section(root, "snapshots", "snapshots")?
+        .into_iter()
+        .flatten()
+        .filter(|(_, detail)| !detail.is_null())
+    {
+        let place = format!("snapshot '{}'", text_key(key, "snapshots")?);
+        let snapshot = mapping(detail, &place)?;
+        for field in ["dependencies", "optionalDependencies"] {
+            let field_place = format!("{place} {field}");
+            for (name, locked) in section(snapshot, field, &field_place)?
+                .into_iter()
+                .flatten()
+            {
+                let version = text_key(locked, &field_place)?;
+                note_link(".", text_key(name, &field_place)?, version, lock);
+            }
+        }
+    }
     Ok(())
+}
+
+fn note_link(importer: &str, name: &str, version: &str, lock: &mut Lock) {
+    if let Some(path) = version.strip_prefix("link:") {
+        lock.links.push(Link {
+            importer: importer.to_owned(),
+            name: name.to_owned(),
+            path: path.to_owned(),
+        });
+    }
 }
 
 fn check_version(root: &Mapping) -> Result<(), Error> {
@@ -90,11 +126,12 @@ fn check_version(root: &Mapping) -> Result<(), Error> {
 }
 
 fn read_importer(key: &str, body: &Value, lock: &mut Lock) -> Result<(), Error> {
-    let entries = lock.importers.entry(key.to_owned()).or_default();
-    if body.is_null() {
-        return Ok(());
-    }
-    let importer = mapping(body, &format!("importer '{key}'"))?;
+    let mut entries = Vec::new();
+    let importer = if body.is_null() {
+        &Mapping::new()
+    } else {
+        mapping(body, &format!("importer '{key}'"))?
+    };
     for field in DEPENDENCY_SECTIONS {
         let place = format!("importer '{key}' {field}");
         for (name_key, value) in section(importer, field, &place)?.into_iter().flatten() {
@@ -106,6 +143,7 @@ fn read_importer(key: &str, body: &Value, lock: &mut Lock) -> Result<(), Error> 
             if version.trim().is_empty() {
                 return Err(Error::new(format!("{context} has an empty version")));
             }
+            note_link(key, name, &version, lock);
             entries.push(Dependency {
                 name: name.to_owned(),
                 specifier,
@@ -113,6 +151,10 @@ fn read_importer(key: &str, body: &Value, lock: &mut Lock) -> Result<(), Error> 
             });
         }
     }
+    lock.importers
+        .entry(key.to_owned())
+        .or_default()
+        .append(&mut entries);
     Ok(())
 }
 
@@ -210,6 +252,7 @@ mod tests {
                     ),
                     ("web".to_owned(), Vec::new()),
                 ]),
+                links: Vec::new(),
                 packages: vec![
                     package("a", "1.0.0", &[("integrity", "sha512-a")]),
                     package("@s/b", "2.0.0", &[]),
@@ -264,8 +307,27 @@ mod tests {
                         version: "7.0.0".to_owned(),
                     }]
                 )]),
+                links: Vec::new(),
                 packages: Vec::new(),
             }))
+        );
+    }
+
+    #[test]
+    fn a_link_keeps_the_folder_it_starts_from() {
+        let text = "lockfileVersion: '9.0'\nimporters:\n  web:\n    dependencies:\n      a: {specifier: 'link:../a', version: 'link:../a'}\n      b: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  b@1.0.0: {}\nsnapshots:\n  b@1.0.0:\n    dependencies: {c: 'link:../c', d: 1.0.0}\n    optionalDependencies: {e: 'link:e'}\n  d@1.0.0: {}\n";
+        let link = |importer: &str, name: &str, path: &str| Link {
+            importer: importer.to_owned(),
+            name: name.to_owned(),
+            path: path.to_owned(),
+        };
+        assert_eq!(
+            lock(text).expect(text).expect(text).links,
+            [
+                link("web", "a", "../a"),
+                link(".", "c", "../c"),
+                link(".", "e", "e"),
+            ]
         );
     }
 

@@ -145,9 +145,8 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
     });
     if let Some((specs, reason, expires)) = accept_request(invocation) {
         let uncovered: Vec<UncoveredTarget> = result
-            .uncovered_sets
+            .uncovered
             .into_iter()
-            .map(UncoveredTarget::Set)
             .chain(
                 audit
                     .uncovered

@@ -1,7 +1,7 @@
 use super::{
-    Advisory, LockedPackage, REASON_GIT, REASON_PRIVATE, REASON_VERSION_SYNTAX, Unassessed,
-    VersionScope, VulnFinding, canonical_severity, family_assess, go_assess, is_version_family,
-    maven_assess, normalize_level, nuget_assess, pypi_assess, ruby_assess, split_gem_lock_version,
+    Advisory, LockedPackage, PackageSource, Unassessed, UnassessedReason, VersionScope,
+    VulnFinding, canonical_severity, family_assess, go_assess, is_version_family, maven_assess,
+    normalize_level, nuget_assess, pypi_assess, ruby_assess, split_gem_lock_version,
 };
 use crate::exception;
 use crate::exception::{
@@ -162,18 +162,15 @@ pub fn match_packages(
     let mut findings = Vec::new();
     let mut unassessed = Vec::new();
     for package in packages {
-        if package.is_git {
+        if package.source != PackageSource::Registry {
             unassessed.push(Unassessed {
                 package: package.name.clone(),
-                reason: REASON_GIT,
-                set: package.set.clone(),
-            });
-            continue;
-        }
-        if package.is_private {
-            unassessed.push(Unassessed {
-                package: package.name.clone(),
-                reason: REASON_PRIVATE,
+                reason: UnassessedReason::Source(package.source.clone()),
+                revision: package
+                    .revision
+                    .clone()
+                    .or_else(|| Some(package.displayed_version()))
+                    .filter(|revision| !revision.is_empty()),
                 set: package.set.clone(),
             });
             continue;
@@ -195,7 +192,8 @@ pub fn match_packages(
                 VersionScope::Incomplete => {
                     unassessed.push(Unassessed {
                         package: package.name.clone(),
-                        reason: REASON_VERSION_SYNTAX,
+                        reason: UnassessedReason::VersionSyntax,
+                        revision: None,
                         set: package.set.clone(),
                     });
                     continue;
@@ -216,7 +214,14 @@ pub fn match_packages(
         }
     }
     merge_repeats(&mut findings);
-    unassessed.sort_by(|left, right| (&left.set, &left.package).cmp(&(&right.set, &right.package)));
+    unassessed.sort_by(|left, right| {
+        (&left.set, &left.package, &left.reason, &left.revision).cmp(&(
+            &right.set,
+            &right.package,
+            &right.reason,
+            &right.revision,
+        ))
+    });
     unassessed.dedup();
     (findings, unassessed)
 }

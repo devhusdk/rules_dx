@@ -854,7 +854,7 @@ pub(super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
         reported,
         Reported::failed(
             ErrorCode::AuditFailed,
-            "audit security: incomplete assessment: git-dep in cargo (unsupported git revision)",
+            "audit security: incomplete assessment: git-dep in cargo comes from the Git repository https://github.com/example/git-dep at abc123\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'uncovered:cargo:git-dep:https://github.com/example/git-dep:abc123' --reason '<reason>' --expires <YYYY-MM-DD>",
             &[]
         )
     );
@@ -865,6 +865,7 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
     let runner = AuditRunner::clean();
     let reported = run_reported(&["security"], &runner, &|harness| {
         write_cargo_lock(harness);
+        write_npm_locks(harness);
         harness.write_source(
             Ecosystem::Npm.lockfile(),
             "lockfileVersion: '9.0'\npackages:\n  'git-dep@github:user/repo#abc123':\n    resolution: {repo: 'https://github.com/user/repo.git', commit: abc123}\n",
@@ -878,7 +879,7 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
         reported,
         Reported::failed(
             ErrorCode::AuditFailed,
-            "audit security: incomplete assessment: git-dep in npm (unsupported git revision)",
+            "audit security: incomplete assessment: git-dep in npm comes from the Git repository https://github.com/user/repo.git at abc123\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'uncovered:npm:git-dep:https://github.com/user/repo.git:abc123' --reason '<reason>' --expires <YYYY-MM-DD>",
             &[]
         )
     );

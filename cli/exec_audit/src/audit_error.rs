@@ -37,6 +37,14 @@ pub enum AuditError {
     },
     #[error(transparent)]
     SecurityInvalid(SecurityProblem),
+    #[error("could not resolve {directory}, the folder of {package} in {rel}: {error}")]
+    Unresolved {
+        directory: String,
+        #[source]
+        error: Error,
+        package: String,
+        rel: String,
+    },
 }
 
 impl From<PolicyError> for AuditError {
@@ -71,6 +79,7 @@ impl AuditError {
             | Self::LockUnsupported { .. }
             | Self::LicenseInvalid { .. }
             | Self::SecurityInvalid(_)
+            | Self::Unresolved { .. }
             | Self::Hub(_) => ErrorCode::AuditFailed,
         }
     }
@@ -86,7 +95,8 @@ impl AuditError {
                 .or_else(|| Some(Location::new(rel.as_str()))),
             Self::LockMissing { ref rel }
             | Self::NotUtf8 { ref rel }
-            | Self::Read { ref rel, .. } => Some(Location::new(rel.as_str())),
+            | Self::Read { ref rel, .. }
+            | Self::Unresolved { ref rel, .. } => Some(Location::new(rel.as_str())),
             Self::Hub(ref error) => error.location(),
             Self::LicenseInvalid { ref error } => {
                 let line = match *error {
@@ -125,7 +135,9 @@ impl From<&AuditError> for DxError {
     fn from(audit_error: &AuditError) -> Self {
         let message = audit_error.to_string();
         let problem = match *audit_error {
-            AuditError::Read { ref error, .. } => Self::from_io(message, error),
+            AuditError::Read { ref error, .. } | AuditError::Unresolved { ref error, .. } => {
+                Self::from_io(message, error)
+            }
             AuditError::Advisory(ref error) => return Self::from(error),
             AuditError::NoOwningSet { .. }
             | AuditError::NotUtf8 { .. }

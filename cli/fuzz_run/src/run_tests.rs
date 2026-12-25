@@ -73,6 +73,24 @@ fn go_fuzzes_the_named_target() {
 }
 
 #[test]
+fn an_unset_go_target_is_the_only_listed_fuzz_function() {
+    for (listing, want) in [
+        ("FuzzParse\n", Ok("FuzzParse".to_owned())),
+        ("setting up\r\nFuzzParse\r\n", Ok("FuzzParse".to_owned())),
+        (
+            "",
+            Err("fuzz runner: the test has no Fuzz function; add one to srcs".to_owned()),
+        ),
+        (
+            "FuzzLength\nFuzzParse\n",
+            Err("fuzz runner: the test has 2 Fuzz functions; set target to one of FuzzLength, FuzzParse".to_owned()),
+        ),
+    ] {
+        assert_eq!(only_fuzz_function(listing), want, "{listing:?}");
+    }
+}
+
+#[test]
 fn libfuzzer_failures_keep_one_crash_prefix_and_slow_units_are_no_crash() {
     let name = |artifact: &str| crash_name(OsStr::new(artifact)).map(OsString::into_string);
     assert_eq!(name("crash-ab12"), Some(Ok("crash-ab12".to_owned())));

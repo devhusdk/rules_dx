@@ -301,7 +301,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, resultImports)
-		if wantsUnitTest(args, target, root, tree) {
+		if wantsUnitTest(args, target, r, tree) {
 			var testName string
 			switch target.kind {
 			case exampleKind:
@@ -555,14 +555,14 @@ func dxKindFor(target cargoTarget) string {
 	return target.kind
 }
 
-func wantsUnitTest(args language.GenerateArgs, target cargoTarget, root string, tree map[string]*FileFacts) bool {
+func wantsUnitTest(args language.GenerateArgs, target cargoTarget, crate *rule.Rule, tree map[string]*FileFacts) bool {
 	if target.kind == testKind || target.kind == benchKind {
 		return false
 	}
 	if target.kind == exampleKind && !target.exampleTest {
 		return false
 	}
-	return needsUnitTest(args, root, tree)
+	return needsUnitTest(args, crate, tree)
 }
 
 func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath string, manifest *cargoManifest, existsSet map[string]bool, sources *crateSources, owners map[string]sourceOwner, result *language.GenerateResult) {
@@ -1084,25 +1084,22 @@ func sourceFiles(c *config.Config, rel string, lists func(match func(src string)
 	return files, nil
 }
 
-func needsUnitTest(args language.GenerateArgs, root string, tree map[string]*FileFacts) bool {
-	return hasUnitTests(tree) || mayHoldTests(tree) && hasUnitTestRule(args, root)
+func needsUnitTest(args language.GenerateArgs, crate *rule.Rule, tree map[string]*FileFacts) bool {
+	return hasUnitTests(tree) || mayHoldTests(tree) && hasUnitTestRule(args, crate)
 }
 
-func hasUnitTestRule(args language.GenerateArgs, root string) bool {
+func hasUnitTestRule(args language.GenerateArgs, crate *rule.Rule) bool {
 	if args.File == nil {
 		return false
 	}
-	root = packageRelative(args.Rel, root)
-	rootedHere := func(r *rule.Rule) bool {
-		name, _ := common.LocalSource(args.Rel, crateRootAmong(r, common.ExprSources(args.File, r.Attr("srcs"))))
-		return name == root
-	}
+	root := crate.AttrString("crate_root")
 	return slices.ContainsFunc(args.File.Rules, func(test *rule.Rule) bool {
 		if test.Kind() != testKind {
 			return false
 		}
-		return rootedHere(test) || slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
-			return rootedHere(crate) && isSiblingLabel(args.Config, args.Rel, test.AttrString("crate"), crate.Name())
+		tests := func(name string) bool { return isSiblingLabel(args.Config, args.Rel, test.AttrString("crate"), name) }
+		return hasCrateRoot(args.Rel, test, root) || tests(crate.Name()) || slices.ContainsFunc(args.File.Rules, func(existing *rule.Rule) bool {
+			return hasCrateRoot(args.Rel, existing, root) && tests(existing.Name())
 		})
 	})
 }

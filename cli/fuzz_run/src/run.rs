@@ -1,5 +1,6 @@
 use core::hash::{BuildHasher as _, Hasher as _};
 use core::time::Duration;
+use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
 use dx_process_core::lifecycle::run_command_streamed;
 use dx_process_core::owned_dir::OwnedDir;
 use std::collections::hash_map::RandomState;
@@ -248,6 +249,34 @@ pub(crate) fn crowbar_rounds(
     }
 }
 
+pub(crate) fn only_fuzz_function(listing: &str) -> Result<String, String> {
+    let names: Vec<&str> = listing
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("Fuzz") && !line.contains(char::is_whitespace))
+        .collect();
+    match names.as_slice() {
+        [] => Err("fuzz runner: the test has no Fuzz function; add one to srcs".to_owned()),
+        [name] => Ok((*name).to_owned()),
+        _ => Err(format!(
+            "fuzz runner: the test has {} Fuzz functions; set target to one of {}",
+            names.len(),
+            names.join(", ")
+        )),
+    }
+}
+
+fn listed_go_target(bin: &Path, work: &Path) -> Result<String, Failure> {
+    let mut command = Command::new(bin);
+    let _list: &mut Command = command
+        .arg("-test.list=^Fuzz")
+        .env("GO_TEST_WRAP", "0")
+        .current_dir(work);
+    let listed = run_checked(&mut command, DEFAULT_TIMEOUT)
+        .map_err(|error| (1i32, format!("fuzz runner: {error}")))?;
+    only_fuzz_function(&listed.stdout_text()).map_err(|message| (2, message))
+}
+
 fn absolute(given: &Path) -> PathBuf {
     path::absolute(given).unwrap_or_else(|_err| given.to_path_buf())
 }
@@ -326,14 +355,15 @@ fn run(args: &[String]) -> Result<i32, Failure> {
     let (bin_arg, after_bin) = after_engine.split_first().ok_or_else(usage)?;
     let engine = Engine::parse(engine_name)
         .ok_or_else(|| (2i32, format!("unknown fuzz engine: {engine_name}")))?;
-    let (target_arg, option_args) = if engine.takes_target() {
-        let (first, tail) = after_bin.split_first().ok_or_else(usage)?;
-        (first.as_str(), tail)
-    } else {
-        ("", after_bin)
+    let (target_arg, option_args) = match after_bin.split_first() {
+        Some((first, tail)) if engine.takes_target() && !first.starts_with("--") => {
+            (first.as_str(), tail)
+        }
+        _ if engine.takes_target() && engine != Engine::Go => return Err(usage()),
+        _ => ("", after_bin),
     };
     let bin = locate(bin_arg);
-    let target = if engine == Engine::Dotnet {
+    let mut target = if engine == Engine::Dotnet {
         locate(target_arg).display().to_string()
     } else {
         target_arg.to_owned()
@@ -348,6 +378,9 @@ fn run(args: &[String]) -> Result<i32, Failure> {
 
     let work = OwnedDir::create(&env::temp_dir(), "dx-fuzz")
         .map_err(|error| (1i32, format!("fuzz runner: temp dir: {error}")))?;
+    if engine == Engine::Go && target.is_empty() {
+        target = listed_go_target(&bin, work.path())?;
+    }
     execute(engine, &bin, &target, &options, work.path())
 }
 

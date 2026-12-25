@@ -62,9 +62,9 @@ dx worktree release
 
 ## What CI runs
 
-A pull request runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. The merge queue and a push to `main` run the same jobs. A newer push to a pull request cancels its older run. The docs publish also runs on a push to `main`.
+A push to `main` runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. A newer push never stops a run: it waits for the run to end, and replaces an older push that still waits. A pull request starts no check. The docs publish also runs on a push to `main`.
 
-To run the same jobs on a branch without a pull request, dispatch `ci.yml`:
+To run the same jobs on a branch, dispatch `ci.yml`:
 
 ```sh
 gh workflow run ci.yml --ref <branch>

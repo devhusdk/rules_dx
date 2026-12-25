@@ -97,10 +97,6 @@ mod tests {
         fn context<'leg>(&'leg self, artifact_suffix: &'leg str) -> Vec<(&'leg str, &'leg str)> {
             vec![
                 ("env.ARTIFACT_SUFFIX", artifact_suffix),
-                ("github.event.pull_request.number", ""),
-                ("github.ref", "refs/heads/main"),
-                ("github.run_id", "1"),
-                ("github.workflow", "ci"),
                 ("matrix.platform", &self.platform),
                 ("matrix.symlinks", &self.symlinks),
             ]
@@ -184,16 +180,14 @@ mod tests {
     }
 
     #[test]
-    fn check_jobs_of_one_run_neither_queue_nor_overwrite_artifacts() {
+    fn check_jobs_of_one_run_do_not_overwrite_artifacts() {
         let job = check_job();
         let steps = ci_workflow::steps_of(&job);
         let legs = check_legs(&job);
-        let mut groups = Vec::new();
         let mut artifacts = Vec::new();
         for leg in &legs {
             let suffix = interpolate(text_at(&job, "/env/ARTIFACT_SUFFIX"), &leg.context(""));
             let context = leg.context(&suffix);
-            groups.push(interpolate(text_at(&job, "/concurrency/group"), &context));
             for step in steps {
                 let uses = step.get("uses").and_then(Value::as_str).unwrap_or_default();
                 if uses.contains("/upload-") {
@@ -202,10 +196,8 @@ mod tests {
             }
         }
         assert!(!artifacts.is_empty(), "the check job uploads nothing");
-        for names in [&groups, &artifacts] {
-            let distinct: BTreeSet<&String> = names.iter().collect();
-            assert_eq!(distinct.len(), names.len(), "{names:?}");
-        }
+        let distinct: BTreeSet<&String> = artifacts.iter().collect();
+        assert_eq!(distinct.len(), artifacts.len(), "{artifacts:?}");
     }
 
     fn dx_check_step() -> Value {
@@ -986,56 +978,52 @@ mod tests {
     }
 
     #[test]
-    fn main_runs_queue_per_host_and_a_newer_pull_request_run_cancels_the_older() {
+    fn main_runs_one_at_a_time_and_a_newer_pull_request_run_cancels_the_older() {
         let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
-        let job = check_job();
         let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("triggers");
         assert_eq!(
             triggers.pointer("/push/branches"),
             Some(&serde_json::json!(["main"]))
         );
-        let run = |event: &str, number: &str, run_id: &str, platform: &str| {
-            let reference = if number.is_empty() {
-                "refs/heads/main".to_owned()
-            } else {
-                format!("refs/pull/{number}/merge")
-            };
+        let run = |event: &str, number: &str, reference: &str, run_id: &str| {
             let context = [
                 ("github.workflow", "ci"),
                 ("github.event_name", event),
                 ("github.event.pull_request.number", number),
-                ("github.ref", reference.as_str()),
+                ("github.ref", reference),
                 ("github.run_id", run_id),
-                ("matrix.platform", platform),
-                ("matrix.symlinks", "on"),
             ];
             (
                 interpolate(text_at(&document, "/concurrency/group"), &context),
-                interpolate(text_at(&job, "/concurrency/group"), &context),
                 truthy(&evaluate(
                     text_at(&document, "/concurrency/cancel-in-progress"),
                     &context,
                 )),
             )
         };
-        let (first_main, first_main_linux, main_cancels) = run("push", "", "1", "linux_x86_64");
-        let (second_main, second_main_linux, _) = run("push", "", "2", "linux_x86_64");
-        let (_, second_main_macos, _) = run("push", "", "2", "macos_arm64");
-        assert_ne!(first_main, second_main);
-        assert_eq!(first_main_linux, second_main_linux);
-        assert_ne!(second_main_linux, second_main_macos);
-        assert!(!main_cancels);
-        assert!(job.pointer("/concurrency/cancel-in-progress").is_none());
+        let first_main = run("push", "", "refs/heads/main", "1");
+        assert_eq!(first_main, run("push", "", "refs/heads/main", "2"));
+        assert_eq!(
+            first_main,
+            run("workflow_dispatch", "", "refs/heads/main", "3")
+        );
+        assert_ne!(
+            first_main.0,
+            run("workflow_dispatch", "", "refs/heads/fix", "4").0
+        );
+        assert!(!first_main.1);
+        assert!(check_job().get("concurrency").is_none());
 
-        let (first_pull, first_pull_linux, pull_cancels) =
-            run("pull_request", "7", "3", "linux_x86_64");
-        let (second_pull, second_pull_linux, _) = run("pull_request", "7", "4", "linux_x86_64");
-        let (other_pull, _, _) = run("pull_request", "8", "5", "linux_x86_64");
-        assert_eq!(first_pull, second_pull);
-        assert_ne!(first_pull, other_pull);
-        assert_ne!(first_pull_linux, second_pull_linux);
-        assert_ne!(first_pull_linux, first_main_linux);
-        assert!(pull_cancels);
+        let first_pull = run("pull_request", "7", "refs/pull/7/merge", "5");
+        assert_eq!(
+            first_pull,
+            run("pull_request", "7", "refs/pull/7/merge", "6")
+        );
+        assert_ne!(
+            first_pull.0,
+            run("pull_request", "8", "refs/pull/8/merge", "7").0
+        );
+        assert!(first_pull.1);
     }
 
     const CONSUMER: &str = ".github/workflows/reusable-consumer.yml";

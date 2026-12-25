@@ -2,6 +2,7 @@ package rust
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -1097,11 +1099,34 @@ func hasUnitTestRule(args language.GenerateArgs, crate *rule.Rule) bool {
 		if test.Kind() != testKind {
 			return false
 		}
-		tests := func(name string) bool { return isSiblingLabel(args.Config, args.Rel, test.AttrString("crate"), name) }
-		return hasCrateRoot(args.Rel, test, root) || tests(crate.Name()) || slices.ContainsFunc(args.File.Rules, func(existing *rule.Rule) bool {
-			return hasCrateRoot(args.Rel, existing, root) && tests(existing.Name())
-		})
+		if hasCrateRoot(args.Rel, test, root) {
+			return true
+		}
+		name, ok := siblingName(args.Config, args.Rel, test.AttrString("crate"))
+		if !ok {
+			return false
+		}
+		at := slices.IndexFunc(args.File.Rules, func(existing *rule.Rule) bool { return existing.Name() == name })
+		if at < 0 {
+			return name == crate.Name()
+		}
+		tested := args.File.Rules[at]
+		return hasCrateRoot(args.Rel, tested, root) ||
+			name == crate.Name() && tested.Kind() == crate.Kind() && lacksCrateRoot(args, tested)
 	})
+}
+
+func lacksCrateRoot(args language.GenerateArgs, r *rule.Rule) bool {
+	root := effectiveCrateRoot(r)
+	if root == "" {
+		return true
+	}
+	name, local := common.LocalSource(args.Rel, root)
+	if !local {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(args.Dir, filepath.FromSlash(name)))
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 func packageRelative(pkg, file string) string {

@@ -14,6 +14,7 @@ pub struct Package {
     pub checksum: Option<String>,
     pub dependencies: Vec<String>,
     pub name: String,
+    pub revision: Option<String>,
     pub source: Option<Source>,
     pub version: String,
 }
@@ -29,6 +30,12 @@ impl From<cargo_lock::Package> for Package {
                 .map(|dependency| dependency.name.into())
                 .collect(),
             name: package.name.into(),
+            revision: package
+                .source
+                .as_ref()
+                .filter(|source| source.is_git())
+                .and_then(|source| source.precise())
+                .map(str::to_owned),
             source: package.source.map(|source| match source {
                 _ if source.is_git() => Source::Git(source.url().to_string()),
                 _ if source.is_path() => Source::Path,
@@ -71,6 +78,7 @@ mod tests {
             checksum: None,
             dependencies: dependencies.iter().map(|&item| item.to_owned()).collect(),
             name: name.to_owned(),
+            revision: None,
             source,
             version: version.to_owned(),
         }
@@ -108,12 +116,15 @@ mod tests {
         .concat();
         let wanted = vec![
             found("app", "0.1.0", None, &["forked", "lib", "syn", "syn"]),
-            found(
-                "forked",
-                "0.2.0",
-                Some(Source::Git("https://example.com/forked".to_owned())),
-                &[],
-            ),
+            Package {
+                revision: Some("abc123".to_owned()),
+                ..found(
+                    "forked",
+                    "0.2.0",
+                    Some(Source::Git("https://example.com/forked".to_owned())),
+                    &[],
+                )
+            },
             found("lib", "0.1.0", None, &[]),
             Package {
                 checksum: Some(sum.to_owned()),
@@ -150,12 +161,15 @@ mod tests {
             packages(&text),
             Ok(vec![
                 found("app", "0.1.0", None, &["forked", "libc"]),
-                found(
-                    "forked",
-                    "0.2.0",
-                    Some(Source::Git("https://example.com/forked".to_owned())),
-                    &[]
-                ),
+                Package {
+                    revision: Some("abc123".to_owned()),
+                    ..found(
+                        "forked",
+                        "0.2.0",
+                        Some(Source::Git("https://example.com/forked".to_owned())),
+                        &[]
+                    )
+                },
                 Package {
                     checksum: Some(sum.to_owned()),
                     ..found("libc", "0.2.1", Some(Source::Registry), &[])

@@ -34,6 +34,7 @@ pub enum Origin {
 pub struct Other {
     pub name: Option<String>,
     pub origin: Origin,
+    pub revision: Option<String>,
     pub version: Option<String>,
 }
 
@@ -116,6 +117,7 @@ impl TryFrom<PackageFields> for PackageLocation {
                 Self::Other(Other {
                     name: field("name"),
                     origin: found,
+                    revision: field("commit").or_else(|| field("sha256")),
                     version: field("version"),
                 })
             })
@@ -258,7 +260,7 @@ mod tests {
         for (text, packages, others, snapshots) in [
             ("packages: []\n", Vec::new(), Vec::new(), Vec::new()),
             (
-                "# comment\n\npackages:\n- completed:\n    hackage: acme-widgets-1.2.3@sha256:0012,100\n    pantry-tree:\n      sha256: ff\n      size: 1\n  original:\n    hackage: acme-widgets-1.2\n- original:\n    hackage: safe-0.3\n  completed:\n    hackage: safe-0.3.21@rev:1\n- completed:\n    name: archived\n    url: https://example.invalid/a.tar.gz\n    version: '1.0'\n  original:\n    url: https://example.invalid/a.tar.gz\nsnapshots:\n- completed:\n    sha256: 1234567\n    size: 7\n    url: https://example.invalid/lts.yaml\n  original: lts-24.15\n- completed:\n    compiler: ghc-9.10.1\n  original:\n    compiler: ghc-9.10.1\n",
+                "# comment\n\npackages:\n- completed:\n    hackage: acme-widgets-1.2.3@sha256:0012,100\n    pantry-tree:\n      sha256: ff\n      size: 1\n  original:\n    hackage: acme-widgets-1.2\n- original:\n    hackage: safe-0.3\n  completed:\n    hackage: safe-0.3.21@rev:1\n- completed:\n    name: archived\n    sha256: 0abc\n    url: https://example.invalid/a.tar.gz\n    version: '1.0'\n  original:\n    url: https://example.invalid/a.tar.gz\nsnapshots:\n- completed:\n    sha256: 1234567\n    size: 7\n    url: https://example.invalid/lts.yaml\n  original: lts-24.15\n- completed:\n    compiler: ghc-9.10.1\n  original:\n    compiler: ghc-9.10.1\n",
                 vec![
                     pinned("acme-widgets", "1.2.3", Some("0012")),
                     pinned("safe", "0.3.21", None),
@@ -266,6 +268,7 @@ mod tests {
                 vec![Other {
                     name: Some("archived".to_owned()),
                     origin: Origin::Url("https://example.invalid/a.tar.gz".to_owned()),
+                    revision: Some("0abc".to_owned()),
                     version: Some("1.0".to_owned()),
                 }],
                 vec![Snapshot {
@@ -298,7 +301,7 @@ mod tests {
         let text = |value: &str| value.to_owned();
         for (location, origin) in [
             (
-                "git: https://example.invalid/a.git",
+                "commit: 'abc123'\n    git: https://example.invalid/a.git",
                 Origin::Git(text("https://example.invalid/a.git")),
             ),
             ("github: o/a", Origin::Git(text("https://github.com/o/a"))),
@@ -328,6 +331,7 @@ mod tests {
                 [Other {
                     name: None,
                     origin,
+                    revision: location.contains("commit").then(|| "abc123".to_owned()),
                     version: None,
                 }],
                 "{location}"

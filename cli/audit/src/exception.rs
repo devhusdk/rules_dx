@@ -68,7 +68,12 @@ impl ExceptionTarget {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum UncoveredTarget {
-    Package { package: String, set: String },
+    Package {
+        package: String,
+        revision: Option<String>,
+        set: String,
+        source: String,
+    },
     Path(String),
     Set(String),
 }
@@ -78,7 +83,20 @@ impl UncoveredTarget {
     #[inline]
     pub fn fields(&self) -> Vec<(&'static str, &str)> {
         match self {
-            Self::Package { package, set } => vec![("set", set), ("package", package)],
+            Self::Package {
+                package,
+                revision,
+                set,
+                source,
+            } => {
+                let revision = revision.as_deref().map(|value| ("revision", value));
+                let named = [
+                    ("set", set.as_str()),
+                    ("package", package),
+                    ("source", source),
+                ];
+                named.into_iter().chain(revision).collect()
+            }
             Self::Path(path) => vec![("path", path)],
             Self::Set(set) => vec![("set", set)],
         }
@@ -150,9 +168,10 @@ impl UncoveredAcceptance {
     #[must_use]
     #[inline]
     pub fn covers_package(&self, name: &str, unassessed: &Unassessed) -> bool {
-        matches!(&self.target, UncoveredTarget::Package { package, set }
+        matches!(&self.target, UncoveredTarget::Package { package, revision, set, source }
             if set == name
-                && matches!(unassessed.reason, UnassessedReason::Source(_))
+                && matches!(&unassessed.reason, UnassessedReason::Source(found) if found.address() == *source)
+                && *revision == unassessed.revision
                 && same_package(&unassessed.set, package, &unassessed.package))
     }
 
@@ -274,27 +293,62 @@ impl ExceptionEntry {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend(
-    "oneOf" = [{"required": ["set"]}, {"required": ["path"]}],
-    "not" = {"required": ["package", "path"]}
+    "oneOf" = [
+        {
+            "not": {"anyOf": [
+                {"required": ["package"]},
+                {"required": ["revision"]},
+                {"required": ["set"]},
+                {"required": ["source"]}
+            ]},
+            "required": ["path"]
+        },
+        {
+            "not": {"anyOf": [
+                {"required": ["package"]},
+                {"required": ["path"]},
+                {"required": ["revision"]},
+                {"required": ["source"]}
+            ]},
+            "required": ["set"]
+        },
+        {
+            "not": {"required": ["path"]},
+            "required": ["set", "package", "source"]
+        }
+    ]
 ))]
 pub(crate) struct UncoveredEntry {
     expires: String,
     package: Option<String>,
     path: Option<String>,
     reason: String,
+    revision: Option<String>,
     set: Option<String>,
+    source: Option<String>,
 }
 
 impl UncoveredEntry {
     fn build(self, line: usize) -> Result<UncoveredAcceptance, SecurityProblem> {
-        let target = match (self.set, self.package, self.path) {
-            (Some(set), Some(package), None) => UncoveredTarget::Package { package, set },
-            (Some(set), None, None) => UncoveredTarget::Set(set),
-            (None, None, Some(path)) => UncoveredTarget::Path(path),
+        let target = match (
+            self.set,
+            self.package,
+            self.source,
+            self.revision,
+            self.path,
+        ) {
+            (Some(set), Some(package), Some(source), revision, None) => UncoveredTarget::Package {
+                package,
+                revision,
+                set,
+                source,
+            },
+            (Some(set), None, None, None, None) => UncoveredTarget::Set(set),
+            (None, None, None, None, Some(path)) => UncoveredTarget::Path(path),
             _ => {
                 return Err(entry_error(
                     line,
-                    "[[uncovered]] needs a `set`, a `set` and a `package`, or a `path`",
+                    "[[uncovered]] needs a `set`, a `path`, or a `set`, a `package` and a `source`",
                 ));
             }
         };
@@ -349,6 +403,8 @@ impl UncoveredEntry {
         key_names!(Self {
             set,
             package,
+            source,
+            revision,
             path,
             reason,
             expires

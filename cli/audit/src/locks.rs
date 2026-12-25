@@ -134,12 +134,20 @@ pub(crate) fn strip_bom(text: &str) -> &str {
 
 #[inline]
 pub fn sort_unique(out: &mut Vec<LockedPackage>) {
-    fn identity(package: &LockedPackage) -> (&str, &str, &PackageSource, Option<&str>) {
+    type Identity<'package> = (
+        &'package str,
+        &'package str,
+        &'package PackageSource,
+        Option<&'package str>,
+        Option<&'package str>,
+    );
+    fn identity(package: &LockedPackage) -> Identity<'_> {
         (
             &package.name,
             &package.version,
             &package.source,
             package.platform.as_deref(),
+            package.revision.as_deref(),
         )
     }
     out.sort_by(|left, right| identity(left).cmp(&identity(right)));

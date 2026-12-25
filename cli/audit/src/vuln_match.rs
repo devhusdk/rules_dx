@@ -166,6 +166,11 @@ pub fn match_packages(
             unassessed.push(Unassessed {
                 package: package.name.clone(),
                 reason: UnassessedReason::Source(package.source.clone()),
+                revision: package
+                    .revision
+                    .clone()
+                    .or_else(|| Some(package.displayed_version()))
+                    .filter(|revision| !revision.is_empty()),
                 set: package.set.clone(),
             });
             continue;
@@ -188,6 +193,7 @@ pub fn match_packages(
                     unassessed.push(Unassessed {
                         package: package.name.clone(),
                         reason: UnassessedReason::VersionSyntax,
+                        revision: None,
                         set: package.set.clone(),
                     });
                     continue;
@@ -209,7 +215,12 @@ pub fn match_packages(
     }
     merge_repeats(&mut findings);
     unassessed.sort_by(|left, right| {
-        (&left.set, &left.package, &left.reason).cmp(&(&right.set, &right.package, &right.reason))
+        (&left.set, &left.package, &left.reason, &left.revision).cmp(&(
+            &right.set,
+            &right.package,
+            &right.reason,
+            &right.revision,
+        ))
     });
     unassessed.dedup();
     (findings, unassessed)

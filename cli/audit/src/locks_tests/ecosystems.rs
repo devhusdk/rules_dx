@@ -206,11 +206,8 @@ fn paket_lock_names_the_url_of_an_http_file() {
         found,
         [
             ("FSharp.Core", "its public registry".to_owned()),
-            (
-                "https://example.com",
-                "the URL https://example.com".to_owned()
-            ),
             ("My.Pkg", "its public registry".to_owned()),
+            ("Other", "the URL https://example.com".to_owned()),
         ]
     );
 }
@@ -246,10 +243,7 @@ fn paket_lock_git_section_is_incomplete_never_dropped() {
                 "Git.Lib",
                 "comes from the Git repository https://github.com/example/lib.git".to_owned()
             ),
-            (
-                "https://example.com",
-                "comes from the URL https://example.com".to_owned()
-            ),
+            ("Other", "comes from the URL https://example.com".to_owned()),
         ]
     );
 }

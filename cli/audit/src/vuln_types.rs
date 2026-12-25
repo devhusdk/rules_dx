@@ -2,6 +2,8 @@ use core::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::vuln_address::printed_address;
+
 pub(crate) const UNKNOWN_SEVERITY: &str = "unknown";
 
 pub const VULN_RULE_PREFIX: &str = "vuln";
@@ -17,36 +19,34 @@ pub enum PackageSource {
     Url(String),
 }
 
-impl fmt::Display for PackageSource {
+impl PackageSource {
     #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    #[must_use]
+    pub fn address(&self) -> String {
         match *self {
-            Self::Archive(ref path) => write!(f, "the archive {path}"),
-            Self::Directory(ref path) => write!(f, "the directory {path}"),
-            Self::Git(ref url) if url.is_empty() => f.write_str("a Git revision"),
-            Self::Git(ref url) => write!(f, "the Git repository {}", bare_url(url)),
-            Self::PrivateRegistry(ref url) => {
-                write!(f, "the private registry {}", bare_url(url))
+            Self::Archive(ref path) | Self::Directory(ref path) => path.clone(),
+            Self::Git(ref url) if url.is_empty() => "a Git revision".to_owned(),
+            Self::Git(ref url) | Self::PrivateRegistry(ref url) | Self::Url(ref url) => {
+                printed_address(url)
             }
-            Self::Registry => f.write_str("its public registry"),
-            Self::Url(ref url) => write!(f, "the URL {}", bare_url(url)),
+            Self::Registry => "its public registry".to_owned(),
         }
     }
 }
 
-#[must_use]
-pub(crate) fn bare_url(url: &str) -> String {
-    let plain = url.split(['#', '?']).next().unwrap_or(url);
-    let without_user = |text: &str| {
-        text.rsplit_once('@')
-            .map_or_else(|| text.to_owned(), |(_, host)| host.to_owned())
-    };
-    let Some((scheme, rest)) = plain.split_once("://") else {
-        return without_user(plain);
-    };
-    match rest.split_once('/') {
-        Some((authority, path)) => format!("{scheme}://{}/{path}", without_user(authority)),
-        None => format!("{scheme}://{}", without_user(rest)),
+impl fmt::Display for PackageSource {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = match *self {
+            Self::Archive(_) => "the archive ",
+            Self::Directory(_) => "the directory ",
+            Self::Git(ref url) if url.is_empty() => "",
+            Self::Git(_) => "the Git repository ",
+            Self::PrivateRegistry(_) => "the private registry ",
+            Self::Registry => "",
+            Self::Url(_) => "the URL ",
+        };
+        write!(f, "{kind}{}", self.address())
     }
 }
 
@@ -56,6 +56,8 @@ pub struct LockedPackage {
     pub name: String,
     #[serde(default)]
     pub platform: Option<String>,
+    #[serde(default)]
+    pub revision: Option<String>,
     pub set: String,
     #[serde(default)]
     pub source: PackageSource,
@@ -73,6 +75,7 @@ impl LockedPackage {
             location: None,
             name: name.into(),
             platform: None,
+            revision: None,
             set: set.into(),
             source: PackageSource::Registry,
             version: version.into(),
@@ -169,7 +172,19 @@ impl fmt::Display for UnassessedReason {
 pub struct Unassessed {
     pub package: String,
     pub reason: UnassessedReason,
+    pub revision: Option<String>,
     pub set: String,
+}
+
+impl fmt::Display for Unassessed {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.reason)?;
+        match self.revision {
+            Some(ref revision) => write!(f, " at {revision}"),
+            None => Ok(()),
+        }
+    }
 }
 
 pub(crate) fn any_scope(outcomes: impl IntoIterator<Item = VersionScope>) -> VersionScope {

@@ -23,7 +23,7 @@ dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ## Usage
 
 ```text
-dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<name> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
+dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<name>[:<package>:<source>[:<revision>]] --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
 dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
 dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
@@ -117,7 +117,7 @@ Both commands share these.
 - A version dx cannot parse marks the package unassessed, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). Each finding names its lock file.
-- Advisories cover only registry releases. A package from Git, a branch, a URL, a local archive, a private Python registry or a directory outside the workspace is unassessed, and the run exits `1`. The message names the package and its source. See [Packages outside a registry](#packages-outside-a-registry). A directory inside the workspace is skipped.
+- Advisories cover only registry releases. A package from Git, a branch, a URL, a local archive, a private Python registry or a directory outside the workspace is unassessed, and the run exits `1`. The message names the package and its source. See [Packages outside a registry](#packages-outside-a-registry). A directory inside the workspace is skipped. dx follows links first, so a link to a folder outside the workspace counts as outside. A folder that dx cannot resolve fails the run.
 - Beside dependency sets, these are warning findings, which fail the run by default:
   - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
   - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
@@ -131,19 +131,21 @@ Both commands share these.
 An unassessed package looks like this:
 
 ```text
-audit security: incomplete assessment: http in app comes from the Git repository https://github.com/dart-lang/http.git
+audit security: incomplete assessment: http in app comes from the Git repository https://github.com/dart-lang/http.git at 4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e
 ```
+
+For a host that is not a known public one, the message shows only the scheme and the host.
 
 To fix it, do one of these:
 
 - Use a release of the package from the public registry.
-- Review the package, then accept it until a date you choose:
+- Review the package, then accept it until a date you choose. The message ends with the command to copy:
 
 ```sh
-dx security --accept uncovered:app:http --reason "Reviewed at the pinned commit." --expires 2027-03-01
+dx security --accept 'uncovered:app:http:https://github.com/dart-lang/http.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e' --reason "Reviewed at the pinned commit." --expires 2027-03-01
 ```
 
-This adds an [`[[uncovered]]`](#securitytoml) entry with the `set` and the `package`. The entry accepts only that package. It does not accept an advisory or a version that dx cannot parse. Remove the entry when the package comes from the registry again, or the run fails.
+This adds an [`[[uncovered]]`](#securitytoml) entry with the `set`, the `package`, its `source` and its `revision`. The entry accepts only that package from that source at that revision. After an update to another revision, review and accept it again. It does not accept an advisory or a version that dx cannot parse. Remove an entry that matches no package any more, or the run fails.
 
 ### Yanked versions
 
@@ -273,7 +275,7 @@ dx security --accept uncovered:rocks --reason "No advisory source." --expires 20
 dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
 ```
 
-`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, a hub, a package as `<set>:<package>`, or the path of a file that dx reports.
+`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, a hub, a package as `<set>:<package>:<source>:<revision>`, or the path of a file that dx reports.
 
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
 - `--accept` with `--fail-on` or `--report` exits `2`.

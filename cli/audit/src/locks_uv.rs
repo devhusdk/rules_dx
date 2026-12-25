@@ -9,6 +9,15 @@ pub(crate) const UV_SET: &str = "uv";
 
 #[inline]
 pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    uv_packages(text, false)
+}
+
+#[inline]
+pub fn parse_uv_lock_with_members(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    uv_packages(text, true)
+}
+
+fn uv_packages(text: &str, with_members: bool) -> Result<Vec<LockedPackage>, DxError> {
     let lock =
         uv::lock(text).map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
     if lock.packages.is_empty() {
@@ -18,7 +27,7 @@ pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
     for package in lock.packages {
         let source = match package.source {
             Source::Editable(ref path) | Source::Virtual(ref path)
-                if path == "." || lock.members.contains(&package.name) =>
+                if path == "." || !with_members && lock.members.contains(&package.name) =>
             {
                 continue;
             }
@@ -32,6 +41,7 @@ pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             Source::Url(url) => PackageSource::Url(url),
         };
         out.push(LockedPackage {
+            revision: package.revision,
             source,
             ..LockedPackage::new(UV_SET, package.name, package.version.unwrap_or_default())
         });

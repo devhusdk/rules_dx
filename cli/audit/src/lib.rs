@@ -28,6 +28,7 @@ pub mod notice_manifest;
 pub mod outcome;
 pub mod secrets;
 pub mod vuln;
+mod vuln_address;
 
 pub const SECURITY_FAMILY: &str = "security";
 pub const LICENSE_FAMILY: &str = "license";

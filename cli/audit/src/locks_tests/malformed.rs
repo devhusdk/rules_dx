@@ -123,7 +123,7 @@ fn julia_entries_without_a_version_are_unassessed_unless_stdlib() {
             ("Local", "comes from the directory dev/Local".to_owned()),
             (
                 "Unregistered",
-                "comes from the Git repository https://example.com/Unregistered.jl.git".to_owned()
+                "comes from the Git repository https://example.com".to_owned()
             )
         ]
     );

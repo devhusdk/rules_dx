@@ -16,6 +16,7 @@ pub fn parse_pubspec_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
                 Source::Sdk => return None,
             };
             Some(LockedPackage {
+                revision: package.revision,
                 source,
                 ..LockedPackage::new("pub", package.name, package.version)
             })

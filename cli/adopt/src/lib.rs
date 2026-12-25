@@ -3,6 +3,7 @@ extern crate alloc;
 pub mod avro_cpp;
 pub mod build_output;
 pub mod cargo_members;
+pub mod cargo_paths;
 mod configs;
 pub mod defaults;
 pub mod dependency_sets;

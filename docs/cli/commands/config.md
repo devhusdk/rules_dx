@@ -263,11 +263,13 @@ Set exactly one of `set`, `path` and `scanner`. The scanners:
 |---|---|---|---|
 | `set` | string | none | Dependency set with no advisory source, or a hub without a lock file. With `package`, the set that locks the package. |
 | `package` | string | none | Package of `set` that does not come from a public registry, such as a Git dependency. |
+| `source` | string | none | Where `package` comes from, as the message of `dx security` prints it. |
+| `revision` | string | none | Locked commit, hash or version of `package`, as the message prints it. Leave it out only when the message has none. |
 | `path` | string | none | File without a dependency set, or a pattern of such files, such as `**/testdata/**`. |
 | `reason` | string | none | Why you accept the gap. |
 | `expires` | string | none | Date the acceptance ends. |
 
-Set exactly one of `set` and `path`. `package` needs `set`.
+Set exactly one of `set` and `path`. `package` needs `set` and `source`. `source` and `revision` need `package`.
 
 ## license.toml
 

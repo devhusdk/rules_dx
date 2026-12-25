@@ -315,6 +315,29 @@ fn an_uncovered_entry_must_match_a_set_or_a_file_in_a_whole_run() {
     assert_eq!(named_scope, 0i32, "{named_out}{named_err}");
 }
 
+#[test]
+fn an_uncovered_package_of_a_set_that_is_not_assessed_is_reported() {
+    let harness = dub_harness("stale-package");
+    let accepted = "reason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n";
+    harness.write_source(
+        "security.toml",
+        &format!(
+            "[[uncovered]]\nset = \"dub_deps\"\n{accepted}[[uncovered]]\nset = \"dub_deps\"\npackage = \"vibe-d\"\nsource = \"https://github.com/o/vibe-d\"\n{accepted}"
+        ),
+    );
+    for scope in ["//...", "dub_deps"] {
+        let argv = ["security", "--output=json", scope];
+        let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
+        assert_eq!(code, 1i32, "{scope}: {out}{err}");
+        assert!(
+            error_event(&out)
+                .1
+                .contains("dub_deps:vibe-d:https://github.com/o/vibe-d matches no"),
+            "{scope}: {out}"
+        );
+    }
+}
+
 fn assert_reported_until_accepted(harness: &Harness, rule: &str, path: &str, target: (&str, &str)) {
     let (_, name) = target;
     let (open, open_out, _) = security_accepting(harness, "//...", &[DUB_SET]);

@@ -114,7 +114,7 @@ pub fn parse_paket_lock(path: &Path) -> Result<BTreeMap<String, String>, Depchec
             Entry::Git(name, version) | Entry::Package(name, version) => {
                 let _previous = packages.insert(group_key(group, name), version.to_owned());
             }
-            Entry::Dependency(_) | Entry::Files(_) | Entry::Remote(..) => {}
+            Entry::Dependency(_) | Entry::File(..) | Entry::Files(_) | Entry::Remote(..) => {}
         }
     }
     Ok(packages)

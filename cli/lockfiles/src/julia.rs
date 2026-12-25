@@ -11,6 +11,7 @@ pub struct Package {
     pub path: Option<String>,
     pub release: Release,
     pub repository: Option<String>,
+    pub revision: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -117,6 +118,7 @@ fn package(name: &str, entry: &Table, seen: &mut BTreeSet<String>) -> Result<Pac
         path,
         release,
         repository,
+        revision: tree,
     })
 }
 
@@ -159,23 +161,25 @@ uuid = "u5"
     fn a_manifest_lists_every_entry() {
         let version = |text: &str| Release::Version(text.to_owned());
         let want: Vec<Package> = [
-            ("Dates", Release::Stdlib, None, None),
+            ("Dates", Release::Stdlib, None, None, None),
             (
                 "Fork",
                 Release::Git,
                 None,
                 Some("https://example.com/Fork.jl"),
+                Some("abc"),
             ),
-            ("JSON", version("0.21.4"), None, None),
-            ("JSON", version("1.0.0+1"), None, None),
-            ("Local", Release::Path, Some("dev/Local"), None),
+            ("JSON", version("0.21.4"), None, None, Some("def")),
+            ("JSON", version("1.0.0+1"), None, None, None),
+            ("Local", Release::Path, Some("dev/Local"), None, None),
         ]
         .into_iter()
-        .map(|(name, release, path, repository)| Package {
+        .map(|(name, release, path, repository, revision)| Package {
             name: name.to_owned(),
             path: path.map(str::to_owned),
             release,
             repository: repository.map(str::to_owned),
+            revision: revision.map(str::to_owned),
         })
         .collect();
         for text in [

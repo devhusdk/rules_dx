@@ -448,20 +448,22 @@ fn note_unassessed(
     acc: &mut SecurityAcc,
 ) {
     for item in unassessed {
-        let target = UncoveredTarget::Package {
-            package: item.package.clone(),
-            set: label.to_owned(),
-        };
         let is_accepted = accepted
             .iter()
             .any(|entry| entry.covers_package(label, item));
         if !is_accepted {
             acc.unassessed.push(DxError::failure(format!(
-                "incomplete assessment: {} in {label} {}",
-                item.package, item.reason
+                "incomplete assessment: {} in {label} {item}",
+                item.package
             )));
         }
-        if matches!(item.reason, UnassessedReason::Source(_)) {
+        if let UnassessedReason::Source(ref source) = item.reason {
+            let target = UncoveredTarget::Package {
+                package: item.package.clone(),
+                revision: item.revision.clone(),
+                set: label.to_owned(),
+                source: source.address(),
+            };
             if !is_accepted {
                 acc.unaccepted.push(target.clone());
             }
@@ -578,12 +580,12 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         &policy,
         today,
         &|entry| {
-            is_whole
-                && !uncovered.iter().any(|name| entry.covers_set(name))
-                && !assessed.iter().any(|name| {
-                    matches!(entry.target, UncoveredTarget::Package { ref set, .. } if set == name)
-                })
-                && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
+            let is_package_of = |among: &[&str]| matches!(entry.target, UncoveredTarget::Package { ref set, .. } if among.contains(&set.as_str()));
+            is_package_of(&uncovered)
+                || is_whole
+                    && !uncovered.iter().any(|name| entry.covers_set(name))
+                    && !is_package_of(&assessed)
+                    && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
         },
         &|set| is_whole && !sets.iter().any(|target| target.name() == set),
     );

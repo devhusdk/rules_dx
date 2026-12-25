@@ -1,5 +1,5 @@
 use crate::vuln;
-use crate::vuln::{LockedPackage, PackageSource, bare_url};
+use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::paket::{self, Entry};
 
@@ -8,25 +8,48 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     let entries = paket::entries(input)
         .map_err(|error| DxError::failure(format!("invalid paket.lock: {error}")))?;
     let mut out = Vec::new();
-    let mut origin = "";
+    let (mut section, mut origin) = ("", "");
     for (_, entry) in entries {
-        let (source, name, version) = match entry {
+        let (source, name, version, revision) = match entry {
             Entry::Dependency(_) | Entry::Files(_) | Entry::Group(_) => continue,
-            Entry::Remote(section, remote) => {
-                origin = remote;
-                let Some(source) = file_source(section, remote) else {
-                    continue;
-                };
-                (source, bare_url(remote), "")
+            Entry::Remote(kind, remote) => {
+                (section, origin) = (kind, remote);
+                continue;
             }
-            Entry::Git(name, version) => (
-                PackageSource::Git(origin.to_owned()),
-                bare_url(name),
-                version,
+            Entry::File(name, _) if section == "HTTP" => (
+                PackageSource::Url(origin.to_owned()),
+                name.to_owned(),
+                "",
+                None,
             ),
-            Entry::Package(name, version) => (PackageSource::Registry, name.to_owned(), version),
+            Entry::File(_, commit) => {
+                let host = if section == "GIST" {
+                    "gist.github.com"
+                } else {
+                    "github.com"
+                };
+                (
+                    PackageSource::Git(format!("https://{host}/{origin}")),
+                    origin.to_owned(),
+                    "",
+                    commit.map(str::to_owned),
+                )
+            }
+            Entry::Git(name, version) => {
+                let source = PackageSource::Git(origin.to_owned());
+                let name = if name == origin {
+                    source.address()
+                } else {
+                    name.to_owned()
+                };
+                (source, name, version, None)
+            }
+            Entry::Package(name, version) => {
+                (PackageSource::Registry, name.to_owned(), version, None)
+            }
         };
         out.push(LockedPackage {
+            revision,
             source,
             ..LockedPackage::new("nuget", name, version)
         });
@@ -37,24 +60,15 @@ pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             package.name.clone(),
             package.version.clone(),
             package.source.clone(),
+            package.revision.clone(),
         )
     });
     out.dedup_by(|later, earlier| {
         earlier.source == later.source
             && earlier.version == later.version
+            && earlier.revision == later.revision
             && vuln::package_identity("nuget", &earlier.name)
                 == vuln::package_identity("nuget", &later.name)
     });
     Ok(out)
-}
-
-fn file_source(section: &str, remote: &str) -> Option<PackageSource> {
-    match section {
-        "GIST" => Some(PackageSource::Git(format!(
-            "https://gist.github.com/{remote}"
-        ))),
-        "GITHUB" => Some(PackageSource::Git(format!("https://github.com/{remote}"))),
-        "HTTP" => Some(PackageSource::Url(remote.to_owned())),
-        _ => None,
-    }
 }

@@ -109,7 +109,7 @@ fn pnpm_tarballs_keep_their_version_and_are_never_assessed_as_registry_packages(
         [
             ("bar", "2.0.0", "the archive bar.tgz".to_owned()),
             ("foo", "1.2.0", "its public registry".to_owned()),
-            ("foo", "1.2.0", "the URL https://host/foo.tgz".to_owned()),
+            ("foo", "1.2.0", "the URL https://host".to_owned()),
         ]
     );
 }
@@ -305,6 +305,7 @@ fn npm_private_packages_are_incomplete_never_clean() {
             set: "npm".to_owned(),
             location: None,
             platform: None,
+            revision: None,
             source: PackageSource::PrivateRegistry("https://npm.example.com".to_owned()),
         },
         LockedPackage {
@@ -313,6 +314,7 @@ fn npm_private_packages_are_incomplete_never_clean() {
             set: "npm".to_owned(),
             location: None,
             platform: None,
+            revision: None,
             source: PackageSource::Registry,
         },
     ];

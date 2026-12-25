@@ -1,5 +1,5 @@
 use crate::locks::sort_unique;
-use crate::vuln::{LockedPackage, PackageSource, bare_url};
+use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
 use dx_lockfiles::stack::{self, Origin};
 use dx_lockfiles::{Error, cabal_freeze};
@@ -19,18 +19,16 @@ pub fn parse_stack_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             .map(|package| (package.name, package.version)),
     );
     out.extend(lock.others.into_iter().map(|package| {
-        let (source, location) = match package.origin {
-            Origin::File(path) => (PackageSource::Archive(path.clone()), path),
-            Origin::Git(url) => (PackageSource::Git(url.clone()), bare_url(&url)),
-            Origin::Url(url) => (PackageSource::Url(url.clone()), bare_url(&url)),
+        let source = match package.origin {
+            Origin::File(path) => PackageSource::Archive(path),
+            Origin::Git(url) => PackageSource::Git(url),
+            Origin::Url(url) => PackageSource::Url(url),
         };
+        let name = package.name.unwrap_or_else(|| source.address());
         LockedPackage {
+            revision: package.revision,
             source,
-            ..LockedPackage::new(
-                "hackage",
-                package.name.unwrap_or(location),
-                package.version.unwrap_or_default(),
-            )
+            ..LockedPackage::new("hackage", name, package.version.unwrap_or_default())
         }
     }));
     sort_unique(&mut out);

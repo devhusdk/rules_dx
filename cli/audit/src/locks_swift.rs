@@ -1,5 +1,6 @@
 use crate::locks::sort_unique;
 use crate::vuln::{LockedPackage, PackageSource};
+use crate::vuln_address::is_public_address;
 use dx_error::DxError;
 use dx_lockfiles::package_resolved;
 
@@ -11,7 +12,13 @@ pub fn parse_package_resolved(text: &str) -> Result<Vec<LockedPackage>, DxError>
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?
         .into_iter()
         .map(|pin| {
-            let name = pin.name();
+            let is_named_by_url =
+                pin.version.is_some() || pin.is_local || is_public_address(&pin.location);
+            let name = if is_named_by_url {
+                pin.name()
+            } else {
+                pin.identity.clone()
+            };
             let source = if pin.is_local {
                 PackageSource::Directory(pin.location)
             } else if pin.version.is_none() {
@@ -19,8 +26,9 @@ pub fn parse_package_resolved(text: &str) -> Result<Vec<LockedPackage>, DxError>
             } else {
                 PackageSource::Registry
             };
-            let version = pin.version.or(pin.branch).or(pin.revision);
+            let version = pin.version.or(pin.branch).or_else(|| pin.revision.clone());
             LockedPackage {
+                revision: pin.revision,
                 source,
                 ..LockedPackage::new(SWIFT_SET, name, version.unwrap_or_default())
             }

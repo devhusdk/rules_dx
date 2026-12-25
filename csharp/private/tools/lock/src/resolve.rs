@@ -351,7 +351,7 @@ pub fn lock_groups(text: &str) -> Result<BTreeMap<String, Vec<Pinned>>, Error> {
                     "remote {remote} is not {SOURCE} on line {line}"
                 )));
             }
-            Entry::Git(..) | Entry::Remote(..) => {}
+            Entry::File(..) | Entry::Git(..) | Entry::Remote(..) => {}
         }
     }
     Ok(groups)

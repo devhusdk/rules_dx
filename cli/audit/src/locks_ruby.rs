@@ -15,6 +15,7 @@ pub fn parse_gemfile_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             let remote = gem.remote.to_owned();
             LockedPackage {
                 platform: platform.map(str::to_owned),
+                revision: gem.revision.map(str::to_owned),
                 source: match gem.section {
                     "GIT" => PackageSource::Git(remote),
                     "PATH" => PackageSource::Directory(remote),

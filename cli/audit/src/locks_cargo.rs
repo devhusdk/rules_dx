@@ -19,6 +19,7 @@ pub fn parse_cargo_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
                 Source::Registry => PackageSource::Registry,
             };
             Some(LockedPackage {
+                revision: package.revision,
                 source,
                 ..LockedPackage::new("cargo", package.name, package.version)
             })

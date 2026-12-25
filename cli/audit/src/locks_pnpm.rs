@@ -80,19 +80,54 @@ fn pnpm_source(package: &pnpm::Package) -> PackageSource {
     }
 }
 
-fn locked_pnpm_packages(text: &str) -> Result<Vec<pnpm::Package>, DxError> {
+fn pnpm_revision(package: &pnpm::Package) -> Option<String> {
+    let field = |name: &str| package.resolution.get(name).map(String::as_str);
+    let commit_of = |location: &str| {
+        location
+            .rsplit(['/', '#'])
+            .next()
+            .filter(|part| part.len() == 40 && part.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .map(str::to_owned)
+    };
+    field("commit")
+        .or_else(|| field("integrity"))
+        .map(str::to_owned)
+        .or_else(|| commit_of(field("tarball").unwrap_or(&package.reference)))
+}
+
+fn linked_directory(link: &pnpm::Link) -> String {
+    if dx_path::is_absolute(&link.path) {
+        return link.path.clone();
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for part in link.importer.split('/').chain(link.path.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|last| *last != "..") => {
+                let _parent = parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    if parts.is_empty() {
+        return ".".to_owned();
+    }
+    parts.join("/")
+}
+
+fn locked_pnpm(text: &str) -> Result<(Vec<pnpm::Package>, Vec<pnpm::Link>), DxError> {
     let lock =
         pnpm::lock(text).map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
-    let mut packages: Vec<pnpm::Package> =
-        lock.into_iter().flat_map(|found| found.packages).collect();
+    let (mut packages, links) =
+        lock.map_or_else(Default::default, |found| (found.packages, found.links));
     packages.sort();
     packages.dedup();
-    Ok(packages)
+    Ok((packages, links))
 }
 
 #[inline]
 pub fn pnpm_packages(text: &str) -> Result<Vec<pnpm::Package>, DxError> {
-    let mut packages = locked_pnpm_packages(text)?;
+    let (mut packages, _) = locked_pnpm(text)?;
     packages.retain(|package| !matches!(pnpm_source(package), PackageSource::Directory(_)));
     Ok(packages)
 }
@@ -131,13 +166,19 @@ fn remote_url(text: &str) -> Option<Url> {
 
 #[inline]
 pub fn parse_pnpm_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let mut out: Vec<LockedPackage> = locked_pnpm_packages(text)?
+    let (packages, links) = locked_pnpm(text)?;
+    let mut out: Vec<LockedPackage> = packages
         .into_iter()
         .map(|package| LockedPackage {
+            revision: pnpm_revision(&package),
             source: pnpm_source(&package),
             ..LockedPackage::new("npm", package.name, package.version.unwrap_or_default())
         })
         .collect();
+    out.extend(links.iter().map(|link| LockedPackage {
+        source: PackageSource::Directory(linked_directory(link)),
+        ..LockedPackage::new("npm", link.name.as_str(), "")
+    }));
     locks::sort_unique(&mut out);
     Ok(out)
 }

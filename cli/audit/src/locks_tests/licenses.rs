@@ -102,6 +102,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         set: "npm".to_owned(),
         location: None,
         platform: None,
+        revision: None,
         source: PackageSource::Registry,
     }];
     let licensed = inventory_licenses(&npm_pkgs, &inventory, "npm");
@@ -120,6 +121,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         set: "maven".to_owned(),
         location: None,
         platform: None,
+        revision: None,
         source: PackageSource::Registry,
     };
     assert_eq!(
@@ -140,6 +142,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         set: "go".to_owned(),
         location: None,
         platform: None,
+        revision: None,
         source: PackageSource::Registry,
     };
     assert_eq!(

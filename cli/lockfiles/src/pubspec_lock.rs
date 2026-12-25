@@ -27,6 +27,7 @@ enum Kind {
 pub struct Package {
     pub direct: bool,
     pub name: String,
+    pub revision: Option<String>,
     pub source: Source,
     pub version: String,
 }
@@ -47,6 +48,13 @@ struct Entry {
 }
 
 impl Entry {
+    fn revision(&self) -> Option<String> {
+        self.description
+            .get("resolved-ref")
+            .and_then(yaml_serde::Value::as_str)
+            .map(str::to_owned)
+    }
+
     fn source(&self, name: &str) -> Result<Source, String> {
         let described = |key: &str| {
             self.description
@@ -86,6 +94,7 @@ impl<'de> Visitor<'de> for Packages {
             packages.push(Package {
                 direct: entry.dependency != "transitive",
                 name,
+                revision: entry.revision(),
                 source,
                 version: entry.version,
             });
@@ -114,6 +123,7 @@ mod tests {
         Package {
             direct,
             name: name.to_owned(),
+            revision: None,
             source,
             version: version.to_owned(),
         }
@@ -136,7 +146,7 @@ mod tests {
             "  b_2:\n".to_owned(),
             entry("\"direct dev\"", "{url: \"https://example.com/b\", ref: main, resolved-ref: \"0123\", path: \".\"}", "git", "\"0.1.0-dev.1+2\""),
             "  _c:\n".to_owned(),
-            entry("transitive", "{url: \"../c\", tag-pattern: \"v{{version}}\", resolved-ref: \"0123\", path: \".\"}", "git", "\"1.0.0\""),
+            entry("transitive", "{url: \"../c\", tag-pattern: \"v{{version}}\", resolved-ref: \"4567\", path: \".\"}", "git", "\"1.0.0\""),
             "  d.e:\n".to_owned(),
             entry("\"direct overridden\"", "{path: \"../d\", relative: true}", "path", "\"0.0.1\""),
             "  flutter:\n".to_owned(),
@@ -146,13 +156,19 @@ mod tests {
         .concat();
         let wanted = vec![
             found("a", "1.0.0", Source::Hosted, true),
-            found(
-                "b_2",
-                "0.1.0-dev.1+2",
-                Source::Git("https://example.com/b".to_owned()),
-                true,
-            ),
-            found("_c", "1.0.0", Source::Git("../c".to_owned()), false),
+            Package {
+                revision: Some("0123".to_owned()),
+                ..found(
+                    "b_2",
+                    "0.1.0-dev.1+2",
+                    Source::Git("https://example.com/b".to_owned()),
+                    true,
+                )
+            },
+            Package {
+                revision: Some("4567".to_owned()),
+                ..found("_c", "1.0.0", Source::Git("../c".to_owned()), false)
+            },
             found("d.e", "0.0.1", Source::Path("../d".to_owned()), true),
             found("flutter", "0.0.0", Source::Sdk, true),
         ];

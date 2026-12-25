@@ -1,0 +1,284 @@
+use alloc::collections::BTreeSet;
+use core::iter;
+use std::fs;
+use std::io;
+use std::path::{Component, Path, PathBuf};
+
+use dx_atomic_fs::path_io::if_exists;
+use dx_error::line_at;
+
+use crate::AdoptError;
+use crate::module_pin::{parse_error, read_error};
+
+const MANIFEST: &str = "Cargo.toml";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PathCrate {
+    pub dir: PathBuf,
+    pub name: String,
+}
+
+pub(crate) struct DeclaredPath<'table> {
+    pub is_inherited: bool,
+    pub path: &'table str,
+}
+
+fn path_of(dependency: &toml::Value) -> Option<&str> {
+    dependency.get("path")?.as_str()
+}
+
+pub(crate) fn declared_paths<'table>(
+    table: &'table toml::Table,
+    root: Option<&'table toml::Table>,
+    with_dev: bool,
+) -> Vec<DeclaredPath<'table>> {
+    let inherited = root
+        .and_then(|found| found.get("workspace"))
+        .and_then(|workspace| workspace.get("dependencies"));
+    let targets = table
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(toml::Table::values)
+        .filter_map(toml::Value::as_table);
+    let dev: &[&str] = if with_dev {
+        &["dev-dependencies", "dev_dependencies"]
+    } else {
+        &[]
+    };
+    let kinds: Vec<&str> = ["dependencies", "build-dependencies", "build_dependencies"]
+        .into_iter()
+        .chain(dev.iter().copied())
+        .collect();
+    iter::once(table)
+        .chain(targets)
+        .flat_map(|owner| kinds.iter().filter_map(|kind| owner.get(*kind)?.as_table()))
+        .flatten()
+        .filter_map(|(name, dependency)| {
+            let is_inherited =
+                dependency.get("workspace").and_then(toml::Value::as_bool) == Some(true);
+            let declared = if is_inherited {
+                inherited?.get(name)?
+            } else {
+                dependency
+            };
+            Some(DeclaredPath {
+                is_inherited,
+                path: path_of(declared)?,
+            })
+        })
+        .collect()
+}
+
+fn overriding_paths(table: &toml::Table) -> Vec<&str> {
+    let patches = table
+        .get("patch")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(toml::Table::values);
+    patches
+        .chain(table.get("replace"))
+        .filter_map(toml::Value::as_table)
+        .flat_map(toml::Table::values)
+        .filter_map(path_of)
+        .collect()
+}
+
+fn joined(dir: &Path, path: &str) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in dir.join(path).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                let _has_parent = out.pop();
+            }
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => out.push(part),
+        }
+    }
+    out
+}
+
+struct Walk {
+    root: PathBuf,
+}
+
+impl Walk {
+    fn table(&self, dir: &Path) -> Result<Option<toml::Table>, AdoptError> {
+        let path = dir.join(MANIFEST);
+        let shown = dx_path::posix(path.strip_prefix(&self.root).unwrap_or(&path));
+        let Some(text) = if_exists(fs::read_to_string(&path)).map_err(read_error(&shown))? else {
+            return Ok(None);
+        };
+        text.parse().map(Some).map_err(|error: toml::de::Error| {
+            let line = error.span().map(|span| line_at(&text, span.start));
+            parse_error(&shown, line)(error.message())
+        })
+    }
+
+    fn needed_table(&self, dir: &Path) -> Result<toml::Table, AdoptError> {
+        self.table(dir)?.ok_or_else(|| {
+            let path = dir.join(MANIFEST);
+            let shown = dx_path::posix(path.strip_prefix(&self.root).unwrap_or(&path));
+            read_error(&shown)(io::Error::from(io::ErrorKind::NotFound))
+        })
+    }
+
+    fn workspace_root(
+        &self,
+        dir: &Path,
+        table: &toml::Table,
+    ) -> Result<Option<(PathBuf, toml::Table)>, AdoptError> {
+        if table.contains_key("workspace") {
+            return Ok(Some((dir.to_path_buf(), table.clone())));
+        }
+        let named = table
+            .get("package")
+            .and_then(|package| package.get("workspace"))
+            .and_then(toml::Value::as_str);
+        if let Some(path) = named {
+            let root = joined(dir, path);
+            let found = self.needed_table(&root)?;
+            return Ok(Some((root, found)));
+        }
+        for parent in dir.ancestors().skip(1) {
+            if let Some(found) = self.table(parent)?
+                && found.contains_key("workspace")
+            {
+                return Ok(Some((parent.to_path_buf(), found)));
+            }
+        }
+        Ok(None)
+    }
+}
+
+#[inline]
+pub fn cargo_path_crates(
+    workspace: &Path,
+    manifests: &[String],
+) -> Result<Vec<PathCrate>, AdoptError> {
+    let root = fs::canonicalize(workspace).map_err(read_error("."))?;
+    let walk = Walk { root };
+    let mut open = Vec::new();
+    for manifest in manifests {
+        let parent = manifest.rsplit_once('/').map_or("", |(dir, _)| dir);
+        let dir = joined(&walk.root, parent);
+        let table = walk.needed_table(&dir)?;
+        open.extend(
+            overriding_paths(&table)
+                .into_iter()
+                .map(|path| joined(&dir, path)),
+        );
+        open.push(dir);
+    }
+    let mut seen = BTreeSet::new();
+    let mut crates = Vec::new();
+    while let Some(dir) = open.pop() {
+        if !seen.insert(dir.clone()) {
+            continue;
+        }
+        let table = walk.needed_table(&dir)?;
+        let real = fs::canonicalize(&dir).map_err(read_error(&dx_path::posix(&dir)))?;
+        let is_inside = real.starts_with(&walk.root);
+        let home = walk.workspace_root(&dir, &table)?;
+        let home_table = home.as_ref().map(|found| &found.1);
+        for declared in declared_paths(&table, home_table, is_inside) {
+            let from = match home {
+                Some((ref home_dir, _)) if declared.is_inherited => home_dir,
+                _ => &dir,
+            };
+            open.push(joined(from, declared.path));
+        }
+        if let Some(name) = table
+            .get("package")
+            .and_then(|package| package.get("name"))
+            .and_then(toml::Value::as_str)
+        {
+            crates.push(PathCrate {
+                dir: real,
+                name: name.to_owned(),
+            });
+        }
+    }
+    crates.sort_by(|left, right| (&left.name, &left.dir).cmp(&(&right.name, &right.dir)));
+    Ok(crates)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cargo_path_crates;
+    use dx_test_scratch::{tempdir, write_file};
+    use std::fs;
+    use std::path::Path;
+
+    fn found(root: &Path, manifests: &[&str]) -> Vec<(String, String)> {
+        let base = fs::canonicalize(root).expect("canonical root");
+        let listed: Vec<String> = manifests.iter().map(|rel| (*rel).to_owned()).collect();
+        cargo_path_crates(&root.join("ws"), &listed)
+            .expect("walks")
+            .into_iter()
+            .map(|found| {
+                let dir = found.dir.strip_prefix(&base).expect("inside the scratch");
+                (found.name, dx_path::posix(dir))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_kind_of_path_dependency_is_followed_outside_the_workspace() {
+        let scratch = tempdir("cargo-paths-");
+        let root = scratch.path();
+        let package = |name: &str, rest: &str| format!("[package]\nname = \"{name}\"\n{rest}");
+        for (rel, text) in [
+            (
+                "ws/Cargo.toml",
+                "[workspace]\nmembers = [\"app\"]\n[workspace.dependencies]\nshared = { path = \"../shared\" }\n[patch.crates-io]\npatched = { path = \"../patched\" }\n[replace]\n\"old:1.0.0\" = { path = \"../old\" }\n".to_owned(),
+            ),
+            (
+                "ws/app/Cargo.toml",
+                package("app", "[dependencies]\nnear = { path = \"../near\" }\nshared.workspace = true\nserde = \"1\"\n[build-dependencies]\nbuilt = { path = \"../../built\" }\n[dev-dependencies]\ntried = { path = \"../../tried\" }\n[target.'cfg(unix)'.dependencies]\nrenamed = { package = \"unixy\", path = \"../../unixy\" }\n"),
+            ),
+            ("ws/near/Cargo.toml", package("near", "")),
+            ("built/Cargo.toml", package("built", "")),
+            ("tried/Cargo.toml", package("tried", "")),
+            ("unixy/Cargo.toml", package("unixy", "")),
+            ("patched/Cargo.toml", package("patched", "")),
+            ("old/Cargo.toml", package("old", "")),
+            (
+                "shared/Cargo.toml",
+                package("shared", "[dependencies]\ndeep = { path = \"deep\" }\n[dev-dependencies]\nunseen = { path = \"../unseen\" }\n"),
+            ),
+            ("shared/deep/Cargo.toml", package("deep", "")),
+        ] {
+            write_file(root, rel, &text);
+        }
+        let pair = |name: &str, dir: &str| (name.to_owned(), dir.to_owned());
+        assert_eq!(
+            found(root, &["Cargo.toml", "app/Cargo.toml"]),
+            [
+                pair("app", "ws/app"),
+                pair("built", "built"),
+                pair("deep", "shared/deep"),
+                pair("near", "ws/near"),
+                pair("old", "old"),
+                pair("patched", "patched"),
+                pair("shared", "shared"),
+                pair("tried", "tried"),
+                pair("unixy", "unixy"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_path_dependency_without_a_manifest_is_an_error() {
+        let scratch = tempdir("cargo-paths-");
+        write_file(
+            scratch.path(),
+            "Cargo.toml",
+            "[package]\nname = \"app\"\n[dependencies]\ngone = { path = \"gone\" }\n",
+        );
+        let error = cargo_path_crates(scratch.path(), &["Cargo.toml".to_owned()])
+            .expect_err("a missing crate")
+            .to_string();
+        assert!(error.starts_with("read gone/Cargo.toml: "), "{error}");
+    }
+}

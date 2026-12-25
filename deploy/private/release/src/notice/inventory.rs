@@ -153,6 +153,7 @@ fn locked_package(krate: &ShippedCrate) -> LockedPackage {
         set: SET.to_owned(),
         location: None,
         platform: None,
+        revision: None,
         source: PackageSource::Registry,
     }
 }

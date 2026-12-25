@@ -6,6 +6,7 @@ use crate::{Error, checked};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Entry<'text> {
     Dependency(&'text str),
+    File(&'text str, Option<&'text str>),
     Files(&'text str),
     Git(&'text str, &'text str),
     Group(&'text str),
@@ -78,7 +79,7 @@ pub fn entries(input: &str) -> Result<Vec<(usize, Entry<'_>)>, Error> {
                     hash.filter(|text| is_word(text)).ok_or_else(unreadable)?,
                 )
             }
-            (4, _) => continue,
+            (4, _) => file(body),
             (6, _) if !has_package => {
                 return Err(Error::at(number, "a dependency before its package"));
             }
@@ -145,6 +146,11 @@ fn package(body: &str) -> Option<(&str, &str)> {
     (is_word(name) && is_word(version)).then_some((name, version))
 }
 
+fn file(body: &str) -> Entry<'_> {
+    let (name, rest) = body.split_once(" (").unwrap_or((body, ""));
+    Entry::File(name, rest.split_once(')').map(|(commit, _)| commit))
+}
+
 fn dependency(body: &str) -> Option<&str> {
     let text = body.split_once(" - ").map_or(body, |(text, _)| text);
     let name = match text.split_once(" (") {
@@ -202,6 +208,7 @@ GIT
             (8, Entry::Dependency("C")),
             (9, Entry::Files("GITHUB")),
             (10, Entry::Remote("GITHUB", "o/r")),
+            (11, Entry::File("src/x.fs", Some("0341a2e"))),
             (14, Entry::Group("Build")),
             (16, Entry::Remote("NUGET", api)),
             (17, Entry::Package("a.core", "1.3")),

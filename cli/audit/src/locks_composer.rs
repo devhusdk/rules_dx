@@ -19,6 +19,7 @@ pub fn parse_composer_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
                 None => PackageSource::Registry,
             };
             LockedPackage {
+                revision: package.revision,
                 source,
                 ..LockedPackage::new(COMPOSER_SET, package.name, package.version)
             }

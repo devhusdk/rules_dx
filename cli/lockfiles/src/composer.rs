@@ -8,6 +8,7 @@ pub struct Package {
     pub directory: Option<String>,
     pub name: String,
     pub repository: Option<String>,
+    pub revision: Option<String>,
     pub version: String,
 }
 
@@ -44,18 +45,24 @@ fn package(entry: &Value, key: &str) -> Result<Package, Error> {
     let field = |name: &str| entry.get(name).and_then(Value::as_str);
     let name = field("name").ok_or_else(|| Error::new(format!("{key} entry has no name")))?;
     let version = field("version").ok_or_else(|| Error::new(format!("{name} has no version")))?;
-    let origin = |field_name: &str| entry.get(field_name)?.get("url")?.as_str();
+    let origin = |from: &str, part: &str| entry.get(from)?.get(part)?.as_str();
+    let locked = |part: &str| {
+        origin("source", part)
+            .or_else(|| origin("dist", part))
+            .map(str::to_owned)
+    };
     let is_directory = entry
         .get("dist")
         .and_then(|dist| dist.get("type"))
         .is_some_and(|kind| kind == "path");
     Ok(Package {
         branch: version.starts_with("dev-") || version.ends_with("-dev"),
-        directory: origin("dist").filter(|_| is_directory).map(str::to_owned),
-        name: name.to_owned(),
-        repository: origin("source")
-            .or_else(|| origin("dist"))
+        directory: origin("dist", "url")
+            .filter(|_| is_directory)
             .map(str::to_owned),
+        name: name.to_owned(),
+        repository: locked("url"),
+        revision: locked("reference"),
         version: version.strip_prefix('v').unwrap_or(version).to_owned(),
     })
 }
@@ -100,6 +107,7 @@ mod tests {
             directory: None,
             name: name.to_owned(),
             repository: None,
+            revision: None,
             version: version.to_owned(),
         };
         for (text, expected) in [
@@ -114,8 +122,8 @@ mod tests {
             (
                 r#"{"packages": [
                     {"name": "a/a", "version": "dev-main", "dist": {"type": "path", "url": "../a"}},
-                    {"name": "b/b", "version": "dev-main", "source": {"url": "https://example.com/b.git"}, "dist": {"type": "zip", "url": "https://example.com/b.zip"}},
-                    {"name": "c/c", "version": "1.0", "source": null, "dist": {"type": "zip", "url": "https://example.com/c.zip"}}
+                    {"name": "b/b", "version": "dev-main", "source": {"url": "https://example.com/b.git", "reference": "abc123"}, "dist": {"type": "zip", "url": "https://example.com/b.zip"}},
+                    {"name": "c/c", "version": "1.0", "source": null, "dist": {"type": "zip", "url": "https://example.com/c.zip", "reference": "def456"}}
                 ]}"#,
                 vec![
                     Package {
@@ -125,10 +133,12 @@ mod tests {
                     },
                     Package {
                         repository: Some("https://example.com/b.git".to_owned()),
+                        revision: Some("abc123".to_owned()),
                         ..package("b/b", "dev-main", true)
                     },
                     Package {
                         repository: Some("https://example.com/c.zip".to_owned()),
+                        revision: Some("def456".to_owned()),
                         ..package("c/c", "1.0", false)
                     },
                 ],

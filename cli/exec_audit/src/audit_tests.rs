@@ -1,15 +1,19 @@
 use super::{
     AuditError, QueryBazel, no_dependency_sets, parse_locked_for_configured, uncovered_message,
 };
-use crate::audit_locks::bazel_inputs_for_configured;
+use crate::audit_locks::{LockPaths, bazel_inputs_for_configured};
 use core::cell::RefCell;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet};
+use dx_audit::vuln::LockedPackage;
 use dx_error::{DxError, Location};
 use dx_plan::plan;
 use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_test_scratch::{TempDir, tempdir, write_file};
 use dx_tool_resolve::Bazel as _;
 use std::io;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 use std::path::Path;
 
 struct Recorder(RefCell<Vec<Vec<String>>>);
@@ -93,45 +97,185 @@ fn set_without_a_readable_lock_fails() {
     }
 }
 
-fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, String)> {
+fn locked_in(
+    workspace: &Path,
+    ecosystem: Ecosystem,
+    lock: &str,
+    text: &str,
+    manifests: &[&str],
+) -> Result<(Vec<LockedPackage>, LockPaths), AuditError> {
     let set = ResolvedSet {
         dir: String::new(),
         ecosystem,
         locks: vec![lock.to_owned()],
-        manifests: Vec::new(),
+        manifests: manifests.iter().map(|rel| (*rel).to_owned()).collect(),
         name: "deps".to_owned(),
         repository: None,
         unread: None,
     };
     let locks = vec![(lock.to_owned(), text.to_owned())];
-    let (packages, _) =
-        parse_locked_for_configured(Path::new("/ws"), &set, &locks).expect("parses");
+    parse_locked_for_configured(workspace, &set, &locks)
+}
+
+fn found_in(
+    workspace: &Path,
+    ecosystem: Ecosystem,
+    lock: &str,
+    text: &str,
+    manifests: &[&str],
+) -> Vec<(String, String)> {
+    let (packages, _) = locked_in(workspace, ecosystem, lock, text, manifests).expect("parses");
+    packages
+        .into_iter()
+        .map(|package| (package.name, package.source.address()))
+        .collect()
+}
+
+fn locked_names(ecosystem: Ecosystem, lock: &str, text: &str) -> Vec<(String, String)> {
+    let (packages, _) = locked_in(Path::new("/ws"), ecosystem, lock, text, &[]).expect("parses");
     packages
         .into_iter()
         .map(|package| (package.name, package.version))
         .collect()
 }
 
+fn go_mod_with(directory: &str) -> String {
+    format!(
+        "module example.com/app\n\ngo 1.22\n\nrequire example.com/dep v1.0.0\n\nreplace example.com/dep => {directory}\n"
+    )
+}
+
+fn workspace_beside_far() -> TempDir {
+    let scratch = tempdir("audit-directory-");
+    for rel in [
+        "ws/app/near/keep",
+        "ws/libs/near/keep",
+        "far/keep",
+        "wsx/far/keep",
+    ] {
+        write_file(scratch.path(), rel, "");
+    }
+    scratch
+}
+
 #[test]
 fn a_directory_package_is_kept_only_when_it_lies_outside_the_workspace() {
+    let scratch = workspace_beside_far();
+    let root = dx_path::posix(scratch.path());
+    let workspace = scratch.path().join("ws");
     for (directory, kept) in [
-        (".", false),
-        ("..", false),
-        ("../libs/near", false),
-        ("../../far", true),
-        ("near/../../../far", true),
-        ("/ws/libs/near", false),
-        ("/ws", false),
-        ("/ws/../far", true),
-        ("/wsx/far", true),
-        ("/far", true),
+        (".".to_owned(), false),
+        ("..".to_owned(), false),
+        ("../libs/near".to_owned(), false),
+        ("../../far".to_owned(), true),
+        ("near/../../../far".to_owned(), true),
+        (format!("{root}/ws/libs/near"), false),
+        (format!("{root}/ws"), false),
+        (format!("{root}/ws/../far"), true),
+        (format!("{root}/wsx/far"), true),
+        (format!("{root}/far"), true),
     ] {
-        let text = format!(
-            "module example.com/app\n\ngo 1.22\n\nrequire example.com/dep v1.0.0\n\nreplace example.com/dep => {directory}\n"
-        );
-        let names = locked_names(Ecosystem::Go, "app/go.mod", &text);
+        let text = go_mod_with(&directory);
+        let names = found_in(&workspace, Ecosystem::Go, "app/go.mod", &text, &[]);
         assert_eq!(names.len(), usize::from(kept), "{directory}: {names:?}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_leaves_the_workspace_does_not_hide_its_package() {
+    let scratch = workspace_beside_far();
+    let workspace = scratch.path().join("ws");
+    symlink("../../far", workspace.join("libs/linked")).expect("links");
+    assert_eq!(
+        found_in(
+            &workspace,
+            Ecosystem::Go,
+            "app/go.mod",
+            &go_mod_with("../libs/linked"),
+            &[]
+        ),
+        [("example.com/dep".to_owned(), "../libs/linked".to_owned())]
+    );
+    let member = "version = 1\nrequires-python = \">=3.12\"\n\n[manifest]\nmembers = [\"linked\"]\n\n[[package]]\nname = \"linked\"\nversion = \"1.0\"\nsource = { editable = \"libs/linked\" }\n";
+    assert_eq!(
+        found_in(&workspace, Ecosystem::Uv, "uv.lock", member, &[]),
+        [("linked".to_owned(), "libs/linked".to_owned())]
+    );
+}
+
+#[test]
+fn a_directory_that_does_not_resolve_is_an_error() {
+    let scratch = workspace_beside_far();
+    let error = locked_in(
+        &scratch.path().join("ws"),
+        Ecosystem::Go,
+        "app/go.mod",
+        &go_mod_with("../libs/gone"),
+        &[],
+    )
+    .expect_err("a missing folder");
+    let message = error.to_string();
+    assert!(
+        message.starts_with(
+            "could not resolve ../libs/gone, the folder of example.com/dep in app/go.mod: "
+        ),
+        "{message}"
+    );
+}
+
+#[test]
+fn cargo_and_pnpm_packages_outside_the_workspace_are_kept() {
+    let scratch = workspace_beside_far();
+    let root = scratch.path();
+    let workspace = root.join("ws");
+    write_file(
+        root,
+        "ws/rs/Cargo.toml",
+        "[package]\nname = \"app\"\n[dependencies]\nnear = { path = \"near\" }\nfar = { path = \"../../far\" }\n",
+    );
+    write_file(
+        root,
+        "ws/rs/near/Cargo.toml",
+        "[package]\nname = \"near\"\n",
+    );
+    write_file(root, "far/Cargo.toml", "[package]\nname = \"far\"\n");
+    let locked = |names: &[&str]| {
+        let entries: Vec<String> = names
+            .iter()
+            .map(|name| format!("[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n"))
+            .collect();
+        entries.join("\n")
+    };
+    let manifests = ["rs/Cargo.toml"];
+    assert_eq!(
+        found_in(
+            &workspace,
+            Ecosystem::Cargo,
+            "rs/Cargo.lock",
+            &locked(&["app", "far", "near"]),
+            &manifests,
+        ),
+        [("far".to_owned(), "../../far".to_owned())]
+    );
+    let unknown = locked_in(
+        &workspace,
+        Ecosystem::Cargo,
+        "rs/Cargo.lock",
+        &locked(&["app", "lost"]),
+        &manifests,
+    )
+    .expect_err("an undeclared crate")
+    .to_string();
+    assert!(
+        unknown.contains("no Cargo.toml of deps declares the path crate lost"),
+        "{unknown}"
+    );
+    let pnpm = "lockfileVersion: '9.0'\nimporters:\n  app:\n    dependencies:\n      far:\n        specifier: link:../../far\n        version: link:../../far\n      near:\n        specifier: link:../libs/near\n        version: link:../libs/near\n";
+    assert_eq!(
+        found_in(&workspace, Ecosystem::Npm, "pnpm-lock.yaml", pnpm, &[]),
+        [("far".to_owned(), "../far".to_owned())]
+    );
 }
 
 #[test]
@@ -430,7 +574,7 @@ fn bazel_input_problems_name_the_file_they_are_in() {
             place("app/MODULE.bazel.lock", Some(2)),
         ),
     ] {
-        let scratch = dx_test_scratch::tempdir("audit-bazel-places");
+        let scratch = tempdir("audit-bazel-places");
         let root = scratch.path();
         let files = [
             ("MODULE.bazel", Some(module)),

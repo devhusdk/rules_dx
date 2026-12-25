@@ -10,6 +10,11 @@ pub fn parse_opam_locked(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         .into_iter()
         .filter(|item| !opam::is_toolchain(&item.0))
         .map(|(name, pin)| LockedPackage {
+            revision: pin
+                .origin
+                .as_deref()
+                .and_then(|origin| origin.split_once('#'))
+                .map(|(_, commit)| commit.to_owned()),
             source: pin
                 .origin
                 .as_deref()

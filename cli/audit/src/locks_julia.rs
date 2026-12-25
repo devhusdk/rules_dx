@@ -21,6 +21,7 @@ pub fn parse_julia_manifest(text: &str) -> Result<Vec<LockedPackage>, DxError> {
                 None => PackageSource::Registry,
             };
             Some(LockedPackage {
+                revision: package.revision,
                 source,
                 ..LockedPackage::new("julia", package.name, version)
             })

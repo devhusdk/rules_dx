@@ -12,6 +12,7 @@ struct Case {
     package: (&'static str, &'static str),
     parse: fn(&str) -> Result<Vec<LockedPackage>, DxError>,
     reason: &'static str,
+    revision: Option<&'static str>,
 }
 
 const CASES: &[Case] = &[
@@ -24,6 +25,7 @@ const CASES: &[Case] = &[
         package: ("forked", "0.1.0"),
         parse: locks::parse_cargo_lock,
         reason: "comes from the Git repository https://github.com/o/forked",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -34,6 +36,7 @@ const CASES: &[Case] = &[
         package: ("o/forked", "dev-main"),
         parse: locks::parse_composer_lock,
         reason: "comes from the Git repository https://github.com/o/forked.git",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -44,6 +47,7 @@ const CASES: &[Case] = &[
         package: ("forked", COMMIT),
         parse: locks::parse_dub_selections,
         reason: "comes from the Git repository https://github.com/o/forked.git",
+        revision: None,
     },
     Case {
         added: &[(
@@ -54,6 +58,7 @@ const CASES: &[Case] = &[
         package: ("forked", "0.1.0"),
         parse: locks::parse_gemfile_lock,
         reason: "comes from the Git repository https://github.com/o/forked.git",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -64,6 +69,7 @@ const CASES: &[Case] = &[
         package: ("example.com/forked", "v0.1.0"),
         parse: locks::go_locked_packages,
         reason: "comes from the directory ../../forked",
+        revision: None,
     },
     Case {
         added: &[(
@@ -74,6 +80,7 @@ const CASES: &[Case] = &[
         package: ("Forked", "0.1.0"),
         parse: locks::parse_julia_manifest,
         reason: "comes from the Git repository https://github.com/o/Forked.jl.git",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[
@@ -87,6 +94,7 @@ const CASES: &[Case] = &[
         package: ("forked", "0.1.0"),
         parse: locks::parse_opam_locked,
         reason: "comes from the Git repository https://github.com/o/forked.git",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -97,6 +105,7 @@ const CASES: &[Case] = &[
         package: ("github.com/o/forked", "main"),
         parse: locks::parse_package_resolved,
         reason: "comes from the Git repository https://github.com/o/forked.git",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -107,6 +116,7 @@ const CASES: &[Case] = &[
         package: ("o/forked", ""),
         parse: locks::parse_paket_lock,
         reason: "comes from the Git repository https://github.com/o/forked",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -117,6 +127,7 @@ const CASES: &[Case] = &[
         package: ("forked", "0.1.0"),
         parse: locks::parse_pnpm_lock,
         reason: "comes from the Git repository https://codeload.github.com/o/forked/tar.gz/COMMIT",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -127,6 +138,7 @@ const CASES: &[Case] = &[
         package: ("forked", "0.1.0"),
         parse: locks::parse_pubspec_lock,
         reason: "comes from the Git repository https://github.com/o/forked.git",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -137,6 +149,7 @@ const CASES: &[Case] = &[
         package: ("forked", "0.1.0"),
         parse: locks::parse_stack_lock,
         reason: "comes from the Git repository https://github.com/o/forked.git",
+        revision: Some(COMMIT),
     },
     Case {
         added: &[(
@@ -147,6 +160,7 @@ const CASES: &[Case] = &[
         package: ("forked", "0.1.0"),
         parse: locks::parse_uv_lock,
         reason: "comes from the Git repository https://github.com/o/forked.git",
+        revision: Some(COMMIT),
     },
 ];
 
@@ -193,6 +207,7 @@ fn a_git_or_path_package_in_a_real_lock_is_reported_with_its_source() {
             .find(|entry| entry.name == package)
             .expect(name);
         assert_eq!(added.version, version, "{name}");
+        assert_eq!(added.revision.as_deref(), case.revision, "{name}");
         assert_ne!(added.source, PackageSource::Registry, "{name}");
     }
 }

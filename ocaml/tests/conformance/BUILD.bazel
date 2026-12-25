@@ -10,91 +10,61 @@ package(
 
 ocaml_module(
     name = "greet",
-    struct = "greet.ml",
+    src = "greet.ml",
     target_compatible_with = OCAML_COMPATIBLE_WITH,
 )
 
 ocaml_module(
     name = "lint_dirty",
-    struct = "lint_dirty.ml",
+    src = "lint_dirty.ml",
     tags = ["manual"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
 )
 
 ocaml_module(
     name = "format_dirty",
-    struct = "format_dirty.ml",
+    src = "format_dirty.ml",
     tags = ["manual"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
 )
 
-ocaml_module(
-    name = "main",
-    struct = "main.ml",
+ocaml_binary(
+    name = "hello",
+    main = "main.ml",
     target_compatible_with = OCAML_COMPATIBLE_WITH,
     deps = [":greet"],
 )
 
 ocaml_binary(
-    name = "hello",
-    main = ":main",
-    target_compatible_with = OCAML_COMPATIBLE_WITH,
-)
-
-ocaml_module(
-    name = "lock_main",
-    struct = "lock_main.ml",
+    name = "lock_hello",
+    main = "lock_main.ml",
     target_compatible_with = OCAML_COMPATIBLE_WITH,
     deps = ["@ocaml_app//astring"],
 )
 
 ocaml_binary(
-    name = "lock_hello",
-    main = ":lock_main",
-    target_compatible_with = OCAML_COMPATIBLE_WITH,
-)
-
-ocaml_module(
-    name = "runfiles_main",
-    struct = "runfiles_main.ml",
-    target_compatible_with = OCAML_COMPATIBLE_WITH,
-)
-
-ocaml_binary(
     name = "runfiles_hello",
     data = ["data.txt"],
-    main = ":runfiles_main",
+    main = "runfiles_main.ml",
     target_compatible_with = OCAML_COMPATIBLE_WITH,
-)
-
-ocaml_module(
-    name = "passing",
-    struct = "passing.ml",
-    target_compatible_with = OCAML_COMPATIBLE_WITH,
-    deps = [":greet"],
-)
-
-ocaml_module(
-    name = "failing",
-    struct = "failing.ml",
-    target_compatible_with = OCAML_COMPATIBLE_WITH,
-    deps = [":greet"],
 )
 
 ocaml_test(
     name = "pass_subject_test",
     size = "small",
-    main = ":passing",
+    main = "passing.ml",
     tags = ["manual"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
+    deps = [":greet"],
 )
 
 ocaml_test(
     name = "fail_subject_test",
     size = "small",
-    main = ":failing",
+    main = "failing.ml",
     tags = ["manual"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
+    deps = [":greet"],
 )
 
 dx_conformance_suite(

@@ -61,10 +61,10 @@ Only targets tagged `dx-fuzz` run. A target tagged `manual` runs only when a sco
 Declare fuzz targets in a `BUILD` file, the file in each package directory that lists its targets. Every `<lang>_fuzz_test` macro has the same shape:
 
 - `<name>` is the `dx-fuzz` target dx runs.
-- `<name>_bin` is the private program.
+- `<name>_bin` is the private program. `ocaml_fuzz_test` has none: `<name>` holds the source itself.
 - `<name>_run` is the runner dx calls.
 
-`args` and `target_compatible_with` go to `<name>`. `go_fuzz_test` and `ocaml_fuzz_test` also pass `size`, `timeout`, `env`, `data`, `flaky`, `local` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. Your `tags` are merged with `dx-fuzz`.
+`args` and `target_compatible_with` go to `<name>`. `go_fuzz_test` also passes `size`, `timeout`, `env`, `data`, `flaky`, `local` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. `ocaml_fuzz_test` takes the attributes of `ocaml_test`. Your `tags` are merged with `dx-fuzz`.
 
 | Language | Macro | Load from | Notes |
 | --- | --- | --- | --- |

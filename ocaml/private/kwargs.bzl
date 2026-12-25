@@ -32,9 +32,9 @@ def ocaml_default_module_name(name, sig):
         return name
     return None
 
-def ocaml_coverage_kwargs(kwargs, struct, package, coverage_ppx = False):
-    """Returns kwargs that run the bisect_ppx instrumenter over struct when `bazel coverage` runs."""
-    if type(struct) != "string" or not struct.endswith(".ml"):
+def ocaml_coverage_kwargs(kwargs, src, package, coverage_ppx = False):
+    """Returns kwargs that run the bisect_ppx instrumenter over src when `bazel coverage` runs."""
+    if type(src) != "string" or not src.endswith(".ml"):
         return kwargs
     own_ppx = kwargs.get("ppx") != None
     if own_ppx and not coverage_ppx:
@@ -42,7 +42,7 @@ def ocaml_coverage_kwargs(kwargs, struct, package, coverage_ppx = False):
     out = dict(kwargs)
     if not own_ppx:
         out["ppx"] = select({COVERAGE_ACTIVE: BISECT_DRIVER, "//conditions:default": None})
-    loc_args = select({COVERAGE_ACTIVE: ["-loc-filename", package + "/" + struct], "//conditions:default": []})
+    loc_args = select({COVERAGE_ACTIVE: ["-loc-filename", package + "/" + src], "//conditions:default": []})
     out["ppx_args"] = (out.get("ppx_args") or []) + loc_args
     out["deps"] = (out.get("deps") or []) + select({COVERAGE_ACTIVE: [BISECT_RUNTIME], "//conditions:default": []})
     out["opts"] = (out.get("opts") or []) + select({COVERAGE_ACTIVE: ["-w", "-33"], "//conditions:default": []})

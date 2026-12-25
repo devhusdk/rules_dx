@@ -12,27 +12,20 @@ ocaml_signature(
 
 ocaml_module(
     name = "ledger",
+    src = "ledger.ml",
     sig = ":ledger_sig",
-    struct = "ledger.ml",
     deps = [
         "//ocaml/tests/fixtures/ocaml_app/lexer:tokens",
         "@ocaml_app//astring",
     ],
 )
 
-ocaml_module(
-    name = "ledger_test_main",
-    testonly = True,
-    struct = "ledger_test.ml",
+ocaml_test(
+    name = "ledger_test",
     deps = [
         ":ledger",
         "@ocaml_app//either",
     ],
-)
-
-ocaml_test(
-    name = "ledger_test",
-    main = ":ledger_test_main",
 )
 
 real_source_target(

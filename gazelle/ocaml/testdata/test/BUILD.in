@@ -1,0 +1,6 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_test")
+
+ocaml_test(
+    name = "kept_test",
+    deps = [":greet"],
+)

@@ -800,7 +800,7 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, binary 
 		if !ok {
 			return
 		}
-		attrs := []string{"srcs", "hdrs", "moc_hdrs", "main", "struct"}
+		attrs := []string{"srcs", "hdrs", "moc_hdrs", "main"}
 		if fn, fnOK := call.X.(*build.Ident); fnOK {
 			if _, owned := kinds[fn.Name]; owned {
 				if regenerated(fn.Name, ruleName(call)) {

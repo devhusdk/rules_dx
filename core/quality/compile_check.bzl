@@ -343,7 +343,7 @@ def _compile_check_impl(target, ctx):
             source = srcs[0]
         if spec.tool == "ocaml":
             files = ctx.rule.files
-            owned = [f.path for f in getattr(files, "struct", []) + getattr(files, "sig", []) + getattr(files, "src", []) if f.path.endswith(".ml") or f.path.endswith(".mli")]
+            owned = [f.path for f in getattr(files, "main", []) + getattr(files, "sig", []) + getattr(files, "src", []) if f.path.endswith(".ml") or f.path.endswith(".mli")]
             for pair in ocaml_aliases(rewritten.staged, owned):
                 command += ["--alias", pair[0], pair[1]]
         command += ["--"] + rewritten.argv

@@ -29,22 +29,16 @@ cc_test(
 
 ocaml_module(
     name = "stub_binding",
+    src = "stub_binding.ml",
     cc_deps = [":stub"],
-    struct = "stub_binding.ml",
-)
-
-ocaml_module(
-    name = "native_test_main",
-    testonly = True,
-    struct = "native_test.ml",
-    deps = [":stub_binding"],
 )
 
 ocaml_test(
     name = "native_test_bin",
     data = ["data.txt"],
-    main = ":native_test_main",
+    main = "native_test.ml",
     target_compatible_with = only_on(["//ocaml/private/toolchain:emitter_sys"]),
+    deps = [":stub_binding"],
 )
 
 sys_cell_test(

@@ -261,21 +261,6 @@ def wrapper_shape_kwargs_tests(name):
                 "select",
             ),
             expect_equal(
-                "library upstream visibility override",
-                dx_wrap_upstream_kwargs({}, ["lib.cc"], ["//pkg:__pkg__"])["visibility"],
-                ["//pkg:__pkg__"],
-            ),
-            expect_equal(
-                "test upstream visibility override",
-                dx_test_upstream_kwargs({}, ["a_test.go"], ["//pkg:__pkg__"])["visibility"],
-                ["//pkg:__pkg__"],
-            ),
-            expect_equal(
-                "binary upstream visibility override",
-                dx_binary_upstream_kwargs({}, [], ["//pkg:__pkg__"])["visibility"],
-                ["//pkg:__pkg__"],
-            ),
-            expect_equal(
                 "src path skips non-strings",
                 dx_src_path("pkg", None),
                 None,

@@ -78,9 +78,9 @@ of a deploy target publishes only with `DX_DEPLOY_LIVE=1`.
 ## Attributes every rule takes
 
 `size_budget` is optional, such as `25MB`. Use a decimal `B`, `KB`, `MB` or
-`GB` amount. Every `*_deploy` macro takes it except `homebrew_tap_deploy` and
-`linux_package_deploy`. The build fails when the published files together are
-larger, and prints both sizes in bytes. Empty means no budget.
+`GB` amount. Every `*_deploy` macro takes it except `homebrew_tap_deploy`. The
+build fails when the published files together are larger, and prints both sizes
+in bytes. Leave it out for no budget.
 
 `sbom` is optional. It is a [`sbom`](#sbom) target, and every `*_deploy` macro
 takes it. `dx deploy` prints `SBOM of <label>: <file> <n> packages`.
@@ -1411,12 +1411,15 @@ octopus_deploy(
     channel = "Default",
     deploy_to = ["Production"],
     project = "octopus_demo",
+    registry_url = "https://octopus.example.com",
     srcs = ":octopus_demo_package",
 )
 ```
 
 - `srcs`: required. One `.tar.gz` named `<package>.<version>.tar.gz`.
 - `project`: required. The Octopus project.
+- `registry_url`: required. The server, an https URL. `OCTOPUS_URL` overrides
+  it.
 - `package`: the Octopus package id. Defaults to `name`.
 - `channel`: defaults to `Default`.
 - `version`: empty by default, which takes the version from the archive file
@@ -1424,8 +1427,6 @@ octopus_deploy(
 - `deploy_to`: the environments to deploy the release to. Defaults to `[]`.
 - `space`: empty by default, which means the default space. `OCTOPUS_SPACE`
   overrides it.
-- `registry_url`: the server, an https URL. Defaults to
-  `https://octopus.example.invalid`. `OCTOPUS_URL` overrides it.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Check it first. This needs no credentials and pushes nothing:
@@ -1442,13 +1443,11 @@ sends nothing.
 Before you publish, you need:
 
 - An Octopus API key for `OCTOPUS_API_TOKEN`.
-- The server URL in `OCTOPUS_URL`, unless `registry_url` already names it.
 
 Publish:
 
 ```sh
 OCTOPUS_PUBLISH_APPROVED=1 OCTOPUS_API_TOKEN=... \
-OCTOPUS_URL=https://octopus.example.com \
 dx deploy --apply //pkg:octopus_demo
 ```
 
@@ -1476,7 +1475,6 @@ deployment step.
 A live run refuses, with exit code 1, when:
 
 - The version is `0.0.0` or `0.0.0-dryrun`.
-- The server is the default `registry_url` and `OCTOPUS_URL` is not set.
 - The server URL is not https, or holds a user or password.
 - `OCTOPUS_API_TOKEN` is missing.
 - `OCTOPUS_PUBLISH_APPROVED=1` is missing.
@@ -1882,10 +1880,11 @@ opam_deploy(
 )
 ```
 
-- `package`: required. Letters, digits, `_`, `+` and `-`.
 - `version`: required. Letters, digits, `.`, `_`, `+`, `~` and `-`.
 - `opam_file`: required. A file named `opam`. A `name:` or `version:` field
   in it must equal `package` and `version`.
+- `package`: the package name. Defaults to `name`. Letters, digits, `_`, `+`
+  and `-`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Check it first. This needs no credentials and contacts nothing:

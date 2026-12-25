@@ -20,6 +20,11 @@ An import from a module that `go.mod` requires directly resolves to
 `@<repo>//<package>`. A module required only as `// indirect` fails, with a
 hint to require it directly.
 
+## Tests
+
+A `go_test` without a test, example, fuzz target or benchmark fails. A filter
+that matches nothing, an empty shard or a skipped test does not.
+
 ## Quality
 
 | Check | Default tools |

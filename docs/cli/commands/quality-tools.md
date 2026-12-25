@@ -77,7 +77,6 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 - The flag is `tool_<name>` for most tools. `errcheck`, `govet` and `staticcheck` share `tool_golint`. `trivy_config` and `trivy_image_config` share `tool_trivy`. `avro_tools` uses `tool_avro`.
 - Compilers and other tools that come from a Bazel toolchain, such as `clippy`, have no flag. Change the toolchain instead.
-- dx passes a subcommand name as the first argument to three tools: `quality_markdown` to `markdown_check`, `quality_notebook` to `notebook_outputs` and `quality_xml` to `xml_check`. Your own build must accept it.
 - A flag that names any other kind of target fails and tells you how to wrap it.
 - `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
 

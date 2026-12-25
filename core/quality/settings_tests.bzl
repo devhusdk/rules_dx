@@ -52,7 +52,7 @@ def settings_unit_tests(name):
         checks.append(expect_equal(case, customized_policy(resolve(tool_tags, settings_tags, _CATALOG), _CATALOG), policy))
     for case, (tool_tags, settings_tags, error) in _ERRORS.items():
         found = resolve(tool_tags, settings_tags, _CATALOG)
-        checks.append(expect_equal(case, [found.error, found.tag], [error, (tool_tags + settings_tags)[-1]]))
+        checks.append(expect_equal(case, [found.error, found.tags], [error, tool_tags + settings_tags]))
     starlark_test(
         name = name,
         checks = checks,

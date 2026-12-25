@@ -9,13 +9,13 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:platform.bzl", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
-load(":app.bzl", _erlang_app = "erlang_app", _test_erlang_app = "test_erlang_app")
-load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts")
+load(":app.bzl", _erlang_app = "erlang_app", _erlang_test_app = "erlang_test_app")
+load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts", _module_name = "module_name")
 load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
 load(":eunit.bzl", _eunit_test = "eunit_test")
@@ -210,10 +210,6 @@ _erlang_forward_test = dx_executable_forward_rule(
     ),
 )
 
-def ct_suite_source(suite_name):
-    """Returns the source file one Common Test suite compiles."""
-    return "test/" + suite_name + ".erl"
-
 def _listed(kwargs, attrs):
     entries = []
     for attr in attrs:
@@ -231,7 +227,9 @@ def app_sources(kwargs, glob = None):
     excluded = [entry for entry in _listed(kwargs, ["extra_srcs", "extra_hdrs"]) if not is_label(entry)]
     return glob(ERLANG_SOURCE_GLOBS, exclude = excluded, allow_empty = True)
 
-def _app(upstream_macro, defaults, name, testonly, visibility, kwargs):
+TEST_APP_SUFFIX = "_test_app"
+
+def _declare_app(upstream_macro, defaults, name, testonly, visibility, kwargs):
     kwargs = erlang_erlc_kwargs(kwargs, defaults, test = testonly)
     tags = kwargs.pop("tags", None)
     nifs = kwargs.pop("nifs", [])
@@ -432,13 +430,17 @@ erlang_release = rule(
     provides = [DefaultInfo],
 )
 
-def erlang_app(name = "erlang_app", visibility = None, testonly = False, **kwargs):
-    """Compiles one Erlang application from src/ and include/ and writes its .app file."""
-    _app(_erlang_app, _DEFAULT_ERLC_OPTS, name, testonly, visibility, kwargs)
+def _test_opts(kwargs):
+    """Returns the kwargs of an app for its test variant, with TEST defined on top of its own erlc_opts."""
+    if kwargs.get("erlc_opts") == None:
+        return kwargs
+    return kwargs | {"erlc_opts": kwargs["erlc_opts"] + ["-DTEST=1"]}
 
-def erlang_test_app(name = "test_erlang_app", visibility = None, **kwargs):
-    """Compiles one Erlang application with the test erlc options, for its tests."""
-    _app(_test_erlang_app, _DEFAULT_TEST_ERLC_OPTS, name, True, visibility, kwargs)
+def erlang_app(name, app_name = None, visibility = None, testonly = False, **kwargs):
+    """Compiles the application app_name, by default name, from src/ and include/, and writes its .app file. Tests use <name>_test_app, the same app built with TEST defined."""
+    kwargs["app_name"] = app_name or name
+    _declare_app(_erlang_app, _DEFAULT_ERLC_OPTS, name, testonly, visibility, kwargs)
+    _declare_app(_erlang_test_app, _DEFAULT_TEST_ERLC_OPTS, name + TEST_APP_SUFFIX, True, visibility, _test_opts(kwargs))
 
 def _warning_erlc_opts_impl(ctx):
     base = ctx.attr.base[_ErlcOptsInfo].values if ctx.attr.base else []
@@ -484,13 +486,6 @@ def erlang_escript_archive(name, visibility = None, **kwargs):
         **dx_binary_forward_kwargs(kwargs),
     )
 
-def erlang_eunit_test(name = "eunit", *, visibility = None, **kwargs):
-    """Runs EUnit on the modules of target or on eunit_mods. target and deps are the apps under test."""
-    kwargs = erlang_kwargs(kwargs)
-    target = kwargs.get("target")
-    apps = ([target] if target else []) + (kwargs.get("deps") or [])
-    dx_wrap_test(name, _eunit_test, _erlang_forward_test, None, visibility = visibility, extra_forward_kwargs = {"apps": apps}, **kwargs)
-
 LOCAL_NODE_ARGS = ["-sname", "undefined", "-start_epmd", "false"]
 
 def ct_run_args(extra_args):
@@ -502,52 +497,72 @@ def ct_run_args(extra_args):
         return extra_args
     return LOCAL_NODE_ARGS + extra_args
 
-def _ct_suite_bytecode(suite, kwargs):
-    """Compiles test/<suite>.erl, popping the compile attributes from kwargs."""
-    bytecode = suite + "_beam_files"
-    common = {"target_compatible_with": kwargs.get("target_compatible_with"), "testonly": True}
-    _erlc_opts(name = bytecode + "_erlc_opts", values = kwargs.pop("erlc_opts"), visibility = ["//visibility:private"], **common)
+def test_app_label(app):
+    """Returns the label of the test variant of the erlang_app at `app`."""
+    label = native.package_relative_label(app)
+    return label.same_package_label(label.name + TEST_APP_SUFFIX)
+
+def split_test_sources(srcs):
+    """Returns the sources and the headers of a test's srcs."""
+    return [src for src in srcs if not src.endswith(".hrl")], [src for src in srcs if src.endswith(".hrl")]
+
+def _test_bytecode(name, srcs, hdrs, app, kwargs):
+    """Compiles the test modules into <name>/ against `app`, popping the compile attributes from kwargs."""
+    erlc_opts = kwargs.pop("erlc_opts")
+    if not srcs:
+        return []
+    common = {"target_compatible_with": kwargs.get("target_compatible_with"), "tags": kwargs.get("tags"), "testonly": True}
+    _erlc_opts(name = name + "_erlc_opts", values = erlc_opts, visibility = ["//visibility:private"], **common)
     _erlang_bytecode(
-        name = bytecode,
-        srcs = [ct_suite_source(suite)] + kwargs.pop("additional_srcs", []),
-        hdrs = native.glob(["include/*.hrl", "src/*.hrl"] + kwargs.pop("additional_hdrs", []), allow_empty = True),
-        erlc_opts = ":" + bytecode + "_erlc_opts",
-        dest = "test",
-        deps = [":test_erlang_app"] + (kwargs.get("deps") or []),
+        name = name,
+        srcs = srcs,
+        hdrs = native.glob(["include/**/*.hrl", "src/**/*.hrl"], exclude = [hdr for hdr in hdrs if not is_label(hdr)], allow_empty = True) + hdrs,
+        erlc_opts = ":" + name + "_erlc_opts",
+        dest = name,
+        deps = [app] + (kwargs.get("deps") or []),
         **common,
     )
+    return [":" + name]
 
-def erlang_ct_suite_test(name, *, suite_name = "", visibility = None, **kwargs):
-    """Compiles test/<suite_name>.erl and runs it as a Common Test suite."""
+def _test(upstream_rule, name, srcs, app, visibility, kwargs, data = []):
     kwargs = erlang_erlc_kwargs(kwargs, _DEFAULT_TEST_ERLC_OPTS, test = True)
-    suite = suite_name if suite_name != "" else name
-    kwargs["ct_run_extra_args"] = ct_run_args(kwargs.get("ct_run_extra_args", []))
+    app = test_app_label(app)
+    deps = (kwargs.get("deps") or []) + (kwargs.pop("runtime_deps", None) or [])
+    erl, hdrs = split_test_sources(srcs)
     upstream = dx_test_upstream_kwargs(kwargs)
-    _ct_suite_bytecode(suite, upstream)
-    _ct_test(
+    compiled = _test_bytecode(name + "_modules", erl, hdrs, app, upstream)
+    upstream_rule(
         name = name + "_upstream",
-        suite_name = suite,
-        compiled_suites = [":" + suite + "_beam_files"],
-        data = native.glob(["test/" + suite + "_data/**/*"], allow_empty = True) + (upstream.pop("data", None) or []),
-        deps = [":test_erlang_app"] + (upstream.pop("deps", None) or []) + (upstream.pop("runtime_deps", None) or []),
-        **upstream,
+        app = app,
+        compiled_suites = compiled,
+        **(upstream | {"data": data + (upstream.get("data") or []), "deps": deps}),
     )
     _erlang_forward_test(
         name = name,
         testonly = True,
         upstream = ":" + name + "_upstream",
-        srcs = [ct_suite_source(suite)],
-        apps = [":test_erlang_app"] + (kwargs.get("deps") or []) + (kwargs.get("runtime_deps") or []),
+        srcs = srcs,
+        apps = [app] + deps,
         visibility = visibility,
         **dx_test_forward_kwargs(kwargs),
     )
 
+def erlang_test(name, *, app, srcs = [], visibility = None, **kwargs):
+    """Runs EUnit on the modules of app, which names an erlang_app itself, and on the test modules in srcs."""
+    _test(_eunit_test, name, srcs, app, visibility, kwargs)
+
+def erlang_ct_test(name, *, srcs, app, visibility = None, **kwargs):
+    """Runs the one *_SUITE.erl in srcs with Common Test against app, which names an erlang_app itself. The other srcs are compiled with it."""
+    suites = [_module_name(src) for src in srcs if src.endswith("_SUITE.erl")]
+    data = native.glob(["test/" + suite + "_data/**/*" for suite in suites], allow_empty = True)
+    _test(_ct_test, name, srcs, app, visibility, kwargs | {"ct_run_extra_args": ct_run_args(kwargs.get("ct_run_extra_args", []))}, data)
+
 _erlang_benchmark_lib = dx_private_dep_rule(
-    Label("//erlang/private/bench:erlang_app"),
+    Label("//erlang/private/bench:dx_bench"),
     [_ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
     "Provides the dx_bench app erlang_bench loads.",
 )
 
-def erlang_bench(name, *, suite_name = "", tags = None, runtime_deps = None, **kwargs):
-    """ct_suite run by dx bench: dx_bench:run in the suite runs erlperf and writes dx-bench.json."""
-    dx_lib_bench_test(name, _erlang_benchmark_lib, erlang_ct_suite_test, dict(kwargs, suite_name = suite_name, runtime_deps = runtime_deps), tags = tags, deps_attr = "runtime_deps")
+def erlang_bench(name, *, srcs, app, tags = None, runtime_deps = None, **kwargs):
+    """erlang_ct_test run by dx bench: dx_bench:run in the suite runs erlperf and writes dx-bench.json."""
+    dx_lib_bench_test(name, _erlang_benchmark_lib, erlang_ct_test, dict(kwargs, srcs = srcs, app = app, runtime_deps = runtime_deps), tags = tags, deps_attr = "runtime_deps")

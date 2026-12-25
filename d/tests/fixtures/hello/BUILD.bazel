@@ -26,6 +26,13 @@ d_test(
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 
+d_test(
+    name = "own_main_test",
+    size = "small",
+    srcs = ["own_main_test.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,

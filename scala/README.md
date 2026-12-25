@@ -28,6 +28,12 @@ Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
 2.13, using a class from a dependency that is not in the target's own `deps` is
 such a warning. Other attributes pass through to `rules_scala`.
 
+## Tests
+
+A `scala_test` whose suites have no test fails. A filter that matches nothing,
+or an ignored test, does not. The same holds for a `main_class` of
+`org.junit.platform.console.ConsoleLauncher`, the JUnit console launcher.
+
 ## Quality
 
 | Check | Default tools |
@@ -97,8 +103,8 @@ rules_dx builds with Scala 2.13.18 by default, and with 3.3.9 for targets that
 ask for it. To choose your own versions, add this to your `MODULE.bazel`:
 
 ```starlark
-scala_config = use_extension("@rules_dx//scala:extensions.bzl", "scala_config")
-scala_config.settings(
+scala = use_extension("@rules_dx//scala:extensions.bzl", "scala")
+scala.toolchain(
     scala_version = "2.13.18",
     scala_versions = ["3.3.9", "2.12.21"],
 )
@@ -108,7 +114,7 @@ scala_config.settings(
 sets up a compiler and a test toolchain for each one. A target picks a version
 with the `@rules_scala_config//:scala_version` build setting, for example
 `--@rules_scala_config//:scala_version=2.12.21`. Only your root module's
-`settings` count, and it may appear once.
+`toolchain` tag counts, and it may appear once.
 
 ## Platforms
 

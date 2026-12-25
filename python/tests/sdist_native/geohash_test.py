@@ -8,6 +8,7 @@ from pathlib import Path
 
 import _geohash
 import geohash
+import pytest
 
 PE32_PLUS_MAGIC = 0x20B
 COORDINATE_TOLERANCE = 1e-6
@@ -54,6 +55,7 @@ def test_extension_is_compiled() -> None:
     assert path.endswith(sysconfig.get_config_var("EXT_SUFFIX"))
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="PE imports only exist on Windows")
 def test_windows_extension_imports() -> None:
     """The Windows extension imports the Python and C runtime DLLs."""
     path = _geohash.__file__
@@ -75,10 +77,3 @@ def test_round_trip() -> None:
     lat, lon = geohash.decode(encoded)
     assert abs(lat - 37.7749) < COORDINATE_TOLERANCE
     assert abs(lon + 122.4194) < COORDINATE_TOLERANCE
-
-
-if __name__ == "__main__":
-    test_extension_is_compiled()
-    if sys.platform == "win32":
-        test_windows_extension_imports()
-    test_round_trip()

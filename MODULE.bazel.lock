@@ -249,9 +249,9 @@
     "https://bcr.bazel.build/modules/grpc/1.86.1.bcr.1/MODULE.bazel": "dc0b10b331caf2bd6fe25e022f8eb4a8fe3c4dd510e146dea9c3b87b5f470ca6",
     "https://bcr.bazel.build/modules/grpc/1.86.1.bcr.1/source.json": "1f472b346a834ecaba78de811f14a49523c5027cce158c8b27aa1ad1d0c263a2",
     "https://bcr.bazel.build/modules/hermetic_launcher/0.0.17/MODULE.bazel": "afa67883ae04001c93578f80c39e5ec9231ae670978bc380778baf66e1936ad5",
-    "https://bcr.bazel.build/modules/hermetic_launcher/0.0.18/MODULE.bazel": "b9726af3389393bff895a5cb3c2dfc6e966a2adeeb43a4775cc5a17e6ec5600c",
-    "https://bcr.bazel.build/modules/hermetic_launcher/0.0.18/source.json": "baa88f0d473385a657b4576f6247971cf0529521105fe09d6529e7b4a31a7f5f",
     "https://bcr.bazel.build/modules/hermetic_launcher/0.0.8/MODULE.bazel": "3be7b0faca6f1e69e89197999e0b01ce058c42f3e764ef028466f7e0ff77c761",
+    "https://bcr.bazel.build/modules/hermetic_launcher/1.0.0/MODULE.bazel": "5e037f406e2b85e405e729f7f1c46ce2fc6bb1f4dfb49febb4586cd23c674075",
+    "https://bcr.bazel.build/modules/hermetic_launcher/1.0.0/source.json": "9311bb48e243b0e5b1324185bea26989963130e11bd2ab461dd7df70ee5a3ea4",
     "https://bcr.bazel.build/modules/jq.bzl/0.1.0/MODULE.bazel": "2ce69b1af49952cd4121a9c3055faa679e748ce774c7f1fda9657f936cae902f",
     "https://bcr.bazel.build/modules/jq.bzl/0.4.0/MODULE.bazel": "a7b39b37589f2b0dad53fd6c1ccaabbdb290330caa920d7ef3e6aad068cd4ab2",
     "https://bcr.bazel.build/modules/jq.bzl/0.4.0/source.json": "52ec7530c4618e03f634b30ff719814a68d7d39c235938b7aa2abbfe1eb1c52c",
@@ -441,7 +441,7 @@
   "moduleExtensions": {
     "//zig/private:rules_zig.bzl%zig_sdk": {
       "general": {
-        "bzlTransitiveDigest": "OHC4XUUbCK9pWOidBC8+pX2Bk3WtjVjpDYwkidvVib8=",
+        "bzlTransitiveDigest": "CkyWEIU49IzmOgGyR1XS67RLRdIvdqOEW82ZzCI3o5Y=",
         "usagesDigest": "S7O3Cg3T3mCXra1TypvhcAPZAQrzhqCW+Cc+mpmr3OA=",
         "recordedInputs": [
           "REPO_MAPPING:,rules_zig +dx_pins+rules_zig",
@@ -701,7 +701,7 @@
     },
     "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "rYG++cETRPqmb28omfqiN2eQvhT8PxF5ZTCx+YKzxmU=",
+        "bzlTransitiveDigest": "ZFgJVybAsFCofJ69lWrM1bS21nkKUB+eNt4kZtSaf38=",
         "usagesDigest": "C8LTEJ1/3xMuWGJAGrH+0UKMrkswVxtipTnkSzcaosI=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -745,7 +745,7 @@
     },
     "@@envoy_api+//bazel:extensions.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "/yBvDd4KcmzOikngEw6kB0orD0vGcBaVGtuWdEKSKig=",
+        "bzlTransitiveDigest": "+yFDPT1Q45i5/3ye+fu0oPV80H52zIMpvD22LleevIM=",
         "usagesDigest": "RsCGSd/Kk0py4QO84+bb2XIkg2ofXj2LH/JmYfAgHy8=",
         "recordedInputs": [
           "REPO_MAPPING:envoy_api+,bazel_tools bazel_tools",
@@ -788,7 +788,7 @@
     },
     "@@gcc_toolchain+//:internal.bzl%non_bazel_dependencies": {
       "general": {
-        "bzlTransitiveDigest": "VnmidHkabnyxH9bMIKb4cr7Sj3ruh4pCU/SV4DUWXwY=",
+        "bzlTransitiveDigest": "2KzsLs1wITQ0rYjJWX7EfgsmS9BYIJLNPtlo5y33uzw=",
         "usagesDigest": "t/3f9w125fzGWICaXGVkcf6vdEfgB5pdHmHtGOnPCSg=",
         "recordedInputs": [
           "REPO_MAPPING:gcc_toolchain+,bazel_tools bazel_tools",
@@ -870,7 +870,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "HEy4vb6GIoxAe5CYGFA6O4xtXdaC8z0UYH6FsR+MlmQ=",
+        "bzlTransitiveDigest": "8+wkHsXrsKxOKEL2H8s8vThiw/qhuHwNf4If82L3nPE=",
         "usagesDigest": "vR/jMlLkEgrAy3URWLQ7PAcbL4OgGyU6d8mNgtUMuIg=",
         "recordedInputs": [
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",
@@ -2238,7 +2238,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "g7Amf5LZyrPhCCo3gYtBAB4ju4SVqUWCqTwFhZYe6cU=",
+        "bzlTransitiveDigest": "Q4QDSJBH9bcvjXdjPAI0FiPCznjRpf1YdG0tHfFlS40=",
         "usagesDigest": "8x90k6bxs3n2hZE7Pc/gMTBYzDq2aMm14x2t81lJ0YU=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
@@ -3465,7 +3465,7 @@
     },
     "@@rules_python+//python/uv:uv.bzl%uv": {
       "general": {
-        "bzlTransitiveDigest": "9STEzExn1xFFd8k84sGRiGrQ9i4lwsSodyY4WofyGMo=",
+        "bzlTransitiveDigest": "Rob8OtiLPDQTYLOl9keo912dFVTsGBbujalroryAuww=",
         "usagesDigest": "VByIr/QV1FuKHpAU7pqJ+Qex1SOe2rhV4z0CULCEsTk=",
         "recordedInputs": [
           "REPO_MAPPING:rules_python+,bazel_tools bazel_tools",
@@ -3574,8 +3574,8 @@
   },
   "facts": {
     "//cli/bep/proto:repo.bzl%build_event_stream": {
-      "devhusdk/10.0.0-dx11": {
-        "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto": "6842c65636dab9110b282375f34c912bf4d8dab2003039fab28a2d4fb0354154",
+      "devhusdk/10.0.0-dx12": {
+        "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto": "6d7aa35294c84a5744766287eac67ef7c2258bc8deaf6f7b508db04d858fded8",
         "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto": "679135cd318b1e13b920ded15094dc80a3483bb0c34514daeaa098b5fe334375",
         "src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto": "e29d3d47a0c0d8a4addf6f25a4b4794956220744a488841560db55011afd8fd1"
       }
@@ -3987,13 +3987,13 @@
       "sha512/v1:nunitlite/3.14.0": "sha512-0TEZNUokBNFu03MYqaFdaWQrYNRwuLI5k1IR1ly/p3DUVLq48a+Ig5uVWjI6t1OKOkrS/cIKkl+FkQE+2nRboQ=="
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
-      "devhusdk/10.0.0-dx11": {
-        "darwin-arm64": "4f6ee0ce661fd368ef01b47c5a8cd2e63549148dc2b2506f05fac8a90a87dcf0",
-        "darwin-x86_64": "004e124a2f39995736ff39b708b7e761fb23ef49ccf7ffde0aeecbe15dad91b9",
-        "linux-arm64": "5eb7acf23087a045dfbdae55b53bb510045d3c02d3e3bace312e8a8f002c9744",
-        "linux-x86_64": "a8c3a34aed58e13704183c6b08bf3ceafe59e4e84a0a6cd579e7a8dbe776162d",
-        "windows-arm64": "d781aa79bb8d286483107ccc44977b3b6024850153ce07871259ed12893f3e21",
-        "windows-x86_64": "e209a6e3fdf2c4fd9a2a9cbd03358a2358acfa97738d2cb58c7c672775a96ff2"
+      "devhusdk/10.0.0-dx12": {
+        "darwin-arm64": "2e555fd0ec8dbf34fa8b38e59bb12f5e257ca8c86715a436174c74b00a3c194d",
+        "darwin-x86_64": "699f1b706659efb93c8f6819da2030bc340a1457ec4d5950a5ad911b982abbb4",
+        "linux-arm64": "9475a1f6dd390879d1027393a5f6391ecfb754d3317274913cdfd836df9d5cf0",
+        "linux-x86_64": "761eb68c1e8f7134ff388c42b466fc1115416943d28147669d1032947db14da2",
+        "windows-arm64": "25384440939c1b8293fed58d264cd28b6c21e7e600d6f6407b40ba9fc09d7ad9",
+        "windows-x86_64": "2fa0f7b3d3ab7a9b87709c4aba6cf30f302f067a5d1363d4300082862d0c3861"
       }
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {
@@ -6849,13 +6849,10 @@
       "semver_1.0.28": "{\"dependencies\":[{\"default_features\":false,\"kind\":\"dev\",\"name\":\"criterion\",\"req\":\"^0.8\",\"target\":\"cfg(not(miri))\"},{\"default_features\":false,\"name\":\"serde\",\"optional\":true,\"package\":\"serde_core\",\"req\":\"^1.0.220\"},{\"default_features\":false,\"name\":\"serde\",\"optional\":true,\"req\":\"^1.0.220\",\"target\":\"cfg(any())\"}],\"features\":{\"default\":[\"std\"],\"serde\":[\"dep:serde\"],\"std\":[]}}",
       "sequence_trie_0.3.6": "{\"dependencies\":[{\"features\":[\"derive\"],\"name\":\"serde\",\"optional\":true,\"req\":\"^1.0\"},{\"kind\":\"dev\",\"name\":\"serde_json\",\"req\":\"^1.0\"}],\"features\":{\"btreemap\":[]}}",
       "serde_1.0.228": "{\"dependencies\":[{\"default_features\":false,\"features\":[\"result\"],\"name\":\"serde_core\",\"req\":\"=1.0.228\"},{\"name\":\"serde_derive\",\"optional\":true,\"req\":\"^1\"}],\"features\":{\"alloc\":[\"serde_core/alloc\"],\"default\":[\"std\"],\"derive\":[\"serde_derive\"],\"rc\":[\"serde_core/rc\"],\"std\":[\"serde_core/std\"],\"unstable\":[\"serde_core/unstable\"]}}",
-      "serde_1.0.229": "{\"dependencies\":[{\"default_features\":false,\"features\":[\"result\"],\"name\":\"serde_core\",\"req\":\"=1.0.229\"},{\"name\":\"serde_derive\",\"optional\":true,\"req\":\"^1\"}],\"features\":{\"alloc\":[\"serde_core/alloc\"],\"default\":[\"std\"],\"derive\":[\"serde_derive\"],\"rc\":[\"serde_core/rc\"],\"std\":[\"serde_core/std\"],\"unstable\":[\"serde_core/unstable\"]}}",
       "serde_1.0.230": "{\"dependencies\":[{\"default_features\":false,\"features\":[\"result\"],\"name\":\"serde_core\",\"req\":\"=1.0.230\"},{\"name\":\"serde_derive\",\"optional\":true,\"req\":\"^1\"}],\"features\":{\"alloc\":[\"serde_core/alloc\"],\"default\":[\"std\"],\"derive\":[\"serde_derive\"],\"rc\":[\"serde_core/rc\"],\"std\":[\"serde_core/std\"],\"unstable\":[\"serde_core/unstable\"]}}",
       "serde_core_1.0.228": "{\"dependencies\":[{\"kind\":\"dev\",\"name\":\"serde\",\"req\":\"^1\"},{\"name\":\"serde_derive\",\"req\":\"=1.0.228\",\"target\":\"cfg(any())\"},{\"kind\":\"dev\",\"name\":\"serde_derive\",\"req\":\"^1\"}],\"features\":{\"alloc\":[],\"default\":[\"std\",\"result\"],\"rc\":[],\"result\":[],\"std\":[],\"unstable\":[]}}",
-      "serde_core_1.0.229": "{\"dependencies\":[{\"kind\":\"dev\",\"name\":\"serde\",\"req\":\"^1\"},{\"name\":\"serde_derive\",\"req\":\"=1.0.229\",\"target\":\"cfg(any())\"},{\"kind\":\"dev\",\"name\":\"serde_derive\",\"req\":\"^1\"}],\"features\":{\"alloc\":[],\"default\":[\"std\",\"result\"],\"rc\":[],\"result\":[],\"std\":[],\"unstable\":[]}}",
       "serde_core_1.0.230": "{\"dependencies\":[{\"kind\":\"dev\",\"name\":\"serde\",\"req\":\"^1\"},{\"name\":\"serde_derive\",\"req\":\"=1.0.230\",\"target\":\"cfg(any())\"},{\"kind\":\"dev\",\"name\":\"serde_derive\",\"req\":\"^1\"}],\"features\":{\"alloc\":[],\"default\":[\"std\",\"result\"],\"rc\":[],\"result\":[],\"std\":[],\"unstable\":[]}}",
       "serde_derive_1.0.228": "{\"dependencies\":[{\"default_features\":false,\"features\":[\"proc-macro\"],\"name\":\"proc-macro2\",\"req\":\"^1.0.74\"},{\"default_features\":false,\"features\":[\"proc-macro\"],\"name\":\"quote\",\"req\":\"^1.0.35\"},{\"kind\":\"dev\",\"name\":\"serde\",\"req\":\"^1\"},{\"default_features\":false,\"features\":[\"clone-impls\",\"derive\",\"parsing\",\"printing\",\"proc-macro\"],\"name\":\"syn\",\"req\":\"^2.0.81\"}],\"features\":{\"default\":[],\"deserialize_in_place\":[]}}",
-      "serde_derive_1.0.229": "{\"dependencies\":[{\"default_features\":false,\"features\":[\"proc-macro\"],\"name\":\"proc-macro2\",\"req\":\"^1.0.74\"},{\"default_features\":false,\"features\":[\"proc-macro\"],\"name\":\"quote\",\"req\":\"^1.0.35\"},{\"kind\":\"dev\",\"name\":\"serde\",\"req\":\"^1\"},{\"default_features\":false,\"features\":[\"clone-impls\",\"derive\",\"parsing\",\"printing\",\"proc-macro\"],\"name\":\"syn\",\"req\":\"^3\"}],\"features\":{\"default\":[],\"deserialize_in_place\":[]}}",
       "serde_derive_1.0.230": "{\"dependencies\":[{\"default_features\":false,\"features\":[\"proc-macro\"],\"name\":\"proc-macro2\",\"req\":\"^1.0.74\"},{\"default_features\":false,\"features\":[\"proc-macro\"],\"name\":\"quote\",\"req\":\"^1.0.35\"},{\"kind\":\"dev\",\"name\":\"serde\",\"req\":\"^1\"},{\"default_features\":false,\"features\":[\"clone-impls\",\"derive\",\"parsing\",\"printing\",\"proc-macro\"],\"name\":\"syn\",\"req\":\"^3\"}],\"features\":{\"default\":[],\"deserialize_in_place\":[]}}",
       "serde_derive_internals_0.29.1": "{\"dependencies\":[{\"default_features\":false,\"name\":\"proc-macro2\",\"req\":\"^1.0.74\"},{\"default_features\":false,\"name\":\"quote\",\"req\":\"^1.0.35\"},{\"default_features\":false,\"features\":[\"clone-impls\",\"derive\",\"parsing\",\"printing\"],\"name\":\"syn\",\"req\":\"^2.0.46\"}],\"features\":{}}",
       "serde_derive_internals_0.30.0": "{\"dependencies\":[{\"default_features\":false,\"name\":\"proc-macro2\",\"req\":\"^1.0.74\"},{\"default_features\":false,\"name\":\"quote\",\"req\":\"^1.0.35\"},{\"default_features\":false,\"features\":[\"clone-impls\",\"derive\",\"parsing\",\"printing\"],\"name\":\"syn\",\"req\":\"^3\"}],\"features\":{}}",

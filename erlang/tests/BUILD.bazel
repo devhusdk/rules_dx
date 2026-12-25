@@ -165,5 +165,5 @@ erlc_path_mapping_test(
     name = "erlc_warnings_path_mapping_test",
     size = "small",
     mnemonics = ["ErlcWarnings"],
-    target_under_test = "//erlang/tests/conformance:erlang_app_upstream",
+    target_under_test = "//erlang/tests/conformance:hello_app_upstream",
 )

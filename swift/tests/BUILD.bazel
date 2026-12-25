@@ -186,6 +186,7 @@ test_suite(
         "//swift/tests/fixtures/cross:arm64_build_test",
         "//swift/tests/fixtures/cross:cross_runtime_aarch64_x86_64_test",
         "//swift/tests/fixtures/cross:cross_runtime_x86_64_aarch64_test",
+        "//swift/tests/fixtures/cross:linux_runtime_tests",
         "//swift/tests/fixtures/cross:macos_to_x86_64_build_test",
         "//swift/tests/fixtures/cross:target_inputs_test",
         "//swift/tests/fixtures/cross:target_only_tool_test",

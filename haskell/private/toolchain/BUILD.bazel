@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//core:cells.bzl", "cell_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -29,6 +30,24 @@ config_setting(
 config_setting(
     name = "ghc_mingw_enabled",
     flag_values = {":ghc_mingw": "True"},
+)
+
+selects.config_setting_group(
+    name = "macos_llvm",
+    match_all = [
+        "//cc/private/toolchain:macos_llvm_on",
+        "@platforms//os:macos",
+    ],
+)
+
+filegroup(name = "no_macho_merge_zig")
+
+alias(
+    name = "macho_merge_zig",
+    actual = select({
+        ":macos_llvm": "//zig/private/tools:zig",
+        "//conditions:default": ":no_macho_merge_zig",
+    }),
 )
 
 real_source_target(

@@ -1,0 +1,13 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_signature")
+
+ocaml_signature(
+    name = "hello_sig",
+    src = "hello.mli",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_signature(
+    name = "types_sig",
+    src = "types.mli",
+    visibility = ["//visibility:public"],
+)

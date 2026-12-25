@@ -112,6 +112,11 @@ mod tests {
                 ["-LICENSE", "-source.crate", "-source.tar.gz"]
                     .map(|suffix| format!("{stem}{suffix}"))
             })
+            .chain(
+                registry()
+                    .iter()
+                    .map(|entry| format!("{}-LICENSE", entry.asset)),
+            )
             .collect();
         companions
             .iter()

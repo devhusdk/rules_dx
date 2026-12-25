@@ -1738,13 +1738,12 @@ hackage_deploy(
 genrule(
     name = "opam_demo_file",
     outs = ["opam_demo/opam"],
-    cmd = "printf 'opam-version: \"2.0\"\\nname: \"demo\"\\nversion: \"1.0.0\"\\nsynopsis: \"Demo\"\\nmaintainer: \"demo@example.com\"\\nauthors: \"demo\"\\nhomepage: \"https://example.com\"\\nbug-reports: \"https://example.com/issues\"\\nlicense: \"MIT\"\\n' > $@",
+    cmd = "printf 'opam-version: \"2.0\"\\nname: \"opam-demo\"\\nversion: \"1.0.0\"\\nsynopsis: \"Demo\"\\nmaintainer: \"demo@example.com\"\\nauthors: \"demo\"\\nhomepage: \"https://example.com\"\\nbug-reports: \"https://example.com/issues\"\\nlicense: \"MIT\"\\n' > $@",
 )
 
 opam_deploy(
     name = "opam-demo",
     opam_file = ":opam_demo_file",
-    package = "demo",
     version = "1.0.0",
 )
 
@@ -1917,6 +1916,7 @@ octopus_deploy(
     channel = "Default",
     deploy_to = ["Production"],
     project = "octopus_demo",
+    registry_url = "https://octopus.example.invalid",
     version = "0.0.0",
 )
 
@@ -2165,7 +2165,7 @@ standard_attrs_unit_tests(
     "npm_demo": "npm_deploy: staged npm-demo (tag latest, access public, build_mode: <unset>)",
     "nuget_demo": "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
     "octopus_demo": "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
-    "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/demo/demo.1.0.0/opam (build_mode: <unset>)",
+    "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/opam-demo/opam-demo.1.0.0/opam (build_mode: <unset>)",
     "packagist-demo": "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
 }.items()]
 

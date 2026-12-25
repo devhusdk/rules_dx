@@ -47,7 +47,7 @@ the flags of every command on one page.
 - [`dx format`](quality.md): check or rewrite formatting.
 - [`dx check`](check.md): run generate, format, lint and typecheck in order.
 - [`dx clean`](clean.md): reset the rebuildable state in `.cache/dx`.
-- [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
+- [`dx lock`](lock.md): check that `MODULE.bazel.lock` is current, or update it with `--apply`.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
 - [`dx security`](audit.md): run the security audit.
@@ -110,7 +110,7 @@ pages list the rest.
 | `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy`, `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
-| `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
+| `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
@@ -188,7 +188,9 @@ off. More for agents: [`dx worktree`](worktree.md).
 | `0` | Success. |
 | `1` | A check failed, or the command failed. |
 | `2` | Usage error: a bad flag, scope or owner. |
-| `3` | Infrastructure failure, such as a host I/O error. |
+| `3` | Tests failed. |
+| `4` | No tests in the scope you named. |
+| `36` | Infrastructure failure, such as a host I/O error. |
 | Bazel's code | Bazel failed, and the command passes its code on. `dx <command> --help` lists the codes of each command. |
 | `1` after success | A dx-owned Bazel call lost Bazel state. See [Bazel State Loss](#bazel-state-loss). |
 | `101` | dx crashed. |
@@ -239,39 +241,43 @@ threshold. Free space with:
 dx worktree prune --apply
 ```
 
-The `.dx/bazelrc` preset of `dx init` limits Bazel's caches, and Bazel trims them
-once its server has idled for 10 seconds:
+The `.dx/bazelrc` preset of `dx init` limits Bazel's caches. Bazel trims them
+once its server has idled for 10 seconds, and applies the size limits also after
+each command that added to the cache:
 
 - Repository cache downloads: 30 GB, and 30 days unused
   (`--experimental_repository_cache_gc_max_size`,
   `--experimental_repository_cache_gc_max_age`).
 - Repository contents cache, the unpacked downloads: 80 GB
-  (`--repo_contents_cache_gc_max_size`), and under `--config=ci` also 60 days
-  unused. When `dx` runs Bazel, the limit is a quarter of the size of the
-  filesystem that holds the cache if that is less, at least 1 GiB. A size you
-  set in a bazelrc or on the command line wins. The files take about 3% more on
-  disk than the limit. On a network filesystem, `dx` leaves the 80 GB limit in
-  place.
+  (`--repo_contents_cache_gc_max_size`), and 14 days unused, or 60 days under
+  `--config=ci` (`--repo_contents_cache_gc_max_age`). When `dx` runs Bazel, the
+  size limit is a quarter of the size of the filesystem that holds the cache if
+  that is less, at least 1 GiB. A size you set in a bazelrc or on the command
+  line wins. The files take about 3% more on disk than the limit. On a network
+  filesystem, `dx` leaves the 80 GB limit in place.
 - Free disk space: when a command ends and the disk of the repository contents
-  cache has less than 20 GB free, Bazel deletes the least recently used entries
-  until it has, without waiting for the server to idle
-  (`--repo_contents_cache_gc_min_free_space`). It keeps entries that a running
-  command uses or that were used in the last two hours. A program that keeps
-  running after its command, such as a dev server started with `bazel run`, does
-  not count as a use: when the disk is low, it can lose files such as its
-  interpreter two to three hours after the last command that used them. When
-  `dx` runs Bazel, the limit is a twentieth of the size of the filesystem if
-  that is less, at least 1 GiB. A value you set in a bazelrc or on the command
-  line wins.
+  cache has less than 20 GB free, Bazel deletes entries until it has, without
+  waiting for the server to idle (`--repo_contents_cache_gc_min_free_space`).
+  When `dx` runs Bazel, the limit is a twentieth of the size of the filesystem
+  if that is less, at least 1 GiB. A value you set in a bazelrc or on the
+  command line wins.
 
   Plain `bazel` keeps the 20 GB limit on a disk of any size. If the disk rarely
-  has that much free, every command deletes the entries that were not used
-  recently, and later commands download them again. Set a lower limit in
-  `user.bazelrc`, or `0` to turn the check off:
+  has that much free, every command deletes entries that are not in use, and
+  later commands download them again. Set a lower limit in `user.bazelrc`, or
+  `0` to turn the check off:
 
   ```sh
   echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
   ```
+
+The size and free space limits of the repository contents cache delete the
+entries that only queries used first, then the least recently used ones. They
+keep the entries that a running command uses, and those of a program started
+with `bazel run` until it exits, so the cache can stay over a limit. A program
+that you start from `bazel-bin` or with a `--script_path` script does not keep
+its entries: it can lose files such as its interpreter while it runs. Start a
+dev server with `bazel run` instead.
 
 On Linux and macOS, the preset also makes a fetched repository read-only when it
 enters the repository contents cache
@@ -394,8 +400,8 @@ Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 ## Main Entry Points
 
-Binary and test rules pick the source file they run the same way, unless you
-set `main`:
+Binary, test, benchmark and fuzz rules pick the source file they run the same
+way, unless you set `main`. `zig_library` picks its root file this way too:
 
 1. The source named `<name>.<ext>`, where `<name>` is the target name.
 2. Otherwise, the only file in `srcs`.

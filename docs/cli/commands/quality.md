@@ -115,7 +115,7 @@ A finding is `info`, `warning` or `error`. By default warnings and errors fail t
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, a file that needs changes, a fix that was not applied, or a run that did not complete. |
 | `2` | A usage or scope error. |
-| `3` | `git` or `buf` could not run, or dx could not read a path in the scope or write its temporary files. |
+| `36` | `git` or `buf` could not run, or dx could not read a path in the scope or write its temporary files. |
 | Bazel's code | Bazel failed. |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.

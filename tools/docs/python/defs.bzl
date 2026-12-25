@@ -8,16 +8,16 @@ load("//tools/docs/site:site.bzl", "docs_site")
 visibility(["//..."])
 
 def _python_doc_shard_impl(ctx):
-    package = ctx.attr.package or ctx.attr.library.label.name
+    package = ctx.attr.package or ctx.attr.lib.label.name
     action = python_shard_action(
         ctx,
-        ctx.attr.library[PyInfo],
+        ctx.attr.lib[PyInfo],
         package,
         ctx.attr.docstyle,
         ctx.label.name,
         ctx.executable._driver,
         ctx.executable._extract,
-        ctx.attr.library.label,
+        ctx.attr.lib.label,
     )
     return [
         DefaultInfo(files = depset([action.shard])),
@@ -30,8 +30,8 @@ python_doc_shard = rule(
     implementation = _python_doc_shard_impl,
     attrs = {
         "docstyle": attr.string(default = "google", values = ["google", "numpy", "sphinx"], doc = "Docstring convention griffe parses."),
-        "library": attr.label(mandatory = True, providers = [PyInfo], doc = "The documented Python library."),
-        "package": attr.string(doc = "Top-level package to document; defaults to the library name."),
+        "lib": attr.label(mandatory = True, providers = [PyInfo], doc = "The documented Python library."),
+        "package": attr.string(doc = "Top-level package to document; defaults to the name of lib."),
         "_driver": attr.label(
             cfg = "exec",
             default = Label("//core/quality/tools/python:griffe_dump"),
@@ -46,11 +46,11 @@ python_doc_shard = rule(
     provides = [DocsShardInfo],
 )
 
-def python_docs(name, library, book_toml, prose, package = "", docstyle = "google", prose_route = "prose.md", source_url = "", **kwargs):
+def python_docs(name, lib, book_toml, prose, package = "", docstyle = "google", prose_route = "prose.md", source_url = "", **kwargs):
     """Declares the shard of one Python library and the mdBook site that renders it."""
     python_doc_shard(
         name = name + "_shard",
-        library = library,
+        lib = lib,
         package = package,
         docstyle = docstyle,
         **kwargs,

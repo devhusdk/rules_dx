@@ -313,6 +313,38 @@ PINS = {
                 ],
                 "version": "5.0.4",
             },
+            "dx_junit_apiguardian_api": {
+                "sha256": "b509448ac506d607319f182537f0b35d71007582ec741832a1f111e5b5b70b38",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar",
+                ],
+                "version": "1.1.2",
+            },
+            "dx_junit_platform_commons": {
+                "sha256": "a4774ae923c109544034aeae7c762cf017fbcdd1342403ba90e0921984b608c3",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-commons/6.1.3/junit-platform-commons-6.1.3.jar",
+                ],
+                "version": "6.1.3",
+            },
+            "dx_junit_platform_engine": {
+                "sha256": "21ad7ad3a35beda16387979317be1833a72a71d812f9a66ee4b9a7bafb56334c",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-engine/6.1.3/junit-platform-engine-6.1.3.jar",
+                ],
+                "version": "6.1.3",
+            },
+            "dx_junit_platform_launcher": {
+                "sha256": "1dec64b1fc0b7c47a11302aa5b4d37d8160c041b396e27067709ce775601a7b6",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar",
+                ],
+                "version": "6.1.3",
+            },
             "dx_thrift_commons_lang3": {
                 "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720",
                 "type": "jar",
@@ -1261,6 +1293,14 @@ ARCHIVES = {
         ],
         "version": "26.12.11",
     },
+    "dx_gcc_toolchain": {
+        "sha256": "4bba3c6639c575d56529f6bffd30aa3c9c33e678f06514e64bb36c1790790203",
+        "strip_prefix": "gcc-toolchain-0.13.0",
+        "urls": [
+            "https://github.com/f0rmiga/gcc-toolchain/releases/download/0.13.0/gcc-toolchain-0.13.0.tar.gz",
+        ],
+        "version": "0.13.0",
+    },
     "dx_hermetic_launcher": {
         "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",
         "strip_prefix": "hermetic-launcher-0dc01c7a8a4656afb921fd99e1d1014e24daf104",
@@ -1423,6 +1463,38 @@ ARCHIVES = {
             "https://repo1.maven.org/maven2/net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar",
         ],
         "version": "5.0.4",
+    },
+    "dx_junit_apiguardian_api": {
+        "sha256": "b509448ac506d607319f182537f0b35d71007582ec741832a1f111e5b5b70b38",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar",
+        ],
+        "version": "1.1.2",
+    },
+    "dx_junit_platform_commons": {
+        "sha256": "a4774ae923c109544034aeae7c762cf017fbcdd1342403ba90e0921984b608c3",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-commons/6.1.3/junit-platform-commons-6.1.3.jar",
+        ],
+        "version": "6.1.3",
+    },
+    "dx_junit_platform_engine": {
+        "sha256": "21ad7ad3a35beda16387979317be1833a72a71d812f9a66ee4b9a7bafb56334c",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-engine/6.1.3/junit-platform-engine-6.1.3.jar",
+        ],
+        "version": "6.1.3",
+    },
+    "dx_junit_platform_launcher": {
+        "sha256": "1dec64b1fc0b7c47a11302aa5b4d37d8160c041b396e27067709ce775601a7b6",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar",
+        ],
+        "version": "6.1.3",
     },
     "dx_katana_code": {
         "sha256": "fde8f5c3c007172b125517766ebed88e24a292a5c38e8ea93f6fbbd07a7bfb82",

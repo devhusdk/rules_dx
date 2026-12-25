@@ -129,19 +129,23 @@ def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""
     _flutter_web_bundle(name = name, application = application, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
-def flutter_android_app(name, application, application_id, platforms = ["android_arm64"], visibility = None, **kwargs):
+def flutter_android_app(name, application, app_id, platforms = ["android_arm64"], visibility = None, **kwargs):
     """Thin wrapper over flutter_android_app, one APK that holds the ABI of each of its platforms."""
     android_platforms = platform_labels(platforms)
     known = [PLATFORM_LABELS[platform] for platform in _ANDROID_PLATFORMS]
     if not platforms or [label for label in android_platforms if label not in known]:
         _declare_invalid(name, "flutter_android_app: platforms {} must name one or more of {}".format(platforms, ", ".join(_ANDROID_PLATFORMS)), kwargs, visibility)
         return
+    manifest_values = kwargs.get("manifest_values")
+    if type(manifest_values) == "dict" and "applicationId" in manifest_values:
+        _declare_invalid(name, "flutter_android_app: set applicationId with app_id, not in manifest_values", kwargs, visibility)
+        return
     app_kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
     tags = app_kwargs.get("tags") or []
     _flutter_android_app(
         name = name + "_apk",
         application = application,
-        application_id = application_id,
+        application_id = app_id,
         visibility = ["//visibility:private"],
         **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"]),
     )

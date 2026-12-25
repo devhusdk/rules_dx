@@ -1,4 +1,4 @@
-"""Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, and that source mode builds a prebuilt tool from source."""
+"""Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, that no recipe action takes the host's Xcode, and that source mode builds a prebuilt tool from source."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS")
@@ -16,8 +16,10 @@ _DIRTY = {
     "//command_line_option:host_conlyopt": ["-DDX_RECIPE_LEAK"],
     "//command_line_option:host_copt": ["-DDX_RECIPE_LEAK"],
     "//command_line_option:host_cxxopt": ["-DDX_RECIPE_LEAK"],
+    "//command_line_option:host_macos_minimum_os": "99.0",
     "//command_line_option:instrument_test_targets": True,
     "//command_line_option:instrumentation_filter": "^//",
+    str(Label("//cc/private/toolchain:macos_llvm")): False,
     str(Label("//config:cross_tests")): True,
     str(Label("//config:prebuilt")): False,
     str(Label("//ruby/private/quality:rubocop")): str(Label("//ruby/private/quality:rubocop_unconfigured")),
@@ -77,8 +79,41 @@ def _same_actions(env, target):
 
 _same_actions_test = target_test(_same_actions)
 
-def recipe_config_tests(name, tools):
-    """Declares, per recipe of tools, a test that it runs the same actions under a plain and a dirty command line, and the FAMILIES test."""
+_XcodeActionsInfo = provider(
+    doc = "Actions of a build closure whose environment names an Xcode.",
+    fields = {"actions": "Depset of '<label>: <mnemonic>' strings."},
+)
+
+def _xcode_actions_aspect_impl(target, ctx):
+    transitive = []
+    for name in dir(ctx.rule.attr):
+        value = getattr(ctx.rule.attr, name)
+        for dep in value if type(value) == "list" else value.keys() if type(value) == "dict" else [value]:
+            if type(dep) == "Target" and _XcodeActionsInfo in dep:
+                transitive.append(dep[_XcodeActionsInfo].actions)
+    direct = ["{}: {}".format(target.label, action.mnemonic) for action in target.actions if "XCODE_VERSION_OVERRIDE" in (action.env or {})]
+    return [_XcodeActionsInfo(actions = depset(direct, transitive = transitive))]
+
+_xcode_actions_aspect = aspect(
+    implementation = _xcode_actions_aspect_impl,
+    attr_aspects = ["*"],
+)
+
+def _xcode_actions_impl(ctx):
+    return [_XcodeActionsInfo(actions = depset(transitive = [recipe[_XcodeActionsInfo].actions for recipe in ctx.attr.recipes]))]
+
+_xcode_actions = rule(
+    implementation = _xcode_actions_impl,
+    attrs = {"recipes": attr.label_list(mandatory = True, aspects = [_xcode_actions_aspect])},
+)
+
+def _no_xcode(env, target):
+    asserts.equals(env, [], target[_XcodeActionsInfo].actions.to_list(), "actions that take the Xcode of the host")
+
+_no_xcode_test = target_test(_no_xcode)
+
+def recipe_config_tests(name, tools, recipes):
+    """Declares, per recipe of tools, a test that it runs the same actions under a plain and a dirty command line, the FAMILIES test, and the test that no action of recipes takes the host's Xcode, which only a macOS host can show."""
     tests = []
     for tool in tools:
         for key in recipe_keys(tool):
@@ -91,7 +126,14 @@ def recipe_config_tests(name, tools):
         mode = "unit",
         checks = [expect_equal("families_are_prebuilt_tools", [tool for tool in FAMILIES if tool not in PREBUILT_TOOLS], [])],
     )
-    native.test_suite(name = name, tests = tests + [":" + name + "_families"])
+    _xcode_actions(name = name + "_xcode_actions", recipes = [recipes], tags = ["manual"], testonly = True)
+    _no_xcode_test(
+        name = name + "_no_xcode",
+        size = "small",
+        target_compatible_with = ["@platforms//os:macos"],
+        target_under_test = ":" + name + "_xcode_actions",
+    )
+    native.test_suite(name = name, tests = tests + [":" + name + "_families", ":" + name + "_no_xcode"])
 
 def _source_mode_impl(ctx):
     env = analysistest.begin(ctx)

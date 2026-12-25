@@ -180,12 +180,6 @@ _REAL_BASE_ATTRS = {
         providers = [QualityPolicyInfo],
     ),
     "_breaking_against": attr.label(default = "//config:buf_breaking_against", allow_files = True),
-    "_runner": attr.label(
-        default = "@dx_prebuilt//dx:quality_runner",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
     "_quality_plan": attr.label(
         default = "@dx_prebuilt//dx:quality_plan",
         executable = True,
@@ -193,7 +187,7 @@ _REAL_BASE_ATTRS = {
         allow_files = True,
     ),
     "_quality_exec": attr.label(
-        default = "@dx_prebuilt//dx:quality_exec",
+        default = "@dx_prebuilt//:quality_exec",
         executable = True,
         cfg = "exec",
         allow_files = True,
@@ -223,12 +217,12 @@ _QUALITY_WORKER = {
 }
 
 def quality_execution_requirements(kind):
-    """Returns the execution requirements of a quality action: plan, exec, parse and an upstream-only runner are cacheable workers.
+    """Returns the execution requirements of a quality action: plan, exec and parse are cacheable workers.
 
     A hosted exec runs JVM tools inside its worker, and they write the process's standard streams
     and logging state, so it is a singleplex worker.
     """
-    if kind in ["plan", "exec", "parse", "upstream"]:
+    if kind in ["plan", "exec", "parse"]:
         return dict(_QUALITY_WORKER)
     if kind == "hosted":
         return {key: value for (key, value) in _QUALITY_WORKER.items() if key != "supports-multiplex-workers"}
@@ -391,9 +385,9 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
         for (plan, capture) in pairs:
             args.add("--plan", plan)
             args.add("--capture", capture)
-        return struct(executable = ctx.executable._quality_exec, args = ["quality_exec", args], tools = tools, env = {})
+        return struct(executable = ctx.executable._quality_exec, args = [args], tools = tools, env = {})
     args.add(ctx.executable._quality_exec, format = "exec=%s")
-    args.add_all(["quality_exec", "--hosted"], format_each = "arg=%s")
+    args.add("--hosted", format = "arg=%s")
     for (plan, capture) in pairs:
         args.add_all(["--plan", plan, "--capture", capture], format_each = "arg=%s")
     for tool in sorted(hosted.keys()):
@@ -1132,22 +1126,19 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         ))
         return []
     out = ctx.actions.declare_file(shard.prefix + ".pb")
-    args = ctx.actions.args()
-    args.use_param_file("@%s", use_always = True)
-    args.set_param_file_format("multiline")
+    args = _worker_args(ctx)
     args.add("--output", out)
     args.add("--shard", shard_name)
     _add_request(args, request)
     ctx.actions.run(
-        executable = ctx.executable._runner,
-        inputs = all_inputs,
-        tools = shard.tools,
+        executable = ctx.executable._quality_parse,
+        inputs = plan_inputs,
         outputs = [out],
-        arguments = ["quality_runner", args],
-        mnemonic = shard.mnemonic,
+        arguments = ["quality_parse", args],
+        mnemonic = "DxQualityParse",
         resource_set = dx_quality_worker_resources,
-        progress_message = "Dx real quality " + capability + " (" + shard_name + ") %{label}",
-        execution_requirements = quality_execution_requirements("upstream"),
+        progress_message = "Dx quality parse " + capability + " (" + shard_name + ") %{label}",
+        execution_requirements = quality_execution_requirements("parse"),
     )
 
     return [OutputGroupInfo(dx_results = depset([out]), **groups)]

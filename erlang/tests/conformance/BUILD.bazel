@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_escript_archive", "erlang_eunit_test", "erlang_test_app")
-load("//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS", "ERLANG_COMPATIBLE_WITH")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
+load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive", "erlang_test")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
@@ -10,47 +11,20 @@ package(
 )
 
 erlang_app(
+    name = "hello_app",
     app_description = "Conformance greeting.",
-    app_name = "hello",
-    app_version = "1.0.0",
-)
-
-erlang_test_app(
     app_name = "hello",
     app_version = "1.0.0",
 )
 
 erlang_escript_archive(
     name = "hello",
-    app = ":erlang_app",
+    app = ":hello_app",
     data = ["data.txt"],
     headers = [
         "shebang",
         "{emu_args, \"-escript main hello\"}",
     ],
-)
-
-erlang_erlc_opts(
-    name = "test_erlc_opts",
-    values = DEFAULT_TEST_ERLC_OPTS,
-)
-
-erlang_bytecode(
-    name = "pass_modules",
-    testonly = True,
-    srcs = ["test/greet_tests.erl"],
-    outs = ["test/greet_tests.beam"],
-    erlc_opts = ":test_erlc_opts",
-    deps = [":test_erlang_app"],
-)
-
-erlang_bytecode(
-    name = "fail_modules",
-    testonly = True,
-    srcs = ["test/hello_tests.erl"],
-    outs = ["test/hello_tests.beam"],
-    erlc_opts = ":test_erlc_opts",
-    deps = [":test_erlang_app"],
 )
 
 erlang_bytecode(
@@ -73,21 +47,30 @@ erlang_bytecode(
     tags = ["manual"],
 )
 
-erlang_eunit_test(
+erlang_test(
     name = "pass_subject_test",
     size = "small",
-    compiled_suites = [":pass_modules"],
+    srcs = ["test/greet_tests.erl"],
+    app = ":hello_app",
     tags = ["manual"],
-    target = ":test_erlang_app",
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
-erlang_eunit_test(
+erlang_test(
     name = "fail_subject_test",
     size = "small",
-    compiled_suites = [":fail_modules"],
+    srcs = ["test/hello_tests.erl"],
+    app = ":hello_app",
     tags = ["manual"],
-    target = ":test_erlang_app",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+)
+
+erlang_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["test/empty_tests.erl"],
+    app = ":hello_app",
+    tags = ["manual"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
@@ -97,6 +80,8 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.erl",
     cross_runfile = "escript",
+    cross_runfile_platforms = EMULATED_BY,
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}_test (module 'hello_tests')...*failed*",
@@ -151,9 +136,9 @@ real_source_target(
         target_under_test = target,
     )
     for name, mnemonic, target in [
-        ("app_file", "ErlangAppFile", ":app_file"),
-        ("erlc_dep", "ERLC", ":pass_modules_upstream"),
-        ("erlc_header", "ERLC", "@dx_elvis//:beam_files"),
+        ("app_file", "ErlangAppFile", ":hello_app_upstream_app_file"),
+        ("erlc_dep", "ERLC", ":pass_subject_test_modules"),
+        ("erlc_header", "ERLC", "@dx_elvis//:elvis_app_beam_files"),
         ("escript", "ErlangEscript", ":hello_upstream"),
     ]
 ]

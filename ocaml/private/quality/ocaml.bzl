@@ -43,7 +43,7 @@ SHARD_SPECS = {
 
 def _zanuda_hook(target, ctx, resolved, _capability, what, _shared):
     if OCamlCmtInfo not in target:
-        fail(what + ": zanuda needs OCamlCmtInfo, which only the dx ocaml_module and ocaml_signature rules provide")
+        fail(what + ": zanuda needs OCamlCmtInfo, which only the rules of @rules_dx//ocaml:defs.bzl that compile OCaml sources provide")
     listed = {}
     for entry in target[OCamlCmtInfo].owned:
         if entry.cmt and entry.source:

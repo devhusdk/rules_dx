@@ -2,7 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_library", "powershell_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:resolve powershell Pester //powershell/private/gallery:pester
+# gazelle:resolve powershell DxCoverage //powershell:dx_coverage
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -15,7 +15,7 @@ powershell_test(
         "without_symlinks.Describe.ps1",
     ],
     target_compatible_with = ["@platforms//os:windows"],
-    deps = ["//powershell/private/gallery:pester"],
+    deps = ["//powershell:dx_coverage"],
 )
 
 real_source_target(

@@ -12,9 +12,15 @@ mod tests {
     use std::process::Stdio;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    const ROOT_ONLY_PACKAGES: [&str; 2] = [
+    const ROOT_ONLY_PACKAGES: [&str; 8] = [
+        "@@rules_dx++android+dx_android_sdk//:BUILD.bazel",
+        "@@rules_dx++apple+dx_apple_xcode//:BUILD.bazel",
+        "@@rules_dx++dx_gazelle+dx_gazelle//:BUILD.bazel",
         "@@rules_dx++dx_licenses+dx_licenses//:BUILD.bazel",
+        "@@rules_dx++dx_prebuilt+dx_prebuilt//:BUILD.bazel",
         "@@rules_dx++python+dx_python_toolchains//:all",
+        "@@rules_dx++qt+dx_qt//:BUILD.bazel",
+        "@@rules_dx++scala+dx_scala_toolchains//:BUILD.bazel",
     ];
 
     const SPAWN_STRATEGY: &str = if cfg!(windows) {
@@ -173,7 +179,7 @@ genrule(
     }
 
     fn upload_flag(case: &Case) -> Option<&'static str> {
-        case.reads_remote_cache().then_some(UPLOAD)
+        case.seeds_remote_cache().then_some(UPLOAD)
     }
 
     fn assert_reads_only_analysis_inputs(workspace: &Path) {

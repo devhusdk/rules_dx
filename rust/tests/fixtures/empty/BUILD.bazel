@@ -1,0 +1,130 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+# gazelle:ignore
+load("//rust:defs.bzl", "rust_test")
+load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
+load("//rust/tests:unstable_features_tests.bzl", "unstable_features_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(default_testonly = True)
+
+rust_test(
+    name = "sharded_subject_test",
+    size = "small",
+    srcs = ["helpers_only.rs"],
+    crate_root = "helpers_only.rs",
+    shard_count = 2,
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "wasi_subject_test",
+    size = "small",
+    srcs = ["helpers_only.rs"],
+    crate_root = "helpers_only.rs",
+    platforms = ["wasip1_wasm32"],
+    tags = ["manual"],
+)
+
+[
+    dx_conformance_fail_test(
+        name = kind + "_test",
+        subject = ":" + kind + "_subject_test",
+        text = "contains no tests. Add one, or remove the target.",
+    )
+    for kind in [
+        "browser",
+        "sharded",
+        "wasi",
+    ]
+]
+
+rust_wasm_bindgen_binary(
+    name = "browser_crate",
+    srcs = ["own_main.rs"],
+    crate_root = "own_main.rs",
+    tags = ["manual"],
+)
+
+rust_wasm_bindgen_test(
+    name = "browser_subject_test",
+    size = "small",
+    crate = ":browser_crate",
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "empty_shard_test",
+    size = "small",
+    srcs = ["passing.rs"],
+    crate_root = "passing.rs",
+    shard_count = 2,
+)
+
+rust_test(
+    name = "ignored_test",
+    size = "small",
+    srcs = ["ignored.rs"],
+    crate_root = "ignored.rs",
+)
+
+rust_test(
+    name = "own_main_test",
+    size = "small",
+    srcs = ["own_main.rs"],
+    crate_root = "own_main.rs",
+    use_libtest_harness = False,
+)
+
+rust_test(
+    name = "own_test_module_test",
+    size = "small",
+    srcs = ["own_test_module.rs"],
+    crate_root = "own_test_module.rs",
+)
+
+rust_test(
+    name = "wasi_own_test_module_test",
+    size = "small",
+    srcs = ["own_test_module.rs"],
+    crate_root = "own_test_module.rs",
+    platforms = ["wasip1_wasm32"],
+)
+
+unstable_features_tests(
+    name = "unstable_features",
+    size = "small",
+    src = "passing.rs",
+)
+
+rust_test(
+    name = "unmatched_filter_test",
+    size = "small",
+    srcs = ["passing.rs"],
+    args = ["no_such_test"],
+    crate_root = "passing.rs",
+)
+
+rust_test(
+    name = "wasi_unmatched_filter_test",
+    size = "small",
+    srcs = ["passing.rs"],
+    args = ["no_such_test"],
+    crate_root = "passing.rs",
+    platforms = ["wasip1_wasm32"],
+)
+
+rust_wasm_bindgen_test(
+    name = "browser_unmatched_filter_test",
+    size = "small",
+    srcs = ["browser.rs"],
+    args = ["no_such_test"],
+    deps = ["@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

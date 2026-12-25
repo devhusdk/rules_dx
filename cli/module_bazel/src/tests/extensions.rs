@@ -238,7 +238,6 @@ wrong.from_lock(name = "no", lock = "//no:pubspec.lock")
         (
             |file| pairs(file.ruby_locks(), |entry| (entry.name, entry.lock)),
             r#"ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
-ruby.toolchain(name = "ruby")
 ruby.lock(name = "gems", lock = "//g:ruby.lock.json")
 ruby.lock(name = "tools", lock = "//t:ruby.lock.json")
 own = use_extension("//ruby:extensions.bzl", "ruby")

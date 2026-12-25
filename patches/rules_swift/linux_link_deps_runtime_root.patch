@@ -1,0 +1,109 @@
+Upstream: held (bazelbuild/rules_swift)
+Why: `swift_toolchain` for Linux links the C++ libraries of a new `link_deps` with both runtimes, and compiles and links against the runtime of a new `runtime_root`, so one toolchain runs the tools of one CPU and links the libraries of another. `linkopts` cannot name `libstdc++.a`, because Bazel puts flags after `libc++.a`. A link then reads only the files of that runtime. Not posted upstream yet; drop when a rules_swift release has it
+--- a/swift/toolchains/swift_toolchain.bzl
++++ b/swift/toolchains/swift_toolchain.bzl
+@@ -214,6 +214,7 @@ def _all_action_configs(
+         arch,
+         target_triple,
+         sdkroot,
++        runtime_root,
+         xctest_version,
+         swift_testing_version,
+         additional_swiftc_copts):
+@@ -224,6 +225,8 @@ def _all_action_configs(
+         arch: The architecture we are compiling for.
+         target_triple: The triple of the platform being targeted.
+         sdkroot: The path to the SDK that we should use to build against.
++        runtime_root: The root of the toolchain whose `lib/swift` is the
++            resource directory, if it is not the root of the tools.
+         xctest_version: The version of XCTest to use.
+         swift_testing_version: The version of Swift Testing to use.
+         additional_swiftc_copts: Additional Swift compiler flags obtained from
+@@ -262,6 +265,19 @@ def _all_action_configs(
+             ],
+         ),
+     ]
++    if runtime_root:
++        action_configs.append(
++            ActionConfigInfo(
++                actions = all_compile_action_names() + [
++                    SWIFT_ACTION_DUMP_AST,
++                    SWIFT_ACTION_PRECOMPILE_C_MODULE,
++                    SWIFT_ACTION_SYMBOL_GRAPH_EXTRACT,
++                ],
++                configurators = [
++                    add_arg("-Xwrapped-swift=-resource-dir={}/lib/swift".format(runtime_root)),
++                ],
++            ),
++        )
+     if sdkroot:
+         action_configs.append(
+             ActionConfigInfo(
+@@ -834,6 +850,10 @@ def _swift_toolchain_impl(ctx):
+             ctx.files.linker_inputs,
+         )
+     else:
++        runtime_root = ctx.attr.runtime_root or toolchain_root
++        link_tool_inputs = ctx.attr.swift_tools[SwiftToolsInfo].additional_inputs if ctx.attr.swift_tools else []
++        if ctx.attr.runtime_root:
++            link_tool_inputs = [f for f in link_tool_inputs if f.path.startswith(runtime_root + "/lib/swift/")]
+         (
+             swift_linkopts_cc_info,
+             dynamic_runtime_cc_info,
+@@ -844,11 +864,16 @@ def _swift_toolchain_impl(ctx):
+             ctx.attr.arch,
+             ctx.attr.os,
+             ctx.label,
+-            toolchain_root,
+-            ctx.attr.swift_tools[SwiftToolsInfo].additional_inputs if ctx.attr.swift_tools else [],
++            runtime_root,
++            link_tool_inputs,
+             ctx.files.dynamic_runtime,
+             ctx.files.static_runtime,
+         )
++        link_deps = [dep[CcInfo] for dep in ctx.attr.link_deps]
++        swift_linkopts_cc_info, dynamic_runtime_cc_info, static_runtime_cc_info = [
++            cc_common.merge_cc_infos(cc_infos = [info] + link_deps) if info else None
++            for info in (swift_linkopts_cc_info, dynamic_runtime_cc_info, static_runtime_cc_info)
++        ]
+ 
+     swiftcopts = []
+ 
+@@ -907,6 +932,7 @@ def _swift_toolchain_impl(ctx):
+         arch = ctx.attr.arch,
+         target_triple = target_triple,
+         sdkroot = sdkroot,
++        runtime_root = ctx.attr.runtime_root,
+         xctest_version = ctx.attr.xctest_version,
+         swift_testing_version = ctx.attr.swift_testing_version,
+         additional_swiftc_copts = ctx.attr.copts + swiftcopts,
+@@ -1071,6 +1097,14 @@ requesting or disabling features.
+ """,
+                 providers = [[SwiftFeatureAllowlistInfo]],
+             ),
++            "link_deps": attr.label_list(
++                doc = """\
++C++ libraries that every binary with Swift code links in addition to the dynamic
++or static Swift runtime. This is used when `os` is not `android`, `none`, `wasi`
++or `windows`.
++""",
++                providers = [[CcInfo]],
++            ),
+             "linker_inputs": attr.label_list(
+                 allow_files = True,
+                 doc = """\
+@@ -1120,6 +1154,14 @@ configuration options that are applied to targets on a per-package basis.
+                 mandatory = True,
+             ),
+             "root": attr.string(),
++            "runtime_root": attr.string(
++                doc = """\
++The root of the toolchain whose `lib/swift` and `lib/swift_static` Swift code is
++compiled and linked against, when the tools come from the toolchain of another
++platform. Its files must be inputs of `swift_tools`. This is used when `os` is
++not `android`, `none`, `wasi` or `windows`.
++""",
++            ),
+             "sdkroot": attr.string(
+                 doc = """\
+ The root of a SDK to be used for building the target.

@@ -89,6 +89,7 @@ pub struct Php<'download> {
 }
 
 struct Release {
+    conflicts: OnceCell<Vec<Need>>,
     entry: Map<String, Value>,
     needs: OnceCell<Vec<Need>>,
     runs: bool,
@@ -96,6 +97,7 @@ struct Release {
 }
 
 struct Search<'run> {
+    conflicts: Vec<Need>,
     kept: BTreeMap<&'run str, Version>,
     php: Version,
     pinned: &'run str,
@@ -210,6 +212,7 @@ impl<'download> Php<'download> {
             .filter_map(|entry| {
                 let version = parse_version(entry.get("version")?.as_str()?)?;
                 Some(Rc::new(Release {
+                    conflicts: OnceCell::new(),
                     needs: OnceCell::new(),
                     runs: runs_on(php, &entry),
                     entry,
@@ -225,6 +228,7 @@ impl<'download> Php<'download> {
         &self,
         roots: &[Need],
         root_offers: &[Offer],
+        conflicts: Vec<Need>,
         old: Option<&Lock>,
     ) -> Result<Chosen, Error> {
         let pinned = fs::read_to_string(&self.version_file)
@@ -248,12 +252,26 @@ impl<'download> Php<'download> {
                 )));
             }
         }
+        for Need {
+            constraint,
+            name,
+            requirement,
+        } in &conflicts
+        {
+            let constraint = constraint.as_ref().map_err(Clone::clone)?;
+            if is_php(name) && constraint.allows(&php) {
+                return Err(Error::new(format!(
+                    "{ROOT} conflicts with {name} {requirement}, but the pinned PHP is {pinned}"
+                )));
+            }
+        }
         let kept = old
             .into_iter()
             .flat_map(|lock| &lock.packages)
             .filter_map(|package| Some((package.name.as_str(), parse_version(&package.version)?)))
             .collect();
         let mut search = Search {
+            conflicts,
             kept,
             php,
             pinned,
@@ -482,7 +500,8 @@ impl Resolver for Php<'_> {
             .collect();
         let roots = Need::all(ROOT, required);
         let root_offers = offers(None, &root);
-        let chosen = self.select(&roots, &root_offers, old)?;
+        let conflicts = Need::conflicts(ROOT, &root);
+        let chosen = self.select(&roots, &root_offers, conflicts, old)?;
         let stability = document
             .get("minimum-stability")
             .and_then(Value::as_str)
@@ -555,14 +574,19 @@ impl Resolver for Php<'_> {
 
 impl Need {
     fn all(from: &str, requirements: impl IntoIterator<Item = (String, String)>) -> Vec<Self> {
-        requirements
+        Self::read(requirements, |name, requirement| {
+            required(from, name, requirement)
+        })
+    }
+
+    fn conflicts(from: &str, entry: &Map<String, Value>) -> Vec<Self> {
+        let checked = links(entry, "conflict")
             .into_iter()
-            .map(|(name, requirement)| Self {
-                constraint: required(from, &name, &requirement).map(Rc::new),
-                name,
-                requirement,
-            })
-            .collect()
+            .filter(|link| is_php(&link.0) || !is_platform(&link.0));
+        Self::read(checked, |name, conflict| {
+            releases_in(conflict)
+                .map_err(|error| Error::new(format!("{from} conflicts with {name}: {error}")))
+        })
     }
 
     fn only_branches(&self) -> bool {
@@ -570,9 +594,28 @@ impl Need {
             .as_ref()
             .is_ok_and(|constraint| constraint.is_empty())
     }
+
+    fn read(
+        links: impl IntoIterator<Item = (String, String)>,
+        parse: impl Fn(&str, &str) -> Result<Constraint, Error>,
+    ) -> Vec<Self> {
+        links
+            .into_iter()
+            .map(|(name, requirement)| Self {
+                constraint: parse(&name, &requirement).map(Rc::new),
+                name,
+                requirement,
+            })
+            .collect()
+    }
 }
 
 impl Release {
+    fn conflicts(&self, name: &str) -> &[Need] {
+        self.conflicts
+            .get_or_init(|| Need::conflicts(name, &self.entry))
+    }
+
     fn needs(&self, name: &str) -> &[Need] {
         self.needs
             .get_or_init(|| Need::all(name, links(&self.entry, "require")))
@@ -632,7 +675,64 @@ impl Search<'_> {
                 .filter(|miss| !any_replaced || settled.replacer(miss.0).is_none())
                 .map(missing),
         );
-        fewest(clashes).or_else(|| self.locked_twice(settled))
+        fewest(clashes)
+            .or_else(|| self.locked_twice(settled))
+            .or_else(|| self.conflicting(settled))
+    }
+
+    fn conflicting(&self, settled: &Settled) -> Option<Clash> {
+        let root = self.conflicts.iter().map(|conflict| (ROOT, conflict));
+        let every = root.chain(settled.chosen.iter().flat_map(|(from, package)| {
+            package
+                .conflicts(from)
+                .iter()
+                .map(move |conflict| (from.as_str(), conflict))
+        }));
+        for (from, conflict) in every {
+            let Ok(constraint) = &conflict.constraint else {
+                continue;
+            };
+            let (name, text) = (conflict.name.as_str(), conflict.requirement.as_str());
+            if name == from {
+                continue;
+            }
+            let (other, refused): (String, Refused) = if let Some(package) =
+                settled.chosen.get(name)
+                && constraint.allows(&package.version)
+            {
+                let refused = self
+                    .usable(name, &[])
+                    .filter(|release| constraint.allows(&release.version))
+                    .map(|release| (name.to_owned(), release.version.clone()))
+                    .collect();
+                (settled.label(name), refused)
+            } else if let Some(offer) = settled.replacer(name)
+                && let by = offer.by.as_deref().unwrap_or(ROOT)
+                && by != from
+                && meets(&offer.constraint, constraint)
+            {
+                let refused = self.refusal(by, |entry| {
+                    offered(entry, "replace", name, constraint) == Some(true)
+                });
+                let label = settled.label(by);
+                let range = &offer.constraint;
+                (format!("{label}, which replaces {name} {range},"), refused)
+            } else {
+                continue;
+            };
+            let declaring = self.refusal(from, |entry| link(entry, "conflict", name) == Some(text));
+            return Some(Clash {
+                error: Error::new(format!(
+                    "{} conflicts with {name} {text}, so {other} cannot be locked with it",
+                    settled.label(from)
+                )),
+                ways: [refused, declaring]
+                    .into_iter()
+                    .filter(|way| !way.is_empty())
+                    .collect(),
+            });
+        }
+        None
     }
 
     fn newer<'chosen>(
@@ -834,6 +934,15 @@ impl Search<'_> {
             for (need, error) in unread_requirements(name, package) {
                 let _error = first.get_or_insert_with(|| error.clone());
                 unusable.append(&mut self.requirers(name, &need.name, &need.requirement));
+            }
+            for conflict in package.conflicts(name) {
+                let Err(error) = &conflict.constraint else {
+                    continue;
+                };
+                let _error = first.get_or_insert_with(|| error.clone());
+                unusable.append(&mut self.refusal(name, |entry| {
+                    link(entry, "conflict", &conflict.name) == Some(&conflict.requirement)
+                }));
             }
         }
         if let Some(error) = first {
@@ -1171,6 +1280,10 @@ pub fn manifest(entry: &Map<String, Value>) -> Value {
     Value::Object(out)
 }
 
+fn meets(offered: &str, constraint: &Constraint) -> bool {
+    range(offered).map_or(true, |found| constraint.overlaps(&found))
+}
+
 fn met_by<'offers>(
     offers: &'offers [Offer],
     chosen: &Chosen,
@@ -1246,8 +1359,7 @@ fn offered(
     name: &str,
     constraint: &Constraint,
 ) -> Option<bool> {
-    let found = range(link(entry, key, name)?);
-    Some(found.map_or(true, |offered| constraint.overlaps(&offered)))
+    Some(meets(link(entry, key, name)?, constraint))
 }
 
 fn offers(by: Option<&str>, entry: &Map<String, Value>) -> Vec<Offer> {
@@ -1406,10 +1518,13 @@ pub fn run_process(args: &[String]) -> i32 {
 }
 
 fn runs_on(php: &Version, entry: &Map<String, Value>) -> bool {
-    links(entry, "require")
-        .iter()
-        .filter(|link| is_php(link.0))
-        .all(|link| releases_in(link.1).map_or(true, |constraint| constraint.allows(php)))
+    let all = |key: &str, allowed: bool| {
+        links(entry, key)
+            .iter()
+            .filter(|link| is_php(link.0))
+            .all(|link| releases_in(link.1).map_or(true, |found| found.allows(php) == allowed))
+    };
+    all("require", true) && all("conflict", false)
 }
 
 fn same(left: &Chosen, right: &Chosen) -> bool {

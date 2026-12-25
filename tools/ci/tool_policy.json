@@ -54,6 +54,7 @@
       "archives/gcc_linux_x86_64_to_aarch64",
       "archives/gcc_runtime_copying3",
       "archives/gcc_runtime_exception",
+      "archives/gcc_toolchain",
       "archives/windows_support",
       "visual_studio_installer_manifest"
     ],
@@ -290,6 +291,10 @@
       "archives/dx_jmh_generator_bytecode",
       "archives/dx_jmh_generator_reflection",
       "archives/dx_jmh_jopt_simple",
+      "archives/dx_junit_apiguardian_api",
+      "archives/dx_junit_platform_commons",
+      "archives/dx_junit_platform_engine",
+      "archives/dx_junit_platform_launcher",
       "archives/dx_thrift_commons_lang3",
       "archives/dx_thrift_slf4j",
       "cells"

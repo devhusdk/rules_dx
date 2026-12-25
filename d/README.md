@@ -31,7 +31,10 @@ so does a package that has a `dub.sdl` instead of a `dub.json`.
 ## Generate
 
 `dx generate` writes one `d_library` per directory of D modules.
-`gazelle/d/testdata/modules/README.md` shows how modules map to targets.
+
+- A module declaration must match the path of its file: `module app.util;`
+  belongs in `app/util.d`. Otherwise generation fails.
+- Files read with `import("file")` go to `string_srcs`.
 
 Next to a `dub.json`:
 
@@ -48,6 +51,12 @@ Two directives change resolution. Put them in a BUILD file:
 - `# gazelle:dx_external dub dub.lock.json <repo>` names the hub something other
   than `dub`, for example `dub_packages`.
 - `# gazelle:resolve d <module> <label>` overrides one import.
+
+## Tests
+
+A `d_test` without a `unittest` block in its `srcs` fails. `unittest` blocks of
+the libraries in `deps` do not run and do not count. If the sources have their
+own `main` and no `unittest`, the test runs `main` and passes when it returns 0.
 
 ## Quality
 

@@ -167,8 +167,7 @@ fn trivy_config_scans_a_terraform_module_with_its_dependency_module() {
             json!([{"workspace": "bucket/main.tf", "exec": module.to_str().unwrap()}]);
         doc["tools"]["trivy_config"]["path_tools"] = json!([{
             "name": "terraform_preflight",
-            "binary": "external/dx/dx",
-            "args": ["terraform_preflight"],
+            "binary": "external/dx/terraform_preflight",
         }]);
     });
     let (plan_path, planned) = planned_from(&root, &request);

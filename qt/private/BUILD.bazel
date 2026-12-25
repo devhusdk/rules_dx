@@ -3,9 +3,14 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "clang_tidy_profile")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:exclude count_tests.cc
+
 package(default_visibility = ["//qt:__subpackages__"])
 
-exports_files(["defs.bzl"])
+exports_files([
+    "count_tests.cc",
+    "defs.bzl",
+])
 
 real_source_target(
     name = "corpus_sources",

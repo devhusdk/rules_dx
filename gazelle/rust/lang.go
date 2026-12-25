@@ -380,7 +380,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			return language.GenerateResult{}
 		}
 	}
-	shape, err := ShapeCrate(roots, hasUnitTests(trees[roots.LibRoot]), hasUnitTests(trees[roots.BinRoot]))
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
@@ -394,7 +394,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		setInitialAttrs(args, r, rulesDxEdition)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(tree))
-		if shape.LibUnitTest {
+		if needsUnitTest(args, r, tree) {
 			result.Gen = append(result.Gen, unitTestRule(common.UnitTestName(shape.LibTarget), shape.LibTarget, shape.Name, roots.LibRoot, tree, args.Rel, split))
 			result.Imports = append(result.Imports, sourceOnlyTestImports(tree, split))
 		}
@@ -405,12 +405,15 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		r := crateRule(binaryKind, shape.BinTarget, shape.Name, roots.BinRoot, tree, args.Rel, split)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(tree))
-		if shape.BinUnitTest {
+		if needsUnitTest(args, r, tree) {
 			result.Gen = append(result.Gen, unitTestRule(common.UnitTestName(shape.BinTarget), shape.BinTarget, shape.Name, roots.BinRoot, tree, args.Rel, split))
 			result.Imports = append(result.Imports, sourceOnlyTestImports(tree, split))
 		}
 	}
 	for _, test := range append(shape.Tests, packageTests...) {
+		if !mayHoldTests(trees[test.Root]) {
+			continue
+		}
 		r := crateRule(testKind, test.Name, strings.TrimSuffix(path.Base(test.Root), ".rs"), test.Root, trees[test.Root], args.Rel, false)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, importsFor(trees[test.Root]))

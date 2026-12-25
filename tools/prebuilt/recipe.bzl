@@ -1,13 +1,15 @@
 """Builds each prebuilt tool's shipped bytes in one fixed configuration, beside its source bundle, licence texts and SOURCE manifest."""
 
+load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
 load("//cli/prebuilt:tools.bzl", "ARCHIVES", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
 load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/modules:platforms.bzl", "PLATFORMS")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
+load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 
 visibility("private")
 
@@ -18,6 +20,8 @@ FIXED_SETTINGS = {
     "host_conlyopt": [],
     "host_copt": [],
     "host_cxxopt": [],
+    "host_macos_minimum_os": MIN_OS_FLOOR["macos"],
+    Label("//cc/private/toolchain:macos_llvm"): True,
     Label("//config:prebuilt"): False,
     Label("//ruby/private/quality:rubocop"): str(Label("//ruby/private/quality:rubocop_unconfigured")),
 }
@@ -255,8 +259,25 @@ def archive_host(platform):
     """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
     return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
 
+def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = ""):
+    pin = pinned_file(PREBUILT, pin_name, platform)
+    prebuilt_pin_test(
+        name = recipe + "_pin_test",
+        size = "small",
+        asset = asset,
+        key = key,
+        pin_name = pin_name,
+        pinned_key = pin.key,
+        pinned_sha256 = pin.sha256,
+        platform = platform,
+        recipe = ":" + recipe,
+        target_compatible_with = target_compatible_with,
+    )
+
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
+
+    Each recipe also gets <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
 
     Args:
         name: Name of the filegroup of the host's recipes.
@@ -296,6 +317,13 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(key),
             )
+            _pin_test(
+                recipe = recipe,
+                asset = asset_name(tool, platform),
+                pin_name = tool,
+                platform = platform,
+                target_compatible_with = platform_constraints(key),
+            )
             by_key.setdefault(key, []).append(":" + recipe)
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
@@ -316,6 +344,14 @@ def prebuilt_recipes(name):
                 name = recipe,
                 build = ":" + recipe + "_build",
                 tags = ["manual"],
+                target_compatible_with = platform_constraints(host),
+            )
+            _pin_test(
+                recipe = recipe,
+                asset = entry.asset.format(platform = platform),
+                key = ARCHIVE_BUILDS[archive].key,
+                pin_name = archive,
+                platform = platform,
                 target_compatible_with = platform_constraints(host),
             )
             by_key.setdefault(host, []).append(":" + recipe)

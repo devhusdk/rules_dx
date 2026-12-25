@@ -1,16 +1,26 @@
 -module(shard_suite).
 
--export([filter/4]).
+-export([filter/5, list/1]).
 
-filter(Method, Suite, Index, Total) ->
-    try cases(Suite) of
-        Cases when length(Cases) < Total ->
-            {error, {fewer_cases_than_shards, length(Cases), Total}};
-        Cases ->
-            pick(Method, Suite, Cases, Index, Total)
+list(Suite) ->
+    try
+        {module, Suite} = code:ensure_loaded(Suite),
+        case erlang:function_exported(Suite, all, 0) of
+            true -> cases(Suite);
+            false -> []
+        end
     catch
-        throw:Reason -> {error, Reason}
+        _:Reason -> {error, Reason}
     end.
+
+filter(_, Suite, skipped, _, _) ->
+    {ok, ["-suite", atom_to_list(Suite)]};
+filter(_, _, {error, Reason}, _, _) ->
+    {error, Reason};
+filter(_, _, Cases, _, Total) when length(Cases) < Total ->
+    {error, {fewer_cases_than_shards, length(Cases), Total}};
+filter(Method, Suite, Cases, Index, Total) ->
+    pick(Method, Suite, Cases, Index, Total).
 
 pick(group, Suite, Cases, Index, Total) ->
     case by_group(Cases) of
@@ -44,38 +54,36 @@ by_group(Cases) ->
     ).
 
 cases(Suite) ->
-    All = Suite:all(),
-    Groups = case erlang:function_exported(Suite, groups, 0) of
-        true -> checked_groups(All, Suite:groups());
-        false -> []
-    end,
-    flatten([entry(Def, Groups) || Def <- All], []).
-
-checked_groups(All, Groups) ->
-    Names = [element(1, G) || G <- Groups],
-    Referenced = [N || {group, N} <- All] ++ [N || {group, N, _} <- All] ++ [N || {group, N, _, _} <- All],
-    case lists:usort(Referenced) -- Names of
-        [] -> ok;
-        Missing -> throw({groups_missing_from_groups_0, Missing})
-    end,
-    case length(Names) =:= length(lists:usort(Names)) of
-        true -> Groups;
-        false -> throw(duplicate_group_names)
+    case Suite:all() of
+        {skip, _} -> skipped;
+        All -> cases(Suite, All)
     end.
 
+cases(Suite, All) ->
+    Groups = case erlang:function_exported(Suite, groups, 0) of
+        true -> Suite:groups();
+        false -> []
+    end,
+    flatten(entries(All, Groups), []).
+
+entries(Defs, Groups) ->
+    lists:flatmap(fun(Def) -> entry(Def, Groups) end, Defs).
+
 entry({testcase, Name, _}, _) ->
-    Name;
+    [Name];
 entry({group, Name}, Groups) ->
-    {Name, _, Members} = lists:keyfind(Name, 1, Groups),
-    {Name, [entry(M, Groups) || M <- Members]};
+    case [Group || Group <- Groups, element(1, Group) =:= Name] of
+        [] -> throw({group_missing_from_groups_0, Name});
+        Found -> entries(Found, Groups)
+    end;
 entry({group, Name, _}, Groups) ->
     entry({group, Name}, Groups);
 entry({group, Name, _, _}, Groups) ->
     entry({group, Name}, Groups);
 entry({Name, _, Members}, Groups) ->
-    {Name, [entry(M, Groups) || M <- Members]};
+    [{Name, entries(Members, Groups)}];
 entry(Name, _) ->
-    Name.
+    [Name].
 
 flatten(Entries, Path) ->
     lists:flatmap(

@@ -6,6 +6,10 @@ load("//python:defs.bzl", "python_library", "python_test")
 load(":placeholder_tests.bzl", "placeholder_tests")
 load(":sdist_action_tests.bzl", "sdist_action_tests")
 
+# gazelle:resolve python _geohash :geohash_stubs
+# gazelle:resolve python geohash @dx_pypi_sdist//python_geohash
+# gazelle:resolve python pytest @dx_pypi_sdist//pytest
+
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
@@ -23,8 +27,7 @@ python_test(
     name = "geohash_test",
     srcs = ["geohash_test.py"],
     dep_group = "sdist-native",
-    main = "geohash_test.py",
-    runner = "plain",
+    imports = ["."],
     target_compatible_with = on_os(
         platform_constraints("macos_arm64"),
         linux = [],
@@ -32,6 +35,7 @@ python_test(
     ),
     deps = [
         ":geohash_stubs",
+        "@dx_pypi_sdist//pytest",
         "@dx_pypi_sdist//python_geohash",
     ],
 )

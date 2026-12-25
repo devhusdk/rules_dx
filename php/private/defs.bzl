@@ -2,7 +2,7 @@
 
 load("//cli/launcher:defs.bzl", "write_native_launcher")
 load("//core:coverage_tools.bzl", "coverage_tool")
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
@@ -108,6 +108,7 @@ def php_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
 
 def php_test(name, *, srcs = None, visibility = None, **kwargs):
     """Runs PHPUnit test files on the pinned PHP and PHPUnit. srcs are the test files and are linted."""
+    dx_require_srcs("php_test", name, srcs)
     kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
     dx_wrap_test(name, _php_test, _php_forward_test, srcs, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs), **kwargs)
 

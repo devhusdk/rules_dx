@@ -3,6 +3,7 @@
 load("@rules_d//d:defs.bzl", _d_binary = "d_binary", _d_library = "d_library", _d_test = "d_test")
 load("@rules_d//d/private:providers.bzl", _DInfo = "DInfo")
 load("//core:coverage_tools.bzl", "coverage_tool")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
@@ -84,14 +85,6 @@ def d_quality_srcs(srcs, string_srcs = None):
     excluded = string_srcs or []
     return [s for s in (srcs or []) if s not in excluded]
 
-def _string_srcs(name, kwargs):
-    """Wraps string_srcs files in a filegroup, because rules_d takes only targets there."""
-    files = kwargs.get("string_srcs")
-    if not files:
-        return kwargs
-    native.filegroup(name = name + "_string_srcs", srcs = files, tags = ["manual"])
-    return dict(kwargs, string_srcs = [":" + name + "_string_srcs"])
-
 def _cover(kwargs):
     """Adds ldc's -cov to dopts under bazel coverage."""
     return dx_append_flags(kwargs, "dopts", select({
@@ -104,27 +97,26 @@ def d_library(name, srcs = None, visibility = None, **kwargs):
     kwargs = d_kwargs(kwargs)
     kwargs = _cover(kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
-    kwargs = _string_srcs(name, kwargs)
     dx_wrap(name, _d_library, _d_library_forward, srcs, visibility = visibility, quality_srcs = quality_srcs, **kwargs)
 
 def d_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_binary rule."""
     kwargs = d_kwargs(kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
-    kwargs = _string_srcs(name, kwargs)
     upstream = dict(kwargs, tags = dx_upstream_tags(kwargs.get("tags", None)))
     dx_wrap_binary(name, _d_binary, _d_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = quality_srcs, **kwargs)
 
 D_COVERAGE_COLLECTOR = True
 
+_COUNT_TESTS = Label("//d/private:count_tests.d")
+
 def d_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Thin wrapper over the rules_d d_test rule."""
-    if srcs == None:
-        fail("d_test //" + native.package_name() + ":" + name + " needs srcs")
+    """Thin wrapper over the rules_d d_test rule. A test without unittest blocks fails, unless its sources have their own main."""
+    dx_require_srcs("d_test", name, srcs)
     kwargs = d_kwargs(kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
-    kwargs = _cover(_string_srcs(name, kwargs))
-    dx_wrap_test(name, _d_test, _d_forward_test, srcs, visibility = visibility, quality_srcs = quality_srcs, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, coverage_collector = D_COVERAGE_COLLECTOR, **kwargs)
+    kwargs = _cover(kwargs)
+    dx_wrap_test(name, _d_test, _d_forward_test, srcs + [_COUNT_TESTS], visibility = visibility, quality_srcs = quality_srcs, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, coverage_collector = D_COVERAGE_COLLECTOR, **kwargs)
 
 _d_fuzzer_driver = dx_private_dep_rule(
     Label("//d/private/fuzz:fuzz_driver"),

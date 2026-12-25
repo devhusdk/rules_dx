@@ -98,6 +98,7 @@ def compile_failures_test(name, cases, absent = [], compiler = "", target_compat
         env = {"DX_COMPILE_FAILURES": json.encode(messages)},
         target_compatible_with = target_compatible_with,
         deps = [
+            Label("//core/quality/tool_sys:dx_tool_sys"),
             Label("//tools/testing:dx_testing"),
             Label("@dx_crates//serde_json"),
         ],

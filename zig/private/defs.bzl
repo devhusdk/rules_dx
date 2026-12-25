@@ -129,33 +129,30 @@ def zig_import_name(name, import_name):
     """Returns the module import name, defaulting to the public target name."""
     return import_name if import_name else name
 
-def zig_library(name, main, *, srcs = None, import_name = None, visibility = None, **kwargs):
-    """Minimal wrapper over zig_library; @import uses the public name."""
+def zig_library(name, *, srcs = None, main = None, import_name = None, visibility = None, **kwargs):
+    """Minimal wrapper over zig_library; @import uses the public name. main is name.zig, else the single src."""
     kwargs = dx_without_warnings_attr(kwargs)
+    main = dx_infer_main("zig_library", name, main, srcs, dx_main_candidates(name, ".zig"))
     dx_wrap(name, _zig_library, _zig_library_forward, srcs, visibility = visibility, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, import_name = zig_import_name(name, import_name), **kwargs)
 
 def _zigopts(kwargs):
     """Returns the zigopts of a binary or test after the default it can override."""
     return ["-j1"] + kwargs.get("zigopts", [])
 
-def _strip_link():
-    """Returns whether to link the object of a binary or test without debug info; under -c opt on macOS the linker otherwise records the random path of the object and its time."""
-    return select({
-        Label("//zig:macos_opt"): True,
-        "//conditions:default": False,
-    })
-
 def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
     """Minimal wrapper over zig_binary in ReleaseSafe. main is name.zig, else the single src."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("zig_binary", name, main, srcs, dx_main_candidates(name, ".zig"))
-    upstream = dict(kwargs, main = main, strip_link = _strip_link(), tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
+    upstream = dict(kwargs, main = main, tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
     dx_wrap_binary(name, _zig_binary, _zig_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, **kwargs)
 
+_TEST_RUNNER = Label("//zig/private:test_runner.zig")
+
 def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
-    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src; coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
+    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src. A test without test blocks fails. Coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("zig_test", name, main, srcs, dx_main_candidates(name, ".zig"))
+    test_runner = kwargs.get("test_runner") or _TEST_RUNNER
     if dx_is_wasi_test("zig_test", name, kwargs.get("platforms")):
         dx_wrap_wasi_test(
             name,
@@ -163,7 +160,7 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             _zig_wasi_forward_test,
             srcs,
             visibility = visibility,
-            upstream_kwargs = dict(kwargs, main = main, zigopts = _zigopts(kwargs)),
+            upstream_kwargs = dict(kwargs, main = main, test_runner = test_runner, zigopts = _zigopts(kwargs)),
             extra_forward_kwargs = {"allow_release_fast": allow_release_fast},
             quality_srcs = dx_entry_quality_srcs(main, srcs),
             main = main,
@@ -173,7 +170,6 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
     upstream = dict(
         kwargs,
         main = main,
-        strip_link = _strip_link(),
         zigopts = _zigopts(kwargs) + select({
             Label("//zig:sancov_build"): ["-fllvm", "-ffuzz"],
             Label("//zig:sancov_windows_build"): ["-fllvm", "-fsanitize-coverage-trace-pc-guard", "-gdwarf32"],
@@ -181,9 +177,9 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             "//conditions:default": [],
         }),
         test_runner = select({
-            Label("//zig:sancov_build"): Label("//zig/private:coverage_runner.zig"),
-            Label("//zig:sancov_windows_build"): Label("//zig/private:coverage_runner.zig"),
-            "//conditions:default": kwargs.get("test_runner"),
+            Label("//zig:sancov_build"): _TEST_RUNNER,
+            Label("//zig:sancov_windows_build"): _TEST_RUNNER,
+            "//conditions:default": test_runner,
         }),
         dsymutil = select({
             Label("//zig:sancov_build"): Label("@llvm//tools:dsymutil"),
@@ -210,7 +206,8 @@ def _zig_bench_binary(name, tags = None, **kwargs):
     )
 
 def zig_bench(name, *, srcs = None, main = None, visibility = None, tags = None, **kwargs):
-    """A ReleaseFast zig_binary plus a `<name>` runner that writes dx-bench.json for `dx bench`."""
+    """A ReleaseFast zig_binary plus a `<name>` runner that writes dx-bench.json for `dx bench`. main is name.zig, else the single src."""
+    main = dx_infer_main("zig_bench", name, main, srcs, dx_main_candidates(name, ".zig"))
     dx_bench_test(
         name,
         _zig_bench_binary,

@@ -25,7 +25,8 @@ load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
 load(":limit_gate_tests.bzl", "limit_gate_tests")
 load(":lock_check_tests.bzl", "lock_check_tests")
-load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests")
+load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests", "repeated_hub")
+load(":module_tags_tests.bzl", "foreign_tag", "module_tags_tests", "repeated_name", "repeated_tag")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
 load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_tests")
@@ -102,8 +103,57 @@ duplicate_hub(
 
 failure_test(
     name = "duplicate_hub_test",
-    expected_failure_substring = 'fixture hub "packages" is declared by both app and dep',
+    expected_failure_substring = 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")',
     target = ":duplicate_hub",
+)
+
+repeated_hub(
+    name = "repeated_hub",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "repeated_hub_test",
+    expected_failure_substring = 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")',
+    target = ":repeated_hub",
+)
+
+module_tags_tests(
+    name = "module_tags",
+    size = "small",
+)
+
+repeated_tag(
+    name = "repeated_tag",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "repeated_tag_test",
+    expected_failure_substring = 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])',
+    target = ":repeated_tag",
+)
+
+repeated_name(
+    name = "repeated_name",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "repeated_name_test",
+    expected_failure_substring = 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])',
+    target = ":repeated_name",
+)
+
+foreign_tag(
+    name = "foreign_tag",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "foreign_tag_test",
+    expected_failure_substring = 'fixture.pick is only for owner; found struct(name = "mine", values = [])',
+    target = ":foreign_tag",
 )
 
 entry_tests(name = "entry")
@@ -310,6 +360,7 @@ real_source_target(
         "limit_gate_tests.bzl",
         "lock_check_tests.bzl",
         "lock_hub_tests.bzl",
+        "module_tags_tests.bzl",
         "native_coverage_tests.bzl",
         "native_test_tests.bzl",
         "no_coverage_tests.bzl",

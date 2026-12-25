@@ -7,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library =
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:cells.bzl", "unsupported")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
@@ -341,9 +342,18 @@ def rust_binary(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
-    if srcs == None:
-        fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("rust_binary", name, srcs)
     _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {})
+
+_TEST_HARNESS = Label("//rust/private/tools/test_harness")
+
+def _with_test_harness(kwargs):
+    """Returns the upstream test kwargs with a crate in place of libtest that fails when the crate registers no test."""
+    if kwargs.get("use_libtest_harness") == False:
+        return kwargs
+    out = dx_append_flags(kwargs, "deps", [_TEST_HARNESS])
+    out["aliases"] = (out.get("aliases") or {}) | {_TEST_HARNESS: "noprelude:test"}
+    return out
 
 def _manifest_dir_env(name):
     """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
@@ -372,7 +382,7 @@ def rust_test(
     if sharded:
         kwargs["env"] = (kwargs.get("env") or {}) | {"DX_RUNTIME_TOOL": "shard_runner"}
     kwargs = rust_target_lint(name, cross_lint_compile_only(kwargs))
-    upstream_kwargs = rust_libstdcxx_upstream(kwargs, link = True)
+    upstream_kwargs = _with_test_harness(rust_libstdcxx_upstream(kwargs, link = True))
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
@@ -414,7 +424,7 @@ def rust_bench(
 
 def _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs):
     """Builds the test crate for WASI preview 1 and runs it under Wasmtime."""
-    upstream_kwargs = _rust_warnings_as_errors(kwargs)
+    upstream_kwargs = _with_test_harness(_rust_warnings_as_errors(kwargs))
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
@@ -483,11 +493,12 @@ FUZZ_COMPATIBLE_WITH = select({
     "//conditions:default": unsupported("rust_fuzz_without_asan"),
 })
 
-def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, libfuzzer_sys, **kwargs):
+def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, **kwargs):
     """A libFuzzer binary built with sancov and AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
+    dx_require_srcs("rust_fuzz_test", name, srcs)
     binary_kwargs = {
         "srcs": srcs,
-        "deps": (deps or []) + [libfuzzer_sys] + on_os(
+        "deps": (deps or []) + on_os(
             [],
             macos = [
                 str(Label("//rust/private:fuzz_asan_runtime_macos")),

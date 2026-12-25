@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 pub const RULE_MODULE_SOURCE: &str = "dx/terraform-module-source";
 pub const EXIT_PROBLEMS: i32 = 1;
 const EXIT_FAILED: i32 = 2;
-pub const SUBCOMMAND: &str = "terraform_preflight";
+pub const PATH_TOOL: &str = "terraform_preflight";
 pub const MODE_INIT: &str = "init";
 pub const MODE_FILE: &str = "file";
 
@@ -347,7 +347,11 @@ fn check_sources(root: &Path, file: &Path, dir: &Path) -> Result<Option<Problem>
             continue;
         }
         for path in files_in(&module, is_terraform)? {
-            let shown = dx_path_core::posix(path.strip_prefix(root).unwrap_or(&path));
+            let shown = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
             let file_bytes =
                 std::fs::read(&path).map_err(|err| format!("read {}: {err}", path.display()))?;
             let nested = match module_sources(&path.to_string_lossy(), &file_bytes) {
@@ -646,7 +650,7 @@ pub fn run_process(args: &[String]) -> i32 {
             EXIT_PROBLEMS
         }
         Err(err) => {
-            drop(writeln!(io::stderr(), "{SUBCOMMAND}: {err}"));
+            drop(writeln!(io::stderr(), "{PATH_TOOL}: {err}"));
             EXIT_FAILED
         }
     }

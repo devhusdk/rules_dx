@@ -104,7 +104,7 @@ Reports: none.
 | `0` | Success. |
 | `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or one of the `generate_targets`, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
-| `3` | dx could not create its temporary or profile directory. |
+| `36` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |
 
 ## Add a dependency
@@ -125,7 +125,7 @@ That also updates the locks:
 
 When the scope reaches the workspace root or a Cargo manifest or lock, dx also checks `MODULE.bazel` and its lock:
 
-- A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
+- A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --diff --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
 - At the workspace root, a `MODULE.bazel` that `bazel mod tidy` would rewrite also exits `1`.
 - `--apply` refreshes the lock, and at the workspace root also tidies `MODULE.bazel`. Without it, both files are left as they were.
 - `--apply` stops before it runs Bazel when a `--registry` is not the repository's own. See [`dx lock`](lock.md#registries).
@@ -214,7 +214,7 @@ Every dx command except `init`, `status` and `upgrade` first brings `.dx` in ste
 - `.dx/.gitattributes`, which marks both files dx writes in `.dx` as generated in the same way. Commit it with the preset.
 - The tool bases under `.cache/dx/config/`.
 
-Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`. dx keeps no files in `.dx/local`: if that directory holds anything, the sync fails before it changes a file. An outdated `dx` on your `PATH` may still write there, so install the current one, move out what you need and delete the directory.
+Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`.
 
 - A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
 - A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.
@@ -303,7 +303,7 @@ When several libraries declare an import, the run fails as ambiguous, unless the
 | `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
 | `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
 | `erlang` | `hex.lock.json`, as `@<repo>//<package>`. The package has the name of the module, or the part before one of its underscores. Any other module needs a `resolve` line. |
-| `haskell`, `powershell` | One `resolve` line per import. |
+| `haskell`, `ocaml`, `powershell` | One `resolve` line per import. |
 
 ## Generated targets by language
 
@@ -331,6 +331,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - Haskell, Ruby, Swift and Zig: each source with a main gets its own `haskell_binary`, `ruby_binary`, `swift_binary` or `zig_binary`, named after the file. When the library of the directory has that name, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A binary you wrote keeps its name, attributes and sources. When you delete the source, Gazelle removes the binary, unless you changed its name or set another attribute.
 - Haskell: a module with a `main` counts. Gazelle sets `main_function` when the module is not `Main`, and updates it when you rename the module. It keeps a value that names another function than `main`. A main module that another module in the directory imports stays in the library too.
 - Ruby: a file that compares `__FILE__` with `$0` or `$PROGRAM_NAME` counts as a main. A script without that check stays in the library, so write its binary yourself. A main that another file in the directory requires stays in the library too.
+- Ruby: a `*_spec.rb` file gets a `ruby_test` that runs it with the `rspec` bin of your gem lock. Generate fails when the lock has no `rspec` gem. A file that requires `minitest/autorun`, `rspec/autorun` or `test/unit` runs itself. A `main` you set stays.
 - Swift: a source with `@main` and a `main.swift` count as a main. A `main.swift` that imports `UIKit` or `AppKit` gets no `swift_binary`. The main's file sees only the `public` code of the library, and must import its module.
 - Zig: a source with `pub fn main` counts as a main. The binary lists the files its main imports by name in `srcs`, and the files they embed in `extra_srcs`. When a directory has no library root, files that only mains import get no `zig_library`. A main that the library imports by name stays in the library too. Zig allows a file in only one module, so a main that uses the library cannot also import a file that the library imports.
 - CUDA: each `.cu` source with a `main` gets its own `cuda_binary`, with the `gpu_archs` of `dx_cuda_gpu_archs`. It depends on the `cuda_library` of the directory. When the file has the name of the directory, or a `.cc` main has the same name, the binary is `<file>_bin`.
@@ -339,6 +340,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - Dockerfile, CMake, Bicep and AsciiDoc: files found by name get one ownership rule per directory so `dx lint` covers them. `Dockerfile`, `Containerfile` and variants give `dockerfile_library` `dockerfile`. `CMakeLists.txt` and `*.cmake` give `cmake_library` `cmake`. `*.bicep` and `*.bicepparam` give `bicep_library` `bicep`. `*.adoc` and `*.asciidoc` give `asciidoc_library` `asciidoc`. A handwritten rule of the same kind that lists a file owns it.
 - `oci_image`: each `oci_image` rule in a BUILD file gets an `oci_image_quality` named `<name>_quality` with `image` set to it and `build_files` set to the package BUILD file. A wrapper whose image the BUILD file does not declare is removed.
 - Julia: a `Project.toml` with `src/<name>.jl` gets a `julia_library` that also lists `ext/**/*.jl`, and `test/runtests.jl` adds a `julia_test`.
+- OCaml: each `*_test.ml` file gets an `ocaml_test`, and each other `.ml` file an `ocaml_module`. Write the `ocaml_binary` of a program yourself. `deps` lists the modules that the `.ml` file and its `.mli` name. A module of the same package wins over one with the same name elsewhere. A name that is also a module of the standard library, `unix`, `str` or `threads` means your module only in the same package, when `deps` already lists it, or in the test named after it, such as `domain_test.ml` for `Domain`. Otherwise add a `resolve` line. An `ocaml_signature` provides its module when no `ocaml_module` uses it as `sig`. After an `open` or `include` of a module outside the standard library, or with `open` or `-open` in the rule, a name that no target provides may come from that module. Gazelle then reports nothing for it and keeps the `deps` you wrote. Mark other dependencies that no name gives, such as a library linked for its side effects, with `# keep`.
 - JavaScript and TypeScript: `*.test.*`, `*.spec.*`, and `*_test.*` sources become `js_test` or `typescript_test`. `.d.ts` files are never tests.
 - A `.ts` file that holds a Qt Linguist translation is not TypeScript, so it gets no target and needs no `tsconfig.json`.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.

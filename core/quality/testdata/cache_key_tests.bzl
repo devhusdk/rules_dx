@@ -60,26 +60,26 @@ quality_cache_key_shared_test = target_test(
 _CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
-    """Declares the test that plan, exec, hosted exec, parse and upstream-only runner actions use the remote cache and run as workers, a hosted exec is singleplex, and plan and parse reserve no resources."""
+    """Declares the test that plan, exec, hosted exec and parse actions use the remote cache and run as workers, a hosted exec is singleplex, and plan and parse reserve no resources."""
     checks = []
-    for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
+    for kind in ["plan", "exec", "hosted", "parse"]:
         requirements = quality_execution_requirements(kind)
         checks.append(expect_equal(kind + " skips the remote cache", [tag for tag in _CACHE_SKIPS if tag in requirements], []))
-    for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
+    for kind in ["plan", "exec", "hosted", "parse"]:
         checks.append(expect_equal(kind + " runs as a worker", quality_execution_requirements(kind).get("supports-workers"), "1"))
     checks.append(expect_equal("a hosted exec, whose tools share its JVM, is singleplex", quality_execution_requirements("hosted").get("supports-multiplex-workers"), None))
     for os_name in ["linux", "osx", "windows"]:
         checks.append(expect_equal("plan and parse reserve local resources on " + os_name, dx_quality_worker_resources(os_name, 1 << 30), {"cpu": 0, "memory": 0}))
     starlark_test(name = name, mode = "unit", checks = checks)
 
-_PIPELINE_BINARIES = ["quality_parse", "quality_plan", "quality_runner"]
+_PIPELINE_BINARIES = ["quality_parse", "quality_plan"]
 
 _EXEC_BINARY = Label("//core/quality/exec:quality_exec")
 
-_RUNNER_PACKAGES = ["core/quality/adapter", "core/quality/runner", "cli"]
+_RUNNER_PACKAGES = ["core/quality/adapter", "core/quality/request", "core/quality/runner", "cli"]
 
 def _runner_owned(file):
-    """Returns whether file comes from the runner, its adapters or a cli crate."""
+    """Returns whether file comes from the request reader, the runner, its adapters or a cli crate."""
     if not file.owner or file.owner.workspace_name:
         return False
     package = file.owner.package
@@ -119,7 +119,7 @@ def _exec_key_impl(ctx):
     target = analysistest.target_under_test(env)
     actions = target.actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
-    parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
+    parses = [a for a in actions if a.mnemonic == "DxQualityParse" and not action_requests(a)]
     if getattr(ctx.attr, "windows_arm64_exec_skipped", False) and ctx.attr._exec_os[ExecOsInfo].windows_arm64:
         skips = target[OutputGroupInfo].dx_skips.to_list() if OutputGroupInfo in target and "dx_skips" in target[OutputGroupInfo] else []
         asserts.true(env, len(skips) > 0, "a windows_arm64 execution platform skips the shard without a skip note")
@@ -213,8 +213,8 @@ quality_exec_key_workspace_test = analysistest.make(
 
 _STEP_BINARIES = {
     "parse": Label("//core/quality/parse:quality_parse"),
+    "parse-reports": Label("//core/quality/parse:quality_parse"),
     "plan": Label("//core/quality/plan:quality_plan"),
-    "upstream-only": Label("//core/quality/runner:quality_runner"),
 }
 
 def _pipeline_owned(file):
@@ -229,13 +229,11 @@ def _step(action):
     if action.mnemonic == "DxQualityPlan":
         return "plan"
     if action.mnemonic == "DxQualityParse":
-        return "parse"
-    if action.mnemonic.startswith("DxRealQuality") and not [name for name in _basenames(action.inputs) if name.endswith("-plan.json")]:
-        return "upstream-only"
+        return "parse-reports" if action_requests(action) else "parse"
     return None
 
 def _step_key_impl(env, target):
-    """Checks a plan, parse or upstream-only action keys on its own binary and no other code of the pipeline; crate_allowlist_test checks what each binary links."""
+    """Checks a plan action, the parse of a capture and the parse of upstream diagnostics each key on their own binary and no other code of the pipeline; crate_allowlist_test checks what each binary links."""
     steps = {}
     for action in target.actions:
         step = _step(action)

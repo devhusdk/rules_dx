@@ -146,6 +146,7 @@ def linux_package_deploy(
         notes_file = None,
         build_mode = "release",
         sbom = None,
+        size_budget = None,
         tags = None,
         visibility = None,
         testonly = False,
@@ -189,5 +190,6 @@ def linux_package_deploy(
         notes_file = notes_file,
         build_mode = build_mode,
         sbom = sbom,
+        size_budget = size_budget,
         **attrs,
     )

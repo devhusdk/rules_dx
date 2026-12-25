@@ -79,7 +79,7 @@ func TestGenerateAppAndTest(t *testing.T) {
 	if got := common.MustAs[common.ImportSet](result.Imports[1]).Names; strings.Join(got, ",") != "App,ExUnit,ExUnit.Case" {
 		t.Errorf("test imports = %v", got)
 	}
-	if app := result.Gen[0]; app.AttrString("app_name") != "app" || app.AttrString("app_version") != "1.0.0" || app.Attr("app_module") != nil {
+	if app := result.Gen[0]; app.Attr("app_name") != nil || app.AttrString("app_version") != "1.0.0" || app.Attr("app_module") != nil {
 		t.Errorf("app attrs = %s %s", app.AttrString("app_name"), app.AttrString("app_version"))
 	}
 }
@@ -107,7 +107,7 @@ func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
 }
 
 func TestGenerateWithoutMixLeavesRulesAlone(t *testing.T) {
-	file := buildFile(t, `elixir_app(name = "app", srcs = ["lib/app.ex"], app_name = "app")
+	file := buildFile(t, `elixir_app(name = "app", srcs = ["lib/app.ex"])
 `)
 	tree := map[string]string{"lib/app.ex": "defmodule App do\nend\n"}
 	result := generate(t, NewLanguage(), "apps/app", file, tree)
@@ -144,7 +144,7 @@ func TestGenerateSkipsMixDepsAndBuild(t *testing.T) {
 }
 
 func TestGenerateReusesNamedApp(t *testing.T) {
-	file := buildFile(t, `elixir_app(name = "erlang_app", app_name = "app", app_env = "[]")
+	file := buildFile(t, `elixir_app(name = "core", app_name = "app", app_env = "[]")
 
 elixir_test(name = "app_test_old", srcs = ["test/app_test.exs"])
 `)
@@ -153,16 +153,16 @@ elixir_test(name = "app_test_old", srcs = ["test/app_test.exs"])
 	if common.MustAs[*elixirLang](lang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
-	want := "elixir_app:erlang_app:lib/app.ex,elixir_test:app_test_old:test/app_test.exs+test/test_helper.exs"
+	want := "elixir_app:core:lib/app.ex,elixir_test:app_test_old:test/app_test.exs+test/test_helper.exs"
 	if got := summary(result); got != want || len(result.Empty) != 0 {
 		t.Fatalf("rules = %s (empty %d), want %s", got, len(result.Empty), want)
 	}
 }
 
 func TestGenerateRemovesOnlyOwnedRules(t *testing.T) {
-	file := buildFile(t, `elixir_app(name = "old", srcs = ["lib/old.ex"], app_name = "old")
+	file := buildFile(t, `elixir_app(name = "old", srcs = ["lib/old.ex"])
 
-elixir_app(name = "gen", srcs = [":gen_src"], app_name = "gen")
+elixir_app(name = "gen", srcs = [":gen_src"])
 
 elixir_test(name = "a_test", srcs = ["test/a_test.exs"])
 
@@ -194,7 +194,7 @@ func TestGenerateFollowsSymlinkedLibAndTest(t *testing.T) {
 	}
 	linktest.Link(t, filepath.Join("..", "..", "nested"), filepath.Join(root, "shared", "lib", "web"))
 	linktest.Link(t, ".", filepath.Join(root, "shared", "lib", "loop"))
-	file := buildFile(t, `elixir_app(name = "web", app_name = "web")
+	file := buildFile(t, `elixir_app(name = "web")
 `)
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
@@ -220,7 +220,7 @@ func TestGenerateFailsOnUnnamedApp(t *testing.T) {
 	if len(result.Gen) != 0 {
 		t.Fatalf("generated %s, want none", summary(result))
 	}
-	if msg := errorsText(lang); !strings.Contains(msg, "unnamed elixir_app") || !strings.Contains(msg, `name = "erlang_app"`) {
+	if msg := errorsText(lang); !strings.Contains(msg, "unnamed elixir_app") || !strings.Contains(msg, unnamedHint) {
 		t.Errorf("errors = %q", msg)
 	}
 }
@@ -273,14 +273,14 @@ func TestImports(t *testing.T) {
 
 func TestResolvePrefixAndStdlib(t *testing.T) {
 	lang := common.MustAs[*elixirLang](NewLanguage())
-	f := fixture.DirectivesFile(t, "# gazelle:resolve elixir Jason @jason//:erlang_app\n")
+	f := fixture.DirectivesFile(t, "# gazelle:resolve elixir Jason @hex//jason\n")
 	cfg := fixture.ResolverConfig(t, f.Directives)
 	lang.Configure(cfg, "", f)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	index.Finish()
 	app := rule.NewRule(AppKind, "app")
 	lang.Resolve(cfg, index, nil, app, common.WrapImportSet([]string{"GenServer", "Jason.Encoder", "String.Chars"}), label.New("", "app", "app"))
-	if got := strings.Join(app.AttrStrings("deps"), ","); got != "@jason//:erlang_app" || lang.Failed() {
+	if got := strings.Join(app.AttrStrings("deps"), ","); got != "@hex//jason" || lang.Failed() {
 		t.Fatalf("deps = %s (failed=%v)", got, lang.Failed())
 	}
 	lang.Resolve(cfg, index, nil, rule.NewRule(AppKind, "app"), common.WrapImportSet([]string{"String.Utils"}), label.New("", "app", "app"))

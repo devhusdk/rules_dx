@@ -1,0 +1,7 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
+
+ocaml_module(
+    name = "thread",
+    src = "thread.ml",
+    visibility = ["//visibility:public"],
+)

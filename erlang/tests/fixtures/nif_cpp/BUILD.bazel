@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_eunit_test", "erlang_nif", "erlang_release", "erlang_test_app")
-load("@rules_dx//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS", "ERLANG_COMPATIBLE_WITH")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_nif", "erlang_release", "erlang_test")
+load("@rules_dx//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_macos_nif_coverage_test", "erlang_release_layout_test")
 
 exports_files(
@@ -19,8 +19,8 @@ erlang_nif(
 )
 
 erlang_app(
+    name = "dx_cpp",
     app_description = "Two C++ NIFs that load in one VM.",
-    app_name = "dx_cpp",
     app_version = "1.0.0",
     nifs = [
         ":dx_cpp_a_nif",
@@ -30,7 +30,7 @@ erlang_app(
 
 erlang_release(
     name = "release",
-    apps = [":erlang_app"],
+    apps = [":dx_cpp"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
@@ -45,33 +45,10 @@ erlang_release_layout_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-erlang_test_app(
-    app_name = "dx_cpp",
-    app_version = "1.0.0",
-    nifs = [
-        ":dx_cpp_a_nif",
-        ":dx_cpp_b_nif",
-    ],
-)
-
-erlang_erlc_opts(
-    name = "test_erlc_opts",
-    values = DEFAULT_TEST_ERLC_OPTS,
-)
-
-erlang_bytecode(
-    name = "test_modules",
-    testonly = True,
-    srcs = ["test/dx_cpp_a_tests.erl"],
-    outs = ["test/dx_cpp_a_tests.beam"],
-    erlc_opts = ":test_erlc_opts",
-    deps = [":test_erlang_app"],
-)
-
-erlang_eunit_test(
+erlang_test(
     name = "eunit",
-    compiled_suites = [":test_modules"],
-    target = ":test_erlang_app",
+    srcs = ["test/dx_cpp_a_tests.erl"],
+    app = ":dx_cpp",
     test_env = {"DX_CPP_PORT": "$(execpath //erlang/tests/fixtures/nif_cpp/c_src:dx_cpp_port)"},
     tools = ["//erlang/tests/fixtures/nif_cpp/c_src:dx_cpp_port"],
     visibility = ["//erlang/tests/fixtures/runtime:__pkg__"],

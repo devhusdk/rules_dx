@@ -12,7 +12,7 @@ LIMIT_SECONDS = 20
 
 
 class CtrlBreakTest(unittest.TestCase):
-    """Ctrl-Break for each launcher that starts a venv's Python."""
+    """Ctrl-Break for each native launcher."""
 
     def check(self, *command: str | Path) -> None:
         """Start the command in its own process group and send that group Ctrl-Break."""
@@ -44,6 +44,10 @@ class CtrlBreakTest(unittest.TestCase):
     def test_venv_python(self) -> None:
         """The venv's python.exe waits for the cleanup."""
         self.check(sys.executable, Path(sys.argv[2]).absolute())
+
+    def test_js_binary(self) -> None:
+        """The launcher of a js_binary, and the Node it starts first, wait for the cleanup."""
+        self.check(Path(sys.argv[3]).absolute())
 
 
 if __name__ == "__main__":

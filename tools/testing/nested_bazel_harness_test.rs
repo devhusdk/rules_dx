@@ -358,7 +358,7 @@ copies(
     }
 
     fn cached_repos(shared: &Path) -> Vec<PathBuf> {
-        fs::read_dir(shared.join("repo-contents/v3"))
+        fs::read_dir(shared.join("repo-contents/dx1"))
             .expect("repo contents")
             .flatten()
             .flat_map(|inputs| fs::read_dir(inputs.path()).into_iter().flatten().flatten())

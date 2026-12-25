@@ -50,8 +50,7 @@ fn preflighted(shard: &Shard, resolves: &[(&str, &str)], env: &Value) -> Planned
         entry["env"] = env.clone();
         entry["path_tools"] = json!([{
             "name": "terraform_preflight",
-            "binary": "external/dx/dx",
-            "args": ["terraform_preflight"],
+            "binary": "external/dx/terraform_preflight",
         }]);
     })
 }

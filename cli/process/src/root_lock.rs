@@ -16,6 +16,8 @@ pub const ROOT_MODULE: &str = "MODULE.bazel";
 
 const EXTERNAL_DEPS_EXIT: i32 = 48;
 
+const NEEDS_TIDY_EXIT: i32 = 1;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RootLock {
@@ -96,6 +98,33 @@ fn mod_deps(head: &BazelHead, mode: &str) -> Vec<String> {
     argv
 }
 
+fn mod_tidy(head: &BazelHead, options: &[&str]) -> Vec<String> {
+    let mut argv = head.argv("mod");
+    argv.push("tidy".to_owned());
+    argv.extend(options.iter().map(|option| (*option).to_owned()));
+    argv
+}
+
+fn exit_code(runner: &dyn Runner, workspace: &Path, argv: &[String]) -> Result<i32, RefreshError> {
+    let status = runner
+        .run(argv, workspace, &[])
+        .map_err(|error| RefreshError::Spawn {
+            argv: argv.join(" "),
+            kind: ErrorKind::of_io(&error),
+            message: error.to_string(),
+        })?;
+    status.code.ok_or_else(|| RefreshError::Signaled {
+        argv: argv.join(" "),
+    })
+}
+
+fn exited(argv: &[String], code: i32) -> RefreshError {
+    RefreshError::Exited {
+        argv: argv.join(" "),
+        code,
+    }
+}
+
 fn read(path: &Path) -> Result<Option<Vec<u8>>, RefreshError> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -161,18 +190,9 @@ pub fn refresh(
     };
     require_workspace_registries(workspace, head, "mod")?;
     let argv = argv(head);
-    let joined = argv.join(" ");
-    let status = runner
-        .run(&argv, workspace, &[])
-        .map_err(|error| RefreshError::Spawn {
-            argv: joined.clone(),
-            kind: ErrorKind::of_io(&error),
-            message: error.to_string(),
-        })?;
-    match status.code {
-        Some(0i32) => {}
-        Some(code) => return Err(RefreshError::Exited { argv: joined, code }),
-        None => return Err(RefreshError::Signaled { argv: joined }),
+    let code = exit_code(runner, workspace, &argv)?;
+    if code != 0i32 {
+        return Err(exited(&argv, code));
     }
     Ok(if read(&path)?.as_deref() == Some(before.as_slice()) {
         RootLock::Unchanged
@@ -198,21 +218,12 @@ fn freshness(
     if read(&workspace.join(ROOT_LOCK))?.is_none() {
         return Ok(Freshness::Absent);
     }
-    let joined = argv.join(" ");
-    let status = runner
-        .run(argv, workspace, &[])
-        .map_err(|error| RefreshError::Spawn {
-            argv: joined.clone(),
-            kind: ErrorKind::of_io(&error),
-            message: error.to_string(),
-        })?;
-    match status.code {
-        Some(0) => Ok(Freshness::Current),
-        Some(EXTERNAL_DEPS_EXIT) => Ok(Freshness::Stale {
+    match exit_code(runner, workspace, argv)? {
+        0i32 => Ok(Freshness::Current),
+        EXTERNAL_DEPS_EXIT => Ok(Freshness::Stale {
             code: EXTERNAL_DEPS_EXIT,
         }),
-        Some(code) => Err(RefreshError::Exited { argv: joined, code }),
-        None => Err(RefreshError::Signaled { argv: joined }),
+        code => Err(exited(argv, code)),
     }
 }
 
@@ -257,26 +268,46 @@ pub fn tidy(
     head: &BazelHead,
     apply: bool,
 ) -> Result<Tidiness, RefreshError> {
+    if read(&workspace.join(ROOT_MODULE))?.is_none() {
+        return Ok(Tidiness::Absent);
+    }
+    if apply {
+        tidy_apply(runner, workspace, head)
+    } else {
+        tidy_check(runner, workspace, head)
+    }
+}
+
+fn tidy_check(
+    runner: &dyn Runner,
+    workspace: &Path,
+    head: &BazelHead,
+) -> Result<Tidiness, RefreshError> {
+    let argv = mod_tidy(head, &["--diff", "--lockfile_mode=error"]);
+    match exit_code(runner, workspace, &argv)? {
+        0i32 => Ok(Tidiness::Tidy),
+        NEEDS_TIDY_EXIT => Ok(Tidiness::Untidy),
+        EXTERNAL_DEPS_EXIT => Ok(Tidiness::Stale {
+            code: EXTERNAL_DEPS_EXIT,
+        }),
+        code => Err(exited(&argv, code)),
+    }
+}
+
+fn tidy_apply(
+    runner: &dyn Runner,
+    workspace: &Path,
+    head: &BazelHead,
+) -> Result<Tidiness, RefreshError> {
     let mut before = Vec::new();
     for path in module_files(workspace)? {
         if let Some(bytes) = read(&path)? {
             before.push((path, bytes));
         }
     }
-    if before.is_empty() {
-        return Ok(Tidiness::Absent);
-    }
-    if apply {
-        require_workspace_registries(workspace, head, "mod")?;
-    }
-    let mut argv = head.argv("mod");
-    argv.extend([
-        "tidy".to_owned(),
-        format!("--lockfile_mode={}", if apply { "update" } else { "error" }),
-    ]);
-    let joined = argv.join(" ");
-    let ran = runner.run(&argv, workspace, &[]);
-    let keep = apply && matches!(ran, Ok(ref status) if status.code == Some(0i32));
+    require_workspace_registries(workspace, head, "mod")?;
+    let argv = mod_tidy(head, &["--lockfile_mode=update"]);
+    let ran = exit_code(runner, workspace, &argv);
     let mut changed = false;
     for entry in &before {
         let (path, bytes) = (&entry.0, &entry.1);
@@ -284,26 +315,16 @@ pub fn tidy(
             continue;
         }
         changed = true;
-        if !keep {
+        if ran != Ok(0i32) {
             dx_atomic_fs::write_atomic(path, bytes).map_err(|error| RefreshError::Restore {
                 message: error.to_string(),
                 path: path.display().to_string(),
             })?;
         }
     }
-    let status = ran.map_err(|error| RefreshError::Spawn {
-        argv: joined.clone(),
-        kind: ErrorKind::of_io(&error),
-        message: error.to_string(),
-    })?;
-    match status.code {
-        Some(0) if !changed => Ok(Tidiness::Tidy),
-        Some(0) if apply => Ok(Tidiness::Tidied),
-        Some(0) => Ok(Tidiness::Untidy),
-        Some(EXTERNAL_DEPS_EXIT) if !apply => Ok(Tidiness::Stale {
-            code: EXTERNAL_DEPS_EXIT,
-        }),
-        Some(code) => Err(RefreshError::Exited { argv: joined, code }),
-        None => Err(RefreshError::Signaled { argv: joined }),
+    match ran? {
+        0i32 if changed => Ok(Tidiness::Tidied),
+        0i32 => Ok(Tidiness::Tidy),
+        code => Err(exited(&argv, code)),
     }
 }

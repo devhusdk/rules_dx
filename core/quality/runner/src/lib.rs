@@ -1,8 +1,7 @@
 extern crate alloc;
 
-pub mod entry;
+mod entry;
 mod real;
-pub mod request;
 pub mod split;
 
 use quality_plan_types::outcome::{FileInput, RunnerError};

@@ -104,6 +104,7 @@ dx_conformance_suite(
         "stale": "luarocks.stale.lock.json",
     },
     not_applicable = {
+        "empty_test": "lua_test runs a program with no test framework; its exit code is the one test",
         "cross_test": "lua_binary is a script the interpreter runs; it has no object format",
         "lint_error_test:windows_arm64": "selene has no windows_arm64 build in the dx_quality_crates hub",
         "lint_test:windows_arm64": "selene has no windows_arm64 build in the dx_quality_crates hub",

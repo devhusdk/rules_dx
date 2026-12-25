@@ -96,6 +96,13 @@ and FS3582 (function that shadows a union case). List a code in `nowarn` to
 turn it off for one target. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
+## Tests
+
+An `fsharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
+So does one that runs MSTest: its own runner reports this. A filter that matches
+nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.
+A test with its own `main` that runs no framework passes when it returns 0.
+
 ## Coverage
 
 `bazel coverage` and `dx coverage` run F# tests under coverlet and write LCOV.

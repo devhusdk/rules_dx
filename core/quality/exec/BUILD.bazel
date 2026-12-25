@@ -2,11 +2,10 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":crate_allowlist_tests.bzl", "QUALITY_EXEC_CRATES", "crate_allowlist_test")
 
-package(default_visibility = VIS_QUALITY + ["//cli/cli:__pkg__"])
+package(default_visibility = VIS_QUALITY)
 
 rust_library(
     name = "quality_exec_schema",
@@ -77,12 +76,6 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":quality_exec_lib"],
-)
-
-subcommand_test(
-    name = "quality_exec_subcommand_test",
-    binary = ":quality_exec",
-    subcommand = "quality_exec",
 )
 
 rust_binary(

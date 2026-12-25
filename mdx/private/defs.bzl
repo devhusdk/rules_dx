@@ -23,4 +23,4 @@ def mdx_build(name, srcs, config, node_modules, package_json = None, public = No
 
 def mdx_test(name, *, srcs, node_modules, data = None, **kwargs):
     """Runs jest over MDX components, compiled by the linked @mdx-js/mdx. Coverage maps back to the .mdx sources."""
-    dx_framework_test(name, srcs, _jest_config, ["@mdx-js/mdx", "source-map"], node_modules, data = data, **kwargs)
+    dx_framework_test(name, "mdx_test", srcs, _jest_config, ["@mdx-js/mdx", "source-map"], node_modules, data = data, **kwargs)

@@ -99,10 +99,6 @@ def no_match_error(entries, tool):
     return ("rules_dx: no " + tool + " artifact for this execution platform; want one of " +
             ", ".join(ordered_platforms(entries)) + ".")
 
-def platform_repeat_message(first, second):
-    """Returns the error for a second dx_tools.platform tag, naming both modules."""
-    return "dx_tools.platform may be declared at most once; declared by %s, then again by %s" % (first, second)
-
 def hub_build(artifacts, constraints):
     """Renders the hub BUILD file for one tool-to-platform repository map."""
     lines = [_config_settings(constraints)]

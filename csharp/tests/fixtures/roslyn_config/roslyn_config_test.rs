@@ -46,4 +46,23 @@ mod tests {
         let found = rule_ids("DX_DESIGN_SARIF");
         assert!(found.contains("CA1008"), "{found:?}");
     }
+
+    #[test]
+    fn a_signed_target_with_a_resource_has_no_compiler_errors() {
+        let found = rule_ids("DX_SIGNED_SARIF");
+        assert!(!found.iter().any(|id| id.starts_with("CS")), "{found:?}");
+    }
+
+    #[test]
+    fn a_target_without_analyzers_keeps_its_severities_and_additional_files() {
+        let found = rule_ids("DX_ANALYZERS_OFF_SARIF");
+        assert!(!found.contains("CA1008"), "{found:?}");
+        assert!(found.contains("CA1502"), "{found:?}");
+    }
+
+    #[test]
+    fn a_target_cannot_exclude_the_sdk_analyzers() {
+        let found = rule_ids("DX_ANALYZERS_EXCLUDED_SARIF");
+        assert!(found.contains("CA1008"), "{found:?}");
+    }
 }

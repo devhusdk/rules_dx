@@ -1,6 +1,7 @@
 """Pin helpers shared by the package-hub repository rules."""
 
 load(":lock_repo.bzl", "lock_repo")
+load(":module_tags.bzl", "unique_tags")
 
 visibility(["//ansible/...", "//bicep/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//elixir/...", "//fortran/...", "//haskell/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//ruby/...", "//swift/...", "//terraform/...", "//zig/..."])
 
@@ -91,11 +92,13 @@ def create_hubs(mctx, kind, create, direct = [], dev = []):
     direct = list(direct)
     dev = list(dev)
     declared = {}
+    unique_tags(mctx.modules, kind, "lock", lambda tag: tag.name)
     for module in mctx.modules:
         for tag in module.tags.lock:
             if tag.name in declared:
-                fail("%s hub %r is declared by both %s and %s" % (kind, tag.name, declared[tag.name], module.name))
-            declared[tag.name] = module.name
+                first = declared[tag.name]
+                fail("%s hub %r is declared by both %s and %s; found" % (kind, tag.name, first.module, module.name), first.tag, "and", tag)
+            declared[tag.name] = struct(module = module.name, tag = tag)
             names = create(tag)
             if module.is_root:
                 (dev if mctx.is_dev_dependency(tag) else direct).extend(names)

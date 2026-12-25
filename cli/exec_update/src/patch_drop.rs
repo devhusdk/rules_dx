@@ -186,12 +186,15 @@ fn released_patches(
             DxError::from_io(format!("cannot make a directory for {target}"), &error)
         })?;
     let file = dir.path().join("released.json");
+    let list = dir.path().join("patches.txt");
+    dx_atomic_fs::write_atomic(&list, paths.join("\n").as_bytes())
+        .map_err(|error| DxError::from_io(format!("cannot list patches for {target}"), &error))?;
     let mut argv = dx_process::BazelHead::default()
         .with_startup(startup.to_vec())
         .argv("run");
     argv.extend(["--noshow_progress", target, "--", "--released"].map(str::to_owned));
     argv.push(file.display().to_string());
-    argv.extend(paths.iter().cloned());
+    argv.push(list.display().to_string());
     let status = runner
         .run(&argv, workspace, &[])
         .map_err(|error| DxError::from_io(format!("cannot run {target}"), &error))?;

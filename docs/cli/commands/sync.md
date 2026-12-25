@@ -67,7 +67,7 @@ JSON emits `command_started`, an `operation` event, a `selection` event, and `co
 | `0` | Success. |
 | `1` | `no_capability`, `managed_commit_failed`, unreadable or invalid build events, a Bazel or `bazel query` that cannot start, or a Bazel stopped by a signal. |
 | `2` | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed label query. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | Bazel failed. |
 
 ## Codegen pairs
@@ -81,7 +81,7 @@ Each library rule carries its own plan entries. Each generated file lands at `ge
 - `capnproto_rust_library`, `thrift_rust_library` and `flatbuffers_rust_library` take `(name, library, crate_name = None, deps = [], codegen_path = None, **kwargs)`; `edition` or `rustc_flags` in `kwargs` replace the defaults. `deps` needs the Rust library of each dep of `library`, so a type that two schemas share is one Rust type. `dx generate` writes these `deps` for thrift and flatbuffers.
 - `flatbuffers_cc_library` takes `gen_object_api = True` for the object API. `flatbuffers_rust_library` generates a module `<stem>_generated` for each schema and re-exports its types from the crate root. When two schemas of a library share a namespace, name the types through the module.
 - Every schema for `capnproto_java_library` needs the `$Java.package` annotation from `/capnp/java.capnp`. A relative capnp import must stay in the schema's directory. Use an absolute `/pkg/file.capnp` import across packages.
-- `avro_cc_library` takes `namespace`. It needs `bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1")`, the `single_version_override` entries for avro-cpp and fmt from rules_dx, and `override_repo(use_extension("@rules_dx//avro:extensions.bzl", "avro_cc"), dx_avro_cpp = "avro-cpp")` in the root module. `dx generate --apply` adds all of it. Keep each Avro type in one `.avsc` file or use an `.avdl`. An `.avdl` gives one `<stem>.hh`. Read Java classes with `SpecificDatumReader` using `-Dorg.apache.avro.SERIALIZABLE_PACKAGES=<your.package>`.
+- `avro_cc_library` generates one header, `<package>/<name>.hh`, for each `avro_library`. The header includes the headers of the libraries in its `deps`, so a type two schemas import is one C++ type. Set the C++ namespace with `cc_namespace` on the `avro_library`. The rule needs `bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1")`, the `single_version_override` entries for avro-cpp and fmt from rules_dx, and `override_repo(use_extension("@rules_dx//avro:extensions.bzl", "avro_cc"), dx_avro_cpp = "avro-cpp")` in the root module. `dx generate --apply` adds all of it. Keep each Avro type in one `.avsc` file or use an `.avdl`. Read Java classes with `SpecificDatumReader` using `-Dorg.apache.avro.SERIALIZABLE_PACKAGES=<your.package>`.
 - Avro has no Rust codegen.
 - OpenAPI roots must be OpenAPI 3.0, 3.1, or 3.2. A remote `$ref` or an undeclared file `$ref` fails the build. `root` is required when the spec has several roots.
 - capnp and thrift codegen build for Linux x86_64 only.

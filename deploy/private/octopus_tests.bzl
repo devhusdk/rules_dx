@@ -1,7 +1,7 @@
 """Unit and analysis tests for the Octopus Deploy publisher."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":validate_octopus.bzl", "OCTOPUS_DEFAULT_REGISTRY_URL", "octopus_channel_error", "octopus_environment_error", "octopus_package_error", "octopus_package_id_error", "octopus_project_error", "octopus_registry_url_error", "octopus_space_error", "octopus_version_error")
+load(":validate_octopus.bzl", "octopus_channel_error", "octopus_environment_error", "octopus_package_error", "octopus_package_id_error", "octopus_project_error", "octopus_registry_url_error", "octopus_space_error", "octopus_version_error")
 
 visibility("private")
 
@@ -99,9 +99,15 @@ def octopus_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "octopus_registry_url_error accepts the default placeholder URL",
-                octopus_registry_url_error(OCTOPUS_DEFAULT_REGISTRY_URL),
+                "octopus_registry_url_error accepts an https URL",
+                octopus_registry_url_error("https://octopus.example.com"),
                 "",
+            ),
+            expect_equal(
+                "octopus_registry_url_error rejects an empty URL",
+                octopus_registry_url_error(""),
+                "octopus_deploy: invalid registry_url '': want a non-empty " +
+                "https URL (for example 'https://octopus.example.com')",
             ),
             expect_equal(
                 "octopus_registry_url_error rejects plaintext URLs",

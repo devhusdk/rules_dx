@@ -32,20 +32,20 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - setup-bazel, `dx test` and `dx coverage` create the root and make it writable in the sandbox. Plain `bazel` needs `test --sandbox_writable_path=/var/tmp/dx-nested` in your user rc. Without it, a test warns and uses private caches.
 - Servers share the install base, disk cache, repository cache and repo contents cache in the root.
 - The root holds 32 GB, or `DX_NESTED_SHARED_LIMIT` bytes: a half for the repo contents cache, a quarter for the disk cache, and an eighth each for repository downloads and install bases.
-- Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, because its server stops before Bazel collects them. Bazel's collectors start after 1 idle second, because an idle nested server stops before their default delay. They collect the disk cache and what a dead server left behind.
+- Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, because its server can stop before Bazel has collected them. Bazel's collectors start after a command that added to either, and after 1 idle second. They collect the disk cache and what a dead server left behind.
 - One test at a time collects, at most once in 5 minutes. It holds a lock on `.collected`, whose modification time is the start of the last collection. Other ending tests skip it.
 - A collection deletes at most 1 GB and 256 entries from each cache, or one larger entry, so that the test stays within its timeout. It first empties the trash that a killed test or Bazel left. Trash it cannot delete does not count. A cache can stay over its share until later collections.
 - It keeps entries used within 3 hours and repositories that a command leases or the output base of a running test links to. If it cannot read those leases or links, it stops.
 - It holds Bazel's lock while it moves a few repositories at a time to Bazel's trash. A stopped Bazel can hold that lock, so it waits at most 10 seconds in total.
-- Commands hold the lock of the downloads until they end, so the collection does not take it. It deletes only the file of a download, and a command that misses it downloads it again.
+- The collection takes no lock of the downloads. It deletes only the file of a download, and a command that misses it downloads it again.
 - In CI the root starts empty in every job. No GitHub cache holds it.
 
 ## Remote cache
 
-- `remote.bazelrc` holds `--remote_cache` and `--credential_helper`. setup-bazel writes it in CI.
-- The harness rc comes after it, so a nested build only reads the remote cache and builds locally when the cache fails. Only the `e2e` consumer tests in `//tools/ci` upload, because they build the real consumer.
+- `remote.bazelrc` holds `--remote_cache` and `--credential_helper`. setup-bazel writes it in CI, and `dx` on your Linux or macOS machine. `dx` leaves it without a remote cache when only an environment variable or your own rc holds the key, because a test sees neither.
+- The harness rc comes after it, so a nested build only reads the remote cache and builds locally when the cache fails. Only the `e2e` consumer tests in `//tools/ci` upload, because they build the real consumer, and only in CI, where `remote.bazelrc` also holds `--remote_upload_local_results`.
 - `remote.bazelrc` is no input of the test. A read-only cache cannot change a result, so CI and local runs share test cache keys.
-- The credential helper reads the key from a file next to it. No key reaches the rc, the test environment, the logs or the build events.
+- The credential helper reads the key from a file. No key reaches the rc, the test environment, the logs or the build events.
 - With a remote cache the server starts with `--experimental_remote_repo_contents_cache`, so it takes the external repositories that the outer CI builds uploaded.
 - The repo contents cache key must be the same in the outer and the nested Bazel, or the nested server fetches every repository again. The key holds each flag that changes Starlark semantics and each `--repo_env` value that the repository rule declares. An `--incompatible_*` flag that changes Starlark semantics therefore goes in the preset, not in the root `.bazelrc`, and a nested command passes no such flag, `--nocheck_bzl_visibility` included.
 

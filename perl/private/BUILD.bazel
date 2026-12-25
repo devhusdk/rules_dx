@@ -1,6 +1,4 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
-load("@rules_perl//perl:perl_library.bzl", _rules_perl_library = "perl_library")
-load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "perl_library")
@@ -23,22 +21,6 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
-alias(
-    name = "pod",
-    actual = on_os(
-        ":no_pod",
-        macos = "@dx_perl_pod//:pod",
-    ),
-    visibility = [
-        "//perl:__subpackages__",
-        "//tools/docs/perl:__pkg__",
-    ],
-)
-
-_rules_perl_library(
-    name = "no_pod",
-)
-
 perl_library(
     name = "bench",
     srcs = ["lib/DxBench.pm"],
@@ -52,8 +34,6 @@ real_source_target(
         "defs.bzl",
         "hub.bzl",
         "platforms.bzl",
-        "pod.bzl",
-        "pod_dep.bzl",
         "repositories.bzl",
     ],
     tags = ["corpus"],

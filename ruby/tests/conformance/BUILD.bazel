@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
 
 package(
     default_testonly = True,
@@ -53,7 +53,6 @@ ruby_test(
     name = "pass_subject_test",
     size = "small",
     srcs = ["pass_test.rb"],
-    main = "pass_test.rb",
     tags = ["manual"],
     deps = [":conformance"],
 )
@@ -62,9 +61,121 @@ ruby_test(
     name = "fail_subject_test",
     size = "small",
     srcs = ["fail_test.rb"],
-    main = "fail_test.rb",
     tags = ["manual"],
     deps = [":conformance"],
+)
+
+ruby_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_spec.rb"],
+    args = ["$(rootpath empty_spec.rb)"],
+    main = "@gems//bin:rspec",
+    tags = ["manual"],
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "empty_minitest_subject_test",
+    size = "small",
+    srcs = ["empty_minitest_test.rb"],
+    main = "empty_minitest_test.rb",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "empty_minitest_test",
+    subject = ":empty_minitest_subject_test",
+    text = EMPTY_TEXT,
+)
+
+ruby_test(
+    name = "empty_benchmark_subject_test",
+    size = "small",
+    srcs = ["empty_benchmark_test.rb"],
+    main = "empty_benchmark_test.rb",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "empty_benchmark_test",
+    subject = ":empty_benchmark_subject_test",
+    text = EMPTY_TEXT,
+)
+
+ruby_test(
+    name = "unreadable_subject_test",
+    size = "small",
+    srcs = ["unreadable_spec.rb"],
+    args = ["$(rootpath unreadable_spec.rb)"],
+    main = "@gems//bin:rspec",
+    tags = ["manual"],
+    deps = ["@gems"],
+)
+
+dx_conformance_fail_test(
+    name = "unreadable_test",
+    args = [package_name() + "/unreadable_spec.rb"],
+    subject = ":unreadable_subject_test",
+    text = "rules_dx cannot read the tests that RSpec or Minitest registered",
+)
+
+ruby_test(
+    name = "benchmark_test",
+    size = "small",
+    srcs = ["benchmark_test.rb"],
+    main = "benchmark_test.rb",
+)
+
+ruby_test(
+    name = "filtered_spec_test",
+    size = "small",
+    srcs = ["registered_spec.rb"],
+    args = [
+        "--tag",
+        "absent",
+        "$(rootpath registered_spec.rb)",
+    ],
+    main = "@gems//bin:rspec",
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "skipped_minitest_test",
+    size = "small",
+    srcs = ["skipped_minitest_test.rb"],
+    main = "skipped_minitest_test.rb",
+)
+
+ruby_test(
+    name = "minitest_loaded_spec_test",
+    size = "small",
+    srcs = ["minitest_loaded_spec.rb"],
+    args = ["$(rootpath minitest_loaded_spec.rb)"],
+    main = "@gems//bin:rspec",
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "rspec_loaded_test",
+    size = "small",
+    srcs = ["rspec_loaded_test.rb"],
+    main = "rspec_loaded_test.rb",
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "minitest_spec_test",
+    size = "small",
+    srcs = ["minitest_spec_test.rb"],
+    main = "minitest_spec_test.rb",
+)
+
+ruby_test(
+    name = "own_methods_test",
+    size = "small",
+    srcs = ["own_methods_test.rb"],
+    main = "own_methods_test.rb",
 )
 
 dx_conformance_suite(
@@ -72,6 +183,10 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.rb",
+    empty = {
+        "args": [package_name() + "/empty_spec.rb"],
+        "subject": ":empty_subject_test",
+    },
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}",

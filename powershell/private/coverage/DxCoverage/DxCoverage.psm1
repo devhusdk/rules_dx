@@ -1,24 +1,46 @@
-function Get-DxPesterConfiguration {
+Import-Module Pester -RequiredVersion 5.7.1 -Global
+
+function Invoke-DxPester {
     <#
     .SYNOPSIS
-        Builds the Pester configuration for the test files in -Path.
+        Runs the Pester test files in -Path and exits with 1 when a test fails or no test exists.
     .DESCRIPTION
-        Turns on code coverage for the sources the target declares when COVERAGE_DIR is set.
+        Writes the LCOV coverage of the sources the target declares when COVERAGE_DIR is set.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string[]]$Path
     )
+    foreach ($file in $Path) {
+        if (-not (Test-Path -Path $file)) {
+            [Console]::Error.WriteLine("$file does not exist.")
+            exit 1
+        }
+    }
     $config = New-PesterConfiguration
     $config.Run.Path = $Path
     $config.Run.PassThru = $true
+    $config.Output.Verbosity = 'Detailed'
     $sources = @(Get-DxCoverageSource)
     if ($env:COVERAGE_DIR -and $sources.Count -gt 0) {
         $config.CodeCoverage.Enabled = $true
         $config.CodeCoverage.Path = @($sources | ForEach-Object { $_.Path })
     }
-    return $config
+    $session = $PSCmdlet.SessionState
+    $result = $session.InvokeCommand.InvokeScript($session, [scriptblock]::Create('Invoke-Pester -Configuration $args[0]'), $config)[0]
+    if (-not $result) {
+        exit 1
+    }
+    Write-DxPesterCoverage -Result $result
+    if ($result.Result -eq 'Failed') {
+        exit 1
+    }
+    if ($result.TotalCount -eq 0) {
+        $target = if ($env:TEST_TARGET) { $env:TEST_TARGET } else { 'This target' }
+        [Console]::Error.WriteLine("$target contains no tests. Add one, or remove the target.")
+        exit 1
+    }
 }
 
 function Get-DxCoverageSource {
@@ -62,13 +84,6 @@ function Get-DxRunfilesPath {
 }
 
 function Write-DxPesterCoverage {
-    <#
-    .SYNOPSIS
-        Writes the LCOV coverage of a Pester run to COVERAGE_DIR.
-    .DESCRIPTION
-        Does nothing outside a coverage run or when the Pester result holds no coverage.
-    #>
-    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         $Result
@@ -99,4 +114,4 @@ function Write-DxPesterCoverage {
     [System.IO.File]::WriteAllLines((Join-Path $env:COVERAGE_DIR 'powershell.dat'), $out)
 }
 
-Export-ModuleMember -Function Get-DxPesterConfiguration, Write-DxPesterCoverage
+Export-ModuleMember -Function Invoke-DxPester

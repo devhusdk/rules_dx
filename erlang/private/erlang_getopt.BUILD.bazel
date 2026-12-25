@@ -3,6 +3,6 @@ load("@rules_dx//erlang/private:app.bzl", "erlang_app")
 package(default_visibility = ["//visibility:public"])
 
 erlang_app(
-    app_name = "getopt",
+    name = "getopt",
     app_version = "{version}",
 )

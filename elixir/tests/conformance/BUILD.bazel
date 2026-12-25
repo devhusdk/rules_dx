@@ -1,10 +1,11 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_escript_headers", "elixir_test")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
+load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite")
 
 package(
     default_testonly = True,
@@ -35,7 +36,6 @@ elixir_app(
     testonly = True,
     srcs = ["quality/lint_dirty.ex"],
     app_description = "Conformance lint fixture.",
-    app_name = "lint_dirty",
     app_version = "1.0.0",
     tags = ["manual"],
 )
@@ -45,7 +45,6 @@ elixir_app(
     testonly = True,
     srcs = ["quality/format_dirty.ex"],
     app_description = "Conformance format fixture.",
-    app_name = "format_dirty",
     app_version = "1.0.0",
     tags = ["manual"],
 )
@@ -55,7 +54,7 @@ elixir_escript_archive(
     testonly = True,
     app = ":hello_app",
     data = ["data.txt"],
-    headers = elixir_escript_headers("Hello"),
+    main_module = "Hello",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
@@ -83,6 +82,35 @@ elixir_test(
     deps = [":greet_app"],
 )
 
+elixir_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = [
+        "empty_test.exs",
+        "test_helper.exs",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+elixir_test(
+    name = "halting_subject_test",
+    size = "small",
+    srcs = [
+        "halting_test.exs",
+        "test_helper.exs",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+dx_conformance_fail_test(
+    name = "halting_test",
+    subject = ":halting_subject_test",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    text = "stopped before ExUnit finished.",
+)
+
 elixir_app(
     name = "lock_hello_app",
     testonly = True,
@@ -97,7 +125,7 @@ elixir_escript_archive(
     name = "lock_hello",
     testonly = True,
     app = ":lock_hello_app",
-    headers = elixir_escript_headers("LockHello"),
+    main_module = "LockHello",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
@@ -107,6 +135,11 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.ex",
     cross_runfile = "escript",
+    cross_runfile_platforms = EMULATED_BY,
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "the suite executed no tests",
+    },
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "test {case} (FailTest)",

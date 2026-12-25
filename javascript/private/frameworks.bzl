@@ -6,11 +6,10 @@ load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
-load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load(":defs.bzl", "javascript_forward_test", "javascript_test_rejection")
-load(":windows_tool.bzl", "js_build_tool")
+load(":defs.bzl", "javascript_forward_test")
 
 visibility(["//..."])
 
@@ -63,11 +62,11 @@ def dx_framework_library(name, srcs, upstream_rule, forward_rule, visibility = N
     """Instantiates one JS-framework library."""
     dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, **kwargs)
 
-def dx_framework_test(name, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
+def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose transform compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""
     if "config" in kwargs:
         fail(name + ": config is set by the framework test rule")
-    rejection = javascript_test_rejection("jest", node_modules, None, kwargs)
+    rejection = node_fixed_runner_rejection(kind, name, "jest", node_modules, kwargs)
     if rejection != None:
         fail(rejection)
     config_name = name + "_dx_jest_config"
@@ -140,14 +139,7 @@ def _dx_framework_tool(name, tags, testonly):
         testonly = testonly,
         visibility = ["//visibility:private"],
     )
-    js_build_tool(
-        name = tool + "_build",
-        tool = ":" + tool,
-        tags = upstream,
-        testonly = testonly,
-        visibility = ["//visibility:private"],
-    )
-    return ":" + tool + "_build"
+    return ":" + tool
 
 def _bin_path(file):
     """Returns the path in the bin directory of an input, or for a file of an npm package the entry of `node_modules` that holds it."""

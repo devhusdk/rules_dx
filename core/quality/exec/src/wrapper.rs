@@ -134,10 +134,14 @@ mod tests {
 
     #[test]
     fn unix_shims_pass_quoted_leading_args_before_the_callers() {
-        let body = super::unix_wrapper("/w/dx", &["buf_diff".to_owned(), "a b".to_owned()], &[]);
+        let body = super::unix_wrapper(
+            "/w/dx",
+            &["quality_parse".to_owned(), "a b".to_owned()],
+            &[],
+        );
         assert_eq!(
             body.strip_prefix("#!/bin/sh\n"),
-            Some("unset PATH\nexec '/w/dx' 'buf_diff' 'a b' \"$@\"\n")
+            Some("unset PATH\nexec '/w/dx' 'quality_parse' 'a b' \"$@\"\n")
         );
     }
 
@@ -157,11 +161,11 @@ mod tests {
 
     #[test]
     fn windows_shims_pass_leading_args_and_refuse_ones_cmd_would_split() {
-        let body =
-            super::windows_wrapper("C:\\dx.exe", &["buf_diff".to_owned()], &[]).expect("wrapper");
+        let body = super::windows_wrapper("C:\\dx.exe", &["quality_parse".to_owned()], &[])
+            .expect("wrapper");
         assert_eq!(
             body,
-            "@echo off\r\nset \"PATH=\"\r\n\"C:\\dx.exe\" buf_diff %*\r\n"
+            "@echo off\r\nset \"PATH=\"\r\n\"C:\\dx.exe\" quality_parse %*\r\n"
         );
         for bad in ["a b", "", "a%b", "a\tb"] {
             assert!(
@@ -175,7 +179,7 @@ mod tests {
     fn write_path_wrapper_writes_the_host_file_and_body() {
         let scratch = dx_test_scratch::tempdir("path_wrapper_host");
         let env = [("K".to_owned(), "v".to_owned())];
-        let args = ["buf_diff".to_owned()];
+        let args = ["quality_parse".to_owned()];
         super::write_path_wrapper(scratch.path(), "tool", "/b/t", &args, &env).expect("wrapper");
         let (file, body) =
             super::path_wrapper(super::Os::HOST, "tool", "/b/t", &args, &env).expect("body");
@@ -197,10 +201,10 @@ mod tests {
         super::write_path_wrapper(&dir, "rst2html", binary, &[], &env).expect("wrapper");
         let out = run_stdout(&dir, &[&dir.join("rst2html"), Path::new("arg")], &[]);
         assert_eq!(out, "arg:v\n");
-        super::write_path_wrapper(&dir, "diff", binary, &["buf_diff".to_owned()], &env)
+        super::write_path_wrapper(&dir, "diff", binary, &["quality_parse".to_owned()], &env)
             .expect("wrapper");
         let diff_out = run_stdout(&dir, &[&dir.join("diff"), Path::new("arg")], &[]);
-        assert_eq!(diff_out, "buf_diff:v\n");
+        assert_eq!(diff_out, "quality_parse:v\n");
     }
 
     #[cfg(unix)]

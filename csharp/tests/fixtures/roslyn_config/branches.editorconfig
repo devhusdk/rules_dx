@@ -1,0 +1,3 @@
+[*.cs]
+dotnet_diagnostic.CA1008.severity = none
+dotnet_diagnostic.CA1502.severity = warning

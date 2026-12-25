@@ -168,7 +168,7 @@ func TestDxKindForFlavors(t *testing.T) {
 }
 
 func TestWantsUnitTestKinds(t *testing.T) {
-	tested := map[string]*FileFacts{"src/lib.rs": {HasTestAttr: true}}
+	tested := map[string]*FileFacts{"src/lib.rs": {HasTests: true}}
 	plain := map[string]*FileFacts{"src/lib.rs": {}}
 	cases := []struct {
 		name   string
@@ -185,7 +185,7 @@ func TestWantsUnitTestKinds(t *testing.T) {
 		{"example test=false", cargoTarget{kind: exampleKind}, tested, false},
 	}
 	for _, tc := range cases {
-		if got := wantsUnitTest(tc.target, tc.tree); got != tc.want {
+		if got := wantsUnitTest(language.GenerateArgs{}, tc.target, rule.NewRule(dxKindFor(tc.target), "a"), tc.tree); got != tc.want {
 			t.Errorf("%s: wantsUnitTest = %v, want %v", tc.name, got, tc.want)
 		}
 	}

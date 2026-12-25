@@ -97,7 +97,10 @@ dx_conformance_suite(
         "package": "split",
         "stale": "cabal.project.stale.freeze",
     },
-    not_applicable = {"cross_test:windows_x86_64": "haskell supports no other windows platform"},
+    not_applicable = {
+        "cross_test:windows_x86_64": "haskell supports no other windows platform",
+        "empty_test": "haskell_test runs a program with no test framework; its exit code is the one test",
+    },
     passing_test = ":pass_subject_test",
     quality = {
         "clean": ":hello",

@@ -38,7 +38,9 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 - `srcs` lists `src/**/*.erl` and `src/**/*.hrl`, and `hdrs` lists
   `include/**/*.hrl`. The build compiles exactly those files, with the same
   erlc options as an `erlang_app` that lists no sources.
-- The name, `vsn`, `description` and `mod` come from the `.app.src`.
+- The rule is named after the application in the `.app.src`. When an
+  `erlang_nif` has that name, the rule is `<app>_app` with `app_name = "<app>"`.
+- `vsn`, `description` and `mod` come from the `.app.src`.
   The build writes `ebin/<app>.app` from the `.app.src`, keeps all of its
   keys and fills in `modules` and `applications`.
 - Remote calls, `-behaviour`, `-import` and `-parse_transform` resolve to
@@ -46,12 +48,50 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
   name of the module or the part before one of its underscores: `cowboy_req`
   gives `@hex//cowboy`. Any other module needs a line such as
   `# gazelle:resolve erlang cow_http @hex//cowlib`.
+- `-include_lib("kv/include/kv.hrl")` adds the `erlang_app` of `kv`, or the
+  `kv` package in `hex.lock.json`, to `deps`. For any other application, add a
+  line such as `# gazelle:resolve erlang app:kv //third_party/kv`. Without one,
+  the application stays out of `deps`.
 - OTP applications other than kernel and stdlib go to `extra_apps`.
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.
 
-`dx generate` writes one `erlang_eunit_test` from `test/*_tests.erl`. Write
-other test rules by hand.
+`dx generate` writes one `erlang_test` from `test/*_tests.erl`. Write other
+test rules by hand.
+
+## Test
+
+```python
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_test")
+
+erlang_app(
+    name = "kv",
+    app_version = "1.0.0",
+)
+
+erlang_test(
+    name = "kv_test",
+    srcs = ["test/kv_tests.erl"],
+    app = ":kv",
+)
+
+erlang_ct_test(
+    name = "kv_SUITE",
+    srcs = ["test/kv_SUITE.erl"],
+    app = ":kv",
+)
+```
+
+- `erlang_test` runs EUnit on the modules of `app` and of `srcs`.
+- `erlang_ct_test` runs one Common Test suite. `srcs` holds one
+  `<name>_SUITE.erl` and the modules it uses.
+- Tests run against `app` compiled with `TEST` defined. `app` names an
+  `erlang_app` itself, not an `alias` or an `elixir_app`.
+- Applications the tests use, but `app` does not, go in `deps`.
+- A target without a test function fails. So does a test or suite that stops the
+  runtime, and a suite that lists no test case, raises in `all/0` or names an
+  unknown group.
+  A skipped suite or a group filter that matches nothing does not.
 
 ## Move from rules_erlang
 
@@ -65,7 +105,7 @@ no dx attribute of the same name:
 | `escript_archive` | `drop_hrl` | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`. |
 | `escript_archive` | `out` | The target name. The escript file is named after the target. |
 | `ct_suite` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
-| `ct_suite` | `additional_beam` | `additional_srcs`, which compiles more modules with the suite, or an `erlang_app` in `deps`. |
+| `ct_suite` | `additional_beam` | `srcs`, which holds the suite and the modules compiled with it, or an `erlang_app` in `deps`. |
 | `eunit` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
 
 ## Quality
@@ -84,7 +124,7 @@ dx.tools(
 
 ## Bench and fuzz
 
-`erlang_bench` is a `ct_suite` that `dx bench` runs. rules_dx brings
+`erlang_bench` is an `erlang_ct_test` that `dx bench` runs. rules_dx brings
 erlperf 2.3.0.
 
 ```python
@@ -92,11 +132,11 @@ load("@rules_dx//erlang:defs.bzl", "erlang_bench")
 
 erlang_bench(
     name = "sum_bench_SUITE",
-    app_name = "sum",
+    srcs = ["test/sum_bench_SUITE.erl"],
+    app = ":sum",
 )
 ```
 
-Like `ct_suite`, it needs the package's `erlang_app` and `test_erlang_app`.
 In a test case, call `dx_bench:run/1,2` with a map of names to funs. It
 measures each fun with erlperf and writes `dx-bench.json`, one row per job
 in ops/s. Pass erlperf run options as the second argument. The target is
@@ -106,7 +146,7 @@ There is no `erlang_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `erlang_app` with `erlang_doc_shard(name, app, package)`
+`dx docs` documents an `erlang_app` with `erlang_doc_shard(name, lib, package)`
 from `@rules_dx//erlang:defs.bzl`. It runs `edoc` from the pinned
 OTP over the app's `srcs` and writes a DocIr shard.
 

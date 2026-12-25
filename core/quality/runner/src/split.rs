@@ -1,11 +1,15 @@
 use crate::FileInput;
 use crate::entry::{self, SourcePaths};
 use crate::max_rounds_for_capability;
-use crate::real::{self, RealBackend, RealTool};
-use crate::request::{RealRequest, RequestTool};
+use crate::real::{self, REAL_TOOLS, RealBackend, RealTool};
 use alloc::collections::{BTreeMap, BTreeSet};
-use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, UpstreamReports};
+use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan};
 use quality_plan_types::entry::{RunnerError, read_resolves, read_sources};
+use quality_request::entry::{
+    invocations, listed_dll_dirs, listed_resolves, listed_search_paths, read_tool_list, unique,
+    upstream_reports,
+};
+use quality_request::request::{RealRequest, RequestTool};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -32,7 +36,7 @@ pub(crate) fn split_tool(
         binary: entry.binary.clone().unwrap_or_default(),
         config_rel: entry.config_rel.clone(),
         dialect: entry.dialect.clone(),
-        dll_dirs: entry::listed_dll_dirs(entry)
+        dll_dirs: listed_dll_dirs(entry)
             .into_iter()
             .map(|dir| Path::new(EXECROOT).join(dir))
             .collect(),
@@ -55,7 +59,7 @@ pub(crate) fn split_tool(
             })
             .collect(),
         path_tools: entry.path_tools.clone(),
-        search_paths: entry::listed_search_paths(entry)
+        search_paths: listed_search_paths(entry)
             .into_iter()
             .map(|dir| {
                 if real::plans_search_paths(tool_id) {
@@ -95,7 +99,7 @@ pub(crate) fn tool_paths(
         out.push(pair.clone());
     }
     for list in &entry.file_lists {
-        for (rel, exec) in entry::read_tool_list(tool_id, list)? {
+        for (rel, exec) in read_tool_list(tool_id, list)? {
             if !sources.has_rel(&rel) && staged.insert(rel.clone()) {
                 out.push((rel, exec));
             }
@@ -130,40 +134,11 @@ fn named_files(
     Ok(out)
 }
 
-fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, RunnerError> {
-    let mut out = BTreeMap::new();
-    for (workspace, exec) in pairs {
-        if out.contains_key(&workspace) {
-            return Err(RunnerError::PipelineFailed {
-                detail: format!("duplicate file: {workspace}"),
-            });
-        }
-        let _unused = out.insert(workspace, exec);
-    }
-    Ok(out)
-}
-
 fn write_output(output: &str, text: &str) -> Result<(), RunnerError> {
     fs::write(output, text).map_err(|error| RunnerError::UnwritableOutput {
         detail: error.to_string(),
         output: output.to_owned(),
     })
-}
-
-fn upstream_reports(entry: &RequestTool) -> UpstreamReports {
-    UpstreamReports {
-        files: entry
-            .files
-            .iter()
-            .filter(|pair| quality_plan_types::reads_file(&pair.0))
-            .cloned()
-            .collect(),
-        reports: entry
-            .upstream
-            .iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect(),
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -190,7 +165,7 @@ pub fn plan_shard(
 ) -> Result<(Plan, ParsePlan), RunnerError> {
     let backend = split_backend(request)?;
     let sources = SourcePaths::of(&request.sources);
-    let mut context_pairs = entry::listed_resolves(request)?;
+    let mut context_pairs = listed_resolves(request)?;
     let resolve_pairs = context_pairs.clone();
     let resolves: Vec<String> = context_pairs.iter().map(|pair| pair.0.clone()).collect();
     context_pairs.extend(request.siblings.iter().cloned());
@@ -327,7 +302,7 @@ pub fn plan_cli(args: &[String]) -> i32 {
 }
 
 pub(crate) fn plan_args(args: &[String]) -> Result<(), String> {
-    for invocation in entry::invocations(args, &["--output", "--parse-plan"])? {
+    for invocation in invocations(args, &["--output", "--parse-plan"], REAL_TOOLS)? {
         let outputs = PlanOutputs {
             parse_plan: invocation.flags.required("--parse-plan")?,
             plan: invocation.flags.required("--output")?,

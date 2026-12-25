@@ -1,7 +1,7 @@
 load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
-    name = "erlang_app",
+    name = "demo",
     srcs = [
         "src/demo.hrl",
         "src/demo_app.erl",
@@ -10,7 +10,6 @@ erlang_app(
     hdrs = ["include/public.hrl"],
     app_description = "Demo app.",
     app_module = "demo_app",
-    app_name = "demo",
     app_version = "1.0.0",
     extra_apps = ["crypto"],
     visibility = ["//visibility:public"],

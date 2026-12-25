@@ -1,5 +1,5 @@
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
-use dx_process_core::bazel_prints::QUIET_EVENT_FILTERS;
+use dx_process_core::bazel_prints::{KEEP_ACTION_OUTPUT, QUIET_EVENT_FILTERS};
 use dx_process_core::state_loss;
 
 use super::Command;
@@ -9,12 +9,13 @@ use crate::args::Ci;
 use crate::plan;
 use std::path::Path;
 
-pub const AGENT_QUIET_FLAGS: [&str; 6] = [
+pub const AGENT_QUIET_FLAGS: [&str; 7] = [
     "--show_progress_rate_limit=60",
     "--noshow_loading_progress",
     "--noshow_timestamps",
     "--curses=no",
     QUIET_EVENT_FILTERS,
+    KEEP_ACTION_OUTPUT,
     "--test_summary=none",
 ];
 
@@ -314,7 +315,6 @@ pub struct Invocation {
     pub bundle: Option<String>,
     pub capabilities: bool,
     pub cases: bool,
-    pub check: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
     pub color: ColorMode,
@@ -531,10 +531,7 @@ impl Invocation {
     #[must_use]
     #[inline]
     pub fn operation(&self) -> OperationMode {
-        if self.apply
-            || self.command == Command::Sync
-            || self.command == Command::Lock && !self.check
-        {
+        if self.apply || self.command == Command::Sync {
             OperationMode::Apply
         } else {
             OperationMode::Check
@@ -864,7 +861,6 @@ mod tests {
             outdated: false,
             prune: false,
             clean_bazel: false,
-            check: false,
             expunge: false,
             add_missing: false,
             pr: false,

@@ -39,10 +39,6 @@ mod tests {
             "android/private/toolchain/repos.bzl",
             "core/modules/platforms.bzl",
         ),
-        (
-            "cc/private/toolchain/gcc_repo/defs.bzl",
-            "core/private/platform_constraints.bzl",
-        ),
         ("cli/bep/proto/repo.bzl", "tools/bazelisk/release.bzl"),
         ("core/modules/langs_repo.bzl", "core/modules/lang_data.bzl"),
         (
@@ -108,8 +104,6 @@ mod tests {
         ),
     ];
 
-    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[];
-
     const STABLE_VISIBILITY: [&str; 3] = ["public", "private", "//..."];
 
     const BANNED_COMMANDS: [&str; 3] = ["ln", "rm", "cp"];
@@ -123,6 +117,17 @@ mod tests {
     }
 
     const ARCHIVE_FOREIGN_LOADS: &[ForeignLoads] = &[
+        ForeignLoads {
+            repo: "dx_gcc_toolchain",
+            rule: "toolchain/defs.bzl",
+            labels: &[
+                "@bazel_skylib//lib:dicts.bzl",
+                "@bazel_skylib//lib:paths.bzl",
+                "@bazel_tools//tools/build_defs/repo:utils.bzl",
+            ],
+            reason: "loads the netrc helpers from @bazel_tools, and dicts and paths from skylib, so an edit to any of those files re-keys the GCC downloads",
+            upstream: "f0rmiga/gcc-toolchain",
+        },
         ForeignLoads {
             repo: "dx_windows_support",
             rule: "windows/private/extensions/msvc_runtime.bzl",
@@ -437,27 +442,6 @@ mod tests {
             && (dir == Some("core") || dir == top_dir(rule))
     }
 
-    fn drift(
-        actual: &BTreeSet<(String, String)>,
-        listed: &[(&str, &str)],
-        list: &str,
-    ) -> Vec<String> {
-        let listed: BTreeSet<(String, String)> = listed
-            .iter()
-            .map(|pair| (pair.0.to_owned(), pair.1.to_owned()))
-            .collect();
-        let mut found: Vec<String> = actual
-            .difference(&listed)
-            .map(|pair| format!("{} loads {}", pair.0, pair.1))
-            .collect();
-        found.extend(
-            listed
-                .difference(actual)
-                .map(|pair| format!("remove ({}, {}) from {list}", pair.0, pair.1)),
-        );
-        found
-    }
-
     fn closure_drift(files: &Files, exceptions: &[(&str, &str)]) -> Vec<String> {
         let mut outside = BTreeSet::new();
         for rule in cached_rule_files(files) {
@@ -467,7 +451,20 @@ mod tests {
                 }
             }
         }
-        drift(&outside, exceptions, "LOAD_EXCEPTIONS")
+        let listed: BTreeSet<(String, String)> = exceptions
+            .iter()
+            .map(|pair| (pair.0.to_owned(), pair.1.to_owned()))
+            .collect();
+        let mut found: Vec<String> = outside
+            .difference(&listed)
+            .map(|pair| format!("{} loads {}", pair.0, pair.1))
+            .collect();
+        found.extend(
+            listed
+                .difference(&outside)
+                .map(|pair| format!("remove ({}, {}) from LOAD_EXCEPTIONS", pair.0, pair.1)),
+        );
+        found
     }
 
     fn language_dirs(root: &Path, files: &Files) -> BTreeSet<String> {
@@ -484,10 +481,7 @@ mod tests {
         file.ends_with("_tests.bzl") || file.contains("/tests/")
     }
 
-    fn core_language_loads(
-        files: &Files,
-        languages: &BTreeSet<String>,
-    ) -> BTreeSet<(String, String)> {
+    fn core_language_loads(files: &Files, languages: &BTreeSet<String>) -> Vec<String> {
         let mut found = BTreeSet::new();
         for (file, bzl) in files {
             if !file.starts_with("core/") || is_test(file) {
@@ -502,23 +496,11 @@ mod tests {
                     .split_once('/')
                     .is_some_and(|(dir, _)| languages.contains(dir))
                 {
-                    let _new = found.insert((file.clone(), loaded));
+                    let _new = found.insert(format!("{file} loads {loaded}"));
                 }
             }
         }
-        found
-    }
-
-    fn language_load_drift(
-        files: &Files,
-        languages: &BTreeSet<String>,
-        pending: &[(&str, &str)],
-    ) -> Vec<String> {
-        drift(
-            &core_language_loads(files, languages),
-            pending,
-            "PENDING_LANGUAGE_LOADS",
-        )
+        found.into_iter().collect()
     }
 
     type Repos = BTreeMap<String, Files>;
@@ -845,10 +827,10 @@ mod tests {
             "no directory under {} has a lang.json",
             root.display()
         );
-        let found = language_load_drift(&files, &languages, PENDING_LANGUAGE_LOADS);
+        let found = core_language_loads(&files, &languages);
         assert!(
             found.is_empty(),
-            "every consumer of a core .bzl file also loads what it loads, so a repo with one language would load another; move the code to the language's directory or read it from lang.json, and never add to PENDING_LANGUAGE_LOADS:\n{}",
+            "every consumer of a core .bzl file also loads what it loads, so a repo with one language would load another; move the code to the language's directory or read it from lang.json:\n{}",
             found.join("\n")
         );
     }
@@ -1210,22 +1192,9 @@ mod tests {
             ("lang/private/quality.bzl", loads),
         ]);
         let languages = BTreeSet::from(["lang".to_owned()]);
-        let kept = ("core/family.bzl", "lang/private/providers.bzl");
         assert_eq!(
-            language_load_drift(&files, &languages, &[]),
+            core_language_loads(&files, &languages),
             ["core/family.bzl loads lang/private/providers.bzl"]
-        );
-        assert_eq!(
-            language_load_drift(&files, &languages, &[kept]),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            language_load_drift(
-                &files,
-                &languages,
-                &[kept, ("core/family.bzl", "lang/defs.bzl")]
-            ),
-            ["remove (core/family.bzl, lang/defs.bzl) from PENDING_LANGUAGE_LOADS"]
         );
     }
 

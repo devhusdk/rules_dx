@@ -1,5 +1,4 @@
 use super::*;
-use std::borrow::Cow;
 use std::sync::{Arc, Mutex, PoisonError};
 
 const PRINTED_WARNING: &str = "/o/external/dep+/defs.bzl:23:14: WARNING: old_rule is deprecated";
@@ -58,8 +57,20 @@ fn quieted(text: &str, size: usize) -> String {
 }
 
 #[test]
-fn bazel_gets_no_filter_from_dx_and_dx_hides_events_unless_the_user_chose_a_filter() {
+fn bazel_hides_info_except_for_run_and_dx_hides_events_unless_the_user_chose_a_filter() {
     let cases = [
+        (
+            argv(&[
+                "bazel",
+                "--batch",
+                "mod",
+                "deps",
+                "--config=x",
+                QUIET_EVENT_FILTERS,
+            ]),
+            argv(&["bazel", "--batch", "mod", "deps", "--config=x", INFO_FILTER]),
+            "",
+        ),
         (
             argv(&[
                 "bazel",
@@ -110,8 +121,11 @@ fn bazel_gets_no_filter_from_dx_and_dx_hides_events_unless_the_user_chose_a_filt
             .expect("write");
         assert_eq!(passed, launched, "{given:?}");
         assert_eq!(sink.text(), shown, "{given:?}");
-        assert_eq!(unfiltered(given), launched);
     }
+    assert_eq!(
+        unfiltered(argv(&["bazel", "build", QUIET_EVENT_FILTERS, "//a"])),
+        argv(&["bazel", "build", "//a"])
+    );
 }
 
 #[test]
@@ -238,16 +252,6 @@ fn captured_stderr_yields_only_print_warnings_without_escapes() {
         print_warnings(b"WARNING: plain\nDEBUG: /o/x.bzl:1:1: trace\n"),
         Vec::<String>::new()
     );
-}
-
-#[test]
-fn lines_without_escapes_are_borrowed_not_copied() {
-    let plain = "DEBUG: /o/x.bzl:1:1: trace\n";
-    assert!(matches!(without_escapes(plain), Cow::Borrowed(line) if line == plain));
-    assert!(matches!(
-        without_escapes("\u{1b}[35mDEBUG: \u{1b}[0mtrace\n"),
-        Cow::Owned(line) if line == "DEBUG: trace\n"
-    ));
 }
 
 fn multi_line_stderr() -> String {

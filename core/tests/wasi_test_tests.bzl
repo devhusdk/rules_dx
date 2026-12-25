@@ -38,7 +38,7 @@ def _wiring_test_impl(ctx):
     asserts.equals(env, "{}/{}/{}".format(ctx.workspace_name, package, module), run.environment["DX_TEST_BINARY"])
     asserts.true(env, run.environment["DX_WASI_RUNTIME"] in runfiles, "the runtime is not in the runfiles")
     asserts.equals(env, [package + "/wrapper_forward_src.txt"], json.decode(run.environment["DX_WASI_DATA"]))
-    asserts.equals(env, ["DECLARED", "INHERITED", "TESTBRIDGE_TEST_ONLY"], json.decode(run.environment["DX_WASI_ENV"]))
+    asserts.equals(env, ["DECLARED", "INHERITED", "TEST_TARGET", "TESTBRIDGE_TEST_ONLY"], json.decode(run.environment["DX_WASI_ENV"]))
     asserts.equals(env, "declared", run.environment["DECLARED"])
     asserts.equals(env, ["INHERITED"], run.inherited_environment)
     return analysistest.end(env)

@@ -1,8 +1,8 @@
 use std::fs;
+
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    dx_output::init_diagnostics(false);
     crate::run_cli(
         args,
         &|path| {
@@ -11,7 +11,7 @@ pub fn run_process(args: &[String]) -> i32 {
             })
         },
         &mut |line| println!("{line}"),
-        &mut |line| tracing::error!("{line}"),
+        &mut |line| eprintln!("{line}"),
     )
 }
 

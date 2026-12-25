@@ -1,0 +1,64 @@
+Upstream: held (f0rmiga/gcc-toolchain)
+Why: A toolchain takes `unused_files`, paths of the archive to delete after extracting it, so the repository and its cached copy hold no profiler, manuals or translations; a path the archive does not ship fails the fetch, so a new GCC version cannot bring a renamed file back
+diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
+--- a/toolchain/defs.bzl
++++ b/toolchain/defs.bzl
+@@ -50,6 +50,18 @@ def _detect_binary_prefix(rctx, target_arch):
+         return triple_prefix
+     return ""
+ 
++def _delete_unused_files(rctx, binary_prefix):
++    unused_files = [path.format(binary_prefix = binary_prefix) for path in rctx.attr.unused_files]
++    missing = [path for path in unused_files if not rctx.path(path).exists]
++    if missing:
++        fail("The GCC {} archive for {} does not ship {}, listed in unused_files.".format(
++            rctx.attr.gcc_version,
++            rctx.attr.target_arch,
++            ", ".join(missing),
++        ))
++    for path in unused_files:
++        rctx.delete(path)
++
+ _GLIBC_LINKER_SCRIPTS = ["sysroot/usr/lib/libc.so", "sysroot/usr/lib/libm.so"]
+ 
+ def _make_linker_scripts_sysroot_relative(rctx):
+@@ -108,6 +120,7 @@ def _gcc_toolchain_impl(rctx):
+     binary_prefix = rctx.attr.binary_prefix
+     if binary_prefix == _AUTO_BINARY_PREFIX:
+         binary_prefix = _detect_binary_prefix(rctx, target_arch)
++    _delete_unused_files(rctx, binary_prefix)
+     tool_paths, path_env = _render_tool_paths(rctx, toolchain_root, binary_prefix)
+     rctx.file("tool_paths.bzl", "tool_paths = {}".format(str(tool_paths)))
+ 
+@@ -527,6 +540,12 @@ _FEATURE_ATTRS = {
+         doc = "The libc name and version reported in the cc toolchain identity. E.g. glibc_2.28.",
+         default = "local",
+     ),
++    "unused_files": attr.string_list(
++        doc = "Files and directories of the archive to delete after extracting it, relative to its" +
++              " root. {binary_prefix} is rendered to the prefix of the binaries in bin/. A path that" +
++              " the archive does not ship is an error.",
++        default = [],
++    ),
+ }
+ 
+ # Attributes of the `toolchain` declarations, which live in the hub rather than in the repository
+@@ -703,6 +722,7 @@ ATTRS_SHARED_WITH_MODULE_EXTENSION = {
+         "extra_target_settings",
+         "supports_param_files",
+         "target_libc",
++        "unused_files",
+     ]
+ }
+ 
+diff --git a/toolchain/module_extensions.bzl b/toolchain/module_extensions.bzl
+--- a/toolchain/module_extensions.bzl
++++ b/toolchain/module_extensions.bzl
+@@ -26,6 +26,7 @@ def _gcc_register_toolchain_module_extension(mctx):
+                 extra_target_settings = declare.extra_target_settings,
+                 supports_param_files = declare.supports_param_files,
+                 target_libc = declare.target_libc,
++                unused_files = declare.unused_files,
+             )
+ 
+     # Since we know that for each gcc toolchain repository we'll generate the same files, we mark the rule as reproducible.

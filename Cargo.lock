@@ -2053,10 +2053,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dx_js_launcher"
-version = "0.0.0"
-
-[[package]]
 name = "dx_lcov"
 version = "0.0.0"
 dependencies = [
@@ -4501,12 +4497,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "qt_rust_bridge"
+name = "qt_runtime_crates"
 version = "0.0.0"
 dependencies = [
  "cxx",
- "cxx-gen",
  "cxx-qt",
+]
+
+[[package]]
+name = "qt_rust_bridge"
+version = "0.0.0"
+dependencies = [
+ "cxx-gen",
  "cxx-qt-gen",
  "proc-macro2",
  "quote",
@@ -4564,7 +4566,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.20",
- "tracing",
  "unicode-properties",
 ]
 
@@ -4613,6 +4614,15 @@ version = "0.0.0"
 dependencies = [
  "saphyr-parser",
  "serde_json",
+]
+
+[[package]]
+name = "quality_request"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

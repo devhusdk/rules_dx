@@ -33,8 +33,8 @@ pub use text::{local_rules_dx, starlark_string};
 pub use types::{
     AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
     FpmLock, GoModFile, HaskellPackages, JuliaManifest, LuaRocksLock, MavenInstall, MixLock,
-    ModuleError, NewTag, NpmLock, NugetLock, OpamPackages, PubLock, RepinPolicy, RubyLock, Str,
-    SwiftPmLock, UvProject, Value, ZigLock,
+    ModuleError, NewTag, NpmLock, NugetLock, OpamPackages, PowerShellLock, PubLock, RepinPolicy,
+    RubyLock, Str, SwiftPmLock, UvProject, Value, ZigLock,
 };
 pub use version::compare_module_versions;
 

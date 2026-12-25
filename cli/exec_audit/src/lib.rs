@@ -31,8 +31,6 @@ pub use package_origins::{origin_of_addition, package_origins};
 #[cfg(test)]
 use audit_locks::parse_locked_for_configured;
 #[cfg(test)]
-use audit_security::uncovered_message;
-#[cfg(test)]
 use dx_exec_reports::pinned_tool::QueryBazel;
 
 use crate::audit_families::AuditInputs;

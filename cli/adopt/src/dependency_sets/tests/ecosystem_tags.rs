@@ -154,6 +154,17 @@ const HUB_TAGS: &[HubTag] = &[
         set: "nuget",
     },
     HubTag {
+        ecosystem: Ecosystem::PowerShell,
+        files: &[],
+        locks: &["ps/powershell.lock.json"],
+        manifests: &["ps/PSGallery.requirements.psd1"],
+        module: [
+            r#"powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")"#,
+            r#"powershell.lock(name = "gallery", lock = "//ps:powershell.lock.json")"#,
+        ],
+        set: "gallery",
+    },
+    HubTag {
         ecosystem: Ecosystem::Pub,
         files: &[],
         locks: &["third_party/dart/pubspec.lock"],

@@ -247,19 +247,30 @@ fn write_sarif_report(
 ) -> Result<bool, i32> {
     let tools: Vec<String> = ctx.run.sarif_tools.iter().cloned().collect();
     let snapshots = BTreeMap::new();
-    let document =
-        match reports::render_sarif(&tools, &ctx.run.diagnostics, &snapshots, ctx.sarif_complete) {
-            Ok(document) => document,
-            Err(error) => {
-                return fail_render(
-                    out,
-                    err,
-                    ctx,
-                    &format!("failed to render SARIF report: {error}"),
-                    sarif_render_next(&error),
-                );
-            }
-        };
+    let notes: BTreeMap<String, Vec<String>> = ctx
+        .run
+        .unchecked
+        .iter()
+        .map(|note| ("vuln".to_owned(), vec![note.clone()]))
+        .collect();
+    let document = match reports::render_sarif_with_notes(
+        &tools,
+        &ctx.run.diagnostics,
+        &snapshots,
+        ctx.sarif_complete,
+        &notes,
+    ) {
+        Ok(document) => document,
+        Err(error) => {
+            return fail_render(
+                out,
+                err,
+                ctx,
+                &format!("failed to render SARIF report: {error}"),
+                sarif_render_next(&error),
+            );
+        }
+    };
     if let Err(error) = write_report_document(out, ctx.workspace, &planned.destination, &document) {
         return fail_write(out, err, ctx, "sarif", &error);
     }
@@ -321,7 +332,14 @@ pub(crate) fn json_summary(
                 notice_event(&NoticeEvent {
                     related_command: Some(summary.invocation.command.name().to_owned()),
                     scope: Some(summary.effective.to_vec()),
-                    ..NoticeEvent::info(audit_clean_code(outcome.family), message)
+                    ..NoticeEvent::info(
+                        if summary.run.unchecked.is_some() {
+                            NoticeCode::AuditNotChecked
+                        } else {
+                            audit_clean_code(outcome.family)
+                        },
+                        message,
+                    )
                 }),
             )?,
             FamilyStatus::Findings | FamilyStatus::Incomplete => {
@@ -370,16 +388,21 @@ pub(crate) fn text_summary(
         }
     }
     if summary.verbose {
-        let clean = summary
+        let passed = summary
             .report
             .outcomes
             .iter()
             .filter(|outcome| outcome.status == FamilyStatus::Clean)
             .count();
-        let failed = summary.report.outcomes.len().saturating_sub(clean);
+        let failed = summary.report.outcomes.len().saturating_sub(passed);
         check_stdout_write(writeln!(
             out,
-            "dx security/license: {clean} clean, {failed} failed"
+            "dx security/license: {passed} {}, {failed} failed",
+            if passed > 0 && summary.run.unchecked.is_some() {
+                "partly checked"
+            } else {
+                "clean"
+            }
         ))?;
     }
     Ok(())

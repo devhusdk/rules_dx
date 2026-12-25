@@ -6,16 +6,17 @@ use crate::audit_locks::AuditTarget;
 use crate::audit_locks::LockPaths;
 use crate::audit_locks::bazel_coverage_diagnostic;
 use crate::audit_locks::bazel_inputs_for_configured;
+use crate::audit_locks::check_is_current;
 use crate::audit_locks::lock_texts_for_configured;
 use crate::audit_locks::package_ref;
 use crate::audit_locks::parse_locked_for_configured;
 use crate::audit_secrets::SecretsOutcome;
 use crate::audit_secrets::SecretsScan;
 use crate::audit_secrets::run_secrets;
-use crate::audit_thresholds::coverage_detail;
 use crate::audit_thresholds::meets_audit_threshold;
 use crate::audit_thresholds::severity_for_level;
 use crate::audit_uncovered;
+use alloc::collections::BTreeMap;
 use core::mem;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -57,6 +58,7 @@ pub(crate) struct SecurityResult {
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
     pub(crate) location: Option<Location>,
     pub(crate) status: FamilyStatus,
+    pub(crate) unchecked: Option<String>,
     pub(crate) uncovered: Vec<UncoveredTarget>,
 }
 
@@ -112,6 +114,7 @@ struct SecurityAcc {
     mirrored: Vec<String>,
     unassessed: Vec<DxError>,
     private_registry: bool,
+    unchecked: BTreeMap<&'static str, usize>,
     uncovered_packages: Vec<UncoveredTarget>,
     unaccepted: Vec<UncoveredTarget>,
     vuln_findings: Vec<VulnFinding>,
@@ -123,6 +126,11 @@ impl SecurityAcc {
             self.incomplete = Some(error);
             self.incomplete_code = code;
         }
+    }
+
+    fn note_unchecked(&mut self, ecosystem: Ecosystem, packages: usize) {
+        let count = self.unchecked.entry(ecosystem.name()).or_default();
+        *count = count.saturating_add(packages);
     }
 }
 
@@ -173,20 +181,6 @@ impl<'input> SecurityInputs<'input> {
     }
 }
 
-pub(crate) fn uncovered_message(label: &str, ecosystem: &str) -> String {
-    let backend = if ecosystem == "powershell" {
-        "PowerShell Gallery modules; NuGet.org advisories do not apply".to_owned()
-    } else if ecosystem == "luarocks" {
-        "LuaRocks rocks; OSV defines no LuaRocks ecosystem (https://ossf.github.io/osv-schema/)"
-            .to_owned()
-    } else {
-        format!("set {label} ({ecosystem})")
-    };
-    format!(
-        "failed to assess {label}: no advisory backend for {backend}; accept it with an [[uncovered]] entry in security.toml"
-    )
-}
-
 pub(crate) fn resolve_mirrors(
     policy: &SecurityPolicy,
     packages: &mut Vec<LockedPackage>,
@@ -204,53 +198,48 @@ pub(crate) fn resolve_mirrors(
     mirrored
 }
 
+struct LockedSet {
+    lock_paths: LockPaths,
+    packages: Vec<LockedPackage>,
+    texts: Vec<(String, String)>,
+}
+
+fn read_locked(workspace: &Path, set: &ResolvedSet) -> Result<LockedSet, DxError> {
+    let texts = lock_texts_for_configured(workspace, set).map_err(|error| {
+        DxError::from(&error).with_context(format!("failed to assess {}", set.name))
+    })?;
+    let (packages, lock_paths) = parse_locked_for_configured(workspace, set, &texts)
+        .map_err(|error| DxError::from(&error))?;
+    Ok(LockedSet {
+        lock_paths,
+        packages,
+        texts,
+    })
+}
+
+fn count_locked(workspace: &Path, set: &ResolvedSet) -> Result<usize, DxError> {
+    let locked = read_locked(workspace, set)?;
+    check_is_current(workspace, set, &locked.texts).map_err(|error| {
+        DxError::from(&error).with_context(format!("failed to assess {}", set.name))
+    })?;
+    Ok(locked.packages.len())
+}
+
 fn collect_target(
     workspace: &Path,
-    target: &AuditTarget<'_>,
+    set: &ResolvedSet,
+    family: &str,
     policy: &SecurityPolicy,
-    accepted_uncovered: &[&UncoveredAcceptance],
     today: &str,
     offline: bool,
-) -> Result<Option<Assessable>, (ErrorCode, DxError)> {
-    let label = target.name().to_owned();
-    let (locks, key) = match *target {
-        AuditTarget::Configured(set) => (
-            lock_texts_for_configured(workspace, set),
-            set.ecosystem
-                .advisory_family()
-                .unwrap_or_default()
-                .to_owned(),
-        ),
-    };
-    let texts = locks.map_err(|error| {
-        (
-            ErrorCode::AuditFailed,
-            DxError::from(&error).with_context(format!("failed to assess {label}")),
-        )
-    })?;
-    let AuditTarget::Configured(set) = *target;
-    if matches!(
-        set.ecosystem,
-        Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep
-    ) {
-        return Ok(None);
-    }
-    let (mut packages, lock_paths) = parse_locked_for_configured(workspace, set, &texts)
-        .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
+) -> Result<Assessable, (ErrorCode, DxError)> {
+    let label = set.name.clone();
+    let LockedSet {
+        lock_paths,
+        mut packages,
+        ..
+    } = read_locked(workspace, set).map_err(|error| (ErrorCode::AuditFailed, error))?;
     let mirrored = resolve_mirrors(policy, &mut packages);
-    if !target.advisory_covered() {
-        if packages.is_empty()
-            || accepted_uncovered
-                .iter()
-                .any(|entry| entry.covers_set(&label))
-        {
-            return Ok(None);
-        }
-        return Err((
-            ErrorCode::AuditFailed,
-            DxError::failure(uncovered_message(&label, target.ecosystem_name())),
-        ));
-    }
     let fail = |load_error: AdvisoryLoadError| {
         let error = AuditError::from(load_error);
         (
@@ -261,19 +250,19 @@ fn collect_target(
     let source = advisory::source_base();
     let base = source.as_deref();
     let mut advisories =
-        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
+        load_advisories(workspace, family, &label, today, offline, base).map_err(fail)?;
     advisories.append(
-        &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
+        &mut advisory_live::load_yanked(workspace, family, &label, &packages, today, offline, base)
             .map_err(fail)?,
     );
-    Ok(Some(Assessable {
+    Ok(Assessable {
         advisories,
         exception_set: set.ecosystem.name().to_owned(),
         label,
         lock_paths,
         mirrored,
         packages,
-    }))
+    })
 }
 
 fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticEvent {
@@ -388,6 +377,7 @@ fn assess_bazel_set(workspace: &Path, set: &ResolvedSet, acc: &mut SecurityAcc) 
             );
         }
         Ok((inventory, lock_rel)) => {
+            acc.note_unchecked(set.ecosystem, inventory.inputs.len());
             acc.diagnostics
                 .push(bazel_coverage_diagnostic(set, &inventory, &lock_rel));
         }
@@ -414,20 +404,19 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         assess_bazel_set(workspace, set, acc);
         return;
     }
-    let assessable = match collect_target(
-        workspace,
-        target,
-        policy,
-        accepted_uncovered,
-        today,
-        offline,
-    ) {
+    let Some(family) = set.ecosystem.advisory_family() else {
+        match count_locked(workspace, set) {
+            Err(error) => acc.note_incomplete(ErrorCode::AuditFailed, error),
+            Ok(count) => acc.note_unchecked(set.ecosystem, count),
+        }
+        return;
+    };
+    let assessable = match collect_target(workspace, set, family, policy, today, offline) {
         Err((code, error)) => {
             acc.note_incomplete(code, error);
             return;
         }
-        Ok(None) => return,
-        Ok(Some(assessable)) => assessable,
+        Ok(assessable) => assessable,
     };
     let Assessable {
         label,
@@ -579,6 +568,16 @@ fn status_and_detail(
     (FamilyStatus::Clean, "clean".to_owned())
 }
 
+fn unchecked_note(unchecked: &BTreeMap<&str, usize>) -> Option<String> {
+    let counts: Vec<String> = unchecked
+        .iter()
+        .map(|(ecosystem, count)| {
+            format!("{ecosystem}, {}", counted(*count, "package", "packages"))
+        })
+        .collect();
+    (!counts.is_empty()).then(|| format!("not checked: {}", counts.join("; ")))
+}
+
 fn uncovered_diagnostics(
     uncovered: &[audit_uncovered::Uncovered],
     accepted: &[&UncoveredAcceptance],
@@ -602,6 +601,7 @@ fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> 
         code: error.code(),
         location: DxError::from(error).location().cloned(),
         candidates: Vec::new(),
+        unchecked: None,
         uncovered: Vec::new(),
     }
 }
@@ -624,7 +624,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
             .map(AuditTarget::name)
             .collect()
     };
-    let (assessed, uncovered) = (names(true), names(false));
+    let (assessed, unchecked) = (names(true), names(false));
     let is_whole = inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE);
     let PolicyChecks {
         accepted_uncovered,
@@ -635,9 +635,8 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         today,
         &|entry| {
             let is_package_of = |among: &[&str]| matches!(entry.target, UncoveredTarget::Package { ref set, .. } if among.contains(&set.as_str()));
-            is_package_of(&uncovered)
+            is_package_of(&unchecked)
                 || is_whole
-                    && !uncovered.iter().any(|name| entry.covers_set(name))
                     && !is_package_of(&assessed)
                     && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
         },
@@ -663,6 +662,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         incomplete_code: ErrorCode::AuditFailed,
         mirrored: Vec::new(),
         private_registry: false,
+        unchecked: BTreeMap::new(),
     };
     for target in sets {
         assess_target(&ctx, target, &mut acc);
@@ -702,7 +702,12 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         failing_vuln_count,
         failing_uncovered.then_some(uncovered_count),
     );
-    let mut detail = coverage_detail(base_detail, &uncovered);
+    let unchecked_note = unchecked_note(&acc.unchecked);
+    let mut detail = match unchecked_note {
+        Some(ref note) if status == FamilyStatus::Clean => format!("no findings; {note}"),
+        Some(ref note) => format!("{base_detail}; {note}"),
+        None => base_detail,
+    };
     for row in &images.rows {
         detail.push_str("; ");
         detail.push_str(row);
@@ -714,10 +719,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         code: acc.incomplete_code,
         location: incomplete.and_then(|error| error.location().cloned()),
         candidates: acc.candidates,
-        uncovered: uncovered
-            .iter()
-            .map(|name| UncoveredTarget::Set((*name).to_owned()))
-            .chain(acc.uncovered_packages)
-            .collect(),
+        unchecked: unchecked_note,
+        uncovered: acc.uncovered_packages,
     }
 }

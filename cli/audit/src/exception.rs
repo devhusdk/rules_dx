@@ -254,7 +254,7 @@ pub enum ExceptionProblem {
     #[error("uncovered acceptance for {target} has invalid expiration {value:?}; want YYYY-MM-DD")]
     UncoveredInvalidDate { target: String, value: String },
     #[error(
-        "uncovered acceptance for {target} matches no uncovered set, package, hub or file; remove it explicitly"
+        "uncovered acceptance for {target} matches no uncovered package, hub or file; remove it explicitly"
     )]
     UncoveredObsolete { target: String },
     #[error(

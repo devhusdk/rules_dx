@@ -17,6 +17,7 @@ use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
+use dx_lock::{Lock, Spec};
 use dx_lockfiles::cargo;
 use dx_lockfiles::npm_registries::{self, NpmRegistry};
 use dx_output::DiagnosticEvent;
@@ -35,12 +36,6 @@ impl AuditTarget<'_> {
     pub(crate) fn advisory_covered(&self) -> bool {
         match *self {
             AuditTarget::Configured(set) => set.ecosystem.advisory_family().is_some(),
-        }
-    }
-
-    pub(crate) fn ecosystem_name(&self) -> &str {
-        match *self {
-            AuditTarget::Configured(set) => set.ecosystem.name(),
         }
     }
 
@@ -480,6 +475,37 @@ pub(crate) fn lock_texts_for_configured(
         }
     }
     Ok(out)
+}
+
+pub(crate) fn check_is_current(
+    workspace: &Path,
+    set: &ResolvedSet,
+    texts: &[(String, String)],
+) -> Result<(), AuditError> {
+    let Some(((rel, text), state)) = texts.split_first() else {
+        return Ok(());
+    };
+    let lock = Lock::from_json(text).map_err(|error| AuditError::LockParse {
+        rel: rel.clone(),
+        detail: DxError::failure(error.to_string()),
+    })?;
+    let file_name = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let spec = Spec {
+        ecosystem: set.ecosystem.name().to_owned(),
+        manifest: set.manifests.iter().map(file_name).collect(),
+        state: state.iter().map(|entry| file_name(&entry.0)).collect(),
+    };
+    let inputs = spec
+        .digests(&workspace.join(lock_folder(rel)))
+        .map_err(|error| AuditError::LockUnchecked {
+            rel: rel.clone(),
+            detail: DxError::failure(error.to_string()),
+        })?;
+    if lock.is_fresh(&spec.ecosystem, &inputs) {
+        Ok(())
+    } else {
+        Err(AuditError::LockStale { rel: rel.clone() })
+    }
 }
 
 pub(crate) fn bazel_inputs_for_configured(

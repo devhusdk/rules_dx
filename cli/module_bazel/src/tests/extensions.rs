@@ -101,7 +101,7 @@ fn every_use_of_an_extension_that_is_no_plain_tag_call_is_found() {
 
 #[test]
 fn lock_tags_follow_their_extensions() {
-    let cases: [LockCase; 15] = [
+    let cases: [LockCase; 16] = [
         (
             |file| pairs(file.ansible_collections(), |entry| (entry.name, entry.lock)),
             r#"ansible = use_extension("//ansible:extensions.bzl", "ansible")
@@ -186,6 +186,20 @@ other.lock(name = "x", lock = "//x:luarocks.lock.json")
             &[
                 ("rocks", "//lua:luarocks.lock.json"),
                 ("app", "//app:luarocks.lock.json"),
+            ],
+        ),
+        (
+            |file| pairs(file.powershell_locks(), |entry| (entry.name, entry.lock)),
+            r#"powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")
+powershell.lock(name = "gallery", lock = "//ps:powershell.lock.json")
+own = use_extension("//powershell:extensions.bzl", "powershell")
+own.lock(name = "app", lock = "//app:powershell.lock.json")
+other = use_extension("//x:repos.bzl", "powershell")
+other.lock(name = "x", lock = "//x:powershell.lock.json")
+"#,
+            &[
+                ("gallery", "//ps:powershell.lock.json"),
+                ("app", "//app:powershell.lock.json"),
             ],
         ),
         (

@@ -304,7 +304,22 @@ pub fn render_sarif(
     snapshots: &BTreeMap<(Snapshot, String), String>,
     complete: bool,
 ) -> Result<String, ReportError> {
-    render_sarif_with_failures(tools, findings, snapshots, complete, &BTreeMap::new())
+    render(tools, findings, snapshots, complete, &Notices::default())
+}
+
+#[inline]
+pub fn render_sarif_with_notes(
+    tools: &[String],
+    findings: &[DiagnosticEvent],
+    snapshots: &BTreeMap<(Snapshot, String), String>,
+    complete: bool,
+    notes: &BTreeMap<String, Vec<String>>,
+) -> Result<String, ReportError> {
+    let notices = Notices {
+        notes: Some(notes),
+        ..Notices::default()
+    };
+    render(tools, findings, snapshots, complete, &notices)
 }
 
 #[inline]
@@ -314,6 +329,37 @@ pub fn render_sarif_with_failures(
     snapshots: &BTreeMap<(Snapshot, String), String>,
     complete: bool,
     failures: &BTreeMap<String, Vec<String>>,
+) -> Result<String, ReportError> {
+    let notices = Notices {
+        failures: Some(failures),
+        ..Notices::default()
+    };
+    render(tools, findings, snapshots, complete, &notices)
+}
+
+#[derive(Default)]
+struct Notices<'input> {
+    failures: Option<&'input BTreeMap<String, Vec<String>>>,
+    notes: Option<&'input BTreeMap<String, Vec<String>>>,
+}
+
+fn notifications(level: &str, texts: Option<&Vec<String>>) -> Vec<Notification> {
+    texts
+        .into_iter()
+        .flatten()
+        .map(|text| Notification {
+            level: Some(level.to_owned()),
+            message: message(text),
+        })
+        .collect()
+}
+
+fn render(
+    tools: &[String],
+    findings: &[DiagnosticEvent],
+    snapshots: &BTreeMap<(Snapshot, String), String>,
+    complete: bool,
+    notices: &Notices<'_>,
 ) -> Result<String, ReportError> {
     let ordered: BTreeSet<&str> = tools.iter().map(String::as_str).collect();
     let mut working = findings.to_vec();
@@ -356,21 +402,17 @@ pub fn render_sarif_with_failures(
                 id: rule.to_owned(),
             })
             .collect::<Vec<_>>();
-        let failed = failures.get(tool);
-        let invocations = (!complete || failed.is_some()).then(|| {
+        let failed = notices.failures.and_then(|failures| failures.get(tool));
+        let noted = notices.notes.and_then(|notes| notes.get(tool));
+        let mut messages = notifications("error", failed);
+        messages.extend(notifications("note", noted));
+        let successful = complete && failed.is_none();
+        let invocations = (!successful || noted.is_some()).then(|| {
             vec![Invocation {
-                execution_successful: false,
+                execution_successful: successful,
                 process_start_failure_message: None,
                 tool_configuration_notifications: None,
-                tool_execution_notifications: failed.map(|messages| {
-                    messages
-                        .iter()
-                        .map(|text| Notification {
-                            level: Some("error".to_owned()),
-                            message: message(text),
-                        })
-                        .collect()
-                }),
+                tool_execution_notifications: (!messages.is_empty()).then_some(messages),
             }]
         });
         runs.push(Run {
@@ -729,6 +771,34 @@ mod tests {
         );
         assert_eq!(document["runs"][0]["results"], json!([]));
         assert!(document["runs"][1].get("invocations").is_none());
+    }
+
+    #[test]
+    fn sarif_notes_what_a_successful_tool_left_out() {
+        let tools = ["fmt-tool".to_owned(), "lint-tool".to_owned()];
+        let notes = BTreeMap::from([("lint-tool".to_owned(), vec!["not checked: dub".to_owned()])]);
+        for complete in [true, false] {
+            let document: Value = serde_json::from_str(
+                &render_sarif_with_notes(&tools, &[], &BTreeMap::new(), complete, &notes)
+                    .expect("render"),
+            )
+            .expect("valid JSON");
+            assert_eq!(
+                document["runs"][1]["invocations"],
+                json!([{
+                    "executionSuccessful": complete,
+                    "toolExecutionNotifications": [{
+                        "level": "note",
+                        "message": {"text": "not checked: dub"},
+                    }],
+                }])
+            );
+            assert_eq!(
+                document["runs"][0].get("invocations").is_none(),
+                complete,
+                "{document}"
+            );
+        }
     }
 
     #[test]

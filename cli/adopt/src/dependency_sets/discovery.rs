@@ -138,7 +138,7 @@ fn module_sets(
     cargo_maven_sets(module, read, dirs, sets)?;
     npm_uv_go_ruby_sets(module, sets)?;
     cpan_pub_hex_composer_sets(module, read, sets)?;
-    fpm_dub_zig_luarocks_sets(module, read, sets)?;
+    fpm_dub_zig_luarocks_powershell_sets(module, read, sets)?;
     opam_cabal_ansible_bicep_sets(module, files, sets)?;
     julia_swiftpm_nuget_sets(module, sets)
 }
@@ -326,7 +326,7 @@ fn cpan_pub_hex_composer_sets(
     Ok(())
 }
 
-fn fpm_dub_zig_luarocks_sets(
+fn fpm_dub_zig_luarocks_powershell_sets(
     module: &Module,
     read: &dyn Fn(&str) -> io::Result<String>,
     sets: &mut Vec<DependencySet>,
@@ -375,6 +375,16 @@ fn fpm_dub_zig_luarocks_sets(
             luarocks.name,
             Ecosystem::LuaRocks,
             vec![in_dir(&dir, "*.rockspec")],
+            vec![lock],
+        )?);
+    }
+    for powershell in module.file.powershell_locks().map_err(hub)? {
+        let lock = path(powershell.lock)?;
+        let dir = manifest_dir(slice::from_ref(&lock));
+        sets.push(hub_set(
+            powershell.name,
+            Ecosystem::PowerShell,
+            vec![in_dir(&dir, manifest_of("powershell")?)],
             vec![lock],
         )?);
     }

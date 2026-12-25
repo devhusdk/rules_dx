@@ -1,5 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
-Why: A crate is linted with the nearest `clippy.toml` at or above its root source, as Clippy finds it under cargo. The files come from the new `--@rules_rust//rust/settings:nested_clippy_configs`. `rust_clippy_action.get_clippy_config` chooses the file for `rust_clippy_aspect`, which rust-analyzer runs, and for the aspect of `dx check`, so the editor and `dx check` report the same bans (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
+Why: A crate other than a test is linted with the nearest `clippy.toml` at or above its root source. Under cargo, Clippy starts at the package folder and uses the file for tests too; here a test keeps the global file unless it sets `clippy_config`. The files come from the new `--@rules_rust//rust/settings:nested_clippy_configs`. `rust_clippy_action.get_clippy_config` chooses the file for `rust_clippy_aspect`, which rust-analyzer runs, and for the aspect of `dx check`, so the editor and `dx check` report the same bans (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
 --- a/rust/defs.bzl
 +++ b/rust/defs.bzl
 @@ -68,6 +68,7 @@
@@ -28,7 +28,7 @@ Why: A crate is linted with the nearest `clippy.toml` at or above its root sourc
  load("@bazel_skylib//lib:structs.bzl", "structs")
  load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
  load("//rust/private:clippy_toolchain.bzl", "clippy_toolchain_from_driver", "find_clippy")
-@@ -80,6 +81,50 @@
+@@ -80,6 +81,47 @@
  def _get_dirname(file):
      return file.dirname
  
@@ -56,16 +56,13 @@ Why: A crate is linted with the nearest `clippy.toml` at or above its root sourc
 +        crate_info (CrateInfo): The crate to lint.
 +
 +    Returns:
-+        File: The crate's `clippy_config`. Without one, a test gets the global file, and any other crate the `clippy.toml` in its `compile_data`, the nearest nested config at or above its root source, or the global file.
++        File: The crate's `clippy_config`. Without one, a test gets the global file, and any other crate the nearest nested config at or above its root source, or the global file.
 +    """
 +    explicit = getattr(ctx.rule.file, "clippy_config", None)
 +    if explicit:
 +        return explicit
 +    if crate_info.is_test:
 +        return ctx.file._config
-+    for file in crate_info.compile_data.to_list():
-+        if file.basename == "clippy.toml" and file.is_source and file.owner.workspace_name == ctx.label.workspace_name:
-+            return file
 +    nested = {
 +        paths.dirname(paths.join(file.owner.package, file.owner.name)): file
 +        for file in ctx.files._nested_configs
@@ -79,7 +76,7 @@ Why: A crate is linted with the nearest `clippy.toml` at or above its root sourc
  def get_clippy_ready_crate_info(target, aspect_ctx = None):
      """Check that a target is suitable for clippy and extract the `CrateInfo` provider from it.
  
-@@ -453,7 +498,7 @@
+@@ -453,7 +495,7 @@
          rust_toolchain = rust_toolchain,
          clippy_toolchain = clippy_toolchain,
          crate_info = crate_info,
@@ -88,7 +85,7 @@ Why: A crate is linted with the nearest `clippy.toml` at or above its root sourc
          output = clippy_out,
          cap_at_warnings = clippy_out != None or clippy_diagnostics != None,  # Collecting output for a tool -> cap so the build continues.
          success_marker = clippy_success_marker,
-@@ -516,6 +561,11 @@
+@@ -516,6 +558,11 @@
              doc = "Whether to use the _clippy_error_format attribute",
              default = "//rust/settings:incompatible_change_clippy_error_format",
          ),

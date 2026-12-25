@@ -95,7 +95,10 @@ rust_test(
         target_under_test = target,
     )
     for name, (target, config) in {
-        "compile_data": (":compile_data", "cli/clippy.toml"),
+        "compile_data": (
+            ":compile_data",
+            linked_config("rust/tests/fixtures/nearest_clippy/clippy.toml"),
+        ),
         "deep": (
             "//rust/tests/fixtures/nearest_clippy/plain/deep",
             linked_config("rust/tests/fixtures/nearest_clippy/clippy.toml"),

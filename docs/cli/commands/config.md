@@ -33,7 +33,7 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 
 ### Config in a subfolder
 
-`sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:
+`sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:
 
 ```toml
 extend = "../ruff.toml"

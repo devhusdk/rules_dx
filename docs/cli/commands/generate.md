@@ -85,7 +85,7 @@ Each ignored import prints `Ignored import '<import>' in <path> [<language>]: ..
 
 Each binary that gets no target because its name is taken prints one line: `<source> gets no <kind> "<name>": ...`. The line names the other target and says what to rename. `and is in no other target` means that nothing builds the source until you do.
 
-Each binary that generate keeps although its main file is gone prints one line: `<kind> "<name>" in <path> is broken: main file <file> does not exist; fix or delete the target`. When all of several `srcs` are gone, the line lists them. The target does not build until you point it at a file that exists or delete it.
+Each binary that generate keeps although its main file is gone prints one line: `<kind> "<name>" in <path> is broken: main file <file> does not exist; fix or delete the target`. When all of several `srcs` are gone, the line lists them. For a `julia_binary` whose `srcs` list a deleted file that the program still includes, the line says `<source> includes <file>, which does not exist`. The target does not build until you point it at a file that exists or delete it.
 
 Each binary that generate deletes prints one line when its `deps` would be lost: `<kind> "<name>" is deleted from <path>, and no program generated there has its deps <deps>; add them to the new target if it needs them`. It lists only the `deps` that no generated program in the package has, itself or through a target in the package. A library that generate adds to every program of the package, and the `deps` of that library, do not count as lost.
 
@@ -100,7 +100,7 @@ With `--output json`:
 - Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - Each directory without a `BUILD` file because a parent package lists its files emits an `info` notice `ancestor_owned` with `path`. `message` names the target.
 - Each binary that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
-- Each binary that generate keeps although its main file is gone emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
+- Each binary that generate keeps although its main file, or a file that its Julia program includes, is gone emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each deleted binary whose `deps` no generated program has emits an `info` notice `lost_deps` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each [unused directive](#unused-directives) emits an `info` notice `unused_directive` with `path`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.

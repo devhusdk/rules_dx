@@ -176,7 +176,8 @@ dx.tools(
 
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of every target that
-  compiles a source. A target compiled with `-no-bin-annot` fails the lint.
+  compiles a source. It skips a target compiled with `-no-bin-annot`, and dx
+  prints a note that names its files.
 - `dx typecheck` replays the compile of each source with
   `-stop-after typing` and writes only to a scratch directory.
 

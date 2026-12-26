@@ -129,6 +129,29 @@ ocaml_module(
     visibility = ["//ocaml/tests:__pkg__"],
 )
 
+ocaml_module(
+    name = "no_annot_own_mli",
+    src = "greet.ml",
+    opts = ["-no-bin-annot"],
+    sig = "greet.mli",
+    visibility = ["//ocaml/tests:__pkg__"],
+    deps = [":shout"],
+)
+
+ocaml_signature(
+    name = "annot_sig",
+    src = "greet.mli",
+)
+
+ocaml_module(
+    name = "no_annot_with_annot_sig",
+    src = "greet.ml",
+    opts = ["-no-bin-annot"],
+    sig = ":annot_sig",
+    visibility = ["//ocaml/tests:__pkg__"],
+    deps = [":shout"],
+)
+
 cmt_check(
     name = "greet_cmt",
     expect = ["greet.ml:greet.cmt::"],

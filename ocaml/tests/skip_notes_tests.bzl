@@ -10,6 +10,12 @@ _FLAGS = {"//config:workspace": "//core/quality/tests/fixtures/consumer_policy:s
 _lint_notes_test = skip_notes_test(real_ocaml_lint_aspect, flags = _FLAGS | {"//config:tool_zanuda": "//config:tool_zanuda_default"})
 _notes_test = skip_notes_test(real_ocaml_typecheck_aspect, flags = _FLAGS)
 
+_NO_ANNOT = {
+    "no_annot": "ocaml/tests/fixtures/runtime/shout.ml",
+    "no_annot_own_mli": "ocaml/tests/fixtures/runtime/greet.ml ocaml/tests/fixtures/runtime/greet.mli",
+    "no_annot_with_annot_sig": "ocaml/tests/fixtures/runtime/greet.ml",
+}
+
 def ocaml_skip_notes_tests(name, **kwargs):
     """Declares the tests that unchecked OCaml files are named with a reason and that checked ones give no note."""
     _notes_test(
@@ -23,15 +29,16 @@ def ocaml_skip_notes_tests(name, **kwargs):
         target_under_test = "//ocaml/tests/fixtures/runtime:shout",
         **kwargs,
     )
-    _lint_notes_test(
-        name = name + "_no_annot",
-        notes = ["zanuda on ocaml/tests/fixtures/runtime/shout.ml: skipped, it reads the .cmt and .cmti files, which the target does not write; drop -no-bin-annot from its opts to check them\n"],
-        target_under_test = "//ocaml/tests/fixtures/runtime:no_annot",
-        **kwargs,
-    )
+    for (target, sources) in _NO_ANNOT.items():
+        _lint_notes_test(
+            name = name + "_" + target,
+            notes = ["zanuda on {}: skipped, it reads the .cmt and .cmti files, which the target does not write; drop -no-bin-annot from its opts to check them\n".format(sources)],
+            target_under_test = "//ocaml/tests/fixtures/runtime:" + target,
+            **kwargs,
+        )
     _lint_notes_test(
         name = name + "_annot",
         target_under_test = "//ocaml/tests/fixtures/runtime:shout",
         **kwargs,
     )
-    native.test_suite(name = name, tests = [name + "_ppx", name + "_checked", name + "_no_annot", name + "_annot"])
+    native.test_suite(name = name, tests = [name + "_ppx", name + "_checked", name + "_annot"] + [name + "_" + target for target in _NO_ANNOT])

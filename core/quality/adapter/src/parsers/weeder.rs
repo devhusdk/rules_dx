@@ -1,4 +1,6 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_native};
+use super::common::{
+    FileFinding, ParseError, UnconfiguredPath, as_text, code_name, known_native, unconfigured_path,
+};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "weeder";
@@ -14,6 +16,16 @@ fn weed(line: &str) -> Option<(&str, u64, u64, &str)> {
     let column = parts.next()?.parse().ok()?;
     let line_number = parts.next()?.parse().ok()?;
     Some((parts.next()?, line_number, column, declaration.trim()))
+}
+
+fn checked<'input>(files: &[&'input str], path: &str) -> Result<Option<&'input str>, ParseError> {
+    match (known_native(TOOL, files, path), unconfigured_path(path)) {
+        (Ok(file), _) => Ok(Some(file)),
+        (Err(_), UnconfiguredPath::BelowBin(below)) => {
+            Ok(files.iter().copied().find(|file| *file == below))
+        }
+        (Err(error), UnconfiguredPath::Source(_)) => Err(error),
+    }
 }
 
 #[inline]
@@ -35,6 +47,7 @@ pub fn parse_weeder(
         ));
     }
     let mut findings = Vec::new();
+    let mut weeds = 0usize;
     for line in text
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with(UNMATCHED_ROOT))
@@ -44,8 +57,12 @@ pub fn parse_weeder(
                 line_number > 0 && column > 0 && !message.is_empty()
             })
             .ok_or_else(|| ParseError::shape(TOOL, format!("unexpected line: {line}")))?;
+        weeds += 1;
+        let Some(file) = checked(files, path)? else {
+            continue;
+        };
         findings.push(FileFinding {
-            file: known_native(TOOL, files, path)?.to_owned(),
+            file: file.to_owned(),
             finding: Finding {
                 tool_id: TOOL.to_owned(),
                 rule_id: "unused".to_owned(),
@@ -62,10 +79,10 @@ pub fn parse_weeder(
             },
         });
     }
-    if findings.is_empty() != (code == Some(0i32)) {
+    if (weeds == 0) != (code == Some(0i32)) {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {} with {} weeds", code_name(code), findings.len()),
+            format!("exit {} with {} weeds", code_name(code), weeds),
         ));
     }
     Ok(findings)
@@ -108,6 +125,24 @@ mod tests {
         let out = "no declaration matches roots entry \"^Main\\\\.main$\"\n";
         let actual = parse(out, 0).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
+    }
+
+    #[test]
+    fn weeder_leaves_out_weeds_of_unchecked_generated_modules() {
+        let generated = "lib-0.1-inplace: bazel-out/k8-fastbuild/bin/lib/Version.hs:3:1: version\n";
+        let weeds = format!("{generated}lib-0.1-inplace: /s/src/Lib.hs:7:1: orphan\n");
+        let findings = parse(&weeds, WEEDS_EXIT).expect("parsed");
+        let files: Vec<&str> = findings.iter().map(|found| found.file.as_str()).collect();
+        assert_eq!(files, ["/s/src/Lib.hs"]);
+        assert_eq!(parse(generated, WEEDS_EXIT), Ok(Vec::new()));
+        let checked = parse_weeder(
+            generated.as_bytes(),
+            b"",
+            Some(WEEDS_EXIT),
+            &["lib/Version.hs"],
+        )
+        .expect("parsed");
+        assert_eq!(checked[0].file, "lib/Version.hs");
     }
 
     #[test]

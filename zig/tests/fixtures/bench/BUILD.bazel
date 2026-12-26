@@ -57,7 +57,7 @@ check_results_tests(
             "text",
             "zig",
         ],
-        "typecheck": [],
+        "typecheck": ["zig"],
     },
     owner = "parse_bench_bin_unoptimized",
 )

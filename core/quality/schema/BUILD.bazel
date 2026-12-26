@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -13,3 +14,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["taplo_lint.schema.json"],
+)

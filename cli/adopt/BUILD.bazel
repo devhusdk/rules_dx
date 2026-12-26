@@ -1,4 +1,5 @@
 load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -75,7 +76,7 @@ rust_library(
     ],
     compile_data = [
         "//core/quality/configs/gopls:gopls.json",
-        "templates/dx-update.yml",
+        "templates/.github/workflows/dx-update.yml",
         "//core:licenses/pins.json",
     ],
     visibility = VIS_CLI + [
@@ -232,7 +233,7 @@ rust_test(
     ],
     compile_data = [
         "//core/quality/configs/gopls:gopls.json",
-        "templates/dx-update.yml",
+        "templates/.github/workflows/dx-update.yml",
         "//core:licenses/pins.json",
         "//docs:cli/commands/dependency-sets.md",
     ],
@@ -309,7 +310,7 @@ rust_test(
 )
 
 exports_files(
-    ["templates/dx-update.yml"],
+    ["templates/.github/workflows/dx-update.yml"],
     visibility = VIS_CLI + [
         "//tools/bazelisk:__pkg__",
         "//tools/ci:__pkg__",
@@ -324,3 +325,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["templates/.github/workflows/dx-update.yml"],
+)

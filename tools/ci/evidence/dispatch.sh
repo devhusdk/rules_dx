@@ -1,21 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 issue="${DX_NUMBER:?}"
-ref="${DX_DEFAULT_BRANCH:?}"
+ref="${DX_REF:?}"
 reply() {
   gh issue comment "${issue}" --body "$1"
 }
 runs() {
   gh run list --workflow evidence.yml --branch "${ref}" --event workflow_dispatch --limit 50 --json databaseId,url "$@"
 }
-
-if [[ ${DX_IS_PR:?} == true ]]; then
-  ref="$(gh pr view "${issue}" --json headRefName,isCrossRepository --jq 'if .isCrossRepository then "" else .headRefName end')"
-  if [[ -z ${ref} ]]; then
-    reply "/evidence needs a pull request branch in this repository."
-    exit 1
-  fi
-fi
 IFS= read -r line <<<"${DX_BODY:?}"
 line="${line%$'\r'}"
 read -ra tokens <<<"${line#/evidence}"

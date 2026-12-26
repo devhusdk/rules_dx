@@ -1,48 +1,47 @@
-name: setup-bazel
+---
 description: Install Bazelisk and point Bazel at its caches.
 inputs:
-  local-cache:
-    description: Keep Bazel's repository cache on the runner, for jobs that have no remote cache. No Bazel cache goes to the GitHub cache.
-    required: false
-    default: "false"
-  free-disk:
-    description: Free runner disk in the background; fails the job if the deletes failed. On Linux, move Bazel caches to /mnt when it has more space.
-    required: false
-    default: "false"
-  remote-repo-contents-cache:
-    description: Pass --experimental_remote_repo_contents_cache to the Bazel server.
-    required: false
-    default: "true"
-  local-repo-contents-cache:
-    description: Share fetched repositories between the output bases of the job. Bazel then downloads every remotely cached repository whose files it read in full at the end of each command. A job with one output base shares nothing and turns it off, so only the files that Bazel reads are downloaded.
-    required: false
-    default: "true"
   build-dx:
+    default: "false"
     description: true builds //cli/cli:dx from this checkout and puts it on PATH. Only jobs that run dx need it; every other job skips the dx build.
     required: false
-    default: "false"
   build-dx-flags:
+    default: ""
     description: Build flags, beyond BAZEL_CONFIG and BB_ARGS, that the job's later dx commands pass, so the dx build configures what they configure and they keep its analysis.
     required: false
-    default: ""
   build-dx-targets:
+    default: ""
     description: Targets that the job's first dx command builds. The dx build makes them too, so their downloads run while dx compiles.
     required: false
-    default: ""
   cap-workers:
+    default: "false"
     description: Limit Bazel's persistent workers to the memory that the server heap, local actions and the reserve leave over. Workers over the limit restart, so only a job that runs many checks on one server turns it on.
     required: false
+  free-disk:
     default: "false"
+    description: Free runner disk in the background; fails the job if the deletes failed. On Linux, move Bazel caches to /mnt when it has more space.
+    required: false
+  local-cache:
+    default: "false"
+    description: Keep Bazel's repository cache on the runner, for jobs that have no remote cache. No Bazel cache goes to the GitHub cache.
+    required: false
+  local-repo-contents-cache:
+    default: "true"
+    description: Share fetched repositories between the output bases of the job. Bazel then downloads every remotely cached repository whose files it read in full at the end of each command. A job with one output base shares nothing and turns it off, so only the files that Bazel reads are downloaded.
+    required: false
+  remote-repo-contents-cache:
+    default: "true"
+    description: Pass --experimental_remote_repo_contents_cache to the Bazel server.
+    required: false
   windows-symlinks:
+    default: "on"
     description: on or off. The --windows_enable_symlinks mode of every Bazel server on Windows. off also takes the right to create symlinks from every later bash, pwsh and powershell step.
     required: false
-    default: "on"
+name: setup-bazel
 runs:
-  using: composite
   steps:
-    - name: Resolve the setup inputs
-      id: pin
-      shell: bash
+    - id: pin
+      name: Resolve the setup inputs
       run: |
         version=""
         if [ -f tools/bazelisk/pin.env ]; then
@@ -50,108 +49,93 @@ runs:
         fi
         [ ! -f tools/bazelisk/pin.env ] || test -n "$version"
         echo "version=$version" >> "$GITHUB_OUTPUT"
-    - name: Run the later bash and PowerShell steps without the right to create symlinks
-      if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
-      shell: pwsh
+      shell: bash
+    - if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
+      name: Run the later bash and PowerShell steps without the right to create symlinks
       run: ./tools/ci/without_symlinks/install.ps1
-    - name: Prepare Windows paths and Bazel flags
-      if: ${{ runner.os == 'Windows' }}
-      shell: bash
-      env:
+      shell: pwsh
+    - env:
         ACTION_PATH: ${{ github.action_path }}
+      if: ${{ runner.os == 'Windows' }}
+      name: Prepare Windows paths and Bazel flags
       run: bash "$(cygpath -u "$ACTION_PATH")/windows.sh"
-    - name: Allow unprivileged user namespaces
-      if: ${{ runner.os == 'Linux' }}
       shell: bash
+    - if: ${{ runner.os == 'Linux' }}
+      name: Allow unprivileged user namespaces
       run: |
         knob=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
         if [ -e "$knob" ] && sudo -n test -w "$knob"; then
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
         fi
-    - name: Choose the Bazel folders and point Bazel at its caches
-      id: roots
       shell: bash
-      env:
+    - env:
         ACTION_PATH: ${{ github.action_path }}
         FREE_DISK: ${{ inputs.free-disk }}
         LOCAL_CACHE: ${{ inputs.local-cache }}
         LOCAL_REPO_CONTENTS_CACHE: ${{ inputs.local-repo-contents-cache }}
+      id: roots
+      name: Choose the Bazel folders and point Bazel at its caches
       run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/roots.sh"
+      shell: bash
     - name: Configure the remote cache credential helper
       uses: ./.github/actions/remote-cache-helper
       with:
         nested-root: ${{ steps.roots.outputs.nested }}
-    - name: Split runner memory between the Bazel server and local actions
-      shell: bash
-      env:
+    - env:
         DX_CAP_WORKERS: ${{ inputs.cap-workers }}
+      name: Split runner memory between the Bazel server and local actions
       run: bash tools/ci/memory_budget.sh
-    - name: Free preinstalled macOS content rules_dx does not use
-      if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
       shell: bash
-      env:
+    - env:
         ACTION_PATH: ${{ github.action_path }}
+      if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
+      name: Free preinstalled macOS content rules_dx does not use
       run: bash "$ACTION_PATH/free_macos.sh" start
-    - name: Free preinstalled Linux content rules_dx does not use
-      if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
       shell: bash
-      run: |
-        state="$RUNNER_TEMP/dx-free-disk"
-        mkdir -p "$state"
-        (
-          set +e
-          (
-            set -e
-            df -h /
-            sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /opt/microsoft /usr/local/share/powershell /usr/local/julia /usr/local/graalvm /usr/local/share/chromium /opt/az /usr/share/miniconda /usr/lib/google-cloud-sdk /usr/local/lib/node_modules /opt/hostedtoolcache/Python /opt/hostedtoolcache/PyPy /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/go /opt/hostedtoolcache/node /usr/share/az_* /usr/local/share/vcpkg /opt/pipx /usr/local/aws-cli /usr/local/aws-sam-cli /opt/google /usr/lib/firefox
-            if command -v docker > /dev/null; then
-              sudo docker image prune --all --force
-            fi
-            df -h /
-          )
-          echo "$?" > "$state/status"
-        ) > "$state/log" 2>&1 < /dev/null &
-        echo "$!" > "$state/pid"
-        for var in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME; do
-          echo "$var=" >> "$GITHUB_ENV"
-        done
-    - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+    - env:
+        ACTION_PATH: ${{ github.action_path }}
+      if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
+      name: Free preinstalled Linux content rules_dx does not use
+      run: bash "$ACTION_PATH/free_linux.sh"
+      shell: bash
+    - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
       with:
-        bazelisk-version: ${{ steps.pin.outputs.version }}
-        output-base: ${{ steps.roots.outputs.output-base }}
         # Off: the shared bazelisk cache piles up every Bazel version any
         # run fetched (680-800 MB a host), takes 6-13 s to restore and 2-27 s
         # to save, while bazelisk downloads the one pinned binary in ~2 s.
         bazelisk-cache: false
+        bazelisk-version: ${{ steps.pin.outputs.version }}
         disk-cache: false
-        repository-cache: false
         external-cache: false
-    - name: Give every workspace the same startup options and its own output base
-      shell: bash
-      env:
+        output-base: ${{ steps.roots.outputs.output-base }}
+        repository-cache: false
+    - env:
         ACTION_PATH: ${{ github.action_path }}
         REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
         USER_ROOT: ${{ steps.roots.outputs.user-root }}
         WINDOWS_SYMLINKS: ${{ inputs.windows-symlinks }}
+      name: Give every workspace the same startup options and its own output base
       run: |
         if [ "$RUNNER_OS" = Windows ]; then
           ACTION_PATH="$(cygpath -u "$ACTION_PATH")"
         fi
         bash "$ACTION_PATH/startup.sh"
+      shell: bash
     - name: Start the Bazel server
-      shell: bash
       run: bazel info output_base > "$RUNNER_TEMP/dx-output-base" 2>/dev/null &
-    - name: Wait for the Xcode deletes so xcode_configure sees a settled /Applications
-      if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
       shell: bash
-      env:
+    - env:
         ACTION_PATH: ${{ github.action_path }}
+      if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}
+      name: Wait for the Xcode deletes so xcode_configure sees a settled /Applications
       run: bash "$ACTION_PATH/free_macos.sh" wait-xcode
-    - name: Build dx and put it on PATH
-      if: ${{ inputs.build-dx == 'true' }}
       shell: bash
-      env:
+    - env:
         ACTION_PATH: ${{ github.action_path }}
         DX_BUILD_DX_FLAGS: ${{ inputs.build-dx-flags }}
         DX_BUILD_DX_TARGETS: ${{ inputs.build-dx-targets }}
+      if: ${{ inputs.build-dx == 'true' }}
+      name: Build dx and put it on PATH
       run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/build_dx.sh"
+      shell: bash
+  using: composite

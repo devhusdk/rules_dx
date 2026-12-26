@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "int_setting", "string_setting")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
@@ -75,3 +76,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["platforms.json"],
+)

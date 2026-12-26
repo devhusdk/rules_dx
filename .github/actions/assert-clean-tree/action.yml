@@ -1,9 +1,10 @@
-name: assert-clean-tree
+---
 description: Fail when git reports a change under a path, untracked files included.
 inputs:
   path:
     description: Path, relative to the repository root, that must have no changes.
     required: true
+name: assert-clean-tree
 runs:
-  using: node24
   main: clean.cjs
+  using: node24

@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -33,4 +34,9 @@ module_srcs(
         "BUILD.bazel",
         "pins.json",
     ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
 )

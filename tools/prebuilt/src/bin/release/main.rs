@@ -1370,5 +1370,4 @@ fn main() -> ExitCode {
 }
 
 #[cfg(test)]
-#[path = "release_tests.rs"]
 mod tests;

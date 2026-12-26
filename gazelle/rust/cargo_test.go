@@ -422,9 +422,19 @@ func TestParseCargoExampleBenchFailures(t *testing.T) {
 			want:   "harness",
 		},
 		{
-			name:   "required features",
-			source: "[package]\nname = \"demo\"\n[[example]]\nname = \"e\"\nrequired-features = [\"fast\"]\n",
-			want:   "required-features",
+			name:   "undeclared required feature",
+			source: "[package]\nname = \"demo\"\n[features]\nfast = []\n[[example]]\nname = \"e\"\nrequired-features = [\"fsat\"]\n",
+			want:   `requires the feature "fsat"`,
+		},
+		{
+			name:   "required feature of an undeclared dependency",
+			source: "[package]\nname = \"demo\"\n[[example]]\nname = \"e\"\nrequired-features = [\"serde/derive\"]\n",
+			want:   `requires the feature "serde/derive"`,
+		},
+		{
+			name:   "required optional dependency without its implicit feature",
+			source: "[package]\nname = \"demo\"\n[dependencies]\nureq = { version = \"3\", optional = true }\n[features]\nhttp = [\"dep:ureq\"]\n[[example]]\nname = \"e\"\nrequired-features = [\"ureq\"]\n",
+			want:   `requires the feature "ureq"`,
 		},
 		{
 			name:   "example harness rejected",
@@ -435,6 +445,48 @@ func TestParseCargoExampleBenchFailures(t *testing.T) {
 	for _, tc := range cases {
 		if _, err := cargoTargetsOf(tc.source); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestParseCargoRequiredFeatures(t *testing.T) {
+	const manifest = `[package]
+name = "demo"
+[dependencies]
+ureq = { version = "3", optional = true }
+my-json = "1"
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.30", optional = true }
+[features]
+http = []
+[lib]
+required-features = ["unknown"]
+`
+	for _, feature := range []string{"http", "ureq", "nix", "my-json/std"} {
+		source := manifest + "[[example]]\nname = \"e\"\nrequired-features = [\"" + feature + "\"]\n"
+		if _, err := cargoTargetsOf(source); err != nil {
+			t.Errorf("feature %s: %v", feature, err)
+		}
+	}
+}
+
+func TestParseCargoLibraryOfSeveralCrateTypes(t *testing.T) {
+	for _, tc := range []struct {
+		crateTypes string
+		other      []string
+	}{
+		{`["cdylib", "rlib"]`, []string{"cdylib"}},
+		{`["lib", "staticlib", "cdylib"]`, []string{"staticlib", "cdylib"}},
+		{`["lib", "rlib"]`, nil},
+	} {
+		manifest, err := cargoTargetsOf("[package]\nname = \"demo\"\n[lib]\ncrate-type = " + tc.crateTypes + "\n")
+		if err != nil {
+			t.Errorf("%s: %v", tc.crateTypes, err)
+			continue
+		}
+		lib := manifest.targets[0]
+		if dxKindFor(lib) != libraryKind || !slices.Equal(lib.otherCrateTypes, tc.other) {
+			t.Errorf("%s: kind %s, other crate types %q, want %s and %q", tc.crateTypes, dxKindFor(lib), lib.otherCrateTypes, libraryKind, tc.other)
 		}
 	}
 }
@@ -465,6 +517,7 @@ func TestParseCargoLibFlavors(t *testing.T) {
 	failures := []string{
 		"[package]\nname = \"demo\"\n[lib]\ncrate-type = [\"cdylib\", \"staticlib\"]\n",
 		"[package]\nname = \"demo\"\n[lib]\ncrate-type = [\"dylib\"]\n",
+		"[package]\nname = \"demo\"\n[lib]\ncrate-type = [\"rlib\", \"cdylb\"]\n",
 		"[package]\nname = \"demo\"\n[lib]\nproc-macro = true\ncrate-type = [\"cdylib\"]\n",
 		"[package]\nname = \"demo\"\n[lib]\nproc-macro = true\ncrate-type = [\"staticlib\"]\n",
 		"[package]\nname = \"demo\"\n[lib]\nproc-macro = true\ncrate-type = [\"rlib\"]\n",

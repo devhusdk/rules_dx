@@ -55,10 +55,11 @@ def _tsc_hook(target, ctx, resolved, _capability, _what, _shared):
     info = target[TscInfo]
     if info.skipped:
         return without(resolved, "tsc", info.skipped)
+    dep_sources = [info.dep_sources] if info.dep_sources != None else []
     return real_context(
         upstream = info.logs,
-        late_tool_files = [("dx-tsc/exit/%d" % i, status) for i, status in enumerate(info.statuses)],
-        late_inputs = info.logs + info.statuses,
+        late_tool_files = [("dx-tsc/exit/%d" % i, status) for i, status in enumerate(info.statuses)] + [("dx-tsc/dep_sources", f) for f in dep_sources],
+        late_inputs = info.logs + info.statuses + dep_sources,
     )
 
 def _eslint_hook(target, _ctx, _resolved, _capability, _what, _shared):

@@ -51,6 +51,7 @@ go_test(
     ],
     embed = [":dart"],
     deps = [
+        "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",
     ],

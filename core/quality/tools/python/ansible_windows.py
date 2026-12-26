@@ -27,6 +27,13 @@ SOURCE_FIXES = {
     "ansible._internal._datatag._tags": (
         ("self.path.startswith('/')", "os.path.isabs(self.path)"),
     ),
+    "ansible.cli": (
+        (
+            "if not os.get_blocking(fd):",
+            "if __import__('stat').S_ISFIFO(os.fstat(fd).st_mode)"
+            " and not os.get_blocking(fd):",
+        ),
+    ),
     "ansible.config.manager": (
         ("value.split(os.pathsep)", "__import__('ansible_windows').split_paths(value)"),
     ),

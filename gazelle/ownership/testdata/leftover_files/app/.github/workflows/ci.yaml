@@ -1,2 +1,3 @@
 # yaml-language-server: $schema=../../one.schema.json
-on: push
+---
+"on": push

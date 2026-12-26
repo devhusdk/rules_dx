@@ -1,6 +1,6 @@
 """The @dx_langs repository, which holds what Starlark and the generators read from every lang.json."""
 
-load(":lang_data.bzl", "core_families", "core_families_error", "langs_bzl", "names_error", "with_defaults")
+load(":lang_data.bzl", "core_families", "core_families_error", "langs_bzl", "lock_files", "names_error", "with_defaults")
 
 visibility("private")
 
@@ -18,6 +18,7 @@ def _langs_repo_impl(rctx):
     files = {
         "langs.bzl": langs_bzl(languages, core_families(core), non_languages),
         "languages.json": json.encode(languages),
+        "lock_files.json": json.encode(lock_files(languages)),
     }
     for name, text in files.items():
         rctx.file(name, text, executable = False)
@@ -31,5 +32,5 @@ langs_repo = repository_rule(
         "languages": attr.label_list(doc = "The lang.json of each language.", mandatory = True),
         "non_languages": attr.label_list(doc = "The lang.json of each directory that is no language.", mandatory = True),
     },
-    doc = "Writes langs.bzl for Starlark and languages.json, the lang.json files with their defaults, for the generators.",
+    doc = "Writes langs.bzl for Starlark, languages.json, the lang.json files with their defaults, for the generators, and lock_files.json, the names of the lock files, for programs.",
 )

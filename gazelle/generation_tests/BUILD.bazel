@@ -1,0 +1,18 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":generation_tests.bzl", "testdata_files_test")
+
+package(default_visibility = ["//visibility:private"])
+
+testdata_files_test(name = "testdata_files_test")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "generation_tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

@@ -1,3 +1,4 @@
+---
 name: ws_root
 workspace:
   - packages/a

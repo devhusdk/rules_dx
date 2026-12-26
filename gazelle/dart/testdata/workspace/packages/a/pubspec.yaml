@@ -1,4 +1,5 @@
-name: a
-resolution: workspace
+---
 dependencies:
   collection: any
+name: a
+resolution: workspace

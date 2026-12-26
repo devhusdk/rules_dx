@@ -1,5 +1,5 @@
 {
-  "name": "name_clash",
-  "private": true,
-  "type": "module"
+	"name": "name_clash",
+	"private": true,
+	"type": "module"
 }

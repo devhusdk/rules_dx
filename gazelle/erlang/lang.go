@@ -173,6 +173,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if inBuildOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
+	rep.Adopt(adoption(args))
 	if appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig) {
 		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
@@ -220,8 +221,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Kind() == AppKind && r.Name() == "" }) {
 		return fail("unnamed erlang_app; %s", unnamedHint)
 	}
-	appFiles := slices.Concat(erls, hdrs)
-	refs, err := scan(args.Dir, appFiles, ownHeaders(appFiles))
+	allFiles := slices.Concat(erls, hdrs)
+	refs, err := scan(args.Dir, allFiles, ownHeaders(allFiles))
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -238,6 +239,20 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	owners := common.FileOwners(args, kinds)
 	names := owners.AppTargets(args.File, AppKind, meta.Name, name, erls, appName)
+	testable := names
+	erls, hdrs = notHeld(owners, AppKind, erls, names), notHeld(owners, AppKind, hdrs, names)
+	if !slices.ContainsFunc(erls, IsErlSource) {
+		names, testable = nil, ruleNames(args.File, AppKind)
+	}
+	appFiles := slices.Concat(erls, hdrs)
+	if refs, err = scan(args.Dir, appFiles, ownHeaders(appFiles)); err != nil {
+		return fail("%v", err)
+	}
+	ownNifs := writtenNifs(args, nifSrcs, len(names) > 0)
+	nifSrcs, nifHdrs = withoutHeld(owners, nifSrcs, ownNifs), withoutHeld(owners, nifHdrs, ownNifs)
+	if len(nifSrcs) == 0 {
+		nifName = ""
+	}
 	if slices.Contains(names, nifName) {
 		return fail("the NIF name %q collides with the erlang_app target; rename that target and set its app_name", nifName)
 	}
@@ -251,7 +266,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	tests, left := eunitSources(args, owners, testName, listed[TestDir])
 	testedApp := ""
 	if len(tests) > 0 {
-		if testedApp, err = appUnderTest(args, testName, name, names); err != nil {
+		if testedApp, err = appUnderTest(args, testName, name, testable); err != nil {
 			return fail("%v", err)
 		}
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
@@ -259,7 +274,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
 		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
-	testHeaders := ownHeaders(slices.Concat(appFiles, listed[TestDir]))
+	testHeaders := ownHeaders(slices.Concat(allFiles, listed[TestDir]))
 	tests, err = withTestHeaders(args.Dir, tests, testHeaders)
 	if err != nil {
 		return fail("%v", err)
@@ -279,7 +294,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			defined[ModuleName(src)] = true
 		}
 	}
-	for _, src := range generated {
+	for _, src := range notHeld(owners, AppKind, generated, names) {
 		defined[strings.TrimSuffix(path.Base(src), filepath.Ext(src))] = true
 	}
 	var imports []common.ImportRef
@@ -358,8 +373,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if len(extraApps) > 0 {
 			r.SetAttr("extra_apps", extraApps)
 		}
-		if nifName != "" {
-			r.SetAttr("nifs", []string{":" + nifName})
+		if nifs := slices.Clone(ownNifs); len(nifs) > 0 || nifName != "" {
+			if nifName != "" {
+				nifs = append(nifs, nifName)
+			}
+			slices.Sort(nifs)
+			for i, nif := range nifs {
+				nifs[i] = ":" + nif
+			}
+			r.SetAttr("nifs", nifs)
 		}
 		common.MarkFixtureTestonly(args, r)
 		result.Gen = append(result.Gen, r)

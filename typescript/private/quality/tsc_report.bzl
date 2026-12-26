@@ -9,16 +9,18 @@ visibility(["//astro/tests/fixtures/typecheck", "//javascript/tests/fixtures/typ
 
 def _tsc_report_impl(ctx):
     info = ctx.attr.target[TscInfo]
+    if ctx.attr.kind == "dep_sources":
+        return [DefaultInfo(files = depset([info.dep_sources]))]
     if ctx.attr.kind == "exit":
         return [DefaultInfo(files = depset([info.statuses[ctx.attr.index]]))]
     return [DefaultInfo(files = depset([info.logs[ctx.attr.index]]))]
 
 tsc_report = rule(
     implementation = _tsc_report_impl,
-    doc = "Exposes the tsc stdout or the exit status file of a target.",
+    doc = "Exposes the tsc stdout, the exit status or the list of dependency sources of a target.",
     attrs = {
         "index": attr.int(doc = "Which checker of the target to expose.", default = 0),
-        "kind": attr.string(doc = "Which tsc output to expose.", values = ["stdout", "exit"], mandatory = True),
+        "kind": attr.string(doc = "Which tsc output to expose.", values = ["dep_sources", "stdout", "exit"], mandatory = True),
         "target": attr.label(doc = "Target the tsc aspect runs on.", mandatory = True, aspects = [tsc_aspect]),
     },
 )

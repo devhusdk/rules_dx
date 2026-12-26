@@ -59,6 +59,28 @@ func TestPowerShellTargetsWithTheirOwnNames(t *testing.T) {
 	}
 }
 
+func TestPowerShellScriptThatAnotherLibraryLists(t *testing.T) {
+	const (
+		library = "powershell_library(\n    name = \"two\",\n    srcs = [\n        \"B.psm1\",\n        \"Shared.ps1\",\n    ],\n)\n\n"
+		module  = "powershell_library(\n    name = \"one\",\n    srcs = [\"A.psm1\"],\n"
+	)
+	for _, tc := range []struct {
+		name, deps string
+		notices    []string
+	}{
+		{name: "without the dependency", notices: []string{`powershell_library "one" in pkg/demo/BUILD.bazel needs :two in deps: A.psm1 runs Shared.ps1, which that library lists`}},
+		{name: "with the dependency", deps: "    deps = [\":two\"],\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := loadPowerShell + library + module + tc.deps + ")\n"
+			fixture.Rerun(t, composedByName()["powershell"], build, fixture.Step{
+				Write:    map[string]string{"A.psm1": ". $PSScriptRoot/Shared.ps1\n", "B.psm1": "", "Shared.ps1": ""},
+				Resolved: build, Notices: tc.notices,
+			})
+		})
+	}
+}
+
 func TestDepsOfPowerShellTargetsWithTheirOwnNames(t *testing.T) {
 	library := func(name, src string) string {
 		return "powershell_library(\n    name = \"" + name + "\",\n    srcs = [\"" + src + "\"],\n    visibility = [\"//visibility:public\"],\n"

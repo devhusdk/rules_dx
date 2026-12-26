@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -88,8 +89,13 @@ func (a *adopter) read(r *rule.Rule, files []common.SourceFile) common.SourceImp
 		}
 		for i := 0; i < len(files); i++ {
 			for _, sibling := range parseFile(files[i]).Siblings {
-				if name := path.Join(path.Dir(files[i].Name), sibling); !listed[name] && a.free(name) {
+				name := path.Join(path.Dir(files[i].Name), sibling)
+				switch {
+				case listed[name]:
+				case a.free(name):
 					join(name)
+				default:
+					a.noticeHeld(r, files[i].Name, name)
 				}
 			}
 		}
@@ -112,6 +118,22 @@ func (a *adopter) read(r *rule.Rule, files []common.SourceFile) common.SourceImp
 	})
 	out.Partial = out.Partial || len(joined) > 0
 	return out
+}
+
+func (a *adopter) noticeHeld(r *rule.Rule, from, name string) {
+	holders, _ := a.owners.Names(name, LibraryKind)
+	if len(holders) == 0 || !common.IsFile(a.args.Config, path.Join(a.args.Rel, name)) {
+		return
+	}
+	if written := common.ExistingRule(a.args.File, r.Kind(), r.Name()); written != nil {
+		own := label.New("", a.args.Rel, r.Name())
+		for _, dep := range common.ExprSources(a.args.File, written.Attr("deps")) {
+			if to := common.CanonicalLabel(own, dep); to.Repo == "" && to.Pkg == a.args.Rel && slices.Contains(holders, to.Name) {
+				return
+			}
+		}
+	}
+	common.NoticeMissingDep(a.args.File, r, ":"+holders[0], from+" runs "+name+", which that library lists")
 }
 
 func (a *adopter) free(name string) bool {

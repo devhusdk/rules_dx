@@ -55,6 +55,11 @@ func NoticeSkippedFile(file, cause string) {
 	skippedSources.add(BuildNotice{Path: file, Message: file + " " + cause})
 }
 
+func NoticeMissingDep(file *rule.File, r *rule.Rule, dep, cause string) {
+	buildFile := fileBuildPath(file)
+	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf("%s %q in %s needs %s in deps: %s", r.Kind(), r.Name(), buildFile, dep, cause)})
+}
+
 func isProgram(kinds map[string]rule.KindInfo, r *rule.Rule) bool {
 	_, registered := kinds[r.Kind()]
 	return registered && strings.HasSuffix(r.Kind(), "_binary")

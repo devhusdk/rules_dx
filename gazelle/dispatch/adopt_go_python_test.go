@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -119,6 +120,7 @@ python_binary(
     imports = ["."],
     main = "serve.py",
 `
+		extraDep       = "    deps = [\":extra\"],\n"
 		pythonUnneeded = `python_binary "serve" in pkg/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`
 		goBuild        = `load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 
@@ -141,6 +143,7 @@ go_test(
 `
 		goUnneeded = `go_test "slow" in pkg/demo/BUILD.bazel lists :helper in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`
 	)
+	packagedPython := strings.ReplaceAll(python, `imports = ["."]`, `imports = ["../.."]`)
 	pythonFiles := func(serve string) map[string]string {
 		return map[string]string{"core.py": "CORE = 1\n", "extra.py": "EXTRA = 1\n", "serve.py": serve}
 	}
@@ -158,6 +161,9 @@ go_test(
 			name: "unneeded", lang: "python", build: python, files: pythonFiles("import core\n"), deps: "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n",
 			want: "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n", dropped: "    deps = [\":core\"],\n", notices: []string{pythonUnneeded},
 		},
+		{name: "type checking", lang: "python", build: packagedPython, files: pythonFiles("from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.demo import extra\n"), deps: extraDep, want: extraDep, dropped: extraDep},
+		{name: "type checking, not listed", lang: "python", build: packagedPython, files: pythonFiles("from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.demo import extra\n")},
+		{name: "relative import_module", lang: "python", build: packagedPython, files: pythonFiles("from importlib import import_module\n\nimport_module(\".extra\", __package__)\n"), deps: extraDep, want: extraDep, dropped: extraDep},
 		{name: "missing", lang: "go", build: goBuild, files: goFiles("", "\t_ \"example.test/helper\"\n"), want: "    deps = [\":helper\"],\n", dropped: "    deps = [\":helper\"],\n"},
 		{name: "unneeded", lang: "go", build: goBuild, files: goFiles("", ""), deps: "    deps = [\":helper\"],\n", want: "    deps = [\":helper\"],\n", notices: []string{goUnneeded}},
 		{name: "the embedded library itself", lang: "go", build: goBuild, files: goFiles("", "\t_ \"example.test/demo\"\n")},

@@ -5,34 +5,14 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
+load(":library.bzl", _rego_library = "rego_library")
 load(":providers.bzl", "RegoInfo")
 
 visibility(["//rego", "//rego/tests"])
 
-def _rego_library_impl(ctx):
-    transitive_srcs = depset(
-        ctx.files.srcs,
-        transitive = [dep[RegoInfo].transitive_srcs for dep in ctx.attr.deps],
-    )
-    transitive_data = depset(
-        ctx.files.data,
-        transitive = [dep[RegoInfo].transitive_data for dep in ctx.attr.deps],
-    )
-    return [
-        DefaultInfo(files = depset(transitive = [transitive_srcs, transitive_data])),
-        RegoInfo(transitive_srcs = transitive_srcs, transitive_data = transitive_data),
-        dx_quality_sources(ctx.files.srcs, [("rego", ["rego"])], str(ctx.label)),
-    ]
-
-rego_library = rule(
-    implementation = _rego_library_impl,
-    doc = "Owns the Rego files of one package for dx quality.",
-    attrs = {
-        "srcs": attr.label_list(allow_files = [".rego"], doc = "Rego files of this package."),
-        "data": attr.label_list(allow_files = [".json", ".yaml", ".yml"], doc = "Data files loaded with the Rego files; not checked by dx quality."),
-        "deps": attr.label_list(providers = [RegoInfo], doc = "Rego libraries this package depends on."),
-    },
-)
+def rego_library(name, **kwargs):
+    """Owns the Rego files of one package for dx quality."""
+    _rego_library(name = name, **kwargs)
 
 def _staged_dest(f, label):
     """Returns the repository-relative path a file is staged at."""

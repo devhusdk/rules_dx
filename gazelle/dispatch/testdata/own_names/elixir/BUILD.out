@@ -1,19 +1,39 @@
-load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
 
 elixir_app(
     name = "models",
-    srcs = [
-        "lib/gone.ex",
-        "lib/shop/model.ex",
-    ],
+    srcs = ["lib/shop/model.ex"],
 )
 
 elixir_app(
     name = "views",
     srcs = ["lib/shop/view.ex"],
+    deps = [":models"],
 )
 
 elixir_test(
     name = "suite",
     srcs = ["test/view_test.exs"],
+    deps = [":views"],
+)
+
+elixir_app(
+    name = "elixir",
+    srcs = ["lib/shop/label.ex"],
+    app_name = "shop",
+    app_version = "1.0.0",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
+    visibility = ["//visibility:public"],
 )

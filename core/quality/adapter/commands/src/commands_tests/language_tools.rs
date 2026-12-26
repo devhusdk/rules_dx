@@ -38,6 +38,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
     let fs = Path::new("/scratch/Sample.fs");
     let defines = vec!["DEBUG".to_owned()];
     let fsharplint = FsharplintContext {
+        assembly: "sample",
         compile: &[Path::new("/scratch/A.fs"), fs],
         refs: &[Path::new("/scratch/ref/Core.dll")],
         defines: &defines,
@@ -1095,6 +1096,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "fsharplint",
             vec![
                 BIN,
+                "--assembly",
+                "sample",
                 "--compile",
                 "/scratch/A.fs",
                 "--compile",

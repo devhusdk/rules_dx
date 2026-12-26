@@ -616,6 +616,7 @@ fn fsharplint_steps(
         .collect();
     let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
     let flags = commands::FsharplintContext {
+        assembly: &context.assembly,
         compile: &compile,
         refs: &references,
         defines: &context.defines,

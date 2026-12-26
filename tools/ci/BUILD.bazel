@@ -113,6 +113,7 @@ nested_bazel_test(
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
         "tests::schemas_are_checked_without_a_setting",
+        "tests::a_failed_validation_keeps_the_findings_and_fails_the_lint",
     ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_CONSUMER_DATA,

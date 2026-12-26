@@ -1,7 +1,10 @@
 package dispatch
 
 import (
+	"context"
+	"flag"
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +13,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/rule"
+	"github.com/bazelbuild/bazel-gazelle/walk"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
@@ -1558,6 +1562,52 @@ func TestRuleOfALaterLanguageGivesUpItsName(t *testing.T) {
 		build = string(file.Format())
 		if !maps.Equal(got, want) {
 			t.Errorf("run %d: rules = %v, want %v in\n%s", i, got, want, build)
+		}
+	}
+}
+
+func TestExcludeOutlivesTheOnlyLoad(t *testing.T) {
+	const exclude = "# gazelle:exclude skipped.py\n"
+	root := t.TempDir()
+	fixture.WriteAll(t, root, map[string]string{
+		"BUILD.bazel": exclude + "load(\"@rules_dx//python:defs.bzl\", \"python_library\")\n\npython_library(\n    name = \"gone\",\n    srcs = [\"gone.py\"],\n)\n",
+		"skipped.py":  "A = 1\n",
+	})
+	for _, count := range []string{"first", "second"} {
+		lang := composedByName()["python"]()
+		lifecycle(t, lang).Before(context.Background())
+		cexts := []config.Configurer{&walk.Configurer{}, lang}
+		cfg := freshConfig(root)
+		flags := flag.NewFlagSet("gazelle", flag.ContinueOnError)
+		for _, cext := range cexts {
+			cext.RegisterFlags(flags, "update", cfg)
+		}
+		if err := flags.Parse(nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, cext := range cexts {
+			if err := cext.CheckFlags(flags, cfg); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := walk.Walk2(cfg, cexts, []string{root}, walk.VisitAllUpdateSubdirsMode, func(args walk.Walk2FuncArgs) walk.Walk2FuncResult {
+			result := lang.GenerateRules(language.GenerateArgs{Config: args.Config, Dir: args.Dir, Rel: args.Rel, File: args.File, RegularFiles: args.RegularFiles})
+			merger.MergeFile(args.File, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+			merger.FixLoads(args.File, unionApparentLoads(func(string) string { return "" }))
+			return walk.Walk2FuncResult{Err: args.File.Save(args.File.Path)}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fixture.Refusals(t, lang); len(got) != 0 {
+			t.Fatalf("%s run: refusals = %#v, want none", count, got)
+		}
+		got, err := os.ReadFile(filepath.Join(root, "BUILD.bazel"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != exclude {
+			t.Errorf("%s run left\n%s\nwant\n%s", count, got, exclude)
 		}
 	}
 }

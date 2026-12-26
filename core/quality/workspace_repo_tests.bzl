@@ -8,8 +8,11 @@ load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "
 visibility(["//core/quality/tests"])
 
 _DEFAULTS = {
+    "css": {"format": [], "lint": ["ast_grep"], "typecheck": []},
+    "lua": {"format": ["stylua"], "lint": ["selene"], "typecheck": []},
     "python": {"format": ["ruff"], "lint": ["ruff", "typos"], "typecheck": ["ty"]},
     "shell": {"format": ["shfmt"], "lint": ["shellcheck"], "typecheck": []},
+    "toml": {"format": ["tombi"], "lint": [], "typecheck": []},
 }
 
 _BUILD = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
@@ -148,6 +151,20 @@ def workspace_repo_unit_tests(name):
                 "a tool flag is off only when no selected tool runs its binary",
                 [flag in off_flags(["errcheck", "ruff"]) for flag in ["tool_golint", "tool_helm", "tool_ruff", "tool_trivy", "tool_ty"]],
                 [False, False, False, True, True],
+            ),
+            expect_equal(
+                "ast_grep and tombi are off until a detected family uses them",
+                [
+                    [flag in off_flags(selected_tools(families, policy, _DEFAULTS)) for flag in ["tool_ast_grep", "tool_tombi"]]
+                    for families, policy in [
+                        (["lua"], {}),
+                        (["css", "lua"], {}),
+                        (["lua", "toml"], {}),
+                        (["lua"], {"families": {"css": {"lint": ["ast_grep"]}, "toml": {"lint": ["tombi"]}}}),
+                        (["python", "toml"], {"families": {"python": {"lint": ["ast_grep"]}, "toml": {"format": ["taplo"]}}}),
+                    ]
+                ],
+                [[True, True], [False, True], [True, False], [True, True], [False, True]],
             ),
             expect_equal(
                 "a tool binds root files of its own suffix, never a shared manifest",

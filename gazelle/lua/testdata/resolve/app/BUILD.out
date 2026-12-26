@@ -1,6 +1,6 @@
-load("@rules_dx//lua:defs.bzl", "lua_library")
-
 # gazelle:resolve lua inspect @lua_app_inspect//:inspect
+
+load("@rules_dx//lua:defs.bzl", "lua_library")
 
 lua_library(
     name = "app",

@@ -1,6 +1,7 @@
 # gazelle:exclude src
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//fortran:defs.bzl", "fortran_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//fortran/private:defs.bzl", "fpm_package")
 
 fpm_package(
@@ -12,6 +13,19 @@ fortran_test(
     name = "source_dir_test",
     srcs = ["fpm_package_test.f90"],
     deps = [":fpm_package"],
+)
+
+check_results_tests(
+    name = "fpm_package_checks",
+    families = {
+        "format": [],
+        "lint": [
+            "fortran",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "fpm_package",
 )
 
 real_source_target(

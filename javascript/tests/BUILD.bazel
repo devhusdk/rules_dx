@@ -76,6 +76,40 @@ copy_file(
     out = "shipped_eslint/excluded.txt",
 )
 
+copy_file(
+    name = "shipped_eslint_overlap",
+    src = "//core/quality/configs/eslint:overlap.txt",
+    out = "shipped_eslint/overlap.txt",
+)
+
+copy_file(
+    name = "shipped_biome_config",
+    src = "//core/quality/configs/biome:config.json",
+    out = "shipped_biome/config.json",
+)
+
+copy_file(
+    name = "biome",
+    src = "@dx_tools//:biome",
+    out = "biome.exe",
+    is_executable = True,
+)
+
+javascript_test(
+    name = "eslint_biome_overlap_test",
+    data = [
+        ":biome",
+        ":shipped_biome_config",
+        ":shipped_eslint_config",
+        ":shipped_eslint_overlap",
+        "//javascript/private/quality/bin:eslint_mjs",
+        "//javascript/private/quality/bin:eslint_packages",
+    ],
+    env = {"BIOME": "$(rootpath :biome)"},
+    main = "eslint_biome_overlap_test.mjs",
+    runner = "node",
+)
+
 javascript_test(
     name = "vitest_driver_test",
     srcs = ["vitest_driver_test.mjs"],

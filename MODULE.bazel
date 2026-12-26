@@ -1731,6 +1731,28 @@ dx_pins.archive(
     pins = "//d:pins.json",
 )
 dx_pins.archive(
+    name = "dx_d_ldc",
+    build = "//d/private:ldc.BUILD.bazel",
+    dropped = [
+        "docs",
+        "packaging",
+        "runtime",
+        "tests",
+        "tools",
+        "utils",
+    ],
+    license = "BSD-3-Clause",
+    license_texts = [
+        "LICENSE",
+        "dmd/boostlicense.txt",
+    ],
+    patches = [
+        "//patches/ldc:msvc_global_alignment.patch",
+        "//patches/ldc:target_machine_per_module.patch",
+    ],
+    pins = "//d:pins.json",
+)
+dx_pins.archive(
     name = "dx_d_libddoc",
     build = "//d/private:libddoc.BUILD.bazel",
     dropped = [
@@ -2439,6 +2461,7 @@ use_repo(
     "dx_d_dcd",
     "dx_d_dscanner",
     "dx_d_inifiled",
+    "dx_d_ldc",
     "dx_d_libddoc",
     "dx_d_libdparse",
     "dx_elvis",

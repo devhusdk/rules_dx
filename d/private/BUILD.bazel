@@ -51,6 +51,7 @@ real_source_target(
         "dcd.BUILD.bazel",
         "dscanner.BUILD.bazel",
         "inifiled.BUILD.bazel",
+        "ldc.BUILD.bazel",
         "libddoc.BUILD.bazel",
         "libdparse.BUILD.bazel",
         "rules_d.BUILD.bazel",

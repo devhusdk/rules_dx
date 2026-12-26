@@ -31,6 +31,10 @@ csharp_library(
     srcs = ["Design.cs"],
     out = "Design",
     aspect_hints = [":config"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 csharp_library(
@@ -52,6 +56,10 @@ csharp_library(
     analyzer_configs = ["branches.editorconfig"],
     aspect_hints = [":config"],
     run_analyzers = False,
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 csharp_library(
@@ -64,6 +72,10 @@ csharp_library(
     excluded_analyzers = [
         "Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll",
         "Microsoft.CodeAnalysis.NetAnalyzers.dll",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-lint",
     ],
 )
 

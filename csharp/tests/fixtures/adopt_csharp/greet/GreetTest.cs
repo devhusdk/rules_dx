@@ -9,18 +9,10 @@ using Xunit;
 
 public static class GreetTestMain
 {
-    public static int Main(string[] args)
+    public static int Main()
     {
-        try
-        {
-            Assert.Equal("hello world", Greet.Greeter.SayHello("world"));
-            Assert.Equal(" world", Greet.Helper.Suffix());
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine("FAIL: " + ex.Message);
-            return 1;
-        }
+        Assert.Equal("hello world", Greet.Greeter.SayHello("world"));
+        Assert.Equal(" world", Greet.Helper.Suffix());
         Console.WriteLine("PASS");
         return 0;
     }

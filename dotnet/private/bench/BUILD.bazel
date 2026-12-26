@@ -15,6 +15,7 @@ csharp_library(
         "net10.0",
     ],
     visibility = ["//visibility:public"],
+    exports = BENCHMARKDOTNET_CLOSURE,
     deps = BENCHMARKDOTNET_CLOSURE,
 )
 

@@ -43,7 +43,7 @@ mod tests {
             ("Account", SymbolKind::Class),
             ("Account.Balance", SymbolKind::Property),
             ("Account.Changed", SymbolKind::Property),
-            ("Account.GetCurrency", SymbolKind::Method),
+            ("Account.ReadCurrency", SymbolKind::Method),
             ("Account.Larger~3CT~3E", SymbolKind::Method),
             ("AccountKind", SymbolKind::Enum),
             ("AccountKind.Savings", SymbolKind::EnumVariant),
@@ -113,7 +113,7 @@ mod tests {
             (
                 "Aliases.Last",
                 "public static string? Last(string? key)",
-                27,
+                28,
             ),
         ] {
             let found = symbol(&shard, name);

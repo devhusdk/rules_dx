@@ -1,6 +1,6 @@
 namespace Fixtures.DotnetOwned;
 
-public class UnusedDep
+public static class UnusedDep
 {
-    public int Two() => 2;
+    public static int Two() => 2;
 }

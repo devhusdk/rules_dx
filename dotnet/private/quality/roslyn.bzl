@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "resolve_enable_net_analyzers", "resolve_enforce_code_style_in_build")
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetBinaryInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetBinaryInfo", "NuGetInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
@@ -53,6 +53,13 @@ def _bound_config(attrs, ctx, label):
         fail("roslyn: %s has no roslyn config; bind a dx_tool_config(tool = \"roslyn\") or a policy with the dx base" % label)
     return target[DxNativeConfigInfo].config, target[DxNativeConfigInfo].closure
 
+def _reference_paths(dep, strict_deps):
+    """Returns the paths of every reference assembly that a dependency can bring into the compile."""
+    files = dep.refs + dep.irefs + dep.exports
+    if not strict_deps:
+        files = files + dep.transitive_refs.to_list()
+    return {file.path: None for file in files}.keys()
+
 def _missing_analyzers(attrs, enabled, paths):
     """Returns the paths of the SDK analyzers that the target's own compile does not run."""
     return [path for path in paths if not enabled or path.rpartition("/")[2] in attrs.excluded_analyzers]
@@ -88,9 +95,10 @@ def _roslyn_impl(target, ctx):
     rows = []
     mapped = []
     for dep in attrs.deps:
-        if DotnetAssemblyCompileInfo not in dep:
+        # Why: a program can load a package by reflection, so an unused reference does not make the package unused.
+        if DotnetAssemblyCompileInfo not in dep or NuGetInfo in dep:
             continue
-        paths = [ref.path for ref in dep[DotnetAssemblyCompileInfo].refs]
+        paths = _reference_paths(dep[DotnetAssemblyCompileInfo], toolchain.strict_deps[BuildSettingInfo].value)
         if not paths:
             continue
         mapped.append({"label": str(dep.label), "refs": paths})

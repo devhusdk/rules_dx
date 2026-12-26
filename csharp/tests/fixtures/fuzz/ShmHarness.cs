@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Text;
-using Fixtures.Fuzz;
 using SharpFuzz;
 
 namespace Fixtures.Fuzz;

@@ -5,18 +5,19 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Dx.Quality.Roslyn;
 
-public static class Program
+internal static class Program
 {
-    private const string Usage = "usage: roslyn_worker CSC_DLL @params... | CSC_DLL --persistent_worker";
+    private const string DeclaredReferences = "_ReferenceTrimmer_DeclaredReferences.tsv";
+    private const string Usage =
+        "usage: roslyn_worker CSC_DLL @params... | CSC_DLL --persistent_worker";
 
-    public static int Main(string[] args)
+    private static int Main(string[] args)
     {
         if (args.Length < 2)
         {
@@ -28,14 +29,21 @@ public static class Program
         {
             csc = new Compiler(Path.GetFullPath(args[0]));
         }
-        catch (Exception err) when (err is IOException or BadImageFormatException or InvalidOperationException or MissingMemberException)
+        catch (Exception err)
+            when (err
+                    is IOException
+                        or BadImageFormatException
+                        or InvalidOperationException
+                        or MissingMemberException
+            )
         {
             Console.Error.WriteLine($"roslyn_worker: {args[0]}: {err.Message}");
             return 1;
         }
         if (args[1] == "--persistent_worker")
         {
-            return Serve(Console.In, Console.OpenStandardOutput(), csc);
+            using var protocol = Console.OpenStandardOutput();
+            return Serve(Console.In, protocol, csc);
         }
         var files = args[1..];
         if (!files.All(file => file.StartsWith('@')))
@@ -61,7 +69,7 @@ public static class Program
         return exitCode;
     }
 
-    public static int Serve(TextReader input, Stream protocol, Compiler csc)
+    private static int Serve(TextReader input, Stream protocol, Compiler csc)
     {
         string? line;
         while ((line = input.ReadLine()) != null)
@@ -84,13 +92,18 @@ public static class Program
             {
                 foreach (var file in inputs.EnumerateArray())
                 {
-                    if (file.TryGetProperty("path", out var path) && file.TryGetProperty("digest", out var digest))
+                    if (
+                        file.TryGetProperty("path", out var path)
+                        && file.TryGetProperty("digest", out var digest)
+                    )
                     {
                         digests[path.GetString() ?? ""] = digest.GetString() ?? "";
                     }
                 }
             }
-            var id = request.TryGetProperty("requestId", out var requestId) ? requestId.GetInt32() : 0;
+            var id = request.TryGetProperty("requestId", out var requestId)
+                ? requestId.GetInt32()
+                : 0;
             var (exitCode, output) = Handle(lines, digests, csc);
             using (var writer = new Utf8JsonWriter(protocol))
             {
@@ -106,7 +119,11 @@ public static class Program
         return 0;
     }
 
-    public static (int ExitCode, string Output) Handle(IReadOnlyList<string> lines, IReadOnlyDictionary<string, string> digests, Compiler csc)
+    private static (int ExitCode, string Output) Handle(
+        IReadOnlyList<string> lines,
+        IReadOnlyDictionary<string, string> digests,
+        Compiler csc
+    )
     {
         var cscArgs = new List<string>(lines);
         var statusFlag = cscArgs.IndexOf("--status");
@@ -120,13 +137,15 @@ public static class Program
         var cwd = Directory.GetCurrentDirectory();
         cscArgs.Add($"/pathmap:{cwd}=.");
 
-        var captured = new StringWriter();
+        using var captured = new StringWriter();
         var assembly = FlagValue(cscArgs, "/out:");
         if (assembly != null)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(assembly))!);
+                var directory = Path.GetDirectoryName(Path.GetFullPath(assembly))!;
+                Directory.CreateDirectory(directory);
+                UseAbsoluteDeclaredReferences(cscArgs, directory);
             }
             catch (Exception err) when (err is IOException or UnauthorizedAccessException)
             {
@@ -160,7 +179,8 @@ public static class Program
                 File.WriteAllText(log, Sarif.Normalize(File.ReadAllText(log), cwd));
             }
         }
-        catch (Exception err) when (err is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception err)
+            when (err is IOException or UnauthorizedAccessException or JsonException)
         {
             captured.WriteLine($"roslyn_worker: normalizing the error log: {err.Message}");
             return (1, captured.ToString());
@@ -177,6 +197,27 @@ public static class Program
         return (0, captured.ToString());
     }
 
+    private static void UseAbsoluteDeclaredReferences(List<string> cscArgs, string directory)
+    {
+        const string flag = "/additionalfile:";
+        var index = cscArgs.FindIndex(arg =>
+            arg.StartsWith(flag, StringComparison.Ordinal)
+            && Path.GetFileName(arg) == DeclaredReferences
+        );
+        if (index < 0)
+        {
+            return;
+        }
+        var absolute = Path.Combine(directory, DeclaredReferences);
+        File.WriteAllLines(
+            absolute,
+            File.ReadLines(cscArgs[index][flag.Length..])
+                .Select(row => row.Split('\t', 2))
+                .Select(row => $"{Path.GetFullPath(row[0])}\t{row[1]}")
+        );
+        cscArgs[index] = flag + absolute;
+    }
+
     private static string? FlagValue(IEnumerable<string> cscArgs, string flag)
     {
         foreach (var arg in cscArgs)
@@ -189,7 +230,7 @@ public static class Program
         return null;
     }
 
-    public static class Sarif
+    private static class Sarif
     {
         private static readonly HashSet<string> TimingKeys = new(StringComparer.Ordinal)
         {
@@ -201,9 +242,15 @@ public static class Program
         public static string Normalize(string json, string cwd)
         {
             var root = JsonNode.Parse(json) ?? throw new JsonException("the error log is empty");
-            var prefix = new Uri(Path.TrimEndingDirectorySeparator(cwd) + Path.DirectorySeparatorChar).AbsoluteUri;
+            var prefix = new Uri(
+                Path.TrimEndingDirectorySeparator(cwd) + Path.DirectorySeparatorChar
+            ).AbsoluteUri;
             Walk(root, prefix);
-            var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+            var options = new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            };
             return root.ToJsonString(options) + "\n";
         }
 
@@ -218,8 +265,17 @@ public static class Program
                         {
                             obj.Remove(key);
                         }
-                        else if (key == "uri" && obj[key] is JsonValue value && value.TryGetValue<string>(out var uri)
-                            && uri.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                        else if (
+                            key == "uri"
+                            && obj[key] is JsonValue value
+                            && value.TryGetValue<string>(out var uri)
+                            && uri.StartsWith(
+                                prefix,
+                                OperatingSystem.IsWindows()
+                                    ? StringComparison.OrdinalIgnoreCase
+                                    : StringComparison.Ordinal
+                            )
+                        )
                         {
                             obj[key] = uri[prefix.Length..];
                         }
@@ -239,28 +295,56 @@ public static class Program
         }
     }
 
-    public sealed class Compiler
+    private sealed class Compiler
     {
         private readonly string clientDir;
         private readonly MethodInfo run;
         private readonly Type loaderType;
         private object? loader;
-        private readonly Dictionary<string, string> loaded = new();
+        private readonly Dictionary<string, string> loaded = [];
 
         public Compiler(string cscDll)
         {
             clientDir = Path.GetDirectoryName(cscDll)!;
             var context = new CompilerContext(clientDir);
-            var program = context.LoadFromAssemblyPath(cscDll).GetType("Microsoft.CodeAnalysis.CSharp.CommandLine.Program", throwOnError: true)!;
-            run = program.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, new[]
-            {
-                typeof(string[]), typeof(string), typeof(string), typeof(string), typeof(string), typeof(TextWriter),
-                context.LoadFromAssemblyName(new AssemblyName("Microsoft.CodeAnalysis")).GetType("Microsoft.CodeAnalysis.IAnalyzerAssemblyLoader", throwOnError: true)!,
-            }) ?? throw new MissingMethodException("Microsoft.CodeAnalysis.CSharp.CommandLine.Program", "Run");
-            loaderType = context.LoadFromAssemblyName(new AssemblyName("Microsoft.CodeAnalysis")).GetType("Microsoft.CodeAnalysis.AnalyzerAssemblyLoader", throwOnError: true)!;
+            var program = context
+                .LoadFromAssemblyPath(cscDll)
+                .GetType("Microsoft.CodeAnalysis.CSharp.CommandLine.Program", throwOnError: true)!;
+            run =
+                program.GetMethod(
+                    "Run",
+                    BindingFlags.Public | BindingFlags.Static,
+                    new[]
+                    {
+                        typeof(string[]),
+                        typeof(string),
+                        typeof(string),
+                        typeof(string),
+                        typeof(string),
+                        typeof(TextWriter),
+                        context
+                            .LoadFromAssemblyName(new AssemblyName("Microsoft.CodeAnalysis"))
+                            .GetType(
+                                "Microsoft.CodeAnalysis.IAnalyzerAssemblyLoader",
+                                throwOnError: true
+                            )!,
+                    }
+                )
+                ?? throw new MissingMethodException(
+                    "Microsoft.CodeAnalysis.CSharp.CommandLine.Program",
+                    "Run"
+                );
+            loaderType = context
+                .LoadFromAssemblyName(new AssemblyName("Microsoft.CodeAnalysis"))
+                .GetType("Microsoft.CodeAnalysis.AnalyzerAssemblyLoader", throwOnError: true)!;
         }
 
-        public int Run(List<string> args, string workingDir, TextWriter output, IReadOnlyDictionary<string, string> digests)
+        public int Run(
+            List<string> args,
+            string workingDir,
+            TextWriter output,
+            IReadOnlyDictionary<string, string> digests
+        )
         {
             var current = new Dictionary<string, string>();
             var dirs = new HashSet<string>();
@@ -283,7 +367,10 @@ public static class Program
             var stale = loader == null;
             foreach (var (path, digest) in current)
             {
-                if (digest.Length == 0 || (loaded.TryGetValue(path, out var seen) && seen != digest))
+                if (
+                    digest.Length == 0
+                    || (loaded.TryGetValue(path, out var seen) && seen != digest)
+                )
                 {
                     stale = true;
                 }
@@ -297,10 +384,20 @@ public static class Program
             {
                 loaded[path] = digest;
             }
-            return (int)run.Invoke(null, new object?[]
-            {
-                args.ToArray(), clientDir, workingDir, RuntimeEnvironment.GetRuntimeDirectory(), Path.GetTempPath(), output, loader,
-            })!;
+            return (int)
+                run.Invoke(
+                    null,
+                    new object?[]
+                    {
+                        args.ToArray(),
+                        clientDir,
+                        workingDir,
+                        RuntimeEnvironment.GetRuntimeDirectory(),
+                        Path.GetTempPath(),
+                        output,
+                        loader,
+                    }
+                )!;
         }
     }
 

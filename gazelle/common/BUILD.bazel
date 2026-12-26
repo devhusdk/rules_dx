@@ -68,6 +68,7 @@ go_library(
         "idl.go",
         "ignore.go",
         "jsgen.go",
+        "jsprograms.go",
         "jsresolve.go",
         "jsscan.go",
         "jstestconfig.go",

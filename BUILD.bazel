@@ -64,7 +64,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude svelte/tests/fixtures/typecheck
 # gazelle:exclude typescript/tests/tags
 # gazelle:exclude typescript/tests/fixtures/declarations
-# gazelle:exclude typescript/tests/fixtures/hello
 # gazelle:exclude vue/tests/fixtures/app
 # gazelle:exclude vue/tests/fixtures/typecheck
 # gazelle:exclude haskell/tests/fixtures/coverage

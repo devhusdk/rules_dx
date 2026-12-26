@@ -112,6 +112,37 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 	return merged
 }
 
+func resolveMerged(t testing.TB, newLanguage func() language.Language, root, rel, build string, regular, subdirs []string) (merged string, refusals []string) {
+	t.Helper()
+	dir := filepath.Join(root, filepath.FromSlash(rel))
+	file, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), rel, []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := ResolverConfig(t, file.Directives)
+	cfg.RepoRoot, cfg.ValidBuildFileNames = root, config.DefaultValidBuildFileNames
+	lang := newLanguage()
+	if before, ok := lang.(interface{ Before(context.Context) }); ok {
+		before.Before(context.Background())
+	}
+	lang.Configure(cfg, rel, file)
+	args := language.GenerateArgs{Config: cfg, Dir: dir, Rel: rel, File: file, RegularFiles: regular, Subdirs: subdirs}
+	result := lang.GenerateRules(args)
+	CheckUnedited(t, lang, args, result.Gen)
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	for _, r := range file.Rules {
+		index.AddRule(cfg, r, file)
+	}
+	index.Finish()
+	for i, r := range result.Gen {
+		lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
+	}
+	refusals = Refusals(t, lang)
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
+	return string(file.Format()), refusals
+}
+
 func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[string]string, build string) string {
 	t.Helper()
 	const rel = "app"
@@ -126,36 +157,11 @@ func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[str
 		}
 	}
 	run := func(build string) string {
-		file, err := rule.LoadData(filepath.Join(root, rel, "BUILD.bazel"), rel, []byte(build))
-		if err != nil {
-			t.Fatal(err)
+		merged, refusals := resolveMerged(t, newLanguage, root, rel, build, regular, slices.Compact(subdirs))
+		if len(refusals) != 0 {
+			t.Fatalf("refusals = %#v, want none", refusals)
 		}
-		cfg := ResolverConfig(t, file.Directives)
-		cfg.RepoRoot, cfg.ValidBuildFileNames = root, config.DefaultValidBuildFileNames
-		lang := newLanguage()
-		if before, ok := lang.(interface{ Before(context.Context) }); ok {
-			before.Before(context.Background())
-		}
-		lang.Configure(cfg, rel, file)
-		args := language.GenerateArgs{
-			Config: cfg, Dir: filepath.Join(root, rel), Rel: rel, File: file, RegularFiles: regular, Subdirs: slices.Compact(subdirs),
-		}
-		result := lang.GenerateRules(args)
-		CheckUnedited(t, lang, args, result.Gen)
-		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
-		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
-		for _, r := range file.Rules {
-			index.AddRule(cfg, r, file)
-		}
-		index.Finish()
-		for i, r := range result.Gen {
-			lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
-		}
-		if got := Refusals(t, lang); len(got) != 0 {
-			t.Fatalf("refusals = %#v, want none", got)
-		}
-		merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
-		return string(file.Format())
+		return merged
 	}
 	once := run(build)
 	if again := run(once); again != once {
@@ -196,6 +202,7 @@ type Step struct {
 	Want         map[string]string
 	Broken       []string
 	Lost         []string
+	Refused      []string
 }
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
@@ -260,6 +267,9 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 			}
 		}
 		build = string(merged.Format())
+		if _, refusals := resolveMerged(t, newLanguage, root, rel, build, args.RegularFiles, args.Subdirs); !slices.Equal(refusals, step.Refused) {
+			t.Errorf("step %d: refusals = %q, want %q", i, refusals, step.Refused)
+		}
 		got := map[string]string{}
 		for _, r := range merged.Rules {
 			got[r.Name()] = r.Kind()

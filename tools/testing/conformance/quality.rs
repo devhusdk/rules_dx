@@ -80,8 +80,7 @@ pub fn check(mode: &str, key: &str, text: &str) -> Result<(), String> {
 
 fn lint_error(findings: &[Finding], text: &str, report: &dyn Fn() -> String) -> Result<(), String> {
     let source = source_file()?;
-    let fields: Vec<&str> = text.split(' ').collect();
-    let &[rule, line_text] = fields.as_slice() else {
+    let Some((rule, line_text)) = text.rsplit_once(' ') else {
         return Err(format!(
             "DX_CONFORMANCE_TEXT must be '<rule> <line>', got {text:?}"
         ));

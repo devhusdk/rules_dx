@@ -60,7 +60,6 @@ _QUALITY_CONFIGS = {
     "flatbuffers": {"format": "shared", "typecheck": "shared"},
     "flutter": "tool_overrides",
     "fsharp": "shared",
-    "haskell": "shared",
     "helm": "shared",
     "julia": "tool_overrides",
     "lua": "tool_overrides",

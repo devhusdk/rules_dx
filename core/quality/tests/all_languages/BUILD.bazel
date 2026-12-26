@@ -130,7 +130,10 @@ consumer_policy_tests(
         {
             "case": "default_haskell",
             "expected_dx_results": [
+                "cli-real-format-haskell.pb",
+                "cli-real-lint-haskell.pb",
                 "cli-real-lint-text.pb",
+                "cli-real-typecheck-haskell.pb",
             ],
             "config": "default",
             "subject": "//haskell/tests/fixtures/haskell_app/cli:cli",

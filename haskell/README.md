@@ -58,20 +58,22 @@ with `haskell_cabal_binary`. Haddock is off for these packages.
 
 ## Quality
 
-Only `typos` checks Haskell by default. Turn on the Haskell tools in
+| Check | Default tools |
+| --- | --- |
+| Format | `ormolu` |
+| Lint | `hlint`, `typos` |
+| Typecheck | `ghc` |
+
+`ghc` typechecks with `ghc -fno-code`.
+
+`weeder` finds unused code. It is off by default because it looks at one target
+at a time, so it reports every export of a library. To turn it on, add this to
 `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "haskell",
-    format = ["+ormolu"],
-    lint = ["+hlint"],
-    typecheck = ["+ghc"],
-)
+dx.tools(language = "haskell", lint = ["+weeder"])
 ```
-
-`ormolu` formats, `hlint` lints and `ghc` typechecks with `ghc -fno-code`.
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.

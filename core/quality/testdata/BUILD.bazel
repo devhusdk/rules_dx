@@ -33,6 +33,7 @@ load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key
 load(":dll_tool.bzl", "dll_dirs_fallback_test", "dll_dirs_test", "dll_tool")
 load(":foreign_exec_tool.bzl", "foreign_exec_tool")
 load(":foreign_hint.bzl", "foreign_hint")
+load(":jvm_typecheck_tests.bzl", "jvm_typecheck_tests")
 load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
 load(":real_captures.bzl", "lua_typecheck_capture_test")
@@ -1786,6 +1787,11 @@ lua_typecheck_capture_test(
         "missing-global-doc",
     ],
     target = "//core/quality/testdata/luals_dirty:undocumented",
+)
+
+jvm_typecheck_tests(
+    name = "jvm_typecheck_test",
+    size = "small",
 )
 
 test_configs_test(name = "test_configs_test")

@@ -2,9 +2,8 @@
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/testing:defs.bzl", "starlark_test")
-load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo")
 load("//scala:defs.bzl", "scala_library")
-load("//scala/private/quality:scalac_check.bzl", "scalac_check_aspect")
+load("//scala/private/quality:scalac_check.bzl", "ScalacCheckInfo", "scalac_check_aspect")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
 visibility("private")
@@ -12,7 +11,7 @@ visibility("private")
 _CLEAN = '"tool":"scalac","exit":0,"diagnostics":[]'
 
 def _log_impl(ctx):
-    return [DefaultInfo(files = depset([ctx.attr.target[JvmCheckInfo].log]))]
+    return [DefaultInfo(files = depset([ctx.attr.target[ScalacCheckInfo].log]))]
 
 _log = rule(
     implementation = _log_impl,

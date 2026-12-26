@@ -6,11 +6,16 @@ load("@rules_kotlin//kotlin/internal:defs.bzl", "KspPluginInfo", "KtCompilerPlug
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions", "kotlinc_options_to_flags")
 load("//core/quality:quality_tool.bzl", "helper_attr")
 load("//core/quality:sources.bzl", "quality_helper_admits")
-load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "skipped_check", "unused_deps_files", "upstream_check")
+load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_FIELDS", "jvm_check_args", "run_jvm_check", "skipped_check", "unused_deps_files", "upstream_check")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "KOTLINC_STRICT_FLAGS")
 
 visibility(["//android/tests/...", "//kotlin/..."])
+
+KotlincCheckInfo = provider(
+    doc = "Output of the non-failing kotlinc check.",
+    fields = JVM_CHECK_FIELDS,
+)
 
 _KT_TOOLCHAIN_TYPE = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
 
@@ -82,7 +87,7 @@ def _kotlinc_check(target, ctx, attrs):
     plugin_targets = _plugin_targets(attrs)
     processors = [t.label for t in plugin_targets if JavaPluginInfo in t or KspPluginInfo in t]
     if processors:
-        return skipped_check("kotlinc", "the check cannot run the annotation processor %s; move sources that do not need it to a target without it" % str(processors[0]).replace("@@//", "//"))
+        return skipped_check(KotlincCheckInfo, "the check cannot run the annotation processor %s; move sources that do not need it to a target without it" % str(processors[0]).replace("@@//", "//"))
     (plugin_jars, plugin_options) = _kotlin_plugins(plugin_targets)
     kotlin_home = toolchain.kotlin_home.files
     deps = [d for d in getattr(attrs, "deps", []) + getattr(attrs, "associates", []) if JavaInfo in d]
@@ -107,12 +112,12 @@ def _kotlinc_check(target, ctx, attrs):
         transitive = [kotlin_home, classpath, plugin_jars, friends],
     ))
     known = [android_sdk_jars(target), toolchain.jvm_stdlibs.transitive_compile_time_jars]
-    return [JvmCheckInfo(log = log, skipped = "", tool = "kotlinc", unused_deps = unused_deps_files(target, ctx, attrs, known))]
+    return [KotlincCheckInfo(log = log, skipped = "", unused_deps = unused_deps_files(target, ctx, attrs, known))]
 
 def _kotlinc_check_impl(target, ctx):
     attrs = ctx.rule.attr
     if hasattr(attrs, "upstream"):
-        return upstream_check(attrs)
+        return upstream_check(attrs, KotlincCheckInfo)
     if KtJvmInfo not in target:
         return []
     return _kotlinc_check(target, ctx, attrs)

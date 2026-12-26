@@ -110,13 +110,20 @@ pub fn invocations(
 
 #[inline]
 pub fn listed_resolves(request: &RealRequest) -> Result<Vec<(String, String)>, RunnerError> {
-    let mut taken: BTreeSet<String> = request
+    let staged: BTreeSet<&String> = request
         .sources
         .iter()
         .chain(&request.siblings)
-        .chain(&request.resolves)
-        .map(|pair| pair.0.clone())
+        .map(|pair| &pair.0)
         .collect();
+    let mut listed = listed_files(request)?;
+    listed.retain(|pair| !staged.contains(&pair.0));
+    Ok(listed)
+}
+
+#[inline]
+pub fn listed_files(request: &RealRequest) -> Result<Vec<(String, String)>, RunnerError> {
+    let mut taken: BTreeSet<String> = request.resolves.iter().map(|pair| pair.0.clone()).collect();
     let mut out = request.resolves.clone();
     for resolve_list in &request.resolve_lists {
         let unreadable = |detail: String| RunnerError::UnreadableResolve {

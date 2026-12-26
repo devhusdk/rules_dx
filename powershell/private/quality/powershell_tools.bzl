@@ -1,12 +1,13 @@
 """Quality tool rows for the powershell family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "config", "own_guard", "row", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "psscriptanalyzer",
+        suppressions = own_guard("PSSA_GUARD"),
         adapters = {
             "format": ["powershell"],
             "lint": ["powershell"],

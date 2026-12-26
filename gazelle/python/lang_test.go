@@ -4,6 +4,7 @@ import (
 	"log"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -755,8 +756,8 @@ func TestResolveConftest(t *testing.T) {
 			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
 			sources := map[string][]string{}
 			for file := range tc.files {
-				dir := strings.TrimSuffix(filepath.Dir(file), ".")
-				sources[dir] = append(sources[dir], filepath.Base(file))
+				dir := strings.TrimSuffix(path.Dir(file), ".")
+				sources[dir] = append(sources[dir], path.Base(file))
 			}
 			var importer *rule.Rule
 			var imports any

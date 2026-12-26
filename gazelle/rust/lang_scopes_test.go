@@ -349,7 +349,7 @@ func TestSetScriptAttrsScopes(t *testing.T) {
 	}
 	r := rule.NewRule(scriptKind, "demo_build_script")
 	setScriptAttrs(r, manifest, hubCrates{})
-	if got := exprString(r.Attr("deps")); got != `all_crate_deps(build = True)` {
+	if got := exprString(r.Attr("deps")); got != `all_crate_deps(build = True, cargo_only = True)` {
 		t.Errorf("script deps = %s", got)
 	}
 }
@@ -665,6 +665,124 @@ func TestGenerateCargoExampleScopes(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("example first-party edge missing in %+v", result.Imports)
+	}
+}
+
+func TestUnitTestGetsPathDepsThatItsCrateLacks(t *testing.T) {
+	const windows = "[target.'cfg(windows)'.dependencies]\n"
+	for name, tc := range map[string]struct {
+		manifest string
+		want     bool
+	}{
+		"dev path dependency":               {"[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n", true},
+		"path dependency of the crate":      {"[dependencies]\nserde = \"1\"\ntest_support = { path = \"test_support\" }\n", false},
+		"path dependency of both":           {"[dependencies]\nserde = \"1\"\ntest_support = { path = \"test_support\" }\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n", false},
+		"path dependency on one platform":   {"[dependencies]\nserde = \"1\"\n" + windows + "test_support = { path = \"test_support\" }\n", false},
+		"one platform, but every dev build": {"[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n" + windows + "test_support = { path = \"test_support\" }\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
+			fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n"+tc.manifest)
+			fixture.Write(t, root, "src/lib.rs", "use serde::Serialize;\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn runs() { test_support::setup() }\n}\n")
+			fixture.Write(t, root, "test_support/Cargo.toml", "[package]\nname = \"test_support\"\n")
+			fixture.Write(t, root, "test_support/src/lib.rs", "pub fn setup() {}\n")
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = root
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: cfg, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
+			i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == testKind })
+			if i < 0 {
+				t.Fatalf("no unit test in %+v, errors = %v", result.Gen, l.errors)
+			}
+			test := result.Gen[i]
+			l.Resolve(cfg, resolverIndex(l, struct{ pkg, name string }{"test_support", "test_support"}), nil, test, result.Imports[i], label.New("", "", test.Name()))
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			if got := exprString(test.Attr("deps")); strings.Contains(got, `"//test_support"`) != tc.want {
+				t.Errorf("deps of the test = %s, want the path dependency: %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPathDepProviders(t *testing.T) {
+	type provider = struct{ pkg, name string }
+	const engine = "[package]\nname = \"engine\"\n"
+	for name, tc := range map[string]struct {
+		dep, source string
+		files       map[string]string
+		index       []provider
+		want        string
+		failed      bool
+	}{
+		"library with its own name": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "pub fn run() { engine_core::run() }\n",
+			files:  map[string]string{"engine/Cargo.toml": engine + "[lib]\nname = \"engine_core\"\n"},
+			index:  []provider{{"engine", "engine_core"}},
+			want:   `["//engine:engine_core"]`,
+		},
+		"imported library with its own name": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "use engine_core::run;\n",
+			files:  map[string]string{"engine/Cargo.toml": engine + "[lib]\nname = \"engine_core\"\n"},
+			index:  []provider{{"engine", "engine_core"}},
+			want:   `["//engine:engine_core"]`,
+		},
+		"excluded package": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "pub fn run() { engine::run() }\n",
+			files:  map[string]string{"engine/Cargo.toml": engine, "engine/BUILD.bazel": ""},
+			want:   `["//engine"]`,
+		},
+		"folder without a build file": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "pub fn run() { engine::run() }\n",
+			files:  map[string]string{"engine/Cargo.toml": engine},
+			failed: true,
+		},
+		"folder outside the repository": {
+			dep:    `engine = { path = "../../engine" }`,
+			source: "pub fn run() { engine::run() }\n",
+			failed: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
+			fixture.Write(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\n"+tc.dep+"\n")
+			fixture.Write(t, root, "app/src/lib.rs", tc.source)
+			for file, content := range tc.files {
+				fixture.Write(t, root, file, content)
+			}
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot, cfg.ValidBuildFileNames = root, []string{"BUILD.bazel"}
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "app"), Rel: "app", RegularFiles: []string{"Cargo.toml"}})))
+			i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == libraryKind })
+			if i < 0 {
+				t.Fatalf("no library in %+v, errors = %v", result.Gen, l.errors)
+			}
+			lib := result.Gen[i]
+			l.Resolve(cfg, resolverIndex(l, tc.index...), nil, lib, result.Imports[i], label.New("", "app", lib.Name()))
+			if tc.failed {
+				if len(l.errors) != 1 || l.errors[0].Import != "engine" {
+					t.Errorf("errors = %+v, want one for engine", l.errors)
+				}
+				return
+			}
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			if got := exprString(lib.Attr("deps")); got != tc.want {
+				t.Errorf("deps = %s, want %s", got, tc.want)
+			}
+			if aliases := lib.Attr("aliases"); aliases != nil && strings.Contains(exprString(aliases), "engine") {
+				t.Errorf("aliases = %s, want none for the dependency", exprString(aliases))
+			}
+		})
 	}
 }
 

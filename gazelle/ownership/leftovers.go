@@ -63,7 +63,7 @@ var corpusFamilies = []family{
 var leftoverFamilies = slices.Concat([]family{
 	{kind: "go_module_library", target: "go_module_files", defs: "core:defs.bzl", isSource: isLeftover("go_module")},
 	{kind: "json_library", target: "json_files", defs: "core:defs.bzl", isSource: isLeftover("json"), schemas: true},
-	{kind: "markdown_library", target: "markdown_files", defs: "core:defs.bzl", isSource: isLeftover("markdown")},
+	{kind: markdownKind, target: markdownName, defs: "core:defs.bzl", isSource: isLeftover("markdown")},
 	{kind: "shell_library", target: "shell_files", defs: "core:defs.bzl", isSource: isShell, isCertain: isLeftover("shell"), sniff: startsShell, besideUpstream: true},
 	{kind: starlarkKind, target: "starlark_files", defs: "core:defs.bzl", isSource: isLeftover("starlark")},
 	{kind: "toml_library", target: "toml_files", defs: "core:defs.bzl", isSource: isLeftover("toml"), schemas: true},
@@ -173,6 +173,9 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		}
 		if f.schemas {
 			entries.SetInherited(r, "schemas", nil, schemas.schemas, schemas.owns)
+		}
+		if f.kind == markdownKind && f.config == "" {
+			l.planLinks(r, srcs)
 		}
 		generated[f.target] = r
 		for _, claimant := range f.claims(l.args.Rel, srcs) {

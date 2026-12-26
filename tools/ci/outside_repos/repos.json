@@ -137,7 +137,8 @@
 	{
 		"url": "https://github.com/sharkdp/fd",
 		"commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
-		"languages": ["rust"]
+		"languages": ["rust"],
+		"expect_findings": "zizmor, actionlint, yamllint, yamlfmt, shellcheck, shfmt, tombi, checkmake, markdown_check and typos report problems in the workflow, the issue template, the shell scripts, Cargo.toml, the Makefile and the documents"
 	},
 	{
 		"url": "https://github.com/sinatra/sinatra",

@@ -887,6 +887,7 @@ fn sarif_reports_a_placed_missing_dep_that_gets_no_edit() {
     });
     let result = Harness::result_full(vec![diagnostic.clone()], vec![diagnostic], vec![], vec![]);
     drop(harness.results.insert("//test:corpus".to_owned(), result));
+    harness.query.stand_checked(&["//p:BUILD.bazel"]);
     let (code, out, err) = harness.run(&["lint", "--output=text", "--report=sarif=out.sarif"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(

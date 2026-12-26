@@ -353,19 +353,23 @@ func (e *Entries) mayProvide(old *rule.Rule, attr string) bool {
 	})
 }
 
-func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, refs map[string][]string) error {
+func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, refs map[string][]string, left func(file string) bool) error {
 	if e.Kept(r, attr) {
 		return nil
 	}
 	byHand := fmt.Sprintf("write this %s by hand and add # gazelle:exclude", r.Kind())
 	tracked := append(r.AttrStrings("srcs"), r.AttrString("main"))
 	provided := e.mayProvide(e.Existing(r), attr)
+	dirs := map[string]bool{".": true}
+	for src := range refs {
+		dirs[path.Dir(src)] = true
+	}
 	var files []string
 	for _, src := range slices.Sorted(maps.Keys(refs)) {
 		for _, raw := range refs[src] {
-			ref := path.Clean(raw)
+			ref := path.Join(path.Dir(src), raw)
 			switch {
-			case strings.ContainsAny(ref, "/\\"):
+			case path.IsAbs(raw) || strings.Contains(raw, "\\") || !dirs[path.Dir(ref)]:
 				return fmt.Errorf("%s reads %q outside this directory; move it here or %s", src, raw, byHand)
 			case slices.Contains(tracked, ref):
 			case e.outputs[ref]:
@@ -382,7 +386,10 @@ func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, re
 		}
 	}
 	slices.Sort(files)
-	e.Set(r, attr, slices.Compact(files), OwnsFileRef(tracked))
+	owned := OwnsFileRef(tracked)
+	e.Set(r, attr, slices.Compact(files), func(entry string, kind EntryKind) bool {
+		return owned(entry, kind) || left != nil && left(entry)
+	})
 	return nil
 }
 

@@ -1,12 +1,13 @@
 """Quality tool rows for the sql family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "sqlfluff",
+        suppressions = own_guard("disable_noqa"),
         adapters = {
             "format": ["sql"],
             "lint": ["sql"],

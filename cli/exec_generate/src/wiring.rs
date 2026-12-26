@@ -139,7 +139,7 @@ pub(super) fn wire_module<'tree>(
         env.err,
         &mut wiring,
         "lock files",
-        "stanzas for the lock files at the root",
+        "stanzas for the lock files",
         hubs,
     );
     let unread_locks = seed_cargo_builds(env.tree, apply, env.err, &mut wiring);

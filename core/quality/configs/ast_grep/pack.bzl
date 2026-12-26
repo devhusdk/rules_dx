@@ -1,67 +1,63 @@
-"""Renders the ast-grep rule pack: one rule per tool and language that finds the tool's suppression comments."""
+"""Renders the ast-grep rule pack: one rule per tool and language that finds the tool's suppression markers."""
 
-load("//core/quality:tools.bzl", "TOOLS")
+load("//core/quality:suppression_markers.bzl", "GUARDED_TOOLS", "parsed_languages", "suppression_message", "suppression_rule")
 
 visibility("private")
 
-_LANGUAGES = {
-    ".cjs": "javascript",
-    ".css": "css",
-    ".cts": "typescript",
-    ".js": "javascript",
-    ".json": "json",
-    ".jsx": "javascript",
-    ".mjs": "javascript",
-    ".mts": "typescript",
-    ".py": "python",
-    ".pyi": "python",
-    ".rb": "ruby",
-    ".scss": "css",
-    ".ts": "typescript",
-    ".tsx": "tsx",
+_KINDS = {
+    "c": ["comment", "preproc_call"],
+    "cpp": ["comment", "preproc_call"],
+    "csharp": ["attribute", "comment", "preproc_pragma"],
+    "elixir": ["comment", "unary_operator"],
+    "haskell": ["comment", "haddock", "pragma"],
+    "java": ["annotation", "block_comment", "line_comment", "marker_annotation"],
+    "kotlin": ["annotation", "file_annotation", "line_comment", "multiline_comment"],
+    "scala": ["annotation", "block_comment", "comment"],
+    "swift": ["comment", "multiline_comment"],
 }
-
-_UNPARSED = [".astro", ".jsonc", ".less", ".rake", ".svelte", ".vue"]
 
 _REGEX_SPECIAL = "\\.+*?()|[]{}^$"
 
 _PLAIN_UNSAFE = [": ", " #", "'", "\""]
 
 def _regex(marker):
-    return "".join(["\\" + c if c in _REGEX_SPECIAL else c for c in marker.elems()])
+    escaped = "".join(["\\" + c if c in _REGEX_SPECIAL else c for c in marker.elems()]).replace(" ", " +")
+    if marker.startswith("@"):
+        return "^@([A-Za-z_.]+[.])?" + escaped[1:]
+    if marker.startswith("#"):
+        return "^# *" + escaped[1:]
+    if marker.startswith("-"):
+        return "^" + escaped
+    return escaped
 
-def _plain(text):
-    if not text or text[0] in "-?:,[]{}#&*!|>'\"%@`" or text.strip() != text or [s for s in _PLAIN_UNSAFE if s in text]:
-        fail("ast-grep pack: %r needs quoting; reword it" % text)
+def _yaml(text):
+    if text[0] in "-?:,[]{}#&*!|>'\"%@` " or text[-1] in " :" or [s for s in _PLAIN_UNSAFE if s in text]:
+        return json.encode(text)
     return text
 
-def _languages(tool):
-    found = {}
-    for ext in tool.config.suppression_extensions:
-        if ext in _LANGUAGES:
-            found[_LANGUAGES[ext]] = True
-        elif ext not in _UNPARSED:
-            fail("ast-grep pack: %s lists %s; add it to _LANGUAGES or _UNPARSED" % (tool.id, ext))
-    return sorted(found.keys())
+def _kinds(language):
+    kinds = _KINDS.get(language, ["comment"])
+    if len(kinds) == 1:
+        return ["  kind: " + kinds[0]]
+    return ["  any:"] + ["    - kind: " + kind for kind in kinds]
 
 def _rule(tool, language):
-    markers = tool.config.suppressions
     return [
         "---",
-        "id: %s_suppression" % tool.id,
-        "language: %s" % language,
-        "message: %s" % _plain("%s suppresses %s. Fix the cause instead." % (" or ".join(markers), tool.id)),
+        "id: " + suppression_rule(tool),
+        "language: " + language,
+        "message: " + _yaml(suppression_message(tool)),
         "rule:",
-        "  kind: comment",
-        "  regex: %s" % _plain("|".join([_regex(m) for m in markers])),
+    ] + _kinds(language) + [
+        "  regex: " + _yaml("|".join([_regex(m) for m in tool.suppressions.markers])),
         "severity: error",
     ]
 
 def ast_grep_pack():
     """Returns the lines of the rule pack."""
-    lines = []
-    for tool in TOOLS:
-        if tool.config.suppressions:
-            for language in _languages(tool):
-                lines.extend(_rule(tool, language))
-    return lines
+    return [
+        line
+        for tool in GUARDED_TOOLS
+        for language in parsed_languages(tool.suppressions.suffixes)
+        for line in _rule(tool, language)
+    ]

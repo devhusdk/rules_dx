@@ -1,12 +1,13 @@
 """Quality tool rows for the kubernetes family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "helm",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["helm"]},
         support = [
             row(
@@ -20,6 +21,7 @@ TOOLS = [
     ),
     tool(
         id = "kubeconform",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["kubernetes"]},
         concerns = {"lint": "schema"},
         config = config(suffixes = [".kubeconform.json"], files = ["kubernetes.kubeconform.json"], ships_config = True, binds_base = False, stage_native = True),

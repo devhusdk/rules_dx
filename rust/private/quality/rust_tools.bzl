@@ -1,12 +1,13 @@
 """Quality tool rows for the rust family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "own_guard", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "clippy",
+        suppressions = own_guard("clippy::allow_attributes"),
         adapters = {"lint": ["rust"]},
         config = config(kind = "flags", ships_config = True),
         severity = severity(categories = {
@@ -92,6 +93,7 @@ TOOLS = [
     ),
     tool(
         id = "rustc",
+        suppressions = own_guard("clippy::allow_attributes"),
         adapters = {"typecheck": ["rust"]},
         support = [
             row(
@@ -105,6 +107,7 @@ TOOLS = [
     ),
     tool(
         id = "rustfmt",
+        suppressions = unguarded(["rustfmt::skip"], LAYOUT_ONLY),
         adapters = {"format": ["rust"]},
         config = config(suffixes = [".toml"], files = ["rustfmt.toml", ".rustfmt.toml"], ships_config = True),
         support = [

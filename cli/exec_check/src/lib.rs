@@ -1646,7 +1646,7 @@ fn finish_umbrella(
             verify_forward_exit = Some(exit);
         }
     }
-    let mut warned = false;
+    let mut warned = request.command == Command::Check && run.shared.has_unplaced_files();
     let mut base_unavailable = false;
     let commits_base = if run.stdout_exit.is_none()
         && !base.fix_apply
@@ -1675,7 +1675,7 @@ fn finish_umbrella(
             out,
             err,
         ) {
-            Ok(flagged) => warned = flagged,
+            Ok(flagged) => warned |= flagged,
             Err(exit) => run.stdout_exit = Some(exit),
         }
         if run.stdout_exit.is_none() {

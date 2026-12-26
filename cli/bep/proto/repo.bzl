@@ -1,6 +1,7 @@
 """Module extension that fetches the build event stream protos of the Bazel release in .bazelversion."""
 
 load("//core:fetch_files.bzl", "fetch_files")
+load("//tools/bazelisk:release.bzl", "bazel_source_pins")
 
 visibility("private")
 
@@ -55,13 +56,10 @@ _build_event_stream_repo = repository_rule(
 )
 
 def _build_event_stream_impl(mctx):
-    bazel = mctx.read(Label("//:.bazelversion")).strip()
     pins = json.decode(mctx.read(Label("//cli/bep/proto:pins.json")))
-    if pins["version"] != bazel:
-        fail("cli/bep/proto/pins.json pins the protos of Bazel {}, .bazelversion names {}; pin the urls and sha256s of that release".format(pins["version"], bazel))
     _build_event_stream_repo(
         name = "bazel_build_event_stream",
-        files = json.encode(pins["archives"]),
+        files = json.encode(bazel_source_pins(mctx.read(Label("//:.bazelversion")), pins["archives"])),
         patches = [Label("//cli/bep/proto:patches/metadata_status_proto3.patch")],
     )
     return mctx.extension_metadata(reproducible = True)

@@ -1186,7 +1186,7 @@ sbom_schemas = use_extension("//cli/sbom/schema:extensions.bzl", "sbom_schemas")
 use_repo(sbom_schemas, "dx_sbom_schemas")
 
 dx_source_files = use_extension("//cli/prebuilt:source_files.bzl", "dx_source_files")
-use_repo(dx_source_files, "dx_source_files")
+use_repo(dx_source_files, "dx_source_files", "dx_source_index")
 
 source_file_set = use_extension("//tools/prebuilt:source_files.bzl", "source_file_set", dev_dependency = True)
 use_repo(source_file_set, "dx_source_file_set")

@@ -16,6 +16,8 @@ def output_error(name, kind, output):
 
 _SOURCE_HOST = "https://raw.githubusercontent.com/"
 
+_SOURCE_INDEX = Label("@dx_source_index//:BUILD.bazel")
+
 _SOURCE_FILES = Label("@dx_source_files//:BUILD.bazel")
 
 def is_source_url(url):
@@ -26,14 +28,28 @@ def source_file_path(urls, sha256):
     """Returns the path of a pinned source file inside @dx_source_files."""
     return sha256 + "/" + urls[0].rpartition("/")[2]
 
+def source_file_line(path, urls):
+    """Returns the line of the SOURCES file of @dx_source_files for the file at path."""
+    return " ".join([path] + urls)
+
+def _has_source(sources, path, url):
+    for line in sources.splitlines():
+        fields = line.split(" ")
+        if fields[0] == path:
+            return url in fields[1:]
+    return False
+
 def copy_source_file(rctx, urls, sha256, path, executable = False):
-    """Copies a file pinned on the source host from @dx_source_files to path; returns False when it is from another host or not in there."""
+    """Copies a file pinned on the source host from @dx_source_files to path; returns False when it is from another host or not in there under its url, and touches the archive only for a path in @dx_source_index."""
     if not sha256 or not is_source_url(urls[0]):
         return False
-    source = rctx.path(_SOURCE_FILES).dirname.get_child(source_file_path(urls, sha256))
-    if not source.exists:
+    source = source_file_path(urls, sha256)
+    if not rctx.path(_SOURCE_INDEX).dirname.get_child(source).exists:
         return False
-    rctx.copy(source, path, executable = executable)
+    archive = rctx.path(_SOURCE_FILES).dirname
+    if not _has_source(rctx.read(archive.get_child("SOURCES"), watch = "no"), source, urls[0]):
+        return False
+    rctx.copy(archive.get_child(source), path, executable = executable)
     return True
 
 def fetch_pinned(rctx, urls, canonical_id = "", sha256 = "", integrity = "", output = "", download_as = "", executable = False, strip_prefix = "", type = "", headers = {}, auth = {}, allow_fail = False):

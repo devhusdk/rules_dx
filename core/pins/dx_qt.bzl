@@ -41,6 +41,7 @@ DATA = {
             ],
         },
         "qt/LicenseRef-Qt-Commercial.txt": {
+            "redistributable": False,
             "sha256": "9b1f50aae6267f9d5e0ceb6775ee86450262c25ec7c0573e151fe5d3f18a4700",
             "urls": [
                 "https://raw.githubusercontent.com/qt/qtbase/5a1194b2d368e2d72c230205c464b04a2f23eccd/LICENSES/LicenseRef-Qt-Commercial.txt",

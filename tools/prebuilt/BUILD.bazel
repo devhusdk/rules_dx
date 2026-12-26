@@ -227,6 +227,7 @@ real_source_target(
         "pin_tests.bzl",
         "recipe.bzl",
         "recipe_tests.bzl",
+        "source_file_set_repo.bzl",
         "source_files.bzl",
         "source_files_tests.bzl",
     ],

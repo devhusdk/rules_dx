@@ -131,31 +131,43 @@ _SOURCE_URL = "https://raw.githubusercontent.com/o/r/v1/LICENSE"
 def _source_file_checks():
     calls, download = _download_fake()
     pinned = []
+    opened = []
 
-    def store(path):
-        return struct(exists = path == "abc/LICENSE", name = path)
+    index = ["abc/LICENSE", "moved/LICENSE", "gone/LICENSE"]
+    sources = "abc/LICENSE https://a.test/x {url}\nmoved/LICENSE {url}.old\n".format(url = _SOURCE_URL)
+
+    def path(label):
+        if label.repo_name.endswith("dx_source_index"):
+            return struct(dirname = struct(get_child = lambda name: struct(exists = name in index)))
+        opened.append(label.repo_name.rpartition("+")[2])
+        return struct(dirname = struct(get_child = lambda name: struct(name = name)))
 
     rctx = struct(
         name = "fake",
         copy = lambda source, path, executable: calls.append(["copy", source.name, path, executable]),
         download = lambda **options: pinned.append(options["url"]) if options.get("block", True) else download(**options),
-        path = lambda _label: struct(dirname = struct(get_child = store)),
+        path = path,
+        read = lambda file, watch: {"SOURCES": sources}[file.name],
     )
-    fetch_pinned(rctx, [_SOURCE_URL], sha256 = "abc", download_as = "bin/a", executable = True)
     fetch_pinned(rctx, [_SOURCE_URL], sha256 = "new", download_as = "b")
     fetch_pinned(rctx, ["https://a.test/LICENSE"], sha256 = "abc", download_as = "c")
+    untouched = list(opened)
+    fetch_pinned(rctx, [_SOURCE_URL], sha256 = "abc", download_as = "bin/a", executable = True)
+    fetch_pinned(rctx, [_SOURCE_URL], sha256 = "moved", download_as = "stale")
+    fetch_pinned(rctx, [_SOURCE_URL], sha256 = "gone", download_as = "missing")
     fetch_files(rctx, [
         struct(canonical_id = "dx-d", path = "d", sha256 = "abc", urls = [_SOURCE_URL]),
         struct(canonical_id = "dx-e", path = "e", sha256 = "new", urls = [_SOURCE_URL]),
     ])
     return [
+        expect_equal("a file that is not in the archive does not fetch the archive", untouched, []),
         expect_equal("a file pinned on the source host is copied from @dx_source_files, and downloaded only when it is not in there", calls, [
             ["copy", "abc/LICENSE", "bin/a", True],
             ["copy", "abc/LICENSE", "d", False],
             ["download", [_SOURCE_URL], "e", "new", "dx-e", False],
             ["wait", "e"],
         ]),
-        expect_equal("fetch_pinned downloads a file that is from another host or not in @dx_source_files", pinned, [[_SOURCE_URL], ["https://a.test/LICENSE"]]),
+        expect_equal("fetch_pinned downloads a file that is from another host, not in @dx_source_files, or in there from another url", pinned, [[_SOURCE_URL], ["https://a.test/LICENSE"], [_SOURCE_URL], [_SOURCE_URL]]),
     ]
 
 def _cell_fake():

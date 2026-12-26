@@ -37,6 +37,7 @@ module_srcs(
         "pins.bzl",
         "prebuilt.json",
         "source_files.bzl",
+        "source_pins.bzl",
         "tools.bzl",
     ],
 )
@@ -178,6 +179,7 @@ real_source_target(
         "pins.bzl",
         "tools.bzl",
         "source_files.bzl",
+        "source_pins.bzl",
     ],
     tags = ["corpus"],
 )

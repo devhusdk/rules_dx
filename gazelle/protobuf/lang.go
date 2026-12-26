@@ -176,6 +176,7 @@ func (l *protoLang) keepUnreadOptionDeps(c *config.Config, r *rule.Rule, from la
 }
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	defer common.UnmapKinds(c, f, kinds)()
 	if r.Kind() == rustKind {
 		return rustImports(r, f)
 	}

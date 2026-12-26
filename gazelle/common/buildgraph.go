@@ -50,6 +50,7 @@ func configureBuildGraph(c *config.Config, rel string, f *rule.File) {
 		return
 	}
 	g.packages[rel] = true
+	defer UnmapKinds(c, f, registeredKinds())()
 	for _, r := range f.Rules {
 		from := label.New(c.RepoName, rel, r.Name())
 		for _, attr := range r.AttrKeys() {

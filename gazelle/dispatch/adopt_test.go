@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -582,6 +583,114 @@ erlang_test(
 		"test/old.hrl":        "-include_lib(\"other/include/other.hrl\").\n",
 	}, fmt.Sprintf(build, "\n        \"test/demo_tests.erl\",\n        \"test/old.hrl\",\n    ", "    deps = [\":other\"],\n"),
 		fmt.Sprintf(build, "\"test/demo_tests.erl\"", ""))
+}
+
+func TestTargetsOfAMappedKind(t *testing.T) {
+	const (
+		javaBuild = `# gazelle:map_kind java_library my_java_library //:defs.bzl
+
+load("//:defs.bzl", "my_java_library")
+
+my_java_library(
+    name = "one",
+    srcs = ["A.java"],
+%s)
+
+my_java_library(
+    name = "two",
+    srcs = ["B.java"],
+%s)
+`
+		erlangBuild = `# gazelle:map_kind erlang_test my_erlang_test //:defs.bzl
+
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+load("//:defs.bzl", "my_erlang_test")
+
+erlang_app(
+    name = "demo",
+    srcs = ["src/demo.erl"],
+    visibility = ["//visibility:public"],
+)
+
+erlang_app(
+    name = "other",
+    srcs = ["lib/other.erl"],
+    data = [":demo_test"],
+)
+
+my_erlang_test(
+    name = "demo_test",
+    srcs = [%s],
+    app = ":demo",
+%s)
+`
+	)
+	erlang := func(files map[string]string) map[string]string {
+		maps.Copy(files, map[string]string{
+			"src/demo.app.src":    "{application, demo, []}.\n",
+			"src/demo.erl":        "-module(demo).\n",
+			"lib/other.erl":       "-module(other).\n",
+			"test/demo_tests.erl": "-module(demo_tests).\n-include_lib(\"eunit/include/eunit.hrl\").\n",
+		})
+		return files
+	}
+	for _, tc := range []struct {
+		name, lang  string
+		drop        string
+		files       map[string]string
+		build, want string
+	}{
+		{
+			name: "the import between two libraries turns around", lang: "java", drop: "1",
+			files: map[string]string{"A.java": "package demo.a;\n\nimport demo.b.B;\n\npublic class A { B b; }\n", "B.java": "package demo.b;\n\npublic class B {}\n"},
+			build: fmt.Sprintf(javaBuild, "", "    deps = [\":one\"],\n"),
+			want:  fmt.Sprintf(javaBuild, "    deps = [\":two\"],\n", ""),
+		},
+		{
+			name: "a test keeps the deps written on it", lang: "erlang", files: erlang(map[string]string{}),
+			build: fmt.Sprintf(erlangBuild, "\"test/demo_tests.erl\"", "    deps = [\"//lib:extra\"],\n"),
+			want:  fmt.Sprintf(erlangBuild, "\"test/demo_tests.erl\"", "    deps = [\"//lib:extra\"],\n"),
+		},
+		{
+			name: "a test loses the dep of a file it no longer lists", lang: "erlang",
+			files: erlang(map[string]string{"test/old.hrl": "-include_lib(\"other/include/other.hrl\").\n"}),
+			build: fmt.Sprintf(erlangBuild, "\n        \"test/demo_tests.erl\",\n        \"test/old.hrl\",\n    ", "    deps = [\":other\"],\n"),
+			want:  fmt.Sprintf(erlangBuild, "\"test/demo_tests.erl\"", ""),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(common.EnvDropDeps, tc.drop)
+			checkOneRun(t, tc.lang, tc.files, tc.build, tc.want)
+		})
+	}
+}
+
+func TestAnOptionDepWrittenWithoutAColonCountsForACycle(t *testing.T) {
+	const build = `%[1]sload("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+# keep
+%[2]s(
+    name = "one",
+    srcs = ["a.proto"],
+    option_deps = ["app_proto"],
+)
+`
+	const created = `
+%s(
+    name = "app_proto",
+    srcs = ["b.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+`
+	for kind, directive := range map[string]string{"protobuf_library": "", "my_protobuf_library": "# gazelle:map_kind protobuf_library my_protobuf_library //:defs.bzl\n\n"} {
+		t.Run(kind, func(t *testing.T) {
+			written := fmt.Sprintf(build, directive, kind)
+			files := map[string]string{"a.proto": "syntax = \"proto3\";\n", "b.proto": "syntax = \"proto3\";\nimport \"app/a.proto\";\n"}
+			checkOneRun(t, "protobuf", files, written, written+fmt.Sprintf(created, kind),
+				"//app:app_proto needs //app:one, but //app:one already depends on //app:app_proto, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third")
+		})
+	}
 }
 
 func TestAnAliasOfTheProviderIsTheProvider(t *testing.T) {

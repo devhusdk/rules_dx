@@ -19,6 +19,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/merger"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	bzl "github.com/bazelbuild/buildtools/build"
 )
@@ -146,6 +147,45 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 	return merged
 }
 
+type mappedLang struct {
+	language.Language
+	c *config.Config
+}
+
+func (l mappedLang) mapKinds(rules []*rule.Rule) {
+	for _, r := range rules {
+		if mapped, ok := l.c.KindMap[r.Kind()]; ok {
+			r.SetKind(mapped.KindName)
+		}
+	}
+}
+
+func (l mappedLang) unmapped(r *rule.Rule) *rule.Rule {
+	same := *r
+	for kind, mapped := range l.c.KindMap {
+		if mapped.KindName == r.Kind() {
+			same.SetKind(kind)
+		}
+	}
+	return &same
+}
+
+func (l mappedLang) Kinds() map[string]rule.KindInfo {
+	kinds := maps.Clone(l.Language.Kinds())
+	for kind, mapped := range l.c.KindMap {
+		kinds[mapped.KindName] = kinds[kind]
+	}
+	return kinds
+}
+
+func (l mappedLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	return l.Language.Imports(c, l.unmapped(r), f)
+}
+
+func (l mappedLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, imports any, from label.Label) {
+	l.Language.Resolve(c, ix, rc, l.unmapped(r), imports, from)
+}
+
 func resolveMerged(t testing.TB, newLanguage func() language.Language, root, rel, build string, regular, subdirs []string) (merged string, refusals []string) {
 	t.Helper()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
@@ -155,7 +195,9 @@ func resolveMerged(t testing.TB, newLanguage func() language.Language, root, rel
 	}
 	cfg := ResolverConfig(t, file.Directives)
 	cfg.RepoRoot, cfg.ValidBuildFileNames = root, config.DefaultValidBuildFileNames
+	(&config.CommonConfigurer{}).Configure(cfg, rel, file)
 	lang := newLanguage()
+	mapped := mappedLang{lang, cfg}
 	if before, ok := lang.(interface{ Before(context.Context) }); ok {
 		before.Before(context.Background())
 	}
@@ -163,17 +205,20 @@ func resolveMerged(t testing.TB, newLanguage func() language.Language, root, rel
 	args := language.GenerateArgs{Config: cfg, Dir: dir, Rel: rel, File: file, RegularFiles: regular, Subdirs: subdirs}
 	result := lang.GenerateRules(args)
 	CheckUnedited(t, lang, args, result.Gen)
-	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
-	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	for _, rules := range [][]*rule.Rule{file.Rules, result.Gen, result.Empty} {
+		mapped.mapKinds(rules)
+	}
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, mapped.Kinds(), nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return mapped })
 	for _, r := range file.Rules {
 		index.AddRule(cfg, r, file)
 	}
 	index.Finish()
 	for i, r := range result.Gen {
-		lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
+		mapped.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
 	}
 	refusals = Refusals(t, lang)
-	merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, mapped.Kinds(), nil)
 	return string(file.Format()), refusals
 }
 

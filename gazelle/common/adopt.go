@@ -142,12 +142,16 @@ func (l *SingleLang) dropBeforeResolving(args language.GenerateArgs, result lang
 		resolveRule = l.Resolve
 	}
 	first := len(result.Gen) - count
+	kinds := make([]string, count)
+	for i, r := range result.Gen[first:] {
+		kinds[i] = r.Kind()
+	}
 	BeforeResolving(args.Config, func(ix *resolve.RuleIndex) {
 		graph := buildGraphOf(args.Config)
 		graph.dropping = true
 		defer func() { graph.dropping = false }()
 		for i, r := range result.Gen[first:] {
-			resolveRule(args.Config, ix, nil, r, result.Imports[first+i], label.New(args.Config.RepoName, args.Rel, r.Name()))
+			resolveRule(args.Config, ix, nil, withKind(r, kinds[i]), result.Imports[first+i], label.New(args.Config.RepoName, args.Rel, r.Name()))
 		}
 	})
 }

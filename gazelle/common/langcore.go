@@ -54,28 +54,45 @@ func fileBuildPath(f *rule.File) string {
 }
 
 func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (restore func()) {
-	if args.File == nil || args.Config == nil {
+	return replaceKinds(args.Config, args.File, kinds, func(written, original string) string {
+		if foreign, taken := foreignKind(args.Config, args.File, written); taken {
+			return foreign
+		}
+		return original
+	})
+}
+
+func UnmapKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindInfo) (restore func()) {
+	return replaceKinds(c, file, kinds, func(_, original string) string { return original })
+}
+
+func replaceKinds(c *config.Config, file *rule.File, kinds map[string]rule.KindInfo, choose func(written, original string) string) (restore func()) {
+	if file == nil || c == nil {
 		return func() {}
 	}
-	original := writtenKinds(args.Config, kinds)
-	written := args.File.Rules
-	args.File.Rules = slices.Clone(written)
+	unmapped := writtenKinds(c, kinds)
+	written := file.Rules
+	file.Rules = slices.Clone(written)
 	for i, r := range written {
-		wrapped, aliased := args.Config.AliasMap[r.Kind()]
+		wrapped, aliased := c.AliasMap[r.Kind()]
 		if !aliased {
 			wrapped = r.Kind()
 		}
-		kind, ok := original[wrapped]
-		if foreign, taken := foreignKind(args.Config, args.File, r.Kind()); ok && taken {
-			kind = foreign
+		original, ok := unmapped[wrapped]
+		if !ok {
+			continue
 		}
-		if ok && kind != r.Kind() {
-			unmapped := *r
-			unmapped.SetKind(kind)
-			args.File.Rules[i] = &unmapped
+		if kind := choose(r.Kind(), original); kind != r.Kind() {
+			file.Rules[i] = withKind(r, kind)
 		}
 	}
-	return func() { args.File.Rules = written }
+	return func() { file.Rules = written }
+}
+
+func withKind(r *rule.Rule, kind string) *rule.Rule {
+	same := *r
+	same.SetKind(kind)
+	return &same
 }
 
 func mappedKind(kindMap map[string]config.MappedKind, kind string) string {

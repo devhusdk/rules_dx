@@ -48,6 +48,7 @@ const writtenDepsKey = "dx_erlang_written_deps"
 
 type writtenDeps struct {
 	file        *rule.File
+	deps        build.Expr
 	left, needs []common.ImportRef
 }
 
@@ -107,7 +108,7 @@ func (l *erlangLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.R
 	if generated == nil {
 		generated = &build.ListExpr{}
 	}
-	r.SetAttr("deps", common.KeepListedExcept(from, written.file, "deps", generated, l.dropped(c, ix, r, written, from)))
+	r.SetAttr("deps", common.KeepListedExcept(from, written.file, "deps", generated, l.dropped(c, ix, written, from)))
 }
 
 func (l *erlangLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
@@ -119,8 +120,8 @@ func (l *erlangLang) GenerateRules(args language.GenerateArgs) language.Generate
 		}
 		from := label.New(args.Config.RepoName, args.Rel, r.Name())
 		common.BeforeResolving(args.Config, func(ix *resolve.RuleIndex) {
-			kept := common.ExprLabels(from, common.ExistingRule(written.file, TestKind, r.Name()).Attr("deps"))
-			for dep := range l.dropped(args.Config, ix, r, written, from) {
+			kept := common.ExprLabels(from, written.deps)
+			for dep := range l.dropped(args.Config, ix, written, from) {
 				delete(kept, dep)
 			}
 			common.RecordDeps(args.Config, from, slices.Collect(maps.Keys(kept)))
@@ -129,18 +130,18 @@ func (l *erlangLang) GenerateRules(args language.GenerateArgs) language.Generate
 	return result
 }
 
-func (l *erlangLang) dropped(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, written writtenDeps, from label.Label) map[label.Label]bool {
-	needed, complete := l.labels(c, ix, r, written.needs, from)
+func (l *erlangLang) dropped(c *config.Config, ix *resolve.RuleIndex, written writtenDeps, from label.Label) map[label.Label]bool {
+	needed, complete := l.labels(c, ix, written.needs, from)
 	if !complete {
 		return nil
 	}
-	left, _ := l.labels(c, ix, r, written.left, from)
+	left, _ := l.labels(c, ix, written.left, from)
 	maps.DeleteFunc(left, func(dep label.Label, _ bool) bool { return needed[dep] })
 	return left
 }
 
-func (l *erlangLang) labels(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs []common.ImportRef, from label.Label) (found map[label.Label]bool, complete bool) {
-	resolved := rule.NewRule(r.Kind(), r.Name())
+func (l *erlangLang) labels(c *config.Config, ix *resolve.RuleIndex, refs []common.ImportRef, from label.Label) (found map[label.Label]bool, complete bool) {
+	resolved := rule.NewRule(TestKind, from.Name)
 	complete = true
 	spec := l.ResolveSpecFor(c, resolved, from)
 	spec.MarkUsed = func(string) bool { return false }
@@ -366,6 +367,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(tests) > 0 {
 		test := eunitRule(testName, testedApp, tests)
 		if existing := common.ExistingRule(args.File, TestKind, testName); existing != nil && existing.Attr("deps") != nil {
+			written.deps = existing.Attr("deps")
 			test.SetPrivateAttr(writtenDepsKey, written)
 		}
 		result.Gen = append(result.Gen, test)

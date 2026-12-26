@@ -7,7 +7,7 @@ load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//ocaml/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "ocaml": {

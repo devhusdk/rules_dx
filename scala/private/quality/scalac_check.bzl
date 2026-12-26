@@ -4,7 +4,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:providers.bzl", "DepsInfo", "ScalaInfo")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "quality_helper_admits")
-load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "unused_deps_map", "upstream_check")
+load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "skipped_check", "unused_deps_map", "upstream_check")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES")
 
 visibility(["//scala/..."])
@@ -117,12 +117,14 @@ def _scala_plugin_jars(targets):
 def _scalac_check(target, ctx, attrs):
     toolchain = ctx.toolchains[SCALA_TOOLCHAIN_TYPE]
     jars = scalac_toolchain_jars(toolchain)
-    if jars == None or not hasattr(ctx.rule.files, "srcs"):
+    if not hasattr(ctx.rule.files, "srcs"):
         return []
     sources = [f for f in ctx.rule.files.srcs if f.extension in ["scala", "java"]]
     srcjars = [f for f in ctx.rule.files.srcs if f.extension == "srcjar"]
     if not [f for f in sources if f.extension == "scala"] and not srcjars:
         return []
+    if jars == None:
+        return skipped_check("scalac", "the Scala toolchain has no scala_compile_classpath or scala_library_classpath in its dep_providers; add them")
     release = SCALA_RELEASES[toolchain.scala_version]
     wart_jars = helper_target(ctx.attr._wartremover)[JavaInfo].transitive_runtime_jars
     wart_files = [getattr(ctx.file, "_" + name) for name in release.warts]
@@ -132,8 +134,9 @@ def _scalac_check(target, ctx, attrs):
     if not jars.scala3:
         options.append("-Wconf:cat=unused:w")
 
-    if [o for o in options if "$(" in o]:
-        return []
+    unexpanded = [o for o in options if "$(" in o]
+    if unexpanded:
+        return skipped_check("scalac", "the check cannot expand the scalac option " + unexpanded[0] + "; write its value out")
     deps = [d for d in getattr(attrs, "deps", []) if JavaInfo in d]
     library = depset(transitive = [jars.library] + _implicit_jars(attrs))
     classpath = depset(transitive = [d[JavaInfo].transitive_compile_time_jars for d in deps] + [library])
@@ -154,7 +157,7 @@ def _scalac_check(target, ctx, attrs):
         _add_analyzer_options(args, analyzer)
     run_jvm_check(ctx, "scalac", log, args, depset(sources + srcjars + wart_files, transitive = [classpath, jars.compiler, plugin_jars, wart_jars, analyzer_jars]))
     unused_deps = [unused_deps_map(target, ctx, attrs, [library])] if analyzer and "dx-keep" not in attrs.tags else []
-    return [JvmCheckInfo(log = log, tool = "scalac", unused_deps = unused_deps)]
+    return [JvmCheckInfo(log = log, skipped = "", tool = "scalac", unused_deps = unused_deps)]
 
 def _scalac_check_impl(target, ctx):
     attrs = ctx.rule.attr

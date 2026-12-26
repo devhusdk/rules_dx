@@ -92,8 +92,16 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_quality",
     crate_name = "dx_exec_quality",
-    data = ["@dx_tools//:lychee"],
-    env = {"DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)"},
+    data = [
+        "//zig/tests:greet_notes",
+        "//zig/tests:greet_test_results",
+        "@dx_tools//:lychee",
+    ],
+    env = {
+        "DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)",
+        "DX_TEST_ZIG_NOTES": "$(rootpaths //zig/tests:greet_notes)",
+        "DX_TEST_ZIG_RESULTS": "$(rootpaths //zig/tests:greet_test_results)",
+    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

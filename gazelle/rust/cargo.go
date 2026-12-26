@@ -113,12 +113,16 @@ func (m *cargoManifest) roots(kind string, files map[string]bool, packagePath st
 	if main := cargoMainRoots[kind]; main != "" && files[path.Join(packagePath, main)] {
 		roots = append(roots, cargoRoot{name: m.packageName, path: main})
 	}
-	dir := cargoRootDirs[kind]
-	if dir == "" {
-		return roots
+	if dir := cargoRootDirs[kind]; dir != "" {
+		roots = append(roots, rootsIn(packagePath, dir, slices.Collect(maps.Keys(files)))...)
 	}
+	return roots
+}
+
+func rootsIn(packagePath, dir string, files []string) []cargoRoot {
+	var roots []cargoRoot
 	prefix := path.Join(packagePath, dir) + "/"
-	for _, file := range slices.Sorted(maps.Keys(files)) {
+	for _, file := range files {
 		rel, ok := strings.CutPrefix(file, prefix)
 		if !ok || strings.HasPrefix(rel, ".") {
 			continue
@@ -131,6 +135,7 @@ func (m *cargoManifest) roots(kind string, files map[string]bool, packagePath st
 			roots = append(roots, cargoRoot{name: name, path: path.Join(dir, rel)})
 		}
 	}
+	slices.SortFunc(roots, func(a, b cargoRoot) int { return strings.Compare(a.path, b.path) })
 	return roots
 }
 

@@ -24,9 +24,10 @@ use crate::quality_patch::render_diff_patch;
 use crate::quality_reports::{
     Snapshots, StandardReports, verified_snapshots, write_standard_reports,
 };
-use crate::results::{Collected, SkipNotes, collect_results, invert_repo_mapping};
+use crate::results::{Checked, Collected, SkipNotes, collect_results, invert_repo_mapping};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
+use core::mem;
 use dx_adopt::SourceTree;
 use dx_adopt::build_output;
 use dx_error::DxError;
@@ -380,6 +381,31 @@ pub(crate) fn group_lines(
             }
         }
     }
+    notes
+}
+
+fn unchecked_note(note: String, checked: &Checked) -> Option<String> {
+    let Some(((tool, paths), reason)) = note
+        .split_once(": ")
+        .and_then(|(head, reason)| Some((head.split_once(" on ")?, reason)))
+    else {
+        return Some(note);
+    };
+    let left: Vec<&str> = paths
+        .split(' ')
+        .filter(|path| !checked.contains(&(tool.to_owned(), (*path).to_owned())))
+        .collect();
+    (!left.is_empty()).then(|| format!("{tool} on {}: {reason}", left.join(" ")))
+}
+
+pub(crate) fn unchecked_notes(mut notes: SkipNotes, checked: &Checked) -> SkipNotes {
+    notes.retain(|_, lines| {
+        *lines = mem::take(lines)
+            .into_iter()
+            .filter_map(|note| unchecked_note(note, checked))
+            .collect();
+        !lines.is_empty()
+    });
     notes
 }
 
@@ -1197,7 +1223,10 @@ fn collect_run(
             ));
         }
     };
-    collected.skip_notes = read_skip_notes(&output_events, foreign, workspace);
+    collected.skip_notes = unchecked_notes(
+        read_skip_notes(&output_events, foreign, workspace),
+        &collected.checked,
+    );
     collected.unrecognized = unrecognized::read(&output_events, foreign, workspace);
     if let Err(exit) = emit_skip_notes(request, env, &note_lines(&collected.skip_notes)) {
         events.discard();

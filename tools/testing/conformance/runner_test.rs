@@ -551,11 +551,28 @@ mod tests {
         }
         dx_testing::copy_executable(subject, &staged);
         stage_siblings(subject, &dir, &stem);
+        stage_bundle_frameworks(subject, tmp);
         if mirror {
             mirror_runfiles(&staged);
         }
         stage_manifest(&staged);
         staged
+    }
+
+    // Why: the binary of a macOS bundle loads its libraries from `../Frameworks`, and the subject is a link into the bundle.
+    fn stage_bundle_frameworks(subject: &Path, tmp: &Path) {
+        let binary = fs::canonicalize(subject).expect("subject must resolve");
+        let Some(contents) = binary
+            .parent()
+            .filter(|dir| dir.ends_with("Contents/MacOS"))
+            .and_then(Path::parent)
+        else {
+            return;
+        };
+        let frameworks = contents.join("Frameworks");
+        if frameworks.is_dir() {
+            link_entry(&frameworks, &tmp.join("Frameworks")).expect("frameworks must link");
+        }
     }
 
     #[test]
@@ -614,6 +631,33 @@ mod tests {
         assert_ne!(
             fs::read_to_string(with_suffix(&staged, ".runfiles_manifest")).unwrap_or_default(),
             "built"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stage_keeps_the_frameworks_of_a_bundle_loadable() {
+        let root = tmp_dir().join("stage_bundle");
+        let pkg = root.join("pkg");
+        let contents = pkg.join("tool_upstream.xctest").join("Contents");
+        fs::create_dir_all(contents.join("MacOS")).expect("bundle must create");
+        fs::create_dir_all(contents.join("Frameworks")).expect("frameworks must create");
+        let binary = contents.join("MacOS").join("tool_upstream");
+        fs::write(&binary, "bin").expect("subject must write");
+        fs::write(contents.join("Frameworks").join("libTesting.dylib"), "lib")
+            .expect("library must write");
+        link_entry(&binary, &pkg.join("tool")).expect("subject must link");
+        let staged = stage(
+            &pkg.join("tool"),
+            "_main/pkg/tool",
+            &root.join("out"),
+            false,
+        );
+        let dir = staged.parent().expect("staged subject must have a dir");
+        assert_eq!(
+            fs::read_to_string(dir.join("../Frameworks/libTesting.dylib"))
+                .expect("library must load from the staged subject"),
+            "lib"
         );
     }
 

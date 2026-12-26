@@ -74,7 +74,10 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    toml_srcs = ["testdata/name_clash/rust/Cargo.toml"],
+    toml_srcs = [
+        "testdata/name_clash/rust/Cargo.toml",
+        "testdata/programs/julia/shop/Project.toml",
+    ],
 )
 
 module_srcs(name = "module_srcs")

@@ -24,6 +24,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		shTest   = "sh_test(\n    name = \"smoke\",\n    srcs = [\"smoke.sh\"],\n)\n"
 		library  = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"] + select({\n        \"//os:windows\": [\"//x:win.txt\"],\n        \"//conditions:default\": [],\n    }),\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n)\n"
 	)
+	unresolved := func(target, file, hint string) string {
+		return "typescript: //pkg/demo:" + target + ": unresolved import \"pkg/demo/" + file + "\"; " + hint +
+			"add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index); " +
+			"or add \"# gazelle:dx_ignore_import typescript pkg/demo/" + file + "\" to pkg/demo/BUILD.bazel"
+	}
+	compiledByBinary := func(target, file, binary string) string {
+		return unresolved(target, file, "the file is in the srcs of typescript_binary //pkg/demo:"+binary+", which nothing can import; move the imported code to a typescript_library; ")
+	}
 	variants := "rust_library(\n    name = \"demo_slow\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"],\n    crate_features = [\"slow\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
 		"rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
 		"rust_test(\n    name = \"demo_test\",\n    crate = \":demo\",\n)\n\n" +
@@ -599,7 +607,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`, "main_bin.data": `[":cli",":main"]`}},
 				{Replace: `main = "cli.js"`, New: `main = "//x:made.js"`, Want: files{"main_bin.main": `"//x:made.js"`, "main_bin.data": `[":cli",":main"]`}},
 				{Replace: `main = "//x:made.js"`, New: `main = "src/main.js"`, Write: files{"src/main.js": "export {};\n"}, Want: files{"main_bin.main": `"src/main.js"`, "main_bin.data": `[":cli",":main"]`}},
-				{Remove: []string{"src/main.js"}, Want: files{"main_bin.main": `"src/main.js"`}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/src/main.js does not exist; fix or delete the target"}},
+				{Remove: []string{"src/main.js"}, Want: files{"main_bin.main": `"main.js"`, "main_bin.data": `[":main"]`}},
 			},
 		},
 		{
@@ -615,7 +623,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n\njavascript_binary(\n    name = \"other_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin": "", "other_bin": "javascript_binary"}, Broken: []string{"javascript_binary \"other_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}},
+				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin": "", "other_bin": ""}},
 			},
 		},
 		{
@@ -623,7 +631,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\", \":main\"],\n    args = [\"--port=1\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`, "main_bin.args": `["--port=1"]`}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}},
+				{Remove: []string{"cli.js"}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`, "main_bin.args": `["--port=1"]`}},
 			},
 		},
 		{
@@ -643,6 +651,332 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}},
 				{Remove: []string{"cli.py"}, Want: files{"cli": "", "main_bin.main": `"main.py"`, "main_bin.deps": `[":main"]`}},
 				{Remove: []string{"main.py"}, Want: files{"main": "", "main_bin": ""}},
+			},
+		},
+		{
+			name: "a program gets its binary and takes it along", lang: "javascript",
+			steps: []fixture.Step{
+				{
+					Write: files{"tool.js": "#!/usr/bin/env node\nconsole.log(1);\n", "util.js": "export {};\n"},
+					Want:  files{"tool": "javascript_library", "tool_bin.main": `"tool.js"`, "tool_bin.data": `[":tool"]`, "util_bin": ""},
+				},
+				{Remove: []string{"tool.js"}, Want: files{"tool": "", "tool_bin": "", "util": "javascript_library"}},
+			},
+		},
+		{
+			name: "a command of a package gets its binary and takes it along", lang: "javascript",
+			steps: []fixture.Step{
+				{
+					Write: files{"package.json": `{"name": "demo", "bin": {"demo": "./tool.js"}}`, "tool.js": "export {};\n"},
+					Want:  files{"tool_bin.main": `"tool.js"`},
+				},
+				{Remove: []string{"tool.js"}, Want: files{"tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a changed binary of a program stays as written", lang: "javascript",
+			build: "javascript_binary(\n    name = \"tool_bin\",\n    data = [\":tool\", \"//x\"],\n    main = \"tool.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"tool": "javascript_library", "tool_bin.data": `[":tool","//x"]`}},
+			},
+		},
+		{
+			name: "a program gets its binary and takes it along", lang: "typescript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\nconsole.log(1);\n", "util.ts": "export {};\n"},
+					Want:  files{"tool": "typescript_library", "tool_bin.library": `":tool"`, "tool_bin.main": `"tool.ts"`, "util_bin": ""},
+				},
+				{Remove: []string{"tool.ts"}, Want: files{"tool": "", "tool_bin": "", "util": "typescript_library"}},
+			},
+		},
+		{
+			name: "an entry point that another file imports is compiled once", lang: "typescript",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = \"main.ts\",\n    tsconfig = \"//:tsconfig\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`}},
+				{
+					Write: files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
+					Want:  files{"main.srcs": `["main.ts"]`, "main_bin.library": `":main"`, "main_bin.srcs": "", "main_bin.tsconfig": ""},
+				},
+				{Remove: []string{"use.ts"}, Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`}},
+			},
+		},
+		{
+			name: "an entry point with compile settings of its own keeps them when another file imports it", lang: "typescript",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = \"main.ts\",\n    tsconfig = \"//x:tsconfig\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`}},
+				{
+					Write:   files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
+					Want:    files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`},
+					Refused: []string{compiledByBinary("use", "main", "main_bin")},
+				},
+				{Replace: "tsconfig = \"//x:tsconfig\"", New: "transpiler = \"tsc\"", Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.transpiler": `"tsc"`}, Refused: []string{compiledByBinary("use", "main", "main_bin")}},
+			},
+		},
+		{
+			name: "a written binary of a program keeps its compile settings", lang: "typescript",
+			build: "typescript_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.ts\"],\n    declaration = False,\n    extends = \"//x:base\",\n    transpiler = \"//x:swc\",\n    tsconfig = \"//x:custom\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"},
+					Want:  files{"tool": "", "tool_bin.srcs": `["tool.ts"]`, "tool_bin.library": "", "tool_bin.declaration": "False", "tool_bin.extends": `"//x:base"`, "tool_bin.transpiler": `"//x:swc"`, "tool_bin.tsconfig": `"//x:custom"`},
+				},
+			},
+		},
+		{
+			name: "a program in a kept library of another name runs from it", lang: "typescript",
+			build: "typescript_library(\n    name = \"lib\",\n    srcs = [\n        \"tool.ts\",  # keep\n    ],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"}, Want: files{"tool": "", "lib.srcs": `["tool.ts",#keep]`, "tool_bin.library": `":lib"`, "tool_bin.main": `"tool.ts"`}},
+				{Remove: []string{"tool.ts"}, Want: files{"lib": "typescript_library", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a program in a kept library of another name runs from it", lang: "javascript",
+			build: "javascript_library(\n    name = \"lib\",\n    srcs = [\n        \"tool.js\",  # keep\n    ],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"tool": "", "lib.srcs": `["tool.js",#keep]`, "tool_bin.data": `[":lib"]`, "tool_bin.main": `"tool.js"`}},
+				{Remove: []string{"tool.js"}, Want: files{"lib": "javascript_library", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a renamed binary stays until its program goes", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"serve.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "serve.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "serve_bin": ""}},
+				{Write: files{"serve.ts": "export const s = 1;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": ""}},
+				{Write: files{"use.ts": "import { s } from \"./serve\";\nexport const t = s;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "use": "typescript_library"}, Refused: []string{compiledByBinary("use", "serve", "server")}},
+				{Remove: []string{"serve.ts"}, Want: files{"server": "", "use": "typescript_library"}, Refused: []string{unresolved("use", "serve", "")}},
+			},
+		},
+		{
+			name: "a file that a binary compiles beside its program cannot be imported", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"main.ts\", \"util.ts\"],\n    main = \"main.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`, "main.ts": "import { a } from \"./util\";\nconsole.log(a);\n", "util.ts": "export const a = 1;\n"}, Want: files{"util": ""}},
+				{Write: files{"util_test.ts": "import { a } from \"./util\";\na;\n"}, Want: files{"util": ""}, Refused: []string{compiledByBinary("util_test", "util", "server")}},
+				{
+					Replace: "srcs = [\n        \"main.ts\",\n        \"util.ts\",\n    ],", New: "srcs = [\"main.ts\"],\n    deps = [\":util\"],",
+					Want: files{"util": "typescript_library", "server.srcs": `["main.ts"]`, "server.deps": `[":util"]`},
+				},
+			},
+		},
+		{
+			name: "an imported program that a binary compiles gets no library", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"main.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n", "use.ts": "import { a } from \"./main\";\nexport const b = a;\n"}, Want: files{"server.srcs": `["main.ts"]`, "main": "", "main_bin": "", "use": "typescript_library"}, Refused: []string{compiledByBinary("use", "main", "server")}},
+			},
+		},
+		{
+			name: "a written library of a file that a binary compiles stays", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"serve.ts\"],\n)\n\ntypescript_library(\n    name = \"serve\",\n    srcs = [\"serve.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "serve.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve.srcs": `["serve.ts"]`, "serve_bin": ""}},
+			},
+		},
+		{
+			name: "written data of a deleted binary is named", lang: "javascript",
+			build: "javascript_binary(\n    name = \"server\",\n    data = [\":tool\", \"//lib:cfg\", \"//lib:log\"],\n    main = \"tool.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"server.data": `[":tool","//lib:cfg","//lib:log"]`}},
+				{
+					Write: files{"web.js": "#!/usr/bin/env node\n"}, Remove: []string{"tool.js"},
+					Want: files{"server": "", "web_bin.main": `"web.js"`},
+					Lost: []string{"javascript_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its data //lib:cfg, //lib:log; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
+			name: "deps that the library of a new program has are not lost", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"tool.ts\"],\n    deps = [\"//lib:cfg\", \"//lib:log\"],\n)\n\ntypescript_library(\n    name = \"web\",\n    srcs = [\"web.ts\"],\n    deps = [\n        \"//lib:cfg\",  # keep\n    ],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "web.ts": "export {};\n"}, Want: files{"server.deps": `["//lib:cfg","//lib:log"]`}},
+				{
+					Write: files{"web.ts": "#!/usr/bin/env node\n"}, Remove: []string{"tool.ts"},
+					Want: files{"server": "", "web_bin.library": `":web"`, "web.deps": `["//lib:cfg",#keep]`},
+					Lost: []string{"typescript_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:log; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
+			name: "a binary with a glob outlives its program", lang: "typescript",
+			build: "typescript_binary(\n    name = \"tool_bin\",\n    srcs = glob([\"*.ts\"]),\n    main = \"tool.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "util.ts": "export {};\n"}, Want: files{"tool_bin.srcs": `glob(["*.ts"])`, "tool": "", "util": ""}},
+				{Remove: []string{"tool.ts"}, Broken: []string{"typescript_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.ts does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `glob(["*.ts"])`}},
+			},
+		},
+		{
+			name: "a binary of a file that TypeScript compiles stays", lang: "javascript",
+			build: "typescript_library(\n    name = \"lib\",\n    srcs = [\"tool.ts\"],\n)\n\njavascript_binary(\n    name = \"tool_bin\",\n    data = [\":lib\"],\n    main = \"tool.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.ts": "export {};\n"}, Want: files{"tool_bin.main": `"tool.js"`, "tool_bin.data": `[":lib"]`}},
+				{Remove: []string{"tool.ts"}, Want: files{"tool_bin": ""}},
+			},
+		},
+		{
+			name: "a program in a binary of another name gets no library that compiles it again", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"tool.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["tool.ts"]`, "tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a changed binary of a program stays as written", lang: "typescript",
+			build: "typescript_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.ts\", \"util.ts\"],\n    main = \"tool.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "util.ts": "export {};\n"}, Want: files{"tool_bin.srcs": `["tool.ts","util.ts"]`, "tool": "", "util": ""}},
+			},
+		},
+		{
+			name: "a binary that names its program as a label covers it", lang: "javascript",
+			build: "javascript_binary(\n    name = \"server\",\n    data = [\":tool\"],\n    main = \":tool.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"tool": "javascript_library", "server.main": `":tool.js"`, "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a binary of a file that is no program stays", lang: "javascript",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"tool_bin.main": `"tool.js"`}},
+				{Write: files{"tool.js": "export {};\n"}, Want: files{"tool": "javascript_library", "tool_bin.main": `"tool.js"`}},
+			},
+		},
+		{
+			name: "a binary that names its program as a label covers it", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\":tool.ts\"],\n    main = \":tool.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"}, Want: files{"server.main": `":tool.ts"`, "tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a binary of a file that is no program stays", lang: "typescript",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"}, Want: files{"tool_bin.library": `":tool"`}},
+				{Write: files{"tool.ts": "export {};\n"}, Want: files{"tool": "typescript_library", "tool_bin.library": `":tool"`}},
+			},
+		},
+		{
+			name: "a program gets its binary with the files it includes and takes it along", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`, "tool_bin.main": `"tool.jl"`, "rows_bin": ""}},
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Remove: []string{"rows.jl"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+				{Write: files{"other.jl": "(@main)(args) = 0\n"}, Remove: []string{"tool.jl"}, Want: files{"tool_bin": "", "other_bin.srcs": `["other.jl"]`}},
+			},
+		},
+		{
+			name: "a program that includes another file swaps it in its binary", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Write: files{"tool.jl": "include(\"table.jl\")\n(@main)(args) = 0\n", "table.jl": "table() = 1\n"}, Want: files{"tool_bin.srcs": `["table.jl","tool.jl"]`, "tool_bin.main": `"tool.jl"`}},
+			},
+		},
+		{
+			name: "a binary keeps a deleted file that its program still includes", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "include(\"table.jl\")\n", "table.jl": "table() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","table.jl","tool.jl"]`}},
+				{Remove: []string{"table.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: pkg/demo/rows.jl includes pkg/demo/table.jl, which does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","table.jl","tool.jl"]`}},
+				{Write: files{"rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+			},
+		},
+		{
+			name: "a binary without the missing file its program includes is not broken", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "isfile(\"local.jl\") && include(\"local.jl\")\n(@main)(args) = 0\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+			},
+		},
+		{
+			name: "a deleted julia binary names the deps that no other program has", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\"serve.jl\"],\n    deps = [\"//lib:Cfg\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"serve.jl": "(@main)(args) = 0\n"}, Want: files{"server.deps": `["//lib:Cfg"]`}},
+				{
+					Write: files{"other.jl": "(@main)(args) = 0\n"}, Remove: []string{"serve.jl"}, Want: files{"server": "", "other_bin": "julia_binary"},
+					Lost: []string{"julia_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:Cfg; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
+			name: "a source marked with keep stays in the binary", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\n        \"extra.jl\",  # keep\n        \"tool.jl\",\n    ],\n    main = \"tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n", "extra.jl": "extra() = 1\n"}, Want: files{"tool_bin.srcs": `["extra.jl",#keep"rows.jl","tool.jl"]`}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    args = [\"--fast\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Remove: []string{"tool.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+				{Remove: []string{"rows.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+			},
+		},
+		{
+			name: "a binary with a glob outlives its program", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = glob([\"*.jl\"]),\n    main = \"tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
+				{Remove: []string{"tool.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `glob(["*.jl"])`}},
+			},
+		},
+		{
+			name: "a binary marked with keep outlives its program", lang: "julia",
+			build: "# keep\njulia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"tool_bin.srcs": `["tool.jl"]`}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.jl does not exist; fix or delete the target"}}},
+		},
+		{
+			name: "a renamed binary stays until its program goes", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\"serve.jl\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"serve.jl": "(@main)(args) = 0\n"}, Want: files{"server.srcs": `["serve.jl"]`, "serve_bin": ""}},
+				{Write: files{"serve.jl": "serve() = 0\n"}, Want: files{"server.srcs": `["serve.jl"]`}},
+				{Remove: []string{"serve.jl"}, Want: files{"server": ""}},
+			},
+		},
+		{
+			name: "a binary that names its program as a label covers it", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\":tool.jl\"],\n    main = \":tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"server.main": `":tool.jl"`, "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a binary of a file that is no program stays", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+				{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+			},
+		},
+		{
+			name: "a file that another program included gets a binary when that program goes", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"app.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"app_bin.srcs": `["app.jl","rows.jl"]`}},
+				{Write: files{"rows.jl": "(@main)(args) = 0\n"}, Remove: []string{"app.jl"}, Want: files{"app_bin": "", "rows_bin.srcs": `["rows.jl"]`}},
+			},
+		},
+		{
+			name: "a binary for a script without an entry point stays", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    deps = [\"//lib:Lib\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.deps": `["//lib:Lib"]`}}},
+		},
+		{
+			name: "a program gets its binary and takes it along", lang: "perl",
+			steps: []fixture.Step{
+				{Write: files{"tool.pl": "print 1;\n", "Util.pm": "1;\n"}, Want: files{"tool_bin.srcs": `["tool.pl"]`, "Util_bin": ""}},
+				{Write: files{"other.pl": "print 2;\n"}, Remove: []string{"tool.pl"}, Want: files{"tool_bin": "", "other_bin.srcs": `["other.pl"]`}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program", lang: "perl",
+			build: "perl_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.pl\"],\n    args = [\"--fast\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.pl": "print 1;\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
+				{Remove: []string{"tool.pl"}, Want: files{"tool_bin.srcs": `["tool.pl"]`}, Broken: []string{"perl_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.pl does not exist; fix or delete the target"}},
 			},
 		},
 		{
@@ -832,7 +1166,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "# Used by release.sh\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}},
+				{Remove: []string{"cli.js"}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`}},
 			},
 		},
 		{
@@ -928,7 +1262,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n", "cli.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": `"cli.ts"`}},
 				{Replace: `main = "cli.ts"`, New: `visibility = []`, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
-				{Remove: []string{"cli.ts"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}, Broken: []string{"typescript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.ts does not exist; fix or delete the target"}},
+				{Remove: []string{"cli.ts"}, Broken: []string{"typescript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.ts does not exist; fix or delete the target"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
 			},
 		},
 		{

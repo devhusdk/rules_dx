@@ -9,15 +9,6 @@ package(
     default_visibility = VIS_TOOLS,
 )
 
-exports_files(
-    [
-        "src/lib.rs",
-        "src/lib_changed.rs",
-        "src/shapes.rs",
-    ],
-    visibility = VIS_TOOLS,
-)
-
 cargo_build_script(
     name = "docs_fixture_build_script",
     srcs = ["build.rs"],

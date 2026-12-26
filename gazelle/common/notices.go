@@ -59,34 +59,33 @@ func NoticeMissingMains(args language.GenerateArgs) {
 	kinds := registeredKinds()
 	defer OriginalKinds(args, kinds)()
 	entries := NewEntries(args, kinds)
-	buildFile := fileBuildPath(args.File)
 	rules := MergedRules(args)
 	outputs := packageOutputs(args, rules)
 	for _, r := range rules {
 		if !isProgram(kinds, r) {
 			continue
 		}
-		files := programFiles(args.File, r)
-		gone := func(file string) bool {
-			name, local := LocalSource(args.Rel, file)
-			return local && entries.Gone(name) && !outputs[name]
-		}
-		if len(files) == 0 || !AllMatch(files, gone) {
+		files := entries.goneMains(r, func(name string) bool { return outputs[name] })
+		if len(files) == 0 {
 			continue
 		}
-		for i, file := range files {
-			name, _ := LocalSource(args.Rel, file)
+		for i, name := range files {
 			files[i] = path.Join(args.Rel, name)
 		}
 		missing := "main file " + files[0] + " does not exist"
 		if len(files) > 1 {
 			missing = "main files " + strings.Join(files, ", ") + " do not exist"
 		}
-		missingMains.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
-			"%s %q in %s is broken: %s; fix or delete the target",
-			r.Kind(), r.Name(), buildFile, missing,
-		)})
+		NoticeBroken(args.File, r, missing)
 	}
+}
+
+func NoticeBroken(file *rule.File, r *rule.Rule, reason string) {
+	buildFile := fileBuildPath(file)
+	missingMains.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+		"%s %q in %s is broken: %s; fix or delete the target",
+		r.Kind(), r.Name(), buildFile, reason,
+	)})
 }
 
 const programLibraryKey = "dx_program_library"
@@ -94,8 +93,8 @@ const programLibraryKey = "dx_program_library"
 func MarkProgramLibrary(r *rule.Rule) { r.SetPrivateAttr(programLibraryKey, true) }
 
 type deletedProgram struct {
-	kind, name string
-	deps       []string
+	kind, name, attr string
+	deps             []string
 }
 
 func DeletedPrograms(args language.GenerateArgs) (noticeLostDeps func()) {
@@ -111,14 +110,16 @@ func DeletedPrograms(args language.GenerateArgs) (noticeLostDeps func()) {
 		if !isProgram(kinds, r) {
 			continue
 		}
-		files := programFiles(args.File, r)
-		deps := slices.DeleteFunc(ExprSources(args.File, r.Attr("deps")), func(dep string) bool {
+		files, attr := programFiles(args.File, r), depsAttr(kinds[r.Kind()])
+		deps := slices.DeleteFunc(ExprSources(args.File, r.Attr(attr)), func(dep string) bool {
 			name, local := entries.localName(dep)
 			own := entries.rules[name]
-			return local && own != nil && (slices.Contains(removed, own) || slices.ContainsFunc(ruleSources(args.File, own), func(src string) bool { return slices.Contains(files, src) }))
+			return slices.Contains(files, dep) || local && own != nil && (slices.Contains(removed, own) || slices.ContainsFunc(ruleSources(args.File, own), func(src string) bool {
+				return slices.ContainsFunc(append(compiledNames(src), src), func(name string) bool { return slices.Contains(files, name) })
+			}))
 		})
 		if len(deps) > 0 {
-			deleted = append(deleted, deletedProgram{r.Kind(), r.Name(), deps})
+			deleted = append(deleted, deletedProgram{r.Kind(), r.Name(), attr, deps})
 		}
 	}
 	if len(deleted) == 0 {
@@ -131,6 +132,7 @@ func DeletedPrograms(args language.GenerateArgs) (noticeLostDeps func()) {
 		}
 	}
 	return func() {
+		defer OriginalKinds(args, kinds)()
 		rules := slices.DeleteFunc(slices.Clone(args.File.Rules), func(r *rule.Rule) bool { return slices.Contains(removed, r) })
 		carried := entries.reachedDeps(rules, written)
 		buildFile := fileBuildPath(args.File)
@@ -140,8 +142,8 @@ func DeletedPrograms(args language.GenerateArgs) (noticeLostDeps func()) {
 				continue
 			}
 			lostDeps.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
-				"%s %q is deleted from %s, and no program generated there has its deps %s; add them to the new target if it needs them",
-				program.kind, program.name, buildFile, strings.Join(lost, ", "),
+				"%s %q is deleted from %s, and no program generated there has its %s %s; add them to the new target if it needs them",
+				program.kind, program.name, buildFile, program.attr, strings.Join(lost, ", "),
 			)})
 		}
 	}
@@ -159,7 +161,7 @@ func (e *Entries) reachedDeps(rules []*rule.Rule, open []string) map[label.Label
 		if i < 0 {
 			continue
 		}
-		for _, value := range ExprSources(e.args.File, rules[i].Attr("deps")) {
+		for _, value := range ExprSources(e.args.File, rules[i].Attr(depsAttr(e.kinds[rules[i].Kind()]))) {
 			dep := CanonicalLabel(e.from(), value)
 			if reached[dep] {
 				continue

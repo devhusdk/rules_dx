@@ -43,7 +43,14 @@ A wrong digest fails the fetch.
 - Modules that ship with Perl need no dep.
 - A CPAN module resolves to the distribution that lists it in
   `cpan.lock.json`.
-- `perl_binary` targets and `.pl` scripts stay hand-written.
+- Each `.pl` file gets one `perl_binary` named `<file>_bin`. So does a file
+  without an extension in `bin/` or `script/` whose first line names `perl`.
+  When the file is gone, generate deletes the `perl_binary`. If you changed
+  the target, for example with `args`, it stays, and generate prints a line
+  that tells you to fix or delete it.
+  `deps` you added do not keep the target. Generate then prints a line with
+  the `deps` that no generated program in the package has, so you can add them
+  to the new target.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
 - Helper libraries under `t/lib` are not generated.

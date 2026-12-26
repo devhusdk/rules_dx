@@ -31,7 +31,6 @@ kotlin_javac_options(
 
 exports_files([
     "defs.bzl",
-    "toolchains.BUILD.bazel",
 ])
 
 real_source_target(

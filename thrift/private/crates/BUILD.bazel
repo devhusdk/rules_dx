@@ -7,19 +7,11 @@ package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "Cargo.lock",
-    "Cargo.toml",
 ])
 
 filegroup(
     name = "crate_carrier",
     srcs = ["src/lib.rs"],
-)
-
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

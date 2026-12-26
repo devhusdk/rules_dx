@@ -144,7 +144,7 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"Demo.pm": "package Demo;\n1;\n"},
 		kind:  "perl_library", target: "demo", defs: "perl:defs.bzl",
 		oldSrcs: []string{"Old.pm"},
-		inert:   []string{"script.pl"},
+		inert:   []string{"notes.txt"},
 	},
 	"php": {
 		files: map[string]string{"Demo.php": "<?php\nclass Demo {}\n"},

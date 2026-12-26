@@ -1,7 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:defs.bzl", "yaml_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":corpora.bzl", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_TOML", "CONFIG_YAML", "config_labels")
 
 # gazelle:exclude docstrfmt
 # gazelle:exclude eslint
@@ -37,25 +35,16 @@ filegroup(
 
 real_source_target(
     name = "corpus_sources",
-    json_srcs = config_labels(CONFIG_JSON),
+    json_srcs = [
+        "//core/quality/configs/prettier:config.json",
+        "//core/quality/configs/tsconfig:config.json",
+    ],
     starlark_srcs = [
         "BUILD.bazel",
         "corpora.bzl",
         "//core/quality/configs/graphql_eslint:BUILD.bazel",
     ],
     tags = ["corpus"],
-    toml_srcs = config_labels(CONFIG_TOML),
-)
-
-real_source_target(
-    name = "corpus_javascript",
-    javascript_srcs = config_labels(CONFIG_JAVASCRIPT),
-    tags = ["corpus"],
-)
-
-yaml_library(
-    name = "yaml_configs",
-    srcs = config_labels(CONFIG_YAML),
 )
 
 module_srcs(name = "module_srcs")

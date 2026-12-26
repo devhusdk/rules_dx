@@ -1,10 +1,10 @@
+use crate::consistency::load_manifest;
 use crate::{
     DepcheckError, LockVersions, ecosystem::beam::parse_hex_lock, parse_ansible_lock,
-    parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest, parse_d_lock, parse_dart_lock,
-    parse_dotnet_manifest, parse_fortran_lock, parse_haskell_lock, parse_js_manifest,
-    parse_julia_lock, parse_jvm_lock, parse_jvm_manifest, parse_lua_lock, parse_ocaml_lock,
+    parse_cc_lock, parse_cc_lock_sha, parse_d_lock, parse_dart_lock, parse_fortran_lock,
+    parse_haskell_lock, parse_julia_lock, parse_jvm_lock, parse_lua_lock, parse_ocaml_lock,
     parse_perl_lock, parse_php_lock, parse_powershell_lock, parse_python_lock, parse_ruby_lock,
-    parse_ruby_manifest, parse_rust_lock, parse_rust_manifest, parse_swift_lock, parse_zig_lock,
+    parse_rust_lock, parse_swift_lock, parse_zig_lock,
 };
 use alloc::collections::BTreeMap;
 use core::error::Error;
@@ -61,7 +61,7 @@ fn a_broken_file_is_reported_with_its_line() {
     let file = dir.path().join("broken.toml");
     dx_testing::write(&file, "name = 1\n[broken\n");
     let lock = parse_rust_lock(&file).expect_err("lock");
-    let manifest = parse_rust_manifest(&file).expect_err("manifest");
+    let manifest = load_manifest(Language::Rust, &file).expect_err("manifest");
     assert_eq!((lock.line(), manifest.line()), (Some(2), Some(2)));
 }
 
@@ -135,7 +135,7 @@ fn parser_error_paths_are_typed() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let jvm = dir.path().join("jvm_deps.toml");
     dx_testing::write(&jvm, "[[dep]]\nversion = \"1.0.0\"\n");
-    let err = parse_jvm_manifest(&jvm).expect_err("missing group/artifact");
+    let err = load_manifest(Language::Java, &jvm).expect_err("missing group/artifact");
     assert!(
         err.to_string()
             .contains("jvm dep entry without group/artifact"),
@@ -144,7 +144,7 @@ fn parser_error_paths_are_typed() {
 
     let cc = dir.path().join("cc_deps.toml");
     dx_testing::write(&cc, "[[dep]]\nversion = \"1.0.0\"\n");
-    let cc_err = parse_cc_manifest(&cc).expect_err("missing name");
+    let cc_err = load_manifest(Language::Cc, &cc).expect_err("missing name");
     assert!(
         cc_err.to_string().contains("cc dep entry without name"),
         "{cc_err}"
@@ -159,7 +159,7 @@ fn parsers_skip_unrecognized_lines() {
         &paket,
         "# comment\nsource https://nuget.org/api/v2\nframework: net8.0\npin Something\nnuget Foo 1.0.0\n",
     );
-    let deps = parse_dotnet_manifest(&paket).expect("parse");
+    let deps = load_manifest(Language::Csharp, &paket).expect("parse");
     assert_eq!(deps.len(), 1);
     assert_eq!(deps["foo"].spec, "1.0.0");
 
@@ -168,7 +168,7 @@ fn parsers_skip_unrecognized_lines() {
         &gemfile,
         "# frozen\nsource \"https://rubygems.org\"\nruby \"3.2.0\"\nputs \"skip\"\ngem \"rake\", \"1.0.0\"\n",
     );
-    let gem_deps = parse_ruby_manifest(&gemfile).expect("parse");
+    let gem_deps = load_manifest(Language::Ruby, &gemfile).expect("parse");
     assert_eq!(gem_deps.len(), 1);
     assert_eq!(gem_deps["rake"].spec, "1.0.0");
 }
@@ -183,7 +183,7 @@ fn parsers_tolerate_missing_sections() {
 
     let pkg = dir.path().join("package.json");
     dx_testing::write(&pkg, "{\"devDependencies\": {\"dev\": \"1\"}}");
-    let deps = parse_js_manifest(&pkg).expect("parse");
+    let deps = load_manifest(Language::Js, &pkg).expect("parse");
     assert_eq!(deps["dev"].category, "dev");
 
     let maven = dir.path().join("maven_install.json");
@@ -209,12 +209,12 @@ fn parsers_tolerate_missing_sections() {
 fn typed_errors_keep_display_and_source_chain() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let missing = dir.path().join("missing.toml");
-    let err = parse_rust_manifest(&missing).expect_err("missing manifest");
+    let err = load_manifest(Language::Rust, &missing).expect_err("missing manifest");
     assert!(err.to_string().contains("unreadable manifest"), "{err}");
     assert!(Error::source(&err).is_some(), "chains io cause");
     let bad = dir.path().join("bad.toml");
     dx_testing::write(&bad, "not = [valid");
-    let bad_err = parse_rust_manifest(&bad).expect_err("bad toml");
+    let bad_err = load_manifest(Language::Rust, &bad).expect_err("bad toml");
     assert!(
         bad_err.to_string().contains("unreadable manifest"),
         "{bad_err}"
@@ -336,7 +336,7 @@ fn a_conflicted_file_is_refused_with_its_line() {
     }
     assert_eq!(
         refusal("gem \"rake\"", "gem \"rack\"", |path| {
-            parse_ruby_manifest(path).err()
+            load_manifest(Language::Ruby, path).err()
         }),
         Some(format!("unreadable manifest: {want}"))
     );

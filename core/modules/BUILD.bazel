@@ -500,13 +500,7 @@ write_source_files(
 )
 
 exports_files([
-    "extensions.bzl",
-    "lang_data.bzl",
-    "langs_repo.bzl",
     "lock.schema.json",
-    "module_file_repo.bzl",
-    "platforms.bzl",
-    "quality_members.bzl",
     "toolchain_indexes.bzl",
     "versions.bzl",
 ])

@@ -32,9 +32,8 @@ fn boot_packages() -> BTreeSet<String> {
 }
 
 #[inline]
-pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let package = cabal::package(&text).map_err(DepcheckError::ManifestFile)?;
+pub fn parse_haskell_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let package = cabal::package(text).map_err(DepcheckError::ManifestFile)?;
     let mut deps = BTreeMap::new();
     for depend in package.depends {
         let name = depend.name;

@@ -9,13 +9,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files([
-    "Sample.cs",
-    "net8.sarif",
-    "net10.sarif",
-    "aggregated.sarif",
-])
-
 real_source_target(
     name = "corpus_sources",
     testonly = True,

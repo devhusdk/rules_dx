@@ -1,0 +1,53 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+genrule(
+    name = "printed",
+    outs = ["printed.txt"],
+    cmd = "BAZEL_BINDIR=$(BINDIR) $(execpath :greet_bin) > $@",
+    tools = [":greet_bin"],
+)
+
+typescript_test(
+    name = "greet_test",
+    srcs = ["greet_test.ts"],
+    data = [":printed"],
+    main = "greet_test.js",
+    package_json = "//:package_json",
+    runner = "node",
+    tsconfig = ":tsconfig",
+    deps = [
+        ":greet",
+        "//:node_modules/@types/node",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+typescript_binary(
+    name = "greet_bin",
+    library = ":greet",
+    main = "greet.ts",
+)
+
+typescript_library(
+    name = "greet",
+    srcs = ["greet.ts"],
+    tsconfig = ":tsconfig",
+)

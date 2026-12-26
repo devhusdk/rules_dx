@@ -1,5 +1,5 @@
+---
 name: release
-
 on:
   workflow_dispatch:
     inputs:
@@ -16,14 +16,11 @@ on:
         required: false
         default: false
         type: boolean
-
 permissions:
   contents: read
-
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
-
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   CANDIDATE_COMMIT: ${{ inputs.commit || github.sha }}
@@ -32,18 +29,15 @@ env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
-
 jobs:
   cells:
     permissions:
       contents: read
     uses: ./.github/workflows/release-cells.yml
-
   tools:
     permissions:
       contents: read
     uses: ./.github/workflows/release-tools.yml
-
   prebuilt:
     name: prebuilt (${{ matrix.platform }}, ${{ matrix.build }})
     timeout-minutes: 120
@@ -55,11 +49,11 @@ jobs:
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
         build: [first, second]
-    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           ref: ${{ inputs.dry_run && github.sha || env.RELEASE_TAG }}
           persist-credentials: false
@@ -76,12 +70,11 @@ jobs:
         uses: ./.github/actions/free-disk-report
         with:
           on-failure: warning
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: prebuilt-${{ matrix.build }}-${{ matrix.platform }}
           path: ${{ runner.temp }}/dx-prebuilt
           if-no-files-found: error
-
   prebuilt-verify:
     name: prebuilt-verify
     needs: prebuilt
@@ -90,19 +83,19 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           ref: ${{ inputs.dry_run && github.sha || env.RELEASE_TAG }}
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
         with:
           local-repo-contents-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
           merge-multiple: true
@@ -111,12 +104,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/prebuilt/release.sh verify --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --manifest "$RUNNER_TEMP/dx-prebuilt-sha256sums.txt"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-prebuilt-sha256sums
           path: ${{ runner.temp }}/dx-prebuilt-sha256sums.txt
           if-no-files-found: error
-
   source:
     name: source
     needs: [cells, tools]
@@ -127,7 +119,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           ref: ${{ inputs.dry_run && github.sha || env.RELEASE_TAG }}
           persist-credentials: false
@@ -144,12 +136,12 @@ jobs:
           RELEASE_APPROVE: "1"
           RELEASE_DRY_RUN: "0"
         run: bazel run //deploy/private/release:release_driver -- "$RELEASE_TAG" "$CANDIDATE_COMMIT"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: release-cell-*
           path: out
           merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: release-tool-*
           path: out
@@ -167,13 +159,12 @@ jobs:
         env:
           SOURCE_DIR: ${{ runner.temp }}/source
         run: bazel run //deploy/private/release:docs_archive -- "$RELEASE_TAG" "$CANDIDATE_COMMIT" "$SOURCE_DIR"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: source
           path: ${{ runner.temp }}/source/*
           if-no-files-found: error
           retention-days: 7
-
   dry-run:
     name: dry-run
     needs: cells
@@ -183,11 +174,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
         with:
           name: release-cells
@@ -202,34 +193,33 @@ jobs:
         run: bash tools/ci/publish/dry_run.sh
       - name: Prove checkout left clean
         run: test -z "$(git status --porcelain)"
-
   attest:
     name: attest
     needs: [cells, source, prebuilt-verify]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
-      artifact-metadata: write
+      contents: write  # Why: GitHub shows a draft release only to a writer.
+      id-token: write  # Why: the attestation is signed as this workflow.
+      attestations: write  # Why: the job attests the archives.
+      artifact-metadata: write  # Why: the attest action stores a record of each archive.
     env:
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
           sparse-checkout: tools/ci/publish
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: release-cell-*
           path: out
           merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: source
           path: out
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: dx-prebuilt-sha256sums
           path: out
@@ -249,19 +239,19 @@ jobs:
       - name: Attest the checksum manifest
         id: attest
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
           subject-checksums: ${{ runner.temp }}/subjects.txt
       - name: Attest the source archive
         id: attest_source
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
           subject-path: out/rules_dx-${{ needs.cells.outputs.version }}.tar.gz
       - name: Attest the docs archive
         id: attest_docs
         if: ${{ !inputs.dry_run && steps.plan.outputs.attest == 'true' && github.ref == format('refs/tags/{0}', env.RELEASE_TAG) }}
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
           subject-path: out/rules_dx-${{ needs.cells.outputs.version }}.docs.tar.gz
       - name: Keep the attestation bundles
@@ -276,29 +266,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/ci/publish/verify_bundle.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: release-assets
           path: out
           if-no-files-found: error
-
   assets:
     name: assets
     needs: [cells, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: write  # Why: GitHub shows a draft release only to a writer.
     env:
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           ref: ${{ inputs.dry_run && github.sha || env.RELEASE_TAG }}
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
         if: ${{ !inputs.dry_run }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: release-assets
           path: out
@@ -312,7 +301,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/publish/upload_assets.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: ${{ always() && !inputs.dry_run }}
         with:
           name: release-ledger
@@ -337,18 +326,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write
-      pull-requests: write
+      contents: write  # Why: the job pushes the branch with the pins.
+      pull-requests: write  # Why: the job opens the pull request with the pins.
     env:
       HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
     steps:
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510  # v3.3.0
         id: app
         if: env.HAS_APP == 'true'
         with:
           app-id: ${{ secrets.DX_UPDATE_APP_ID }}
           private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false

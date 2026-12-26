@@ -34,7 +34,7 @@ pub const GENERATED_TARGET: &str = "//core/modules:update_all";
 
 pub const QUALITY_FILE: &str = "core/quality/artifacts/pins.json";
 
-pub const QUALITY_LOCK: &str = "core/quality/artifacts/lock.json";
+pub const QUALITY_LOCK: &str = "core/quality/artifacts/tools.lock.json";
 
 pub const QUALITY_LOCK_TARGET: &str = "//core/quality/artifacts:update";
 

@@ -1,29 +1,25 @@
+---
 name: comment-command
-
 on:
-  issue_comment:
-    types: [created]
-
+  pull_request_review:
+    types: [submitted]
 permissions:
   contents: read
-
 concurrency:
-  group: comment-command-${{ github.event.comment.id }}
+  group: comment-command-${{ github.event.review.id }}
   cancel-in-progress: false
-
 jobs:
   evidence:
     name: dispatch evidence
-    if: ${{ startsWith(github.event.comment.body, '/evidence') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.review.body, '/evidence') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association) }}
     timeout-minutes: 5
     permissions:
-      actions: write
+      actions: write  # Why: the command dispatches evidence.yml.
       contents: read
-      issues: write
-      pull-requests: write
+      pull-requests: write  # Why: the reply on a pull request is a comment.
     runs-on: ubuntu-slim
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
           sparse-checkout: tools/ci/evidence
@@ -31,8 +27,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          DX_BODY: ${{ github.event.comment.body }}
-          DX_NUMBER: ${{ github.event.issue.number }}
-          DX_IS_PR: ${{ github.event.issue.pull_request != null }}
-          DX_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          DX_BODY: ${{ github.event.review.body }}
+          DX_NUMBER: ${{ github.event.pull_request.number }}
+          DX_REF: ${{ github.event.pull_request.head.ref }}
         run: bash tools/ci/evidence/dispatch.sh

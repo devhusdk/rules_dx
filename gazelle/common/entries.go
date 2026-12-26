@@ -353,7 +353,7 @@ func (e *Entries) mayProvide(old *rule.Rule, attr string) bool {
 	})
 }
 
-func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, refs map[string][]string) error {
+func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, refs map[string][]string, left func(file string) bool) error {
 	if e.Kept(r, attr) {
 		return nil
 	}
@@ -386,7 +386,10 @@ func (e *Entries) SetFileRefs(r *rule.Rule, attr string, sourceExts []string, re
 		}
 	}
 	slices.Sort(files)
-	e.Set(r, attr, slices.Compact(files), OwnsFileRef(tracked))
+	owned := OwnsFileRef(tracked)
+	e.Set(r, attr, slices.Compact(files), func(entry string, kind EntryKind) bool {
+		return owned(entry, kind) || left != nil && left(entry)
+	})
 	return nil
 }
 

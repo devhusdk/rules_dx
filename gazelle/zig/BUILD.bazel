@@ -15,6 +15,7 @@ go_library(
         "parser.go",
         "span.go",
         "stdlib.go",
+        "written.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/zig",
     visibility = [
@@ -29,6 +30,7 @@ go_library(
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",
+        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//v2/rule",
     ],
 )
@@ -54,6 +56,7 @@ go_test(
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
         "@com_github_bazelbuild_buildtools//build",
+        "@gazelle//merger",
         "@gazelle//v2/label",
     ],
 )

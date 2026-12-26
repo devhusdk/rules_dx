@@ -30,6 +30,7 @@ type unreadable struct {
 }
 
 type span struct {
+	rooted  bool
 	folders map[string]folder
 	errs    []unreadable
 }
@@ -50,7 +51,11 @@ func loadSpan(c *config.Config, rel string) span {
 	if err != nil {
 		fail(".", err)
 	}
-	left := slices.DeleteFunc(top, func(file string) bool { return !isModuleSource(file) })
+	args := language.GenerateArgs{Config: c, Dir: dir, Rel: rel, File: common.BuildFile(c, rel)}
+	defer common.OriginalKinds(args, zigKinds)()
+	rules := rulesOf(args)
+	left := slices.DeleteFunc(common.Placeable(args, zigKinds, top), func(file string) bool { return !isModuleSource(file) || !rules.places(file) })
+	s.rooted = slices.ContainsFunc(left, func(file string) bool { return !definesMain(filepath.Join(dir, filepath.FromSlash(file))) })
 	for len(left) > 0 {
 		file := left[len(left)-1]
 		left = left[:len(left)-1]
@@ -73,17 +78,31 @@ func loadSpan(c *config.Config, rel string) span {
 			if !slices.Contains(files, ref) {
 				continue
 			}
-			joined := folder{files: files}
-			for _, member := range files {
-				if !isSupported(member) || IsBuildScript(member) {
+			for _, between := range foldersBelow(in) {
+				if _, known := s.folders[between]; known {
 					continue
 				}
-				if !isModuleSource(member) || definesMain(filepath.Join(dir, filepath.FromSlash(member))) {
-					joined.blocker = cmp.Or(joined.blocker, member)
+				if files, listErr = listFiles(c, rel, between); listErr != nil {
+					fail(between, listErr)
+					continue
 				}
-				left = append(left, member)
+				joined := folder{files: slices.DeleteFunc(files, func(file string) bool {
+					return IsTestSource(file) && !rules.places(file)
+				})}
+				if !slices.ContainsFunc(joined.files, isModuleSource) {
+					continue
+				}
+				for _, member := range joined.files {
+					if !isSupported(member) || IsBuildScript(member) || !rules.places(member) {
+						continue
+					}
+					if !isModuleSource(member) || definesMain(filepath.Join(dir, filepath.FromSlash(member))) {
+						joined.blocker = cmp.Or(joined.blocker, member)
+					}
+					left = append(left, member)
+				}
+				s.folders[between] = joined
 			}
-			s.folders[in] = joined
 		}
 	}
 	return s
@@ -178,7 +197,10 @@ func (s span) setFileRefs(args language.GenerateArgs, r *rule.Rule, refs map[str
 			}
 		}
 	}
-	return entries.SetFileRefs(r, "extra_srcs", SupportedExts, refs)
+	existing := entries.Existing(r)
+	return entries.SetFileRefs(r, "extra_srcs", SupportedExts, refs, func(file string) bool {
+		return existing != nil && s.released(existing)[path.Dir(file)]
+	})
 }
 
 func (s span) checkImport(args language.GenerateArgs, file, raw string) error {
@@ -187,7 +209,11 @@ func (s span) checkImport(args language.GenerateArgs, file, raw string) error {
 		return nil
 	}
 	in := path.Dir(ref)
-	if blocker := s.folders[in].blocker; blocker != "" {
+	for _, dir := range foldersBelow(in) {
+		blocker := s.folders[dir].blocker
+		if blocker == "" {
+			continue
+		}
 		return fmt.Errorf("%s imports %q, but %s needs its own rule, which makes that folder a package; move %s to another folder", file, raw, blocker, path.Base(blocker))
 	}
 	for _, dir := range foldersBelow(in) {

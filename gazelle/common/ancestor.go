@@ -10,6 +10,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/buildtools/build"
 )
 
@@ -35,6 +36,24 @@ func SetRunScope(c *config.Config, inRun func(rel string) bool) { c.Exts[runScop
 func inRun(c *config.Config, rel string) bool {
 	scope, limited := c.Exts[runScopeKey].(func(string) bool)
 	return !limited || scope(rel)
+}
+
+type HeldEntries func(attr string, item build.Expr) bool
+
+var heldEntries []func(args language.GenerateArgs) map[string]HeldEntries
+
+func RegisterHeldEntries(byRule func(args language.GenerateArgs) map[string]HeldEntries) {
+	heldEntries = append(heldEntries, byRule)
+}
+
+func entriesHeld(c *config.Config, dir string, file *rule.File) map[string]HeldEntries {
+	held := make(map[string]HeldEntries)
+	if inRun(c, dir) {
+		for _, byRule := range heldEntries {
+			maps.Copy(held, byRule(language.GenerateArgs{Config: c, Dir: absPath(c, dir), Rel: dir, File: file}))
+		}
+	}
+	return held
 }
 
 func AncestorOwner(c *config.Config, rel string) (string, bool) {
@@ -80,16 +99,20 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 	for _, src := range slices.Sorted(maps.Keys(exportedFiles(file))) {
 		claimFor(src, src)
 	}
+	heldBy := entriesHeld(c, dir, file)
 	for _, r := range file.Rules {
 		if isFileLibrary(c, r) && inRun(c, dir) {
 			continue
 		}
 		claim := func(src string) { claimFor(r.Name(), src) }
+		held := heldBy[r.Name()]
 		for _, key := range r.AttrKeys() {
 			build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
 				switch x := x.(type) {
 				case *build.StringExpr:
-					claim(x.Value)
+					if held == nil || held(key, x) {
+						claim(x.Value)
+					}
 				case *build.CallExpr:
 					for _, src := range globbedByDir(file, x) {
 						claim(src)

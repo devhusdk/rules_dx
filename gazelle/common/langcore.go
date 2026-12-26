@@ -663,6 +663,7 @@ type SingleDirSpec struct {
 	Binaries     *BinarySpec
 	Parsed       map[string]ParsedSource
 	Friends      bool
+	Stale        func(r *rule.Rule) bool
 }
 
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
@@ -808,7 +809,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			byName := owns
 			owns = func(r *rule.Rule) bool { return testOwns(r) && byName(r) }
 		}
-		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.ownsBinaries(args, kinds, dirLibrary{}, binaries, owns)))
+		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.Stale, spec.ownsBinaries(args, kinds, dirLibrary{}, binaries, owns)))
 	}
 	hasLib := len(sources) > 0 || len(headers) > 0
 	var lib dirLibrary
@@ -846,7 +847,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return entries.brokenLibrary(r, spec.LibraryKind, lib.name) || inner(r)
 		}
 	}
-	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, lib, binaries, owns))
+	owns = withoutNestedSources(args, spec.Stale, spec.ownsBinaries(args, kinds, lib, binaries, owns))
 	remaining := WithoutStale(args, kinds, func(r *rule.Rule) bool {
 		return !binaries.named(r.Name()) && owns(r)
 	})
@@ -1004,8 +1005,11 @@ func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, lib
 	return left
 }
 
-func withoutNestedSources(args language.GenerateArgs, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
+func withoutNestedSources(args language.GenerateArgs, stale, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
+		if stale != nil && stale(r) {
+			return true
+		}
 		for _, src := range ruleSources(args.File, r) {
 			name, local := LocalSource(args.Rel, src)
 			if local && strings.Contains(name, "/") && sourceOnDisk(args.Dir, name) {

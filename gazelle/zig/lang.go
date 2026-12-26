@@ -90,24 +90,25 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return f
 	}
 	files := readModuleFiles(args, facts)
-	inBinaries := files.onlyInBinaries(args, rep)
-	inLibrary := files.reachFromLibrary(inBinaries)
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	rules := rulesOf(args)
+	inBinaries := files.onlyInBinaries(args, rules, rep)
+	inLibrary := files.reachFromLibrary(inBinaries.only)
+	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
-			return isModuleSource(file) && !inBinaries[file]
+			return isModuleSource(file) && !inBinaries.only[file]
 		},
 		DirName:     DirTargetName,
-		RootHint:    func(args language.GenerateArgs) string { return rootHint(args, rep) },
+		RootHint:    func(args language.GenerateArgs) string { return rootHint(args, rep.Fail) },
 		DefinesMain: func(content []byte) bool { return facts(content).main },
 		MainRule:    BinaryKind,
 		Binaries: &common.BinarySpec{
 			MainAttr: true,
 			Shared:   func(src string, _ common.ParsedSource) bool { return inLibrary[src] },
-			Imports:  func(src string, _ common.ParsedSource) []string { return files.imports(src) },
+			Imports:  func(src string, _ common.ParsedSource) []string { return files.imports(src, inBinaries.loose) },
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
-				return files.setSources(args, joined, r, existing, src)
+				return files.setSources(args, joined, r, existing, src, inBinaries.loose)
 			},
 		},
 		ParseImports: func(content []byte) []string { return facts(content).imports },
@@ -130,7 +131,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			}
 			return joined.setFileRefs(args, r, refs)
 		},
-		Wrap: common.WrapImportSet,
+		Wrap:  common.WrapImportSet,
+		Stale: rules.stale,
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			IsSource: func(file string) bool {
@@ -144,6 +146,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 	}, rep)
+	if !rep.Failed() {
+		rules.noticeWithoutMain(result)
+	}
+	return result
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterHeldEntries(heldEntries)
+}

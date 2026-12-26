@@ -10,6 +10,7 @@ import concurrent.futures
 import contextlib
 import ctypes.util
 import functools
+import gc
 import getpass
 import importlib.machinery
 import importlib.util
@@ -24,9 +25,11 @@ import select
 import signal
 import site
 import socket
+import stat
 import subprocess
 import sys
 import sysconfig
+import threading
 import types
 import uuid
 from collections.abc import Callable, Iterator, Sequence
@@ -203,7 +206,7 @@ class MissingModules:
 
 
 def file_functions() -> dict[str, Dynamic]:
-    """Return the functions of os that take or return a path, for Windows paths."""
+    """Return the functions of os that take a file, a path or a pipe, as on Windows."""
 
     def one(function: Callable[..., Dynamic]) -> Callable[..., Dynamic]:
         return lambda path=".", *args, **options: function(
@@ -216,9 +219,17 @@ def file_functions() -> dict[str, Dynamic]:
         )
 
     getcwd, readlink = os.getcwd, os.readlink
+    fstat, get_blocking = os.fstat, os.get_blocking
+
+    def get_pipe_blocking(descriptor: int) -> bool:
+        if not stat.S_ISFIFO(fstat(descriptor).st_mode):
+            raise OSError(22, "The parameter is incorrect")
+        return get_blocking(descriptor)
+
     return {
         **{name: one(getattr(os, name)) for name in ONE_PATH},
         **{name: two(getattr(os, name)) for name in TWO_PATHS},
+        "get_blocking": get_pipe_blocking,
         "getcwd": lambda: windows_path(getcwd()),
         "getcwdb": lambda: windows_path(getcwd()).encode(),
         "readlink": lambda path: windows_path(readlink(linux_path(path))),
@@ -321,6 +332,15 @@ def change_imports(functions: dict[str, Dynamic]) -> None:
     linux = [path for path in sys.path if path.startswith("/")]
     sys.path[:] = [*filter(None, listed), *map(windows_path, linux)]
     sys.path_importer_cache.clear()
+
+
+def change_locks() -> None:
+    """Take the method from locks that only a Python with fork has."""
+    for lock in (threading.Lock(), threading.RLock()):
+        kind = type(lock)
+        methods: Dynamic = gc.get_referents(vars(kind))[0]
+        del methods["_at_fork_reinit"]
+        ctypes.pythonapi.PyType_Modified(ctypes.py_object(kind))
 
 
 def change_libraries() -> None:
@@ -430,6 +450,7 @@ def main() -> Never:
     change_os(functions)
     change_open()
     change_imports(functions)
+    change_locks()
     change_libraries()
     change_processes()
     change_library()

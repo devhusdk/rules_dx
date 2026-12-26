@@ -11,6 +11,7 @@ use dx_ecosystems::Language;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::common::{check_stdout_write, emit_built};
+use dx_lockfiles::pnpm::Doubt;
 use dx_module_bazel::ModuleFile;
 use dx_output::{NoticeEvent, notice_event};
 use dx_path::label::Label;
@@ -68,7 +69,15 @@ pub(super) struct Unchecked {
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum Lacking {
     Hub,
-    Label { line: usize, name: String },
+    Label {
+        line: usize,
+        name: String,
+    },
+    LockEntry {
+        doubt: Doubt,
+        line: usize,
+        name: String,
+    },
     Targets,
 }
 
@@ -84,6 +93,19 @@ impl Display for Unchecked {
             Lacking::Label { ref line, ref name } => write!(
                 f,
                 "{set}: {name} (declared in {manifest}:{line}): it has no label in the hub"
+            ),
+            Lacking::LockEntry {
+                ref doubt,
+                ref line,
+                ref name,
+            } => write!(
+                f,
+                "{set}: {name} (declared in {manifest}:{line}): the lock has no entry for it, {}",
+                match *doubt {
+                    Doubt::Hook => "maybe because a pnpmfile hook removes it",
+                    Doubt::PatternOrder =>
+                        "and it matches both a pattern and a `!` pattern in ignoredOptionalDependencies",
+                }
             ),
             Lacking::Targets => match manifest_dir(manifest) {
                 "" => write!(f, "{set}: {manifest}: no targets in the workspace"),
@@ -516,16 +538,30 @@ fn find_in_graph(
         out.unchecked.push(unchecked(Lacking::Hub));
         return Ok(());
     }
+    let waiting: Vec<(DeclaredDep, String)> = declared
+        .into_iter()
+        .map(|dep| {
+            let label = package_link(dir, &dep.hub);
+            (dep, label)
+        })
+        .filter(|(_, label)| !links.knows(label) || !links.uses(label))
+        .collect();
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    let doubts = peers.doubts(manifest)?;
     let mut idle = Vec::new();
-    for dep in declared {
-        let label = package_link(dir, &dep.hub);
-        if !links.knows(&label) {
-            out.unchecked.push(unchecked(Lacking::Label {
-                line: dep.line,
-                name: dep.name,
-            }));
-        } else if !links.uses(&label) {
+    for (dep, label) in waiting {
+        let DeclaredDep { line, .. } = dep;
+        if let Some(&doubt) = doubts.get(&dep.hub) {
+            let name = dep.name;
+            out.unchecked
+                .push(unchecked(Lacking::LockEntry { doubt, line, name }));
+        } else if links.knows(&label) {
             idle.push((dep, label));
+        } else {
+            let name = dep.name;
+            out.unchecked.push(unchecked(Lacking::Label { line, name }));
         }
     }
     if idle.is_empty() {
@@ -900,7 +936,9 @@ pub(super) fn emit_json(out: &mut dyn Write, found: &Findings) -> Result<(), i32
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![match item.reason {
-                    Lacking::Label { ref name, .. } => format!("{}:{name}", item.set),
+                    Lacking::Label { ref name, .. } | Lacking::LockEntry { ref name, .. } => {
+                        format!("{}:{name}", item.set)
+                    }
                     Lacking::Hub | Lacking::Targets => item.set.clone(),
                 }]),
                 ..NoticeEvent::info(NoticeCode::UpdateUnchecked, format!("not checked: {item}"))
@@ -1607,41 +1645,139 @@ snapshots:
         }
     }
 
+    const LABELLED: &[(&str, &[&str])] = &[
+        ("//web:bin", &[]),
+        ("//web:node_modules/left-pad", &[]),
+        ("//web:node_modules/react", &[]),
+    ];
+
+    fn find_with_lock(
+        manifest: &str,
+        recorded: &str,
+        rules: &[(&str, &[&str])],
+    ) -> Result<Findings, DxError> {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        write_file(root, "web/package.json", manifest);
+        let lock = format!(
+            "lockfileVersion: '9.0'\n{recorded}\nimporters:\n  web:\n    dependencies:\n      react: {{specifier: 18.0.0, version: 18.0.0}}\npackages:\n  react@18.0.0: {{}}\nsnapshots:\n  react@18.0.0: {{}}\n"
+        );
+        let resolved = npm_target(root, "web", ("pnpm-lock.yaml", &lock));
+        find(root, &[resolved], &GraphRules { hub: "", rules }, &[])
+    }
+
     #[test]
-    fn only_a_package_pnpm_leaves_out_on_purpose_may_lack_a_lock_entry() {
-        const MANIFEST: &str = "{\"name\": \"web\", \"dependencies\": {\"left-pad\": \"1.0.0\"}, \"optionalDependencies\": {\"fsevents\": \"2.0.0\"}}\n";
-        for (recorded, lacking) in [
-            ("overrides: {left-pad: '-', 'web>fsevents': '-'}", None),
+    fn a_package_missing_from_the_lock_is_an_error_unless_the_lock_explains_it() {
+        const PLAIN: &str = "{\"name\": \"web\", \"dependencies\": {\"react\": \"18.0.0\", \"left-pad\": \"1.0.0\"}, \"optionalDependencies\": {\"fsevents\": \"2.0.0\"}}\n";
+        const LINK: &str =
+            "{\"dependencies\": {\"react\": \"18.0.0\", \"left-pad\": \"link:../left-pad\"}}\n";
+        for (manifest, recorded, lacking) in [
             (
+                PLAIN,
+                "overrides: {left-pad: '-', 'web>fsevents': '-'}",
+                None,
+            ),
+            (
+                PLAIN,
                 "overrides: {left-pad: '-'}\nignoredOptionalDependencies: ['fs*']",
                 None,
             ),
             (
+                PLAIN,
                 "overrides: {left-pad: '-', 'lib>fsevents': '-'}",
                 Some("fsevents"),
             ),
             (
+                PLAIN,
                 "ignoredOptionalDependencies: ['fs*', left-pad]",
                 Some("left-pad"),
             ),
+            (LINK, "settings: {excludeLinksFromLockfile: true}", None),
+            (
+                LINK,
+                "settings: {excludeLinksFromLockfile: false}",
+                Some("left-pad"),
+            ),
+            (PLAIN, "pnpmfileChecksum: sha256-a", None),
+            (PLAIN, "", Some("fsevents, left-pad")),
+            (
+                PLAIN,
+                "overrides: {left-pad: '-'}\nignoredOptionalDependencies: ['!fsevents', '*']",
+                None,
+            ),
+            (
+                PLAIN,
+                "overrides: {left-pad: '-'}\nignoredOptionalDependencies: ['!fsevents', 'left*']",
+                Some("fsevents"),
+            ),
         ] {
-            let dir = dx_test_scratch::tempdir("dx-exec-update-");
-            let root = dir.path();
-            write_file(root, "web/package.json", MANIFEST);
-            let lock = format!("lockfileVersion: '9.0'\n{recorded}\nimporters:\n  web: {{}}\n");
-            let resolved = npm_target(root, "web", ("pnpm-lock.yaml", &lock));
-            let query = GraphRules {
-                hub: "",
-                rules: &[("//web:bin", &[]), ("//web:node_modules/left-pad", &[])],
-            };
-            let found = find(root, &[resolved], &query, &[]);
             assert_eq!(
-                found.err().map(|error| error.message().to_owned()),
+                find_with_lock(manifest, recorded, LABELLED)
+                    .err()
+                    .map(|error| error.message().to_owned()),
                 lacking.map(|name| format!(
                     "read pnpm-lock.yaml: no entry for {name}, declared in web/package.json; refresh the lock with `dx update --apply web`"
                 )),
                 "{recorded}"
             );
+        }
+    }
+
+    #[test]
+    fn a_package_the_lock_may_lack_on_purpose_is_not_checked_and_says_why() {
+        const HOOK: &str = "maybe because a pnpmfile hook removes it";
+        const ORDER: &str =
+            "and it matches both a pattern and a `!` pattern in ignoredOptionalDependencies";
+        const UNLABELLED: &[(&str, &[&str])] = &[
+            ("//web:bin", &["//web:node_modules/react"]),
+            ("//web:node_modules/react", &[]),
+        ];
+        for (section, recorded, reason, rules, unused) in [
+            (
+                "dependencies",
+                "pnpmfileChecksum: sha256-a",
+                HOOK,
+                LABELLED,
+                &["react"][..],
+            ),
+            (
+                "dependencies",
+                "pnpmfileChecksum: sha256-a",
+                HOOK,
+                UNLABELLED,
+                &[],
+            ),
+            (
+                "optionalDependencies",
+                "ignoredOptionalDependencies: ['!left-pad', '*']",
+                ORDER,
+                LABELLED,
+                &["react"],
+            ),
+        ] {
+            let manifest = format!(
+                "{{\n  \"devDependencies\": {{\"react\": \"18.0.0\"}},\n  \"{section}\": {{\n    \"left-pad\": \"1.0.0\"\n  }}\n}}\n"
+            );
+            let found = find_with_lock(&manifest, recorded, rules).expect(recorded);
+            let names: Vec<&str> = found.unused.iter().map(|item| item.name.as_str()).collect();
+            assert_eq!(names, unused, "{recorded}");
+            let line = format!(
+                "not checked: web: left-pad (declared in web/package.json:4): the lock has no entry for it, {reason}"
+            );
+            let mut text = Vec::new();
+            emit_text(&mut text, &found).unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(&text).lines().last(),
+                Some(line.as_str())
+            );
+            let mut json = Vec::new();
+            emit_json(&mut json, &found).unwrap();
+            let events = String::from_utf8(json).unwrap();
+            let event: serde_json::Value =
+                serde_json::from_str(events.lines().last().unwrap()).unwrap();
+            assert_eq!(event["code"], "update_unchecked", "{events}");
+            assert_eq!(event["scope"], serde_json::json!(["web:left-pad"]));
+            assert_eq!(event["message"], line);
         }
     }
 

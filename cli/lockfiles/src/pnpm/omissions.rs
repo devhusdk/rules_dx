@@ -9,8 +9,23 @@ const OMITTED: &str = "-";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Omissions {
+    excludes_links: bool,
+    has_hook: bool,
     ignored_optional: Vec<String>,
     overrides: Vec<Override>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Absence {
+    LeftOut,
+    Unexplained,
+    Unsure(Doubt),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Doubt {
+    Hook,
+    PatternOrder,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -66,6 +81,23 @@ impl Omissions {
                 value: text.to_owned(),
             });
         }
+        if let Some(value) = section(root, "settings", "settings")?
+            .and_then(|settings| settings.get("excludeLinksFromLockfile"))
+            .filter(|value| !value.is_null())
+        {
+            self.excludes_links |= value.as_bool().ok_or_else(|| {
+                Error::new("settings.excludeLinksFromLockfile must be true or false")
+            })?;
+        }
+        if let Some(value) = root
+            .get("pnpmfileChecksum")
+            .filter(|value| !value.is_null())
+        {
+            if !value.is_string() {
+                return Err(Error::new("pnpmfileChecksum must be a string"));
+            }
+            self.has_hook = true;
+        }
         let field = "ignoredOptionalDependencies";
         let Some(value) = root.get(field).filter(|value| !value.is_null()) else {
             return Ok(());
@@ -84,15 +116,28 @@ impl Omissions {
 
     #[inline]
     #[must_use]
-    pub fn cover(&self, manifest: &Json, name: &str) -> bool {
+    pub fn absence(&self, manifest: &Json, name: &str) -> Absence {
         let spec = |field| manifest.get(field)?.get(name)?.as_str();
         let optional = spec("optionalDependencies");
         let dev = spec("devDependencies");
         let Some(declared) = spec("dependencies").or(optional).or(dev) else {
-            return false;
+            return Absence::Unexplained;
         };
-        self.override_of(manifest, name, declared) == Some(OMITTED)
-            || (optional.is_some() && dev.is_none() && self.ignores(name))
+        let effective = self
+            .override_of(manifest, name, declared)
+            .unwrap_or(declared);
+        if effective == OMITTED || (self.excludes_links && effective.starts_with("link:")) {
+            return Absence::LeftOut;
+        }
+        let ignored = if optional.is_some() && dev.is_none() {
+            self.ignored(name)
+        } else {
+            Absence::Unexplained
+        };
+        if ignored == Absence::Unexplained && self.has_hook {
+            return Absence::Unsure(Doubt::Hook);
+        }
+        ignored
     }
 
     fn override_of(&self, manifest: &Json, name: &str, spec: &str) -> Option<&str> {
@@ -122,8 +167,8 @@ impl Omissions {
             .map(|entry| entry.value.as_str())
     }
 
-    // Why: pnpm sorts these patterns in the lock, so a name that both kinds match counts as kept.
-    fn ignores(&self, name: &str) -> bool {
+    // Why: pnpm applies these patterns in order but sorts them in the lock.
+    fn ignored(&self, name: &str) -> Absence {
         let (kept, ignored): (Vec<&str>, Vec<&str>) = self
             .ignored_optional
             .iter()
@@ -134,11 +179,15 @@ impl Omissions {
             .filter_map(|pattern| pattern.strip_prefix('!'))
             .any(|pattern| matches(pattern, name));
         let is_ignored = if ignored.is_empty() {
-            !kept.is_empty()
+            !kept.is_empty() && !is_kept
         } else {
             ignored.iter().any(|pattern| matches(pattern, name))
         };
-        is_ignored && !is_kept
+        match (is_ignored, is_kept) {
+            (true, false) => Absence::LeftOut,
+            (true, true) => Absence::Unsure(Doubt::PatternOrder),
+            (false, _) => Absence::Unexplained,
+        }
     }
 }
 
@@ -181,13 +230,15 @@ fn matches(pattern: &str, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::lock;
+    use super::{Absence, Doubt};
     use serde_json::json;
 
     #[test]
-    fn only_what_the_lock_says_pnpm_leaves_out_is_covered() {
+    fn only_what_the_lock_records_explains_a_missing_package() {
         let plain = json!({"name": "web", "version": "1.2.0", "dependencies": {"a": "^2.0.0"}});
         let nameless = json!({"dependencies": {"a": "^2.0.0"}});
         let linked = json!({"dependencies": {"a": "workspace:*"}});
+        let link = json!({"dependencies": {"a": "link:../a"}});
         let tagged = json!({"dependencies": {"a": "latest"}});
         let dev = json!({"devDependencies": {"a": "^2.0.0"}});
         let optional = json!({"optionalDependencies": {"a": "^2.0.0"}});
@@ -195,81 +246,271 @@ mod tests {
         let both = json!({"dependencies": {"a": "1.0.0"}, "optionalDependencies": {"a": "1.0.0"}});
         let kept_as_dev =
             json!({"devDependencies": {"a": "1.0.0"}, "optionalDependencies": {"a": "1.0.0"}});
-        for (recorded, manifest, name, covered) in [
-            ("", &plain, "a", false),
-            ("overrides: {a: '-'}", &plain, "a", true),
-            ("overrides: {a: '-'}", &dev, "a", true),
-            ("overrides: {a: '-'}", &optional, "a", true),
-            ("overrides: {a: '-'}", &plain, "b", false),
-            ("overrides: {a: 2.0.0}", &plain, "a", false),
-            ("overrides: {ab: '-'}", &plain, "a", false),
+        for (recorded, manifest, name, absence) in [
+            ("", &plain, "a", Absence::Unexplained),
+            ("overrides: {a: '-'}", &plain, "a", Absence::LeftOut),
+            ("overrides: {a: '-'}", &dev, "a", Absence::LeftOut),
+            ("overrides: {a: '-'}", &optional, "a", Absence::LeftOut),
+            ("overrides: {a: '-'}", &plain, "b", Absence::Unexplained),
+            ("overrides: {a: 2.0.0}", &plain, "a", Absence::Unexplained),
+            ("overrides: {ab: '-'}", &plain, "a", Absence::Unexplained),
             (
                 "overrides: {'@s/a-linux': '-'}",
                 &scoped,
                 "@s/a-linux",
-                true,
+                Absence::LeftOut,
             ),
-            ("overrides: {'a@2': '-'}", &plain, "a", true),
-            ("overrides: {'a@>=2 <3': '-'}", &plain, "a", true),
-            ("overrides: {'a@1': '-'}", &plain, "a", false),
-            ("overrides: {'a@2': '-'}", &linked, "a", false),
-            ("overrides: {'a@2': '-'}", &tagged, "a", false),
-            ("overrides: {'web>a': '-'}", &plain, "a", true),
-            ("overrides: {'web@1>a@2': '-'}", &plain, "a", true),
-            ("overrides: {'web@>=1>a': '-'}", &plain, "a", true),
+            ("overrides: {'a@2': '-'}", &plain, "a", Absence::LeftOut),
+            (
+                "overrides: {'a@>=2 <3': '-'}",
+                &plain,
+                "a",
+                Absence::LeftOut,
+            ),
+            ("overrides: {'a@1': '-'}", &plain, "a", Absence::Unexplained),
+            (
+                "overrides: {'a@2': '-'}",
+                &linked,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "overrides: {'a@2': '-'}",
+                &tagged,
+                "a",
+                Absence::Unexplained,
+            ),
+            ("overrides: {'web>a': '-'}", &plain, "a", Absence::LeftOut),
+            (
+                "overrides: {'web@1>a@2': '-'}",
+                &plain,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "overrides: {'web@>=1>a': '-'}",
+                &plain,
+                "a",
+                Absence::LeftOut,
+            ),
             (
                 "overrides: {'@s/web>@s/a-linux': '-'}",
                 &scoped,
                 "@s/a-linux",
-                true,
+                Absence::LeftOut,
             ),
-            ("overrides: {'web@2>a': '-'}", &plain, "a", false),
-            ("overrides: {'web@1>a': '-'}", &nameless, "a", false),
-            ("overrides: {'lib>a': '-'}", &plain, "a", false),
-            ("overrides: {'a>web': '-'}", &plain, "a", false),
-            ("overrides: {a: '-', 'web>a': 2.0.0}", &plain, "a", false),
-            ("overrides: {'web>a': '-', a: 2.0.0}", &plain, "a", true),
-            ("overrides: {a: 2.0.0, 'a@2': '-'}", &plain, "a", true),
-            ("overrides: {'a@2': '-', a: 2.0.0}", &plain, "a", false),
-            ("ignoredOptionalDependencies: [a]", &optional, "a", true),
-            ("ignoredOptionalDependencies: [a]", &both, "a", true),
-            ("ignoredOptionalDependencies: [a]", &plain, "a", false),
-            ("ignoredOptionalDependencies: [a]", &kept_as_dev, "a", false),
-            ("ignoredOptionalDependencies: [b]", &optional, "a", false),
-            ("ignoredOptionalDependencies: ['*']", &optional, "a", true),
+            (
+                "overrides: {'web@2>a': '-'}",
+                &plain,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "overrides: {'web@1>a': '-'}",
+                &nameless,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "overrides: {'lib>a': '-'}",
+                &plain,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "overrides: {'a>web': '-'}",
+                &plain,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "overrides: {a: '-', 'web>a': 2.0.0}",
+                &plain,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "overrides: {'web>a': '-', a: 2.0.0}",
+                &plain,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "overrides: {a: 2.0.0, 'a@2': '-'}",
+                &plain,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "overrides: {'a@2': '-', a: 2.0.0}",
+                &plain,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "ignoredOptionalDependencies: [a]",
+                &optional,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "ignoredOptionalDependencies: [a]",
+                &both,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "ignoredOptionalDependencies: [a]",
+                &plain,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "ignoredOptionalDependencies: [a]",
+                &kept_as_dev,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "ignoredOptionalDependencies: [b]",
+                &optional,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "ignoredOptionalDependencies: ['*']",
+                &optional,
+                "a",
+                Absence::LeftOut,
+            ),
             (
                 "ignoredOptionalDependencies: ['@s/*-linux']",
                 &scoped,
                 "@s/a-linux",
-                true,
+                Absence::LeftOut,
             ),
             (
                 "ignoredOptionalDependencies: ['@s/*-mac']",
                 &scoped,
                 "@s/a-linux",
-                false,
+                Absence::Unexplained,
             ),
-            ("ignoredOptionalDependencies: ['!b']", &optional, "a", true),
-            ("ignoredOptionalDependencies: ['!a']", &optional, "a", false),
+            (
+                "ignoredOptionalDependencies: ['!b']",
+                &optional,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "ignoredOptionalDependencies: ['!a']",
+                &optional,
+                "a",
+                Absence::Unexplained,
+            ),
             (
                 "ignoredOptionalDependencies: ['!b', '*']",
                 &optional,
                 "a",
-                true,
+                Absence::LeftOut,
             ),
             (
                 "ignoredOptionalDependencies: ['!a', '*']",
                 &optional,
                 "a",
-                false,
+                Absence::Unsure(Doubt::PatternOrder),
+            ),
+            (
+                "ignoredOptionalDependencies: ['!a', '*']",
+                &plain,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "ignoredOptionalDependencies: ['!a', '*']",
+                &kept_as_dev,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "ignoredOptionalDependencies: ['!a', 'b*']",
+                &optional,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "settings: {excludeLinksFromLockfile: true}",
+                &link,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "settings: {excludeLinksFromLockfile: false}",
+                &link,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "settings: {autoInstallPeers: true}",
+                &link,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "settings: {excludeLinksFromLockfile: true}",
+                &linked,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "settings: {excludeLinksFromLockfile: true}",
+                &plain,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "settings: {excludeLinksFromLockfile: true}\noverrides: {a: 'link:../a'}",
+                &plain,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "settings: {excludeLinksFromLockfile: true}\noverrides: {a: 2.0.0}",
+                &link,
+                "a",
+                Absence::Unexplained,
+            ),
+            (
+                "pnpmfileChecksum: sha256-a",
+                &plain,
+                "a",
+                Absence::Unsure(Doubt::Hook),
+            ),
+            ("pnpmfileChecksum: null", &plain, "a", Absence::Unexplained),
+            (
+                "pnpmfileChecksum: sha256-a",
+                &plain,
+                "b",
+                Absence::Unexplained,
+            ),
+            (
+                "pnpmfileChecksum: sha256-a\noverrides: {a: '-'}",
+                &plain,
+                "a",
+                Absence::LeftOut,
+            ),
+            (
+                "pnpmfileChecksum: sha256-a\nignoredOptionalDependencies: ['!a', '*']",
+                &optional,
+                "a",
+                Absence::Unsure(Doubt::PatternOrder),
             ),
         ] {
             let found = lock(&format!("lockfileVersion: '9.0'\n{recorded}\n"))
                 .expect(recorded)
                 .expect(recorded);
             assert_eq!(
-                found.omissions.cover(manifest, name),
-                covered,
+                found.omissions.absence(manifest, name),
+                absence,
                 "{recorded}: {name} in {manifest}"
             );
         }
@@ -280,6 +521,12 @@ mod tests {
         for (recorded, message) in [
             ("overrides: [a]", "overrides must be a mapping"),
             ("overrides: {a: 1}", "overrides.a must be a string"),
+            ("settings: [a]", "settings must be a mapping"),
+            (
+                "settings: {excludeLinksFromLockfile: 'yes'}",
+                "settings.excludeLinksFromLockfile must be true or false",
+            ),
+            ("pnpmfileChecksum: 1", "pnpmfileChecksum must be a string"),
             (
                 "ignoredOptionalDependencies: a",
                 "ignoredOptionalDependencies must be a list",

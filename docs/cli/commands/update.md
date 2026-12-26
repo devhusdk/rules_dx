@@ -229,7 +229,7 @@ Unused dependencies:
 
 - A script, plugin or type package that no target lists in `deps` or `data` shows as unused. Add its label to the target that needs it.
 - Cargo `path` dependencies are never reported.
-- When dx cannot tell, it prints `not checked:` with the reason, and JSON emits an `update_unchecked` notice. This does not change the exit code. It happens when a package has no label in the hub, when a set has no hub, or when there are no targets under the directory of a `package.json`:
+- When dx cannot tell, it prints `not checked:` with the reason, and JSON emits an `update_unchecked` notice. This does not change the exit code. It happens when a package has no label in the hub, when a set has no hub, when there are no targets under the directory of a `package.json`, or when `pnpm-lock.yaml` may lack a package on purpose (see below):
 
   ```text
   not checked: npm: tools/package.json: no targets under tools
@@ -237,7 +237,18 @@ Unused dependencies:
 
 - When dx needs the peers and cannot read `pnpm-lock.yaml`, the run fails and names the lock. It does not report the packages as unused.
 - The run also fails when a `package.json` declares a package that `pnpm-lock.yaml` does not list yet. The error names the lock and the package. Run `dx update --apply <set>` to refresh the lock, then run your command again.
-- A package that pnpm leaves out because you told it to does not fail the run. That is a package with the value `"-"` in `overrides`, or an optional one that `ignoredOptionalDependencies` names. dx reads both from `pnpm-lock.yaml`. When a name matches both a pattern and a `!` pattern in `ignoredOptionalDependencies`, dx expects the package in the lock.
+- A package that pnpm leaves out because you told it to does not fail the run. dx reads this from `pnpm-lock.yaml`:
+  - the package has the value `"-"` in `overrides`;
+  - it is optional and `ignoredOptionalDependencies` names it;
+  - it is a `link:` dependency and `excludeLinksFromLockfile` is `true`.
+- Sometimes the lock cannot tell dx whether pnpm left a package out on purpose. The run does not fail, `--prune` keeps the package, and dx prints it as `not checked:`. This happens when:
+  - you have a pnpmfile with hooks, because a hook can remove packages;
+  - an optional package matches both a pattern and a `!` pattern in `ignoredOptionalDependencies`, because the lock does not keep their order.
+
+  ```text
+  not checked: npm: left-pad (declared in web/package.json:12): the lock has no entry for it, maybe because a pnpmfile hook removes it
+  ```
+
 - When Bazel cannot read your BUILD files, the run fails with `cannot read the build graph` and Bazel's error. It still lists the outdated packages and failed lookups it found, and JSON emits an `update_failed` error.
 - Other sets: an entry is unused when no source under the manifest's directory uses it and no target's deps name it. It prints `unused: <set>: <name> (declared in <manifest>:<line>)`.
 - Entries in the manifest's own ignore list are not reported: `ignored` in `[package.metadata.cargo-machete]` or `[workspace.metadata.cargo-machete]` for `cargo`, `[tool.deptry.per_rule_ignores] DEP002` for `uv`.

@@ -4,7 +4,7 @@ use dx_adopt::dependency_sets::ResolvedSet;
 use dx_depcheck::DepcheckError;
 use dx_ecosystems::Language;
 use dx_error::{DxError, Location};
-use dx_lockfiles::pnpm::{self, Dependency, Lock};
+use dx_lockfiles::pnpm::{self, Absence, Dependency, Doubt, Lock};
 use std::path::Path;
 
 use crate::update_graph::{Links, package_link};
@@ -34,23 +34,15 @@ impl<'set> Peers<'set> {
                 self.set.name
             ))
         })?;
-        let lock = self
-            .lock
-            .get_or_init(|| read(self.workspace, path))
-            .as_ref()
-            .map_err(Clone::clone)?;
-        let root = path.rsplit_once('/').map_or("", |(parent, _)| parent);
+        let lock = self.lock(path)?;
+        let root = manifest_dir(path);
         let needed_in = |place: &str, entries: &[Dependency], passed: &BTreeSet<&str>| {
             lock.needed_peers(entries, &|name| {
                 passed.contains(name) || links.uses(&package_link(place, name))
             })
             .map_err(|error| unusable(path, &error))
         };
-        let importers: BTreeMap<String, &[Dependency]> = lock
-            .importers
-            .iter()
-            .map(|(key, entries)| (below(root, key), entries.as_slice()))
-            .collect();
+        let importers = importers(lock, root);
         for manifest in &self.set.manifests {
             let place = manifest_dir(manifest);
             if place == dir || dir == root {
@@ -75,6 +67,37 @@ impl<'set> Peers<'set> {
         Ok(needed)
     }
 
+    pub(super) fn doubts(&self, manifest: &str) -> Result<BTreeMap<String, Doubt>, DxError> {
+        let Some(path) = self
+            .set
+            .locks
+            .first()
+            .filter(|path| self.workspace.join(path).is_file())
+        else {
+            return Ok(BTreeMap::new());
+        };
+        let lock = self.lock(path)?;
+        let importers = importers(lock, manifest_dir(path));
+        let Some(locked) = importers.get(manifest_dir(manifest)) else {
+            return Ok(BTreeMap::new());
+        };
+        Ok(self
+            .absent(lock, manifest, locked)?
+            .into_iter()
+            .filter_map(|(name, absence)| match absence {
+                Absence::Unsure(doubt) => Some((name, doubt)),
+                Absence::LeftOut | Absence::Unexplained => None,
+            })
+            .collect())
+    }
+
+    fn lock(&self, path: &str) -> Result<&Lock, DxError> {
+        self.lock
+            .get_or_init(|| read(self.workspace, path))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
     fn check_locked(
         &self,
         path: &str,
@@ -90,22 +113,12 @@ impl<'set> Peers<'set> {
             located(path, None, DxError::failure(message))
         };
         let locked = entries.ok_or_else(|| stale(&format!("no importer for {manifest}")))?;
-        let unreadable = |error| depcheck_failed(self.workspace, manifest, None, error);
-        let file = self.workspace.join(manifest);
-        let mut missing: Vec<String> = dx_depcheck::declared(self.eco, &file)
-            .map_err(unreadable)?
+        let missing: Vec<String> = self
+            .absent(lock, manifest, locked)?
             .into_iter()
-            .map(|dep| dep.hub)
-            .filter(|name| locked.iter().all(|entry| entry.name != *name))
+            .filter(|&(_, absence)| absence == Absence::Unexplained)
+            .map(|(name, _)| name)
             .collect();
-        if missing.is_empty() {
-            return Ok(());
-        }
-        let text = dx_conflict::read_to_string(&file)
-            .map_err(|error| unreadable(DepcheckError::ManifestIo(error)))?;
-        let project = serde_json::from_str(&text)
-            .map_err(|error| unreadable(DepcheckError::ManifestJson(error)))?;
-        missing.retain(|name| !lock.omissions.cover(&project, name));
         if missing.is_empty() {
             return Ok(());
         }
@@ -114,6 +127,43 @@ impl<'set> Peers<'set> {
             missing.join(", ")
         )))
     }
+
+    fn absent(
+        &self,
+        lock: &Lock,
+        manifest: &str,
+        locked: &[Dependency],
+    ) -> Result<Vec<(String, Absence)>, DxError> {
+        let unreadable = |error| depcheck_failed(self.workspace, manifest, None, error);
+        let file = self.workspace.join(manifest);
+        let missing: Vec<String> = dx_depcheck::declared(self.eco, &file)
+            .map_err(unreadable)?
+            .into_iter()
+            .map(|dep| dep.hub)
+            .filter(|name| locked.iter().all(|entry| entry.name != *name))
+            .collect();
+        if missing.is_empty() {
+            return Ok(Vec::new());
+        }
+        let text = dx_conflict::read_to_string(&file)
+            .map_err(|error| unreadable(DepcheckError::ManifestIo(error)))?;
+        let project = serde_json::from_str(&text)
+            .map_err(|error| unreadable(DepcheckError::ManifestJson(error)))?;
+        Ok(missing
+            .into_iter()
+            .map(|name| {
+                let absence = lock.omissions.absence(&project, &name);
+                (name, absence)
+            })
+            .collect())
+    }
+}
+
+fn importers<'lock>(lock: &'lock Lock, root: &str) -> BTreeMap<String, &'lock [Dependency]> {
+    lock.importers
+        .iter()
+        .map(|(key, entries)| (below(root, key), entries.as_slice()))
+        .collect()
 }
 
 fn read(workspace: &Path, path: &str) -> Result<Lock, DxError> {

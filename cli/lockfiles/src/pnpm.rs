@@ -6,7 +6,7 @@ use crate::{Error, checked};
 
 mod omissions;
 
-pub use omissions::Omissions;
+pub use omissions::{Absence, Doubt, Omissions};
 
 const DEPENDENCY_SECTIONS: [&str; 3] = ["dependencies", "optionalDependencies", "devDependencies"];
 

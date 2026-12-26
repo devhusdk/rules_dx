@@ -7,7 +7,6 @@ load("//apple/private/xcode:version.bzl", "XCODE_VERSION", "version_matches")
 load("//cc/private:defs.bzl", "declare_cc_objc_library")
 load("//core:platform.bzl", "PLATFORM_LABELS", "moved_platform_transition", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources")
-load("//core:wrapper.bzl", "dx_with_tag")
 load(":validate.bzl", "sdk_errors")
 
 visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests", "//flutter/private"])
@@ -48,12 +47,12 @@ _OBJC_WARNINGS = [
     "-Wdeprecated-implementations",
 ]
 
-def app_objc_library(name, tags = [], **kwargs):
+def app_objc_library(name, **kwargs):
     """Declares the private objc_library an Apple bundle macro compiles its srcs in."""
     declare_cc_objc_library(
         name = name,
         copts = _OBJC_WARNINGS,
-        tags = dx_with_tag(tags, "manual"),
+        tags = ["manual"],
         visibility = ["//visibility:private"],
         **kwargs,
     )

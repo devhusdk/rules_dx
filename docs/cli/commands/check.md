@@ -13,6 +13,22 @@ dx check --report results=results.json
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing.
 
+## Run it in CI without installing dx
+
+`bazel build //...` and `bazel test //...` do not run the formatters, linters and type checkers of dx. Add this command to your CI job, in a repo where you ran [`dx init --apply`](init.md) and committed what it wrote:
+
+```sh
+bazel run @rules_dx//dx/launch:dx -- check //...
+```
+
+Bazel builds and runs dx, so the job needs no install step for it. The command exits nonzero when a check has findings. With `//...`, it also runs every test, so you do not need a separate `bazel test //...` step.
+
+Everything after the first `--` goes to dx. Put flags for Bazel after a second `--`:
+
+```sh
+bazel run @rules_dx//dx/launch:dx -- check //... -- --jobs=4
+```
+
 ## Usage
 
 ```text

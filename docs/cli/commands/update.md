@@ -236,6 +236,7 @@ Unused dependencies:
   ```
 
 - When dx needs the peers and cannot read `pnpm-lock.yaml`, the run fails and names the lock. It does not report the packages as unused.
+- The run also fails when a `package.json` declares a package that `pnpm-lock.yaml` does not list yet. The error names the lock and the package. Run `dx update --apply <set>` to refresh the lock, then run your command again.
 - When Bazel cannot read your BUILD files, the run fails with `cannot read the build graph` and Bazel's error. It still lists the outdated packages and failed lookups it found, and JSON emits an `update_failed` error.
 - Other sets: an entry is unused when no source under the manifest's directory uses it and no target's deps name it. It prints `unused: <set>: <name> (declared in <manifest>:<line>)`.
 - Entries in the manifest's own ignore list are not reported: `ignored` in `[package.metadata.cargo-machete]` or `[workspace.metadata.cargo-machete]` for `cargo`, `[tool.deptry.per_rule_ignores] DEP002` for `uv`.

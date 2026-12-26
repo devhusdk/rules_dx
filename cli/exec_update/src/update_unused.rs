@@ -209,7 +209,7 @@ fn label_key(label: &str) -> Option<String> {
     Some(format!("{package}:{name}"))
 }
 
-fn manifest_dir(manifest: &str) -> &str {
+pub(super) fn manifest_dir(manifest: &str) -> &str {
     manifest.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
@@ -589,7 +589,7 @@ pub(super) fn find(
             continue;
         };
         let inherited = inherited_crates(workspace, &target.set)?;
-        let peers = Peers::new(workspace, &target.set);
+        let peers = Peers::new(workspace, &target.set, eco);
         for manifest in &target.set.manifests {
             let hub = hub_of(workspace, &target.set, manifest)?;
             if matches!(hub, Hub::Scanned) {
@@ -643,7 +643,7 @@ fn find_by_scan(
         .collect())
 }
 
-fn depcheck_failed(
+pub(super) fn depcheck_failed(
     workspace: &Path,
     manifest: &str,
     lock: Option<&str>,
@@ -1280,7 +1280,7 @@ mod tests {
             "web",
             (
                 "web/pnpm-lock.yaml",
-                "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      '@types/node': {specifier: 1.0.0, version: 1.0.0}\n      left-pad: {specifier: 1.0.0, version: 1.0.0}\npackages:\n  '@types/node@1.0.0': {}\n  left-pad@1.0.0: {}\n",
+                "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      '@types/node': {specifier: 1.0.0, version: 1.0.0}\n      left-pad: {specifier: 1.0.0, version: 1.0.0}\npackages:\n  '@types/node@1.0.0': {}\n  left-pad@1.0.0: {}\nsnapshots:\n  '@types/node@1.0.0': {}\n  left-pad@1.0.0: {}\n",
             ),
         )];
         let cases: [Case<'_>; 7] = [
@@ -1337,7 +1337,7 @@ mod tests {
             "lib",
             (
                 "pnpm-lock.yaml",
-                "lockfileVersion: '9.0'\nimporters:\n  app:\n    dependencies:\n      '@acme/lib': {specifier: 'workspace:*', version: 'link:../lib'}\n  lib:\n    dependencies:\n      lodash: {specifier: 4.0.0, version: 4.0.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\npackages:\n  lodash@4.0.0: {}\n  react@18.0.0: {}\n",
+                "lockfileVersion: '9.0'\nimporters:\n  app:\n    dependencies:\n      '@acme/lib': {specifier: 'workspace:*', version: 'link:../lib'}\n  lib:\n    dependencies:\n      lodash: {specifier: 4.0.0, version: 4.0.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\npackages:\n  lodash@4.0.0: {}\n  react@18.0.0: {}\nsnapshots:\n  lodash@4.0.0: {}\n  react@18.0.0: {}\n",
             ),
         )];
         let cases: [Case<'_>; 4] = [
@@ -1393,6 +1393,12 @@ packages:
   ui@1.0.0:
     peerDependencies: {react-dom: '*', typescript: '*'}
     peerDependenciesMeta: {typescript: {optional: true}}
+snapshots:
+  left-pad@1.0.0: {}
+  react@18.0.0: {}
+  react-dom@18.0.0(react@18.0.0): {}
+  typescript@5.0.0: {}
+  ui@1.0.0(react-dom@18.0.0(react@18.0.0))(typescript@5.0.0): {}
 ";
 
     #[test]
@@ -1497,7 +1503,13 @@ packages:
             ),
             (
                 Content::Text(
-                    "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      react-dom: {specifier: 18.0.0, version: 18.0.0}\n",
+                    "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      react: {specifier: 18.0.0, version: 18.0.0}\n      react-dom: {specifier: 18.0.0, version: 18.0.0}\n",
+                ),
+                ErrorKind::Failure,
+            ),
+            (
+                Content::Text(
+                    "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      react: {specifier: 18.0.0, version: 18.0.0}\n      react-dom: {specifier: 18.0.0, version: 18.0.0}\npackages:\n  react@18.0.0: {}\n  react-dom@18.0.0: {}\n",
                 ),
                 ErrorKind::Failure,
             ),
@@ -1525,6 +1537,73 @@ packages:
                 ],
             };
             assert_unread(find(root, &[resolved], &query, &[]), kind, LOCK);
+        }
+    }
+
+    #[test]
+    fn a_declared_package_the_lock_lacks_is_an_error_that_says_how_to_refresh_it() {
+        const TOP: &str = "package.json";
+        const WEB: &str = "web/package.json";
+        const REACT: &str = "{\"dependencies\": {\"react\": \"18.0.0\"}}\n";
+        const DOM: &str = "{\"dependencies\": {\"react-dom\": \"18.0.0\"}}\n";
+        const BOTH: &str =
+            "{\"dependencies\": {\"react\": \"18.0.0\", \"react-dom\": \"18.0.0\"}}\n";
+        const NO_ENTRY: &str = "no entry for react-dom, declared in web/package.json";
+        const REACT_LOCKED: &str = "{dependencies: {react: {specifier: 18.0.0, version: 18.0.0}}}";
+        let react_in = |place: &str| format!("  {place}: {REACT_LOCKED}\n");
+        let full = Selection::Full;
+        let only_react = Selection::Packages(vec!["react".to_owned()]);
+        for (manifests, importers, request, detail) in [
+            (&[(WEB, BOTH)][..], react_in("web"), &full, NO_ENTRY),
+            (&[(WEB, BOTH)], react_in("web"), &only_react, NO_ENTRY),
+            (
+                &[(TOP, REACT), (WEB, DOM)],
+                format!("{}  web: {{}}\n", react_in(".")),
+                &full,
+                NO_ENTRY,
+            ),
+            (
+                &[(TOP, REACT), (WEB, DOM)],
+                react_in("."),
+                &full,
+                "no importer for web/package.json",
+            ),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let root = dir.path();
+            write_file(
+                root,
+                "pnpm-lock.yaml",
+                &format!(
+                    "lockfileVersion: '9.0'\nimporters:\n{importers}packages:\n  react@18.0.0: {{}}\nsnapshots:\n  react@18.0.0: {{}}\n"
+                ),
+            );
+            let mut resolved = target("npm", Ecosystem::Npm, manifests[0].0);
+            resolved.set.locks = vec!["pnpm-lock.yaml".to_owned()];
+            resolved.set.manifests = manifests
+                .iter()
+                .map(|&(path, text)| {
+                    write_file(root, path, text);
+                    path.to_owned()
+                })
+                .collect();
+            resolved.request = request.clone();
+            let query = GraphRules {
+                hub: "",
+                rules: &[
+                    ("//web:bin", &["//web:node_modules/react-dom"]),
+                    ("//:node_modules/react", &[]),
+                    ("//web:node_modules/react", &[]),
+                ],
+            };
+            let error = find(root, &[resolved], &query, &[]).expect_err(detail);
+            assert_eq!(error.kind(), ErrorKind::Failure, "{detail}");
+            assert_eq!(
+                error.message(),
+                format!(
+                    "read pnpm-lock.yaml: {detail}; refresh the lock with `dx update --apply npm`"
+                )
+            );
         }
     }
 

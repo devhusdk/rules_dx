@@ -1,21 +1,25 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::OnceCell;
 use dx_adopt::dependency_sets::ResolvedSet;
+use dx_ecosystems::Language;
 use dx_error::{DxError, Location};
 use dx_lockfiles::pnpm::{self, Dependency, Lock};
 use std::path::Path;
 
 use crate::update_graph::{Links, package_link};
+use crate::update_unused::{depcheck_failed, manifest_dir};
 
 pub(super) struct Peers<'set> {
+    eco: Language,
     lock: OnceCell<Result<Lock, DxError>>,
     set: &'set ResolvedSet,
     workspace: &'set Path,
 }
 
 impl<'set> Peers<'set> {
-    pub(super) const fn new(workspace: &'set Path, set: &'set ResolvedSet) -> Self {
+    pub(super) const fn new(workspace: &'set Path, set: &'set ResolvedSet, eco: Language) -> Self {
         Self {
+            eco,
             lock: OnceCell::new(),
             set,
             workspace,
@@ -41,29 +45,23 @@ impl<'set> Peers<'set> {
             })
             .map_err(|error| unusable(path, &error))
         };
-        let mut own = None;
-        let mut others = Vec::new();
-        for (key, entries) in &lock.importers {
-            let place = below(root, key);
-            if place == dir {
-                own = Some(entries);
-            } else {
-                others.push((place, entries));
+        let importers: BTreeMap<String, &[Dependency]> = lock
+            .importers
+            .iter()
+            .map(|(key, entries)| (below(root, key), entries.as_slice()))
+            .collect();
+        for manifest in &self.set.manifests {
+            let place = manifest_dir(manifest);
+            if place == dir || dir == root {
+                self.check_locked(path, manifest, importers.get(place).copied())?;
             }
         }
-        let entries = own.ok_or_else(|| {
-            let detail = format!("no importer for {dir:?}");
-            located(
-                path,
-                None,
-                DxError::failure(format!("read {path}: {detail}")),
-            )
-        })?;
+        let entries = importers.get(dir).copied().unwrap_or_default();
         let mut passed = BTreeSet::new();
         // Why: pnpm gives a workspace package the root's dependency for a peer it does not declare.
         if dir == root {
-            for (place, theirs) in others {
-                let peers = needed_in(&place, theirs, &BTreeSet::new())?;
+            for (place, theirs) in importers.iter().filter(|(place, _)| *place != dir) {
+                let peers = needed_in(place, theirs, &BTreeSet::new())?;
                 passed.extend(
                     peers
                         .into_iter()
@@ -74,6 +72,36 @@ impl<'set> Peers<'set> {
         let mut needed = needed_in(dir, entries, &passed)?;
         needed.append(&mut passed);
         Ok(needed)
+    }
+
+    fn check_locked(
+        &self,
+        path: &str,
+        manifest: &str,
+        entries: Option<&[Dependency]>,
+    ) -> Result<(), DxError> {
+        let stale = |detail: &str| {
+            let message = format!(
+                "read {path}: {detail}; refresh the lock with `dx update --apply {}`",
+                self.set.name
+            );
+            located(path, None, DxError::failure(message))
+        };
+        let locked = entries.ok_or_else(|| stale(&format!("no importer for {manifest}")))?;
+        let missing: Vec<String> =
+            dx_depcheck::declared(self.eco, &self.workspace.join(manifest))
+                .map_err(|error| depcheck_failed(self.workspace, manifest, None, error))?
+                .into_iter()
+                .map(|dep| dep.hub)
+                .filter(|name| locked.iter().all(|entry| entry.name != *name))
+                .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(stale(&format!(
+            "no entry for {}, declared in {manifest}",
+            missing.join(", ")
+        )))
     }
 }
 

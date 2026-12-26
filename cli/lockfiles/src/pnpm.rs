@@ -46,6 +46,7 @@ pub struct Lock {
     pub links: Vec<Link>,
     pub packages: Vec<Package>,
     pub peers: BTreeMap<String, BTreeSet<String>>,
+    pub transitive_peers: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Lock {
@@ -79,11 +80,11 @@ impl Lock {
             .as_ref()
             .and_then(|found| self.peers.get(found))
             .ok_or_else(|| Error::new(format!("no package `{key}`")))?;
-        Ok(own
-            .iter()
-            .chain(self.peers.get(&key).into_iter().flatten())
-            .map(String::as_str)
-            .collect())
+        let transitive = self
+            .transitive_peers
+            .get(&key)
+            .ok_or_else(|| Error::new(format!("no snapshot `{key}`")))?;
+        Ok(own.iter().chain(transitive).map(String::as_str).collect())
     }
 }
 
@@ -149,12 +150,18 @@ fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {
     for (key, detail) in section(root, "snapshots", "snapshots")?
         .into_iter()
         .flatten()
-        .filter(|(_, detail)| !detail.is_null())
     {
         let snapshot_key = text_key(key, "snapshots")?;
+        let transitive = lock
+            .transitive_peers
+            .entry(snapshot_key.to_owned())
+            .or_default();
+        if detail.is_null() {
+            continue;
+        }
         let place = format!("snapshot '{snapshot_key}'");
         let snapshot = mapping(detail, &place)?;
-        note_transitive_peers(snapshot_key, snapshot, &place, lock)?;
+        note_transitive_peers(snapshot, &place, transitive)?;
         for field in ["dependencies", "optionalDependencies"] {
             let field_place = format!("{place} {field}");
             for (name, locked) in section(snapshot, field, &field_place)?
@@ -170,10 +177,9 @@ fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {
 }
 
 fn note_transitive_peers(
-    key: &str,
     snapshot: &Mapping,
     place: &str,
-    lock: &mut Lock,
+    peers: &mut BTreeSet<String>,
 ) -> Result<(), Error> {
     const FIELD: &str = "transitivePeerDependencies";
     let Some(value) = snapshot.get(FIELD).filter(|value| !value.is_null()) else {
@@ -182,7 +188,6 @@ fn note_transitive_peers(
     let names = value
         .as_sequence()
         .ok_or_else(|| Error::new(format!("{place} {FIELD} must be a list")))?;
-    let peers = lock.peers.entry(key.to_owned()).or_default();
     for name in names {
         let text = name
             .as_str()
@@ -352,6 +357,7 @@ mod tests {
                     ("a@1.0.0".to_owned(), BTreeSet::new()),
                     ("@s/b@2.0.0".to_owned(), BTreeSet::new()),
                 ]),
+                transitive_peers: BTreeMap::new(),
             }))
         );
     }
@@ -405,6 +411,7 @@ mod tests {
                 links: Vec::new(),
                 packages: Vec::new(),
                 peers: BTreeMap::new(),
+                transitive_peers: BTreeMap::new(),
             }))
         );
     }
@@ -486,14 +493,37 @@ snapshots:
 
     #[test]
     fn a_used_package_the_lock_does_not_describe_is_an_error() {
-        let text = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a: {specifier: ^1.0.0, version: 1.0.0}\n";
-        let found = lock(text).expect("lock").expect("content");
-        let entries = &found.importers["."];
-        assert_eq!(
-            found.needed_peers(entries, &|_| true),
-            Err(Error::new("no package `a@1.0.0`"))
-        );
-        assert_eq!(found.needed_peers(entries, &|_| false), Ok(BTreeSet::new()));
+        const IMPORTER: &str = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a: {specifier: ^1.0.0, version: 1.0.0(b@1.0.0)}\n";
+        for (rest, message) in [
+            ("", "no package `a@1.0.0(b@1.0.0)`"),
+            (
+                "snapshots:\n  a@1.0.0(b@1.0.0): {}\n",
+                "no package `a@1.0.0(b@1.0.0)`",
+            ),
+            (
+                "packages:\n  a@1.0.0: {}\n",
+                "no snapshot `a@1.0.0(b@1.0.0)`",
+            ),
+            (
+                "packages:\n  a@1.0.0: {}\nsnapshots:\n  a@1.0.0: {}\n",
+                "no snapshot `a@1.0.0(b@1.0.0)`",
+            ),
+        ] {
+            let found = lock(&format!("{IMPORTER}{rest}"))
+                .expect(message)
+                .expect(message);
+            let entries = &found.importers["."];
+            assert_eq!(
+                found.needed_peers(entries, &|_| true),
+                Err(Error::new(message)),
+                "{rest}"
+            );
+            assert_eq!(
+                found.needed_peers(entries, &|_| false),
+                Ok(BTreeSet::new()),
+                "{rest}"
+            );
+        }
     }
 
     #[test]

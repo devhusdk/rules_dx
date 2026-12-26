@@ -55,6 +55,7 @@ def _fsharplint_context(target, ctx, what):
     ctx.actions.write(
         output = context,
         content = json.encode({
+            "assembly": runtime.name,
             "defines": fsharp_compile_defines(ctx.rule.attr._target_framework[BuildSettingInfo].value, ctx.rule.attr.target_frameworks, ctx.rule.attr.defines),
             "langversion": ctx.rule.attr.langversion,
             "refs": ["dx-fsharplint/ref/%d-%s" % (index, lib.basename) for index, lib in enumerate(refs)],

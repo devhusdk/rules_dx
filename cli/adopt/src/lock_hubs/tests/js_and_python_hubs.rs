@@ -132,6 +132,49 @@ fn nested_uv_and_pnpm_locks_get_their_own_projects() {
     );
 }
 
+#[test]
+fn an_npmrc_beside_a_pnpm_lock_is_declared_without_its_content() {
+    let manifest = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+    let secret = "not-a-real-token";
+    let npmrc = format!("//registry.example/:_authToken={secret}\n");
+    let hubs = plan(&[
+        (expand("<npm:lock>"), ""),
+        (expand("<npm:manifest>"), manifest),
+        (".npmrc", npmrc.as_str()),
+        (expand("docs/<npm:lock>"), ""),
+        (expand("docs/<npm:manifest>"), manifest),
+        (expand("web/app/<npm:lock>"), ""),
+        (expand("web/app/<npm:manifest>"), manifest),
+        ("web/app/.npmrc", npmrc.as_str()),
+    ]);
+    let with_npmrc = |name: &str, package: &str| {
+        tag(
+            "npm_translate_lock",
+            vec![
+                ("name", string(name)),
+                (
+                    "pnpm_lock",
+                    string(&format!("{package}:{}", expand("<npm:lock>"))),
+                ),
+                ("npmrc", string(&format!("{package}:.npmrc"))),
+            ],
+        )
+    };
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "npm",
+            vec![
+                with_npmrc("npm", "//"),
+                npm_lock("npm_docs", "//docs"),
+                with_npmrc("npm_web_app", "//web/app"),
+            ],
+            &["npm", "npm_docs", "npm_web_app"]
+        )]
+    );
+    assert!(!format!("{hubs:?}").contains(secret));
+}
+
 fn npm_lock(name: &str, package: &str) -> dx_module_bazel::NewTag {
     tag(
         "npm_translate_lock",

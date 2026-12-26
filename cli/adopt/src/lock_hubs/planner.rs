@@ -22,6 +22,8 @@ pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
     "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
 ];
 
+const NPMRC: &str = ".npmrc";
+
 struct Planner<'plan> {
     files: &'plan [&'plan ModuleFile],
     notes: Vec<String>,
@@ -299,10 +301,11 @@ impl Planner<'_> {
             let hub = npm_hub_name(npm, &dir, &|name| {
                 existing.contains(&name) || hubs.iter().any(|planned| planned == name)
             });
-            tags.push(tag(
-                "npm_translate_lock",
-                vec![("name", string(&hub)), ("pnpm_lock", string(&lock))],
-            ));
+            let mut attributes = vec![("name", string(&hub)), ("pnpm_lock", string(&lock))];
+            if self.exists(&in_dir(&dir, NPMRC)) {
+                attributes.push(("npmrc", string(&dir_label(&dir, NPMRC))));
+            }
+            tags.push(tag("npm_translate_lock", attributes));
             hubs.push(hub);
         }
         if tags.is_empty() {

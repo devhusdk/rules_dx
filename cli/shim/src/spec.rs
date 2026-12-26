@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use dx_process::BazelHead;
-use dx_process::rc::{RemoteSetup, configure_real_in};
+use dx_process::rc::{RemoteSetup, configure_real_in, current};
 use dx_process::slot_pool::worktree_lane;
 use dx_worktree::pool::lease_for_dir;
 use serde::{Deserialize, Serialize};
@@ -92,13 +92,28 @@ impl Spec {
     #[inline]
     #[must_use]
     pub fn first_flags(&self, root: &Path, startup: &[String]) -> Flags {
+        self.configure(root);
+        let head = BazelHead::new(self.options.clone(), Vec::new(), startup.to_vec());
+        Flags::of_build(&head.argv(VERB))
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn without_unusable_cache(&self, root: &Path, flags: &Flags) -> Flags {
+        self.configure(root);
+        let mut usable = flags.clone();
+        usable
+            .options
+            .extend(current().remote_cache_off(VERB, &flags.options));
+        usable
+    }
+
+    fn configure(&self, root: &Path) {
         let env_get = |name: &str| env::var(name).ok();
         let lane = lease_for_dir(root).map(|_| worktree_lane(&env_get));
         let key_header = || dx_settings::load(root).map(|settings| settings.cache_key_header);
         let remote = RemoteSetup::new(&self.options, &|_, _| false, &key_header);
         configure_real_in(root, lane, Some(&remote));
-        let head = BazelHead::new(self.options.clone(), Vec::new(), startup.to_vec());
-        Flags::of_build(&head.argv(VERB))
     }
 
     #[inline]

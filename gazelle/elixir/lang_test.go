@@ -112,8 +112,8 @@ func TestGenerateWithoutMixLeavesRulesAlone(t *testing.T) {
 `)
 	tree := map[string]string{"lib/app.ex": "defmodule App do\nend\n"}
 	result := generate(t, NewLanguage(), "apps/app", file, tree)
-	if len(result.Gen) != 0 || len(result.Empty) != 0 {
-		t.Fatalf("gen = %d empty = %d, want nothing", len(result.Gen), len(result.Empty))
+	if got := summary(result); got != "elixir_app:app:lib/app.ex" || len(result.Empty) != 0 {
+		t.Fatalf("rules = %s (empty %d), want the app as written", got, len(result.Empty))
 	}
 }
 

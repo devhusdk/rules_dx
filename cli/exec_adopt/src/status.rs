@@ -382,6 +382,11 @@ fn remote_cache_check(
         Err(problem) => return check("warn", problem.to_string(), problem.hint().to_owned()),
     };
     let url = state.cache.url.clone();
+    let key = if state.key_accepted {
+        "accepted key"
+    } else {
+        "untested key"
+    };
     let credential = match &state.status {
         RemoteStatus::TurnedOff => {
             return check(
@@ -390,7 +395,7 @@ fn remote_cache_check(
                 format!("unset {OFF_ENV}"),
             );
         }
-        RemoteStatus::MissingKey(_) => {
+        RemoteStatus::MissingKey(_) | RemoteStatus::RejectedKey(_) => {
             let message = state.gap().unwrap_or_default();
             let (detail, hint) = message.split_once("; ").unwrap_or((&message, ""));
             return check("warn", detail.to_owned(), hint.to_owned());
@@ -402,8 +407,8 @@ fn remote_cache_check(
                 "make the user cache directory writable".to_owned(),
             );
         }
-        RemoteStatus::Active(Credential::Env(name)) => format!("key from {name}"),
-        RemoteStatus::Active(Credential::File(path)) => format!("key from {}", path.display()),
+        RemoteStatus::Active(Credential::Env(name)) => format!("{key} from {name}"),
+        RemoteStatus::Active(Credential::File(path)) => format!("{key} from {}", path.display()),
         RemoteStatus::Active(Credential::NotNeeded) => "no key needed".to_owned(),
         RemoteStatus::Active(Credential::RcFiles) => "credentials from the rc files".to_owned(),
     };
@@ -853,7 +858,7 @@ mod tests {
         fs::write(&key, "s3cr3t-value\n").expect("key");
         let fresh = remote_cache_check(root, &keyed(), &|_| true);
         let reached = format!(
-            "grpcs://remote.buildbuddy.io reachable; key from {}",
+            "grpcs://remote.buildbuddy.io reachable; untested key from {}",
             key.display()
         );
         assert_eq!(
@@ -895,13 +900,49 @@ mod tests {
             (
                 "warn",
                 format!(
-                    "grpcs://remote.buildbuddy.io unreachable; key from {}; {last_run}",
+                    "grpcs://remote.buildbuddy.io unreachable; untested key from {}; {last_run}",
                     key.display()
                 ),
                 "check the network path to remote.buildbuddy.io:443; builds run locally until it answers"
             )
         );
-        for check in [missing, fresh, ok, down] {
+        let with_state = |change: &dyn Fn(&mut RemoteState)| {
+            let mut changed = keyed();
+            if let Ok(Some(state)) = changed.remote.as_mut() {
+                change(state);
+            }
+            remote_cache_check(root, &changed, &|_| true)
+        };
+        let accepted = with_state(&|state| state.key_accepted = true);
+        assert_eq!(
+            (accepted.status.as_str(), accepted.detail.clone()),
+            (
+                "ok",
+                format!(
+                    "grpcs://remote.buildbuddy.io reachable; accepted key from {}; {last_run}",
+                    key.display()
+                )
+            )
+        );
+        let rejected = with_state(&|state| {
+            state.status = RemoteStatus::RejectedKey(Credential::File(key.clone()));
+        });
+        assert_eq!(
+            (
+                rejected.status.as_str(),
+                rejected.detail.clone(),
+                rejected.hint.as_str()
+            ),
+            (
+                "warn",
+                format!(
+                    "remote cache grpcs://remote.buildbuddy.io is off: it rejected the key from {}",
+                    key.display()
+                ),
+                "write a working key to that file"
+            )
+        );
+        for check in [missing, fresh, ok, down, accepted, rejected] {
             assert!(!check.detail.contains("s3cr3t") && !check.hint.contains("s3cr3t"));
         }
     }

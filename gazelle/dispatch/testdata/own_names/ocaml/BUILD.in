@@ -1,0 +1,19 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
+
+ocaml_module(
+    name = "models",
+    src = "model.ml",
+    module_name = "Model",
+)
+
+ocaml_module(
+    name = "views",
+    src = "view.ml",
+    module_name = "View",
+)
+
+ocaml_test(
+    name = "suite",
+    size = "small",
+    main = "view_test.ml",
+)

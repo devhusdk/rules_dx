@@ -335,6 +335,7 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 		common.TakeMissingMains()
 		common.TakeLostDeps()
 		common.TakeUncheckedFiles()
+		before := build
 		merged = Merge(t, newLanguage, args, build)
 		for _, check := range []struct {
 			name    string
@@ -354,7 +355,7 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 		}
 		build = string(merged.Format())
 		common.TakeDepNotices()
-		resolved, refusals := resolveMerged(t, newLanguage, root, rel, build, args.RegularFiles, args.Subdirs)
+		resolved, refusals := resolveMerged(t, newLanguage, root, rel, before, args.RegularFiles, args.Subdirs)
 		if !slices.Equal(refusals, step.Refused) {
 			t.Errorf("step %d: refusals = %q, want %q", i, refusals, step.Refused)
 		}
@@ -364,6 +365,12 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 		}
 		if !slices.Equal(notices, step.Notices) {
 			t.Errorf("step %d: dep notices = %q, want %q", i, notices, step.Notices)
+		}
+		if len(refusals) == 0 {
+			if again, _ := resolveMerged(t, newLanguage, root, rel, resolved, args.RegularFiles, args.Subdirs); again != resolved {
+				t.Errorf("step %d: a second run changed\n%s\nto\n%s", i, resolved, again)
+			}
+			common.TakeDepNotices()
 		}
 		if step.Resolved != "" && resolved != step.Resolved {
 			t.Errorf("step %d: resolved\n%s\nwant\n%s", i, resolved, step.Resolved)

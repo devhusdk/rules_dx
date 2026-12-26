@@ -4,6 +4,7 @@ mod tests {
     #[cfg(unix)]
     use core::time::Duration;
     use dx_testing::CommandExt as _;
+    use dx_testing::http::{GRPC_ACCEPTS, GRPC_REJECTS, grpc_cache};
     use std::env;
     use std::fs;
     use std::io::Write as _;
@@ -25,7 +26,8 @@ mod tests {
     const SPEC: &str = r#"{"binary": "bazel-bin/cli/cli/dx", "flags": ".cache/dx/shim_flags.json", "target": "//cli/cli:dx"}"#;
 
     const CACHED_MODULE: &str = "module(name = \"rules_dx\")\ndx = use_extension(\"//core:extensions.bzl\", \"dx\")\ndx.settings(cache_key_header = \"x-buildbuddy-api-key\")\n";
-    const CACHED_RC: &str = "common:dx_remote_cache --remote_cache=grpcs://remote.buildbuddy.io\n";
+    const CACHE: &str = "--config=dx_remote_cache";
+    const KEY: (&str, &str) = ("DX_REMOTE_CACHE_KEY", "secret-key");
 
     struct Fixture {
         cache: dx_test_scratch::TempDir,
@@ -509,46 +511,89 @@ mod tests {
         assert_eq!(fixture.server.hits(), 0usize);
     }
 
+    fn cached_build(answer: &'static str, vars: &[(&str, &str)], recorded: &[&str]) -> Vec<String> {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (port, _log) = grpc_cache(move |_| answer).expect("cache");
+        fs::write(root.join("MODULE.bazel"), CACHED_MODULE).expect("module");
+        fs::write(
+            root.join(".bazelrc"),
+            format!("common:dx_remote_cache --remote_cache=grpc://127.0.0.1:{port}\n"),
+        )
+        .expect("bazelrc");
+        write_spec(
+            root,
+            r#"{"binary": "bazel-bin/cli/cli/dx", "flags": "f.json", "options": ["--config=dev"], "target": "//cli/cli:dx"}"#,
+        );
+        if !recorded.is_empty() {
+            let options = recorded.iter().map(|&flag| flag.to_owned()).collect();
+            spec::Spec::read(root)
+                .expect("spec")
+                .write_flags(root, &spec::Flags::new(Vec::new(), options))
+                .expect("flags");
+        }
+        fixture.place_built_dx();
+        let (bin, log) = Fixture::stub_bazel();
+        let output = fixture
+            .command(root, &["x"])
+            .env("PATH", bin.path())
+            .env("DX_STUB_CALLS", &log)
+            .envs(vars.iter().copied())
+            .run_output()
+            .expect("run launcher");
+        dx_testing::assert_success(&output);
+        let call = fs::read_to_string(&log).expect("log");
+        assert!(!call.contains(KEY.1), "the key is in the arguments");
+        let words: Vec<String> = call.split_whitespace().map(str::to_owned).collect();
+        assert_eq!(words.last().map(String::as_str), Some("//cli/cli:dx"));
+        words
+    }
+
     #[test]
-    fn the_first_build_of_a_fresh_clone_uses_the_remote_cache_when_a_key_is_set() {
-        const KEY: (&str, &str) = ("BUILDBUDDY_API_KEY", "secret-key");
-        const CACHE: &str = "--config=dx_remote_cache";
+    fn the_first_build_of_a_fresh_clone_uses_the_remote_cache_when_a_key_works() {
         const READ_ONLY: &str = "--noremote_upload_local_results";
-        for (vars, cache, read_only) in [
-            (vec![], false, false),
-            (vec![KEY], true, false),
-            (vec![KEY, ("DX_REMOTE_CACHE_OFF", "1")], false, false),
-            (vec![KEY, ("DX_REMOTE_CACHE_READ_ONLY", "1")], true, true),
+        for (vars, answer, cache, read_only) in [
+            (vec![], GRPC_ACCEPTS, false, false),
+            (vec![KEY], GRPC_ACCEPTS, true, false),
+            (vec![KEY], GRPC_REJECTS, false, false),
+            (
+                vec![KEY, ("DX_REMOTE_CACHE_OFF", "1")],
+                GRPC_ACCEPTS,
+                false,
+                false,
+            ),
+            (
+                vec![KEY, ("DX_REMOTE_CACHE_READ_ONLY", "1")],
+                GRPC_ACCEPTS,
+                true,
+                true,
+            ),
         ] {
-            let fixture = Fixture::new();
-            let root = fixture.workspace.path();
-            fs::write(root.join("MODULE.bazel"), CACHED_MODULE).expect("module");
-            fs::write(root.join(".bazelrc"), CACHED_RC).expect("bazelrc");
-            write_spec(
-                root,
-                r#"{"binary": "bazel-bin/cli/cli/dx", "flags": "f.json", "options": ["--config=dev"], "target": "//cli/cli:dx"}"#,
-            );
-            fixture.place_built_dx();
-            let (bin, log) = Fixture::stub_bazel();
-            let output = fixture
-                .command(root, &["x"])
-                .env("PATH", bin.path())
-                .env("DX_STUB_CALLS", &log)
-                .envs(vars.iter().copied())
-                .run_output()
-                .expect("run launcher");
-            dx_testing::assert_success(&output);
-            let call = fs::read_to_string(&log).expect("log");
-            let words = call.split_whitespace().collect::<Vec<_>>();
+            let words = cached_build(answer, &vars, &[]);
             for (flag, wanted) in [
                 ("--config=dev", true),
                 (CACHE, cache),
                 (READ_ONLY, read_only),
             ] {
-                assert_eq!(words.contains(&flag), wanted, "{vars:?} {flag}: {call}");
+                assert_eq!(
+                    words.iter().any(|word| word == flag),
+                    wanted,
+                    "{vars:?} {flag}: {words:?}"
+                );
             }
-            assert_eq!(words.last(), Some(&"//cli/cli:dx"));
-            assert!(!call.contains(KEY.1), "the key is in the arguments");
+        }
+    }
+
+    #[test]
+    fn recorded_flags_lose_the_remote_cache_once_the_key_is_rejected() {
+        for (answer, want) in [
+            (GRPC_ACCEPTS, vec!["build", CACHE, "//cli/cli:dx"]),
+            (
+                GRPC_REJECTS,
+                vec!["build", CACHE, "--remote_cache=", "//cli/cli:dx"],
+            ),
+        ] {
+            assert_eq!(cached_build(answer, &[KEY], &[CACHE]), want);
         }
     }
 

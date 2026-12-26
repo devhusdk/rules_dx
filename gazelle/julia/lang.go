@@ -67,11 +67,11 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func (l *juliaLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
+func (l *juliaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind || r.Name() == "" {
 		return nil
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: r.Name()}}
+	return l.Indexed(r, f, []resolve.ImportSpec{{Lang: languageName, Imp: packageName(r)}})
 }
 
 func listSources(args language.GenerateArgs, dir string) ([]string, error) {
@@ -120,7 +120,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		rep.Fail(common.InPackage(args.Rel), "julia: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	planned, err := planPackage(args, kinds)
+	adopting := newAdopter(args, kinds, rep)
+	planned, err := planPackage(args, kinds, adopting)
 	if err != nil {
 		return fail(err)
 	}
@@ -149,6 +150,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		common.MarkFixtureTestonly(args, p.Rule)
 		planned.add(p.Rule, common.ReadImports(args, languageName, p.Reads, p.Parse, rep))
 	}
+	rep.Adopt(adopting.adoption())
 	result := language.GenerateResult{Gen: planned.rules}
 	for _, imports := range planned.imports {
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
@@ -156,7 +158,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.MergeStaleOwned(args, result, kinds, owns)
 }
 
-func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (packageRules, error) {
+func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, adopting *adopter) (packageRules, error) {
 	if !slices.Contains(args.RegularFiles, ProjectFile) {
 		return packageRules{owns: common.OwnsByName(args, "")}, nil
 	}
@@ -178,15 +180,17 @@ func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 	if err != nil {
 		return fail("%v", err)
 	}
+	name, testName := project.Name, project.Name+"_test"
+	conventional := adopting.owns(name, testName)
 	if len(srcs) == 0 {
-		return packageRules{owns: Owns}, nil
+		return packageRules{owns: conventional}, nil
 	}
 	entry := SrcDir + "/" + project.Name + ".jl"
 	if !slices.Contains(srcs, entry) {
 		return fail("%s has no %s, which the package %s needs as its entry file", ProjectFile, entry, project.Name)
 	}
 	if srcs = common.Placeable(args, kinds, srcs); !slices.Contains(srcs, entry) {
-		return packageRules{owns: Owns}, nil
+		return packageRules{owns: conventional}, nil
 	}
 	exts, err := listSources(args, ExtDir)
 	if err != nil {
@@ -227,15 +231,23 @@ func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 			return fail("%v", checkErr)
 		}
 	}
-	name := project.Name
-	testName := name + "_test"
-	planned := packageRules{owns: Owns}
-	lib := rule.NewRule(LibraryKind, name)
-	lib.SetAttr("srcs", append(exts, srcs...))
-	lib.SetAttr("data", []string{ProjectFile})
-	common.MarkFixtureTestonly(args, lib)
-	planned.add(lib, slices.Sorted(maps.Keys(project.Deps)))
+	var owned []string
+	planned := packageRules{}
+	if srcs = adopting.sources(LibraryKind, name, entry, append(exts, srcs...)); len(srcs) > 0 {
+		owned = append(owned, name)
+		lib := rule.NewRule(LibraryKind, name)
+		lib.SetAttr("srcs", srcs)
+		lib.SetAttr("data", []string{ProjectFile})
+		common.MarkFixtureTestonly(args, lib)
+		planned.add(lib, slices.Sorted(maps.Keys(project.Deps)))
+	}
+	if tests == nil {
+		owned = append(owned, testName)
+	} else if tests = adopting.sources(TestKind, testName, TestEntry, tests); len(tests) == 0 {
+		tests = nil
+	}
 	if tests != nil {
+		owned = append(owned, testName)
 		test := rule.NewRule(TestKind, testName)
 		test.SetAttr("srcs", tests)
 		if len(tests) > 1 {
@@ -243,6 +255,7 @@ func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 		}
 		planned.add(test, append([]string{name}, slices.Sorted(maps.Keys(testDeps))...))
 	}
+	planned.owns = adopting.owns(owned...)
 	return planned, nil
 }
 

@@ -5,6 +5,7 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_library", "ocaml_module", "ocaml_signature")
 load("//ocaml/private:dune.bzl", "dx_dune_build", "ocaml_dune_library")
+load("//ocaml/private/coverage:bytecode.bzl", "bisect_bytecode_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_PUBLIC", "VIS_TOOLS")
 load(":marker.bzl", "ocaml_executable_marker")
@@ -39,8 +40,21 @@ ocaml_dune_library(
 )
 
 ocaml_executable_marker(
-    name = "bisect_driver",
+    name = "bisect_driver_native",
     exe = ":bisect_driver_exe",
+)
+
+bisect_bytecode_tool(
+    name = "bisect_driver_bytecode",
+    tool = "driver",
+)
+
+alias(
+    name = "bisect_driver",
+    actual = select({
+        ":windows_arm64": ":bisect_driver_bytecode",
+        "//conditions:default": ":bisect_driver_native",
+    }),
     visibility = VIS_PUBLIC,
 )
 
@@ -128,6 +142,7 @@ platform_settings(
         "linux_x86_64",
         "linux_arm64",
         "macos_arm64",
+        "windows_arm64",
         "windows_x86_64",
     ],
 )
@@ -138,6 +153,7 @@ selects.config_setting_group(
         ":linux_x86_64",
         ":linux_arm64",
         ":macos_arm64",
+        ":windows_arm64",
         ":windows_x86_64",
     ],
 )

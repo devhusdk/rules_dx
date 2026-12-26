@@ -3,6 +3,7 @@
 mod tests;
 
 use core::time::Duration;
+use dx_digest::sha256_hex;
 use dx_path::host::Os;
 use std::fs;
 use std::io;
@@ -10,12 +11,14 @@ use std::net::{TcpStream, ToSocketAddrs as _};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::remote_key::{self, KeyAnswer};
+
 pub const KEY_ENV: &str = "DX_REMOTE_CACHE_KEY";
 pub const OFF_ENV: &str = "DX_REMOTE_CACHE_OFF";
 pub const BUILDBUDDY_KEY_ENV: &str = "BUILDBUDDY_API_KEY";
 
 const REACH_TIMEOUT: Duration = Duration::from_secs(2);
-const REACH_FRESH: Duration = Duration::from_secs(300);
+const MEMO_FRESH: Duration = Duration::from_secs(300);
 const DOWNLOAD_FLAGS: [&str; 4] = [
     "--remote_download_outputs",
     "--remote_download_toplevel",
@@ -57,6 +60,7 @@ pub enum RemoteStatus {
     Active(Credential),
     HelperFailed(String),
     MissingKey(Option<PathBuf>),
+    RejectedKey(Credential),
     TurnedOff,
 }
 
@@ -86,6 +90,7 @@ pub struct RemoteState {
     pub cache: RemoteCache,
     pub helper: Option<PathBuf>,
     pub host: String,
+    pub key_accepted: bool,
     pub key_envs: Vec<&'static str>,
     pub key_files: Vec<PathBuf>,
     pub port: u16,
@@ -125,6 +130,7 @@ impl RemoteState {
             cache,
             helper: None,
             host,
+            key_accepted: false,
             key_envs,
             key_files,
             port,
@@ -141,17 +147,76 @@ impl RemoteState {
     #[must_use]
     #[inline]
     pub fn gap(&self) -> Option<String> {
-        let RemoteStatus::MissingKey(file) = &self.status else {
-            return None;
+        let (problem, fix) = match &self.status {
+            RemoteStatus::MissingKey(Some(path)) => (
+                "no key found".to_owned(),
+                format!("set {KEY_ENV} or write the key to {}", path.display()),
+            ),
+            RemoteStatus::MissingKey(None) => ("no key found".to_owned(), format!("set {KEY_ENV}")),
+            RemoteStatus::RejectedKey(Credential::Env(name)) => (
+                format!("it rejected the key from {name}"),
+                format!("set {name} to a working key"),
+            ),
+            RemoteStatus::RejectedKey(Credential::File(path)) => (
+                format!("it rejected the key from {}", path.display()),
+                "write a working key to that file".to_owned(),
+            ),
+            RemoteStatus::Active(_)
+            | RemoteStatus::HelperFailed(_)
+            | RemoteStatus::RejectedKey(Credential::NotNeeded | Credential::RcFiles)
+            | RemoteStatus::TurnedOff => return None,
         };
-        let fix = file.as_ref().map_or_else(
-            || format!("set {KEY_ENV}"),
-            |path| format!("set {KEY_ENV} or write the key to {}", path.display()),
-        );
         Some(format!(
-            "remote cache {} is off: no key found; {fix}",
+            "remote cache {} is off: {problem}; {fix}",
             self.cache.url
         ))
+    }
+
+    #[inline]
+    pub fn check_key(
+        &mut self,
+        cache_dir: Option<&Path>,
+        env_get: &dyn Fn(&str) -> Option<String>,
+        read_file: &dyn Fn(&Path) -> Option<String>,
+    ) {
+        let (Some(header), RemoteStatus::Active(credential)) = (&self.cache.header, &self.status)
+        else {
+            return;
+        };
+        let found = match credential {
+            Credential::Env(name) => env_get(name),
+            Credential::File(path) => {
+                read_file(path).map(|text| text.split_whitespace().collect::<String>())
+            }
+            Credential::NotNeeded | Credential::RcFiles => None,
+        };
+        let Some(key) = found else {
+            return;
+        };
+        let question = sha256_hex(format!("{}\n{header}\n{key}", self.cache.url).as_bytes());
+        let memo = self.memo(cache_dir, "key");
+        let answer = memo
+            .as_deref()
+            .and_then(remembered)
+            .and_then(|text| {
+                let (asked, answer) = text.trim().split_once(' ')?;
+                (asked == question).then(|| KeyAnswer::named(answer))?
+            })
+            .unwrap_or_else(|| {
+                let answer = remote_key::ask(&self.cache.url, header, &key);
+                remember(memo.as_deref(), &format!("{question} {}\n", answer.name()));
+                answer
+            });
+        match answer {
+            KeyAnswer::Accepted => self.key_accepted = true,
+            KeyAnswer::Rejected => self.status = RemoteStatus::RejectedKey(credential.clone()),
+            KeyAnswer::Untested => {}
+        }
+    }
+
+    fn memo(&self, cache_dir: Option<&Path>, kind: &str) -> Option<PathBuf> {
+        let dir = cache_dir?.join("dx").join("remote-cache");
+        Some(dir.join(format!("{}-{}.{kind}", self.host, self.port)))
     }
 
     #[must_use]
@@ -214,21 +279,8 @@ impl RemoteState {
     #[must_use]
     #[inline]
     pub fn reachable(&self, cache_dir: Option<&Path>) -> bool {
-        let memo = cache_dir.map(|dir| {
-            dir.join("dx")
-                .join("remote-cache")
-                .join(format!("{}-{}.reachable", self.host, self.port))
-        });
-        let fresh = memo.as_ref().and_then(|path| {
-            let age = fs::metadata(path)
-                .and_then(|meta| meta.modified())
-                .ok()
-                .and_then(|modified| SystemTime::now().duration_since(modified).ok())?;
-            (age < REACH_FRESH)
-                .then(|| fs::read_to_string(path).ok())
-                .flatten()
-        });
-        if let Some(seen) = fresh {
+        let memo = self.memo(cache_dir, "reachable");
+        if let Some(seen) = memo.as_deref().and_then(remembered) {
             return seen.trim() == "yes";
         }
         let open = (self.host.as_str(), self.port)
@@ -236,13 +288,22 @@ impl RemoteState {
             .ok()
             .and_then(|mut addrs| addrs.next())
             .is_some_and(|addr| TcpStream::connect_timeout(&addr, REACH_TIMEOUT).is_ok());
-        if let Some(path) = memo {
-            drop(dx_atomic_fs::write_scratch(
-                &path,
-                if open { b"yes\n" } else { b"no\n" },
-            ));
-        }
+        remember(memo.as_deref(), if open { "yes\n" } else { "no\n" });
         open
+    }
+}
+
+fn remembered(memo: &Path) -> Option<String> {
+    let modified = fs::metadata(memo).and_then(|meta| meta.modified()).ok()?;
+    let age = SystemTime::now().duration_since(modified).ok()?;
+    (age < MEMO_FRESH)
+        .then(|| fs::read_to_string(memo).ok())
+        .flatten()
+}
+
+fn remember(memo: Option<&Path>, answer: &str) {
+    if let Some(path) = memo {
+        drop(dx_atomic_fs::write_scratch(path, answer.as_bytes()));
     }
 }
 

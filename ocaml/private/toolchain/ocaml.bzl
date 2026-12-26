@@ -5,6 +5,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:platform_key.bzl", "exe_name", "path_list_separator", "target_is_windows", "windows_os_attr")
+load("//ocaml/private/rules:import.bzl", "ocaml_import")
 
 visibility("public")
 
@@ -23,8 +24,14 @@ _MODE_OPTS = {
 }
 
 _COMPILERS = {
-    "sys": "bin/ocamlopt.opt",
-    "vm": "bin/ocamlc.opt",
+    "sys": "ocamlopt",
+    "vm": "ocamlc",
+}
+
+_LIBRARIES = {
+    "str": struct(native = "libcamlstrnat", deps = []),
+    "threads": struct(native = "libthreadsnat", deps = [":unix"]),
+    "unix": struct(native = "libunixnat", deps = []),
 }
 
 _COMPILE_STDLIB = {
@@ -231,6 +238,7 @@ def _dx_ocaml_toolchain_impl(ctx):
         "native_files": depset(),
         "object_ext": object_ext(windows),
         "ocamllex": ctx.file.ocamllex,
+        "ocamllex_files": depset([ctx.file.ocamllex] + ctx.files.runtime_libs),
         "target": "vm",
         "windows": windows,
     }
@@ -250,7 +258,7 @@ dx_ocaml_toolchain = rule(
         "native": attr.bool(default = False, doc = "Whether ocamlopt assembles and links with the C toolchain."),
         "msvc_host_tools": attr.label_list(allow_files = True, cfg = "exec", doc = "The MSVC host tools, whose ml64.exe assembles what ocamlopt writes on Windows, and llvm-objcopy.exe."),
         "msvc_runtime": attr.label(providers = [DirectoryInfo], doc = "The import libraries of the DLL CRT, which OCaml's runtime links on Windows."),
-        "runtime_libs": attr.label_list(allow_files = True, default = [], doc = "Shared libraries the compiler loads; every compile action stages them."),
+        "runtime_libs": attr.label_list(allow_files = True, default = [], doc = "Shared libraries and the bytecode runtime the compiler and the lexer generator load; every action that runs one stages them."),
         "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = Label("@platforms//os:macos")),
         "_windows_os": windows_os_attr(),
@@ -259,14 +267,45 @@ dx_ocaml_toolchain = rule(
     fragments = ["apple", "cpp"],
 )
 
+def dist_program(name, native, windows):
+    """Returns the path of a compiler program: the native .opt build, or the bytecode one in a cell without native code."""
+    return exe_name("bin/" + name + (".opt" if native else ""), windows)
+
+def runtime_lib_globs(native, windows):
+    """Returns the globs of what a compiler program loads. A bytecode program starts the ocamlrun of its own version, which it finds beside itself."""
+    if not windows:
+        return ["lib/*.so*", "lib/*.dylib"]
+    return ["bin/*.dll", "bin/flexlink.exe"] + ([] if native else ["bin/ocamlrun-*.exe"])
+
+def _compiler_library(name, library, compiled, windows):
+    """Declares one library that comes with the compiler."""
+    root = "{}/{}/".format(STDLIB, name)
+    sys = Label("//ocaml/private/toolchain:emitter_sys")
+    ext = archive_ext(windows)
+    bytecode = root + name + ".cma"
+    ocaml_import(
+        name = name,
+        afiles = select({
+            sys: ["{}/{}{}".format(STDLIB, library.native, ext), root + name + ext],
+            "//conditions:default": [],
+        }) if compiled else [],
+        archive = select({
+            sys: root + name + ".cmxa",
+            "//conditions:default": bytecode,
+        }) if compiled else bytecode,
+        sigs = native.glob([root + "*.cmi"] + ([root + "*.cmx"] if compiled else [])),
+        deps = library.deps,
+    )
+
 def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
     """Declares the OCaml toolchains of one installed conda tree."""
+    compiled = "sys" in emitters
     native.filegroup(name = name, srcs = [":licenses", ":version_file"])
     native.filegroup(name = "stdlib", srcs = native.glob([STDLIB + "/**"]))
     native.filegroup(name = "stdlib_cmis", srcs = native.glob([STDLIB + "/*.cmi"]))
     native.filegroup(name = "stdlib_mlis", srcs = native.glob([STDLIB + "/*.mli"]))
     native.filegroup(name = "stublibs", srcs = native.glob([STUBLIBS + ("/*.dll" if windows else "/*.so")]))
-    native.filegroup(name = "runtime_libs", srcs = native.glob(["bin/*.dll", "bin/flexlink.exe"] if windows else ["lib/*.so*", "lib/*.dylib"], allow_empty = True))
+    native.filegroup(name = "runtime_libs", srcs = native.glob(runtime_lib_globs(compiled, windows), allow_empty = True))
     native.filegroup(
         name = "ocamlrun",
         srcs = [exe_name("bin/ocamlrun", windows)],
@@ -281,12 +320,14 @@ def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
         dx_ocaml_toolchain(
             name = emitter,
             compile_stdlib = ":" + emitter + "_compile_stdlib",
-            compiler = exe_name(_COMPILERS[emitter], windows),
+            compiler = dist_program(_COMPILERS[emitter], compiled, windows),
             dllibs = [":stublibs"],
             link_stdlib = ":" + emitter + "_link_stdlib",
             msvc_host_tools = [Label("//ocaml/private/toolchain:msvc_host_tools")] if windows and emitter == "sys" else [],
             msvc_runtime = Label("//ocaml/private/toolchain:msvc_runtime") if windows and emitter == "sys" else None,
             native = emitter == "sys",
-            ocamllex = exe_name("bin/ocamllex.opt", windows),
+            ocamllex = dist_program("ocamllex", compiled, windows),
             runtime_libs = [":runtime_libs"],
         )
+    for library in sorted(_LIBRARIES):
+        _compiler_library(library, _LIBRARIES[library], compiled, windows)

@@ -1,0 +1,19 @@
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
+
+elixir_app(
+    name = "models",
+    srcs = [
+        "lib/gone.ex",
+        "lib/shop/model.ex",
+    ],
+)
+
+elixir_app(
+    name = "views",
+    srcs = ["lib/shop/view.ex"],
+)
+
+elixir_test(
+    name = "suite",
+    srcs = ["test/view_test.exs"],
+)

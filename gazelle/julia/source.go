@@ -33,6 +33,7 @@ type source struct {
 	program  bool
 	imports  []string
 	includes []include
+	computed bool
 }
 
 type include struct {
@@ -225,11 +226,20 @@ func parseSource(content []byte) source {
 			}
 		case word(t, "include") && i+1 < len(tokens) && symbol(tokens[i+1], "("):
 			out.includes = append(out.includes, includedFile(tokens[i+2:]))
+		case loadsComputed(tokens, i):
+			out.computed = true
 		}
 	}
 	out.program = out.program || slices.ContainsFunc(lines(tokens), checksProgramFile)
 	slices.Sort(out.imports)
 	return out
+}
+
+func loadsComputed(tokens []token, i int) bool {
+	t := tokens[i]
+	member := func(module string) bool { return i > 1 && symbol(tokens[i-1], ".") && word(tokens[i-2], module) }
+	return word(t, "include") || word(t, "include_string") || word(t, "evalfile") || word(t, "require") && member("Base") || word(t, "parse") && member("Meta") ||
+		symbol(t, "$") && i > 0 && (word(tokens[i-1], "using") || word(tokens[i-1], "import"))
 }
 
 func lines(tokens []token) [][]token {

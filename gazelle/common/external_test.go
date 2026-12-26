@@ -133,14 +133,34 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	}
 
 	bad := mod.Clone()
-	if errs := ConfigureExternal(bad, "mod/bad", nil); errs != nil {
-		t.Errorf("an unparsable discovered file reported %v", errs)
+	if errs := ConfigureExternal(bad, "mod/bad", nil); len(errs) != 1 || !strings.HasPrefix(errs[0], "dx_external: //mod/bad: cannot read the manifest: ") || !strings.HasSuffix(errs[0], "(mod/bad/go.mod)") {
+		t.Errorf("an unparsable discovered file reported %q, want it named once", errs)
 	}
-	if got, _ := ExternalLabels(bad, "go", "github.com/google/go-cmp/cmp"); labelStrings(got) != "@com_github_google_go_cmp//cmp" {
-		t.Errorf("an unparsable discovered file hides the parent: %v", got)
+	below := bad.Clone()
+	if errs := ConfigureExternal(below, "mod/bad/sub", nil); errs != nil {
+		t.Errorf("a folder below an unparsable file reported it again: %q", errs)
 	}
-	if got, hint := ExternalLabels(bad, "go", "example.com/unknown"); got != nil || !strings.Contains(hint, "mod/bad/go.mod") {
-		t.Errorf("unresolved import gives %v with hint %q, want the unparsable file named", got, hint)
+	for _, c := range []*config.Config{bad, below} {
+		if got, hint := ExternalLabels(c, "go", "github.com/google/go-cmp/cmp"); got != nil || !strings.HasSuffix(hint, "(mod/bad/go.mod)") {
+			t.Errorf("below an unparsable file the import gives %v with hint %q, want the file named and no label", got, hint)
+		}
+	}
+	dotFile(t, root, "mod/bad/fixed/go.mod", testGoMod)
+	fixed := bad.Clone()
+	if errs := ConfigureExternal(fixed, "mod/bad/fixed", nil); errs != nil {
+		t.Errorf("a readable file below an unparsable one reported %q", errs)
+	}
+	if got, _ := ExternalLabels(fixed, "go", "github.com/google/go-cmp/cmp"); labelStrings(got) != "@com_github_google_go_cmp//cmp" {
+		t.Errorf("a readable file below an unparsable one gives %v", got)
+	}
+	for directive, want := range map[string]string{"off": "", "mod/go.mod": "@com_github_google_go_cmp//cmp"} {
+		chosen := mod.Clone()
+		if errs := ConfigureExternal(chosen, "mod/bad", directiveFile(t, "mod/bad", "# gazelle:dx_external go "+directive+"\n")); errs != nil {
+			t.Errorf("dx_external go %s still reported the file it replaces: %q", directive, errs)
+		}
+		if got, _ := ExternalLabels(chosen, "go", "github.com/google/go-cmp/cmp"); labelStrings(got) != want {
+			t.Errorf("dx_external go %s gives %v, want %q", directive, got, want)
+		}
 	}
 
 	off := mod.Clone()
@@ -604,6 +624,7 @@ func TestExternalNpmNamesBrokenWorkspaceFile(t *testing.T) {
 		{"missing", nil, ""},
 		{"unreadable pnpm-workspace.yaml", map[string]string{"web/pnpm-workspace.yaml/child": ""}, "(web/pnpm-workspace.yaml)"},
 		{"malformed package.json", map[string]string{"web/package.json": "{"}, "(web/package.json)"},
+		{"folder in place of pnpm-lock.yaml", map[string]string{"web/apps/ui/pnpm-lock.yaml/child": ""}, "(web/apps/ui/pnpm-lock.yaml)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, root := externalConfig(t)
@@ -612,8 +633,9 @@ func TestExternalNpmNamesBrokenWorkspaceFile(t *testing.T) {
 			for name, content := range tc.files {
 				dotFile(t, root, name, content)
 			}
-			if errs := ConfigureExternal(cfg, "web/apps/ui", nil); errs != nil {
-				t.Fatal(errs)
+			errs := ConfigureExternal(cfg, "web/apps/ui", nil)
+			if tc.want == "" && errs != nil || tc.want != "" && (len(errs) != 1 || !strings.HasSuffix(errs[0], tc.want)) {
+				t.Errorf("errors = %q, want one that names %q", errs, tc.want)
 			}
 			got, hint := ExternalLabels(cfg, "npm", "react")
 			if len(got) != 0 {

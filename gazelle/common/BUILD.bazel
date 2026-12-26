@@ -147,6 +147,7 @@ go_test(
         "errors_test.go",
         "external_lock_test.go",
         "external_names_test.go",
+        "external_symlink_test.go",
         "external_test.go",
         "ignore_test.go",
         "jstestconfig_test.go",

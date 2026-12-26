@@ -184,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn nvcc_on_windows_names_checked_files_by_their_execroot_path() {
+    fn nvcc_on_windows_names_checked_files_by_execroot_and_relativized_paths() {
         const DIRTY: &str = "core/quality/testdata/nvcc_syntax/dirty.cu";
         const TWO_ARCHS: &str = "core/quality/testdata/nvcc_syntax/two_archs.cu";
         for (line, expected) in [
@@ -214,6 +214,28 @@ mod tests {
                     "177-D",
                     r#"variable "unused" was declared but never referenced"#,
                 )),
+            ),
+            (
+                r#"core/quality/testdata/nvcc_syntax/dirty.cu(7): error: identifier "_NV_ANON_NAMESPACE::host_only" is undefined in device code"#,
+                Some((
+                    DIRTY,
+                    7,
+                    "",
+                    r#"identifier "_NV_ANON_NAMESPACE::host_only" is undefined in device code"#,
+                )),
+            ),
+            (
+                r#"core/quality/testdata/nvcc_syntax/two_archs.cu(4): error #177-D: variable "unused" was declared but never referenced"#,
+                Some((
+                    TWO_ARCHS,
+                    4,
+                    "177-D",
+                    r#"variable "unused" was declared but never referenced"#,
+                )),
+            ),
+            (
+                r#"external/cuda/core/quality/testdata/nvcc_syntax/dirty.cu(7): error: identifier "x" is undefined"#,
+                None,
             ),
             (
                 r#"D:\bz\rogjiast\execroot\_main\external\cuda\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: identifier "x" is undefined"#,

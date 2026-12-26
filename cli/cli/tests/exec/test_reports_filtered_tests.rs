@@ -195,14 +195,14 @@ fn a_test_that_fails_to_build_is_its_own_outcome() {
     ] {
         assert!(outcomes[0].get(field).is_none(), "{field}: {out}");
     }
-    let error = events_of_kind(&events, "error")
-        .into_iter()
-        .find(|error| error["code"] == "incomplete_results")
-        .expect("incomplete");
-    assert_eq!(error["code"], serde_json::json!("incomplete_results"));
-    assert_eq!(
-        error["message"],
-        serde_json::json!("//a:broken failed to build")
+    let failures = events_of_kind(&events, "build_failure");
+    assert_eq!(failures.len(), 1, "{out}");
+    assert_eq!(failures[0]["target"], serde_json::json!("//a:broken"));
+    assert!(
+        events_of_kind(&events, "error")
+            .iter()
+            .all(|error| error["code"] != "incomplete_results"),
+        "{out}"
     );
     let finished = event(&events, "command_finished");
     assert_eq!(finished["results_complete"], serde_json::json!(false));
@@ -252,16 +252,14 @@ fn skipped_targets_are_reported_without_blocking_collected_results() {
     let (code, out, _) = harness_13.run(&["test", "--output=json"]);
     assert_eq!(code, 0i32, "{out}");
     let events = json_events(&out);
-    let outcomes = events_of_kind(&events, "test_outcome");
-    assert_eq!(outcomes.len(), 1, "{out}");
-    assert_eq!(outcomes[0]["target"], serde_json::json!("//a:windows_only"));
-    assert_eq!(outcomes[0]["status"], serde_json::json!("skipped"));
-    assert_eq!(outcomes[0]["configuration"], serde_json::json!("cfg1"));
-    assert!(outcomes[0].get("evidence_complete").is_none(), "{out}");
+    assert!(events_of_kind(&events, "test_outcome").is_empty(), "{out}");
     assert_eq!(
-        event(&events, "command_finished")["results_complete"],
-        serde_json::json!(true)
+        skipped_notices(&out)[0]["skipped"],
+        serde_json::json!([{"labels": ["//a:windows_only"]}])
     );
+    let finished = event(&events, "command_finished");
+    assert_eq!(finished["results_complete"], serde_json::json!(true));
+    assert_eq!(finished["tests"]["skipped"], serde_json::json!(1i32));
 
     let only_skipped = Harness {
         raw_bep: Some(vec![configured, skipped]),
@@ -271,8 +269,8 @@ fn skipped_targets_are_reported_without_blocking_collected_results() {
     assert_eq!(code_2, 0i32, "nothing was selected to run: {out_2}");
     let events_2 = json_events(&out_2);
     assert_eq!(
-        event(&events_2, "test_outcome")["status"],
-        serde_json::json!("skipped")
+        event(&events_2, "command_finished")["tests"]["skipped"],
+        serde_json::json!(1i32)
     );
 }
 
@@ -355,7 +353,7 @@ fn skipped_targets_print_a_summary_line_and_keep_the_exit_code() {
     assert_eq!(code, 0i32, "{err}");
     assert_eq!(
         skipped_lines(&err),
-        ["skipped 1 target incompatible with this platform; dx status lists what it lacks"],
+        ["skipped 1 target incompatible with this platform; dx status --all lists what it lacks"],
         "{err}"
     );
 }
@@ -421,7 +419,7 @@ fn json_lists_sorted_unique_skipped_labels_for_test_and_build() {
             .iter()
             .map(|notice| {
                 (
-                    notice["labels"].clone(),
+                    notice["skipped"].clone(),
                     notice["message"].clone(),
                     notice.get("language").cloned(),
                 )
@@ -430,9 +428,9 @@ fn json_lists_sorted_unique_skipped_labels_for_test_and_build() {
         assert_eq!(
             notices,
             [(
-                serde_json::json!(["//a:x", "//b:z"]),
+                serde_json::json!([{"labels": ["//a:x", "//b:z"]}]),
                 serde_json::json!(
-                    "skipped 2 targets incompatible with this platform; dx status lists what it lacks"
+                    "skipped 2 targets incompatible with this platform; dx status --all lists what it lacks"
                 ),
                 None
             )],
@@ -449,7 +447,9 @@ fn text_prints_one_skipped_line_for_test_and_build() {
         assert_eq!(code, 0i32, "{verb}: {err}");
         assert_eq!(
             skipped_lines(&err),
-            ["skipped 2 targets incompatible with this platform; dx status lists what it lacks"],
+            [
+                "skipped 2 targets incompatible with this platform; dx status --all lists what it lacks"
+            ],
             "{verb}: {err}"
         );
     }

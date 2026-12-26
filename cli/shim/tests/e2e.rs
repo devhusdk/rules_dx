@@ -15,6 +15,7 @@ mod tests {
 
     use dx_shim::protocol;
     use dx_shim::spec;
+    use serde_json::Value;
 
     #[cfg(unix)]
     use release_server::Reply;
@@ -154,6 +155,13 @@ mod tests {
 
     fn stdout(output: &Output) -> String {
         String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    fn events(output: &Output) -> Vec<Value> {
+        stdout(output)
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("event"))
+            .collect()
     }
 
     fn stderr(output: &Output) -> String {
@@ -626,7 +634,7 @@ mod tests {
             let fixture = Fixture::new();
             let bin = dx_test_scratch::tempdir("dx-shim-");
             let script = format!(
-                "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\n[ \"$(cat marker)\" != broken ] || exit 1\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",
+                "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\n[ \"$(cat marker)\" != broken ] || {{ echo 'ERROR: lib.rs:1: mismatched types' >&2; exit 7; }}\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",
                 bin.path().join("calls").display()
             );
             dx_testing::executable_script(&bin.path().join("bazel"), &script);
@@ -949,6 +957,73 @@ mod tests {
             "{}",
             stdout(&output)
         );
+    }
+
+    #[test]
+    fn a_failure_is_a_json_event_when_json_is_wanted() {
+        let fixture = Fixture::new();
+        fs::write(
+            fixture.workspace.path().join("MODULE.bazel"),
+            "module(name = \"app\")\n",
+        )
+        .expect("module");
+        let agent = Some(("CLAUDECODE", "1"));
+        for (args, var, json) in [
+            (&["test", "--output=json"][..], None, true),
+            (&["test", "--output", "json"], None, true),
+            (&["test", "-ojson"], None, true),
+            (&["test"], Some(("DX_OUTPUT", "json")), true),
+            (&["test"], agent, true),
+            (&["test"], None, false),
+            (&["test", "--output=text"], agent, false),
+            (&["run", "//app", "--", "--output=json"], None, false),
+        ] {
+            let output = fixture
+                .command(fixture.workspace.path(), args)
+                .envs(var)
+                .run_output()
+                .expect("run launcher");
+            dx_testing::assert_exit_code(&output, 1);
+            assert!(stderr(&output).starts_with("dx: "), "{args:?} {var:?}");
+            let events = events(&output);
+            let codes = events
+                .iter()
+                .map(|event| (event["event"].as_str(), event["code"].as_str()))
+                .collect::<Vec<_>>();
+            let want = [
+                (Some("error"), Some("invalid_config")),
+                (Some("command_finished"), None),
+            ];
+            assert_eq!(
+                codes,
+                if json { &want[..] } else { &[] },
+                "{args:?} {var:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_dx_build_reports_the_error_and_not_the_bazel_command_line() {
+        let repo = SourceRepo::new();
+        repo.commit("broken");
+        let here = fs::canonicalize(repo.root()).expect("canonical");
+        let output = repo.output(&here, &["test", "--output=json"]);
+        dx_testing::assert_exit_code(&output, 1);
+        let text = stderr(&output);
+        assert!(
+            text.starts_with("ERROR: lib.rs:1: mismatched types\n"),
+            "{text}"
+        );
+        assert!(!text.contains("//cli/cli:dx"), "{text}");
+        let events = events(&output);
+        let [error, finished] = events.as_slice() else {
+            panic!("an error and the end: {events:?}");
+        };
+        assert_eq!(error["code"], "bazel_failed");
+        assert_eq!(error["exit_code"], 7);
+        assert_eq!(error["excerpt"], "ERROR: lib.rs:1: mismatched types");
+        assert_eq!(finished["exit_code"], 1);
     }
 
     #[test]

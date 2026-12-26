@@ -340,6 +340,36 @@ fn analysis_failure_has_no_action_and_leaves_unknown_facts_out() {
 }
 
 #[test]
+fn one_compile_error_is_not_buried_under_the_targets_it_stopped() {
+    let files = Harness::new("bf-given-up");
+    let uri = stderr_file(&files, "e1", &format!("{ERROR_LINE}\n"));
+    let mut lines = vec![failed_action("//a:lib", "c1", "Rustc", "out/a", &uri)];
+    lines.extend((0i32..20i32).map(|index| {
+        json!({
+            "id": {"targetCompleted": {"label": format!("//b:t{index}")}},
+            "aborted": {"reason": "INCOMPLETE"},
+        })
+        .to_string()
+    }));
+    for command in ["build", "test", "lint"] {
+        let harness = with_bep("bf-given-up", 1, lines.clone());
+        harness.write_source("src/a.py", "x = 1\n");
+        let (code, out, _) = harness.run(&[command, "--output=json"]);
+        assert_eq!(code, 1i32, "{command}: {out}");
+        let targets = failures_of(&out)
+            .iter()
+            .map(|failure| failure["target"].clone())
+            .collect::<Vec<_>>();
+        assert_eq!(targets, ["//a:lib"], "{command}: {out}");
+        assert_eq!(
+            event_codes(&json_events(&out)),
+            ["bazel_failed"],
+            "{command}"
+        );
+    }
+}
+
+#[test]
 fn a_truncated_stream_keeps_the_status_and_says_it_is_incomplete() {
     let harness = Harness::new("bf-truncated");
     let uri = stderr_file(&harness, "e1", &format!("{ERROR_LINE}\n"));

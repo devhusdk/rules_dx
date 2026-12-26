@@ -15,7 +15,7 @@ pub(super) fn run_targets(request: &GenerateRequest, env: &mut Env<'_>, wiring: 
     for target in targets {
         let mut argv = head.argv("run");
         argv.push(target.clone());
-        match env.runner.run(&argv, env.workspace, &[]) {
+        match env.runner.run_quietly(&argv, env.workspace, &[]) {
             Ok(status) if status.code == Some(0i32) => wiring.wrote(),
             Ok(_) if lock_tools::incompatible(env.query_runner, env.workspace, &head, &target) => {
                 wiring.info(

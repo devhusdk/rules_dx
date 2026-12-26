@@ -14,6 +14,7 @@ This page fixes how the global `dx` shim builds dx inside a rules_dx checkout.
 - Each tree has its own copy, so a new build never replaces a dx that runs, which Windows refuses. The copy a build replaces stays until the next one, for a command that has just read the old tree id.
 - `dx --version` in a worktree prints the version in that worktree's `MODULE.bazel` and builds nothing. In the main checkout, and so in a fresh clone, it builds dx from source and runs it.
 - A checkout without a main checkout, such as a worktree of a bare repository, builds dx in place for `dx worktree` too.
+- A failure of the shim prints the same `error` and `command_finished` events as dx when the caller asks for JSON. A failed build names Bazel's exit code and quotes its errors, never the Bazel command line.
 - The contract only grows. A key is never renamed, removed or given a new meaning, and the shim ignores keys it does not know. A change to the target, the binary path or the flags is made in the repo, never in the shim.
 - A workspace that uses a released dx never reads `shim.json`. The shim fetches that release and checks its sha256.
 

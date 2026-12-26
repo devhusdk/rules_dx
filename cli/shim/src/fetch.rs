@@ -3,6 +3,8 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 
+use dx_error::code::ErrorCode;
+
 use crate::protocol::LaunchError;
 use dx_atomic_fs::StagedFile;
 use dx_error::{docs_url, stdio};
@@ -150,11 +152,10 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     let mut part = PartFile::create(dest).map_err(|error| not_writable(&error))?;
     let got = download(&client, request, &mut part)?;
     if !dx_digest::verify(request.sha256, &got) {
-        return Err(LaunchError::failure(mismatch_message(
-            request.url,
-            request.sha256,
-            &got,
-        )));
+        return Err(LaunchError::of(
+            ErrorCode::FetchFailed,
+            mismatch_message(request.url, request.sha256, &got),
+        ));
     }
     dx_os_sys::fs::set_file_executable(part.staged.file_mut(), true)
         .map_err(|error| not_writable(&error))?;
@@ -230,7 +231,7 @@ fn client(url: &str) -> Result<Client, LaunchError> {
         user_agent: "rules_dx".to_owned(),
         ..Settings::default()
     })
-    .map_err(|error| LaunchError::failure(format!("{error}{NEXT_STEP}")))
+    .map_err(|error| LaunchError::of(ErrorCode::FetchFailed, format!("{error}{NEXT_STEP}")))
 }
 
 fn fetch_message(request: &Request<'_>, staged: &Path, error: HttpError) -> String {
@@ -263,7 +264,7 @@ fn download(
     client
         .download_into(request.url, &[], part.staged.file_mut(), MAX_BINARY_BYTES)
         .map_err(|error| fetch_message(request, &path, error))
-        .map_err(LaunchError::failure)
+        .map_err(|message| LaunchError::of(ErrorCode::FetchFailed, message))
 }
 
 #[cfg(unix)]

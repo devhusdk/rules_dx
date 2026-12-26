@@ -3,9 +3,6 @@
 
 # Correctness: flags that change what a build or test produces.
 
-# Print the full command line of a failed action.
-build --verbose_failures
-
 # Show the log of a failing test in the console.
 test --test_output=errors
 

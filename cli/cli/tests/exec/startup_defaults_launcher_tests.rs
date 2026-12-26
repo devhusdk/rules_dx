@@ -1,6 +1,6 @@
 use dx_adopt::MODULE_VERSION;
-use dx_adopt::defaults::DX_OUTPUT_ENV;
 use dx_error::EXIT_INFRA;
+use dx_output::defaults::DX_OUTPUT_ENV;
 use dx_plan::args::{ArgsError, parse_with};
 use dx_plan::disk::WARN_BELOW_ENV;
 use std::fs;
@@ -28,7 +28,7 @@ fn the_dx_process_reads_verbose_and_rejects_flag_values() {
             Some(
                 "dx: error: unexpected value 'false' for '--verbose' found; no more were expected"
             ),
-            Some("Usage: dx status [--capabilities] [--files]")
+            Some("Usage: dx status [--all] [--capabilities] [--files]")
         ),
         "{err_11}"
     );

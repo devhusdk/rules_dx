@@ -64,9 +64,13 @@ fn disk_paths_with(workspace: &Path, argv: &[String], temp: Option<PathBuf>) -> 
 
 #[must_use]
 #[inline]
-pub fn full_message(code: i32, path: &Path, free: u64) -> String {
+pub fn full_message(code: Option<i32>, path: &Path, free: u64) -> String {
+    let ended = code.map_or_else(
+        || "A signal stopped Bazel".to_owned(),
+        |code| format!("Bazel exited {code}"),
+    );
     format!(
-        "Bazel exited {code} with {} free at {}; the disk is full",
+        "{ended} with {} free at {}; the disk is full",
         ops::size(free),
         path.display()
     )

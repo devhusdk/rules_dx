@@ -167,12 +167,12 @@ dx build --all-platforms //...
 `dx build`, `dx test` and `dx coverage` skip the targets in your scope that cannot build for the platform, and say how many:
 
 ```text
-dx: skipped 3 targets incompatible with this platform; dx status lists what it lacks
+dx: skipped 3 targets incompatible with this platform; dx status --all lists what it lacks
 ```
 
 With `--all-platforms`, the line for each other platform names it.
 
-In JSON this is a `targets_skipped` notice. `labels` has the label of each skipped target. `targets` has an entry per target and configuration with `label`, `configuration` and `reason`, such as `Haskell is not supported on windows_arm64. Reason: ...` or the constraint the platform lacks. `reason` is absent when Bazel does not name one.
+In JSON this is a `targets_skipped` notice. `skipped` has an entry per reason with the `labels` of the targets and the `reason`, such as `Haskell is not supported on windows_arm64. Reason: ...` or the constraint the platform lacks. `reason` is absent when Bazel does not name one.
 
 To fail on these targets instead, pass `-- --noskip_incompatible_explicit_targets`.
 

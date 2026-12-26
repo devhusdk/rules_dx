@@ -1,11 +1,12 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":build_tools.bzl", "build_tools_test", "tool_carrier")
-load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_langs", "suite_langs")
+load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_issues", "pending_langs", "suite_langs")
 load(":defs_tests.bzl", "conformance_defs_tests")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -99,14 +100,22 @@ dx_conformance_manifest(
     pending_langs = pending_langs(),
 )
 
+write_file(
+    name = "pending_issues",
+    out = "pending_issues.json",
+    content = [json.encode(pending_issues())],
+)
+
 rust_test(
     name = "pending_test",
     srcs = ["pending_test.rs"],
     data = [
         "pending.bzl",
         ":manifest",
+        ":pending_issues",
     ],
     env = {
+        "DX_CONFORMANCE_ISSUES": "$(rlocationpath :pending_issues)",
         "DX_CONFORMANCE_MANIFEST": "$(rlocationpath :manifest)",
         "DX_CONFORMANCE_PENDING": "$(rlocationpath pending.bzl)",
     },

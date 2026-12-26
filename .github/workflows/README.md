@@ -13,6 +13,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `lock-refresh.yml` | nightly at 03:17 UTC, dispatch | Runs `dx generate --apply` with a token that can only read, and hands the changed locks to `publish-updates.yml` as a patch for the one pull request on `locks/refresh`. When the locks are current, that pull request is closed. No workflow pushes to `main`; locks change only through pull requests, and `check (linux_x86_64)` fails a pull request whose locks are stale. |
 | `security.yml` | dispatch | Runs `dx security //...` and `dx license //...`. The license step also runs when the security step fails. |
 | `outside-repos.yml` | dispatch | Runs `dx init`, `dx generate`, `dx check` and `dx test` in each repository of `tools/ci/outside_repos/repos.json`, one job per repository. Those jobs run code that we did not write, so they hold no secret and their token can only read. Each job shows its result in the run summary. |
+| `switched-off.yml` | dispatch | Runs `//tools/ci/off_state:off_state_bin` with a token that can only read. It fails when GitHub shows something as off that `off.json` does not list, when an entry is no longer true, when an issue named there or by a pending conformance test is closed, and when GitHub gives no usable answer. It cannot report that it is disabled itself. |
 | `dx-update.yml` | 04:17 UTC, dispatch | Runs `dx update --pr --export` with a token that can only read, and hands a patch for each update to `publish-updates.yml`. |
 | `release.yml` | dispatch | Builds and uploads a release through `release-cells.yml` and `release-tools.yml`. |
 | `release-consumer.yml` | release published, dispatch | Checks the published archives on every host. |
@@ -27,6 +28,8 @@ The job lists and steps live in the YAML; this table says when each workflow run
 `.github/rulesets/main.json` names the check jobs that main requires.
 
 `tools/ci/ci_workflow/off.json` lists what no automatic run covers: a workflow, a job, a host, a step that may fail, or an input that is off. The test cannot read repository variables, so it counts each one as unset. Each entry gives a reason and an open issue. `ci_layout_test` fails when the list and the workflows differ.
+
+Three kinds of entry are only visible on GitHub, so `switched-off.yml` checks them: `disabled`, a workflow that is switched off there; `event`, a `push` or `schedule` trigger that once ran on `main` and that the workflow no longer has, while another trigger still starts it; and `green run`, a workflow whose last green run on `main` is more than 7 days old for a push trigger, or more than two periods old for a schedule. A schedule must run every day or once a week. A new trigger counts as red until its first green run.
 
 To see whether another way of running the check job, such as with coverage, runs the same tests, run it both ways on the same commit. Download the `test-timings-<host>` artifact of each run into its own directory and compare them:
 

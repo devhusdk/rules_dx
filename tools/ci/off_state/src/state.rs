@@ -1,0 +1,208 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{DateTime, TimeDelta, Utc};
+use dx_http::Method;
+use dx_http::github::GitHub;
+use serde_json::{Value, json};
+
+const EVENTS_ON_MAIN: [&str; 2] = ["push", "schedule"];
+
+const PUSH_LIMIT: TimeDelta = TimeDelta::days(7);
+
+fn get(github: &GitHub, path: &str) -> Result<Value, String> {
+    let url = github.repo_url(path).map_err(|error| error.to_string())?;
+    let response = github
+        .send(Method::Get, &url, None)
+        .map_err(|error| error.to_string())?;
+    if response.status != 200 {
+        return Err(format!("HTTP {} from {url}", response.status));
+    }
+    serde_json::from_slice(&response.body).map_err(|error| format!("{url}: {error}"))
+}
+
+fn text<'reply>(reply: &'reply Value, key: &str, path: &str) -> Result<&'reply str, String> {
+    reply
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("{path}: GitHub gives no {key}"))
+}
+
+fn page<'reply>(
+    reply: &'reply Value,
+    key: &str,
+    path: &str,
+) -> Result<(u64, &'reply [Value]), String> {
+    let total = reply.get("total_count").and_then(Value::as_u64);
+    let items = reply.get(key).and_then(Value::as_array);
+    total
+        .zip(items)
+        .map(|(count, list)| (count, list.as_slice()))
+        .ok_or_else(|| format!("{path}: GitHub gives no {key} with a total_count"))
+}
+
+fn workflow_states(github: &GitHub) -> Result<BTreeMap<String, String>, String> {
+    let mut states = BTreeMap::new();
+    let mut seen = 0;
+    for number in 1_u32.. {
+        let path = format!("/actions/workflows?per_page=100&page={number}");
+        let reply = get(github, &path)?;
+        let (total, workflows) = page(&reply, "workflows", &path)?;
+        for workflow in workflows {
+            let file = text(workflow, "path", &path)?.to_owned();
+            drop(states.insert(file, text(workflow, "state", &path)?.to_owned()));
+            seen += 1;
+        }
+        if seen >= total {
+            break;
+        }
+        if workflows.is_empty() {
+            return Err(format!("{path}: GitHub lists {seen} of {total} workflows"));
+        }
+    }
+    Ok(states)
+}
+
+fn runs(github: &GitHub, workflow: &str, query: &str) -> Result<(u64, Option<String>), String> {
+    let file = workflow.rsplit('/').next().unwrap_or(workflow);
+    let path = format!("/actions/workflows/{file}/runs?branch=main&per_page=1&{query}");
+    let reply = get(github, &path)?;
+    let (total, found) = page(&reply, "workflow_runs", &path)?;
+    let newest = match found.first() {
+        Some(run) => Some(text(run, "created_at", &path)?.to_owned()),
+        None if total == 0 => None,
+        None => return Err(format!("{path}: GitHub counts {total} runs but lists none")),
+    };
+    Ok((total, newest))
+}
+
+fn cron_period(cron: &str) -> Result<TimeDelta, String> {
+    match cron.split_whitespace().collect::<Vec<_>>().as_slice() {
+        [_, _, "*", "*", "*"] => Ok(TimeDelta::days(1)),
+        [_, _, "*", "*", day] if day.chars().all(char::is_alphanumeric) => Ok(TimeDelta::days(7)),
+        _ => Err(format!("{cron:?} runs neither every day nor once a week")),
+    }
+}
+
+fn limit(document: &Value, event: &str) -> Result<TimeDelta, String> {
+    if event == "push" {
+        return Ok(PUSH_LIMIT);
+    }
+    let crons = ci_workflow::triggers_of(document)
+        .get(event)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            cron_period(
+                entry
+                    .get("cron")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let shortest = crons.into_iter().min().ok_or("a schedule has no cron")?;
+    Ok(shortest * 2)
+}
+
+fn is_green(
+    github: &GitHub,
+    workflow: &str,
+    event: &str,
+    since: DateTime<Utc>,
+) -> Result<bool, String> {
+    let (_, newest) = runs(github, workflow, &format!("event={event}&status=success"))?;
+    let Some(created) = newest else {
+        return Ok(false);
+    };
+    let created = DateTime::parse_from_rfc3339(&created)
+        .map_err(|error| format!("{workflow}: the run date {created:?}: {error}"))?;
+    Ok(created >= since)
+}
+
+fn closed_issues(
+    github: &GitHub,
+    listed: &[Value],
+    pending: &[u64],
+) -> Result<Vec<String>, String> {
+    let mut named: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
+    for entry in listed {
+        let issue = entry
+            .get("issue")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| format!("{entry} names no issue"))?;
+        let user = text(entry, "workflow", "off.json")?.to_owned();
+        let _: bool = named.entry(issue).or_default().insert(user);
+    }
+    for &issue in pending {
+        let user = "a pending conformance test".to_owned();
+        let _: bool = named.entry(issue).or_default().insert(user);
+    }
+    let mut problems = Vec::new();
+    for (issue, users) in named {
+        let path = format!("/issues/{issue}");
+        let reply = get(github, &path)?;
+        let state = text(&reply, "state", &path)?;
+        let what = if reply.get("pull_request").is_some() {
+            "a pull request, not an issue"
+        } else if state != "open" {
+            state
+        } else {
+            continue;
+        };
+        let users = users.into_iter().collect::<Vec<_>>().join(", ");
+        problems.push(format!(
+            "#{issue} is {what}, but it is the reason for {users}"
+        ));
+    }
+    Ok(problems)
+}
+
+pub(crate) fn problems(
+    github: &GitHub,
+    workflows: &[(String, Value)],
+    listed: &[Value],
+    pending: &[u64],
+    now: DateTime<Utc>,
+) -> Result<Vec<String>, String> {
+    let states = workflow_states(github)?;
+    let automatic = ci_workflow::automatic_runs(workflows)?;
+    let mut problems = Vec::new();
+    let mut found = Vec::new();
+    for (path, document) in workflows {
+        let Some(state) = states.get(path) else {
+            problems.push(format!("GitHub does not list {path}"));
+            continue;
+        };
+        let active = state == "active";
+        if !active {
+            found.push(json!({"off": "disabled", "workflow": path}));
+        }
+        let runs_by_itself = automatic.iter().any(|run| run.0 == path);
+        for event in EVENTS_ON_MAIN {
+            if ci_workflow::triggers_of(document).get(event).is_some() {
+                let limit = limit(document, event).map_err(|error| format!("{path}: {error}"))?;
+                if active && !is_green(github, path, event, now - limit)? {
+                    found.push(json!({"off": "green run", "workflow": path, "event": event}));
+                }
+            } else if runs_by_itself
+                && !automatic.contains(&(path.as_str(), event))
+                && runs(github, path, &format!("event={event}"))?.0 > 0
+            {
+                found.push(json!({"off": "event", "workflow": path, "event": event}));
+            }
+        }
+    }
+    let on_github: Vec<Value> = listed
+        .iter()
+        .filter(|entry| ci_workflow::only_github_shows(entry))
+        .cloned()
+        .collect();
+    problems.extend(ci_workflow::mismatches(&on_github, &found));
+    problems.extend(closed_issues(github, listed, pending)?);
+    Ok(problems)
+}
+
+#[cfg(test)]
+#[path = "state_tests.rs"]
+mod state_tests;

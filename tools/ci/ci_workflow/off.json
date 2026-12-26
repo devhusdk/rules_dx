@@ -1,5 +1,30 @@
 [
   {
+    "off": "disabled",
+    "workflow": ".github/workflows/ci.yml",
+    "reason": "Automatic CI on main is off until it is switched back on.",
+    "issue": 20572
+  },
+  {
+    "off": "event",
+    "workflow": ".github/workflows/ci.yml",
+    "event": "schedule",
+    "reason": "Every push to main runs the same full check, so a nightly run would repeat it.",
+    "issue": 20534
+  },
+  {
+    "off": "disabled",
+    "workflow": ".github/workflows/docs.yml",
+    "reason": "The site is published again when automatic CI on main is back.",
+    "issue": 20572
+  },
+  {
+    "off": "disabled",
+    "workflow": ".github/workflows/dx-update.yml",
+    "reason": "Its daily run has not been green yet.",
+    "issue": 20157
+  },
+  {
     "off": "trigger",
     "workflow": ".github/workflows/evidence.yml",
     "reason": "It runs one scope on chosen hosts when a maintainer asks for it.",
@@ -41,10 +66,23 @@
     "issue": 20534
   },
   {
+    "off": "disabled",
+    "workflow": ".github/workflows/lock-refresh.yml",
+    "reason": "The nightly refresh is off until automatic CI on main is back.",
+    "issue": 20572
+  },
+  {
+    "off": "event",
+    "workflow": ".github/workflows/lock-refresh.yml",
+    "event": "push",
+    "reason": "A pull request refreshes the locks it changes, so the nightly run is enough.",
+    "issue": 20534
+  },
+  {
     "off": "trigger",
     "workflow": ".github/workflows/outside-repos.yml",
     "reason": "Its weekly schedule waits until automatic CI on main is back.",
-    "issue": 20145
+    "issue": 20572
   },
   {
     "off": "trigger",
@@ -196,6 +234,12 @@
     "off": "trigger",
     "workflow": ".github/workflows/security.yml",
     "reason": "Its daily schedule waits until automatic CI on main is back.",
-    "issue": 20513
+    "issue": 20572
+  },
+  {
+    "off": "trigger",
+    "workflow": ".github/workflows/switched-off.yml",
+    "reason": "Its daily schedule waits until automatic CI on main is back.",
+    "issue": 20572
   }
 ]

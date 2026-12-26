@@ -252,14 +252,9 @@ func TestModuleWithAnUnreadableSource(t *testing.T) {
 		{"sibling folder", "lib/other/c.zig", "lib", "zig: lib: read other/c.zig: "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if os.Getuid() == 0 {
-				t.Skip("root reads every file")
-			}
 			root := t.TempDir()
 			fixture.WriteAll(t, root, files)
-			if err := os.Chmod(filepath.Join(root, filepath.FromSlash(tc.unreadable)), 0); err != nil {
-				t.Fatal(err)
-			}
+			fixture.MakeUnreadable(t, filepath.Join(root, filepath.FromSlash(tc.unreadable)))
 			tree := generateTwice(t, root, tc.folder)
 			fixture.WantMessages(t, tree.refusals, []string{tc.want})
 			if len(tree.rules) > 0 {

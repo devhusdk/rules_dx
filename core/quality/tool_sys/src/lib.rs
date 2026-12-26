@@ -1,5 +1,6 @@
 pub mod args;
 pub mod fs;
+pub mod job_list;
 #[cfg(windows)]
 pub mod job_object;
 pub mod runfiles;
@@ -14,6 +15,9 @@ mod args_tests;
 #[cfg(test)]
 #[path = "fs_tests.rs"]
 mod fs_tests;
+#[cfg(test)]
+#[path = "job_list_tests.rs"]
+mod job_list_tests;
 #[cfg(test)]
 #[path = "job_object_tests.rs"]
 mod job_object_tests;

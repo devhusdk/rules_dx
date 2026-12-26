@@ -1362,7 +1362,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "rust_library(\n    name = \"demo\",\n    srcs = [\n        \"src/lib.rs\",\n        \"src/util.rs\",\n    ],\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n    rustc_flags = [\"-Cpanic=abort\"],\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"src/lib.rs": "mod util;\n", "src/util.rs": "pub fn f() {}\n"}, Want: files{"demo": "rust_library"}},
-				{Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_library"}},
+				{Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_library"}, Notices: uncheckedRust("rust_library", "demo", "the crate root src/lib.rs is missing, or srcs does not list it")},
 			},
 		},
 		{

@@ -83,13 +83,15 @@ type SingleLangSpec struct {
 	Generate            GenerateFunc
 	Resolve             ResolveFunc
 
-	KindDefs      map[string]string
-	IndexKinds    []string
-	IsIndexSource func(name string) bool
-	Directives    []string
-	External      string
-	Source        func(path string) ([]string, SourceAPI, error)
-	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
+	KindDefs         map[string]string
+	IndexKinds       []string
+	IsIndexSource    func(name string) bool
+	Directives       []string
+	External         string
+	ExternalManifest string
+	UnreadLock       string
+	Source           func(path string) ([]string, SourceAPI, error)
+	ConfigureExt     func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
 type SingleLang struct {
@@ -135,7 +137,7 @@ func (l *SingleLang) KnownDirectives() []string {
 
 func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 	ConfigureExcludes(c, rel, f)
-	configureBuildGraph(c, rel, f)
+	ConfigureBuildGraph(c, rel, f)
 	declared, errs := DeclaredIgnores(l.spec.LanguageName, rel, f)
 	for _, msg := range errs {
 		l.fail(InPackage(rel), "%s", msg)
@@ -384,6 +386,19 @@ func depsAttr(info rule.KindInfo) string {
 	return "deps"
 }
 
+func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string {
+	var hints []string
+	if l.spec.MissingExternalHint != nil {
+		hints = append(hints, l.spec.MissingExternalHint(c, pkg, name))
+	}
+	if l.spec.UnreadLock != "" {
+		hints = append(hints, unreadLockHint(c, l.spec.UnreadLock))
+	} else if hint := noLockHint(c, l.spec.LanguageName, l.spec.External, l.spec.ExternalManifest, name); hint != "" {
+		hints = append(hints, hint)
+	}
+	return strings.Join(hints, "; ")
+}
+
 func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.Label) ResolveSpec {
 	want := l.spec.LibraryKind
 	if slices.Contains(l.spec.ExtraKinds, r.Kind()) {
@@ -394,8 +409,8 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		external = func(name string) ([]label.Label, string) { return ExternalLabels(c, eco, name) }
 	}
 	var missing func(pkg, name string) string
-	if hint := l.spec.MissingExternalHint; hint != nil {
-		missing = func(pkg, name string) string { return hint(c, pkg, name) }
+	if l.spec.External != "" || l.spec.UnreadLock != "" {
+		missing = func(pkg, name string) string { return l.missingExternal(c, pkg, name) }
 	}
 	report := func(err GenerationError) { l.errors = append(l.errors, err) }
 	var reachable func(label.Label) bool

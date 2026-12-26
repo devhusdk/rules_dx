@@ -216,7 +216,7 @@ fn release_workflow_calls_the_pinned_reusable_release() {
         "default: false",
         "github.event_name != 'workflow_dispatch' || inputs.publish",
         uses.as_str(),
-        "secrets: inherit",
+        "secrets:\n      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n",
         "id-token: write",
         "attestations: write",
     ] {

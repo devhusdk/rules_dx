@@ -1,0 +1,28 @@
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", their_library = "rust_library")
+
+rust_library(
+    name = "model",
+    srcs = ["model.rs"],
+    crate_name = "shop_model",
+)
+
+rust_library(
+    name = "samples",
+    srcs = ["samples.rs"],
+)
+
+rust_library(
+    name = "ui",
+    srcs = ["ui.rs"],
+)
+
+rust_test(
+    name = "ui_checks",
+    crate = ":ui",
+)
+
+their_library(
+    name = "theirs",
+    srcs = ["theirs.rs"],
+)

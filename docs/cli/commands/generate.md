@@ -252,7 +252,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - dx changes only targets loaded from `@rules_dx`. A rule of another project stays as you wrote it.
 - To stop dx from changing a target at all, put `# keep` above it.
 
-In Ansible, Dart, Elixir, Erlang, Go, JavaScript, Julia, Lua, OCaml, Perl, PHP, PowerShell, Python, Rust and TypeScript, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
+In Ansible, Dart, Elixir, Erlang, Go, JavaScript, Julia, Lua, OCaml, Perl, PHP, PowerShell, Python and TypeScript, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
 
 ## Your own generated files
 

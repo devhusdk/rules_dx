@@ -115,7 +115,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: false,
         id: "sorbet",
         invocation: Some(|input| {
-            let deps = sorbet_deps(input.staged, input.scratch_root);
+            let deps = sorbet_deps(input.staged, input.scratch_root)?;
             let mut inputs: Vec<&Path> = input.refs.to_vec();
             inputs.extend(deps.iter().map(PathBuf::as_path));
             Ok(commands::sorbet_check(&input.tool.binary, &inputs))
@@ -306,39 +306,73 @@ pub(super) fn phpstan_setup(
     }
 }
 
-pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Vec<PathBuf> {
+pub(super) fn sorbet_deps(staged: &[&str], root: &Path) -> Result<Vec<PathBuf>, RunnerError> {
     let mut deps: Vec<PathBuf> = staged
         .iter()
         .filter(|rel| rel.starts_with("dx-sorbet/dep/"))
         .map(|rel| root.join(rel))
         .collect();
     deps.sort();
-    let covered: BTreeSet<&str> = staged
+    let rbis: Vec<(&str, &str)> = staged
         .iter()
         .filter_map(|rel| tapioca_rbi_gem(rel))
         .collect();
     let gems: BTreeSet<&str> = staged
         .iter()
         .filter_map(|rel| Some(rel.strip_prefix("dx-sorbet/gem/")?.split_once('/')?.0))
-        .filter(|dir| !covered.iter().any(|gem| is_version_of(dir, gem)))
         .collect();
-    deps.extend(
-        gems.into_iter()
-            .map(|dir| root.join("dx-sorbet/gem").join(dir)),
-    );
-    deps
+    for dir in gems {
+        let (gem, locked) = locked_gem(dir);
+        let mut described = false;
+        for (_, version) in rbis.iter().filter(|(name, _)| *name == gem) {
+            if !describes(version, locked) {
+                return Err(execution(
+                    "sorbet",
+                    format!(
+                        "{gem}@{version}.rbi describes {gem} {version}, but the bundle has {gem} {locked}; run `tapioca gem {gem}` again and replace the file"
+                    ),
+                ));
+            }
+            described = true;
+        }
+        if !described {
+            deps.push(root.join("dx-sorbet/gem").join(dir));
+        }
+    }
+    Ok(deps)
 }
 
-fn tapioca_rbi_gem(rel: &str) -> Option<&str> {
+fn tapioca_rbi_gem(rel: &str) -> Option<(&str, &str)> {
     let stem = rel.strip_prefix("dx-sorbet/dep/")?.strip_suffix(".rbi")?;
     let name = stem.rsplit_once('/').map_or(stem, |(_, name)| name);
-    Some(name.split_once('@')?.0)
+    name.split_once('@')
 }
 
-fn is_version_of(dir: &str, gem: &str) -> bool {
-    dir.strip_prefix(gem)
-        .and_then(|rest| rest.strip_prefix('-'))
-        .is_some_and(|version| {
-            version.starts_with(|c: char| c.is_ascii_digit()) || !version.contains('-')
-        })
+/// Splits the install directory of a gem, `<name>-<version>[-<platform>]` or `<name>-<git revision>`, into its name and its version or revision.
+fn locked_gem(dir: &str) -> (&str, &str) {
+    let mut end = dir.len();
+    while let Some((name, version)) = dir[..end].rsplit_once('-') {
+        if is_gem_version(version) && !name.ends_with("-darwin") {
+            return (name, version);
+        }
+        end = name.len();
+    }
+    dir.rsplit_once('-').unwrap_or((dir, ""))
+}
+
+fn is_gem_version(text: &str) -> bool {
+    text.split('.').enumerate().all(|(index, part)| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_digit() || (index > 0 && c.is_ascii_alphanumeric()))
+    })
+}
+
+/// Tapioca names the RBI of a git gem `<gem>@<version>-<revision>.rbi`, and Bundler installs it below a shortened revision.
+fn describes(rbi_version: &str, locked: &str) -> bool {
+    rbi_version == locked
+        || rbi_version
+            .split_once('-')
+            .is_some_and(|(_, revision)| !locked.is_empty() && revision.starts_with(locked))
 }

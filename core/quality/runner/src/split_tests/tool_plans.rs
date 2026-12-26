@@ -1,6 +1,6 @@
 use super::fixtures::{
     Fixture, Request, RequestDoc, Tool, Upstream, batch_args, batched_fixture, capture, check_argv,
-    delegated_request, edited, joined, parsed, plan_fixture, planned_from, request_flags, run,
+    delegated_request, edited, joined, parsed, plan, plan_fixture, planned_from, request_flags, run,
     scratch_path, stable, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
@@ -558,38 +558,44 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
     assert!(result.initial_diagnostics.is_empty(), "{result:?}");
 }
 
-#[test]
-fn sorbet_does_not_read_a_gem_that_a_tapioca_rbi_describes() {
+fn sorbet_request_with(staged: &[&str]) -> Request {
     let (dir, root, request) = tool_request(&SORBET, "typecheck", "# typed: true\n");
-    let list = [
-        "dx-sorbet/dep/sorbet/rbi/gems/rspec@3.12.0.rbi",
-        "dx-sorbet/dep/sorbet/rbi/gems/widget@1.0.0-0a1b2c.rbi",
-        "dx-sorbet/dep/lib/minitest.rbi",
-        "dx-sorbet/gem/minitest-5.27.0/lib/minitest.rb",
-        "dx-sorbet/gem/rspec-3.13.0/lib/rspec.rb",
-        "dx-sorbet/gem/rspec-core-3.13.7/lib/rspec/core.rb",
-        "dx-sorbet/gem/widget-abc123/lib/widget.rb",
-    ]
-    .iter()
-    .enumerate()
-    .map(|(index, rel)| {
-        let file = root.join(format!("staged_{index}.rb"));
-        fs::write(&file, "# typed: true\n").unwrap();
-        format!("{rel}\t{}\n", file.to_str().unwrap())
-    })
-    .collect::<Vec<_>>()
-    .concat();
+    let list = staged
+        .iter()
+        .enumerate()
+        .map(|(index, rel)| {
+            let file = root.join(format!("staged_{index}.rb"));
+            fs::write(&file, "# typed: true\n").unwrap();
+            format!("{rel}\t{}\n", file.to_str().unwrap())
+        })
+        .collect::<Vec<_>>()
+        .concat();
     edited(&request, |doc| {
         doc["tools"]["sorbet"]["dep_lists"] = json!(["list-0"]);
         doc["lists"] = json!({"list-0": list});
     });
-    let (plan, _) = planned_from(&root, &request);
-    let fixture = Fixture {
-        _dir: dir,
-        plan,
-        request,
-        root,
-    };
+    (dir, root, request)
+}
+
+#[test]
+fn sorbet_does_not_read_a_gem_that_a_tapioca_rbi_describes() {
+    let (fixture, _) = plan_fixture(sorbet_request_with(&[
+        "dx-sorbet/dep/sorbet/rbi/gems/devise@4.9.4.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/nokogiri@1.18.9.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/rspec@3.13.0.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/sorbet-static@0.6.13650.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/unbundled@1.0.0.rbi",
+        "dx-sorbet/dep/sorbet/rbi/gems/widget@1.0.0-abc123def456.rbi",
+        "dx-sorbet/dep/lib/minitest.rbi",
+        "dx-sorbet/gem/devise-2fa-1.0/lib/devise_2fa.rb",
+        "dx-sorbet/gem/devise-4.9.4/lib/devise.rb",
+        "dx-sorbet/gem/minitest-5.27.0/lib/minitest.rb",
+        "dx-sorbet/gem/nokogiri-1.18.9-x86_64-linux-gnu/lib/nokogiri.rb",
+        "dx-sorbet/gem/rspec-3.13.0/lib/rspec.rb",
+        "dx-sorbet/gem/rspec-core-3.13.7/lib/rspec/core.rb",
+        "dx-sorbet/gem/sorbet-static-0.6.13650-universal-darwin-24/lib/sorbet.rb",
+        "dx-sorbet/gem/widget-abc123/lib/widget.rb",
+    ]));
     let gems: Vec<String> = tool_staged_args(&fixture, &SORBET)
         .into_iter()
         .filter(|arg| arg.contains("dx-sorbet/gem"))
@@ -597,8 +603,23 @@ fn sorbet_does_not_read_a_gem_that_a_tapioca_rbi_describes() {
     assert_eq!(
         gems,
         [
+            joined("dx-sorbet/gem/devise-2fa-1.0"),
             joined("dx-sorbet/gem/minitest-5.27.0"),
             joined("dx-sorbet/gem/rspec-core-3.13.7"),
         ]
+    );
+}
+
+#[test]
+fn sorbet_refuses_a_tapioca_rbi_of_another_gem_version() {
+    let (_dir, root, request) = sorbet_request_with(&[
+        "dx-sorbet/dep/sorbet/rbi/gems/rspec@3.12.0.rbi",
+        "dx-sorbet/gem/rspec-3.13.0/lib/rspec.rb",
+    ]);
+    let error = plan(&request, root.join("plan.json").to_str().unwrap())
+        .unwrap_err();
+    assert!(
+        error.contains("rspec@3.12.0.rbi describes rspec 3.12.0, but the bundle has rspec 3.13.0; run `tapioca gem rspec` again"),
+        "{error}"
     );
 }

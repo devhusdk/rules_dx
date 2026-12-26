@@ -127,6 +127,8 @@ struct IntendedPayload {
     #[serde(default)]
     lost_deps: Vec<IntendedBuildNotice>,
     #[serde(default)]
+    dep_notices: Vec<IntendedBuildNotice>,
+    #[serde(default)]
     missing_mains: Vec<IntendedBuildNotice>,
     mode: String,
     #[serde(default)]
@@ -195,6 +197,7 @@ impl From<IntendedUncheckedFile> for UncheckedFile {
         Self {
             path: item.path,
             reason: match item.reason {
+                IntendedUncheckedReason::ForeignSchema => UncheckedReason::ForeignSchema,
                 IntendedUncheckedReason::ThirdParty => UncheckedReason::ThirdParty,
                 IntendedUncheckedReason::Unreadable => UncheckedReason::Unreadable,
             }
@@ -207,6 +210,7 @@ impl From<IntendedUncheckedFile> for UncheckedFile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum IntendedUncheckedReason {
+    ForeignSchema,
     ThirdParty,
     Unreadable,
 }
@@ -441,6 +445,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
 
     let missing_mains = payload.missing_mains.into_iter().map(Into::into).collect();
     let lost_deps = payload.lost_deps.into_iter().map(Into::into).collect();
+    let dep_notices = payload.dep_notices.into_iter().map(Into::into).collect();
     let unchecked_files = payload
         .unchecked_files
         .into_iter()
@@ -500,6 +505,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         names_taken,
         missing_mains,
         lost_deps,
+        dep_notices,
         unused_directives,
         unchecked_files,
     };

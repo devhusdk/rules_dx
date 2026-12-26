@@ -1,4 +1,5 @@
 load("@rules_dx//bicep:defs.bzl", "bicep_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 bicep_library(
     name = "bicep",
@@ -6,5 +7,11 @@ bicep_library(
         "main.bicep",
         "prod.bicepparam",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

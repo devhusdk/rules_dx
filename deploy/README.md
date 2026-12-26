@@ -1257,6 +1257,15 @@ takes one of its `platforms`. The macro also makes:
 - `<name>_load`: loads the image into a local container runtime when you
   `dx run` it. With several platforms it loads the first one.
 - `<name>_binary`: the binary built for Linux.
+- `<image>_quality.format`, `<image>_quality.lint` and
+  `<image>_quality.typecheck`: the checks of each image. `<image>` is `<name>`
+  with one platform, and `<name>_image_<arch>`, such as `<name>_image_amd64`,
+  with several.
+
+These names are reserved. If your `BUILD` file already has a target with one of
+them, Bazel stops with an error that the name is already used. Rename your
+target, or turn that check off with the tag `no-format`, `no-lint` or
+`no-typecheck`.
 
 The build fails when the image has no ELF interpreter or shared library that
 the program it starts needs, and names the missing file:

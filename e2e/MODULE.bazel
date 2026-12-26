@@ -7,7 +7,10 @@ bazel_dep(name = "rules_dx", dev_dependency = True)
 
 bazel_dep(name = "aspect_rules_js", version = "3.6.1")
 
-include("//third_party/rules_dx:rules_dx.MODULE.bazel", dev_dependency = True)
+include(
+    "//third_party/rules_dx:rules_dx.MODULE.bazel",
+    dev_dependency = True,
+)
 
 local_path_override(
     module_name = "rules_dx",

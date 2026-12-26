@@ -8,6 +8,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_coverage_tools", "dx_haskell_test_coverage")
+load("//haskell/private/quality:checks.bzl", "HASKELL_CHECKS")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
@@ -72,13 +73,13 @@ def with_gmp(deps):
 def haskell_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_haskell haskell_library macro."""
     kwargs = haskell_kwargs(kwargs)
-    dx_wrap(name, _haskell_library, _haskell_library_forward, srcs or [], visibility = visibility, upstream_kwargs = haskell_upstream_kwargs(kwargs, library = True), extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
+    dx_wrap(name, _haskell_library, _haskell_library_forward, srcs or [], visibility = visibility, checks = HASKELL_CHECKS, upstream_kwargs = haskell_upstream_kwargs(kwargs, library = True), extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
 
 def _wrap_executable(wrap, upstream_rule, forward_rule, name, srcs, visibility, kwargs):
     kwargs = haskell_kwargs(kwargs)
     upstream = haskell_upstream_kwargs(kwargs)
     upstream["deps"] = with_gmp(upstream.get("deps"))
-    wrap(name, upstream_rule, forward_rule, srcs or [], visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
+    wrap(name, upstream_rule, forward_rule, srcs or [], visibility = visibility, checks = HASKELL_CHECKS, upstream_kwargs = upstream, extra_forward_kwargs = {"ghc_mingw": ghc_mingw_on_windows()}, **kwargs)
 
 def haskell_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps the rules_haskell haskell_binary macro with strict ghcopts and GMP in deps."""

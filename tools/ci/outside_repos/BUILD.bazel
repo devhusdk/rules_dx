@@ -1,10 +1,16 @@
 load("@dx_crates//ci_outside_repos:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
+
+filegroup(
+    name = "scripts",
+    srcs = glob(["*.sh"]),
+)
 
 rust_library(
     name = "outside_repos",
@@ -35,6 +41,27 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
+)
+
+rust_test(
+    name = "outside_repos_scripts_test",
+    srcs = ["outside_repos_scripts_test.rs"],
+    data = [
+        "bundle.sh",
+        "run.sh",
+    ],
+    env = {
+        "DX_BUNDLE_SH": "$(rootpath bundle.sh)",
+        "DX_RUN_SH": "$(rootpath run.sh)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = glob(["*.sh"]),
+    tags = ["no-format"],
 )
 
 real_source_target(

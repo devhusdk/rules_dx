@@ -31,7 +31,7 @@ toolchain_type(
 
 php_library(
     name = "runfiles",
-    srcs = ["//php/private:Runfiles.php"],
+    srcs = ["Runfiles.php"],
     visibility = ["//visibility:public"],
 )
 
@@ -41,6 +41,7 @@ module_srcs(
         "*.bzl",
     ]) + [
         "BUILD.bazel",
+        "Runfiles.php",
         "pins.json",
     ],
 )

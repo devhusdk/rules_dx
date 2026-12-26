@@ -1,4 +1,5 @@
 load("@crates//hub_labels:data.bzl", "aliases")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 
 rust_library(
@@ -31,4 +32,16 @@ rust_test(
         "@crates//serde_json",
         "@other//anyhow",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 # gazelle:ignore
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
@@ -70,7 +71,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "greet.zig",
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
@@ -110,6 +110,26 @@ dx_conformance_suite(
         "expected": "hello runfiles",
     },
 )
+
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": ["zig"],
+            "lint": [
+                "text",
+                "zig",
+            ],
+            "typecheck": [],
+        },
+        owner = owner,
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
 
 real_source_target(
     name = "corpus_sources",

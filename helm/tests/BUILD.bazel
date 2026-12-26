@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
@@ -28,6 +29,13 @@ chart_provider_test(
     target_under_test = "//helm/tests/fixtures/chart:dotted_release",
 )
 
+write_file(
+    name = "foreign",
+    out = "foreign.yaml",
+    tags = ["manual"],
+    visibility = ["//helm/tests/fixtures/chart:__pkg__"],
+)
+
 [failure_test(
     name = target + "_fails",
     expected_failure_substring = substring,
@@ -40,7 +48,7 @@ chart_provider_test(
     "empty_label_release": "release_name 'a..b' must be dot-separated DNS-1123 labels",
     "foreign_repo_src": "dx_api_fixtures/helm/tests/consumer/Chart.yaml' is in another Bazel repository",
     "foreign_repo_values": "dx_api_fixtures/helm/tests/consumer/Chart.yaml' is in another Bazel repository",
-    "foreign_src": "src 'helm/lang.json' must be under the chart package 'helm/tests/fixtures/chart'",
+    "foreign_src": "src 'helm/tests/foreign.yaml' must be under the chart package 'helm/tests/fixtures/chart'",
     "long_namespace": "must be at most 63 characters",
     "long_release": "must be at most 53 characters (Helm limit)",
     "misplaced_dependency": "must be a .tgz under helm/tests/fixtures/chart/charts/",

@@ -19,6 +19,7 @@ qt_cc_library(
     moc_hdrs = ["probe.h"],
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
     target_compatible_with = _LINUX,
@@ -28,6 +29,7 @@ qt_cc_binary(
     name = "bin",
     srcs = ["main.cc"],
     tags = [
+        "negative-fixture",
         "no-lint",
     ],
     target_compatible_with = _LINUX,
@@ -37,6 +39,7 @@ qt_cc_test(
     name = "unit",
     srcs = ["main.cc"],
     tags = [
+        "negative-fixture",
         "no-lint",
     ],
     target_compatible_with = _LINUX,
@@ -89,15 +92,15 @@ platform_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //qt/tests/tags:tags_subject
-field bin=dx-has-checks,no-lint
-field bin_upstream=dx:no-lint,manual
-field lib=dx-has-checks,manual,no-lint
-field lib_qt=dx:no-lint,manual
-field lib_qt_hdrs=dx:no-lint,manual
-field lib_qt_srcs=dx:no-lint,manual
-field lib_upstream=dx:no-lint,manual
-field unit=dx-has-checks,no-lint
-field unit_upstream=dx:no-lint,manual
+field bin=dx-has-checks,negative-fixture,no-lint
+field bin_upstream=dx:no-lint,manual,negative-fixture
+field lib=dx-has-checks,manual,negative-fixture,no-lint
+field lib_qt=dx:no-lint,manual,negative-fixture
+field lib_qt_hdrs=dx:no-lint,manual,negative-fixture
+field lib_qt_srcs=dx:no-lint,manual,negative-fixture
+field lib_upstream=dx:no-lint,manual,negative-fixture
+field unit=dx-has-checks,negative-fixture,no-lint
+field unit_upstream=dx:no-lint,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],

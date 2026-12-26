@@ -3,12 +3,12 @@ load("@rules_rust//rust:defs.bzl", "rust_doc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_proc_macro", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_test")
 load("//rust/tests:cross_lint_fixtures.bzl", "cross_lint_absent")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_tests")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_out_dir_test", "clippy_unsafe_code_test", "delegated_clippy_lint_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test", "dx_format_error_test", "dx_lint_error_test", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -330,7 +330,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "greet.rs",
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
@@ -369,6 +368,55 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+rust_library(
+    name = "typecheck_dirty",
+    srcs = ["typecheck_dirty.rs"],
+    edition = "2024",
+    tags = ["manual"],
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "rust",
+    line = 7,
+    rule = "unused_variables",
+    source = "typecheck_dirty.rs",
+    target = ":typecheck_dirty.typecheck",
+)
+
+rust_fuzz_test(
+    name = "fuzz_dirty",
+    srcs = ["fuzz_dirty.rs"],
+    edition = "2024",
+    tags = ["manual"],
+    deps = ["@dx_rust_fixture_crates//libfuzzer-sys"],
+)
+
+dx_format_error_test(
+    name = "check_target_fuzz_format_error_test",
+    lang = "rust",
+    source = "fuzz_dirty.rs",
+    target = ":fuzz_dirty_bin.format",
+)
+
+dx_lint_error_test(
+    name = "check_target_fuzz_lint_error_test",
+    lang = "rust",
+    line = 9,
+    rule = "clippy::len_zero",
+    source = "fuzz_dirty.rs",
+    target = ":fuzz_dirty_bin.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_fuzz_typecheck_error_test",
+    lang = "rust",
+    line = 8,
+    rule = "unused_variables",
+    source = "fuzz_dirty.rs",
+    target = ":fuzz_dirty_bin.typecheck",
 )
 
 real_source_target(

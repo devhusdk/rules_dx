@@ -1,7 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools:java.bzl", "app_java_library")
 
 app_java_library(
     name = "mapped",
     srcs = ["A.java"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

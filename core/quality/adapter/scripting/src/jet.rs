@@ -1,6 +1,6 @@
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use quality_finding::common::{FileFinding, ParseError, as_text, finding};
+use quality_finding::common::{FileFinding, ParseError, as_text, finding, same_drive_path};
 
 const TOOL: &str = "jet";
 
@@ -50,8 +50,8 @@ pub fn parse_jet(report: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pars
                 .get("line")
                 .and_then(serde_json::Value::as_u64)
                 .unwrap_or(0);
-            if files.contains(&file) {
-                owned = Some((file, at));
+            if let Some(checked) = files.iter().find(|known| same_drive_path(known, file)) {
+                owned = Some((checked, at));
             }
         }
         if let Some((file, at)) = owned {
@@ -113,6 +113,18 @@ mod tests {
                 ("/s/b.jl", 0, "jet/ToplevelError", ToolSeverity::Error),
             ]
         );
+    }
+
+    #[test]
+    fn jet_reports_a_windows_root_joined_with_slashes_under_its_staged_name() {
+        let report = br#"{"v":1,"kind":"MethodError","message":"no method","frames":[{"file":"C:\\s\\lib/deep/a.jl","line":5}]}"#;
+        let staged = r"C:\s\lib\deep\a.jl";
+        let found = parse_jet(report, &[staged]).expect("parsed");
+        let seen: Vec<_> = found
+            .iter()
+            .map(|entry| (entry.file.as_str(), entry.finding.start.line))
+            .collect();
+        assert_eq!(seen, vec![(staged, 5)]);
     }
 
     #[test]

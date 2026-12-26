@@ -1,6 +1,7 @@
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//perl:defs.bzl", "perl_bench", "perl_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -18,6 +19,19 @@ perl_test(
     deps = ["@rules_dx//perl/private:bench"],
 )
 
+check_results_tests(
+    name = "sum_bench_checks",
+    families = {
+        "format": [],
+        "lint": [
+            "perl",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "sum_bench",
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
@@ -29,7 +43,10 @@ dx_runner_attr_test(
     name = "sum_bench_default_size",
     expected = {
         "size": "small",
-        "tags": ["dx-bench"],
+        "tags": [
+            "dx-bench",
+            "dx-has-checks",
+        ],
     },
     runner = "sum_bench",
 )

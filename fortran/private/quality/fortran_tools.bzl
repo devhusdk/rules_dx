@@ -1,5 +1,6 @@
 """Quality tool rows for the fortran family."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
@@ -8,6 +9,17 @@ TOOLS = [
     tool(
         id = "flang",
         adapters = {"typecheck": ["fortran"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["fortran"],
+                context = "target_coupled",
+                family = "fortran",
+                fix = "check_only",
+                platforms = LANGS["fortran"]["platforms"],
+                unsupported = LANGS["fortran"]["unsupported"],
+            ),
+        ],
     ),
     tool(
         id = "fortitude",
@@ -27,7 +39,6 @@ TOOLS = [
                 classes = ["fortran"],
                 family = "fortran",
                 fix = "check_only",
-                platforms = ["linux_x86_64"],
             ),
         ],
     ),

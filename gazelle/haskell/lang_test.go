@@ -74,7 +74,7 @@ func TestImportsUseDeclaredModule(t *testing.T) {
 	}
 }
 
-func TestRenamedDirectoryStillGeneratesLibrary(t *testing.T) {
+func TestRenamedDirectoryKeepsLibraryName(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "bar")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -88,14 +88,12 @@ func TestRenamedDirectoryStillGeneratesLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := NewLanguage().GenerateRules(language.GenerateArgs{
+	lang := NewLanguage()
+	res := lang.GenerateRules(language.GenerateArgs{
 		Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/bar", File: file, RegularFiles: []string{"Foo.hs"},
 	})
-	if len(res.Gen) != 1 || res.Gen[0].Name() != "bar" {
-		t.Fatalf("generated %v, want the bar library", res.Gen)
-	}
-	if got, want := res.Gen[0].AttrStrings("srcs"), []string{"Foo.hs"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("srcs = %v, want %v", got, want)
+	if created := fixture.Created(t, lang, file, res); len(created) != 0 || len(res.Empty) != 0 {
+		t.Fatalf("created %v and removed %v, want the foo library to keep Foo.hs", created, res.Empty)
 	}
 }
 

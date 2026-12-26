@@ -15,6 +15,7 @@ load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dart/private:defs.bzl", "DART_SOURCE_SPECS")
+load("//flutter/private:checks.bzl", "FLUTTER_CHECKS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
 
 visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
@@ -95,13 +96,13 @@ def _declare_invalid(name, message, kwargs, visibility):
 
 def flutter_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_library."""
-    dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
+    dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, checks = FLUTTER_CHECKS, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
 def flutter_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_test. main is name.dart, then test/name.dart, else the single src."""
     main = dx_infer_main("flutter_test", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
-    dx_wrap_test(name, _flutter_test, _flutter_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _flutter_test, _flutter_forward_test, srcs, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def flutter_application(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_application. main is name.dart, then lib/main.dart, else the single src."""
@@ -113,6 +114,7 @@ def flutter_application(name, *, srcs = None, main = None, visibility = None, **
         _flutter_application_forward,
         srcs,
         visibility = visibility,
+        checks = FLUTTER_CHECKS,
         upstream_kwargs = dict(kwargs, main = main),
         quality_srcs = dx_entry_quality_srcs(main, srcs),
         **kwargs,
@@ -121,7 +123,7 @@ def flutter_application(name, *, srcs = None, main = None, visibility = None, **
 def flutter_web_app(name, *, application, visibility = None, **kwargs):
     """Thin wrapper over flutter_web_app, the web bundle of a flutter_application."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
-    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, upstream_kwargs = dict(kwargs, application = application), extra_forward_kwargs = {"sets_min_os": True}, **kwargs)
+    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, application = application), extra_forward_kwargs = {"sets_min_os": True}, **kwargs)
 
 def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""

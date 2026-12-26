@@ -147,7 +147,7 @@
 			"lint": ["perlcritic", "typos"],
 			"typecheck": []
 		},
-		"file_extensions": [".pl", ".pm"],
+		"file_extensions": [".pl", ".pm", ".t"],
 		"capabilities": ["format", "lint"]
 	},
 	"docs": {

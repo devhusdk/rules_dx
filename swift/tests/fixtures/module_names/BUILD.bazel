@@ -120,9 +120,14 @@ swift_test(
     ],
 )
 
+filegroup(
+    name = "lives_source",
+    srcs = ["lives.swift"],
+)
+
 swift_library(
     name = "cellar",
-    srcs = ["lives.swift"],
+    srcs = [":lives_source"],
     tags = ["manual"],
     deps = ["//swift/tests/fixtures/module_names/other:cellar"],
 )
@@ -133,9 +138,14 @@ swift_library(
     private_deps = ["//swift/tests/fixtures/module_names/other:9-lives.kit"],
 )
 
+filegroup(
+    name = "count_source",
+    srcs = ["count.swift"],
+)
+
 swift_binary(
     name = "hidden_clash",
-    srcs = ["count.swift"],
+    srcs = [":count_source"],
     tags = ["manual"],
     deps = [
         ":9-lives.kit",
@@ -172,7 +182,7 @@ swift_library(
 
 swift_binary(
     name = "hidden_c_clash",
-    srcs = ["count.swift"],
+    srcs = [":count_source"],
     tags = ["manual"],
     deps = [
         ":9-lives.kit",

@@ -30,7 +30,7 @@ def go_checks_tests(name):
         tags = ["manual"],
     )
     go_library(name = name + "_typecheck_dirty", srcs = ["typecheck_dirty.go"], importpath = "rules_dx/go/tests/fixtures/checks/typecheckdirty", tags = ["manual"])
-    go_library(name = name + "_no_lint", srcs = ["greet.go"], importpath = "rules_dx/go/tests/fixtures/checks/nolint", tags = ["no-lint"])
+    go_library(name = name + "_no_lint", srcs = ["greet.go"], importpath = "rules_dx/go/tests/fixtures/checks/nolint", tags = ["negative-fixture", "no-lint"])
     go_library(name = name + "_hinted", srcs = ["greet.go"], aspect_hints = ["//go/tests/fixtures/govet:excludes"], importpath = "rules_dx/go/tests/fixtures/checks/hinted")
     go_binary(name = name + "_binary", srcs = ["main.go"], importpath = "rules_dx/go/tests/fixtures/checks/main", deps = embed)
     go_test(name = name + "_unit", srcs = ["greet_test.go"], embed = embed)
@@ -53,7 +53,8 @@ def go_checks_tests(name):
         (name + "_bench_bin", name + "_bench_bin", _GO_SHARDS),
     ]:
         tests += check_results_tests(name = owner, families = shards, target = target)
-    tests += check_tools_tests(name = name + "_mixed", owner = name + "_mixed", only_families = ["cc", "go", "go_module"])
+    tests += check_tools_tests(name = library, owner = library, only_classes = ["go"])
+    tests += check_tools_tests(name = name + "_mixed", owner = name + "_mixed", only_classes = ["c", "cpp", "go"])
     tests.append(name + "_typecheck_error")
     dx_typecheck_error_test(
         name = tests[-1],

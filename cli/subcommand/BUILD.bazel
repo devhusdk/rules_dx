@@ -25,6 +25,7 @@ rust_binary(
     srcs = ["testdata/copied_hasher.rs"],
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
         "no-typecheck",
     ],

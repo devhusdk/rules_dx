@@ -78,6 +78,7 @@ rust_test(
         "src/toml.rs",
         "src/yaml.rs",
     ],
+    compile_data = ["//gazelle/ownership:schema_testdata/cases.json"],
     coverage_lib = ":quality_schema_check_lib",
     crate_name = "quality_schema_check",
     deps = all_crate_deps(

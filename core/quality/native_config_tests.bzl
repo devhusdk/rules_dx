@@ -4,19 +4,16 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(
     "//core/quality/private:native_config_impl.bzl",
-    "CONFIG_REQUIRED_TOOLS",
-    "CONFIG_TOOL_ALIASES",
     "DxNativeConfigInfo",
     "WORKSPACE_FILES_ROOT",
     "base_dirs",
     "bound_config_targets",
     "collect_native_configs",
-    "missing_required_config_error",
     "native_config_error",
     "native_config_scratch_rel",
     "staged_config_rel",
 )
-load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
 visibility(["//core/quality/tests"])
 
@@ -264,11 +261,6 @@ def native_config_unit_tests(name):
                 collect_native_configs([], ["taplo"], "//q:t"),
                 {},
             ),
-            expect_match(
-                "missing_required_config_error uses the tool hint for kubeconform",
-                missing_required_config_error("kubeconform", {}),
-                "kubeconform needs a config. Declare kubernetes_schemas(",
-            ),
             expect_equal(
                 "collect_native_configs resolves helm through the kubeconform hint",
                 collect_native_configs([struct(tool_id = "kubeconform")], ["helm", "kubeconform"], "//q:t"),
@@ -279,24 +271,10 @@ def native_config_unit_tests(name):
                 collect_native_configs([], ["helm"], "//q:t"),
                 {},
             ),
-            expect_match(
-                "missing_required_config_error names kubernetes_schemas for helm",
-                missing_required_config_error("helm", {}),
-                "helm needs a config. Declare kubernetes_schemas(",
-            ),
             expect_equal(
                 "native_config rejects helm as a tool id",
                 native_config_error("helm", "helm.json", True, []).startswith("native_config: unknown tool 'helm'"),
                 True,
-            ),
-            expect_equal(
-                "every required-config sample src passes native_config_error",
-                [
-                    tool
-                    for tool in CONFIG_REQUIRED_TOOLS
-                    if tool not in CONFIG_TOOL_ALIASES and native_config_error(tool, CONFIG_REQUIRED_TOOLS[tool].src, True, []) != ""
-                ],
-                [],
             ),
             expect_equal(
                 "prettier config names are accepted or rejected by suffix",
@@ -307,14 +285,6 @@ def native_config_unit_tests(name):
                     native_config_error("prettier", "cfg/prettier.config.ts", True, []) != "",
                 ],
                 ["", "", "", True],
-            ),
-            expect_equal(
-                "missing_required_config_error leaves tools with a shipped config and bound tools alone",
-                [
-                    missing_required_config_error(tool, {})
-                    for tool in ["biome", "buildifier", "eslint", "graphql_eslint", "ruff", "ty", "vale"]
-                ] + [missing_required_config_error("kubeconform", {"kubeconform": _HINTS[0]})],
-                ["", "", "", "", "", "", "", ""],
             ),
         ],
     )

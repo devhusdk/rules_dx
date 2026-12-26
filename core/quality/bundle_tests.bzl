@@ -18,7 +18,7 @@ load(":families/shell.bzl", _SHELL_MEMBER = "MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER")
 load(":pipeline.bzl", "restrict_pipeline_classes")
-load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_make_guard_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
+load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_make_guard_aspect", "real_member", "real_member_of_classes", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
 
 visibility(["//core/quality/..."])
 
@@ -77,6 +77,14 @@ _HOSTED_B = _hosted_member("b", "spotbugs")
 def _shard_tools(cfg):
     return {name: shard["tools"] for name, shard in cfg.shards.items()}
 
+def _tools_of_classes(member, capability, classes):
+    return _shard_tools(real_member_of_classes(member, capability, classes).cfg)
+
+def _lint_attrs(classes):
+    """Lists the attrs of the core lint shard that belong to a tool, for a check of these classes."""
+    shards = real_member_of_classes(_CORE_MEMBER, "lint", classes).cfg.shards
+    return [attr for attr in sorted(shards["real_lint"]["attrs"]) if attr.startswith("_actionlint") or attr.startswith("_taplo")]
+
 def _yamlfmt_runs(member, resolved, direct_paths):
     """Lists the sources that one member formats with yamlfmt."""
     kept = restrict_pipeline_classes(resolved, member.cfg.tool_classes, direct_paths)
@@ -108,6 +116,11 @@ def bundle_unit_tests(name):
             expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_ALL, _MIXED_STAGES, _MIXED_PATHS) + _yamlfmt_runs(_ANSIBLE_ALL, _MIXED_STAGES, _MIXED_PATHS))),
             expect_equal("the yaml and ansible members split the classes of yamlfmt", REAL_ADAPTERS["yamlfmt"]["format"], sorted(_YAML_ALL.cfg.tool_classes["yamlfmt"] + _ANSIBLE_ALL.cfg.tool_classes["yamlfmt"])),
             expect_equal("the ansible shard drops its yamlfmt stage when no ansible file is present", [], _yamlfmt_runs(_ANSIBLE_ALL, [{"classes": ["yaml"], "sources": ["plain.yaml"], "tool": "yamlfmt"}], _YAML_ONLY_PATHS)),
+            expect_equal("a check of some classes keeps only the shards and tools that run on them", {"real_biome_lint": ["biome"]}, _tools_of_classes(_BIOME_MEMBER, "lint", ["jsx", "go"])),
+            expect_equal("a tool that runs on the classes only for another capability is left out", {}, _tools_of_classes(_BIOME_MEMBER, "typecheck", ["jsx"])),
+            expect_equal("a tool is left out for a class that its family does not run it on", [["real_ansible_format"], []], [_tools_of_classes(_ANSIBLE_MEMBER, "format", [class_id]).keys() for class_id in ["ansible", "yaml"]]),
+            expect_equal("an attr that one core tool needs goes with that tool", [["_actionlint", "_actionlint_shellcheck"], ["_taplo", "_taplo_config", "_taplo_lint_schema"]], [_lint_attrs([class_id]) for class_id in ["github_workflow", "toml"]]),
+            expect_equal("a check of some classes still follows the crate of a test", True, real_member_of_classes(real_member(_RUST_MEMBER.cfg, follows_crate = True), "format", ["rust"]).follows_crate),
             expect_equal("a consumer, which cannot edit the registry, gets no guard", None, real_make_guard_aspect(_GUARDED_MEMBERS, own_repo = "rules_dx+")),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
             expect_equal("a shard without a tool is rejected, also next to one that runs a tool", "e runs no tool", real_bundle_error("format", [_YAML_MEMBER, real_member(_fake_cfg("e", "-e", {}, "format"))])),

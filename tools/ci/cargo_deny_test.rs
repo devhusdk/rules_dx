@@ -404,13 +404,26 @@ mod tests {
         }
     }
 
-    const LOCKS: [&str; 5] = [
-        "Cargo.lock",
-        "core/quality/tools/taplo/Cargo.lock",
-        "rust/private/quality/tools/Cargo.lock",
-        "thrift/private/crates/Cargo.lock",
-        "rust/tests/fixtures/hello/Cargo.lock",
-    ];
+    fn locks() -> BTreeMap<String, String> {
+        let e2e: BTreeMap<String, String> =
+            serde_json::from_str(&dx_testing::read(&dx_testing::env_file("DX_E2E_JSON")))
+                .expect("e2e.json parses");
+        let mut locks: BTreeMap<String, String> = e2e
+            .into_iter()
+            .filter(|(path, _)| path.rsplit('/').next() == Some("Cargo.lock"))
+            .map(|(path, lock)| (format!("e2e/{path}"), lock))
+            .collect();
+        assert!(!locks.is_empty(), "e2e.json holds no Cargo.lock");
+        locks.extend(
+            dx_testing::env_text("DX_CARGO_LOCKS")
+                .split_whitespace()
+                .map(|path| {
+                    let lock = dx_testing::read(&dx_testing::resolve_runfiles(path));
+                    (path.to_owned(), lock)
+                }),
+        );
+        locks
+    }
 
     #[test]
     fn dx_crates_pass_cargo_deny() {
@@ -418,8 +431,7 @@ mod tests {
         let download = dx_test_scratch::tempdir("advisory-db");
         let advisories = advisories_requested().then(|| download_advisories(download.path()));
         let mut unused: Option<BTreeSet<String>> = None;
-        for lock_path in LOCKS {
-            let lock = fs::read_to_string(dx_testing::resolve_runfiles(lock_path)).expect("lock");
+        for (lock_path, lock) in locks() {
             let outcome = deny(&packages(&lock), &licenses, advisories.as_deref());
             assert!(
                 outcome.passed && outcome.findings.is_empty(),

@@ -1,0 +1,12 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+filegroup(
+    name = "markdown_files",
+    srcs = ["//moved:yaml_files"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

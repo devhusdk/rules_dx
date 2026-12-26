@@ -7,6 +7,7 @@ load(
     "latex_library",
     "nix_library",
     "pkl_library",
+    "starlark_library",
     "typst_library",
 )
 
@@ -95,5 +96,11 @@ pkl_library(
 typst_library(
     name = "typst",
     srcs = ["b.typ"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

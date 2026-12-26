@@ -99,6 +99,7 @@ func (l *dispatchLang) Before(context.Context) {
 	common.TakeNamesTaken()
 	common.TakeMissingMains()
 	common.TakeLostDeps()
+	common.TakeDepNotices()
 	common.TakeUncheckedFiles()
 	l.deleted = nil
 	l.snapshot.Reset()
@@ -128,6 +129,9 @@ func (*dispatchLang) KnownDirectives() []string { return []string{common.Fixture
 
 func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	l.trackDirectives(c, rel, f)
+	if l.manifest != nil && rel == "" {
+		common.SetRunScope(c, func(dir string) bool { return l.manifest.ScopeIndex(dir) >= 0 })
+	}
 	if f == nil {
 		return
 	}
@@ -279,7 +283,7 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		for _, taken := range common.TakeNamesTaken() {
 			log.New(stderr, "", 0).Print(taken.Message)
 		}
-		for _, notice := range slices.Concat(common.TakeMissingMains(), common.TakeLostDeps()) {
+		for _, notice := range slices.Concat(common.TakeMissingMains(), common.TakeLostDeps(), common.TakeDepNotices()) {
 			log.New(stderr, "", 0).Print(notice.Message)
 		}
 		for _, file := range common.TakeUncheckedFiles() {

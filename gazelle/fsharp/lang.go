@@ -37,7 +37,6 @@ func NewLanguage() language.Language {
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Exts:           SupportedExts,
 		TestSuffixes:   []string{"Test"},
-		OwnsByName:     true,
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Candidates:     namespaceCandidates,

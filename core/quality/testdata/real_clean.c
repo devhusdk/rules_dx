@@ -1,8 +1,10 @@
+#include "core/quality/testdata/real_clean.h"
+
 #include <stdio.h>
 
-int greet(const char *name);
-
-int greet(const char *name) {
-  printf("hello %s\n", name);
+int greet_c(void) {
+  if (puts("hello") < 0) {
+    return 1;
+  }
   return 0;
 }

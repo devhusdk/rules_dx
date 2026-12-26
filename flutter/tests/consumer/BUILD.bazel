@@ -1,8 +1,8 @@
-load("@rules_dx//core:defs.bzl", "yaml_library")
+# dx: written once, yours to edit
+
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
 load("@rules_dx//flutter:defs.bzl", "flutter_library")
-
-# dx: written once, yours to edit
 
 dart_package_metadata(
     name = "pubspec-metadata",
@@ -15,8 +15,28 @@ flutter_library(
     package = ":pubspec-metadata",
 )
 
+markdown_library(
+    name = "markdown_files",
+    srcs = ["AGENTS.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 yaml_library(
     name = "yaml_files",
-    srcs = ["pubspec.yaml"],
+    srcs = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/dx-update.yml",
+        "pubspec.yaml",
+    ],
     visibility = ["//visibility:public"],
 )

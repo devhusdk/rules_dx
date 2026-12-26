@@ -94,6 +94,7 @@ apple_ios_app(
 apple_ios_app_test(
     name = "ledger_app_test",
     size = "large",
+    srcs = ["LedgerHostTests.m"],
     app = ":ledger_app",
     device_type = "iPhone 16",
     min_os = {"ios": "18.0"},

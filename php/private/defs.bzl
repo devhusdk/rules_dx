@@ -10,6 +10,7 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//php/private/coverage:coverage.bzl", "PhpPcovInfo", "coverage_descriptor")
+load("//php/private/quality:checks.bzl", "PHP_CHECKS")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load(":php.bzl", "NATIVE_LAUNCHER_ATTRS", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_library = "php_library", _php_test = "php_test")
 load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
@@ -97,27 +98,32 @@ _php_forward_test = dx_executable_forward_rule(
 def php_library(name, srcs = None, visibility = None, **kwargs):
     """PHP sources other targets load through the Composer classmap; every source is linted with php -l."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
-    dx_wrap(name, _php_library, _php_library_forward, srcs, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs, kwargs.get("autoload_files")), **kwargs)
+    dx_wrap(name, _php_library, _php_library_forward, srcs, checks = PHP_CHECKS, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs, kwargs.get("autoload_files")), **kwargs)
 
 def php_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Runs main on the pinned PHP with the classes of deps autoloaded. main is name.php, else the single src."""
     main = dx_infer_main("php_binary", name, main, srcs, dx_main_candidates(name, ".php"))
     kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
-    dx_wrap_binary(name, _php_binary, _php_forward_binary, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _php_binary, _php_forward_binary, srcs, checks = PHP_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+
+def _php_checked_test(name, srcs, checked_srcs, visibility = None, **kwargs):
+    """Runs srcs with PHPUnit and gives checked_srcs to the quality checks."""
+    kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
+    dx_wrap_test(name, _php_test, _php_forward_test, srcs, checks = PHP_CHECKS, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, checked_srcs), **kwargs)
 
 def php_test(name, *, srcs = None, visibility = None, **kwargs):
     """Runs PHPUnit test files on the pinned PHP and PHPUnit. srcs are the test files and are linted."""
     dx_require_srcs("php_test", name, srcs)
-    kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
-    dx_wrap_test(name, _php_test, _php_forward_test, srcs, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs), **kwargs)
+    _php_checked_test(name, srcs, checked_srcs = srcs, visibility = visibility, **kwargs)
 
 def php_bench(name, *, srcs, data = None, env = None, tags = None, **kwargs):
     """A php_test run by dx bench: phpbench runs the `srcs` files, one class per file named like the file, and the result is written as dx-bench.json."""
     phar = Label("@dx_phpbench//:phpbench.phar")
-    php_test(
+    _php_checked_test(
         name = name,
         srcs = [Label("//php/private:BenchTest.php")],
+        checked_srcs = srcs,
         data = (data or []) + srcs + [phar],
         env = dict(
             env or {},

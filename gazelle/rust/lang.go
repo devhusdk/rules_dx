@@ -222,13 +222,7 @@ func resolvedCrate(directive rule.Directive) (name, dep string, ok bool) {
 	return fields[len(fields)-2], fields[len(fields)-1], true
 }
 
-func corpusEnabled(c *config.Config) bool {
-	if c == nil || c.Exts == nil {
-		return false
-	}
-	cfg, ok := c.Exts[languageName].(*rustConfig)
-	return ok && cfg.corpus
-}
+func (c *rustConfig) CorpusEnabled() bool { return c.corpus }
 
 func moduleSrcsEnabled(c *config.Config) bool {
 	cfg, ok := c.Exts[languageName].(*rustConfig)
@@ -335,6 +329,9 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 	defer common.OriginalKinds(args, l.Kinds())()
 	result := l.generateRules(args)
 	omitDefaults(args.File, result.Gen)
+	if !common.CorpusEnabled(args.Config) {
+		result.Empty = append(result.Empty, staleCorpus(args, nil)...)
+	}
 	return result
 }
 

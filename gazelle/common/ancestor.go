@@ -13,6 +13,30 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
+type fileLibrary struct{ kind, name string }
+
+var fileLibraries = map[fileLibrary]bool{}
+
+func RegisterFileLibrary(kind, name string) { fileLibraries[fileLibrary{kind, name}] = true }
+
+func isFileLibrary(c *config.Config, r *rule.Rule) bool {
+	for library := range fileLibraries {
+		if library.name == r.Name() && mappedKind(c.KindMap, library.kind) == r.Kind() {
+			return true
+		}
+	}
+	return false
+}
+
+const runScopeKey = "dx_run_scope"
+
+func SetRunScope(c *config.Config, inRun func(rel string) bool) { c.Exts[runScopeKey] = inRun }
+
+func inRun(c *config.Config, rel string) bool {
+	scope, limited := c.Exts[runScopeKey].(func(string) bool)
+	return !limited || scope(rel)
+}
+
 func AncestorOwner(c *config.Config, rel string) (string, bool) {
 	for dir := range Parents(rel) {
 		if name, ok := claimedDirs(c, dir)[rel]; ok {
@@ -57,6 +81,9 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 		claimFor(src, src)
 	}
 	for _, r := range file.Rules {
+		if isFileLibrary(c, r) && inRun(c, dir) {
+			continue
+		}
 		claim := func(src string) { claimFor(r.Name(), src) }
 		for _, key := range r.AttrKeys() {
 			build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {

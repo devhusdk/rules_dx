@@ -818,7 +818,7 @@ def _checked_owner_kwargs(name, checks, kwargs):
         return kwargs
     return kwargs | {"tags": dx_with_tag(kwargs.get("tags"), HAS_CHECKS_TAG)}
 
-def _declare_checks(owner, target, checks, kwargs):
+def _declare_checks(owner, target, checks, kwargs, compatible_with = None):
     """Declares the check targets of an owner from the kwargs its user gave, without the kinds that a no-<kind> tag turns off. They are testonly, because a test rule is testonly without saying so and nothing depends on them."""
     if checks == None:
         return
@@ -830,17 +830,18 @@ def _declare_checks(owner, target, checks, kwargs):
                 owner = owner,
                 target = ":" + target,
                 tags = _check_tags(kind, tags),
+                target_compatible_with = compatible_with,
                 testonly = True,
                 visibility = ["//visibility:private"],
             )
 
-def dx_declare_checked(owner_rule, name, checks = None, **kwargs):
-    """Declares a target and, when checks maps each kind to its check rule, the <name>.<kind> check targets of its sources."""
+def dx_declare_checked(owner_rule, name, checks = None, checked_target = None, checks_compatible_with = None, **kwargs):
+    """Declares a target and, when checks maps each kind to its check rule, the <name>.<kind> check targets of its sources. checked_target names the private target that holds the sources when that is not the target itself, and checks_compatible_with limits the check targets when it does not pass on the limits of its owner."""
     owner_rule(name = name, **_checked_owner_kwargs(name, checks, kwargs))
-    _declare_checks(name, name, checks, kwargs)
+    _declare_checks(name, checked_target or name, checks, kwargs, checks_compatible_with)
 
-def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, **kwargs):
-    """Instantiates one private upstream binary plus its public forwarder."""
+def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, checked_target = None, **kwargs):
+    """Instantiates one private upstream binary plus its public forwarder. checked_target is that of dx_declare_checked."""
     effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs)
     upstream_rule(
         name = name + "_upstream",
@@ -853,6 +854,7 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
         forward_rule,
         name = name,
         checks = checks,
+        checked_target = checked_target,
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs or []),
         visibility = visibility,

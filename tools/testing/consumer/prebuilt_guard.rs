@@ -1045,19 +1045,20 @@ mod tests {
             guard_aspects(&table, &BTreeSet::from([mark.to_owned()]), &[lang])
                 .expect("guard inputs table")
         });
-        let family = |lang: &str, short: &str, lint: &[&str]| {
+        let family = |lang: &str, short: &str| {
             let core =
                 |aspect: &str| format!("core/quality:families/core.bzl%real_{aspect}_aspect");
             let own =
                 |aspect: &str| format!("{lang}/private/quality:{short}.bzl%real_{aspect}_aspect");
-            let mut check = vec![
+            let check = vec![
                 core("format"),
                 own(&format!("{short}_format")),
                 core("lint"),
+                "core/quality:families/text.bzl%real_text_lint_aspect".to_owned(),
+                own(&format!("{short}_lint")),
+                core("typecheck"),
+                own(&format!("{short}_typecheck")),
             ];
-            check.push("core/quality:families/text.bzl%real_text_lint_aspect".to_owned());
-            check.extend(lint.iter().map(|aspect| own(aspect)));
-            check.extend([core("typecheck"), own(&format!("{short}_typecheck"))]);
             let documented = vec![
                 "tools/docs:aspect.bzl%real_docs_aspect".to_owned(),
                 format!("tools/docs/{short}:aspect.bzl%real_{short}_docs_aspect"),
@@ -1067,11 +1068,23 @@ mod tests {
         assert_eq!(
             picked,
             [
-                family("go", "go", &["go_lint"]),
-                family("java", "jvm", &["jvm_lint", "pkl_lint"]),
-                family("kotlin", "kotlin", &["kotlin_lint"]),
+                family("go", "go"),
+                family("java", "jvm"),
+                family("kotlin", "kotlin"),
             ]
         );
+        let plain = [
+            (&[".mod", "tool:modfmt"], "go_module", "format"),
+            (&[".ipynb", "tool:ruff"], "jupyter", "lint"),
+            (&[".pkl", "tool:pkl_lsp"], "pkl", "lint"),
+        ];
+        for (marks, member, capability) in plain {
+            let present = marks.iter().map(|mark| (*mark).to_owned()).collect();
+            let (check, _) = guard_aspects(&table, &present, &[]).expect("guard inputs table");
+            let aspect =
+                format!("core/quality:families/{member}.bzl%real_{member}_{capability}_aspect");
+            assert!(check.contains(&aspect), "{marks:?}: {check:?}");
+        }
     }
 
     #[test]
@@ -1409,7 +1422,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
             &[
                 "java/private/quality:jvm.bzl%real_jvm_lint_aspect".to_owned(),
                 "go/private/quality:go.bzl%real_go_lint_aspect".to_owned(),
-                "java/private/quality:jvm.bzl%real_pkl_lint_aspect".to_owned(),
+                "java/private/quality:jvm.bzl%real_jvm_typecheck_aspect".to_owned(),
             ],
             &[
                 "tools/docs/go:aspect.bzl%real_go_docs_aspect".to_owned(),
@@ -1421,7 +1434,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
             format!(
                 "{WRAPPER_DOC}\n\n\
                  load(\"//go/private/quality:go.bzl\", _real_go_lint_aspect = \"real_go_lint_aspect\")\n\
-                 load(\"//java/private/quality:jvm.bzl\", _real_jvm_lint_aspect = \"real_jvm_lint_aspect\", _real_pkl_lint_aspect = \"real_pkl_lint_aspect\")\n\
+                 load(\"//java/private/quality:jvm.bzl\", _real_jvm_lint_aspect = \"real_jvm_lint_aspect\", _real_jvm_typecheck_aspect = \"real_jvm_typecheck_aspect\")\n\
                  load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")\n\
                  load(\"//tools/docs/go:aspect.bzl\", _real_go_docs_aspect = \"real_go_docs_aspect\")\n\
                  \n\
@@ -1429,7 +1442,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
                  \n\
                  def _root_impl(_ctx):\n    return []\n\
                  \n\
-                 check_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the check aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [_real_jvm_lint_aspect, _real_go_lint_aspect, _real_pkl_lint_aspect])}},\n)\n\
+                 check_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the check aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [_real_jvm_lint_aspect, _real_go_lint_aspect, _real_jvm_typecheck_aspect])}},\n)\n\
                  \n\
                  docs_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the docs aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [_real_go_docs_aspect, _real_docs_aspect])}},\n)\n"
             )

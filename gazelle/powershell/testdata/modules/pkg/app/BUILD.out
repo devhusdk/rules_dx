@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_library")
 
 powershell_library(
@@ -5,4 +6,10 @@ powershell_library(
     srcs = ["App.psm1"],
     visibility = ["//visibility:public"],
     deps = ["//pkg/greet"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

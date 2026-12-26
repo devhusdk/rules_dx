@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -29,6 +30,7 @@ real_source_target(
     markdown_srcs = ["//lua:README.md"],
     starlark_srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "lua.bzl",
         "lua_tools.bzl",
         "//lua:BUILD.bazel",
@@ -44,6 +46,7 @@ real_source_target(
         "//lua/private:luals.BUILD.bazel",
         "//lua/private:penlight.BUILD.bazel",
         "//lua/private:providers.bzl",
+        "//lua/private:source_specs.bzl",
         "//lua/private/lock:BUILD.bazel",
         "//lua/private/lock:hub.bzl",
         "//lua/private/runtime:BUILD.bazel",
@@ -55,3 +58,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["lua54.yml"],
+)

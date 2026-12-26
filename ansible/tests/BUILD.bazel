@@ -6,6 +6,7 @@ load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rust:defs.bzl", "rust_test")
 load(":layout_tests.bzl", "layout_unit_tests")
@@ -85,6 +86,16 @@ rust_test(
         "DX_ANSIBLE_HUB": "$(rlocationpaths @dx_ansible_test_collections//:collections)",
     },
     deps = ["//tools/testing:dx_testing"],
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["yaml"],
+        "lint": ["yaml"],
+        "typecheck": ["core"],
+    },
+    owner = "mixed",
 )
 
 real_source_target(

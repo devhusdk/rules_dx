@@ -1,35 +1,21 @@
 """JavaScript and TypeScript real quality aspects."""
 
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
+load("//core/quality:families/web.bzl", _WEB_HOOKS = "HOOKS", _WEB_HOOK_ORDER = "HOOK_ORDER", _WEB_SHARD_SPECS = "SHARD_SPECS", _WEB_TOOLS = "TOOLS")
 load("//core/quality:family_hooks.bzl", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "TS_SOURCE_SPECS")
-load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_HOOKS = "HOOKS", _PRETTIER_REDOCLY_HOOK_ORDER = "HOOK_ORDER", _PRETTIER_REDOCLY_SHARD_SPECS = "SHARD_SPECS", _PRETTIER_REDOCLY_TOOLS = "TOOLS")
 load("//javascript/private/quality:tsc.bzl", "FRAMEWORKS", "TscInfo", "is_ts_project", "tsc_aspect")
 
 visibility(["//astro/private", "//avro/tests/conformance", "//core/quality", "//core/quality/testdata", "//mdx/private", "//php/tests/conformance", "//svelte/private", "//tools/testing/conformance", "//typescript/private/quality", "//vue/private", "@dx_quality//..."])
 
-TOOLS = _PRETTIER_REDOCLY_TOOLS | {
+TOOLS = _WEB_TOOLS | {
     "eslint": {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
         "resources": "node",
         "shard": "eslint",
-    },
-    "gplint": {
-        "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
-        "extra": "files",
-        "kind": "executable",
-        "resources": "medium",
-        "shard": "gplint",
-    },
-    "graphql_eslint": {
-        "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
-        "extra": "files",
-        "kind": "executable",
-        "resources": "heavy",
-        "shard": "graphql_eslint",
     },
     "remark": {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
@@ -38,13 +24,6 @@ TOOLS = _PRETTIER_REDOCLY_TOOLS | {
         "resources": "light",
         "shard": "remark",
     },
-    "stylelint": {
-        "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
-        "extra": "files",
-        "kind": "executable",
-        "resources": "medium",
-        "shard": "stylelint",
-    },
     "tsc": {
         "kind": "upstream",
         "resources": "heavy",
@@ -52,31 +31,15 @@ TOOLS = _PRETTIER_REDOCLY_TOOLS | {
     },
 }
 
-SHARD_SPECS = _PRETTIER_REDOCLY_SHARD_SPECS | {
+SHARD_SPECS = _WEB_SHARD_SPECS | {
     "real_js_eslint_lint": {
         "capability": "lint",
         "requires": [tsc_aspect],
         "shard": "eslint",
     },
-    "real_js_gplint_lint": {
-        "capability": "lint",
-        "shard": "gplint",
-    },
-    "real_js_graphql_eslint_lint": {
-        "capability": "lint",
-        "shard": "graphql_eslint",
-    },
-    "real_js_graphql_eslint_typecheck": {
-        "capability": "typecheck",
-        "shard": "graphql_eslint",
-    },
     "real_js_remark_format": {
         "capability": "format",
         "shard": "remark",
-    },
-    "real_js_stylelint_lint": {
-        "capability": "lint",
-        "shard": "stylelint",
     },
     "real_js_typecheck": {
         "doc": "Additive TypeScript typecheck family aspect (delegated tsc over typescript_library and js_library).",
@@ -106,9 +69,9 @@ def _eslint_hook(target, _ctx, _resolved, _capability, _what, _shared):
         env = [["DX_ESLINT_TYPED", "1"]],
     )
 
-HOOK_ORDER = ["eslint", "tsc"] + _PRETTIER_REDOCLY_HOOK_ORDER
+HOOK_ORDER = ["eslint", "tsc"] + _WEB_HOOK_ORDER
 
-HOOKS = _PRETTIER_REDOCLY_HOOKS | {
+HOOKS = _WEB_HOOKS | {
     "eslint": _eslint_hook,
     "tsc": _tsc_hook,
 }
@@ -138,8 +101,6 @@ _CFG = real_config(
 MEMBER = real_member(_CFG)
 
 real_js_eslint_lint_aspect = real_make_aspect(_CFG, "real_js_eslint_lint")
-
-real_js_gplint_lint_aspect = real_make_aspect(_CFG, "real_js_gplint_lint")
 
 real_js_graphql_eslint_lint_aspect = real_make_aspect(_CFG, "real_js_graphql_eslint_lint")
 

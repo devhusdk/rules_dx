@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 
 yaml_library(
     name = "yaml_files",
@@ -6,5 +6,11 @@ yaml_library(
         "b.yaml",
         "conf/a.yaml",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

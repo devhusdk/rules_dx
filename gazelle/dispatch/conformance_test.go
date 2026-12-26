@@ -63,6 +63,7 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"demo.d": "module demo;\n"},
 		inert: []string{"notes.txt"},
 		kind:  "d_library", target: "demo", defs: "d:defs.bzl",
+		oldSrcs: []string{"old.d"},
 	},
 	"dart": {
 		rel: "pkg/demo",
@@ -101,6 +102,7 @@ var conformanceRows = map[string]conformanceRow{
 	"haskell": {
 		files: map[string]string{"Demo.hs": "module Demo where\n\nimport Data.List (sort)\n"},
 		kind:  "haskell_library", target: "demo", defs: "haskell:defs.bzl",
+		oldSrcs: []string{"Old.hs"},
 	},
 	"java": {
 		files: map[string]string{"Demo.java": "package demo;\n\npublic class Demo {}\n"},
@@ -160,18 +162,22 @@ var conformanceRows = map[string]conformanceRow{
 	"protobuf": {
 		files: map[string]string{"demo.proto": "syntax = \"proto3\";\n"},
 		kind:  "protobuf_library", target: "demo_proto", defs: "protobuf:defs.bzl",
+		oldSrcs: []string{"old.proto"},
 	},
 	"avro": {
 		files: map[string]string{"demo.avdl": "protocol Demo {\n}\n"},
 		kind:  "avro_library", target: "demo", defs: "avro:defs.bzl",
+		oldSrcs: []string{"old.avdl"},
 	},
 	"capnproto": {
 		files: map[string]string{"demo.capnp": "@0xdbb9ad1f14bf0b36;\n"},
 		kind:  "capnproto_library", target: "demo", defs: "capnproto:defs.bzl",
+		oldSrcs: []string{"old.capnp"},
 	},
 	"flatbuffers": {
 		files: map[string]string{"demo.fbs": "table Demo {}\n"},
 		kind:  "flatbuffers_library", target: "demo", defs: "flatbuffers:defs.bzl",
+		oldSrcs: []string{"old.fbs"},
 	},
 	"fortran": {
 		files: map[string]string{"demo.f90": "module demo\nend module demo\n"},
@@ -181,6 +187,7 @@ var conformanceRows = map[string]conformanceRow{
 	"thrift": {
 		files: map[string]string{"demo.thrift": "struct Demo {}\n"},
 		kind:  "thrift_library", target: "demo", defs: "thrift:defs.bzl",
+		oldSrcs: []string{"old.thrift"},
 	},
 	"python": {
 		files: map[string]string{"demo.py": "x = 1\n"},
@@ -191,6 +198,7 @@ var conformanceRows = map[string]conformanceRow{
 	"rego": {
 		files: map[string]string{"demo.rego": "package demo\n"},
 		kind:  "rego_library", target: "demo", defs: "rego:defs.bzl",
+		oldSrcs: []string{"old.rego"},
 	},
 	"ruby": {
 		files: map[string]string{"demo.rb": "module Demo\nend\n"},

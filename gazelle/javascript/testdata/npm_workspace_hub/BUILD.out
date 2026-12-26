@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@web//:defs.bzl", "npm_link_all_packages")
 
@@ -7,6 +7,16 @@ npm_link_all_packages(name = "node_modules")
 javascript_library(
     name = "package_json",
     srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
     visibility = ["//visibility:public"],
 )
 

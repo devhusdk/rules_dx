@@ -78,10 +78,11 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func (l *dartLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *dartLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind && r.Kind() != FlutterLibraryKind {
 		return nil
 	}
+	defer common.UnmapKinds(c, f, dartKinds)()
 	return []resolve.ImportSpec{{Lang: languageName, Imp: packageName(r, f)}}
 }
 

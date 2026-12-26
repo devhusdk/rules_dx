@@ -169,6 +169,24 @@ dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "typescript", lint = ["+eslint"])
 ```
 
+### Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each TypeScript target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `typescript_fuzz_test`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ### Browser tests
 
 `typescript_playwright_test` runs Playwright tests in a pinned headless

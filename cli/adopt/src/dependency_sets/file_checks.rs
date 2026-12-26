@@ -9,7 +9,6 @@ use super::lock_files::{cargo_lock, mix_lock};
 use super::npm::check_npm_layout;
 use super::types::{DependencySetsError, ResolvedSet};
 use super::uv::check_uv_settings;
-use crate::lock_hubs::root_match;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
 use dx_error::{ErrorKind as Fault, line_at};
@@ -35,17 +34,12 @@ pub fn check_files(
         path: path.to_owned(),
         rel: MODULE_BAZEL.to_owned(),
     };
+    let pattern = set.ecosystem.manifest_pattern();
+    if set.manifests.is_empty() && pattern.contains('*') {
+        return Err(missing(&in_dir(&set.dir, pattern)));
+    }
     for path in &set.manifests {
-        let (dir, name) = path.rsplit_once('/').unwrap_or((".", path.as_str()));
-        let found = root_match(&workspace.join(dir), name)
-            .map_err(read_failed(path))?
-            .map(|file| in_dir(dir, &file));
-        let _output_3 = resolve_existing(
-            workspace,
-            found.as_deref().unwrap_or(path),
-            &missing,
-            &outside,
-        )?;
+        let _output_3 = resolve_existing(workspace, path, &missing, &outside)?;
     }
     for path in &set.locks {
         if need_lock {

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 protobuf_library(
@@ -7,4 +8,10 @@ protobuf_library(
     strip_import_prefix = "/",
     visibility = ["//visibility:public"],
     deps = ["//api:api_proto"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

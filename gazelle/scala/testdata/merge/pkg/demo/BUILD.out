@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 
 filegroup(
@@ -27,4 +28,10 @@ scala_test(
     name = "demo_test",
     srcs = ["DemoTest.scala"],
     deps = [":demo"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

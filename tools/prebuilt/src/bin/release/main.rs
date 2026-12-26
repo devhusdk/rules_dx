@@ -1246,19 +1246,29 @@ fn keep_stale(
     built: &mut Pins,
     pinned: &Pins,
     inputs: &BTreeMap<String, String>,
-) -> BTreeSet<String> {
-    let stale: BTreeSet<String> = built
-        .iter()
-        .filter(|&(name, pin)| pin.key.is_some() && pin.key.as_ref() != inputs.get(name))
-        .map(|(name, _)| name.clone())
-        .collect();
-    for name in &stale {
+) -> Result<BTreeMap<String, &'static str>, String> {
+    let mut stale = BTreeMap::new();
+    for (name, pin) in built.iter() {
+        let reason = match (pin.key.as_ref(), inputs.get(name)) {
+            (None, Some(key)) if !key.is_empty() => {
+                return Err(format!(
+                    "{name}: the .SOURCE of the built archive has no key, but its inputs are {key}"
+                ));
+            }
+            (None, _) => continue,
+            (Some(key), Some(now)) if key == now => continue,
+            (Some(_), Some(_)) => "changed its inputs",
+            (Some(_), None) => "removed the archive",
+        };
+        let _previous = stale.insert(name.clone(), reason);
+    }
+    for name in stale.keys() {
         let _built = match pinned.get(name) {
             Some(pin) => built.insert(name.clone(), pin.clone()),
             None => built.remove(name),
         };
     }
-    stale
+    Ok(stale)
 }
 
 fn write_pins(dir: &Path, tools: Pins) -> Result<(), String> {
@@ -1327,12 +1337,12 @@ fn run(args: &[String]) -> Result<String, String> {
             let dir = Path::new(required(&options, "dir")?);
             let branch = required(&options, "branch")?;
             let inputs = parse_inputs(required(&options, "inputs")?)?;
-            let stale = keep_stale(&mut built.pins, &read_pins(dir)?.tools, &inputs);
+            let stale = keep_stale(&mut built.pins, &read_pins(dir)?.tools, &inputs)?;
             write_pins(dir, built.pins)?;
             let pushed = push(dir, branch)?;
             let mut report = vec![format!("pushed new pins: {pushed}")];
-            report.extend(stale.iter().map(|name| {
-                format!("::warning::{name} keeps its old pin: main or {branch} changed its inputs after this run built it. Merge main into {branch} and dispatch again.")
+            report.extend(stale.iter().map(|(name, reason)| {
+                format!("::warning::{name} keeps its old pin: main or {branch} {reason} after this run built it. Merge main into {branch} and dispatch again.")
             }));
             Ok(report.join("\n"))
         }

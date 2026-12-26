@@ -143,7 +143,7 @@ fn a_directory_package_is_kept_only_when_it_lies_outside_the_workspace() {
         ("..".to_owned(), false),
         ("../libs/near".to_owned(), false),
         ("../../far".to_owned(), true),
-        ("near/../../../far".to_owned(), true),
+        ("./near/../../../far".to_owned(), true),
         (format!("{root}/ws/libs/near"), false),
         (format!("{root}/ws"), false),
         (format!("{root}/ws/../far"), true),

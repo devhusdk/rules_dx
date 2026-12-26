@@ -103,6 +103,23 @@ bans the partial functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`,
 `read`, `error`, `undefined`, `foldl1`, `foldr1`, `maximum`, `minimum` and
 `genericIndex`, the unsafe and debug modules, and per-file `OPTIONS_GHC` flags.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:parser
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Haskell target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
+
 ## Coverage
 
 Haskell tests write LCOV under `bazel coverage` and `dx coverage`. The test

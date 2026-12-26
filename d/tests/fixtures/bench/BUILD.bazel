@@ -1,4 +1,5 @@
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//d:defs.bzl", "d_bench")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
@@ -29,4 +30,17 @@ dx_runner_attr_test(
         "tags": ["dx-bench"],
     },
     runner = "parse_bench",
+)
+
+check_results_tests(
+    name = "parse_bench_bin_checks",
+    families = {
+        "format": [],
+        "lint": [
+            "d",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "parse_bench_bin",
 )

@@ -5,7 +5,7 @@ load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
-load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "FscUnsupportedInfo", "fsc_aspect")
+load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "fsc_aspect")
 load("//dotnet/private/quality:roslyn.bzl", "CSharpAnalyzerInfo", "RoslynInfo", "is_csharp_compilation", "roslyn_aspect")
 
 visibility(["//core/quality/testdata", "//csharp/private", "//csharp/tests", "//fsharp/private", "//tools/testing/conformance", "@dx_quality//..."])
@@ -55,6 +55,7 @@ def _fsharplint_context(target, ctx, what):
     ctx.actions.write(
         output = context,
         content = json.encode({
+            "assembly": runtime.name,
             "defines": fsharp_compile_defines(ctx.rule.attr._target_framework[BuildSettingInfo].value, ctx.rule.attr.target_frameworks, ctx.rule.attr.defines),
             "langversion": ctx.rule.attr.langversion,
             "refs": ["dx-fsharplint/ref/%d-%s" % (index, lib.basename) for index, lib in enumerate(refs)],
@@ -93,8 +94,6 @@ def _roslyn_hook(target, _ctx, _resolved, _capability, what, _shared):
     return real_context(upstream = info.sarifs, late_tool_files = tool_files, late_inputs = inputs)
 
 def _fsc_hook(target, _ctx, _resolved, _capability, what, _shared):
-    if FscUnsupportedInfo in target:
-        fail(what + ": fsc is unavailable: " + target[FscUnsupportedInfo].reason)
     if FscInfo not in target:
         fail(what + ": fsc needs an fsharp_* target")
     info = target[FscInfo]

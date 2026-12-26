@@ -1,4 +1,5 @@
 load("@rules_dx//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 capnproto_library(
     name = "multi",
@@ -19,4 +20,10 @@ capnproto_java_library(
     name = "multi_java",
     visibility = ["//visibility:public"],
     deps = [":multi"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

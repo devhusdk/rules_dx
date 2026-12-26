@@ -262,8 +262,8 @@ pub(super) fn sync_generated(
     })
 }
 
-pub(super) fn check_module_version(root: &Path) -> Result<(), DxError> {
-    match dx_adopt::module_rules_dx_version(root) {
+pub(super) fn check_module_version(root: &Path, prefix: &str) -> Result<(), DxError> {
+    match dx_adopt::module_rules_dx_version(root).map_err(|error| from_adopt(prefix, &error))? {
         Some(pinned)
             if !dx_adopt::version_pin_matches_module(&pinned, dx_adopt::MODULE_VERSION) =>
         {
@@ -283,7 +283,8 @@ fn check_pin(root: &Path, prefix: &str) -> Result<(), DxError> {
             prefix,
             &AdoptError::InvalidVersionPin { version: pin },
         )),
-        _ => Ok(()),
+        Ok(_) | Err(AdoptError::MissingVersionPin { .. }) => Ok(()),
+        Err(error) => Err(from_adopt(prefix, &error)),
     }
 }
 
@@ -330,7 +331,7 @@ pub(super) fn apply(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    check_module_version(root)?;
+    check_module_version(root, prefix)?;
     let has = |wanted: fn(&Kind) -> bool| files.iter().any(|file| wanted(&file.kind));
     let module = match mode {
         Mode::Create(module) => module,

@@ -29,9 +29,13 @@ const HUB_TAGS: &[HubTag] = &[
     },
     HubTag {
         ecosystem: Ecosystem::Bicep,
-        files: &[],
+        files: &[
+            ("infra/main.bicep", ""),
+            ("infra/net.bicep", ""),
+            ("infra/sub/other.bicep", ""),
+        ],
         locks: &["infra/bicep.lock.json"],
-        manifests: &["infra/*.bicep"],
+        manifests: &["infra/main.bicep", "infra/net.bicep"],
         module: [
             r#"bicep = use_extension("//bicep:extensions.bzl", "bicep")"#,
             r#"bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")"#,

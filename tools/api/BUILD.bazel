@@ -58,6 +58,7 @@ _UPSTREAM_BZL = [
     "@rules_haskell//haskell:haskell",
     "@rules_java//java/private:proto_support",
     "@rules_java//java:rules",
+    "@rules_java//java:utils",
     "@rules_jvm_external//:extensions.bzl",
     "@rules_jvm_external//:implementation",
     "@rules_julia//julia:defs_bzl",

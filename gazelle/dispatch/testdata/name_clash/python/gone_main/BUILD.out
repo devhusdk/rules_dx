@@ -1,7 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_binary")
 
 python_binary(
     name = "tool_bin",
     args = ["--fast"],
     main = "tool.py",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

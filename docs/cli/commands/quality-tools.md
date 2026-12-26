@@ -87,9 +87,9 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `clang_format` | Format C, C++, CUDA, Objective-C | |
-| `clang_tidy` | Lint C, C++, CUDA, Objective-C | Objective-C: not on Linux or Windows |
+| `clang_tidy` | Lint C, C++, CUDA, Objective-C | CUDA: not on macOS or Windows; Objective-C: not on Linux or Windows |
 | `clang_syntax` | Typecheck C, C++, Objective-C with `-fsyntax-only` | Objective-C: not on Linux or Windows |
-| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | |
+| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | `macos_arm64` |
 | `rustfmt` | Format Rust | |
 | `clippy` | Lint Rust | |
 | `rustc` | Typecheck Rust with `--emit=metadata`, without linking test or binary crates | |
@@ -103,7 +103,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `dscanner` | Lint D | |
 | `ldc` | Typecheck D | |
 | `fortitude` | Lint Fortran | |
-| `flang` | Typecheck Fortran | |
+| `flang` | Typecheck Fortran | `windows_x86_64`, `windows_arm64` |
 | `swift_format` | Format Swift | |
 | `swift_lint`, `swiftlint` | Lint Swift | |
 | `swiftc` | Typecheck Swift | |
@@ -195,10 +195,10 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `ormolu` | Format Haskell | |
 | `hlint` | Lint Haskell | |
 | `weeder` | Lint Haskell for unused code | `windows_arm64` |
-| `ghc` | Typecheck Haskell | |
+| `ghc` | Typecheck Haskell | `windows_arm64` |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml | |
+| `ocaml` | Typecheck OCaml | `windows_x86_64`, `windows_arm64` |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
@@ -256,7 +256,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `biome` | Format and lint JavaScript, TypeScript, JSON | |
-| `eslint` | Lint Astro, JavaScript, MDX, Svelte, TSX, TypeScript, Vue | |
+| `eslint` | Lint Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
 | `tsc` | Typecheck Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
 | `prettier` | Format Astro, CSS, SCSS, Less, HTML, Svelte, Vue, GraphQL, JSON5 | |
 | `stylelint` | Lint CSS, SCSS, Less | |
@@ -325,7 +325,9 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 Files under the `templates/` directory of a Helm chart are not checked, because they are not YAML until Helm renders them.
 
-The schema is a file of your repo, named by its path relative to the file. List both in one library target:
+A file that names a schema by a web address gets a warning, because dx downloads no schema.
+
+The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target when they are in the same package:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
@@ -353,7 +355,7 @@ yaml_library(
 
 `dx_tool_config` takes `schemas` for the config file in its `src`, such as a `biome.json` that names a schema.
 
-List every file the schema refers to with `$ref` as well.
+It lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
 
 | Rule | Fix |
 | --- | --- |
@@ -389,6 +391,10 @@ The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` 
 ### Kubernetes
 
 The Kubernetes tools run on charts and on YAML files with top-level `apiVersion` and `kind` keys. `kubeconform` runs with `-strict`, so duplicate keys fail.
+
+Manifests and rendered charts are checked against schemas once the target names a `kubernetes_schemas` target in `aspect_hints`. Without one, `helm` still lints and renders the chart, and `dx lint` prints which files `kubeconform` skipped.
+
+`helm` and `trivy_config` check chart files only in a `helm_library`. In any other target `dx lint` prints which chart files they skipped.
 
 ### Terraform modules
 
@@ -447,5 +453,7 @@ flatbuffers_conform_test(
 | `tinymist` | Lint Typst | |
 | `latexindent` | Format LaTeX | |
 | `chktex` | Lint LaTeX | |
+
+`vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. In any other target `dx lint` prints which files it skipped.
 
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO`, placeholders and filler words.

@@ -560,6 +560,7 @@ fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
     let argv = check_argv(&planned);
     let source = scratch_path(SCRATCH, "src/a.fs");
     let wanted = [
+        ("--assembly", "a_test".to_owned()),
         ("--compile", source.clone()),
         ("--ref", joined("dx-fsharplint/ref/0-lib.dll")),
         ("--define", "DEBUG".to_owned()),

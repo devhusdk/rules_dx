@@ -7,14 +7,13 @@ use super::unlocked::{declares_dependency, package_json};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::includes::module_include;
-use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
+use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value, respell_rules_dx, rules_dx_repo_of_files};
 use dx_platforms::RUST_TRIPLES;
-use std::fs;
 use std::path::Path;
 
 pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
@@ -137,7 +136,11 @@ impl Planner<'_> {
 
     fn go(&mut self) -> Result<(), AdoptError> {
         let go = hub_of("go")?;
-        if !self.exists(&go.manifest) || !self.go_requires_modules(&go.manifest) {
+        let Some(text) = read_listed(self.root, &go.manifest)? else {
+            return Ok(());
+        };
+        let parsed = dx_gomod::parse_mod(&text).map_err(parse_error(&go.manifest, None))?;
+        if parsed.require.is_empty() {
             return Ok(());
         }
         let manifest = root_label(&go.manifest);
@@ -155,13 +158,6 @@ impl Planner<'_> {
         }
         let tags = vec![tag("from_file", vec![("go_mod", string(&manifest))])];
         self.add(go, &tags, &[])
-    }
-
-    fn go_requires_modules(&self, rel: &str) -> bool {
-        fs::read_to_string(self.root.join(rel))
-            .ok()
-            .and_then(|text| dx_gomod::parse_mod(&text).ok())
-            .is_none_or(|parsed| !parsed.require.is_empty())
     }
 
     fn listing(&self) -> Result<Arc<Listing>, AdoptError> {

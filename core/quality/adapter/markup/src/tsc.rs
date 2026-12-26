@@ -1,5 +1,7 @@
+use dx_host::Os;
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, missing, require_findings,
+    FileFinding, ParseError, as_text, code_name, finding, known_native_for, missing,
+    require_findings,
 };
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
@@ -84,6 +86,16 @@ pub fn parse_tsc_format(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
+    parse_tsc_format_for(tool, stdout, code, files, Os::host())
+}
+
+fn parse_tsc_format_for(
+    tool: &'static str,
+    stdout: &[u8],
+    code: Option<i32>,
+    files: &[&str],
+    os: Os,
+) -> Result<Vec<FileFinding>, ParseError> {
     let mut diagnostics: Vec<Diagnostic<'_>> = Vec::new();
     for line in as_text(tool, stdout)?.lines() {
         if line.trim().is_empty() || is_summary(line.trim()) {
@@ -102,7 +114,7 @@ pub fn parse_tsc_format(
     let findings: Vec<FileFinding> = diagnostics
         .iter()
         .filter_map(|found| {
-            let file = files.iter().find(|file| **file == found.path)?;
+            let file = known_native_for(tool, files, found.path, os).ok()?;
             Some(finding(
                 tool,
                 file,
@@ -191,6 +203,16 @@ mod tests {
                 column: 26
             }
         );
+    }
+
+    #[test]
+    fn windows_separators_name_the_checked_file() {
+        let line = "app\\App.svelte(3,5): error TS2322: Type 'string' is not assignable.\n";
+        let parse =
+            |os| parse_tsc_format_for("tsc", line.as_bytes(), Some(2i32), &["app/App.svelte"], os);
+        let found = parse(Os::Windows).expect("parsed");
+        assert_eq!(found[0].file, "app/App.svelte");
+        assert!(parse(Os::Linux).err().is_some());
     }
 
     #[test]

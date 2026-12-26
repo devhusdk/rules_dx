@@ -1,10 +1,16 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
+)
+
+exports_files(
+    ["clean.Dockerfile"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 dockerfile_library(
@@ -18,11 +24,16 @@ dockerfile_library(
     tags = ["manual"],
 )
 
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["dockerfile"],
+    owner = "conformance",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
-    checks_pending = True,
     covered_source = "",
     expected = "",
     failing_case = "",

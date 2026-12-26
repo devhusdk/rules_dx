@@ -12,6 +12,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//julia/private:platforms.bzl", JULIA_SUPPORT = "PLATFORM_SUPPORT")
 load("//julia/private:source_specs.bzl", "JULIA_SOURCE_SPECS")
 load("//julia/private/coverage:coverage.bzl", "dx_julia_coverage_aspect", "dx_julia_coverage_attrs", "dx_julia_test_coverage")
+load("//julia/private/quality:checks.bzl", "JULIA_CHECKS")
 
 visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_checks", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
 
@@ -81,14 +82,14 @@ def julia_library(name, srcs = None, visibility = None, **kwargs):
         entry = _library_entry(name, srcs)
         if entry:
             upstream["entry"] = entry
-    dx_wrap(name, _julia_library, _julia_library_forward, srcs or [], visibility = visibility, upstream_kwargs = upstream, **kwargs)
+    dx_wrap(name, _julia_library, _julia_library_forward, srcs or [], checks = JULIA_CHECKS, visibility = visibility, upstream_kwargs = upstream, **kwargs)
 
 def julia_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over julia_binary. main is name.jl, else the single src; depwarn is an error."""
     main = dx_infer_main("julia_binary", name, main, srcs, dx_main_candidates(name, ".jl"))
     kwargs = julia_run_kwargs(kwargs)
     upstream = dict(kwargs, main = main)
-    dx_wrap_binary(name, _julia_binary, _julia_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _julia_binary, _julia_binary_forward, srcs, checks = JULIA_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def julia_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over julia_test. main is name.jl, else the single src; depwarn is an error; under coverage it adds --code-coverage=user."""
@@ -100,7 +101,7 @@ def julia_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
         "//conditions:default": [],
     })
     upstream["main"] = main
-    dx_wrap_test(name, _julia_test, _julia_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _julia_test, _julia_forward_test, srcs, checks = JULIA_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def julia_standalone_binary(name, **kwargs):
     """Standalone binary from a dx julia_library that defines julia_main()::Cint; building it on Linux needs a C++ toolchain."""

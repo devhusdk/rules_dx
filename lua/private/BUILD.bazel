@@ -15,6 +15,7 @@ exports_files([
     "lua_LICENSE.txt",
     "luals.BUILD.bazel",
     "providers.bzl",
+    "source_specs.bzl",
 ])
 
 lua_library(

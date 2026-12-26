@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//svelte:defs.bzl", "svelte_library")
 
 # A user-owned rule must survive generation unchanged.
@@ -24,4 +25,10 @@ svelte_library(
     srcs = ["main.svelte"],
     visibility = ["//visibility:public"],
     deps = [":helper"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

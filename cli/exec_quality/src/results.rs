@@ -750,10 +750,7 @@ pub(crate) fn collect_results(
                 target.label
             ));
         }
-        if !target.success {
-            complete = false;
-            continue;
-        }
+        complete &= target.success;
         let Some(parts) = stage_target(target, &mut build_files, &mut seen) else {
             problems.push(format!(
                 "{} reported an invalid quality result",
@@ -761,10 +758,10 @@ pub(crate) fn collect_results(
             ));
             continue;
         };
-        if target.artifacts.is_empty() {
-            let _quiet = quiet.insert(target.label.clone());
-        } else {
+        if !target.artifacts.is_empty() {
             let _unused11 = reported.insert(target.label.clone());
+        } else if target.success {
+            let _quiet = quiet.insert(target.label.clone());
         }
         let mut target_initial = Vec::new();
         for mut staged in parts {

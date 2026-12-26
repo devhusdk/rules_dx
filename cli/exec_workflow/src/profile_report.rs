@@ -548,6 +548,7 @@ mod tests {
         report.totals = Some(dx_bep::BuildTotals {
             bytes_received: None,
             configured_targets: None,
+            configured_targets_without_aspects: None,
             wall_ms: Some(4200),
             peak_heap_bytes: Some(3_000_000),
             critical_path_ms: Some(900),

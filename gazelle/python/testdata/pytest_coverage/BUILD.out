@@ -1,10 +1,20 @@
-load("@rules_dx//python:defs.bzl", "python_test")
-
 # gazelle:resolve python pytest @pypi//pytest
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
     name = "test_plain",
     srcs = ["test_plain.py"],
     imports = ["."],
     deps = ["@pypi//pytest"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )

@@ -18,7 +18,6 @@ cc_library(
         "ring.h",
         "sqlite.h",
     ],
-    tags = ["no-format"],
 )
 
 cc_test(

@@ -14,6 +14,7 @@ real_source_target(
         "defs.bzl",
         "module_name.bzl",
         "providers.bzl",
+        "source_specs.bzl",
         "swift_format.BUILD.bazel",
     ],
     tags = ["corpus"],

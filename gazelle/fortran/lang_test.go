@@ -156,8 +156,11 @@ func TestImportsInAConditionAreOptional(t *testing.T) {
 			lang.Before(t.Context())
 			lang.Configure(cfg, "pkg/demo", args.File)
 			result := lang.GenerateRules(args)
-			if len(result.Gen) != 1 {
-				t.Fatalf("generated %d rules, want 1", len(result.Gen))
+			if result.Gen[0].Name() != "main" {
+				t.Fatalf("generated %s first, want main", result.Gen[0].Name())
+			}
+			if tc.build == library && len(fixture.Created(t, lang, args.File, result)) != 1 {
+				t.Fatal("want only main beside the written library")
 			}
 			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 			lib := rule.NewRule(LibraryKind, "lib")

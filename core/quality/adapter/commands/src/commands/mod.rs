@@ -61,6 +61,7 @@ pub struct ScalafixContext<'a> {
 
 #[derive(Debug)]
 pub struct FsharplintContext<'a> {
+    pub assembly: &'a str,
     pub compile: &'a [&'a Path],
     pub defines: &'a [String],
     pub langversion: &'a str,

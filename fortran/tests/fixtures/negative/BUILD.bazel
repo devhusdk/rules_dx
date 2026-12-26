@@ -8,9 +8,14 @@ fortran_library(
     tags = ["manual"],
 )
 
+filegroup(
+    name = "needs_dep",
+    srcs = ["needs_dep.f90"],
+)
+
 fortran_library(
     name = "missing_dep",
-    srcs = ["needs_dep.f90"],
+    srcs = [":needs_dep"],
     tags = ["manual"],
 )
 

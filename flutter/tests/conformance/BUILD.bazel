@@ -1,9 +1,10 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//dart:defs.bzl", "dart_package_metadata")
 load("//flutter:defs.bzl", "flutter_library", "flutter_test")
 load("//flutter/private:defs.bzl", "FLUTTER_COMPATIBLE_WITH")
 load("//tools/testing:flutter_rebuilt_identical.bzl", "flutter_rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load(":quality.bzl", "flutter_format_subject", "flutter_lint_subject")
 
 package(
@@ -26,6 +27,11 @@ dart_package_metadata(
     package_name = "conformance_format_dirty",
 )
 
+dart_package_metadata(
+    name = "conformance_typecheck_dirty-metadata",
+    package_name = "conformance_typecheck_dirty",
+)
+
 flutter_library(
     name = "conformance",
     srcs = ["lib/greet.dart"],
@@ -44,6 +50,13 @@ flutter_library(
     name = "format_dirty",
     srcs = ["lib/format_dirty.dart"],
     package = ":conformance_format_dirty-metadata",
+    tags = ["manual"],
+)
+
+flutter_library(
+    name = "typecheck_dirty",
+    srcs = ["lib/typecheck_dirty.dart"],
+    package = ":conformance_typecheck_dirty-metadata",
     tags = ["manual"],
 )
 
@@ -84,7 +97,6 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     build_tools = {"helper_dart_summary_analyzer": "the rules_flutter library rule declares the summary that an analysis reads; a plain build does not run it"},
-    checks_pending = True,
     covered_source = "greet.dart",
     empty = {
         "subject": ":empty_subject_test",
@@ -143,6 +155,34 @@ flutter_rebuilt_identical_test(
         "//conditions:default": [],
     }),
     tools = ["@flutter_outline_tool//:outline_tool"],
+)
+
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": ["dart"],
+            "lint": [
+                "dart",
+                "text",
+            ],
+            "typecheck": ["dart"],
+        },
+        owner = owner,
+    )
+    for owner in [
+        "conformance",
+        "pass_subject_test",
+    ]
+]
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "flutter",
+    line = 2,
+    rule = "invalid_assignment",
+    source = "lib/typecheck_dirty.dart",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

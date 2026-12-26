@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 
 rust_library(
@@ -11,4 +12,10 @@ rust_test(
     name = "chosen_test",
     crate = ":chosen",
     deps = ["@dx_tools//serde_json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

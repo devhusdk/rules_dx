@@ -9,6 +9,7 @@ load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//javascript/private/quality:checks.bzl", "WEB_CHECKS")
 load(":defs.bzl", "javascript_forward_test")
 
 visibility(["//..."])
@@ -60,7 +61,7 @@ def dx_framework_forward_rule(language, ext):
 
 def dx_framework_library(name, srcs, upstream_rule, forward_rule, visibility = None, **kwargs):
     """Instantiates one JS-framework library."""
-    dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, **kwargs)
+    dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, checks = WEB_CHECKS, **kwargs)
 
 def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose transform compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""
@@ -78,7 +79,7 @@ def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = N
     upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
     upstream_data = list(srcs) + list(data or []) + [node_modules + "/" + package for package in packages]
     a = node_test_wrap_args(name, srcs, upstream_data, package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, _jest_test, javascript_forward_test, None, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = {"data": upstream_data} | a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, _jest_test, javascript_forward_test, None, visibility = visibility, checks = WEB_CHECKS, quality_srcs = dx_entry_quality_srcs(None, srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = {"data": upstream_data} | a.extra_forward_kwargs, **a.kwargs)
 
 def _dx_framework_web_app_impl(ctx):
     """Stages one built framework dist tree as a bundled web app."""

@@ -15,7 +15,7 @@ _INCOMPATIBLE_ENV = "DX_CLIPPY_INCOMPATIBLE"
 _HOME_REPO = Label("//:MODULE.bazel").repo_name
 _CROSS_LINT = str(Label("//rust/private/quality:cross_lint"))
 
-_CRATE_ATTRS = ["crate", "deps", "target_actual", "upstream", "wasm_file"]
+_CRATE_ATTRS = ["crate", "deps", "target_actual", "upstream", "wasm", "wasm_file"]
 
 _CRATE_PROVIDERS = [[rust_common.crate_info], [rust_common.test_crate_info]]
 

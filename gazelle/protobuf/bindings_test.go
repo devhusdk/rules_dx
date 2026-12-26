@@ -161,6 +161,45 @@ func TestCSharpImportsIndexProtoLibrary(t *testing.T) {
 	}
 }
 
+func TestImportsOfBindingsOfAMappedLibrary(t *testing.T) {
+	const build = `load("//:defs.bzl", "my_protobuf_library")
+
+my_protobuf_library(
+    name = "api_proto",
+    srcs = ["user.proto"],
+    data = [":crate"],
+)
+
+rust_prost_transform(
+    name = "crate",
+    crate_name = "renamed",
+)
+`
+	root := t.TempDir()
+	fixture.Write(t, root, "api/user.proto", "package api;\n")
+	file, err := rule.LoadData("BUILD.bazel", "api", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &config.Config{RepoRoot: root, KindMap: map[string]config.MappedKind{
+		LibraryKind: {FromKind: LibraryKind, KindName: "my_protobuf_library", KindLoad: "//:defs.bzl"},
+	}}
+	for kind, want := range map[string]string{
+		pyKind: "python:api.user_pb2", javaKind: "java:api", ccKind: "cc:api/user.pb.h", tsKind: "api/user_pb", csKind: "Api", rustKind: "renamed",
+	} {
+		r := rule.NewRule(kind, "api_binding")
+		r.SetAttr("proto", ":api_proto")
+		r.SetAttr("deps", []string{":api_proto"})
+		specs := NewLanguage().Imports(c, r, file)
+		if !slices.ContainsFunc(specs, func(spec resolve.ImportSpec) bool { return spec.Imp == want }) {
+			t.Errorf("%s imports = %v, want %s", kind, specs, want)
+		}
+	}
+	if got := file.Rules[0].Kind(); got != "my_protobuf_library" {
+		t.Errorf("the library became %s", got)
+	}
+}
+
 func TestBindings(t *testing.T) {
 	module := "use_repo(repos, \"" + rustRepo + "\", \"" + common.HubName("nuget") + "\")\n"
 	for _, name := range []string{"rules_go", "rules_python", "rules_java", "rules_cc", "grpc-java", "grpc", "rules_dx", "aspect_rules_ts"} {

@@ -8,6 +8,15 @@ TOOLS = [
     tool(
         id = "swiftc",
         adapters = {"typecheck": ["swift"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["swift"],
+                context = "target_coupled",
+                family = "swift",
+                fix = "check_only",
+            ),
+        ],
     ),
     tool(
         id = "swift_format",

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
 
 julia_library(
@@ -15,4 +16,19 @@ julia_test(
     name = "App_test",
     srcs = ["test/runtests.jl"],
     deps = [":App"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "Project.toml",
+        "test/Project.toml",
+    ],
+    visibility = ["//visibility:public"],
 )

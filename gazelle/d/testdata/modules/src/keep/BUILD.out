@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//d:defs.bzl", "d_library")
 
 d_library(
@@ -7,5 +8,11 @@ d_library(
     imports = [".."],
     target_compatible_with = ["@platforms//os:linux"],
     versions = ["Extra"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

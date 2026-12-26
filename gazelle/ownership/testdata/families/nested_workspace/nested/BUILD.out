@@ -1,8 +1,17 @@
-load("@rules_dx//core:defs.bzl", "cue_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "cue_library", "starlark_library", "yaml_library")
 
 cue_library(
     name = "cue",
     srcs = ["n.cue"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+    ],
     visibility = ["//visibility:public"],
 )
 

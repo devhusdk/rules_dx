@@ -21,8 +21,8 @@ git fetch --quiet --no-tags --depth=1 origin "${main}" "${sha}" "${now}"
 if ! reason="$(bash "${0%/*}/update_paths.sh" "${branch}" "${main}" "${sha}")"; then
   refuse "${sha} is not an update that CI may merge: ${reason:-its changes could not be read.}"
 fi
-git diff-tree -r -z --name-only --no-renames "${main}" "${sha}" > "${changed}"
-mapfile -d '' -t paths < "${changed}"
+git diff-tree -r -z --name-only --no-renames "${main}" "${sha}" >"${changed}"
+mapfile -d '' -t paths <"${changed}"
 reason="${base} changed a file of this update"
 if git --literal-pathspecs diff-tree -r --quiet "${main}" "${now}" -- "${paths[@]}"; then
   if answer="$(gh pr merge "${pr}" --squash --match-head-commit "${sha}" 2>&1)"; then
@@ -39,4 +39,4 @@ if [[ ${LAST:?} == true ]]; then
   refuse "${reason}, and no round of checks is left. The last round checked ${sha} with ${base} at ${main}."
 fi
 echo "${reason}, so the next round checks #${pr} again. This round checked ${sha} with ${base} at ${main}."
-echo "main_moved=true" >> "${GITHUB_OUTPUT:?}"
+echo "main_moved=true" >>"${GITHUB_OUTPUT:?}"

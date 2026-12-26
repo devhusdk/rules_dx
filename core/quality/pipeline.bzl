@@ -2,7 +2,7 @@
 
 load(":sources.bzl", "CAPABILITIES", "is_workspace_file")
 
-visibility(["//core/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//tools/testing/conformance", "//typescript/..."])
+visibility(["//core/...", "//kubernetes/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//tools/testing/conformance", "//typescript/..."])
 
 _SKIP_TAGS = ["no-" + capability for capability in CAPABILITIES]
 

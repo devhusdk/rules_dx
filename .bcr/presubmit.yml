@@ -1,57 +1,58 @@
+---
 bcr_test_module:
-  module_path: "e2e"
   matrix:
+    bazel:
+      - devhusdk/10.0.0-dx14
     platform:
       - debian11
       - ubuntu2204
       - macos_arm64
       - windows
       - ubuntu2204_arm64
-    bazel:
-      - devhusdk/10.0.0-dx14
+  module_path: e2e
   tasks:
-    run_dx_help:
-      name: Run dx --help
-      platform: ${{ platform }}
-      bazel: ${{ bazel }}
-      run_targets:
-        - "@rules_dx//dx/launch:dx"
-      run_flags:
-        - "--"
-        - "--help"
-    test_all:
-      name: Build and test every target
-      platform: ${{ platform }}
+    build_qt_hello_debian11:
       bazel: ${{ bazel }}
       build_flags:
-        - "--skip_incompatible_explicit_targets"
+        - --platforms=@rules_dx//qt:qt_linux_x86_64
       build_targets:
-        - "//..."
-      test_flags:
-        - "--skip_incompatible_explicit_targets"
-      test_targets:
-        - "//..."
-    build_qt_hello_debian11:
+        - //qt_hello
       name: Build Qt hello
       platform: debian11
+    build_qt_hello_ubuntu2204:
       bazel: ${{ bazel }}
       build_flags:
-        - "--platforms=@rules_dx//qt:qt_linux_x86_64"
+        - --platforms=@rules_dx//qt:qt_linux_x86_64
       build_targets:
-        - "//qt_hello"
-    build_qt_hello_ubuntu2204:
+        - //qt_hello
       name: Build Qt hello
       platform: ubuntu2204
+    build_qt_hello_ubuntu2204_arm64:
       bazel: ${{ bazel }}
       build_flags:
-        - "--platforms=@rules_dx//qt:qt_linux_x86_64"
+        - --platforms=@rules_dx//qt:qt_linux_arm64
       build_targets:
-        - "//qt_hello"
-    build_qt_hello_ubuntu2204_arm64:
+        - //qt_hello
       name: Build Qt hello
       platform: ubuntu2204_arm64
+    run_dx_help:
+      bazel: ${{ bazel }}
+      name: Run dx --help
+      platform: ${{ platform }}
+      run_flags:
+        - --
+        - --help
+      run_targets:
+        - "@rules_dx//dx/launch:dx"
+    test_all:
       bazel: ${{ bazel }}
       build_flags:
-        - "--platforms=@rules_dx//qt:qt_linux_arm64"
+        - --skip_incompatible_explicit_targets
       build_targets:
-        - "//qt_hello"
+        - //...
+      name: Build and test every target
+      platform: ${{ platform }}
+      test_flags:
+        - --skip_incompatible_explicit_targets
+      test_targets:
+        - //...

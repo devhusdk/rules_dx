@@ -1,8 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library")
 
 go_library(
     name = "renamed",
     srcs = ["renamed.go"],
     importpath = "example.test/kept/renamed",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

@@ -435,9 +435,14 @@ pub(crate) fn check_is_current(
         return Ok(());
     };
     let file_name = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let pattern = set.ecosystem.manifest_pattern();
     let spec = Spec {
         ecosystem: set.ecosystem.name().to_owned(),
-        manifest: set.manifests.iter().map(file_name).collect(),
+        manifest: if pattern.contains('*') {
+            vec![pattern.to_owned()]
+        } else {
+            set.manifests.iter().map(file_name).collect()
+        },
         state: state.iter().map(|entry| file_name(&entry.0)).collect(),
     };
     current_lock(workspace, rel, text, &spec, &[]).map(|_| ())

@@ -1,3 +1,4 @@
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//deploy:defs.bzl", "oci_image_quality")
 load(":layout.bzl", "fixture_oci_layout")
 
@@ -42,4 +43,14 @@ oci_image_quality(
     image = ":dirty_layout",
     structure_tests = ["dirty.structure.yaml"],
     tags = ["manual"],
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": ["oci_image"],
+        "typecheck": ["oci_image"],
+    },
+    owner = "clean",
 )

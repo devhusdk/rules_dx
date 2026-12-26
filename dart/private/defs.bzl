@@ -9,6 +9,7 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dart/private:dart_config.bzl", _dart_config = "dart_config")
 load("//dart/private:platforms.bzl", DART_SUPPORT = "PLATFORM_SUPPORT")
+load("//dart/private/quality:checks.bzl", "DART_CHECKS")
 
 visibility(["//dart", "//dart/private/tools", "//dart/private/tools/lock", "//dart/tests", "//dart/tests/conformance", "//dart/tests/fixtures/codegen", "//dart/tests/fixtures/dart_app/model", "//dart/tests/fixtures/runtime", "//flutter/private"])
 
@@ -85,7 +86,7 @@ dart_package_metadata = _dart_package_metadata
 def dart_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over dart_library."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap(name, _dart_library, _dart_library_forward, srcs or [], visibility = visibility, **kwargs)
+    dx_wrap(name, _dart_library, _dart_library_forward, srcs or [], visibility = visibility, checks = DART_CHECKS, **kwargs)
 
 _DART_WEB_RULES = {"web": _dart_js_binary, "web_wasm32": _dart_wasm_binary}
 
@@ -109,13 +110,13 @@ def dart_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
         kwargs.pop("platforms")
         upstream_rule, forward_rule = web_rule, _dart_web_forward
         forward_extra = {"sets_min_os": True}
-    dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = forward_extra, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = visibility, checks = DART_CHECKS, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = forward_extra, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def dart_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over dart_test. main is name.dart, then test/name.dart, else the single src."""
     main = dx_infer_main("dart_test", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap_test(name, _dart_test, _dart_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _dart_test, _dart_forward_test, srcs, visibility = visibility, checks = DART_CHECKS, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _dart_benchmark_lib = dx_private_dep_rule(
     Label("//dart/private/bench"),

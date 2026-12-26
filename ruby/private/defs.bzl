@@ -8,6 +8,7 @@ load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "win
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "gem_dir")
+load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS")
 
 visibility(["//ruby", "//ruby/tests"])
 
@@ -127,18 +128,18 @@ _ruby_forward_test = dx_executable_forward_rule(
 
 def ruby_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_library; takes .rb srcs."""
-    dx_wrap(name, _rb_library, _ruby_library_forward, srcs, visibility = visibility, **kwargs)
+    dx_wrap(name, _rb_library, _ruby_library_forward, srcs, checks = RUBY_CHECKS, visibility = visibility, **kwargs)
 
 def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_binary. main is name.rb, else the single src; it is linted unless it is an external label."""
     main = dx_infer_main("ruby_binary", name, main, srcs, dx_main_candidates(name, ".rb"))
-    dx_wrap_binary(name, _rb_binary, _ruby_binary_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _rb_binary, _ruby_binary_forward, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def ruby_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_test. main is name.rb, else the single src; set it to the RSpec bin for a *_spec.rb. It is linted unless it is an external label."""
     inferred = dx_infer_main("ruby_test", name, main, srcs, dx_main_candidates(name, ".rb"))
     forward = {"inferred_main": inferred} if main == None else None
-    dx_wrap_test(name, _rb_test, _ruby_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = inferred), extra_forward_kwargs = forward, quality_srcs = dx_entry_quality_srcs(inferred, srcs), **kwargs)
+    dx_wrap_test(name, _rb_test, _ruby_forward_test, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = inferred), extra_forward_kwargs = forward, quality_srcs = dx_entry_quality_srcs(inferred, srcs), **kwargs)
 
 _RUBY_BENCH_IPS = Label("@%s//:%s/lib/%s" % (RUBY_BENCH_REPOSITORY, gem_dir(RUBY_BENCH_GEMS[0]), RUBY_BENCH_GEMS[0].entry))
 

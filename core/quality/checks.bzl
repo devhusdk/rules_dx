@@ -1,27 +1,50 @@
 """Rules that run the quality checks of one target, for the languages to declare next to it."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:real_core.bzl", "DxCheckToolsInfo", "real_make_bundle_aspect", "real_merged_output_groups")
+load("//core/quality:real_core.bzl", "DxCheckToolsInfo", "real_make_bundle_aspect", "real_member_of_classes", "real_merged_output_groups")
 
 visibility(["//core/...", "//deploy/...", "//tools/coverage/..."] + ["//" + lang + "/..." for lang in LANGS])
 
-def dx_check_aspect(kind, members):
-    """Builds the aspect that runs one kind of check with the tools of the members, and fails for a tool they lack."""
+_KINDS = ["format", "lint", "typecheck"]
+
+def dx_check_aspect(kind, members, specs = None):
+    """Builds the aspect that runs one kind of check with the tools of the members, and fails for a tool they lack. specs, the source specs of the checked rules, leaves out each tool that runs on none of their classes, so a check neither fetches nor builds it."""
+    if specs != None:
+        classes = [spec[0] for spec in specs]
+        members = [real_member_of_classes(member, kind, classes) for member in members]
     return real_make_bundle_aspect(kind, members, require_tools = True)
 
+def dx_check_aspects(members, classes):
+    """Builds the check aspect of each kind, format, lint and typecheck in that order, with the tools of the members that run on one of the file classes."""
+    specs = [(class_id,) for class_id in classes]
+    return [dx_check_aspect(kind, members, specs) for kind in _KINDS]
+
 def _check_impl(ctx):
-    target = ctx.attr.target
+    target = ctx.attr._target
     checked = [target[OutputGroupInfo]] if OutputGroupInfo in target else []
     tools = [target[DxCheckToolsInfo]] if DxCheckToolsInfo in target else []
     return [DefaultInfo(), OutputGroupInfo(**real_merged_output_groups(checked))] + tools
+
+def _check_initializer(target, **kwargs):
+    return kwargs | {"target": str(native.package_relative_label(target)).removeprefix("@@")}
+
+def _checked_target(target):
+    """Returns the target of a check for its private attribute, which passes no validations on, so a check builds only its results."""
+    return Label("@@" + target)
 
 def dx_check_rule(kind, check_aspect):
     """Makes the rule whose targets give the results of check_aspect on another target."""
     return rule(
         implementation = _check_impl,
+        initializer = _check_initializer,
         doc = "Gives the " + kind + " results of a target. Building it runs nothing; its output groups hold the results.",
         attrs = {
             "owner": attr.string(doc = "The name of the target, in this package, that dx reports the results under.", mandatory = True),
-            "target": attr.label(aspects = [check_aspect], doc = "The target to check.", mandatory = True),
+            "target": attr.string(doc = "The label of the target to check.", mandatory = True),
+            "_target": attr.label(aspects = [check_aspect], default = _checked_target),
         },
     )
+
+def dx_check_rules(check_aspects):
+    """Makes the check rule of each aspect that dx_check_aspects built, in the same order."""
+    return [dx_check_rule(kind, check_aspect) for kind, check_aspect in zip(_KINDS, check_aspects)]

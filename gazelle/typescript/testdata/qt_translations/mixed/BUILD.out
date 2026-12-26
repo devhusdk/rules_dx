@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
 
 typescript_config(
@@ -10,5 +11,11 @@ typescript_library(
     name = "greeting",
     srcs = ["greeting.ts"],
     tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

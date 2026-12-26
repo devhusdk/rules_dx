@@ -1,10 +1,20 @@
-load("@rules_dx//erlang:defs.bzl", "erlang_app")
-
 # gazelle:resolve erlang thoas @hex//thoas
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
     name = "u",
     srcs = ["src/u.erl"],
     visibility = ["//visibility:public"],
     deps = ["@hex//thoas"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )

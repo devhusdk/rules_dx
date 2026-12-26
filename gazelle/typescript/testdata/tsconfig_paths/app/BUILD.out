@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary")
 
 typescript_binary(
@@ -5,4 +6,10 @@ typescript_binary(
     srcs = ["main.ts"],
     main = "main.ts",
     deps = ["//lib:util"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

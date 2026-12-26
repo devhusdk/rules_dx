@@ -328,32 +328,52 @@ def links_unit_tests(name):
         ],
     )
 
-def _workflow_classes_impl(env, target):
-    asserts.equals(
-        env,
-        {
-            "github_workflow": [".github/workflows/dx-update.yml"],
-            "yaml": ["core/quality/testdata/file_libraries/.github/workflows/nested.yaml", ".github/actions/setup-check/action.yml"],
-        },
-        {name: [f.short_path for f in files.to_list()] for name, files in target[QualitySourcesInfo].direct_sources.items()},
-    )
+def _classes_test(classes):
+    def _impl(env, target):
+        asserts.equals(
+            env,
+            classes,
+            {name: [f.short_path for f in files.to_list()] for name, files in target[QualitySourcesInfo].direct_sources.items()},
+        )
 
-_workflow_classes_test = target_test(_workflow_classes_impl)
+    return target_test(_impl)
 
-def workflow_class_analysis_test(name, **kwargs):
-    """Tests that yaml_library gives only the files of the root workflow folder the workflow class."""
-    _workflow_classes_test(
-        name = name,
-        target_under_test = "//core/quality/testdata/file_libraries:workflows",
-        **kwargs,
-    )
+_FILE_LIBRARIES = "core/quality/testdata/file_libraries"
 
-def _schema_library_test(classes, unchecked = [], owns_outputs = True):
+_css_classes_test = _classes_test({name: ["%s/clean.%s" % (_FILE_LIBRARIES, name)] for name in ["css", "less", "scss"]})
+
+_graphql_classes_test = _classes_test({"graphql": ["%s/clean.%s" % (_FILE_LIBRARIES, extension) for extension in ["gql", "graphql"]]})
+
+_html_classes_test = _classes_test({"html": ["%s/clean.%s" % (_FILE_LIBRARIES, extension) for extension in ["htm", "html"]]})
+
+_json_classes_test = _classes_test({name: ["%s/clean.%s" % (_FILE_LIBRARIES, name)] for name in ["json", "json5", "jsonc"]})
+
+_workflow_classes_test = _classes_test({
+    "github_workflow": [".github/workflows/dx-update.yml"],
+    "yaml": [_FILE_LIBRARIES + "/.github/workflows/nested.yaml", ".github/actions/setup-check/action.yml"],
+})
+
+def file_class_analysis_tests(name, **kwargs):
+    """Tests the class each file library gives its files; only the files of the root workflow folder are workflows."""
+    for target, test in {
+        "css_clean": _css_classes_test,
+        "graphql_clean": _graphql_classes_test,
+        "html_clean": _html_classes_test,
+        "json_clean": _json_classes_test,
+        "workflows": _workflow_classes_test,
+    }.items():
+        test(
+            name = "%s_%s" % (name, target),
+            target_under_test = "//%s:%s" % (_FILE_LIBRARIES, target),
+            **kwargs,
+        )
+
+def _schema_library_test(classes, unchecked = [], owns_outputs = True, other_outputs = []):
     def _impl(env, target):
         sources = target[QualitySourcesInfo].direct_sources
         asserts.equals(env, classes, {name: [f.basename for f in files.to_list()] for name, files in sources.items()})
         if owns_outputs:
-            asserts.equals(env, [name for names in classes.values() for name in names], [f.basename for f in target[DefaultInfo].files.to_list()])
+            asserts.equals(env, [name for names in classes.values() for name in names] + other_outputs, [f.basename for f in target[DefaultInfo].files.to_list()])
         runs = [a for a in target.actions if a.mnemonic == "DxRealQualityTypecheck"]
         asserts.true(env, len(runs) > 0, "the target is typechecked")
         read = {f.basename: True for run in runs for f in run.inputs.to_list()}
@@ -378,7 +398,7 @@ _cloudformation_library_test = _schema_library_test({"cloudformation": ["clean.y
 
 _github_workflow_test = _schema_library_test({"github_workflow": ["dx-update.yml"]})
 
-_helm_library_test = _schema_library_test({"helm": ["Chart.yaml", "cm.yaml", "values.yaml"]}, unchecked = ["cm.yaml"])
+_helm_library_test = _schema_library_test({"helm": ["Chart.yaml", "cm.yaml", "values.yaml"]}, other_outputs = ["dep-1.0.0.tgz"], unchecked = ["cm.yaml"])
 
 _javascript_test = _schema_library_test({"javascript": ["settings.js"], "jsonc": ["settings.jsonc"]}, unchecked = ["settings.js"], owns_outputs = False)
 

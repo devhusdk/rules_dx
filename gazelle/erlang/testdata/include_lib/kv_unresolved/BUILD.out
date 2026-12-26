@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
 
 erlang_test(
@@ -10,5 +11,11 @@ erlang_test(
 erlang_app(
     name = "kv_unresolved",
     srcs = ["src/kv_unresolved.erl"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

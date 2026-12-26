@@ -27,7 +27,6 @@ func NewLanguage() language.Language {
 		UnresolvedHint: "add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package",
 		Exts:           SupportedExts,
 		TestSuffixes:   []string{"Test"},
-		OwnsByName:     true,
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
@@ -35,6 +34,7 @@ func NewLanguage() language.Language {
 		Candidates:     common.JVMCandidates,
 		Android:        true,
 		External:       "maven",
+		CompileDeps:    []string{"associates"},
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			Name: TestTargetName,

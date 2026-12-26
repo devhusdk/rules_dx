@@ -21,7 +21,7 @@ def protobuf_checks_tests(name):
     library = name + "_proto"
     protobuf_library(name = library, srcs = ["v1/greet.proto"], tags = ["requires-network"])
     protobuf_library(name = name + "_user_proto", srcs = ["v1/user.proto"], deps = [":" + library])
-    protobuf_library(name = name + "_no_lint_proto", srcs = ["v1/greet.proto"], tags = ["no-lint"])
+    protobuf_library(name = name + "_no_lint_proto", srcs = ["v1/greet.proto"], tags = ["negative-fixture", "no-lint"])
     protobuf_library(name = name + "_typecheck_dirty_proto", srcs = ["v1/typecheck_dirty.proto"], tags = ["manual"])
 
     tests = []

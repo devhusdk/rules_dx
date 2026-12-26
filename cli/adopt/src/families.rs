@@ -406,14 +406,6 @@ fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks,
     Ok(marks)
 }
 
-#[inline]
-pub fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
-    let listing = tree
-        .listing()
-        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
-    content_marks_of(tree, &listing.files, &listed_text)
-}
-
 fn content_marks_of(
     tree: &SourceTree,
     paths: &[String],
@@ -616,6 +608,13 @@ mod tests {
         );
     }
 
+    fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
+        let listing = tree
+            .listing()
+            .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
+        content_marks_of(tree, &listing.files, &listed_text)
+    }
+
     fn walked(dir: &Path) -> Vec<String> {
         let mut rels = Vec::new();
         load_graph::walk_workspace(dir, &[".git"], |_name, rel, _dir| {
@@ -788,6 +787,22 @@ mod tests {
             assert!(
                 ids.contains(id.as_str()),
                 "{id} is no language of `dx.tools`"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_with_any_extension_of_a_language_turns_it_on() {
+        for (path, family) in [
+            ("schema/ping.avdl", "avro"),
+            ("schema/ping.avsc", "avro"),
+            ("lib/Greet.pm", "perl"),
+            ("t/greet.t", "perl"),
+        ] {
+            assert_eq!(
+                families_of([path]),
+                BTreeSet::from([family.to_owned()]),
+                "{path}"
             );
         }
     }

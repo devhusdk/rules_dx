@@ -3,6 +3,12 @@ use std::sync::OnceLock;
 
 use dx_testing::read_runfiles;
 
+mod expression;
+mod off;
+
+pub use expression::{Outcome, evaluate, string_of, truthy};
+pub use off::{called_workflow, switched_off};
+
 static NULL: Value = Value::Null;
 
 #[inline]
@@ -117,13 +123,19 @@ pub fn jobs(path: &str) -> Result<Vec<(String, Value)>, String> {
         .collect())
 }
 
+#[must_use]
+#[inline]
+pub fn triggers_of(document: &Value) -> &Value {
+    document
+        .get("on")
+        .filter(|on| on.is_object())
+        .or_else(|| document.get("true"))
+        .unwrap_or(&NULL)
+}
+
 #[inline]
 pub fn triggers(path: &str) -> Result<Value, String> {
-    let document = document(path)?;
-    if let Some(on) = document.get("on").filter(|on| on.is_object()) {
-        return Ok(on.clone());
-    }
-    Ok(document.get("true").cloned().unwrap_or(Value::Null))
+    Ok(triggers_of(&document(path)?).clone())
 }
 
 #[inline]
@@ -150,34 +162,27 @@ pub fn strings(path: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+#[must_use]
 #[inline]
-pub fn swallows(path: &str) -> Result<Vec<(String, String, String)>, String> {
+pub fn swallows(document: &Value) -> Vec<(String, Option<String>)> {
     let mut found = Vec::new();
-    for (id, job) in jobs(path)? {
+    for (id, job) in jobs_of(document) {
         if job.get("continue-on-error").is_some() {
-            found.push((id.clone(), String::new(), "continue-on-error".to_owned()));
+            found.push((id.to_owned(), None));
         }
-        let Some(steps) = job.get("steps").and_then(Value::as_array) else {
-            continue;
-        };
-        for step in steps {
-            let label = step
-                .get("name")
-                .and_then(Value::as_str)
-                .or_else(|| step.get("uses").and_then(Value::as_str))
-                .unwrap_or_default()
-                .to_owned();
-            if step.get("continue-on-error").is_some() {
-                found.push((id.clone(), label.clone(), "continue-on-error".to_owned()));
+        for step in steps_of(job) {
+            if step.get("continue-on-error").is_none() {
+                continue;
             }
-            if step
-                .get("run")
-                .and_then(Value::as_str)
-                .is_some_and(|run| run.contains("|| true"))
-            {
-                found.push((id.clone(), label, "|| true".to_owned()));
-            }
+            let label = ["name", "uses", "run"]
+                .into_iter()
+                .find_map(|key| Some((key, step.get(key)?.as_str()?)))
+                .map_or("", |(key, text)| match key {
+                    "uses" => text.split('@').next().unwrap_or(text),
+                    _ => text,
+                });
+            found.push((id.to_owned(), Some(label.to_owned())));
         }
     }
-    Ok(found)
+    found
 }

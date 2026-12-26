@@ -1,9 +1,8 @@
 use super::file_checks::in_dir;
 use super::types::{DependencySet, DependencySetsError, RepoHub};
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_ecosystems::Ecosystem;
+use dx_ecosystems::{Ecosystem, name_matches};
 use dx_module_bazel::identity;
-use std::path::Path;
 
 const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only";
 
@@ -28,6 +27,10 @@ pub(super) const NUGET_PACKAGE_CHARSET: &str = "nuget package ids use [A-Za-z0-9
 
 const NPM_PACKAGE_CHARSET: &str =
     "npm package names are [@scope/]name with lowercase [a-z0-9._-] parts";
+
+pub(super) fn pattern_matches(pattern: &str, name: &str) -> bool {
+    name_matches(pattern, name) && pattern.strip_prefix('*') != Some(name)
+}
 
 pub(super) fn beside(file: &str, name: &str) -> String {
     in_dir(&manifest_dir(&[file.to_owned()]), name)
@@ -68,9 +71,7 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
     for manifest in &set.manifests {
         let file = manifest.rsplit('/').next().unwrap_or(manifest);
         let allowed = set.ecosystem.alt_manifests().iter().any(|alt| alt == file)
-            || (set.ecosystem == Ecosystem::Opam
-                && Path::new(file).extension().is_some_and(|ext| ext == "opam")
-                && file != ".opam");
+            || pattern_matches(set.ecosystem.manifest_pattern(), file);
         if file != set.ecosystem.manifest_name() && !allowed {
             return Err(DependencySetsError::InvalidManifest {
                 ecosystem: set.ecosystem.name(),

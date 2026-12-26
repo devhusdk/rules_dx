@@ -1,4 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("//core:defs.bzl", "css_library", "html_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_test")
 
@@ -77,6 +78,22 @@ javascript_test(
         "//svelte/tests/fixtures/app_errors/throwing:site",
     ],
     node_options = ["--experimental-vm-modules"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["undeclared_input/src/style.css"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = [
+        "build_fail/index.html",
+        "bundler_checks/index.html",
+        "meeting/index.html",
+        "output_link/index.html",
+        "undeclared_input/index.html",
+    ],
 )
 
 real_source_target(

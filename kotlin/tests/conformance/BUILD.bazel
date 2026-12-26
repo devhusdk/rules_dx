@@ -93,7 +93,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "Greet.kt",
     cross_runfile = "java",
     empty = {

@@ -1,5 +1,5 @@
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("@rules_dx//core:platform_key.bzl", "platform_constraints")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -57,5 +57,25 @@ javascript_library(
 yaml_library(
     name = "yaml_files",
     srcs = ["pnpm-workspace.yaml"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+        "toolchain.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        "Cargo.toml",
+        "pyproject.toml",
+    ],
     visibility = ["//visibility:public"],
 )

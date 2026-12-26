@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//typescript:proto.bzl", "typescript_proto_library")
 
@@ -13,4 +14,10 @@ typescript_proto_library(
     proto = ":api_proto",
     visibility = ["//visibility:public"],
     deps = ["//:node_modules/@bufbuild/protobuf"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

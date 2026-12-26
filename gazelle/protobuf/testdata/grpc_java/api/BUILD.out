@@ -1,5 +1,6 @@
 load("@grpc-java//:java_grpc_library.bzl", "java_grpc_library")
 load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 protobuf_library(
@@ -20,4 +21,10 @@ java_grpc_library(
     srcs = [":api_proto"],
     visibility = ["//visibility:public"],
     deps = [":api_java_proto"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

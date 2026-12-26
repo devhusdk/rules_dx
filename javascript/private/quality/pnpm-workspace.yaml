@@ -1,5 +1,4 @@
-packages:
-  - .
+---
 allowBuilds: {}
 packageExtensions:
   eslint-mdx:
@@ -9,6 +8,8 @@ packageExtensions:
     dependencies:
       postcss-less: 6.0.0
       postcss-scss: 4.0.9
+packages:
+  - .
 peerDependencyRules:
   ignoreMissing:
     - remark-lint-file-extension

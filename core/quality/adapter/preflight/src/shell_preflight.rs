@@ -2,7 +2,7 @@ use alloc::collections::VecDeque;
 use quality_manifest::problem::Problem;
 use std::path::Path;
 
-const SHELLS: &[&str] = &["ash", "bash", "dash", "ksh", "mksh", "sh"];
+const SHELLS: &str = include_str!("shells.txt");
 
 fn base_name(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or(word)
@@ -61,7 +61,8 @@ fn cut_env_option(option: &str) -> (&str, Option<&str>) {
 #[must_use]
 pub fn check_script(path: &str, bytes: &[u8]) -> Option<Problem> {
     let shell = Path::new(path).extension().is_some()
-        || shebang_program(bytes).is_some_and(|program| SHELLS.contains(&program));
+        || shebang_program(bytes)
+            .is_some_and(|program| SHELLS.lines().any(|shell| shell == program));
     (!shell).then(|| {
         Problem::on_file(
             "not-a-shell-script",

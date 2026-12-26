@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
 
 javascript_library(
@@ -15,5 +16,11 @@ javascript_binary(
 javascript_library(
     name = "stock",
     srcs = ["stock.js"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

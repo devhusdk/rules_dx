@@ -4,6 +4,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//php/tests/fixtures/negative:negative_tests.bzl", "php_autoload_input_test", "php_autoload_package_test")
 
+# gazelle:exclude Answer.php
 # gazelle:exclude Dependent.php
 
 package(default_visibility = ["//visibility:public"])

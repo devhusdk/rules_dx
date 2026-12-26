@@ -3,6 +3,24 @@
 This directory helps you build, run and test Scala code with rules_dx.
 The [Scala page](https://devhusdk.github.io/rules_dx/docs/languages/scala.html) shows setup, every rule and the tools dx runs.
 
+## Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each `scala_library`, `scala_binary` and `scala_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `scala_fuzz_test` and `scala_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Dependencies
 
 List your Maven artifacts in `libs.versions.toml` at the root:
@@ -55,8 +73,15 @@ Scala target, and prints a note that names them. To check them, move them to a
 `java_library`.
 
 `scalafmt` runs the shipped config. To change it, put your own `.scalafmt.conf`
-at the workspace root. See the
+at the workspace root. The dialect is your `runner.dialect`; if you set none, it
+follows the Scala version and the option `-Xsource:3` of the target. The copy
+that `dx config override scalafmt` makes sets `scala213`, so for Scala 3 change it
+there to `scala3`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
+
+`scalafix` cannot read syntax that only Scala 3 has, such as `enum`, so
+`dx lint` fails on such a file. To turn lint off for a target, add the tag
+`no-lint`.
 
 ### Shipped config
 

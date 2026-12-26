@@ -1,9 +1,11 @@
 """OpenAPI and AsyncAPI source ownership for dx quality."""
 
+load("//core:wrapper.bzl", "dx_declare_checked")
+load(":checks.bzl", "API_SPEC_CHECKS")
 load(":library.bzl", _api_spec_library = "api_spec_library")
 
 visibility(["//api_spec"])
 
 def api_spec_library(name, **kwargs):
     """Owns the OpenAPI and AsyncAPI documents of one package for dx quality."""
-    _api_spec_library(name = name, **kwargs)
+    dx_declare_checked(_api_spec_library, name = name, checks = API_SPEC_CHECKS, **kwargs)

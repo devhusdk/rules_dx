@@ -94,7 +94,7 @@ func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve
 			specs = append(specs, spec)
 		}
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func isPlaced(name string) bool {
@@ -128,6 +128,7 @@ func NewLanguage() language.Language {
 		IsIndexSource:  isCudaLibraryHeader,
 		IsTestSource:   IsTestSource,
 		Places:         isPlaced,
+		CompileDeps:    []string{"implementation_deps"},
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}
@@ -210,6 +211,14 @@ func (l lexed) resolvableIncludes(c *config.Config) []string {
 	return imports
 }
 
+func (l lexed) systemPaths() []string {
+	paths := make([]string, 0, len(l.systems))
+	for _, inc := range l.systems {
+		paths = append(paths, inc.Path)
+	}
+	return paths
+}
+
 func libraryRule(kind, name string, sources, headers []string) *rule.Rule {
 	r := rule.NewRule(kind, name)
 	if len(sources) > 0 {
@@ -225,7 +234,6 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		OwnsByName:   true,
 		IsSource:     func(name string) bool { return IsSource(name) && !IsTestSource(name) },
 		IsHeader:     func(name string) bool { return IsHeader(name) && !IsTestSource(name) },
 		IsMainFile:   IsSource,
@@ -233,6 +241,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		MainRule:     BinaryKind,
 		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
+		Mentions:     func(content []byte) []string { return parsed.get(content).systemPaths() },
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
 			return libraryRule(LibraryKind, name, sources, headers)
 		},

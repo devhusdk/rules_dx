@@ -1,21 +1,15 @@
-"""Gate: one owner per concern and class, one formatter per class."""
+"""Gate: one tool writes each class for a concern."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
 load(":curated_defaults.bzl", "CURATED_DEFAULTS")
-load(":overlaps.bzl", "owners")
-load(":tool_defs.bzl", "tool")
+load(":overlaps.bzl", "overlap_rows", "owners")
+load(":tool_defs.bzl", "row", "tool")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//core/quality/tests"])
 
 EXPECTED_ALTERNATIVES = {
     "format/toml": ["taplo", "tombi"],
-    "lint/javascript": ["biome", "eslint"],
-    "lint/jsx": ["biome", "eslint"],
-    "lint/toml": ["taplo", "tombi"],
-    "lint/tsx": ["biome", "eslint"],
-    "lint/typescript": ["biome", "eslint"],
 }
 
 def _message(concern, class_id, ids):
@@ -30,34 +24,29 @@ def catalog_problems(tools, expected):
 
 def family_problems(tools, defaults):
     """Returns the curated families that give one class two owners for a concern."""
-    by_id = {t.id: t for t in tools}
-    problems = []
-    for family, entry in sorted(defaults.items()):
-        claims = {}
-        for capability, selected in entry.items():
-            for tool_id in selected:
-                tool_row = by_id[tool_id]
-                for class_id in tool_row.adapters.get(capability, []):
-                    if REAL_CLASS_TO_FAMILY.get(class_id) == family:
-                        claims.setdefault((tool_row.concerns[capability], class_id), []).append(tool_id)
-        for (concern, class_id), ids in sorted(claims.items()):
-            if len(set(ids)) > 1:
-                problems.append("family %s: %s" % (family, _message(concern, class_id, sorted(set(ids)))))
-    return problems
-
-def formatter_problems(tools, defaults):
-    """Returns the selected lint tools that format a class another tool formats in that family."""
-    by_id = {t.id: t for t in tools}
-    problems = []
-    for family, entry in sorted(defaults.items()):
-        for tool_id in entry.get("lint", []):
-            for class_id in by_id[tool_id].adapters.get("format", []):
-                if REAL_CLASS_TO_FAMILY.get(class_id) == family and tool_id not in entry.get("format", []):
-                    problems.append("family %s: class %s, concern format: %s lints and formats but is not the family formatter %s" % (family, class_id, tool_id, entry.get("format", [])))
-    return problems
+    return [
+        "family %s: %s" % (family, _message(concern, class_id, [first[0], second[0]]))
+        for family, class_id, concern, first, second in overlap_rows(tools)
+        if all([id in defaults.get(family, {}).get(capability, []) for id, capability in [first, second]])
+    ]
 
 def _fake(id, **adapters):
     return tool(id = id, adapters = adapters)
+
+def _fixer(id, concerns = {}):
+    return tool(
+        id = id,
+        adapters = {"lint": ["go"]},
+        concerns = concerns,
+        support = [row(capability = "lint", classes = ["go"], family = "go", fix = "supported")],
+    )
+
+def _checker(id):
+    return tool(
+        id = id,
+        adapters = {"lint": ["go"]},
+        support = [row(capability = "lint", classes = ["go"], family = "go", fix = "check_only")],
+    )
 
 def overlap_unit_tests(name):
     starlark_test(
@@ -66,7 +55,6 @@ def overlap_unit_tests(name):
         checks = [
             expect_equal("catalog overlaps are the expected alternatives", catalog_problems(TOOLS, EXPECTED_ALTERNATIVES), []),
             expect_equal("curated families give each concern one owner per class", family_problems(TOOLS, CURATED_DEFAULTS), []),
-            expect_equal("a linting formatter is its family's formatter", formatter_problems(TOOLS, CURATED_DEFAULTS), []),
             expect_equal(
                 "a second formatter for a class names both tools",
                 catalog_problems([_fake("fmt_a", format = ["json"]), _fake("fmt_b", format = ["json"])], {}),
@@ -74,13 +62,18 @@ def overlap_unit_tests(name):
             ),
             expect_equal(
                 "a distinct concern does not overlap",
-                catalog_problems([_fake("lint_a", lint = ["go"]), tool(id = "vet_a", adapters = {"lint": ["go"]}, concerns = {"lint": "vet"})], {}),
+                catalog_problems([_fixer("lint_a"), _fixer("vet_a", concerns = {"lint": "vet"})], {}),
                 [],
             ),
             expect_equal(
-                "selecting two tools for one concern fails the family",
+                "a linter that only checks does not overlap",
+                catalog_problems([_checker("lint_a"), _checker("lint_b"), _fixer("lint_c"), _fake("lint_d", lint = ["go"])], {}),
+                [],
+            ),
+            expect_equal(
+                "selecting two writers for one concern fails the family",
                 family_problems(
-                    [_fake("lint_a", lint = ["go"]), _fake("lint_b", lint = ["go"])],
+                    [_fixer("lint_a"), _fixer("lint_b")],
                     {"go": {"lint": ["lint_a", "lint_b"], "format": []}},
                 ),
                 ["family go: class go, concern lint: owned by lint_a and lint_b"],

@@ -289,6 +289,135 @@ fn collect_bytes(harness: &QualityWorkspace, bytes: &[u8]) -> Collected {
 }
 
 #[test]
+fn failed_targets_keep_their_findings_and_stay_incomplete() {
+    let target = |label: &str, success: bool, incomplete: bool, sets: &[&str]| {
+        let groups = if sets.is_empty() {
+            serde_json::json!([])
+        } else {
+            let refs: Vec<_> = sets
+                .iter()
+                .map(|set| serde_json::json!({"id": set}))
+                .collect();
+            serde_json::json!([{
+                "name": "dx_results",
+                "incomplete": incomplete,
+                "fileSets": refs,
+            }])
+        };
+        let done = |id: serde_json::Value| {
+            serde_json::json!({
+                "id": id,
+                "completed": {"success": success, "outputGroup": groups},
+            })
+            .to_string()
+        };
+        let aspect = done(completion_id(label));
+        let mut rule = completion_id(label);
+        drop(
+            rule["targetCompleted"]
+                .as_object_mut()
+                .and_then(|id| id.remove("aspect")),
+        );
+        [aspect, done(rule)]
+    };
+    let cases = [
+        (
+            "the target itself fails",
+            target("//a:top", false, false, &["top"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            false,
+        ),
+        (
+            "a dependency fails",
+            target("//a:top", false, false, &["top"]),
+            target("//a:dep", false, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            false,
+        ),
+        (
+            "the group is incomplete",
+            target("//a:top", false, true, &["top"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            true,
+        ),
+        (
+            "a file is missing",
+            target("//a:top", false, false, &["top", "gone"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            true,
+        ),
+        (
+            "every file is missing",
+            target("//a:top", false, false, &["gone"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep"],
+            vec!["//a:dep"],
+            true,
+        ),
+        (
+            "the group is not listed",
+            target("//a:top", false, false, &[]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep"],
+            vec!["//a:dep"],
+            false,
+        ),
+    ];
+    for (case, top, dep, findings, reported, named) in cases {
+        for kind in 0..2 {
+            let harness = QualityWorkspace::new("failed-targets");
+            harness.write_source("src/a.py", "x = 1\n");
+            let mut lines: Vec<String> = ["top", "dep", "gone"]
+                .iter()
+                .map(|set| {
+                    let artifact = harness.temp().join(format!("{set}.pb"));
+                    if *set != "gone" {
+                        let found = vec![diagnostic(&format!("in {set}"), false)];
+                        fs::write(&artifact, harness.valid_result(found, vec![]))
+                            .expect("artifact");
+                    }
+                    serde_json::json!({
+                        "id": {"namedSet": {"id": set}},
+                        "namedSetOfFiles": {
+                            "files": [{"uri": format!("file://{}", artifact.display())}],
+                        },
+                    })
+                    .to_string()
+                })
+                .collect();
+            lines.extend([top[kind].clone(), dep[kind].clone(), LAST_EVENT.to_owned()]);
+            let collected = collect(&harness, &lines);
+            assert!(!collected.complete, "{case}");
+            assert!(collected.quiet.is_empty(), "{case}: {:?}", collected.quiet);
+            let messages: BTreeSet<&str> = collected
+                .initial
+                .iter()
+                .map(|event| event.message.as_str())
+                .collect();
+            assert_eq!(messages, BTreeSet::from_iter(findings.clone()), "{case}");
+            let targets: BTreeSet<&str> = collected.targets.iter().map(String::as_str).collect();
+            assert_eq!(targets, BTreeSet::from_iter(reported.clone()), "{case}");
+            assert_eq!(
+                collected
+                    .problems
+                    .iter()
+                    .any(|problem| problem.contains("//a:top") && problem.contains("incomplete")),
+                named,
+                "{case}: {:?}",
+                collected.problems
+            );
+        }
+    }
+}
+
+#[test]
 fn two_producers_both_reported_are_complete() {
     let harness = QualityWorkspace::new("producers-both");
     harness.write_source("src/a.py", "x = 1\n");

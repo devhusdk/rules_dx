@@ -1,9 +1,12 @@
 """The avro_library rule."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "AvroInfo")
 
 visibility("private")
+
+_SOURCE_EXTS = LANGS["avro"]["quality"]["file_extensions"]
 
 def _avro_library_impl(ctx):
     direct = ctx.files.srcs
@@ -18,14 +21,14 @@ def _avro_library_impl(ctx):
             direct_srcs = direct,
             transitive_srcs = transitive,
         ),
-        dx_quality_sources(direct, [("avro", ["avsc", "avdl"])], str(ctx.label)),
+        dx_quality_sources(direct, [("avro", [ext.removeprefix(".") for ext in _SOURCE_EXTS])], str(ctx.label)),
     ]
 
 avro_library = rule(
     implementation = _avro_library_impl,
     doc = "Owns Apache Avro schemas for dx lint.",
     attrs = {
-        "srcs": attr.label_list(allow_files = [".avsc", ".avdl"], doc = "Avro schema files of this package."),
+        "srcs": attr.label_list(allow_files = _SOURCE_EXTS, doc = "Avro schema files of this package."),
         "deps": attr.label_list(providers = [AvroInfo], doc = "avro_library targets whose schemas these import."),
         "cc_namespace": attr.string(doc = "C++ namespace of the types avro_cc_library generates for these schemas."),
     },

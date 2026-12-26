@@ -4,7 +4,8 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources")
+load("//rego/private/quality:checks.bzl", "REGO_CHECKS")
 load(":library.bzl", _rego_library = "rego_library")
 load(":providers.bzl", "RegoInfo")
 
@@ -12,7 +13,7 @@ visibility(["//rego", "//rego/tests"])
 
 def rego_library(name, **kwargs):
     """Owns the Rego files of one package for dx quality."""
-    _rego_library(name = name, **kwargs)
+    dx_declare_checked(_rego_library, name = name, checks = REGO_CHECKS, **kwargs)
 
 def _staged_dest(f, label):
     """Returns the repository-relative path a file is staged at."""
@@ -87,4 +88,4 @@ rego_exec = rule(
 def rego_test(name, *, srcs, visibility = None, **kwargs):
     """Runs opa test over Rego files and their library dependencies."""
     kwargs.setdefault("size", "small")
-    _rego_test(name = name, srcs = srcs, visibility = visibility, **kwargs)
+    dx_declare_checked(_rego_test, name = name, checks = REGO_CHECKS, srcs = srcs, visibility = visibility, **kwargs)

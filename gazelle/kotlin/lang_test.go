@@ -92,17 +92,19 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	bin.SetAttr("srcs", []string{"Main.kt"})
 	bin.Insert(existing)
 	existing.Sync()
-	result := NewLanguage().GenerateRules(language.GenerateArgs{
+	lang := NewLanguage()
+	result := lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"Demo.kt", "Main.kt"},
 		File:         existing,
 	})
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != LibraryKind {
-		t.Fatalf("generated %d rules, want only the library", len(result.Gen))
+	created := fixture.Created(t, lang, existing, result)
+	if len(created) != 1 || created[0].Kind() != LibraryKind {
+		t.Fatalf("generated %d rules, want only the library", len(created))
 	}
-	if got := result.Gen[0].AttrStrings("srcs"); strings.Join(got, ",") != "Demo.kt" {
+	if got := created[0].AttrStrings("srcs"); strings.Join(got, ",") != "Demo.kt" {
 		t.Errorf("srcs = %v, want only Demo.kt", got)
 	}
 	if len(result.Empty) != 0 {

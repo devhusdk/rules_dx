@@ -137,10 +137,12 @@ def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
         stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/driver", info.driver)
     return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
-def _nvcc_syntax_hook(target, _ctx, _resolved, _capability, what, _shared):
+def _nvcc_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
     if NvccSyntaxInfo not in target:
         fail(what + ": nvcc_syntax needs a cuda_library or cuda_objects target with a CudaCompile action (a header-only library has none)")
     info = target[NvccSyntaxInfo]
+    if info.skipped:
+        return without(resolved, "nvcc_syntax", info.skipped)
     tool_files = []
     inputs = []
     for i in range(len(info.diagnostics)):

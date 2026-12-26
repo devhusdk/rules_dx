@@ -41,6 +41,7 @@ pub struct RunMetrics {
 pub struct BuildTotals {
     pub bytes_received: Option<u64>,
     pub configured_targets: Option<u64>,
+    pub configured_targets_without_aspects: Option<u64>,
     pub critical_path_ms: Option<u64>,
     pub mnemonics: Vec<MnemonicTime>,
     pub peak_heap_bytes: Option<u64>,
@@ -218,6 +219,10 @@ fn parse_totals(metrics: &BuildMetrics) -> BuildTotals {
             .target_metrics
             .as_ref()
             .map(|targets| count(targets.targets_configured)),
+        configured_targets_without_aspects: metrics
+            .target_metrics
+            .as_ref()
+            .map(|targets| count(targets.targets_configured_not_including_aspects)),
         critical_path_ms: timing
             .and_then(|times| times.critical_path_time.as_ref())
             .map(|time| duration_ms(Some(time))),
@@ -458,6 +463,7 @@ mod tests {
         assert_eq!(totals.wall_ms, Some(4200));
         assert_eq!(totals.peak_heap_bytes, Some(0x10_0000));
         assert_eq!(totals.configured_targets, Some(560_198));
+        assert_eq!(totals.configured_targets_without_aspects, Some(560_000));
         assert_eq!(totals.critical_path_ms, Some(3500));
         assert_eq!(totals.mnemonics[0].mnemonic, "CppCompile");
         assert_eq!(totals.mnemonics[0].executed, 7);
@@ -466,6 +472,7 @@ mod tests {
         assert_eq!(collect_build_totals(stream(STARTED)), None);
         let bare = collect_build_totals(stream(FULL)).expect("totals");
         assert_eq!(bare.configured_targets, None);
+        assert_eq!(bare.configured_targets_without_aspects, None);
     }
 
     #[test]

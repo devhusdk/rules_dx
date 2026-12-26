@@ -55,6 +55,27 @@ from the pinned Flutter SDK:
 bazel run @rules_flutter//flutter/pub -- get --directory <dir>
 ```
 
+## Quality
+
+The [Dart](../dart/README.md#quality) tools check your Flutter sources.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:greet
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Flutter target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
+
 ## API docs
 
 `dx docs` runs the pinned `dart doc` on every `flutter_library` with a `lib/`

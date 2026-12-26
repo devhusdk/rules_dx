@@ -58,7 +58,7 @@ fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
         .collect()
 }
 
-fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
+fn run_dx(root: &Path, args: &[&str]) -> Result<dx_testing::Run, String> {
     let home_dir = root.with_file_name("home");
     fs::create_dir_all(&home_dir).map_err(|error| format!("{}: {error}", home_dir.display()))?;
     let home = dx_testing::path_text(&home_dir);
@@ -81,14 +81,20 @@ fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
     ];
     let mut command = dx_testing::command_for(&dx, &envs)
         .map_err(|error| format!("{}: {error}", dx.display()))?;
-    let _unused = command
-        .current_dir(root)
-        .args(["init", "--apply", "--workspace"])
-        .arg(root);
-    for id in licenses {
-        let _accepted = command.args(["--accept-license", id]);
-    }
-    dx_testing::run_command(&mut command).map_err(|error| format!("dx init --apply: {error}"))
+    let _unused = command.current_dir(root).args(args);
+    dx_testing::run_command(&mut command).map_err(|error| format!("dx {}: {error}", args.join(" ")))
+}
+
+fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
+    let workspace = dx_testing::path_text(root);
+    let accepts = licenses
+        .iter()
+        .flat_map(|id| ["--accept-license", id.as_str()]);
+    let args: Vec<&str> = ["init", "--apply", "--workspace", &workspace]
+        .into_iter()
+        .chain(accepts)
+        .collect();
+    run_dx(root, &args)
 }
 
 fn differences(files: &BTreeMap<String, String>, root: &Path) -> Vec<String> {
@@ -138,6 +144,12 @@ mod tests {
             differences.is_empty(),
             "dx init --apply does not write {lang}/tests/consumer as checked in\n{}",
             differences.join("\n")
+        );
+        let again = run_dx(&root, &["generate", "--diff", "--output=text"]).expect("generate");
+        assert!(
+            again.status.success(),
+            "dx generate changes what dx init --apply wrote for {lang}\n{}",
+            again.combined()
         );
     }
 

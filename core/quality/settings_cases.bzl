@@ -48,7 +48,7 @@ _CASES = {
     "a second settings tag": [settings(), settings(skip_tools = ["typos"])],
     "a second tag of a language": [tools(language = "go"), tools(language = "go", lint = [])],
     "a skipped tool": [settings(skip_tools = ["typos"]), tools(language = "python", lint = ["ruff", "typos"])],
-    "a skipped tool ends an overlap": [settings(skip_tools = ["biome"]), tools(language = "javascript", lint = ["eslint", "biome"])],
+    "a skipped tool ends an overlap": [settings(skip_tools = ["taplo"]), tools(language = "toml", format = ["taplo", "tombi"])],
     "an empty list": [tools(language = "python", typecheck = [])],
     "an opt-in language": [tools(language = "lua", format = ["stylua"])],
     "an unknown added tool": [tools(language = "rust", format = ["+rustfmtt"])],
@@ -66,7 +66,8 @@ _CASES = {
     )],
     "no tag": [],
     "no tool of a capability": [tools(language = "erlang", lint = ["-dialyzer"])],
-    "two owners of a concern": [tools(language = "go"), tools(language = "javascript", lint = ["eslint", "biome"])],
+    "two linters of a class": [tools(language = "javascript", lint = ["+eslint"])],
+    "two owners of a concern": [tools(language = "go"), tools(language = "toml", format = ["taplo", "tombi"])],
 }
 
 def _misfits():

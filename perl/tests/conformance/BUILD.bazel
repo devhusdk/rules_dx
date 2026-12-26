@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_perl//perl:defs.bzl", upstream_perl_library = "perl_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
@@ -74,7 +75,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":main_bin",
-    checks_pending = True,
     covered_source = "lib/Greet.pm",
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
@@ -118,6 +118,25 @@ dx_conformance_suite(
         "expected": "hello runfiles",
     },
 )
+
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": [],
+            "lint": [
+                "perl",
+                "text",
+            ],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "main_bin",
+        "pass_subject_test",
+    ]
+]
 
 real_source_target(
     name = "corpus_sources",

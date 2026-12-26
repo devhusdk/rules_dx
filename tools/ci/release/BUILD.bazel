@@ -42,7 +42,6 @@ rust_test(
 shell_library(
     name = "shell_files",
     srcs = glob(["*.sh"]),
-    tags = ["no-format"],
 )
 
 real_source_target(

@@ -101,7 +101,7 @@ TOOLS = [
         support = [
             row(
                 capability = "lint",
-                classes = ["javascript"],
+                classes = ["javascript", "jsx"],
                 family = "javascript",
                 fix = "check_only",
             ),
@@ -170,7 +170,6 @@ TOOLS = [
                 classes = ["css", "less", "scss"],
                 family = "css",
                 fix = "check_only",
-                platforms = ["linux_x86_64"],
             ),
         ],
     ),
@@ -190,5 +189,49 @@ TOOLS = [
             binds_base = False,
         ),
         severity = severity(default = "error"),
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["javascript", "jsx"],
+                context = "target_coupled",
+                family = "javascript",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["tsx", "typescript"],
+                context = "target_coupled",
+                family = "typescript",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["astro"],
+                context = "target_coupled",
+                family = "astro",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["svelte"],
+                context = "target_coupled",
+                family = "svelte",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["vue"],
+                context = "target_coupled",
+                family = "vue",
+                fix = "check_only",
+            ),
+            row(
+                capability = "typecheck",
+                classes = ["mdx"],
+                context = "target_coupled",
+                family = "mdx",
+                fix = "check_only",
+            ),
+        ],
     ),
 ]

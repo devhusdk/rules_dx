@@ -1,4 +1,5 @@
 load("//core/quality:policy.bzl", "quality_family")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//d:defs.bzl", "d_library")
 
 package(
@@ -40,4 +41,13 @@ d_library(
     name = "dirty",
     srcs = ["dirty.d"],
     tags = ["manual"],
+)
+
+check_target_result_test(
+    name = "ldc_check_target_test",
+    contains = [
+        "core/quality/testdata/d_owned/dirty.d",
+        "undeclared_name",
+    ],
+    target = ":dirty.typecheck",
 )

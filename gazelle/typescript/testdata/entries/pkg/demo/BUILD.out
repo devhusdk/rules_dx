@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 
 # A user-owned rule must survive generation unchanged.
@@ -34,4 +35,10 @@ typescript_binary(
     srcs = ["main.ts"],
     main = "main.ts",
     deps = [":helper"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

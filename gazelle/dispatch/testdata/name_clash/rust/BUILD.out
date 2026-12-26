@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 
 filegroup(
@@ -18,4 +19,16 @@ rust_binary(
     srcs = ["src/bin/free.rs"],
     edition = "2021",
     deps = [],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

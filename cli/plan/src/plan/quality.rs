@@ -1174,11 +1174,21 @@ mod tests {
 
     #[test]
     fn core_tools_join_the_bundles_only_with_their_files() {
-        let commands = [Command::Format, Command::Lint];
+        let commands = [Command::Format, Command::Lint, Command::Typecheck];
+        let tools = [
+            "asciidoctor",
+            "biome",
+            "docstrfmt",
+            "modfmt",
+            "pkl_lsp",
+            "ruff",
+            "ty",
+            "vale",
+        ];
         let rust = extensions(&[".rs"]);
         let found = bundles(&commands, Some(Consumer { extensions: &rust }));
         assert!(found.families.contains(&"core".to_owned()), "{found:?}");
-        for tool in ["asciidoctor", "biome", "docstrfmt", "vale"] {
+        for tool in tools {
             assert!(
                 !found.families.contains(&tool.to_owned()),
                 "{tool}: {found:?}"
@@ -1186,16 +1196,23 @@ mod tests {
         }
         let docs = extensions(&[
             ".adoc",
+            ".ipynb",
             ".json",
             ".md",
+            ".mod",
+            ".pkl",
             ".rst",
             "tool:asciidoctor",
             "tool:biome",
             "tool:docstrfmt",
+            "tool:modfmt",
+            "tool:pkl_lsp",
+            "tool:ruff",
+            "tool:ty",
             "tool:vale",
         ]);
         let found_second = bundles(&commands, Some(Consumer { extensions: &docs }));
-        for tool in ["asciidoctor", "biome", "docstrfmt", "vale"] {
+        for tool in tools {
             assert!(
                 found_second.families.contains(&tool.to_owned()),
                 "{tool}: {found_second:?}"

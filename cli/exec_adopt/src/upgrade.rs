@@ -21,9 +21,9 @@ use super::pinned_lock::{
     pinned_bazel, put_back, read_lock, refresh_lock, refresh_with_pinned_bazel,
 };
 use super::{AdoptEnv, from_adopt, init_files, pre_exec, summaries_suppressed};
-use dx_adopt::Applied;
 use dx_adopt::ownership;
 use dx_adopt::user_patches;
+use dx_adopt::{AdoptError, Applied};
 use dx_atomic_fs::path_io::{self, if_exists, read_if_exists, read_to_string_if_exists};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::{Failure, report_failure};
@@ -391,15 +391,19 @@ fn upgrade_with(
         apply: invocation.applies(),
         workspace: invocation.workspace.clone(),
     };
-    let Some(pin) = dx_adopt::module_rules_dx_version(workspace)
-        .or_else(|| dx_adopt::read_version_pin(workspace).ok())
-    else {
-        return refuse(
-            invocation,
-            out,
-            err,
-            &DxError::failure("no rules_dx bazel_dep; run `dx init --apply`"),
-        );
+    let pin = match dx_adopt::module_rules_dx_version(workspace)
+        .and_then(|pin| pin.map_or_else(|| dx_adopt::read_version_pin(workspace), Ok))
+    {
+        Ok(pin) => pin,
+        Err(AdoptError::MissingVersionPin { .. }) => {
+            return refuse(
+                invocation,
+                out,
+                err,
+                &DxError::failure("no rules_dx bazel_dep; run `dx init --apply`"),
+            );
+        }
+        Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
     };
     let rerun = dx_adopt::version_pin_matches_module(&pin, to);
     let hands_off = !dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION);
@@ -1320,6 +1324,39 @@ mod tests {
             let (code, out, err) = run(&invocation(&words), &root);
             assert_eq!(code, 0i32, "{pin:?}: {out}{err}");
             assert_eq!(read_pin(&root), module());
+        }
+    }
+
+    #[test]
+    fn a_module_file_dx_cannot_read_is_not_a_missing_pin() {
+        for (is_dir, reason) in [
+            (true, "read MODULE.bazel: "),
+            (false, "MODULE.bazel or its includes: "),
+        ] {
+            for words in [
+                &["init"][..],
+                &["init", "--apply"],
+                &["upgrade", "--to=9.9.9"],
+                &["upgrade", "--to=9.9.9", "--apply"],
+            ] {
+                let scratch = dx_test_scratch::tempdir("dx-adopt-unread-module-");
+                let root = scratch.path().to_path_buf();
+                let module = root.join("MODULE.bazel");
+                if is_dir {
+                    fs::create_dir_all(&module).expect("a directory as the module file");
+                } else {
+                    fs::write(&module, "bazel_dep(name = \"rules_dx\"").expect("module");
+                }
+                let before = snapshot(&root);
+                let (code, out, err) = run(&invocation(words), &root);
+                assert_ne!(code, 0i32, "{words:?}: {out}{err}");
+                assert!(err.contains("MODULE.bazel"), "{words:?}: {err}");
+                assert!(!err.contains("no rules_dx bazel_dep"), "{words:?}: {err}");
+                if words[0] == "upgrade" {
+                    assert!(err.contains(reason), "{words:?}: {err}");
+                }
+                assert_eq!(snapshot(&root), before, "{words:?}");
+            }
         }
     }
 

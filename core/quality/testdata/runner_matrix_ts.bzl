@@ -139,7 +139,6 @@ TS_CASES = [
         generated = {
             "core/quality/testdata/eslint_profile/c.tsx": "import { useState } from \"react\";\nexport function useThing(flag: boolean) {\n  if (flag) {\n    const [value] = useState(0);\n    return value;\n  }\n  return 0;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],
@@ -156,7 +155,6 @@ TS_CASES = [
         generated = {
             "core/quality/testdata/eslint_typed/a.ts": "import type { Row } from \"./dep\";\n\nexport function load(): Promise<Row> {\n  return Promise.resolve({ id: 1 });\n}\n\nexport function run(): number {\n  const row: Row = { id: 2 };\n  load();\n  return row.id;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         tool_env = ["eslint=DX_ESLINT_TYPED=1"],
         toolfile_tools = ["eslint"] * 4,
         toolfile_srcs = [
@@ -228,7 +226,6 @@ TS_CASES = [
         generated = {
             "core/quality/testdata/eslint_shipped/clean.ts": "export function add(first: number, second: number): number {\n\treturn first + second;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",
@@ -251,7 +248,6 @@ TS_CASES = [
         generated = {
             "core/quality/testdata/eslint_shipped/dirty.ts": "export class Util {\n  static value = 1;\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [
             ":eslint_cfg/profile.mjs",

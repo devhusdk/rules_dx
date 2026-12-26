@@ -9,6 +9,17 @@ TOOLS = [
     tool(
         id = "ghc",
         adapters = {"typecheck": ["haskell"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["haskell"],
+                context = "target_coupled",
+                family = "haskell",
+                fix = "check_only",
+                platforms = LANGS["haskell"]["platforms"],
+                unsupported = LANGS["haskell"]["unsupported"],
+            ),
+        ],
     ),
     tool(
         id = "hlint",

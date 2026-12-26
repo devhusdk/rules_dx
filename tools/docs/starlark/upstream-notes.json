@@ -4,7 +4,8 @@
 		"py_binary": ["py_library_rule"],
 		"py_library": ["py_library_rule"],
 		"py_pytest_test": ["py_test", "py_library_rule"],
-		"py_test": ["py_library_rule"]
+		"py_test": ["py_library_rule"],
+		"py_unittest_test": ["py_test", "py_library_rule"]
 	},
 	"internal": {
 		"ios_unit_test": ["platform_type"],

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 
@@ -36,4 +37,10 @@ typescript_test(
     node_options = ["--experimental-vm-modules"],
     tsconfig = ":tsconfig",
     deps = [":totals"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

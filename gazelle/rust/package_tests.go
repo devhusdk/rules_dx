@@ -53,8 +53,25 @@ func discoverPackageTests(args language.GenerateArgs, files []string) ([]TestTar
 	return slices.DeleteFunc(tests, func(test TestTarget) bool {
 		name := relativeTo(args.Rel, test.Root)
 		return !slices.Contains(placeable, name) || ownedInLoop(args, testKind, name) || len(refs.modules[test.Root]) > 0 ||
-			len(refs.includes[test.Root]) > 0 && partOfOtherTest(args, name)
+			len(refs.includes[test.Root]) > 0 && partOfOtherTest(args, name) || rootsTestLibrary(args, name)
 	}), nil
+}
+
+func rootsTestLibrary(args language.GenerateArgs, name string) bool {
+	if args.File == nil {
+		return false
+	}
+	shared := false
+	for _, r := range args.File.Rules {
+		if !hasCrateRoot(args.Rel, r, name) {
+			continue
+		}
+		if r.Kind() == testKind {
+			return false
+		}
+		shared = shared || r.Kind() == libraryKind && r.AttrBool("testonly")
+	}
+	return shared
 }
 
 func partOfOtherTest(args language.GenerateArgs, name string) bool {

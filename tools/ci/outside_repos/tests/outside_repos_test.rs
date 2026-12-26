@@ -2,7 +2,7 @@
 mod tests {
     use core::time::Duration;
     use dx_testing::{read_json, shell_script, write};
-    use outside_repos::{Repo, Runner, parse_list, select};
+    use outside_repos::{Repo, Runner, count_repos, parse_list, select};
     use serde_json::{Value, json};
     use std::fs;
     use std::path::Path;
@@ -328,5 +328,15 @@ esac
             assert!(Path::new(repo.trim()).starts_with(&want), "{repo}");
             assert!(!Path::new(repo.trim()).exists(), "{repo}");
         }
+    }
+
+    #[test]
+    fn only_a_missing_external_directory_counts_as_no_repos() {
+        let (_scratch, work) = dx_testing::canonical_tempdir("count_repos");
+        let external = work.join("external");
+        assert_eq!(count_repos(&external), Ok(0));
+        write(&external, "not a directory");
+        let error = count_repos(&external).unwrap_err();
+        assert!(error.contains(&external.display().to_string()), "{error}");
     }
 }

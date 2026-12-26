@@ -1,4 +1,4 @@
-use crate::backend::{Request, UvClosure, check_configured, plan_configured};
+use crate::backend::{CheckPlan, Request, UvClosure, check_configured, plan_configured};
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::BazelHead;
 use std::path::Path;
@@ -43,6 +43,33 @@ fn every_ecosystem_row_has_a_backend() {
             "{} dispatches to {module}",
             ecosystem.name()
         );
+    }
+}
+
+#[test]
+fn only_a_set_that_check_reports_as_pinned_is_named_pinned() {
+    for ecosystem in Ecosystem::ALL {
+        let set = ResolvedSet {
+            name: "deps".to_owned(),
+            ecosystem,
+            dir: "app".to_owned(),
+            manifests: vec![format!("app/{}", ecosystem.manifest_name())],
+            locks: vec![format!("app/{}", ecosystem.lockfile())],
+            repository: None,
+            unread: None,
+        };
+        let checked = check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        });
+        let is_pinned = matches!(checked, Ok(CheckPlan::Pinned));
+        for named in [ecosystem.supported_check(), ecosystem.supported_update()] {
+            assert_eq!(named == "pinned", is_pinned, "{}", ecosystem.name());
+        }
     }
 }
 

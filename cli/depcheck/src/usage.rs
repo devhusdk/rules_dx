@@ -818,7 +818,7 @@ const fn suffixes_without_quality(eco: Language) -> &'static [&'static str] {
         Language::Fortran => &[".F90"],
         Language::Haskell => &[".lhs"],
         Language::Ocaml => &["dune"],
-        Language::Perl => &[".psgi", ".t"],
+        Language::Perl => &[".psgi"],
         Language::Ansible
         | Language::Cc
         | Language::Elixir

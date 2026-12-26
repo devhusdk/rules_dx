@@ -254,6 +254,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             .saturating_add(manifest.names_taken.len())
             .saturating_add(manifest.missing_mains.len())
             .saturating_add(manifest.lost_deps.len())
+            .saturating_add(manifest.dep_notices.len())
             .saturating_add(manifest.unchecked_files.len())
             .saturating_add(manifest.unused_directives.len()),
     );
@@ -284,6 +285,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
     for (code, items) in [
         (NoticeCode::MissingMain, &manifest.missing_mains),
         (NoticeCode::LostDeps, &manifest.lost_deps),
+        (NoticeCode::DepNotice, &manifest.dep_notices),
     ] {
         for item in items {
             let mut notice = NoticeEvent::info(code, item.message.clone());
@@ -297,6 +299,14 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
                 NoticeCode::ThirdPartyFile,
                 format!(
                     "{} is in {}, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx",
+                    file.path, file.rule
+                ),
+            )
+        } else if file.reason == i32::from(UncheckedReason::ForeignSchema) {
+            (
+                NoticeCode::ForeignSchema,
+                format!(
+                    "{} names the schema {}, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package",
                     file.path, file.rule
                 ),
             )
@@ -419,7 +429,9 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         }
         if matches!(
             notice.code,
-            NoticeCode::LostDeps
+            NoticeCode::DepNotice
+                | NoticeCode::ForeignSchema
+                | NoticeCode::LostDeps
                 | NoticeCode::MissingMain
                 | NoticeCode::NameTaken
                 | NoticeCode::UnreadableSources
@@ -477,6 +489,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         }
@@ -567,6 +580,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         }
@@ -677,6 +691,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         };
@@ -703,6 +718,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         };
@@ -758,6 +774,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         };
@@ -775,6 +792,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         };
@@ -980,14 +998,16 @@ mod tests {
         manifest.ignored_imports.clear();
         let broken = "python_binary \"tool\" in pkg/BUILD.bazel is broken";
         let lost = "python_binary \"old\" is deleted from pkg/BUILD.bazel";
+        let unneeded = "python_library \"lib\" in pkg/BUILD.bazel does not need \":old\"";
         let item = |message: &str| proto::BuildNotice {
             path: "pkg/BUILD.bazel".into(),
             message: message.into(),
         };
         manifest.missing_mains = vec![item(broken)];
         manifest.lost_deps = vec![item(lost)];
+        manifest.dep_notices = vec![item(unneeded)];
         let projected = project(&manifest).unwrap();
-        assert_eq!(text_lines(&projected), [broken, lost]);
+        assert_eq!(text_lines(&projected), [broken, lost, unneeded]);
         let found: Vec<_> = projected
             .notices
             .iter()
@@ -1001,7 +1021,8 @@ mod tests {
             found,
             [
                 (NoticeCode::MissingMain, path, broken),
-                (NoticeCode::LostDeps, path, lost)
+                (NoticeCode::LostDeps, path, lost),
+                (NoticeCode::DepNotice, path, unneeded)
             ]
         );
     }
@@ -1018,6 +1039,11 @@ mod tests {
                 "go_binary \"a\"",
             ),
             ("pkg/b.go", UncheckedReason::ThirdParty, "go_library \"b\""),
+            (
+                "pkg/d.json",
+                UncheckedReason::ForeignSchema,
+                "//schemas:d.json",
+            ),
             ("pkg/c.go", UncheckedReason::ThirdParty, "go_library \"b\""),
         ]
         .map(|(path, reason, rule)| proto::UncheckedFile {
@@ -1028,10 +1054,12 @@ mod tests {
         .to_vec();
         let projected = project(&manifest).unwrap();
         let unreadable = "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly";
+        let foreign = "pkg/d.json names the schema //schemas:d.json, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package";
         assert_eq!(
             text_lines(&projected),
             [
                 unreadable,
+                foreign,
                 "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files"
             ]
         );
@@ -1057,6 +1085,7 @@ mod tests {
                     "pkg/b.go",
                     "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
                 ),
+                (NoticeCode::ForeignSchema, "pkg/d.json", foreign),
                 (
                     third,
                     "pkg/c.go",

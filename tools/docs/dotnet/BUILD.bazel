@@ -81,5 +81,4 @@ shell_library(
         "pinned_driver.sh",
         "runfiles_only_driver.sh",
     ],
-    tags = ["no-format"],
 )

@@ -1,8 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 
 fsharp_library(
     name = "a",
     # do not sort: F# compile order, dependencies first
     srcs = ["A.fs"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

@@ -1901,7 +1901,7 @@ func TestGenerateSingleFileSweepsOnlyOwnedRules(t *testing.T) {
 	}
 	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, File: file, RegularFiles: []string{"other.dot"}}
 	result := GenerateSingleFile(args, map[string]rule.KindInfo{dotKind: LibraryKindInfo()}, SingleFileSpec{
-		LanguageName: dotLanguage, LibraryKind: dotKind, IsSource: isDot2, OwnsByName: true,
+		LanguageName: dotLanguage, LibraryKind: dotKind, IsSource: isDot2,
 		TargetName:   func(name string) (string, error) { return strings.TrimSuffix(name, ".dot"), nil },
 		ParseImports: func([]byte, string) []ImportRef { return nil },
 		Wrap:         WrapRefImportSet,

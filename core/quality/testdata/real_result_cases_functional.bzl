@@ -50,6 +50,8 @@ FUNCTIONAL_CASES = [
         "class": "ocaml",
         "contains": ["core/quality/testdata/ocaml_owned/clean.ml"],
         "absent": ["unused variable", "Fatal error"],
+        "linux_arm64": True,
+        "macos_arm64": True,
     },
     {
         "name": "real_result_ocaml_dirty",
@@ -60,6 +62,8 @@ FUNCTIONAL_CASES = [
         "class": "ocaml",
         "contains": ["core/quality/testdata/ocaml_owned/dirty.ml", "unused variable unused"],
         "absent": [],
+        "linux_arm64": True,
+        "macos_arm64": True,
     },
     {
         "name": "real_result_ocaml_dirty_test",
@@ -70,6 +74,8 @@ FUNCTIONAL_CASES = [
         "class": "ocaml",
         "contains": ["core/quality/testdata/ocaml_owned/dirty.ml", "unused variable unused"],
         "absent": [],
+        "linux_arm64": True,
+        "macos_arm64": True,
     },
     {
         "name": "real_result_ghc_clean",
@@ -80,6 +86,8 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["core/quality/testdata/haskell_owned/Clean.hs"],
         "absent": ["Defined but not used", "Fatal error"],
+        "linux_arm64": True,
+        "macos_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -91,6 +99,8 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["core/quality/testdata/haskell_owned/Dirty.hs", "GHC-40910", "Defined but not used"],
         "absent": [],
+        "linux_arm64": True,
+        "macos_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -102,6 +112,8 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["core/quality/testdata/haskell_owned/Redundant.hs", "GHC-30606"],
         "absent": [],
+        "linux_arm64": True,
+        "macos_arm64": True,
     },
     {
         "name": "real_result_ocaml_shadow",
@@ -112,6 +124,8 @@ FUNCTIONAL_CASES = [
         "class": "ocaml",
         "contains": ["core/quality/testdata/ocaml_owned/shadow.ml", "shadows"],
         "absent": [],
+        "linux_arm64": True,
+        "macos_arm64": True,
     },
     {
         "name": "real_result_weeder_clean",

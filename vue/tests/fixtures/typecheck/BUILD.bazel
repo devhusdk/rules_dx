@@ -5,7 +5,10 @@ load("//vue:defs.bzl", "vue_library")
 
 package(
     default_testonly = True,
-    default_visibility = ["//vue/tests:__pkg__"],
+    default_visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//vue/tests:__pkg__",
+    ],
 )
 
 tsc_framework_cases(

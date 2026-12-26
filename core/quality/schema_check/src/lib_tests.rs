@@ -827,3 +827,34 @@ fn aliases_that_expand_without_end_are_refused() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].kind, UNREAD);
 }
+
+#[test]
+fn every_schema_that_generation_lists_is_asked_for() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        file: String,
+        name: String,
+        schemas: Vec<String>,
+        text: String,
+    }
+    let cases: Vec<Case> = serde_json::from_str(include_str!(
+        "../../../../gazelle/ownership/schema_testdata/cases.json"
+    ))
+    .expect("cases");
+    for case in cases {
+        let found = check_file(
+            &case.file,
+            case.text.as_bytes(),
+            &Schemas::new(&BTreeMap::new()),
+        );
+        assert_eq!(found.len(), case.schemas.len(), "{}: {found:?}", case.name);
+        for (problem, schema) in found.iter().zip(&case.schemas) {
+            assert_eq!(problem.kind, MISSING, "{}", case.name);
+            assert!(
+                problem.message.contains(&format!("the schema {schema} is")),
+                "{}: {problem:?}",
+                case.name
+            );
+        }
+    }
+}

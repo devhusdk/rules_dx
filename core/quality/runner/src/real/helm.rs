@@ -23,7 +23,7 @@ struct HelmContext {
     values: Vec<String>,
 }
 
-fn is_library(chart_yaml: &[u8]) -> bool {
+pub(crate) fn is_library(chart_yaml: &[u8]) -> bool {
     core::str::from_utf8(chart_yaml)
         .ok()
         .and_then(|text| scan_yaml(text, &["/type"]).ok())
@@ -228,25 +228,22 @@ pub(super) fn plan(
     const TOOL: &str = "helm";
     let tool = input.tool;
     let context = helm_context(TOOL, tool)?;
-    let Some(config_path) = input.config else {
-        return Err(execution(
-            TOOL,
-            "helm needs a kubernetes_schemas config".to_owned(),
-        ));
-    };
-    let config_bytes = tool
-        .bound_config()
-        .ok_or_else(|| execution(TOOL, "helm has no bound config".to_owned()))?;
-    let (kube, kubeconform_binary) = kube_inputs(TOOL, tool, config_path, config_bytes)?;
+    let schemas = input
+        .config
+        .map(|path| {
+            let bytes = tool
+                .bound_config()
+                .ok_or_else(|| execution(TOOL, "helm has no bound config".to_owned()))?;
+            kube_inputs(TOOL, tool, path, bytes)
+        })
+        .transpose()?;
+    let kube_version = schemas
+        .as_ref()
+        .map(|(kube, _)| kube.kubernetes_version.as_str());
     let (chart_abs, value_paths) = chart_paths(TOOL, input.scratch, &context)?;
     let value_refs: Vec<&Path> = value_paths.iter().map(PathBuf::as_path).collect();
     let helm = helm_tool(TOOL, tool, input.scratch)?;
-    let lint = commands::helm_lint(
-        &helm.binary,
-        &chart_abs,
-        &value_refs,
-        &kube.kubernetes_version,
-    );
+    let lint = commands::helm_lint(&helm.binary, &chart_abs, &value_refs, kube_version);
     let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
     if is_library(source(TOOL, &chart_yaml, sources)?) {
         return Ok(Explicit {
@@ -261,8 +258,15 @@ pub(super) fn plan(
         &context.namespace,
         &chart_abs,
         &value_refs,
-        &kube.kubernetes_version,
+        kube_version,
     );
+    let Some((kube, kubeconform_binary)) = schemas else {
+        return Ok(Explicit {
+            invocations: vec![lint, template],
+            tools: vec![Some((TOOL, helm.clone())), Some((TOOL, helm))],
+            ..Explicit::default()
+        });
+    };
     let documents = commands::kubeconform_check(&kubeconform_binary, &kube, &[Path::new(FILES)])
         .map_err(|err| execution(TOOL, err))?;
     let rendered_at = tokenized(

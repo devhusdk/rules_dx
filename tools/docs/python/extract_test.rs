@@ -21,7 +21,7 @@ mod tests {
         let shard = shard("DX_FIXTURE_SHARD").unwrap();
         let area = symbol(&shard, "python:mylib:shapes.area").unwrap();
         assert!(
-            area.signature_text.contains("width, *, height"),
+            area.signature_text.contains("width: int, *, height"),
             "{}",
             area.signature_text
         );

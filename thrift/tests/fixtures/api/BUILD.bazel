@@ -1,5 +1,6 @@
 # gazelle:ignore
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//thrift:defs.bzl", "thrift_library")
 
 package(default_visibility = ["//thrift/tests:__subpackages__"])
@@ -11,6 +12,19 @@ thrift_library(
         "shape.thrift",
     ],
     deps = ["//thrift/tests/fixtures/base"],
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [
+            "thrift",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "api",
 )
 
 real_source_target(

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 runfile() {
   local root=${RUNFILES_DIR:-${TEST_SRCDIR:-}}
-  if [[ -n "${root}" ]] && [[ -e "${root}/$1" ]]; then
+  if [[ -n ${root} ]] && [[ -e "${root}/$1" ]]; then
     printf '%s\n' "${root}/$1"
-  elif [[ -n "${RUNFILES_MANIFEST_FILE:-}" ]]; then
+  elif [[ -n ${RUNFILES_MANIFEST_FILE:-} ]]; then
     DX_RUNFILE_KEY=$1 awk '
       function unescape(text,   out, i, c) {
         for (i = 1; i <= length(text); i++) {
@@ -32,7 +32,7 @@ runfile() {
 }
 
 dx_coverage_passthrough() {
-  if [[ -z "${COVERAGE_DIR:-}" ]]; then
+  if [[ -z ${COVERAGE_DIR:-} ]]; then
     exec "$@"
   fi
 }

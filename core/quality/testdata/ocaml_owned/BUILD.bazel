@@ -1,4 +1,5 @@
 load("//core/quality:policy.bzl", "quality_family")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
 
 package(
@@ -50,4 +51,13 @@ ocaml_test(
     name = "dirty_test",
     main = "dirty.ml",
     warnings_as_errors = False,
+)
+
+check_target_result_test(
+    name = "ocaml_check_target_test",
+    contains = [
+        "core/quality/testdata/ocaml_owned/dirty.ml",
+        "unused variable unused",
+    ],
+    target = ":dirty.typecheck",
 )

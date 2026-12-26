@@ -5,6 +5,7 @@ load("//core:entry.bzl", "dx_require_srcs")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//powershell/private/quality:checks.bzl", "POWERSHELL_CHECKS")
 
 visibility(["//powershell", "//powershell/private/coverage", "//powershell/private/ide", "//powershell/private/runfiles"])
 
@@ -82,13 +83,13 @@ _pwsh_forward_test = dx_executable_forward_rule(
 
 def powershell_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over pwsh_library; srcs are .ps1, .psm1 or .psd1 files."""
-    dx_wrap(name, _pwsh_library, _pwsh_library_forward, srcs, visibility = visibility, **kwargs)
+    dx_wrap(name, _pwsh_library, _pwsh_library_forward, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
 
 def powershell_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Binary of optional .ps1 srcs; no other defaults."""
-    dx_wrap_binary(name, _pwsh_binary, _pwsh_binary_forward, srcs, visibility = visibility, **kwargs)
+    dx_wrap_binary(name, _pwsh_binary, _pwsh_binary_forward, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
 
 def powershell_test(name, *, srcs = None, visibility = None, **kwargs):
     """Test of required .ps1 srcs, size small."""
     dx_require_srcs("powershell_test", name, srcs)
-    dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, srcs, visibility = visibility, **kwargs)
+    dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)

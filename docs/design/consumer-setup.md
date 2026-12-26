@@ -70,7 +70,7 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 - A rule that chooses what to build for takes `platforms` and applies a transition. No consumer sets `--platforms`, a minimum OS flag or an SDK version flag.
 - A flag Bazel can take only from an rc file is in the manifest `setup.flags`. dx writes it into `.dx/bazelrc` when the workspace has that language's files.
 - The `.bazelrc` that `dx init` writes holds the `try-import` line of `.dx/bazelrc`. It holds no other flag.
-- Root `.bazelrc` gets language flags from the same generated `.dx/bazelrc`. It sets no other build flag.
+- Root `.bazelrc` gets language flags from the same generated `.dx/bazelrc`. Each other flag it sets has a reason in `tools/ci/root_flags.json`.
 
 ## Platform families
 

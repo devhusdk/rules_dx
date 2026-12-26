@@ -3,6 +3,7 @@ load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("@rules_dx//zig:defs.bzl", "zig_bench")
 load("@rules_dx//zig/tests:mode_tests.bzl", "zig_mode_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,
@@ -46,6 +47,19 @@ dx_sized_bench_test(
         "dx-bench",
         "extra",
     ],
+)
+
+check_results_tests(
+    name = "parse_bench_checks",
+    families = {
+        "format": ["zig"],
+        "lint": [
+            "text",
+            "zig",
+        ],
+        "typecheck": [],
+    },
+    owner = "parse_bench_bin_unoptimized",
 )
 
 real_source_target(

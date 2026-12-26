@@ -2765,6 +2765,9 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	fixture.Write(t, root, "fixtures/globbed/fixture.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/deep/a/b/rule.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/sub/loose.bzl", "")
+	fixture.Write(t, root, "fixtures/library/BUILD.bazel", "starlark_library(\n    name = \"own\",\n    srcs = [\"owned.bzl\"],\n)\n\nfilegroup(\n    name = \"files\",\n    srcs = [\"grouped.bzl\"],\n)\n")
+	fixture.Write(t, root, "fixtures/library/owned.bzl", "")
+	fixture.Write(t, root, "fixtures/library/grouped.bzl", "")
 	fixture.Write(t, root, "fixtures/app/repo/BUILD.bazel", "")
 	fixture.Write(t, root, "ignored/BUILD.bazel", "")
 	fixture.Write(t, root, "listed/BUILD.bazel", "")
@@ -2792,6 +2795,8 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 		"//fixtures/app:sub/owned.bzl",
 		"//fixtures/globbed:fixture.bzl",
 		"//fixtures/globbed:sub/loose.bzl",
+		"//fixtures/library:BUILD.bazel",
+		"//fixtures/library:grouped.bzl",
 		"BUILD.bazel",
 		"fixtures/loose.bzl",
 	}
@@ -2800,7 +2805,7 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	}
 }
 
-func TestFinishPackageRemovesOnlyItsOwnStaleCorpus(t *testing.T) {
+func TestOnlyItsOwnStaleCorpusIsRemovedBeforePackagesFinish(t *testing.T) {
 	const generated = "real_source_target(\n    name = \"corpus_sources\",\n    markdown_srcs = [\"a.md\"],\n)\n"
 	for _, tc := range []struct {
 		name, build string
@@ -2821,12 +2826,13 @@ func TestFinishPackageRemovesOnlyItsOwnStaleCorpus(t *testing.T) {
 			args.File = file
 			args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: tc.corpus}}
 			l := &rustLang{}
-			if early := l.GenerateRules(args); len(early.Gen) != 0 || len(early.Empty) != 0 {
-				t.Errorf("GenerateRules generated %v and removed %v, want neither", early.Gen, early.Empty)
+			early := l.GenerateRules(args)
+			finished, errs := l.FinishPackage(args)
+			if len(early.Gen) != 0 || len(finished.Empty) != 0 {
+				t.Errorf("GenerateRules generated %v and FinishPackage removed %v, want neither", early.Gen, finished.Empty)
 			}
-			result, errs := l.FinishPackage(args)
 			var removed []string
-			for _, r := range result.Empty {
+			for _, r := range early.Empty {
 				removed = append(removed, r.Name())
 			}
 			if len(errs) != 0 || !slices.Equal(removed, tc.want) {

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load(":defs.bzl", "wrapper_test")
 
@@ -47,4 +48,13 @@ rust_test(
     name = "wrapped_test",
     srcs = ["wrapped_test.rs"],
     deps = ["//lib:helpers"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

@@ -1,6 +1,7 @@
 # gazelle:ignore
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//mdx:defs.bzl", "mdx_library", "mdx_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 
@@ -79,7 +80,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
-    checks_pending = True,
     covered_source = "helper.js",
     empty = {
         "subject": ":empty_subject_test",
@@ -120,6 +120,33 @@ dx_conformance_suite(
         "lint_rule": "broken-link",
         "lint_source": "lint_dirty.mdx",
     },
+)
+
+check_results_tests(
+    name = "library_checks",
+    families = {
+        "format": ["remark"],
+        "lint": [
+            "core",
+            "eslint",
+            "text",
+        ],
+        "typecheck": ["js"],
+    },
+    owner = "conformance",
+)
+
+check_results_tests(
+    name = "test_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "pass_subject_test",
 )
 
 real_source_target(

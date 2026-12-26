@@ -80,17 +80,26 @@ E2E_ANALYSIS_ENV = {
     "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)",
 }
 
+E2E_RELEASE_TOOLS = [
+    "quality_exec",
+]
+
 E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + [
     "//cli/cli:dx",
     "@dx_consumer_fixtures//:e2e.json",
     "@dx_gazelle//:gazelle",
-]
+] + ["@dx_prebuilt//:" + tool for tool in E2E_RELEASE_TOOLS]
 
 E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
     "DX_E2E_GAZELLE": "$(rlocationpath @dx_gazelle//:gazelle)",
+    "DX_E2E_RELEASE_TOOLS": " ".join([
+        "{0}=$(rlocationpath @dx_prebuilt//:{0})".format(tool)
+        for tool in E2E_RELEASE_TOOLS
+    ]),
 }
 
 E2E_CONSUMER_DEPS = [
+    "//cli/diff:dx_diff",
     "//cli/module_bazel:dx_module_bazel",
     "//cli/path:dx_path",
     "//cli/test_scratch:dx_test_scratch",
@@ -113,7 +122,11 @@ nested_bazel_test(
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
         "tests::schemas_are_checked_without_a_setting",
-    ],
+        "tests::a_failed_validation_keeps_the_findings_and_fails_the_lint",
+    ] + select({
+        "@platforms//os:windows": ["tests::a_windows_link_drops_the_build_directory"],
+        "//conditions:default": [],
+    }),
     crate = ":e2e_consumer_test_crate",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
@@ -230,25 +243,52 @@ rust_test(
     ],
 )
 
+CARGO_LOCKS = [
+    "//:Cargo.lock",
+    "//core/quality/tools/taplo:Cargo.lock",
+    "//rust/private/quality/tools:Cargo.lock",
+    "//rust/tests/fixtures/adopt_rust:Cargo.lock",
+    "//rust/tests/fixtures/hello:Cargo.lock",
+    "//thrift/private/crates:Cargo.lock",
+]
+
+CARGO_LOCKS_ENV = {
+    "DX_CARGO_LOCKS": " ".join(["$(rootpath {})".format(lock) for lock in CARGO_LOCKS]),
+}
+
+CARGO_DENY_DATA = CARGO_LOCKS + [
+    "deny.toml",
+    "@dx_consumer_fixtures//:e2e.json",
+    "@dx_crate_licenses//:crates.json",
+    "@dx_crate_licenses//:envs",
+    "@dx_tools//:cargo_deny",
+]
+
+CARGO_DENY_ENV = CARGO_LOCKS_ENV | {
+    "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
+    "DX_CRATE_ENVS": "$(rootpath @dx_crate_licenses//:crates.json)",
+    "DX_DENY_TOML": "$(rootpath deny.toml)",
+    "DX_E2E_JSON": "$(rootpath @dx_consumer_fixtures//:e2e.json)",
+}
+
+rust_test(
+    name = "cargo_locks_test",
+    srcs = ["cargo_locks_test.rs"],
+    data = CARGO_LOCKS + ["@dx_test_tags_sources//:all_paths.json"],
+    env = CARGO_LOCKS_ENV | {
+        "DX_ALL_PATHS_JSON": "$(rootpath @dx_test_tags_sources//:all_paths.json)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
 rust_test(
     name = "cargo_deny_test",
     srcs = ["cargo_deny_test.rs"],
-    data = [
-        "deny.toml",
-        "//:Cargo.lock",
-        "//core/quality/tools/taplo:Cargo.lock",
-        "//rust/private/quality/tools:Cargo.lock",
-        "//rust/tests/fixtures/hello:Cargo.lock",
-        "//thrift/private/crates:Cargo.lock",
-        "@dx_crate_licenses//:crates.json",
-        "@dx_crate_licenses//:envs",
-        "@dx_tools//:cargo_deny",
-    ],
-    env = {
-        "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
-        "DX_CRATE_ENVS": "$(rootpath @dx_crate_licenses//:crates.json)",
-        "DX_DENY_TOML": "$(rootpath deny.toml)",
-    },
+    data = CARGO_DENY_DATA,
+    env = CARGO_DENY_ENV,
     deps = [
         "//cli/archive:dx_archive",
         "//cli/http:dx_http",
@@ -264,23 +304,8 @@ rust_test(
     name = "cargo_deny_advisories_test",
     size = "medium",
     crate = ":cargo_deny_test",
-    data = [
-        "deny.toml",
-        "//:Cargo.lock",
-        "//core/quality/tools/taplo:Cargo.lock",
-        "//rust/private/quality/tools:Cargo.lock",
-        "//rust/tests/fixtures/hello:Cargo.lock",
-        "//thrift/private/crates:Cargo.lock",
-        "@dx_crate_licenses//:crates.json",
-        "@dx_crate_licenses//:envs",
-        "@dx_tools//:cargo_deny",
-    ],
-    env = {
-        "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
-        "DX_CRATE_ENVS": "$(rootpath @dx_crate_licenses//:crates.json)",
-        "DX_CARGO_DENY_ADVISORIES": "1",
-        "DX_DENY_TOML": "$(rootpath deny.toml)",
-    },
+    data = CARGO_DENY_DATA,
+    env = CARGO_DENY_ENV | {"DX_CARGO_DENY_ADVISORIES": "1"},
     tags = [
         "external",
         "requires-network",
@@ -446,6 +471,7 @@ rust_test(
     name = "config_consistency_test",
     srcs = ["config_consistency_test.rs"],
     data = [
+        "root_flags.json",
         "//:.bazelrc",
         "//:.gitignore",
         "//:MODULE.bazel.lock",
@@ -537,6 +563,7 @@ rust_test(
         "//tools/ci/check_job:scripts",
         "//tools/ci/evidence:scripts",
         "//tools/ci/maintenance:scripts",
+        "//tools/ci/outside_repos:scripts",
         "//tools/ci/publish:scripts",
         "//tools/ci/release:scripts",
         "//tools/prebuilt:build.sh",
@@ -561,6 +588,7 @@ rust_test(
         "//.github:rulesets/main.json",
         "//.github:workflows",
         "//tools/api:public_labels.txt",
+        "//tools/ci/ci_workflow:off.json",
     ],
     env = {
         "DX_MAIN_RULESET": "$(rootpath //.github:rulesets/main.json)",
@@ -672,7 +700,6 @@ shell_library(
         "remote_cache_rc.sh",
         "test_timings.sh",
     ],
-    tags = ["no-format"],
 )
 
 python_library(

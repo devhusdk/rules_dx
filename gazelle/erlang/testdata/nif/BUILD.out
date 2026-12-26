@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_nif")
 
 erlang_nif(
@@ -12,5 +13,14 @@ erlang_app(
     app_description = "Fast.",
     app_version = "0.1.0",
     nifs = [":fast_nif"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
     visibility = ["//visibility:public"],
 )

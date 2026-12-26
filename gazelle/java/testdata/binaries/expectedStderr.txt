@@ -1,0 +1,1 @@
+java: //pkg/existing:Worker: unresolved import "tracing.Span"; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import java tracing.Span" to pkg/existing/BUILD.bazel

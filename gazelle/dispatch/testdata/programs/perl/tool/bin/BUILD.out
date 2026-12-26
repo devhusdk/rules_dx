@@ -1,7 +1,20 @@
+load("@rules_dx//core:defs.bzl", "shell_library", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_binary")
 
 perl_binary(
     name = "tool_bin",
     srcs = ["tool"],
     deps = ["//perl/tool"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = ["setup"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

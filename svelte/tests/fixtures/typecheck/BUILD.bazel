@@ -5,6 +5,7 @@ load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases")
 package(
     default_testonly = True,
     default_visibility = [
+        "//core/quality/testdata:__pkg__",
         "//svelte/tests:__pkg__",
         "//typescript/tests:__pkg__",
     ],

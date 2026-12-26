@@ -41,11 +41,13 @@ func compareBuildNotices(a, b BuildNotice) int {
 	return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Message, b.Message))
 }
 
-var missingMains, lostDeps noticeQueue[BuildNotice]
+var missingMains, lostDeps, depNotices noticeQueue[BuildNotice]
 
 func TakeMissingMains() []BuildNotice { return missingMains.take(compareBuildNotices) }
 
 func TakeLostDeps() []BuildNotice { return lostDeps.take(compareBuildNotices) }
+
+func TakeDepNotices() []BuildNotice { return depNotices.take(compareBuildNotices) }
 
 func isProgram(kinds map[string]rule.KindInfo, r *rule.Rule) bool {
 	_, registered := kinds[r.Kind()]
@@ -127,7 +129,7 @@ func DeletedPrograms(args language.GenerateArgs) (noticeLostDeps func()) {
 	}
 	var written []string
 	for _, r := range args.OtherGen {
-		if isProgram(kinds, r) || r.PrivateAttr(programLibraryKey) != nil {
+		if _, adopted := adoptionOf(r); !adopted && (isProgram(kinds, r) || r.PrivateAttr(programLibraryKey) != nil) {
 			written = append(written, r.Name())
 		}
 	}

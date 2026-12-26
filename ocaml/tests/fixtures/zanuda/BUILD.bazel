@@ -11,7 +11,10 @@ ocaml_module(
 ocaml_module(
     name = "dirty",
     src = "dirty.ml",
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 real_source_target(

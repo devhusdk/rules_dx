@@ -9,6 +9,7 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "css", format = [], lint = ["ast_grep"])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
@@ -30,6 +31,11 @@ def dx_generated_policy(name, **_kwargs):
 "#;
 
     const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python";
+
+    const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
+
+[filegroup(name = flag) for flag in OFF_TOOL_FLAGS]
+"#;
 
     const BASE: &str = ".cache/dx/config/ruff/base.toml";
 
@@ -348,6 +354,32 @@ def dx_generated_policy(name, **_kwargs):
                 "{}",
                 broken.combined()
             );
+        }
+
+        case.write("off_tools/BUILD.bazel", OFF_TOOLS_BUILD);
+        let off_tools: [(&str, &[&str]); 4] = [
+            ("lua", &["tool_ast_grep", "tool_tombi"]),
+            ("css,lua", &["tool_tombi"]),
+            ("lua,toml", &["tool_ast_grep"]),
+            ("css,lua,toml", &[]),
+        ];
+        for (families, want) in off_tools {
+            let listed = format!("--repo_env=DX_FAMILIES={families}");
+            let flags = case.bazel(&[
+                "query",
+                &listed,
+                "--repo_env=DX_CONFIGS=",
+                "//off_tools:all",
+            ]);
+            assert!(flags.status.success(), "{families}:\n{}", flags.combined());
+            let off = flags
+                .stdout
+                .lines()
+                .filter_map(|line| line.strip_prefix("//off_tools:"))
+                .filter(|flag| ["tool_ast_grep", "tool_tombi"].contains(flag))
+                .map(str::to_owned)
+                .collect::<BTreeSet<_>>();
+            assert_eq!(off, set(want), "{families}: tools that are off");
         }
 
         let tag = "dx.tools(language = \"pythn\")\n";

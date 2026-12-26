@@ -64,20 +64,6 @@ fn mod_reads_replace_targets_in_both_forms() {
 }
 
 #[test]
-fn mod_keeps_a_url_scheme_inside_a_replace_path() {
-    let text = "module example.com/root\n\nrequire example.com/a v1.0.0\n\nreplace https://example.com/a => example.com/a v2.0.0\n";
-    let file = parse_mod(text).expect("parses");
-    assert_eq!(file.replace[0].module, "https://example.com/a");
-    assert_eq!(
-        file.replace[0].target,
-        GoReplacementTarget::Module {
-            module: "example.com/a".to_owned(),
-            version: "v2.0.0".to_owned(),
-        }
-    );
-}
-
-#[test]
 fn mod_reports_directives_that_are_not_requirements_separately() {
     let text = "module example.com/root\n\ngo 1.24.12\n\ntoolchain go1.24.12\n\nignore ./vendor\n\nexclude example.com/bad v1.0.0\n\nexclude (\n\texample.com/worse v9.9.9\n)\n\nretract v1.0.0-bad\n\nretract [v1.1.0, v1.2.0]\n";
     let file = parse_mod(text).expect("parses");
@@ -101,9 +87,132 @@ fn mod_malformed_lines_fail_instead_of_being_dropped() {
         "module example.com/root\nreplace example.com/d\n",
         "module example.com/root\n)",
         "modulegithub.com/no-space\n",
+        "module example.com/root\nreplace https://example.com/a => example.com/a v2.0.0\n",
+        "module example.com/root\nreplace example.com/a => local\n",
+        "module example.com/root\nreplace example.com/a => ../a v1.0.0\n",
+        "module example.com/root\nmodule example.com/again\n",
+        "module example.com/root /* note */\n",
+        "module \"example.com/root\n",
+        "module \"example.com/\\q\"\n",
+        "module \"\"\n",
+        "module exam\"ple.com\"\n",
+        "go 1.24\ngo 1.25\n",
+        "go (\n\t1.24\n)\n",
+        "toolchain go1.24.1 go1.24.2\n",
+        "godebug default\n",
+        "retract [v1.0.0, v1.1.0\n",
+        "retract [\n",
+        "exclude example.com/a\n",
+        "tool\n",
+        "ignore ./a ./b\n",
+        "require (\n\texample.com/a v1.0.0\n",
+        "require (\n\texample.com/a v1.0.0\n) example.com/b v1.0.0\n",
+        "require example.com/a (\n)\n",
+        "vendor ()\n",
     ] {
         let err = parse_mod(text).expect_err(text);
         assert!(err.contains("invalid"), "{text}: {err}");
+    }
+    assert_eq!(
+        parse_mod("module m\n\nrequire (\n\texample.com/a\n)\n").expect_err("rejects"),
+        "invalid go.mod: line 4: invalid require directive"
+    );
+}
+
+#[test]
+fn mod_reads_every_directive_with_comments_blocks_and_quotes() {
+    let lines = [
+        ("module", "example.com/app"),
+        ("go", "1.24.12"),
+        ("toolchain", "go1.24.12"),
+        ("godebug", "default=go1.21"),
+        ("tool", "example.com/cmd/tool"),
+        ("ignore", "./web"),
+        ("exclude", "example.com/a v1.1.0"),
+        ("retract", "[v1.0.0, v1.1.0]"),
+        ("retract", "v1.2.0"),
+        ("require", "example.com/a v1.0.0"),
+        ("replace", "example.com/a => ../a"),
+        ("replace", "example.com/b v1.0.0 => example.com/c v1.2.0"),
+        ("replace", r#""example.com/d" => "..\\d""#),
+        ("replace", r#"example.com/e => "../with space""#),
+    ];
+    let replace = [
+        (
+            "example.com/a",
+            None,
+            GoReplacementTarget::FilePath("../a".to_owned()),
+        ),
+        (
+            "example.com/b",
+            Some("v1.0.0"),
+            upstream("example.com/c", "v1.2.0"),
+        ),
+        (
+            "example.com/d",
+            None,
+            GoReplacementTarget::FilePath(r"..\d".to_owned()),
+        ),
+        (
+            "example.com/e",
+            None,
+            GoReplacementTarget::FilePath("../with space".to_owned()),
+        ),
+    ]
+    .map(|(module, version, target)| GoReplacement {
+        module: module.to_owned(),
+        target,
+        version: version.map(str::to_owned),
+    });
+    for (end, marker) in [
+        ("\n", None),
+        (" // local copy\n", Some("local copy")),
+        ("// local copy\n", Some("local copy")),
+        (" // local copy\r\n", Some("local copy")),
+        (
+            " // see https://example.com (now)\n",
+            Some("see https://example.com (now)"),
+        ),
+    ] {
+        let expected = GoModFile {
+            go: Some("1.24.12".to_owned()),
+            module: "example.com/app".to_owned(),
+            replace: replace.to_vec(),
+            require: vec![GoRequirement {
+                indirect: false,
+                marker: marker.map(str::to_owned),
+                module: "example.com/a".to_owned(),
+                version: "v1.0.0".to_owned(),
+            }],
+        };
+        let single: Vec<String> = lines
+            .iter()
+            .map(|(verb, args)| format!("{verb} {args}{end}"))
+            .collect();
+        let blocks: Vec<String> = lines
+            .iter()
+            .map(|(verb, args)| match *verb {
+                "go" | "toolchain" => format!("{verb} {args}{end}"),
+                _ => format!("{verb} ({end}\n// above\n\t{args}{end}){end}{verb} (){end}"),
+            })
+            .collect();
+        for text in [single.concat(), blocks.concat()] {
+            assert_eq!(parse_mod(&text), Ok(expected.clone()), "{text}");
+        }
+    }
+}
+
+#[test]
+fn mod_reads_indirect_the_way_go_does() {
+    for (comment, indirect) in [
+        ("// indirect", true),
+        ("//indirect", true),
+        ("// indirect; pinned", true),
+        ("// indirectly used", false),
+        ("// not indirect", false),
+    ] {
+        let file = parse_mod(&format!("require example.com/a v1.0.0 {comment}\n")).expect(comment);
+        assert_eq!(file.require[0].indirect, indirect, "{comment}");
     }
 }
 
@@ -394,6 +503,10 @@ fn insert_require_lands_sorted_in_the_first_direct_block() {
             "require example.com/a v1.0.0\n\nrequire (\n\texample.com/new v1.2.3\n)\n",
         ),
         (
+            "require ()\n\nexclude (\n\texample.com/x v1.0.0\n)\n",
+            "require ()\n\nexclude (\n\texample.com/x v1.0.0\n)\n\nrequire (\n\texample.com/new v1.2.3\n)\n",
+        ),
+        (
             "replace (\n\texample.com/x => ../x\n)\n",
             "replace (\n\texample.com/x => ../x\n)\n\nrequire (\n\texample.com/new v1.2.3\n)\n",
         ),
@@ -425,7 +538,7 @@ fn insert_require_rejects_declared_and_malformed_input() {
 }
 
 #[test]
-fn edits_change_only_the_target_entry_as_gomod_parser_reads_it() {
+fn edits_change_only_the_target_entry() {
     let inputs = [
         "module m\nrequire \"example.com/a\" v1.0.0 // indirect\nrequire example.com/b v1.0.0\n",
         "module m\nrequire (\n\texample.com/a v1.0.0// indirect\n\texample.com/b v1.0.0 // pinned\n)\n",

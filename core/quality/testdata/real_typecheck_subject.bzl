@@ -6,6 +6,7 @@ load(
     "//core/quality/testdata:all_languages.bzl",
     "real_erlang_typecheck_aspect",
     "real_go_typecheck_aspect",
+    "real_js_typecheck_aspect",
     "real_julia_typecheck_aspect",
     "real_lua_typecheck_aspect",
     "real_php_typecheck_aspect",
@@ -55,6 +56,6 @@ def _subject_rule(aspects):
         },
     )
 
-real_typecheck_subject = _subject_rule([real_typecheck_aspect, real_rust_typecheck_aspect, real_erlang_typecheck_aspect, real_go_typecheck_aspect, real_php_typecheck_aspect, real_python_typecheck_aspect, real_julia_typecheck_aspect, real_lua_typecheck_aspect, real_ruby_typecheck_aspect])
+real_typecheck_subject = _subject_rule([real_typecheck_aspect, real_rust_typecheck_aspect, real_erlang_typecheck_aspect, real_go_typecheck_aspect, real_js_typecheck_aspect, real_php_typecheck_aspect, real_python_typecheck_aspect, real_julia_typecheck_aspect, real_lua_typecheck_aspect, real_ruby_typecheck_aspect])
 
 real_rust_lint_subject = _subject_rule([real_rust_lint_aspect])

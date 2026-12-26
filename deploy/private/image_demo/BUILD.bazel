@@ -4,6 +4,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
 load("//cc:defs.bzl", "cc_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//go:defs.bzl", "go_binary")
@@ -167,6 +168,16 @@ oci_image_from_binary(
     binary = ":hello_dotnet",
     runtime = True,
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+check_results_tests(
+    name = "image_checks",
+    families = {
+        "format": [],
+        "lint": ["oci_image"],
+        "typecheck": ["oci_image"],
+    },
+    owner = "image_quality",
 )
 
 real_source_target(

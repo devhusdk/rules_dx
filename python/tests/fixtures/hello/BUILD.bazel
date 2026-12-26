@@ -1,5 +1,6 @@
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 
 # gazelle:resolve python hello //python/tests/fixtures/hello:hello_lib
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
@@ -130,6 +131,19 @@ thin_compare_subject(
 )
 
 thin_compare_py_tests(name = "thin_py_test")
+
+check_results_tests(
+    name = "parse_bench_checks",
+    families = {
+        "format": ["py"],
+        "lint": [
+            "py",
+            "text",
+        ],
+        "typecheck": ["py"],
+    },
+    owner = "parse_bench",
+)
 
 real_source_target(
     name = "corpus_sources",

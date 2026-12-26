@@ -1,8 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_julia//julia:defs.bzl", upstream_julia_library = "julia_library")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -78,7 +79,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "Greet.jl",
     cross_runfile = "julia",
     cross_runfile_platforms = EMULATED_BY,
@@ -116,6 +116,34 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": [],
+            "lint": [
+                "julia",
+                "text",
+            ],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "Greet",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "julia",
+    line = 5,
+    rule = "jet/MethodError",
+    source = "lock_type_dirty/LockTypeDirty.jl",
+    target = ":LockTypeDirty.typecheck",
 )
 
 real_source_target(

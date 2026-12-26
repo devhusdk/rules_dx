@@ -1,23 +1,33 @@
 #include <zconf.h>
 #include <zlib.h>
 
-#include <cstring>
-#include <string>
-#include <vector>
+#include <array>
+#include <cstddef>
+#include <string_view>
+
+namespace {
+constexpr std::string_view kVersion = "1.4";
+constexpr std::size_t kSize = 64;
+
+bool round_trips() {
+  std::array<Bytef, kSize> input{};
+  input.fill('h');
+  std::array<Bytef, kSize> packed{};
+  uLongf packed_size = kSize;
+  if (compress(packed.data(), &packed_size, input.data(), kSize) != Z_OK ||
+      packed_size >= kSize) {
+    return false;
+  }
+  std::array<Bytef, kSize> unpacked{};
+  uLongf unpacked_size = kSize;
+  return uncompress(unpacked.data(), &unpacked_size, packed.data(),
+                    packed_size) == Z_OK &&
+         unpacked_size == kSize && unpacked == input;
+}
+} // namespace
 
 int main() {
-  if (std::string(zlibVersion()) != "1.4") return 1;
-  if (std::string(ZLIB_VERSION) != "1.4") return 2;
-
-  const char input[] = "hello hello hello hello hello hello";
-  uLong input_size = sizeof(input);
-  uLongf packed_size = compressBound(input_size);
-  std::vector<Bytef> packed(packed_size);
-  if (compress(packed.data(), &packed_size, reinterpret_cast<const Bytef*>(input), input_size) != Z_OK) return 3;
-
-  uLongf unpacked_size = input_size;
-  std::vector<Bytef> unpacked(unpacked_size);
-  if (uncompress(unpacked.data(), &unpacked_size, packed.data(), packed_size) != Z_OK) return 4;
-  if (unpacked_size != input_size || std::memcmp(unpacked.data(), input, input_size) != 0) return 5;
-  return 0;
+  const bool same_version =
+      kVersion == zlibVersion() && kVersion == ZLIB_VERSION;
+  return same_version && round_trips() ? 0 : 1;
 }

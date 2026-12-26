@@ -33,7 +33,7 @@ load("@rules_julia//julia:defs.bzl", _julia_binary = "julia_binary", _julia_libr
 load("@rules_kotlin//kotlin:jvm.bzl", _kt_jvm_binary = "kt_jvm_binary", _kt_jvm_library = "kt_jvm_library", _kt_jvm_test = "kt_jvm_test")
 load("@rules_perl//perl:defs.bzl", _perl_binary = "perl_binary", _perl_library = "perl_library", _perl_test = "perl_test")
 load("@rules_powershell//powershell:defs.bzl", _pwsh_binary = "pwsh_binary", _pwsh_library = "pwsh_library", _pwsh_test = "pwsh_test")
-load("@rules_py//py:defs.bzl", _py_library = "py_library", _py_pytest_test = "py_pytest_test")
+load("@rules_py//py:defs.bzl", _py_library = "py_library", _py_pytest_test = "py_pytest_test", _py_unittest_test = "py_unittest_test")
 load("@rules_py//py/private:py_library.bzl", _py_library_rule = "py_library")
 load("@rules_py//py/private/py_venv:defs.bzl", _py_binary = "py_venv_exec", _py_test = "py_venv_exec_test")
 load("@rules_ruby//ruby:defs.bzl", _rb_binary = "rb_binary", _rb_library = "rb_library", _rb_test = "rb_test")
@@ -95,6 +95,7 @@ py_library = _py_library
 py_library_rule = _py_library_rule
 py_pytest_test = _py_pytest_test
 py_test = _py_test
+py_unittest_test = _py_unittest_test
 rb_binary = _rb_binary
 rb_library = _rb_library
 rb_test = _rb_test

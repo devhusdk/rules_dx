@@ -4,7 +4,7 @@ use super::lock_files::{
     julia_manifest, mix_lock, package_resolved, paket_lock,
 };
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
-use super::validation::{beside, check_conflicts, hub_set, manifest_dir};
+use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
 use super::{MODULE_BAZEL, REBAR_CONFIG, REBAR_LOCK, STACK_LOCK};
 use crate::lock_hubs::{lock_of, manifest_of};
 use crate::source_tree::SourceTree;
@@ -236,7 +236,7 @@ fn module_sets(
     cargo_maven_sets(module, read, dirs, sets)?;
     npm_uv_go_ruby_sets(module, sets)?;
     cpan_pub_hex_composer_sets(module, read, sets)?;
-    fpm_dub_zig_luarocks_powershell_sets(module, read, sets)?;
+    fpm_dub_zig_luarocks_powershell_sets(module, read, files, sets)?;
     opam_cabal_ansible_bicep_sets(module, files, sets)?;
     julia_swiftpm_nuget_sets(module, sets)
 }
@@ -478,9 +478,23 @@ fn cpan_pub_hex_composer_sets(
     Ok(())
 }
 
+pub(super) fn matching(
+    dir: &str,
+    pattern: &str,
+    files: &dyn Fn(&str) -> io::Result<Vec<String>>,
+) -> Result<Vec<String>, DependencySetsError> {
+    Ok(files(dir)
+        .map_err(read_failed(dir))?
+        .iter()
+        .filter(|name| pattern_matches(pattern, name))
+        .map(|name| in_dir(dir, name))
+        .collect())
+}
+
 fn fpm_dub_zig_luarocks_powershell_sets(
     module: &Module,
     read: &dyn Fn(&str) -> io::Result<String>,
+    files: &dyn Fn(&str) -> io::Result<Vec<String>>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     let path = |label: &str| module.label_path(label);
@@ -530,7 +544,7 @@ fn fpm_dub_zig_luarocks_powershell_sets(
             luarocks.line,
             luarocks.name,
             Ecosystem::LuaRocks,
-            vec![in_dir(&dir, "*.rockspec")],
+            matching(&dir, manifest_of("luarocks")?, files)?,
             vec![lock],
         )?);
     }
@@ -559,24 +573,13 @@ fn opam_cabal_ansible_bicep_sets(
     for opam in module.file.opam_packages().map_err(hub)? {
         let lock = path(opam.lock)?;
         let dir = manifest_dir(slice::from_ref(&lock));
-        let names = list(&dir)?;
-        let ending = |suffix: &str| -> Vec<String> {
-            names
-                .iter()
-                .filter(|name| {
-                    name.strip_suffix(suffix)
-                        .is_some_and(|stem| !stem.is_empty())
-                })
-                .map(|name| in_dir(&dir, name))
-                .collect()
-        };
-        let mut locks = ending(".opam.locked");
+        let mut locks = matching(&dir, "*.opam.locked", files)?;
         locks.push(lock);
         sets.push(module.hub_set(
             opam.line,
             opam.name,
             Ecosystem::Opam,
-            ending(".opam"),
+            matching(&dir, manifest_of("opam")?, files)?,
             locks,
         )?);
     }
@@ -613,7 +616,7 @@ fn opam_cabal_ansible_bicep_sets(
             bicep.line,
             bicep.name,
             Ecosystem::Bicep,
-            vec![in_dir(&dir, manifest_of("bicep")?)],
+            matching(&dir, manifest_of("bicep")?, files)?,
             vec![lock],
         )?);
     }

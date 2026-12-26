@@ -4,7 +4,7 @@ load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
-load("//swift/private:defs.bzl", "SWIFT_SOURCE_SPECS")
+load("//swift/private:source_specs.bzl", "SWIFT_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 

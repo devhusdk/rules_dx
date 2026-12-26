@@ -143,7 +143,7 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
         (
             Ecosystem::Bicep,
             "infra",
-            "*.bicep",
+            "main.bicep",
             &["bicep.lock.json"],
             "@rules_dx//bicep/private/tools/lock",
         ),
@@ -171,7 +171,7 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
         (
             Ecosystem::LuaRocks,
             "lua",
-            "*.rockspec",
+            "app-1.0-1.rockspec",
             &["luarocks.lock.json"],
             "@rules_dx//lua/private/tools/lock",
         ),

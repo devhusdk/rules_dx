@@ -1,0 +1,13 @@
+load("@rules_dx//d:defs.bzl", "d_library")
+load("@rules_dx//deploy:defs.bzl", "hex_deploy")
+
+d_library(
+    name = "app",
+    srcs = ["app.d"],
+    string_srcs = ["index.html"],
+)
+
+hex_deploy(
+    name = "publish",
+    srcs = ["README.md"],
+)

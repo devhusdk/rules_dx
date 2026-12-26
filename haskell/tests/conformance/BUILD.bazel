@@ -1,10 +1,12 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 # gazelle:exclude FormatDirty.hs
 # gazelle:exclude LintDirty.hs
+# gazelle:exclude TypecheckDirty.hs
 
 package(
     default_testonly = True,
@@ -32,6 +34,15 @@ haskell_library(
     srcs = ["FormatDirty.hs"],
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+haskell_library(
+    name = "typecheck_dirty",
+    srcs = ["TypecheckDirty.hs"],
+    tags = ["manual"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    warnings_as_errors = False,
     deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
@@ -73,7 +84,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "Greet.hs",
     expected = "hello world",
     failing_case = "failing_case",
@@ -115,6 +125,32 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": [],
+            "lint": ["text"],
+            "typecheck": [],
+        },
+        owner = owner,
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "haskell",
+    line = 6,
+    rule = "GHC-40910",
+    source = "TypecheckDirty.hs",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

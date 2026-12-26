@@ -1,9 +1,11 @@
 #[cfg(test)]
 mod tests {
     use consumer_network::prebuilt_guard_test::placeholder_inputs;
+    use dx_diff::{FilePatch, PatchKind, render_patch};
     use dx_nested::{Case, bazel_in, compose, shared_case};
     use dx_testing::Run;
-    use std::collections::BTreeMap;
+    use dx_testing::cli::{events_of_kind, finished_event, json_events};
+    use std::collections::{BTreeMap, BTreeSet};
     use std::env;
     use std::env::consts::{ARCH, OS};
     use std::fs;
@@ -121,6 +123,50 @@ yaml_library(
         ),
     ];
 
+    const SCHEMA_LIBRARIES: &str = "set(//schema_check:cloudformation //schema_check:json //schema_check:kubernetes //schema_check:toml //schema_check:yaml)";
+
+    const FAILED_VALIDATION_FILES: [(&str, &str); 3] = [
+        (
+            "failed_validation/BUILD.bazel",
+            r#"load("@rules_dx//lua:defs.bzl", "lua_library")
+
+lua_library(
+    name = "invalid",
+    srcs = ["invalid.lua"],
+)
+
+lua_library(
+    name = "dependent",
+    srcs = ["dependent.lua"],
+    deps = [":invalid"],
+)
+"#,
+        ),
+        (
+            "failed_validation/invalid.lua",
+            concat!("print(\"rec", "ieve\")\nbreak\n"),
+        ),
+        (
+            "failed_validation/dependent.lua",
+            concat!("print(\"rec", "ieve\")\n"),
+        ),
+    ];
+
+    const LINKED_BUILD: &str = r#"load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "linked",
+    srcs = ["main.rs"],
+)
+"#;
+
+    const LINKED_FLAGS: [&str; 2] = [
+        "--output_groups=default,pdb_file",
+        "--remote_download_outputs=toplevel",
+    ];
+
+    const LINKED: &str = "//linked:linked_upstream";
+
     const GENERATED: [&str; 3] = [".cache/dx/", ".dx/", "third_party/rules_dx/"];
 
     struct Consumer {
@@ -152,10 +198,11 @@ yaml_library(
             if fresh {
                 if prebuilt.is_empty() {
                     consumer.generate("");
-                    assert_eq!(
-                        consumer.changed_kept_files(),
-                        Vec::<String>::new(),
-                        "dx generate changed files git keeps"
+                    let changed = consumer.changed_kept_files();
+                    assert!(
+                        changed.is_empty(),
+                        "dx generate changed files git keeps:\n{}",
+                        changed.join("\n")
                     );
                 }
                 for workspace in prebuilt {
@@ -228,9 +275,11 @@ yaml_library(
                 }
                 match self.kept.get(&rel) {
                     Some(text) if text.as_bytes() == bytes => {}
-                    Some(_) => changed.push(format!("changed {rel}")),
+                    Some(text) => {
+                        changed.push(format!("changed {rel}\n{}", shown_diff(&rel, text, &bytes)));
+                    }
                     None if self.ignores(&rel) => {}
-                    None => changed.push(format!("added {rel}")),
+                    None => changed.push(format!("added {rel}\n{}", shown_diff(&rel, "", &bytes))),
                 }
             }
             for rel in self.kept.keys() {
@@ -240,6 +289,18 @@ yaml_library(
             }
             changed
         }
+    }
+
+    fn shown_diff(rel: &str, before: &str, after: &[u8]) -> String {
+        let [original, candidate] =
+            [before, &String::from_utf8_lossy(after)].map(|text| text.replace('\r', "\\r"));
+        render_patch(&[FilePatch {
+            path: rel,
+            kind: PatchKind::Modify,
+            original: &original,
+            candidate: &candidate,
+        }])
+        .unwrap_or_else(|error| error.to_string())
     }
 
     fn upload_flag(case: &Case) -> Option<&'static str> {
@@ -285,13 +346,13 @@ yaml_library(
         let real = fs::canonicalize(path).expect("resolve the prebuilt tool");
         let url = file_url(&dx_path::without_verbatim(&real));
         format!(
-            "{extension}.asset(name = \"{name}\", os = \"{OS}\", cpu = \"{ARCH}\", url = \"{url}\", sha256 = \"{sha256}\")\n"
+            "{extension}.asset(\n    name = \"{name}\",\n    cpu = \"{ARCH}\",\n    os = \"{OS}\",\n    sha256 = \"{sha256}\",\n    url = \"{url}\",\n)\n"
         )
     }
 
     fn dx_asset() -> String {
         format!(
-            "dx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\n{}",
+            "\ndx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\n{}",
             asset_tag("dx_prebuilt", "dx", &dx_testing::dx_binary()),
         )
     }
@@ -299,8 +360,16 @@ yaml_library(
     fn prebuilt_assets() -> String {
         let gazelle = dx_testing::env_text("DX_E2E_GAZELLE");
         let gazelle = dx_testing::rlocation(gazelle.trim()).expect("DX_E2E_GAZELLE");
+        let release_tools: String = dx_testing::env_text("DX_E2E_RELEASE_TOOLS")
+            .split_whitespace()
+            .map(|entry| {
+                let (name, key) = entry.split_once('=').expect("DX_E2E_RELEASE_TOOLS");
+                let path = dx_testing::rlocation(key).expect("DX_E2E_RELEASE_TOOLS");
+                asset_tag("dx_prebuilt", name, &path)
+            })
+            .collect();
         format!(
-            "{}dx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
+            "{}{release_tools}\ndx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
             dx_asset(),
             asset_tag("dx_gazelle", "gazelle", &gazelle),
         )
@@ -372,7 +441,7 @@ yaml_library(
             consumer.case.write(rel, text);
         }
         let builds = [
-            ("//schema_check:all", false),
+            (SCHEMA_LIBRARIES, false),
             ("@rules_dx//config:tool_schema_check_default", true),
         ]
         .map(|(target, needs)| {
@@ -401,6 +470,118 @@ yaml_library(
             assert!(analyzed.status.success(), "cquery:\n{queried}");
             assert_eq!(!analyzed.stdout.trim().is_empty(), needs, "{queried}");
         }
+    }
+
+    #[test]
+    fn a_windows_link_drops_the_build_directory() {
+        let consumer = Consumer::new(&[]);
+        consumer.case.write("linked/BUILD.bazel", LINKED_BUILD);
+        consumer.case.write(
+            "linked/main.rs",
+            &format!("fn main() {{\n    println!(\"{}\");\n}}\n", nonce()),
+        );
+        let [built, listed] = [vec!["build"], vec!["cquery", "--output=files"]].map(|verb| {
+            let mut rest: Vec<&str> = verb.iter().skip(1).copied().collect();
+            rest.extend(LINKED_FLAGS);
+            rest.push(LINKED);
+            consumer.bazel("", verb[0], &rest)
+        });
+        let info = bazel_in(
+            consumer.case.root(),
+            &["info", "output_base", "execution_root"],
+        );
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("linked")),
+            "remove the linked program",
+        );
+        assert!(built.status.success(), "build:\n{}", built.combined());
+        assert!(listed.status.success(), "cquery:\n{}", listed.combined());
+        assert!(info.status.success(), "bazel info:\n{}", info.combined());
+        let dir = |key: &str| {
+            info.stdout
+                .lines()
+                .find_map(|line| line.strip_prefix(key))
+                .expect("bazel info names the directory")
+                .trim()
+                .to_owned()
+        };
+        let build_dir = searchable(dir("output_base: ").as_bytes());
+        let execroot = dir("execution_root: ");
+        let mut extensions = BTreeSet::new();
+        for rel in listed.stdout.lines().filter(|line| !line.is_empty()) {
+            let file = Path::new(&execroot).join(rel);
+            let bytes = fs::read(&file).expect("read the linked file");
+            assert!(
+                !searchable(&bytes).contains(&build_dir),
+                "{rel} contains the build directory {build_dir}"
+            );
+            extensions.extend(
+                file.extension()
+                    .map(|ext| ext.to_string_lossy().into_owned()),
+            );
+        }
+        assert_eq!(
+            extensions,
+            BTreeSet::from(["exe".to_owned(), "pdb".to_owned()]),
+            "{}",
+            listed.combined()
+        );
+    }
+
+    fn searchable(bytes: &[u8]) -> String {
+        String::from_utf8_lossy(bytes)
+            .replace('\\', "/")
+            .to_ascii_lowercase()
+    }
+
+    #[test]
+    fn a_failed_validation_keeps_the_findings_and_fails_the_lint() {
+        let consumer = Consumer::new(&[]);
+        for (rel, text) in FAILED_VALIDATION_FILES {
+            consumer.case.write(rel, text);
+        }
+        let built = consumer.bazel("", "build", &["//failed_validation:invalid"]);
+        let linted = consumer.dx(
+            "",
+            &[
+                "lint",
+                "//failed_validation:invalid",
+                "//failed_validation:dependent",
+                "--output=json",
+            ],
+            &[],
+        );
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("failed_validation")),
+            "remove the files with a failed validation",
+        );
+        let invalid = built.combined();
+        assert!(
+            !built.status.success(),
+            "the invalid target builds:\n{invalid}"
+        );
+        assert!(invalid.contains("LuacCheck"), "{invalid}");
+        let output = linted.combined();
+        assert!(!linted.status.success(), "the lint passes:\n{output}");
+        let events = json_events(&linted.stdout);
+        let found: BTreeSet<&str> = events_of_kind(&events, "diagnostic")
+            .into_iter()
+            .filter(|event| event["tool"] == "typos")
+            .filter_map(|event| event["path"].as_str())
+            .collect();
+        assert_eq!(
+            found,
+            BTreeSet::from([
+                "failed_validation/dependent.lua",
+                "failed_validation/invalid.lua",
+            ]),
+            "{output}"
+        );
+        assert_eq!(
+            finished_event(&events)["results_complete"],
+            false,
+            "{output}"
+        );
     }
 
     #[test]

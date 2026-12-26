@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 
 kotlin_library(
@@ -10,5 +11,11 @@ kotlin_library(
     name = "processor_lib",
     srcs = ["Hello.kt"],
     plugins = [":processor"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

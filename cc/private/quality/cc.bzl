@@ -119,6 +119,8 @@ def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
     info = _clang_info(target, what)
     if info == None:
         return without(resolved, "clang_syntax", _NO_COMPILE)
+    if not info.diagnostics:
+        return without(resolved, "clang_syntax", "the target compiles only CUDA sources, which nvcc_syntax checks")
     tool_files = []
     inputs = []
     for i in range(len(info.diagnostics)):

@@ -231,25 +231,52 @@ rust_test(
     ],
 )
 
+CARGO_LOCKS = [
+    "//:Cargo.lock",
+    "//core/quality/tools/taplo:Cargo.lock",
+    "//rust/private/quality/tools:Cargo.lock",
+    "//rust/tests/fixtures/adopt_rust:Cargo.lock",
+    "//rust/tests/fixtures/hello:Cargo.lock",
+    "//thrift/private/crates:Cargo.lock",
+]
+
+CARGO_LOCKS_ENV = {
+    "DX_CARGO_LOCKS": " ".join(["$(rootpath {})".format(lock) for lock in CARGO_LOCKS]),
+}
+
+CARGO_DENY_DATA = CARGO_LOCKS + [
+    "deny.toml",
+    "@dx_consumer_fixtures//:e2e.json",
+    "@dx_crate_licenses//:crates.json",
+    "@dx_crate_licenses//:envs",
+    "@dx_tools//:cargo_deny",
+]
+
+CARGO_DENY_ENV = CARGO_LOCKS_ENV | {
+    "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
+    "DX_CRATE_ENVS": "$(rootpath @dx_crate_licenses//:crates.json)",
+    "DX_DENY_TOML": "$(rootpath deny.toml)",
+    "DX_E2E_JSON": "$(rootpath @dx_consumer_fixtures//:e2e.json)",
+}
+
+rust_test(
+    name = "cargo_locks_test",
+    srcs = ["cargo_locks_test.rs"],
+    data = CARGO_LOCKS + ["@dx_test_tags_sources//:all_paths.json"],
+    env = CARGO_LOCKS_ENV | {
+        "DX_ALL_PATHS_JSON": "$(rootpath @dx_test_tags_sources//:all_paths.json)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
 rust_test(
     name = "cargo_deny_test",
     srcs = ["cargo_deny_test.rs"],
-    data = [
-        "deny.toml",
-        "//:Cargo.lock",
-        "//core/quality/tools/taplo:Cargo.lock",
-        "//rust/private/quality/tools:Cargo.lock",
-        "//rust/tests/fixtures/hello:Cargo.lock",
-        "//thrift/private/crates:Cargo.lock",
-        "@dx_crate_licenses//:crates.json",
-        "@dx_crate_licenses//:envs",
-        "@dx_tools//:cargo_deny",
-    ],
-    env = {
-        "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
-        "DX_CRATE_ENVS": "$(rootpath @dx_crate_licenses//:crates.json)",
-        "DX_DENY_TOML": "$(rootpath deny.toml)",
-    },
+    data = CARGO_DENY_DATA,
+    env = CARGO_DENY_ENV,
     deps = [
         "//cli/archive:dx_archive",
         "//cli/http:dx_http",
@@ -265,23 +292,8 @@ rust_test(
     name = "cargo_deny_advisories_test",
     size = "medium",
     crate = ":cargo_deny_test",
-    data = [
-        "deny.toml",
-        "//:Cargo.lock",
-        "//core/quality/tools/taplo:Cargo.lock",
-        "//rust/private/quality/tools:Cargo.lock",
-        "//rust/tests/fixtures/hello:Cargo.lock",
-        "//thrift/private/crates:Cargo.lock",
-        "@dx_crate_licenses//:crates.json",
-        "@dx_crate_licenses//:envs",
-        "@dx_tools//:cargo_deny",
-    ],
-    env = {
-        "DX_CARGO_DENY": "$(rootpath @dx_tools//:cargo_deny)",
-        "DX_CRATE_ENVS": "$(rootpath @dx_crate_licenses//:crates.json)",
-        "DX_CARGO_DENY_ADVISORIES": "1",
-        "DX_DENY_TOML": "$(rootpath deny.toml)",
-    },
+    data = CARGO_DENY_DATA,
+    env = CARGO_DENY_ENV | {"DX_CARGO_DENY_ADVISORIES": "1"},
     tags = [
         "external",
         "requires-network",

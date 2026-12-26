@@ -36,6 +36,10 @@ DOTNET_CASES = [
         "class": "fsharp",
         "contains": [],
         "absent": ["FS0001", "Fatal error"],
+        "linux_arm64": True,
+        "macos_arm64": True,
+        "windows_arm64": True,
+        "windows_x86_64": True,
     },
     {
         "name": "real_result_fsc_dirty",
@@ -46,6 +50,10 @@ DOTNET_CASES = [
         "class": "fsharp",
         "contains": ["FS0001"],
         "absent": [],
+        "linux_arm64": True,
+        "macos_arm64": True,
+        "windows_arm64": True,
+        "windows_x86_64": True,
     },
     {
         "name": "real_result_csharpier_unformatted",

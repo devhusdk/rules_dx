@@ -13,6 +13,7 @@ load("//dart/private:platforms.bzl", "DART_PLATFORMS")
 load("//erlang/private/toolchain:pins.bzl", ERLANG_CELLS = "CELLS")
 load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
 load("//qt/private/toolchain:pins.bzl", QT_CELLS = "CELLS")
+load(":adapters.bzl", "REAL_ADAPTERS")
 load(":support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS", "support", "support_record_error", "support_record_gap_error", "support_schema_error", "support_unpinned_tools")
 load(":tool_defs.bzl", "row")
 
@@ -235,7 +236,20 @@ def _toolchain_platforms():
 
 _CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "asciidoctor", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
 
-_COMPLETE_TOOLS = ["ansible_lint", "asciidoctor", "capnp", "cfn_lint", "checkmake", "chktex", "clang_format", "credo", "cue", "dart", "deadnix", "djlint", "elvis", "erlfmt", "flatc", "gersemi", "gofumpt", "gplint", "hadolint", "helm", "hlint", "jsonnet_lint", "jsonnetfmt", "julia_format", "julialint", "keep_sorted", "kubeconform", "latexindent", "mix_format", "modfmt", "nixfmt", "opa", "ormolu", "pkl", "pkl_lsp", "psscriptanalyzer", "qmlformat", "qmllint", "redocly", "regal", "rubocop", "rustfmt", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint", "zig_fmt"]
+def unrecorded_classes(adapters, records):
+    """Returns the sorted tool, capability and class keys of the adapters that no record names."""
+    recorded = {
+        ":".join([record["tool"], record["capability"], class_id]): True
+        for record in records
+        for class_id in record["classes"]
+    }
+    wanted = [
+        ":".join([tool, capability, class_id])
+        for tool, capabilities in adapters.items()
+        for capability, classes in capabilities.items()
+        for class_id in classes
+    ]
+    return sorted([key for key in wanted if key not in recorded])
 
 def _toolchain_checks():
     """Checks toolchain-supplied claims stay inside the toolchain and cover all platforms."""
@@ -250,12 +264,11 @@ def _toolchain_checks():
                 [p for p in record["platforms"] if p not in cells[tool]],
                 [],
             ))
-        if tool in _COMPLETE_TOOLS:
-            checks.append(expect_equal(
-                label + " platforms plus unsupported cover every platform",
-                sorted(record["platforms"] + record.get("unsupported", {}).keys()),
-                sorted(SUPPORT_PLATFORMS),
-            ))
+        checks.append(expect_equal(
+            label + " platforms plus unsupported cover every platform",
+            sorted(record["platforms"] + record.get("unsupported", {}).keys()),
+            sorted(SUPPORT_PLATFORMS),
+        ))
     return checks
 
 def _record_checks(wired, artifact_platforms):
@@ -305,6 +318,16 @@ def support_unit_tests(name):
                 "",
             ),
             expect_equal(
+                "every class of every adapter has a support record",
+                unrecorded_classes(REAL_ADAPTERS, SUPPORT_RECORDS),
+                [],
+            ),
+            expect_equal(
+                "a class without a record is reported",
+                unrecorded_classes({"eslint": {"lint": ["javascript", "jsx"]}}, [{"capability": "lint", "classes": ["javascript"], "tool": "eslint"}]),
+                ["eslint:lint:jsx"],
+            ),
+            expect_equal(
                 "every supported record is wired and pinned",
                 [err for err in [support_record_gap_error(record, wired) for record in SUPPORT_RECORDS] if err],
                 [],
@@ -347,6 +370,11 @@ def support_unit_tests(name):
             expect_equal(
                 "nvcc_syntax claims are proven",
                 unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] == "nvcc_syntax"], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
+                [],
+            ),
+            expect_equal(
+                "D, F#, Fortran, GraphQL, Make and stylesheet tool claims are proven",
+                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["dscanner", "fortitude", "fsc", "graphql_eslint", "mbake", "stylelint"]], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
                 [],
             ),
             expect_equal(

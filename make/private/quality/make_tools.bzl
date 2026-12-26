@@ -38,7 +38,6 @@ TOOLS = [
                 classes = ["make"],
                 family = "make",
                 fix = "supported",
-                platforms = ["linux_x86_64"],
             ),
         ],
     ),

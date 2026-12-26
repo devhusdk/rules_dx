@@ -95,7 +95,6 @@ def _nvcc_case(name, contains, absent):
         "contains": contains,
         "absent": absent,
         "linux_arm64": True,
-        "windows_x86_64": True,
     }
 
 def _cuda_tidy_case(name, target, contains, absent):

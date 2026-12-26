@@ -1,5 +1,6 @@
 """Quality tool rows for the ocaml family."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "tool")
 
 visibility(["//tools/quality"])
@@ -8,6 +9,17 @@ TOOLS = [
     tool(
         id = "ocaml",
         adapters = {"typecheck": ["ocaml"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["ocaml"],
+                context = "target_coupled",
+                family = "ocaml",
+                fix = "check_only",
+                platforms = LANGS["ocaml"]["platforms"],
+                unsupported = LANGS["ocaml"]["unsupported"],
+            ),
+        ],
     ),
     tool(
         id = "topiary",

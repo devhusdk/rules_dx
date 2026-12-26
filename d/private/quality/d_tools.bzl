@@ -20,12 +20,20 @@ TOOLS = [
                 classes = ["d"],
                 family = "d",
                 fix = "check_only",
-                platforms = ["linux_x86_64"],
             ),
         ],
     ),
     tool(
         id = "ldc",
         adapters = {"typecheck": ["d"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["d"],
+                context = "target_coupled",
+                family = "d",
+                fix = "check_only",
+            ),
+        ],
     ),
 ]

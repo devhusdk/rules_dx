@@ -9,6 +9,15 @@ TOOLS = [
     tool(
         id = "jet",
         adapters = {"typecheck": ["julia"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = ["julia"],
+                context = "target_coupled",
+                family = "julia",
+                fix = "check_only",
+            ),
+        ],
     ),
     tool(
         id = "julia_format",

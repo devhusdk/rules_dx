@@ -203,7 +203,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fortran_profile_strict.f90": "module profile_m\n  implicit none (type, external)\n  private\n  public :: add\n\ncontains\n\n  integer function add(a, b) result(total)\n    integer, intent(in) :: a, b\n    total = a + b\n  end function add\n\nend module profile_m\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/fortitude:config.toml",
     ),
     matrix_case(
@@ -215,7 +214,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fortran_strict_guards.f90": "module guards_m\n  implicit none\n  private\n  public :: twice\n  real(8) :: total\n  common /shared/ total\ncontains\n  subroutine twice(a)\n    real :: a\n    a = 2.0 * a\n  end subroutine twice\nend module guards_m\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/fortitude:config.toml",
     ),
     matrix_case(
@@ -227,7 +225,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fortran_enabled_rules.f90": "module precision_mod\n  implicit none (type, external)\n  private\n  public :: scale, early, skip, stop_on, leave, load\ncontains\n  real function scale(x)\n    real, intent(in) :: x\n    scale = x * 3.14159\n  end function scale\n\n  double precision function wide(x)\n    double precision, intent(in) :: x\n    wide = x * 1.0d0\n  end function wide\n\n  subroutine early(x)\n    integer, intent(in) :: x\n    integer :: y\n    integer::z\n    y = x; z = ( y )\n    if (z > 1) then\n      return\n    else\n      print *, z\n    end if\n    return\n  end subroutine early\n\n  subroutine skip(x)\n    integer, intent(in) :: x\n    integer :: i\n    do i = 1, x\n      if (i > 2) then\n        cycle\n      else\n        print *, i\n      end if\n    end do\n  end subroutine skip\n\n  subroutine stop_on(x)\n    integer, intent(in) :: x\n    if (x > 2) then\n      stop\n    else\n      print *, x\n    end if\n  end subroutine stop_on\n\n  subroutine leave(x)\n    integer, intent(in) :: x\n    integer :: i\n    do i = 1, x\n      if (i > 2) then\n        exit\n      else\n        print *, i\n      end if\n    end do\n  end subroutine leave\n\n  subroutine load(file, x)\n    character(len=*), intent(in) :: file\n    integer, intent(out) :: x\n    integer :: ios\n    open (unit=10, file=file, iostat=ios)\n    read (10, *, iostat=ios) x\n    close (10)\n  end subroutine load\nend module precision_mod\n\nmodule second_mod\n  use iso_fortran_env, only: int32\n  use iso_c_binding, only: c_int\n  implicit none (type, external)\nend module second_mod\n\nprogram demo\n  implicit none (type, external)\n  print *, \"hi\"! trailing\nend program demo\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/fortitude:config.toml",
     ),
     matrix_case(
@@ -239,7 +236,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/fortran_broken.f90": "module broken_m\n  implicit none (type, external)\n  integer :: =\nend module broken_m\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_fortran_lint_multi",
@@ -251,7 +247,6 @@ FILE_FAMILY_CASES = [
             "matrix/fortran_multi/clean.f90": "module clean_m\n  implicit none (type, external)\n  private\n  public :: add\n\ncontains\n\n  integer function add(a, b) result(total)\n    integer, intent(in) :: a, b\n    total = a + b\n  end function add\n\nend module clean_m\n",
             "matrix/fortran_multi/dirty.f90": "program dirty\n  x = 1\n  print *, x\nend program dirty\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_d_lint_syntax_error",
@@ -263,7 +258,6 @@ FILE_FAMILY_CASES = [
             "matrix/d_broken.d": "module d_broken;\n\nint = ;\n",
         },
         config = "//core/quality/configs/dscanner:config.ini",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_asciidoctor_lint_pass",
@@ -1603,7 +1597,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_clean.css": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_css_lint_fail",
@@ -1614,7 +1607,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_dirty.css": ".sample {\n  color: #zzz;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_css_lint_rule",
@@ -1625,7 +1617,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_strict_rule.css": ".sample {\n  color: #fff;\n  color: #000;\n  margin: 0px;\n}\n.a {\n  .b {\n    .c {\n      .d {\n        color: #000;\n      }\n    }\n  }\n}\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["stylelint", "stylelint"],
         toolfile_srcs = ["//core/quality/configs/stylelint:config.json", ":stylelint_cfg/profile.stylelintrc.json"],
         toolfile_rels = [".dx/config/stylelint/config.json", ""],
@@ -1641,7 +1632,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_clean.less": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_less_lint_fail",
@@ -1652,7 +1642,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_dirty.less": ".sample {\n  color: #zzz;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_scss_lint_pass",
@@ -1663,7 +1652,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_clean.scss": ".sample {\n  color: #fff;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_scss_lint_fail",
@@ -1674,7 +1662,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/stylelint_dirty.scss": ".sample {\n  color: #zzz;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_gherkin_lint_pass",
@@ -2815,7 +2802,6 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/make_format_defaults/Makefile": "build:\n\t@echo build\n\ntest:\n\t@echo test\n",
         },
-        platforms = ["linux_x86_64"],
         config = "//core/quality/configs/mbake:config.toml",
     ),
     matrix_case(

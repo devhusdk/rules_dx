@@ -285,6 +285,10 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
         "path": "pkg/BUILD.bazel",
         "message": "python_binary \"b\" in pkg/BUILD.bazel is broken",
     }]);
+    intended["lost_deps"] = serde_json::json!([{
+        "path": "pkg/BUILD.bazel",
+        "message": "python_binary \"old\" is deleted from pkg/BUILD.bazel",
+    }]);
     intended["unused_directives"] = serde_json::json!([{
         "path": "pkg/BUILD.bazel",
         "line": 1i32,
@@ -312,6 +316,7 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
             "ignored_import",
             "name_taken",
             "missing_main",
+            "lost_deps",
             "unused_directive"
         ],
         "{first_out}"

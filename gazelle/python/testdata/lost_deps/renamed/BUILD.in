@@ -1,0 +1,18 @@
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_binary(
+    name = "server",
+    main = "srv.py",
+    deps = [
+        ":srv",
+        "//lib:cfg",
+        "//lib:log",
+    ],
+)
+
+python_library(
+    name = "srv",
+    srcs = ["srv.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)

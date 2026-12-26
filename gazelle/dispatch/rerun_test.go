@@ -720,6 +720,48 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "written deps of a deleted binary are named once", lang: "python",
+			build: "python_binary(\n    name = \"server\",\n    main = \"srv.py\",\n    deps = [\"//lib:cfg\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"srv.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"server.deps": `["//lib:cfg"]`}},
+				{
+					Write: files{"web.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Remove: []string{"srv.py"},
+					Want: files{"server": "", "web_bin.main": `"web.py"`},
+					Lost: []string{"python_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:cfg; add them to the new target if it needs them"},
+				},
+				{Want: files{"server": "", "web_bin.main": `"web.py"`}},
+			},
+		},
+		{
+			name: "a main file that TypeScript compiles is there", lang: "javascript",
+			build: "typescript_library(\n    name = \"app\",\n    srcs = [\"app.ts\", \"job.mts\", \"old.cts\", \"view.tsx\"],\n)\n\n" +
+				"javascript_binary(\n    name = \"app_bin\",\n    data = [\":app\"],\n    main = \"app.js\",\n)\n\n" +
+				"javascript_binary(\n    name = \"job_bin\",\n    data = [\":app\"],\n    main = \"job.mjs\",\n)\n\n" +
+				"javascript_binary(\n    name = \"old_bin\",\n    args = [\"--port=1\"],\n    data = [\":app\"],\n    main = \"old.cjs\",\n)\n\n" +
+				"javascript_binary(\n    name = \"view_bin\",\n    args = [\"--port=1\"],\n    data = [\":app\"],\n    main = \"view.js\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"app.ts": "", "job.mts": "", "old.cts": "", "view.tsx": ""},
+					Want:  files{"app_bin.main": `"app.js"`, "job_bin.main": `"job.mjs"`, "old_bin.main": `"old.cjs"`, "view_bin.main": `"view.js"`},
+				},
+				{
+					Remove: []string{"view.tsx"}, Want: files{"app_bin.main": `"app.js"`, "view_bin.main": `"view.js"`},
+					Broken: []string{"javascript_binary \"view_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/view.js does not exist; fix or delete the target"},
+				},
+			},
+		},
+		{
+			name: "only written deps of a program beside its library are named", lang: "d",
+			steps: []fixture.Step{
+				{Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "void main() {}\n"}, Want: files{"run.deps": `[":demo"]`}},
+				{Replace: `deps = [":demo"]`, New: `deps = [":demo", "//lib:cfg"]`, Want: files{"run.deps": `[":demo","//lib:cfg"]`}},
+				{
+					Remove: []string{"run.d"}, Want: files{"demo": "d_library", "run": ""},
+					Lost: []string{"d_binary \"run\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:cfg; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
 			name: "a renamed binary stays until its program goes", lang: "python",
 			steps: []fixture.Step{
 				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},

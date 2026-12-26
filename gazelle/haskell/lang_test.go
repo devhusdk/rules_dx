@@ -49,6 +49,8 @@ func TestGenerateSkipsTheCabalSetup(t *testing.T) {
 		{"only a package", map[string]string{"Setup.hs": setup, "greet.cabal": ""}, map[string]string{"demo": "", "Setup": ""}},
 		{"an hpack package", map[string]string{"Setup.hs": setup, "package.yaml": "", "Greet.hs": greet}, map[string]string{"demo.srcs": `["Greet.hs"]`, "Setup": ""}},
 		{"a custom hpack setup", map[string]string{"Setup.hs": "import qualified Distribution.Simple.Setup as Setup\n\nmain :: IO ()\nmain = pure ()\n", "package.yaml": ""}, map[string]string{"demo": "", "Setup": ""}},
+		{"a declared Main beside a package", map[string]string{"Setup.hs": "module Main (main) where\n\nmain :: IO ()\nmain = pure ()\n", "greet.cabal": ""}, map[string]string{"demo": "", "Setup": ""}},
+		{"a module named Setup beside a package", map[string]string{"Setup.hs": "module Setup where\n", "greet.cabal": "", "Greet.hs": greet}, map[string]string{"demo.srcs": `["Greet.hs","Setup.hs"]`}},
 		{"no package", map[string]string{"Setup.hs": "module Setup where\n", "Greet.hs": greet}, map[string]string{"demo.srcs": `["Greet.hs","Setup.hs"]`}},
 		{"other name", map[string]string{"SetupGreet.hs": "module SetupGreet where\n", "greet.cabal": ""}, map[string]string{"demo.srcs": `["SetupGreet.hs"]`}},
 	} {

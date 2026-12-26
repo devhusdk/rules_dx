@@ -75,12 +75,14 @@ func cabalSetups(args language.GenerateArgs, rep common.Reporter) map[string]boo
 		if path.Base(file) != "Setup.hs" {
 			continue
 		}
-		if besideCabalFile(file, args.RegularFiles) {
-			setups[file] = true
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		if !ok {
 			continue
 		}
-		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
-		setups[file] = ok && slices.ContainsFunc(Parse(content).Imports, isCabalModule)
+		if module := ParseModule(content); module != "" && module != "Main" {
+			continue
+		}
+		setups[file] = besideCabalFile(file, args.RegularFiles) || slices.ContainsFunc(Parse(content).Imports, isCabalModule)
 	}
 	return setups
 }

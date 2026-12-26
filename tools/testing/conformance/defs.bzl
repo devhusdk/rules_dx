@@ -11,7 +11,7 @@ load("//core:wrapper.bzl", "DxProfileToolsInfo")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
-load("//core/testing:config_subject.bzl", "config_results", "config_subject_rule")
+load("//core/testing:config_subject.bzl", "config_results", "config_subject", "config_subject_rule")
 load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -465,8 +465,11 @@ def _quality_case(name, lang, kind, mode, fixture, source, text, subject_rule, s
         **kwargs,
     )
 
+def _finding_text(rule, line):
+    return "%s %d" % (rule, line)
+
 def _lint_text(quality, kind):
-    return "%s %d" % (quality["lint_rule"], quality["lint_line"]) if kind == "lint" else ""
+    return _finding_text(quality["lint_rule"], quality["lint_line"]) if kind == "lint" else ""
 
 def _quality_subject(lang, quality, kind):
     return quality.get(kind + "_subject") or (_CORE_QUALITY_SUBJECTS[lang] if lang in _CORE_QUALITY_SUBJECTS else QUALITY_SUBJECTS[lang])[kind]
@@ -536,6 +539,22 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             _compatible_with(lang, error, {}),
             kwargs,
         )
+
+def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
+    """Checks that the results of a typecheck check target report the rule at the line of source."""
+    _quality_case(
+        name,
+        lang,
+        "typecheck",
+        "lint_error",
+        target,
+        source,
+        _finding_text(rule, line),
+        config_subject,
+        size,
+        [],
+        kwargs,
+    )
 
 def dx_conformance_fail_test(name, subject, text, args = [], size = "small", **kwargs):
     """Checks that the test subject, run with args, fails and prints text."""

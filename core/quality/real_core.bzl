@@ -548,6 +548,14 @@ def _shard_specs(tools, specs, defaults):
     }
     return {name: defaults | derived.get(name, {}) | specs.get(name, {}) for name in sorted((derived | specs).keys())}
 
+def real_tools_of_classes(tools, classes):
+    """Returns the rows of the tools that run on one of the classes, for a rule that takes no other sources and so must not load the other tools."""
+    return {
+        tool: spec
+        for tool, spec in tools.items()
+        if any([class_id in classes for found in REAL_ADAPTERS[tool].values() for class_id in found])
+    }
+
 def real_config(tools, shard_specs = {}, shard = None, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False, every_language = False):
     """Bundles the tool table and the family hooks the engine runs; `shard` is the shard of every tool and spec that names none, `shard_specs` holds what a shard has beyond its tools, and `every_language` says the tools check the sources of all languages, so a bundle gives them the recognizers of all its members."""
     defaults = {"shard": shard} if shard != None else {}

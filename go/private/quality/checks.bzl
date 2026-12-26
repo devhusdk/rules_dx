@@ -1,6 +1,6 @@
 """The check rules of the public Go macros."""
 
-load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
+load("//cc/private/quality:cc.bzl", _C_MEMBER = "C_MEMBER")
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load(":go.bzl", _GO_MEMBER = "MEMBER")
@@ -8,7 +8,7 @@ load(":go.bzl", _GO_MEMBER = "MEMBER")
 visibility(["//core/quality", "//go/private"])
 
 GO_MEMBERS = [_GO_MEMBER, _TEXT_MEMBER]
-GO_AND_C_MEMBERS = GO_MEMBERS + [_CC_MEMBER]
+GO_AND_C_MEMBERS = GO_MEMBERS + [_C_MEMBER]
 
 _go_format_aspect = dx_check_aspect("format", GO_MEMBERS)
 _go_lint_aspect = dx_check_aspect("lint", GO_MEMBERS)

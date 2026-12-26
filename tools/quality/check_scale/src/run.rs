@@ -51,9 +51,9 @@ impl Runner {
             .iter()
             .take_while(|option| option.starts_with("--"))
             .count();
-        let bazel = |options: &[String]| {
+        let bazel = |args: &[String]| {
             let mut command = Command::new(&self.bazel);
-            let _configured: &mut Command = command.args(options).current_dir(&workspace);
+            let _configured: &mut Command = command.args(args).current_dir(&workspace);
             command
         };
         let built = lifecycle::run_command_streamed(&bazel(&argv))

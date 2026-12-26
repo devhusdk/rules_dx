@@ -3,7 +3,7 @@
 load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang:defs.bzl", "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
@@ -13,6 +13,7 @@ load(":checks.bzl", "ELIXIR_CHECKS")
 load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
+load(":library.bzl", _elixir_library = "elixir_library")
 
 visibility("public")
 
@@ -136,6 +137,10 @@ def elixir_app(name, app_name = None, visibility = None, testonly = False, **kwa
         visibility = visibility,
         **beam_app_forward_kwargs(testonly, nifs, tags, kwargs),
     )
+
+def elixir_library(name, tags = None, **kwargs):
+    """Owns the Elixir files of one package that no elixir_app or elixir_test holds, such as mix.exs, for dx format and dx lint. It compiles nothing, so it has no type check."""
+    dx_declare_checked(_elixir_library, name = name, checks = ELIXIR_CHECKS, tags = dx_with_tag(tags, "no-typecheck"), **kwargs)
 
 def helper_first(srcs):
     """Returns test srcs with test_helper.exs files required first."""

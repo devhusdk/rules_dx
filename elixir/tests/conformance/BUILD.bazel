@@ -2,7 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_test")
+load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
@@ -49,6 +49,30 @@ elixir_app(
     app_description = "Conformance format fixture.",
     app_version = "1.0.0",
     tags = ["manual"],
+)
+
+elixir_library(
+    name = "loose_dirty",
+    testonly = True,
+    srcs = [
+        "loose/.formatter.exs",
+        "loose/config/config.exs",
+        "loose/mix.exs",
+    ],
+    tags = ["manual"],
+)
+
+alias(
+    name = "loose_dirty_format",
+    actual = ":loose_dirty.format",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+elixir_library(
+    name = "loose",
+    testonly = True,
+    srcs = ["test_helper.exs"],
 )
 
 elixir_escript_archive(
@@ -259,6 +283,20 @@ starlark_test(
         [
             "format",
             "typecheck",
+        ],
+    )],
+    mode = "load",
+)
+
+starlark_test(
+    name = "loose_checks",
+    size = "small",
+    checks = [expect_equal(
+        "files that are only checked have no type check",
+        declared_check_kinds("loose"),
+        [
+            "format",
+            "lint",
         ],
     )],
     mode = "load",

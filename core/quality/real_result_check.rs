@@ -42,7 +42,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         if sign == Some('@') {
-            match reported_paths(&files, text) {
+            match reported_paths(&files, wants, text) {
                 Ok(None) => continue,
                 Ok(Some(paths)) => {
                     writeln!(out, "want findings on: {text}, got: {paths:?}").unwrap_or_default();
@@ -111,11 +111,18 @@ fn has_diagnostic(files: &[(String, Vec<u8>)], want: &str) -> Result<bool, Strin
 
 fn reported_paths(
     files: &[(String, Vec<u8>)],
+    wants: &[String],
     want: &str,
 ) -> Result<Option<BTreeSet<String>>, String> {
-    let (tool_id, path) = want
+    let (tool_id, _) = want
         .split_once(':')
         .ok_or_else(|| format!("want {want} is not tool:path"))?;
+    let wanted: BTreeSet<&str> = wants
+        .iter()
+        .filter_map(|other| other.strip_prefix('@')?.split_once(':'))
+        .filter(|&(tool, _)| tool == tool_id)
+        .map(|(_, path)| path)
+        .collect();
     let mut paths = BTreeSet::new();
     for entry in result_files(files) {
         let result =
@@ -128,7 +135,7 @@ fn reported_paths(
                 .map(|diagnostic| diagnostic.path),
         );
     }
-    let only_wanted = paths.len() == 1 && paths.contains(path);
+    let only_wanted = paths.iter().map(String::as_str).eq(wanted);
     Ok((!only_wanted).then_some(paths))
 }
 

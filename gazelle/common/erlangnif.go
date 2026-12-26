@@ -30,6 +30,12 @@ func InsideProject(rel string, subdirs []string, isProject func(dir string) bool
 	return false
 }
 
+func InMixOutput(c *config.Config, rel string) bool {
+	return InsideProject(rel, []string{"deps", "_build"}, func(dir string) bool {
+		return IsFile(c, path.Join(dir, ManifestName("hex")))
+	})
+}
+
 func AppSrcFile(c *config.Config, rel string) string {
 	src := path.Join(rel, "src")
 	if !Exists(c, src) {

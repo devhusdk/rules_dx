@@ -1,6 +1,6 @@
 """Source ownership rules for dx quality."""
 
-load("@dx_langs//:langs.bzl", "CORE_FAMILIES")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 load("//core:wrapper.bzl", "dx_source_library")
 load(":sources.bzl", "NAMED_SOURCE_CLASSES", "named_source_library")
 
@@ -47,6 +47,9 @@ LEFTOVER_NAMES = {
 } | {
     family: _suffixes(_extensions(family))
     for family in ["graphql", "html", "markdown", "shell"]
+} | {
+    family: {"names": [], "suffixes": LANGS[family]["quality"]["file_extensions"]}
+    for family in ["elixir", "powershell"]
 } | {
     family: NAMED_SOURCE_CLASSES[family]
     for family in ["go_module", "starlark"]

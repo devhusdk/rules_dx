@@ -1,0 +1,14 @@
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library")
+
+elixir_app(
+    name = "default_sources",
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = [
+        "lib/app.ex",
+        "seed.exs",
+    ],
+    visibility = ["//visibility:public"],
+)

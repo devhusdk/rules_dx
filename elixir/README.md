@@ -62,23 +62,29 @@ Each directory with a `mix.exs` gets:
 - one `elixir_app` from `lib/**/*.ex`;
 - one `elixir_test` from `test/**/*_test.exs` and `test/test_helper.exs`.
 
-An umbrella root gets no rule. A module used in code resolves to the
+An umbrella root gets neither. A module used in code resolves to the
 `elixir_app` that defines it, or to the locked Hex package named after it:
 `Jason` is `jason`, `Phoenix.LiveView` is `phoenix_live_view`. Modules that
 ship with Elixir need no dependency.
+
+The other Elixir files, such as `mix.exs`, `.formatter.exs` and `config/*.exs`,
+go in an `elixir_library` named `elixir_files`, also in an umbrella root. It
+compiles nothing: it lists the files for `dx format` and `dx lint`. See
+[Files that are only checked](https://devhusdk.github.io/rules_dx/docs/cli/commands/generate.html#files-that-are-only-checked).
 
 What `dx generate` reads and skips:
 
 - From `mix.exs` it reads only `app:`, `version:` and `mod:`. They fill
   `app_version` and `app_module` when the rule has none, and `app_name` when
   the application is not named like the rule.
-- It does not read `config/*.exs`. Put runtime settings in `app_env`.
+- It takes no settings from `config/*.exs`. Put runtime settings in `app_env`.
 - It compiles only `lib/`. `test/support` is not compiled.
 - An existing `elixir_app` of the same application keeps its name and other
   attributes. It must have a `name`.
 - It does not find Erlang dependencies such as `:jsx`. Add them to `deps`
   with a `# keep` comment.
-- It leaves directories without a `mix.exs` as you wrote them.
+- In a directory without a `mix.exs` it leaves your `elixir_app` and
+  `elixir_test` as you wrote them.
 - `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
@@ -142,6 +148,7 @@ the compiler does not.
 - Each finding is a warning named `dialyzer/<rule>`.
 - The sources of an `elixir_test` are not checked. dx prints a note that names
   them.
+- An `elixir_library` has no type check, because it compiles nothing.
 - Silence one with `@dialyzer {:nowarn_function, name: arity}`.
 
 To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to
@@ -160,7 +167,7 @@ Use `dx format` or `dx typecheck` for the other checks.
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 
 Each Elixir target also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+`<name>.typecheck`. An `elixir_library` has no `<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
 target with one of them, Bazel stops with an error that the name is already used.
 Rename your target, or turn that check off with its tag.
 

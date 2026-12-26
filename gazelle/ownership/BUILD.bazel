@@ -5,7 +5,9 @@ load("@rules_dx//core:defs.bzl", "css_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
+load("//elixir:defs.bzl", "elixir_library")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
+load("//powershell:defs.bzl", "powershell_source_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -138,6 +140,46 @@ css_library(
     srcs = [
         "testdata/web_files/plain/sub/old.less",
         "testdata/web_files/plain/theme.scss",
+    ],
+)
+
+elixir_library(
+    name = "golden_elixir",
+    srcs = [
+        "testdata/script_files/app/.formatter.exs",
+        "testdata/script_files/app/config/config.exs",
+        "testdata/script_files/app/lib/app.ex",
+        "testdata/script_files/app/mix.exs",
+        "testdata/script_files/app/test/app_test.exs",
+        "testdata/script_files/default_sources/lib/app.ex",
+        "testdata/script_files/default_sources/seed.exs",
+        "testdata/script_files/dependency_listed/deps/dep/mix.exs",
+        "testdata/script_files/dependency_listed/mix.exs",
+        "testdata/script_files/joined_app/lib/joined.ex",
+        "testdata/script_files/joined_app/mix.exs",
+        "testdata/script_files/umbrella/.formatter.exs",
+        "testdata/script_files/umbrella/_build/dev/lib/dep/mix.exs",
+        "testdata/script_files/umbrella/config/config.exs",
+        "testdata/script_files/umbrella/deps/dep/mix.exs",
+        "testdata/script_files/umbrella/mix.exs",
+    ],
+)
+
+powershell_source_library(
+    name = "golden_powershell",
+    srcs = [
+        "testdata/script_files/joined_module/Greeting.ps1",
+        "testdata/script_files/joined_module/Joined.psd1",
+        "testdata/script_files/joined_module/Joined.psm1",
+        "testdata/script_files/left_module/Greeting.ps1",
+        "testdata/script_files/mapped/Greeting.ps1",
+        "testdata/script_files/mapped/Mapped.psm1",
+        "testdata/script_files/mapped/Start.ps1",
+        "testdata/script_files/powershell_files/Named.psm1",
+        "testdata/script_files/scripts/PSGallery.requirements.psd1",
+        "testdata/script_files/scripts/Settings.psd1",
+        "testdata/script_files/scripts/Start.ps1",
+        "testdata/script_files/scripts/tools/Stop.ps1",
     ],
 )
 

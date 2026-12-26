@@ -25,4 +25,9 @@ def elixir_skip_notes_tests(name, **kwargs):
         target_under_test = "//elixir/tests/fixtures/elixir_app/stock",
         **kwargs,
     )
-    native.test_suite(name = name, tests = [name + "_test", name + "_app"])
+    _notes_test(
+        name = name + "_library",
+        target_under_test = "//elixir/tests/conformance:loose",
+        **kwargs,
+    )
+    native.test_suite(name = name, tests = [name + "_test", name + "_app", name + "_library"])

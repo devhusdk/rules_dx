@@ -62,6 +62,13 @@ $path = Resolve-BazelRunfile '_main/app/data.txt'
 modules and a `powershell_test` per `*.Tests.ps1` script. The
 `powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
 
+A PowerShell file that no other target lists goes in a
+`powershell_source_library` named `powershell_files`, so dx checks it. When a module in
+the directory starts to use the script, the script moves to the target of the module. If a
+script has a `using module` line, add the module to `deps` by hand. `dx generate` keeps
+these `deps`. See
+[Files that are only checked](https://devhusdk.github.io/rules_dx/docs/cli/commands/generate.html#files-that-are-only-checked).
+
 ## Quality
 
 ### Pester

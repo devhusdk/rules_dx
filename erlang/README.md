@@ -51,10 +51,18 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 - `-include_lib("kv/include/kv.hrl")` adds the `erlang_app` of `kv`, or the
   `kv` package in `hex.lock.json`, to `deps`. For any other application, add a
   line such as `# gazelle:resolve erlang app:kv //third_party/kv`. Without one,
-  generation fails, also when the include is in an `-ifdef`. To leave an
-  application out of `deps`, add `# gazelle:dx_ignore_import erlang app:kv`.
+  generation fails. To leave an application out of `deps`, add
+  `# gazelle:dx_ignore_import erlang app:kv`.
   A path to a header of the package itself, such as
   `-include_lib("include/kv.hrl")`, adds nothing.
+- Code that an `-ifdef` or `-ifndef` turns off adds nothing. A macro is on when
+  the file or a header of the package defines it, or when `erl_opts` in
+  `rebar.config` or `erlc_opts` of the `erlang_app` do. Both branches count
+  when `dx generate` cannot tell: for `-if` and `-elif`, after an include of a
+  header from another application, for a macro that only a rebar3 profile or
+  platform defines, and next to a `rebar.config.script`.
+- `TEST` is on in test files. A module that `src` calls only under `TEST` goes
+  to `deps` when a target or package provides it, and is no error otherwise.
 - OTP applications other than kernel and stdlib go to `extra_apps`.
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.

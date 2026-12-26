@@ -20,8 +20,9 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-use crate::update_graph::Graph;
+use crate::update_graph::{Graph, package_link};
 use crate::update_outdated::module_files;
+use crate::update_peers::Peers;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Unused {
@@ -344,7 +345,7 @@ fn underscored(text: &str) -> String {
         .collect()
 }
 
-fn dep_keys(ecosystem: Ecosystem, dir: &str, dep: &DeclaredDep) -> Vec<String> {
+fn dep_keys(ecosystem: Ecosystem, dep: &DeclaredDep) -> Vec<String> {
     match ecosystem {
         Ecosystem::Cargo => vec![
             format!(":{}", dep.hub),
@@ -352,10 +353,10 @@ fn dep_keys(ecosystem: Ecosystem, dir: &str, dep: &DeclaredDep) -> Vec<String> {
             format!(":{}", dep.hub.replace('_', "-")),
         ],
         Ecosystem::Uv => vec![dx_depcheck::normalize_py(&dep.hub)],
-        Ecosystem::Npm => vec![format!("{dir}:node_modules/{}", dep.hub)],
         Ecosystem::Maven => vec![format!(":{}", underscored(&dep.hub))],
         Ecosystem::Nuget => vec![dep.hub.to_lowercase()],
         Ecosystem::Bazel
+        | Ecosystem::Npm
         | Ecosystem::Ruby
         | Ecosystem::PowerShell
         | Ecosystem::Go
@@ -441,6 +442,7 @@ fn find_in_graph(
     (hub, eco): (&Hub, Language),
     manifest: &str,
     declared: Vec<DeclaredDep>,
+    peers: &Peers<'_>,
     out: &mut Findings,
 ) -> Result<(), DxError> {
     let ecosystem = target.set.ecosystem;
@@ -478,7 +480,7 @@ fn find_in_graph(
         let deps = graph.direct_deps()?;
         let labels = hub_labels(ecosystem, scope, graph)?;
         for dep in declared {
-            let keys = dep_keys(ecosystem, dir, &dep);
+            let keys = dep_keys(ecosystem, &dep);
             let known: Vec<&(String, String)> = labels
                 .iter()
                 .filter(|&(key, _)| keys.contains(key))
@@ -514,17 +516,25 @@ fn find_in_graph(
         out.unchecked.push(unchecked(Lacking::Hub));
         return Ok(());
     }
+    let mut idle = Vec::new();
     for dep in declared {
-        for key in dep_keys(ecosystem, dir, &dep) {
-            let label = dep_label("", &key);
-            if !links.knows(&label) {
-                out.unchecked.push(unchecked(Lacking::Label {
-                    line: dep.line,
-                    name: dep.name.clone(),
-                }));
-            } else if !links.uses(&label) {
-                out.unused.push(unused(dep.clone(), Some(label)));
-            }
+        let label = package_link(dir, &dep.hub);
+        if !links.knows(&label) {
+            out.unchecked.push(unchecked(Lacking::Label {
+                line: dep.line,
+                name: dep.name,
+            }));
+        } else if !links.uses(&label) {
+            idle.push((dep, label));
+        }
+    }
+    if idle.is_empty() {
+        return Ok(());
+    }
+    let needed = peers.needed(dir, &links)?;
+    for (dep, label) in idle {
+        if !needed.contains(dep.hub.as_str()) {
+            out.unused.push(unused(dep, Some(label)));
         }
     }
     Ok(())
@@ -579,6 +589,7 @@ pub(super) fn find(
             continue;
         };
         let inherited = inherited_crates(workspace, &target.set)?;
+        let peers = Peers::new(workspace, &target.set);
         for manifest in &target.set.manifests {
             let hub = hub_of(workspace, &target.set, manifest)?;
             if matches!(hub, Hub::Scanned) {
@@ -588,7 +599,15 @@ pub(super) fn find(
             }
             let mut declared = declared_deps(workspace, &target.set, eco, manifest, &inherited)?;
             declared.retain(|dep| dep.origin == Origin::Registry && wanted(target, &dep.name));
-            find_in_graph(&graph, target, (&hub, eco), manifest, declared, &mut out)?;
+            find_in_graph(
+                &graph,
+                target,
+                (&hub, eco),
+                manifest,
+                declared,
+                &peers,
+                &mut out,
+            )?;
         }
     }
     out.unused.sort_by(|left_value, second| {
@@ -746,12 +765,7 @@ fn missing_hubs(
     let mut known = BTreeSet::new();
     for manifest in &target.set.manifests {
         let declared = declared_deps(workspace, &target.set, eco, manifest, &inherited)?;
-        let dir = manifest_dir(manifest);
-        known.extend(
-            declared
-                .iter()
-                .flat_map(|dep| dep_keys(ecosystem, dir, dep)),
-        );
+        known.extend(declared.iter().flat_map(|dep| dep_keys(ecosystem, dep)));
         if let Hub::Labels { scope, .. } = hub_of(workspace, &target.set, manifest)? {
             let _new = scopes.insert(scope);
         }
@@ -964,6 +978,14 @@ mod tests {
             }),
             request: Selection::Full,
         }
+    }
+
+    fn npm_target(root: &Path, dir: &str, lock: (&str, &str)) -> ResolvedTarget {
+        write_file(root, lock.0, lock.1);
+        let manifest = format!("{dir}/{}", manifest_of(Ecosystem::Npm));
+        let mut found = target(dir, Ecosystem::Npm, &manifest);
+        found.set.locks = vec![lock.0.to_owned()];
+        found
     }
 
     fn at_hub(ecosystem: &str, text: &str) -> String {
@@ -1253,7 +1275,14 @@ mod tests {
             &manifest,
             "{\n  \"dependencies\": {\n    \"@types/node\": \"1.0.0\",\n    \"left-pad\": \"1.0.0\"\n  }\n}\n",
         );
-        let resolved = [target("web", Ecosystem::Npm, &manifest)];
+        let resolved = [npm_target(
+            root,
+            "web",
+            (
+                "web/pnpm-lock.yaml",
+                "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      '@types/node': {specifier: 1.0.0, version: 1.0.0}\n      left-pad: {specifier: 1.0.0, version: 1.0.0}\npackages:\n  '@types/node@1.0.0': {}\n  left-pad@1.0.0: {}\n",
+            ),
+        )];
         let cases: [Case<'_>; 7] = [
             (
                 "linked only",
@@ -1303,7 +1332,14 @@ mod tests {
             &manifest,
             "{\n  \"dependencies\": {\n    \"lodash\": \"4.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
         );
-        let resolved = [target("lib", Ecosystem::Npm, &manifest)];
+        let resolved = [npm_target(
+            root,
+            "lib",
+            (
+                "pnpm-lock.yaml",
+                "lockfileVersion: '9.0'\nimporters:\n  app:\n    dependencies:\n      '@acme/lib': {specifier: 'workspace:*', version: 'link:../lib'}\n  lib:\n    dependencies:\n      lodash: {specifier: 4.0.0, version: 4.0.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\npackages:\n  lodash@4.0.0: {}\n  react@18.0.0: {}\n",
+            ),
+        )];
         let cases: [Case<'_>; 4] = [
             ("its link", &[LIB_LINK], &["react"]),
             ("its scope", &["//app:node_modules/@acme"], &["react"]),
@@ -1327,6 +1363,168 @@ mod tests {
             };
             let found = find(root, &resolved, &query, &[]).expect("links");
             assert_eq!(names(&found), want, "{name}");
+        }
+    }
+
+    const PEER_LOCK: &str = "\
+lockfileVersion: '9.0'
+settings: {autoInstallPeers: false}
+importers:
+  .:
+    dependencies:
+      react: {specifier: 18.0.0, version: 18.0.0}
+      left-pad: {specifier: 1.0.0, version: 1.0.0}
+  web:
+    dependencies:
+      left-pad: {specifier: 1.0.0, version: 1.0.0}
+      react: {specifier: 18.0.0, version: 18.0.0}
+      react-dom: {specifier: 18.0.0, version: 18.0.0(react@18.0.0)}
+      typescript: {specifier: 5.0.0, version: 5.0.0}
+      ui: {specifier: 1.0.0, version: 1.0.0(react-dom@18.0.0(react@18.0.0))(typescript@5.0.0)}
+  docs:
+    dependencies:
+      react-dom: {specifier: 18.0.0, version: 18.0.0(react@18.0.0)}
+packages:
+  left-pad@1.0.0: {}
+  react@18.0.0: {}
+  react-dom@18.0.0:
+    peerDependencies: {react: ^18.0.0}
+  typescript@5.0.0: {}
+  ui@1.0.0:
+    peerDependencies: {react-dom: '*', typescript: '*'}
+    peerDependenciesMeta: {typescript: {optional: true}}
+";
+
+    #[test]
+    fn a_declared_peer_of_a_used_package_is_used() {
+        type Case<'input> = (
+            &'input str,
+            &'input str,
+            &'input [&'input str],
+            &'input [&'input str],
+        );
+        let links = [
+            "//:node_modules/left-pad",
+            "//:node_modules/react",
+            "//docs:node_modules/react-dom",
+            "//web:node_modules/left-pad",
+            "//web:node_modules/react",
+            "//web:node_modules/react-dom",
+            "//web:node_modules/typescript",
+            "//web:node_modules/ui",
+        ];
+        let web = "{\"dependencies\": {\"left-pad\": \"1.0.0\", \"react\": \"18.0.0\", \"react-dom\": \"18.0.0\", \"typescript\": \"5.0.0\", \"ui\": \"1.0.0\"}}\n";
+        let top = "{\"dependencies\": {\"left-pad\": \"1.0.0\", \"react\": \"18.0.0\"}}\n";
+        let cases: [Case<'_>; 6] = [
+            (
+                "a peer",
+                "web/package.json",
+                &["//web:node_modules/react-dom"],
+                &["left-pad", "typescript", "ui"],
+            ),
+            (
+                "a peer, its own peer and an optional peer",
+                "web/package.json",
+                &["//web:node_modules/ui"],
+                &["left-pad"],
+            ),
+            (
+                "a package that names no peer",
+                "web/package.json",
+                &["//web:node_modules/react"],
+                &["left-pad", "react-dom", "typescript", "ui"],
+            ),
+            (
+                "nothing",
+                "web/package.json",
+                &[],
+                &["left-pad", "react", "react-dom", "typescript", "ui"],
+            ),
+            (
+                "a peer only the root declares",
+                "package.json",
+                &["//docs:node_modules/react-dom"],
+                &["left-pad"],
+            ),
+            (
+                "a peer the package declares itself",
+                "package.json",
+                &["//web:node_modules/react-dom"],
+                &["left-pad", "react"],
+            ),
+        ];
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        write_file(root, "pnpm-lock.yaml", PEER_LOCK);
+        write_file(root, "package.json", top);
+        write_file(root, "web/package.json", web);
+        for (name, manifest, inputs, want) in cases {
+            let mut resolved = target("web", Ecosystem::Npm, manifest);
+            resolved.set.locks = vec!["pnpm-lock.yaml".to_owned()];
+            let mut rules: Vec<(&str, &[&str])> = vec![("//web:bin", inputs)];
+            rules.extend(links.iter().map(|&link| (link, &[][..])));
+            let query = GraphRules {
+                hub: "",
+                rules: &rules,
+            };
+            let found = find(root, core::slice::from_ref(&resolved), &query, &[]).expect(name);
+            assert_eq!(names(&found), want, "{name}");
+            assert_eq!(found.unchecked, [], "{name}");
+            resolved.request = Selection::Packages(vec!["react".to_owned()]);
+            let selected = find(root, &[resolved], &query, &[]).expect(name);
+            let react: Vec<&str> = want.iter().copied().filter(|dep| *dep == "react").collect();
+            assert_eq!(names(&selected), react, "{name}");
+        }
+    }
+
+    #[test]
+    fn an_npm_lock_dx_cannot_use_is_an_error_and_not_an_unused_package() {
+        enum Content {
+            Directory,
+            Missing,
+            Text(&'static str),
+        }
+        const LOCK: &str = "web/pnpm-lock.yaml";
+        const USED: &str = "//web:node_modules/react-dom";
+        for (content, kind) in [
+            (Content::Missing, ErrorKind::Failure),
+            (Content::Directory, ErrorKind::Infra),
+            (Content::Text(""), ErrorKind::Failure),
+            (Content::Text("importers: [\n"), ErrorKind::Failure),
+            (
+                Content::Text("lockfileVersion: '9.0'\n"),
+                ErrorKind::Failure,
+            ),
+            (
+                Content::Text(
+                    "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      react-dom: {specifier: 18.0.0, version: 18.0.0}\n",
+                ),
+                ErrorKind::Failure,
+            ),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let root = dir.path();
+            write_file(
+                root,
+                "web/package.json",
+                "{\"dependencies\": {\"react\": \"18.0.0\", \"react-dom\": \"18.0.0\"}}\n",
+            );
+            match content {
+                Content::Directory => fs::create_dir_all(root.join(LOCK)).unwrap(),
+                Content::Missing => {}
+                Content::Text(text) => write_file(root, LOCK, text),
+            }
+            let mut resolved = target("web", Ecosystem::Npm, "web/package.json");
+            resolved.set.locks = vec![LOCK.to_owned()];
+            let query = GraphRules {
+                hub: "",
+                rules: &[
+                    ("//web:bin", &[USED]),
+                    (USED, &[]),
+                    ("//web:node_modules/react", &[]),
+                ],
+            };
+            assert_unread(find(root, &[resolved], &query, &[]), kind, LOCK);
         }
     }
 
@@ -1523,8 +1721,15 @@ mod tests {
                 &manifest,
                 "{\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
             );
-            resolved.push(target("npm", Ecosystem::Npm, &manifest));
+            let mut set = target("npm", Ecosystem::Npm, &manifest);
+            set.set.locks = vec!["pnpm-lock.yaml".to_owned()];
+            resolved.push(set);
         }
+        write_file(
+            root,
+            "pnpm-lock.yaml",
+            "lockfileVersion: '9.0'\nimporters:\n  web:\n    dependencies:\n      left-pad: {specifier: 1.0.0, version: 1.0.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\npackages:\n  left-pad@1.0.0: {}\n  react@18.0.0: {}\n",
+        );
         let serde = at_hub("cargo", "@{hub}//serde:serde");
         let query = GraphRules {
             hub: &at_hub("cargo", "@{hub}//serde:serde\n@{hub}//regex:regex\n"),

@@ -201,6 +201,10 @@ impl<'q> Graph<'q> {
     }
 }
 
+pub(super) fn package_link(dir: &str, name: &str) -> String {
+    format!("//{dir}:{LINKS}/{name}")
+}
+
 fn main_package(label: &str) -> Option<&str> {
     Some(label.strip_prefix("//")?.split_once(':')?.0)
 }

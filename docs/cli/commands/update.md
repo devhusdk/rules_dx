@@ -70,7 +70,7 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - `go` sets compare a freshly generated `go.sum` with the committed one.
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
-- When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. When sets share `MODULE.bazel` and one of them was updated, dx keeps that file's edits for the updated sets, and the line of the failed set tells you to check it with `git diff`. If dx cannot put a file back, the line names the file and what to do.
+- When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. When sets share `MODULE.bazel` and one of them was updated, dx keeps the edits of the updated sets and puts the `maven.install` calls of the failed set back: `MODULE.bazel (this set's edits undone)`. If dx cannot put a file back, the line names the file and what to do.
 - When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune`, `--add-missing` or the add of a named package fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
 - When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
 - If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
@@ -220,6 +220,7 @@ Unused dependencies:
 
 - Every set except `bicep` is checked. JSON emits an `update_unused` warning with `scope` `<set>:<name>`.
 - `cargo`, `maven`, `npm`, `nuget` and `uv` sets: an entry is unused when no target depends on its label. For `npm` that is its `node_modules` label, for the others its label in the hub. dx reads the direct inputs of the workspace's targets without loading their dependencies, so `build.rs` and `select` branches count. A crate also counts as used through its binary tool label (`@crates//ripgrep__rg`), and an npm package through the ESLint config that imports it. The dependencies of a workspace package count as used when a target uses that package.
+- An `npm` package that a used package needs as a peer counts as used too, also when the peer is optional. dx reads the peers from `pnpm-lock.yaml`.
 - The line names the label to add if you need the package:
 
   ```text
@@ -234,6 +235,7 @@ Unused dependencies:
   not checked: npm: tools/package.json: no targets under tools
   ```
 
+- When dx needs the peers and cannot read `pnpm-lock.yaml`, the run fails and names the lock. It does not report the packages as unused.
 - When Bazel cannot read your BUILD files, the run fails with `cannot read the build graph` and Bazel's error. It still lists the outdated packages and failed lookups it found, and JSON emits an `update_failed` error.
 - Other sets: an entry is unused when no source under the manifest's directory uses it and no target's deps name it. It prints `unused: <set>: <name> (declared in <manifest>:<line>)`.
 - Entries in the manifest's own ignore list are not reported: `ignored` in `[package.metadata.cargo-machete]` or `[workspace.metadata.cargo-machete]` for `cargo`, `[tool.deptry.per_rule_ignores] DEP002` for `uv`.

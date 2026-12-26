@@ -84,12 +84,15 @@ type dispatchLang struct {
 	configs  []*config.Config
 	snapshot common.BuildSnapshot
 	deleted  []func()
-	filter   func([]common.GenerationError) []common.GenerationError
+	updated  []string
+	filter   Filter
 }
+
+type Filter func(updated []string, errs []common.GenerationError) []common.GenerationError
 
 func NewLanguage() language.Language { return &dispatchLang{} }
 
-func NewFilteredLanguage(filter func([]common.GenerationError) []common.GenerationError) language.Language {
+func NewFilteredLanguage(filter Filter) language.Language {
 	return &dispatchLang{filter: filter}
 }
 
@@ -108,6 +111,7 @@ func (l *dispatchLang) Before(context.Context) {
 	common.TakeSkippedFiles()
 	common.TakeUncheckedFiles()
 	l.deleted = nil
+	l.updated = nil
 	l.snapshot.Reset()
 	l.configs = nil
 	l.manifest = nil
@@ -262,7 +266,7 @@ func (l *dispatchLang) collectUsedIgnores() []common.IgnoredImport {
 func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 	common.Errors.Add(l.errors...)
 	if l.filter != nil {
-		common.Errors.Add(l.filter(common.Errors.Drain())...)
+		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
 	}
 	all := common.Errors.Take()
 	if len(all) == 0 {
@@ -311,6 +315,7 @@ func (*dispatchLang) Name() string { return languageName }
 func (*dispatchLang) Kinds() map[string]rule.KindInfo { return nil }
 
 func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
+	l.updated = append(l.updated, args.Rel)
 	if args.Config != nil {
 		l.configs = append(l.configs, args.Config)
 	}

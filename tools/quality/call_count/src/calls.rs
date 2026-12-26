@@ -1,13 +1,17 @@
+use alloc::collections::BTreeSet;
 use core::ops::Range;
 
 use starlark_syntax::codemap::Span;
-use starlark_syntax::syntax::ast::{ArgumentP, AstExpr, AstLiteral, AstStmt, ExprP, StmtP};
+use starlark_syntax::syntax::ast::{ArgumentP, AstExpr, AstLiteral, AstStmt, BinOp, ExprP, StmtP};
 use starlark_syntax::syntax::{AstModule, Dialect};
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+const SOURCE_ARGS: [&str; 5] = ["crate", "hdrs", "main", "src", "srcs"];
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Call {
     pub function: String,
     pub name: Option<String>,
+    pub sources: BTreeSet<String>,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -57,23 +61,21 @@ fn read_statement(text: &str, statement: &AstStmt) -> Option<(Range<usize>, Call
 
 fn read_call(text: &str, expr: &AstExpr) -> Option<Call> {
     if let ExprP::Call(ref function, ref args) = expr.node {
-        let name = args.args.iter().find_map(|arg| match arg.node {
-            ArgumentP::Named(ref key, ref value) if key.node == "name" => Some(value),
-            ArgumentP::Named(..)
-            | ArgumentP::Positional(_)
-            | ArgumentP::Args(_)
-            | ArgumentP::KwArgs(_) => None,
-        });
-        return Some(Call {
+        let mut call = Call {
             function: source(text, function),
-            name: name.map(|value| {
-                if let ExprP::Literal(AstLiteral::String(ref literal)) = value.node {
-                    literal.node.clone()
-                } else {
-                    source(text, value)
+            name: None,
+            sources: BTreeSet::new(),
+        };
+        for arg in &args.args {
+            if let ArgumentP::Named(ref key, ref value) = arg.node {
+                if key.node == "name" {
+                    call.name = Some(value_text(text, value));
+                } else if SOURCE_ARGS.contains(&key.node.as_str()) {
+                    call.sources.extend(items(text, value));
                 }
-            }),
-        });
+            }
+        }
+        return Some(call);
     }
     if let ExprP::ListComprehension(ref item, ..) = expr.node {
         return read_call(text, item);
@@ -85,6 +87,33 @@ fn read_call(text: &str, expr: &AstExpr) -> Option<Call> {
         return read_call(text, &parts.1).or_else(|| read_call(text, &parts.2));
     }
     None
+}
+
+fn items(text: &str, value: &AstExpr) -> Vec<String> {
+    if let ExprP::List(ref items) = value.node {
+        return items.iter().map(|item| value_text(text, item)).collect();
+    }
+    let parts: Vec<&AstExpr> = if let ExprP::Op(ref left, BinOp::Add, ref right) = value.node {
+        vec![left, right]
+    } else if let ExprP::Call(_, ref args) = value.node {
+        args.args.iter().map(|arg| arg.node.expr()).collect()
+    } else if let ExprP::Dict(ref entries) = value.node {
+        entries.iter().map(|(_, files)| files).collect()
+    } else {
+        return vec![value_text(text, value)];
+    };
+    parts
+        .into_iter()
+        .flat_map(|part| items(text, part))
+        .collect()
+}
+
+fn value_text(text: &str, value: &AstExpr) -> String {
+    if let ExprP::Literal(AstLiteral::String(ref literal)) = value.node {
+        literal.node.clone()
+    } else {
+        source(text, value)
+    }
 }
 
 fn source(text: &str, expr: &AstExpr) -> String {
@@ -102,11 +131,20 @@ fn offset<T: TryInto<usize>>(value: T) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{BuildFile, Call, read};
+    use alloc::collections::BTreeSet;
 
     fn call(function: &str, name: Option<&str>) -> Call {
         Call {
             function: function.to_owned(),
             name: name.map(str::to_owned),
+            sources: BTreeSet::new(),
+        }
+    }
+
+    fn call_with(function: &str, name: &str, sources: &[&str]) -> Call {
+        Call {
+            sources: sources.iter().map(|&source| source.to_owned()).collect(),
+            ..call(function, Some(name))
         }
     }
 
@@ -126,7 +164,7 @@ mod tests {
             ),
             (
                 "# gazelle:lang go\na(\n    srcs = [b(\"é\")],  # c\n    name = \"x\",\n)  # d\n# e\n",
-                vec![call("a", Some("x"))],
+                vec![call_with("a", "x", &["b(\"é\")"])],
                 "# gazelle:lang go\n  # d\n# e\n",
             ),
             (
@@ -142,6 +180,16 @@ mod tests {
                 "[a(name = n) for n in N]\n[(a(name = n), b(name = n)) for n in N if n]\n[[c(n) for n in m] for m in N]\n",
                 vec![call("a", Some("n")), call("a", Some("n")), call("c", None)],
                 "\n\n\n",
+            ),
+            (
+                "a(name = \"x\", srcs = [\"b.rs\", \"a.rs\"], crate = \":c\", deps = [\"d\"])\n",
+                vec![call_with("a", "x", &[":c", "a.rs", "b.rs"])],
+                "\n",
+            ),
+            (
+                "a(name = \"x\", srcs = [\"a.rs\"] + on_unix([\"b.rs\"]) + select({\"//c\": [\"d.rs\"]}) + E)\n",
+                vec![call_with("a", "x", &["E", "a.rs", "b.rs", "d.rs"])],
+                "\n",
             ),
             (
                 "a(name = \"x\") if N else None\n",

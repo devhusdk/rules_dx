@@ -11,17 +11,22 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/dispatch"
 )
 
-const envFailures = "PARTIAL_GAZELLE_FAILURES"
+const envReport = "PARTIAL_GAZELLE_REPORT"
 
 type failure struct {
 	Package string `json:"package"`
 	Error   string `json:"error"`
 }
 
-func NewLanguage() language.Language { return dispatch.NewFilteredLanguage(recordFailures) }
+type report struct {
+	Updated  []string  `json:"updated"`
+	Failures []failure `json:"failures"`
+}
 
-func recordFailures(errs []common.GenerationError) []common.GenerationError {
-	failures := []failure{}
+func NewLanguage() language.Language { return dispatch.NewFilteredLanguage(recordRun) }
+
+func recordRun(updated []string, errs []common.GenerationError) []common.GenerationError {
+	run := report{Updated: append([]string{}, updated...), Failures: []failure{}}
 	var fatal []common.GenerationError
 	for _, err := range errs {
 		if err.Kind == common.KindUnresolvedImport || err.Kind == common.KindAmbiguousImport {
@@ -35,20 +40,20 @@ func recordFailures(errs []common.GenerationError) []common.GenerationError {
 			fatal = append(fatal, err)
 			continue
 		}
-		failures = append(failures, failure{Package: pkg.Rel, Error: common.Report([]common.GenerationError{err})[0]})
+		run.Failures = append(run.Failures, failure{Package: pkg.Rel, Error: common.Report([]common.GenerationError{err})[0]})
 	}
-	if err := writeFailures(failures); err != nil {
+	if err := run.write(); err != nil {
 		fatal = append(fatal, common.GenerationError{Message: err.Error()})
 	}
 	return fatal
 }
 
-func writeFailures(failures []failure) error {
-	path := os.Getenv(envFailures)
+func (r report) write() error {
+	path := os.Getenv(envReport)
 	if path == "" {
-		return fmt.Errorf("%s names no file for the packages that failed", envFailures)
+		return fmt.Errorf("%s names no file for the report", envReport)
 	}
-	data, err := json.Marshal(failures)
+	data, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}

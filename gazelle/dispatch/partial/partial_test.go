@@ -10,10 +10,10 @@ import (
 )
 
 func TestOnlyAnErrorWithoutAPackageStaysFatal(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "failures.json")
-	t.Setenv(envFailures, path)
+	path := filepath.Join(t.TempDir(), "report.json")
+	t.Setenv(envReport, path)
 	lost := common.GenerationError{Language: "go", Message: "go: no package"}
-	got := recordFailures([]common.GenerationError{
+	got := recordRun([]string{"", "a"}, []common.GenerationError{
 		{Package: common.InPackage("a"), Kind: common.KindUnresolvedImport, Message: "unresolved"},
 		{Package: common.InPackage("a"), Kind: common.KindAmbiguousImport, Message: "ambiguous"},
 		{Package: common.InPackage("b"), Message: "own"},
@@ -27,16 +27,16 @@ func TestOnlyAnErrorWithoutAPackageStaysFatal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"package":"b","error":"//b: own"},{"package":"","error":"//c: found from the root"}]`
+	want := `{"updated":["","a"],"failures":[{"package":"b","error":"//b: own"},{"package":"","error":"//c: found from the root"}]}`
 	if string(data) != want {
-		t.Errorf("failures = %s, want %s", data, want)
+		t.Errorf("report = %s, want %s", data, want)
 	}
 }
 
-func TestFailuresThatCannotBeRecordedAreFatal(t *testing.T) {
-	for _, path := range []string{"", filepath.Join(t.TempDir(), "missing", "failures.json")} {
-		t.Setenv(envFailures, path)
-		if got := recordFailures(nil); len(got) != 1 || got[0].Package.Known {
+func TestAReportThatCannotBeWrittenIsFatal(t *testing.T) {
+	for _, path := range []string{"", filepath.Join(t.TempDir(), "missing", "report.json")} {
+		t.Setenv(envReport, path)
+		if got := recordRun(nil, nil); len(got) != 1 || got[0].Package.Known {
 			t.Errorf("%q: fatal = %+v, want one error without a package", path, got)
 		}
 	}

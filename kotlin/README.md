@@ -3,6 +3,24 @@
 This directory helps you build, run and test Kotlin code with rules_dx.
 The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html) shows setup, every rule and the tools dx runs.
 
+## Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each `kotlin_library`, `kotlin_binary` and `kotlin_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `kotlin_fuzz_test` and `kotlin_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Dependencies
 
 ### Internal members

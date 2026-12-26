@@ -1,9 +1,11 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -71,11 +73,37 @@ erlang_test(
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
+erlang_app(
+    name = "typecheck_dirty",
+    srcs = ["quality/typecheck_dirty.erl"],
+    app_description = "Conformance typecheck fixture.",
+    app_version = "1.0.0",
+    tags = ["manual"],
+)
+
+erlang_app(
+    name = "old_os",
+    srcs = ["quality/old_os.erl"],
+    app_version = "1.0.0",
+    min_os = {"macos": "15.0"},
+)
+
+erlang_app(
+    name = "no_lint",
+    srcs = ["quality/no_lint.erl"],
+    app_version = "1.0.0",
+    tags = ["no-lint"],
+)
+
+erlang_escript_archive(
+    name = "source_escript",
+    srcs = ["quality/source_escript.erl"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "greet.erl",
     cross_runfile = "escript",
     cross_runfile_platforms = EMULATED_BY,
@@ -117,6 +145,56 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": [],
+            "lint": [],
+            "typecheck": [],
+        },
+        owner = owner,
+        target = target,
+    )
+    for owner, target in [
+        ("hello_app", "hello_app"),
+        ("hello_app_test_app", "hello_app_test_app"),
+        ("lint_clean", "lint_clean"),
+        ("old_os", "old_os_min_os"),
+        ("pass_subject_test", "pass_subject_test"),
+        ("source_escript", "source_escript"),
+    ]
+]
+
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["erlang"],
+    owner = "hello_app",
+)
+
+starlark_test(
+    name = "no_lint_checks",
+    size = "small",
+    checks = [expect_equal(
+        "a no-lint owner has the other check targets",
+        declared_check_kinds("no_lint"),
+        [
+            "format",
+            "typecheck",
+        ],
+    )],
+    mode = "load",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "erlang",
+    line = 5,
+    rule = "invalid_contract",
+    source = "quality/typecheck_dirty.erl",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

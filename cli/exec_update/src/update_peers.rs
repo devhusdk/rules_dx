@@ -88,13 +88,12 @@ impl<'set> Peers<'set> {
             located(path, None, DxError::failure(message))
         };
         let locked = entries.ok_or_else(|| stale(&format!("no importer for {manifest}")))?;
-        let missing: Vec<String> =
-            dx_depcheck::declared(self.eco, &self.workspace.join(manifest))
-                .map_err(|error| depcheck_failed(self.workspace, manifest, None, error))?
-                .into_iter()
-                .map(|dep| dep.hub)
-                .filter(|name| locked.iter().all(|entry| entry.name != *name))
-                .collect();
+        let missing: Vec<String> = dx_depcheck::declared(self.eco, &self.workspace.join(manifest))
+            .map_err(|error| depcheck_failed(self.workspace, manifest, None, error))?
+            .into_iter()
+            .map(|dep| dep.hub)
+            .filter(|name| locked.iter().all(|entry| entry.name != *name))
+            .collect();
         if missing.is_empty() {
             return Ok(());
         }

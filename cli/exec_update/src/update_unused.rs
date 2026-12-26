@@ -1807,7 +1807,7 @@ snapshots:
         write_file(
             root,
             "pnpm-lock.yaml",
-            "lockfileVersion: '9.0'\nimporters:\n  web:\n    dependencies:\n      left-pad: {specifier: 1.0.0, version: 1.0.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\npackages:\n  left-pad@1.0.0: {}\n  react@18.0.0: {}\n",
+            "lockfileVersion: '9.0'\nimporters:\n  web:\n    dependencies:\n      left-pad: {specifier: 1.0.0, version: 1.0.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\npackages:\n  left-pad@1.0.0: {}\n  react@18.0.0: {}\nsnapshots:\n  left-pad@1.0.0: {}\n  react@18.0.0: {}\n",
         );
         let serde = at_hub("cargo", "@{hub}//serde:serde");
         let query = GraphRules {

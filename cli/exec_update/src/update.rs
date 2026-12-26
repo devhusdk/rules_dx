@@ -846,7 +846,7 @@ mod tests {
         fs::write(dir.path().join("web/index.js"), source).unwrap();
         fs::write(
             dir.path().join(&lock_path),
-            "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      left-pad: {specifier: 1.3.0, version: 1.3.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n",
+            "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      left-pad: {specifier: 1.3.0, version: 1.3.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n\nsnapshots:\n\n  left-pad@1.3.0: {}\n\n  react@18.0.0: {}\n",
         )
         .unwrap();
         let registry = Registry {

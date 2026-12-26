@@ -1,6 +1,7 @@
 """Analysis tests for what the Elixir compile action is given."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//elixir:defs.bzl", "elixir_app")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility("private")
@@ -47,4 +48,20 @@ def elixir_compile_test(name, target, app = "", dep = "", dep_present = False, f
         dep_present = dep_present,
         flag = flag,
         **kwargs,
+    )
+
+def elixir_undeclared_dep_test(name, srcs, dep, **kwargs):
+    """Checks that an app whose `srcs` call dep, without listing it in deps, does not get it as an input."""
+    elixir_app(
+        name = name + "_app",
+        srcs = srcs,
+        app_version = "1.0.0",
+        tags = ["manual"],
+    )
+    elixir_compile_test(
+        name = name,
+        target = name + "_app_upstream_beam_files",
+        dep = dep,
+        dep_present = False,
+        **kwargs
     )

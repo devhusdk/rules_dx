@@ -45,6 +45,7 @@ write_file(
         "leftovers": LEFTOVER_NAMES,
         "lists_findings": [tool.id for tool in TOOLS if tool.config.lists_findings],
     })],
+    visibility = ["//cli/ecosystems:__pkg__"],
 )
 
 copy_file(

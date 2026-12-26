@@ -97,6 +97,7 @@ const JET: ToolCase = ToolCase {
             "\n"
         ),
     ),
+    env: &[("RULES_JULIA_COMPILED_MODULES", "existing")],
     failures: &[(exit(2, "", "boom"), "exited 2")],
     found: &[("lib/bad.jl", "jet/UndefVarError", Error, "x is not defined")],
     shard: Shard {

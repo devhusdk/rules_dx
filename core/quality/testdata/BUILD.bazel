@@ -121,6 +121,7 @@ exports_files(
 
 exports_files(
     [
+        "jupyter/analysis.ipynb",
         "jupyter/clean.ipynb",
         "jupyter/format_dirty.ipynb",
         "jupyter/lint_dirty.ipynb",

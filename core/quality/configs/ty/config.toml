@@ -149,3 +149,10 @@ zero-stepsize-in-slice = "error"
 
 [terminal]
 error-on-warning = true
+
+[[overrides]]
+include = ["**/*.ipynb", "**/*.ipynb.py"]
+
+[overrides.rules]
+# import-not-found: project input, a notebook target does not say which packages it uses
+import-not-found = "ignore"

@@ -29,9 +29,9 @@ def load_module(name: str, path: Path) -> ModuleType:
 
     Parameters
     ----------
-    name
+    name : str
         The module name to register the spec under.
-    path
+    path : Path
         The Python source file to execute.
 
     Returns
@@ -61,9 +61,9 @@ def helper_function(helper: ModuleType, name: str) -> Callable[..., object]:
 
     Parameters
     ----------
-    helper
+    helper : ModuleType
         The loaded build helper.
-    name
+    name : str
         The function name without its leading underscore.
 
     Returns
@@ -124,11 +124,11 @@ def worktree_roots(helper: ModuleType, execroot: Path, tmp: Path) -> list[str]:
 
     Parameters
     ----------
-    helper
+    helper : ModuleType
         The loaded build helper.
-    execroot
+    execroot : Path
         The directory the action runs in.
-    tmp
+    tmp : Path
         The directory the action's temp files go to.
 
     Returns

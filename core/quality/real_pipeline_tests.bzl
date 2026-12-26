@@ -258,7 +258,7 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "pipeline_stages orders python lint opt-ins in registry order",
+                "pipeline_stages orders python linters in registry order",
                 pipeline_stages(
                     ["python"],
                     "lint",

@@ -1,4 +1,6 @@
+use core::str::from_utf8;
 use quality_commands::commands::{self, RuffConfig};
+use quality_notebook::NotebookError;
 
 use super::split::SplitCheck;
 use super::{Invocation, Path, RealBackend, RealTool, RunnerError, execution};
@@ -56,24 +58,25 @@ pub(super) fn is_notebook(path: &Path) -> bool {
     path.extension().and_then(|ext| ext.to_str()) == Some("ipynb")
 }
 
-pub(super) fn notebook_text(
+pub(super) fn checks_notebook(
     tool_id: &str,
     workspace: &str,
-    bytes: Vec<u8>,
-) -> Result<String, RunnerError> {
-    let text = String::from_utf8(bytes).map_err(|err| {
+    bytes: &[u8],
+) -> Result<bool, RunnerError> {
+    let text = from_utf8(bytes).map_err(|err| {
         execution(
             tool_id,
             format!("{workspace}: notebook is not UTF-8: {err}"),
         )
     })?;
     let readable = if tool_id == "notebook_outputs" {
-        quality_notebook::validate(&text)
+        quality_notebook::validate(text)
     } else {
-        quality_notebook::preflight(&text)
+        quality_notebook::preflight(text)
     };
     match readable {
-        Ok(_) => Ok(text),
+        Ok(_) => Ok(true),
+        Err(NotebookError::Language(_)) => Ok(false),
         Err(err) => Err(execution(tool_id, format!("{workspace}: {err}"))),
     }
 }

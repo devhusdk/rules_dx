@@ -723,4 +723,23 @@ preview = false
 [lint.per-file-ignores]
 "*_test.py" = ["S101"]
 "test_*.py" = ["S101"]
-"*.ipynb" = ["T201"]
+# project input: a notebook is often a one-off, so its functions and classes can go without types and docstrings, and it can compare with plain numbers and use assert
+"*.ipynb" = [
+  "ANN001",
+  "ANN002",
+  "ANN003",
+  "ANN201",
+  "ANN202",
+  "ANN204",
+  "ANN205",
+  "ANN206",
+  "D101",
+  "D102",
+  "D103",
+  "D105",
+  "D106",
+  "D107",
+  "PLR2004",
+  "S101",
+  "T201",
+]

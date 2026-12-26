@@ -723,11 +723,16 @@
         "jupyter"
       ],
       "defaults": {
-        "format": [],
-        "lint": [
-          "notebook_outputs"
+        "format": [
+          "ruff"
         ],
-        "typecheck": []
+        "lint": [
+          "notebook_outputs",
+          "ruff"
+        ],
+        "typecheck": [
+          "ty"
+        ]
       }
     },
     {

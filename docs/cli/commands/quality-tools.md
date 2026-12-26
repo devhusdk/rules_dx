@@ -172,9 +172,9 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 | Tool | Checks | Not on |
 | --- | --- | --- |
-| `ruff` | Format and lint Python and Jupyter | |
+| `ruff` | Format and lint Python and Jupyter. Skips notebooks in another language | |
 | `pydoclint` | Lint Python | |
-| `ty` | Typecheck Python and Jupyter | |
+| `ty` | Typecheck Python and Jupyter. Skips notebooks in another language, and accepts any import in a notebook | |
 | `rubocop` | Format and lint Ruby | |
 | `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
 | `phpcs` | Lint PHP | |
@@ -307,7 +307,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
-| `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. Off by default. See [Block lint suppressions](../../ast-grep.md) | |
+| `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. On by default for Python. See [Block lint suppressions](../../ast-grep.md) | |
 | `keep_sorted` | Lint `keep-sorted` blocks in text | |
 | `typos` | Spell check source, docs and text, file names included | |
 

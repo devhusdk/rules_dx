@@ -834,10 +834,10 @@ def _declare_checks(owner, target, checks, kwargs):
                 visibility = ["//visibility:private"],
             )
 
-def dx_declare_checked(owner_rule, name, checks = None, **kwargs):
-    """Declares a target and, when checks maps each kind to its check rule, the <name>.<kind> check targets of its sources."""
+def dx_declare_checked(owner_rule, name, checks = None, checked_target = None, **kwargs):
+    """Declares a target and, when checks maps each kind to its check rule, the <name>.<kind> check targets of its sources. checked_target names the private target that holds the sources when that is not the target itself."""
     owner_rule(name = name, **_checked_owner_kwargs(name, checks, kwargs))
-    _declare_checks(name, name, checks, kwargs)
+    _declare_checks(name, checked_target or name, checks, kwargs)
 
 def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""

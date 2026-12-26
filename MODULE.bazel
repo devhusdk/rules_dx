@@ -71,6 +71,7 @@ rules_rust.patch(
         "//patches/rules_rust:build_script_path_mapping.patch",
         "//patches/rules_rust:build_script_flags_one_pass.patch",
         "//patches/rules_rust:build_script_directory_data.patch",
+        "//patches/rules_rust:build_script_runfiles_tags.patch",
         "//patches/rules_rust:prost_path_mapping.patch",
         "//patches/rules_rust:clippy_metadata_output.patch",
         "//patches/rules_rust:std_libraries_shared.patch",

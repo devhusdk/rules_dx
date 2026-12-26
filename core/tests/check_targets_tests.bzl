@@ -117,6 +117,7 @@ def check_targets_tests(name):
             for what, kwargs, want in _LIBRARY_CASES
         ] + [
             expect_equal("the private upstream target gets no owner tag", ["manual"], _tags(_declared(_MACROS["a library"]), "x_upstream")),
+            expect_equal("the check targets read the target that holds the sources", _want(target = "x_"), _checks(_declared(_MACROS["a plain rule"], checked_target = "x_"))),
             expect_equal("both targets of a min_os library are owners", (["dx-has-checks", "manual"], ["dx-has-checks"]), (_tags(min_os, "x"), _tags(min_os, "x_min_os"))),
             expect_equal("a fuzz binary leads to its public name", ["dx-has-checks", "dx-public-" + name + "_fuzz", "gpu", "manual"], _tags(fuzz, fuzz_owner)),
             expect_equal("the check targets of the fuzz binaries", _want(owner = fuzz_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_fuzz", "gpu"]) | _want(owner = named_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_named_fuzz", "gpu"]), _checks(fuzz)),

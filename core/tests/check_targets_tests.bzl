@@ -93,7 +93,7 @@ def check_targets_tests(name):
         dx_declare_checked(record, name = name, checks = {kind: record for kind in _KINDS}, **kwargs)
         stub_target(name = name, **kwargs)
 
-    dx_fuzz_test(name = name + "_fuzz", binary_rule = _fuzz_binary, binary_kwargs = {}, tags = ["gpu"])
+    dx_fuzz_test(name = name + "_fuzz", binary_rule = _fuzz_binary, binary_kwargs = {}, tags = ["gpu", "manual"])
     fuzz_owner = name + "_fuzz_bin"
     bench = _declared(_bench, tags = ["manual"])
     min_os = _declared(_MACROS["a library"], min_os = _IOS)
@@ -115,8 +115,9 @@ def check_targets_tests(name):
         ] + [
             expect_equal("the private upstream target gets no owner tag", ["manual"], _tags(_declared(_MACROS["a library"]), "x_upstream")),
             expect_equal("both targets of a min_os library are owners", (["dx-has-checks", "manual"], ["dx-has-checks"]), (_tags(min_os, "x"), _tags(min_os, "x_min_os"))),
-            expect_equal("a fuzz binary leads to its public name", ["dx-has-checks", "dx-public-" + name + "_fuzz", "gpu"], _tags(fuzz, fuzz_owner)),
-            expect_equal("the check targets of a fuzz binary", _want(owner = fuzz_owner, tags = ["dx-public-" + name + "_fuzz", "gpu"]), _checks(fuzz)),
+            expect_equal("a fuzz binary leads to its public name", ["dx-has-checks", "dx-public-" + name + "_fuzz", "gpu", "manual"], _tags(fuzz, fuzz_owner)),
+            expect_equal("the check targets of a fuzz binary", _want(owner = fuzz_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_fuzz", "gpu"]), _checks(fuzz)),
+            expect_equal("a fuzz runner has the tags of its fuzz test", ["gpu", "manual"], sorted(native.existing_rule(name + "_fuzz_run")["tags"])),
             expect_equal("a bench binary leads to its public name", ["dx-has-checks", "dx-public-x", "manual"], _tags(bench, "x_bin")),
             expect_equal("the check targets of a bench binary", _want(owner = "x_bin", tags = ["dx-manual-owner", "dx-public-x"]), _checks(bench)),
             expect_equal("a hand-written owner tag is rejected", "x: remove the tag dx-has-checks; only a macro that declares check targets sets it", dx_owner_tags_error("x", ["gpu", "dx-has-checks"])),

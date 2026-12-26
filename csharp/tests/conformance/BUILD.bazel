@@ -145,7 +145,7 @@ csharp_library(
     name = "analyzer",
     srcs = ["Greet.cs"],
     is_analyzer = True,
-    nullable = "disable",
+    langversion = "10.0",
     target_frameworks = ["netstandard2.0"],
 )
 

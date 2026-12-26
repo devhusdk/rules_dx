@@ -262,7 +262,7 @@ _dependency_reads_test = target_test(_dependency_reads_impl, **_DEPENDENCY_READS
 _built_tool_dependency_reads_test = target_test(
     _dependency_reads_impl,
     config_settings = {str(Label("//config:tool_typos")): str(Label("//core/quality/plan:quality_plan"))},
-    **_DEPENDENCY_READS
+    **_DEPENDENCY_READS,
 )
 
 _separate_format_test = bundle_rows_test(FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])

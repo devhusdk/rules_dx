@@ -45,6 +45,7 @@ go_test(
         "lang_test.go",
         "owner_test.go",
         "rerun_test.go",
+        "rust_owner_rerun_test.go",
         "test_names_test.go",
         ":all_languages_test_go",
     ],

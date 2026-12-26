@@ -211,3 +211,30 @@ go_library(name = "x", srcs = ["a.go"])`, message: "a.go is in go_library target
 		})
 	}
 }
+
+func TestOwnersOfCrate(t *testing.T) {
+	const (
+		external = "load(\"@my_rules//:defs.bzl\", \"check\")\n"
+		theirs   = "load(\"@rules_go//go:def.bzl\", \"go_test\")\n"
+	)
+	for _, tc := range []struct {
+		name, build string
+		owned, same bool
+	}{
+		{name: "our rule", build: `go_test(name = "x", crate = ":lib")`, owned: true},
+		{name: "a rule of the same kind", build: theirs + `go_test(name = "y", crate = ":lib")`, owned: true, same: true},
+		{name: "a rule of the same name", build: external + `check(name = "x", crate = ":lib")`, owned: true, same: true},
+		{name: "a rule of another kind and name", build: external + `check(name = "y", crate = ":lib")`, owned: true},
+		{name: "a crate by its canonical label", build: `go_test(name = "x", crate = "@@//pkg:lib")`, owned: true},
+		{name: "another crate", build: theirs + `go_test(name = "x", crate = ":other")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owners := FileOwners(ownerArgs(t, tc.build+"\n", nil), ownedKinds)
+			found := owners.OfCrate("lib")
+			covers := slices.ContainsFunc(found, func(owner Owner) bool { return owner.Covers("go_test", "x") })
+			if len(found) > 0 != tc.owned || covers != tc.same || len(owners.Of("lib")) != 0 {
+				t.Errorf("owners = %v, covers = %v, want owned %v, covers %v", found, covers, tc.owned, tc.same)
+			}
+		})
+	}
+}

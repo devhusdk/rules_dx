@@ -9,6 +9,8 @@ const NOT_AUTOMATIC: [&str; 3] = ["repository_dispatch", "workflow_call", "workf
 
 const RUNS_AFTER_A_SKIPPED_NEED: [&str; 3] = ["always", "cancelled", "failure"];
 
+const ONLY_GITHUB_SHOWS: [&str; 3] = ["disabled", "event", "green run"];
+
 type Workflow = (String, Value);
 
 #[must_use]
@@ -112,7 +114,8 @@ fn calls<'doc>(
     Ok(found)
 }
 
-fn automatic_runs(workflows: &[Workflow]) -> Result<BTreeSet<(&str, &str)>, String> {
+#[inline]
+pub fn automatic_runs(workflows: &[Workflow]) -> Result<BTreeSet<(&str, &str)>, String> {
     let mut found: BTreeSet<(&str, &str)> = workflows
         .iter()
         .flat_map(|(path, document)| {
@@ -274,4 +277,61 @@ pub fn switched_off(workflows: &[Workflow], every_host: &[&str]) -> Result<Vec<V
         }
     }
     Ok(found)
+}
+
+#[must_use]
+#[inline]
+pub fn only_github_shows(entry: &Value) -> bool {
+    entry
+        .get("off")
+        .and_then(Value::as_str)
+        .is_some_and(|off| ONLY_GITHUB_SHOWS.contains(&off))
+}
+
+fn without_the_reason(entry: &Value) -> Value {
+    let mut thing = entry.clone();
+    if let Some(fields) = thing.as_object_mut() {
+        fields.retain(|key, _| key != "reason" && key != "issue");
+    }
+    thing
+}
+
+#[must_use]
+#[inline]
+pub fn unexplained(listed: &[Value]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for entry in listed {
+        let thing = without_the_reason(entry);
+        if entry
+            .get("reason")
+            .and_then(Value::as_str)
+            .is_none_or(|text| text.trim().is_empty())
+        {
+            problems.push(format!("{thing} has no reason"));
+        }
+        if entry.get("issue").and_then(Value::as_u64).unwrap_or(0) == 0 {
+            problems.push(format!("{thing} names no issue"));
+        }
+    }
+    problems
+}
+
+#[must_use]
+#[inline]
+pub fn mismatches(listed: &[Value], found: &[Value]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut unlisted = found.to_vec();
+    for entry in listed {
+        let thing = without_the_reason(entry);
+        match unlisted.iter().position(|candidate| *candidate == thing) {
+            Some(at) => drop(unlisted.remove(at)),
+            None => problems.push(format!("{thing} is listed but not off")),
+        }
+    }
+    problems.extend(
+        unlisted
+            .iter()
+            .map(|thing| format!("{thing} is off but not listed")),
+    );
+    problems
 }

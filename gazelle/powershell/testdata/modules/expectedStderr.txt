@@ -1,0 +1,1 @@
+powershell_test "pack_test" in pkg/greet/BUILD.bazel lists :greet in deps, and none of its sources imports it; "dx check --apply pkg/greet" removes it, a "# keep" comment on the line keeps it

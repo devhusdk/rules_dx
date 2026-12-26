@@ -80,14 +80,22 @@ E2E_ANALYSIS_ENV = {
     "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)",
 }
 
+E2E_RELEASE_TOOLS = [
+    "quality_exec",
+]
+
 E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + [
     "//cli/cli:dx",
     "@dx_consumer_fixtures//:e2e.json",
     "@dx_gazelle//:gazelle",
-]
+] + ["@dx_prebuilt//:" + tool for tool in E2E_RELEASE_TOOLS]
 
 E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
     "DX_E2E_GAZELLE": "$(rlocationpath @dx_gazelle//:gazelle)",
+    "DX_E2E_RELEASE_TOOLS": " ".join([
+        "{0}=$(rlocationpath @dx_prebuilt//:{0})".format(tool)
+        for tool in E2E_RELEASE_TOOLS
+    ]),
 }
 
 E2E_CONSUMER_DEPS = [

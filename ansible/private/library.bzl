@@ -1,7 +1,7 @@
 """The ansible_library rule."""
 
 load("//core/quality:sources.bzl", "SCHEMAS_ATTRS", "quality_sources_info")
-load(":layout.bzl", "ansible_layout_class")
+load(":layout.bzl", "ANSIBLE", "YAML", "ansible_layout_class")
 
 visibility("private")
 
@@ -14,7 +14,7 @@ def _ansible_library_impl(ctx):
     ansible = []
     yaml = []
     for f in ctx.files.srcs:
-        if ansible_layout_class(f.short_path, f.short_path in forced) == "ansible":
+        if ansible_layout_class(f.short_path, f.short_path in forced) == ANSIBLE:
             ansible.append(f)
         else:
             yaml.append(f)
@@ -23,7 +23,7 @@ def _ansible_library_impl(ctx):
             ctx.files.srcs,
             transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
         )),
-        quality_sources_info({"ansible": ansible, "yaml": yaml}, str(ctx.label)),
+        quality_sources_info({ANSIBLE: ansible, YAML: yaml}, str(ctx.label)),
     ]
 
 ansible_library = rule(

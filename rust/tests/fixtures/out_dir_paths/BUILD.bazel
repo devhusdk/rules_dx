@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_test")
 
 package(
@@ -34,4 +35,9 @@ rust_test(
         "OUT_DIR_SECOND": "$(rootpath :script_second)",
     },
     deps = ["//tools/testing:dx_testing"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -90,6 +90,13 @@
 		"python_fuzz": {
 			"title": "python_fuzz_test",
 			"platforms": ["linux_x86_64"],
+			"evidence": {
+				"upstream": {
+					"package": "pypi/atheris",
+					"version": "3.1.0",
+					"platform": ["aarch64", "arm64", "macosx", "win_amd64"]
+				}
+			},
 			"reason": "Atheris, the Python fuzzing engine, ships wheels for Linux x86_64 only"
 		}
 	},

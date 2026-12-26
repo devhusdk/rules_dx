@@ -74,7 +74,6 @@ rust_library(
         "src/watch.rs",
     ],
     compile_data = [
-        "//.github:workflows/reusable-release.yml",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -119,6 +118,7 @@ rust_library(
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",
         "//core/quality/portable_name:dx_portable_name",
+        "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
     ],
@@ -231,7 +231,6 @@ rust_test(
         "src/watch.rs",
     ],
     compile_data = [
-        "//.github:workflows/reusable-release.yml",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -302,6 +301,7 @@ rust_test(
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",
         "//core/quality/portable_name:dx_portable_name",
+        "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",

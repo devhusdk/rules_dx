@@ -210,19 +210,16 @@ fn a_root_clippy_toml_is_bound_for_rust() {
 
 struct RcCase {
     families: &'static [&'static str],
-    cc_off: bool,
     settings_off: &'static [&'static str],
     tags: &'static str,
 }
 
 const fn rc_case(
     families: &'static [&'static str],
-    cc_off: bool,
     settings_off: &'static [&'static str],
 ) -> RcCase {
     RcCase {
         families,
-        cc_off,
         settings_off,
         tags: "",
     }
@@ -231,21 +228,21 @@ const fn rc_case(
 #[test]
 fn the_rc_holds_the_detected_families_and_their_flags() {
     let cases = [
-        rc_case(&["python"], true, &["go", "rust", "scala"]),
-        rc_case(&["java", "python", "core"], true, &["go", "rust", "scala"]),
-        rc_case(&["go"], true, &["python", "rust", "scala"]),
-        rc_case(&["go", "yaml"], true, &["python", "rust", "scala"]),
-        rc_case(&["cc"], false, &["go", "python", "rust", "scala"]),
-        rc_case(&["go", "haskell"], false, &["python", "rust", "scala"]),
-        rc_case(&["python", "core", "cc"], false, &["go", "rust", "scala"]),
-        rc_case(&["rust"], false, &["go", "python", "scala"]),
-        rc_case(&["cc", "rust"], false, &["go", "python", "scala"]),
-        rc_case(&["python", "core", "rust"], false, &["go", "scala"]),
-        rc_case(&[], false, &[]),
-        rc_case(&["core", "json", "markdown"], false, &[]),
+        rc_case(&["python"], &["go", "rust", "scala"]),
+        rc_case(&["java", "python", "core"], &["go", "rust", "scala"]),
+        rc_case(&["go"], &["python", "rust", "scala"]),
+        rc_case(&["go", "yaml"], &["python", "rust", "scala"]),
+        rc_case(&["cc"], &["go", "python", "rust", "scala"]),
+        rc_case(&["go", "haskell"], &["python", "rust", "scala"]),
+        rc_case(&["python", "core", "cc"], &["go", "rust", "scala"]),
+        rc_case(&["rust"], &["go", "python", "scala"]),
+        rc_case(&["cc", "rust"], &["go", "python", "scala"]),
+        rc_case(&["python", "core", "rust"], &["go", "scala"]),
+        rc_case(&[], &[]),
+        rc_case(&["core", "json", "markdown"], &[]),
         RcCase {
             tags: "dx.tools(language = \"cc\")\n",
-            ..rc_case(&["python"], false, &["go", "rust", "scala"])
+            ..rc_case(&["python"], &["go", "rust", "scala"])
         },
     ];
     for case in cases {
@@ -278,9 +275,6 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         expected.extend(rc_pairs(&dx_preset::render_build_settings_off(
             &settings_off,
         )));
-        if case.cc_off {
-            expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
-        }
         let found: BTreeSet<(String, String)> = generated_rc(&rendered(&inputs(
             case.tags,
             case.families,

@@ -3,6 +3,8 @@ load("@rules_dx//core:defs.bzl", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:exclude bin
+
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([

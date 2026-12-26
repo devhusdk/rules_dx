@@ -31,7 +31,18 @@ pub enum Surroundings<'dir> {
 #[must_use]
 #[inline]
 pub fn text(value: &Value) -> String {
-    value.as_str().unwrap_or_default().to_owned()
+    value
+        .as_str()
+        .unwrap_or_else(|| panic!("the manifest holds {value} in the place of a string"))
+        .to_owned()
+}
+
+#[must_use]
+#[inline]
+pub fn flag(value: &Value) -> bool {
+    value
+        .as_bool()
+        .unwrap_or_else(|| panic!("the manifest holds {value} in the place of a boolean"))
 }
 
 #[must_use]
@@ -170,7 +181,7 @@ fn is_mapped_at_execution(
     action: &Value,
     staged: impl Fn(&str) -> Result<PathBuf, String>,
 ) -> Result<bool, String> {
-    if !action["maps_paths"].as_bool().unwrap_or_default() {
+    if !flag(&action["maps_paths"]) {
         return Ok(false);
     }
     let contents = |path: &str| {
@@ -183,7 +194,7 @@ fn is_mapped_at_execution(
     let mut shares_a_path = false;
     let files = list(&action["inputs"])
         .iter()
-        .map(|input| (text(&input[0]), !input[3].as_bool().unwrap_or_default()))
+        .map(|input| (text(&input[0]), !flag(&input[3])))
         .chain(
             list(&action["outputs"])
                 .iter()
@@ -241,7 +252,7 @@ fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Resul
         let base = root.join(format!("{executable}.runfiles"));
         for entry in list(&tools[&tool]) {
             let path = text(&entry[0]);
-            if entry[1].as_bool().unwrap_or_default() {
+            if flag(&entry[1]) {
                 stage_link(&path, &base.join(&path))
                     .map_err(|err| format!("stage {path}: {err}"))?;
                 continue;
@@ -444,7 +455,7 @@ pub fn replay(
     for input in list(&action["inputs"]) {
         let exec_path = text(&input[0]);
         let path = mapped(&exec_path, strip);
-        if input[3].as_bool().unwrap_or_default() {
+        if flag(&input[3]) {
             stage_link(&text(&input[1]), &root.join(&path))
                 .map_err(|err| format!("stage {path}: {err}"))?;
             continue;
@@ -473,7 +484,7 @@ pub fn replay(
         .collect();
     for (declared, (_, out)) in list(&action["outputs"]).iter().zip(&outputs) {
         let path = root.join(out);
-        let is_directory = declared[1].as_bool().unwrap_or_default();
+        let is_directory = flag(&declared[1]);
         if let Some(dir) = path.ancestors().nth(usize::from(!is_directory)) {
             fs::create_dir_all(dir).map_err(|err| format!("{out}: {err}"))?;
         }

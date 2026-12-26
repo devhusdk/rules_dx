@@ -103,6 +103,91 @@ fn generate_apply_runs_the_maven_resolver_for_a_missing_lock() {
     );
 }
 
+fn mix_project(name: &str, mode: &str) -> (Harness, &'static dx_families::Hub) {
+    let mut harness = Harness::new(name);
+    let hub = dx_families::hub("hex").expect("setup.hubs entry hex");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source(&hub.manifest, "");
+    harness.write_source(hub.state.as_deref().expect("state"), "%{}\n");
+    harness.intended = Some(intended_witness(mode, true, "", ""));
+    (harness, hub)
+}
+
+#[test]
+fn a_mix_project_gets_its_first_lock_only_with_apply() {
+    let (check, hub) = mix_project("generate-mix-check", "check");
+    let lock = hub.lock.as_deref().expect("lock");
+    let resolver = hub.resolver.as_deref().expect("resolver");
+    let (code, out, err) = check.run(&["generate"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        dx_notes(&err),
+        [format!("would create {lock}; run dx generate --apply")]
+    );
+    assert_eq!(
+        check.resolver_runs(resolver),
+        Vec::<Vec<String>>::new(),
+        "{err}"
+    );
+    let (apply, _) = mix_project("generate-mix-apply", "default");
+    let (_, applied, notes) = apply.run(&["generate", "--apply"]);
+    assert_eq!(
+        apply.resolver_runs(resolver),
+        [bazel_argv(
+            "run",
+            &[],
+            &[resolver, "--", "--dir", &apply.workspace.to_string_lossy()]
+        )],
+        "{applied}{notes}"
+    );
+}
+
+#[test]
+fn a_mix_lock_with_a_git_entry_gets_a_note_and_no_failure() {
+    for (mode, args) in [
+        ("check", ["generate"].as_slice()),
+        ("default", ["generate", "--apply"].as_slice()),
+    ] {
+        let (mut harness, hub) = mix_project(&format!("generate-mix-git-{mode}"), mode);
+        harness.generate_code = Some(0i32);
+        let state = hub.state.as_deref().expect("state");
+        harness.write_source(
+            state,
+            "%{\"own\": {:git, \"https://git.example/own.git\", \"abc\", []}}\n",
+        );
+        let (code, out, err) = harness.run(args);
+        assert_eq!(code, 0i32, "{out}{err}");
+        let lock = hub.lock.as_deref().expect("lock");
+        assert_eq!(
+            dx_notes(&err),
+            [format!(
+                "{lock} not created: {state}: entry own is a git dependency; only hex entries are supported"
+            )]
+        );
+        let resolver = hub.resolver.as_deref().expect("resolver");
+        assert_eq!(harness.resolver_runs(resolver), Vec::<Vec<String>>::new());
+    }
+}
+
+#[test]
+fn a_failed_first_mix_lock_leaves_no_lock_and_no_hub() {
+    let (mut harness, hub) = mix_project("generate-mix-broken", "default");
+    harness.generate_code = Some(0i32);
+    harness.app_code = Some(2i32);
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let lock = hub.lock.as_deref().expect("lock");
+    assert_eq!(
+        dx_notes(&err),
+        [format!(
+            "{lock} not written: hex exited 2; run dx generate --apply again"
+        )]
+    );
+    assert!(!harness.workspace.join(lock).exists());
+    assert_eq!(module_of(&harness).calls_named("use_extension").count(), 0);
+}
+
 #[test]
 fn generate_apply_skips_the_resolver_for_a_missing_lock_when_incompatible() {
     let mut harness = Harness::new("generate-lock-seed-incompatible");

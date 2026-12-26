@@ -42,6 +42,8 @@ dx_tool_config(
 )
 ```
 
+A `dx_tool_config` does not check the file in its `src`. `dx generate` lists that file in a library, such as a `toml_library`. If you do not use `dx generate`, list it yourself.
+
 To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typecheck`.
 
 ## Tool config files
@@ -198,7 +200,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `ghc` | Typecheck Haskell | `windows_arm64` |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml | `windows_x86_64`, `windows_arm64` |
+| `ocaml` | Typecheck OCaml | `windows_arm64` |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
@@ -353,9 +355,7 @@ yaml_library(
 
 `ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.json` and `*.jsonc` files in their `srcs`.
 
-`dx_tool_config` takes `schemas` for the config file in its `src`, such as a `biome.json` that names a schema.
-
-It lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
+`dx generate` lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
 
 | Rule | Fix |
 | --- | --- |

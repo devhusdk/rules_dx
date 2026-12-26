@@ -1211,7 +1211,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
             .collect();
         let scope = build_labels(argv);
         let built = |line: &str| {
-            let event: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
+            let event: serde_json::Value = serde_json::from_str(line).expect("event line");
             let label = ["targetCompleted", "actionCompleted"]
                 .iter()
                 .find_map(|kind| event["id"][kind]["label"].as_str());
@@ -1491,7 +1491,8 @@ pub fn finished_actions(out: &str) -> Option<serde_json::Value> {
     let finished = out
         .lines()
         .rev()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|line| line.starts_with('{'))
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("event line"))
         .find(|event| event["event"] == "command_finished")?;
     finished.get("actions").cloned()
 }
@@ -1865,6 +1866,71 @@ pub fn target_aspect_events<C: Cli>(
         .into_iter()
         .map(|line| (Some(aspect), line))
         .collect()
+}
+
+fn check_rule(name: &str, tags: &[&str], attributes: &[(&str, &str)]) -> String {
+    let mut attribute = vec![serde_json::json!({"name": "tags", "stringListValue": tags})];
+    attribute.extend(
+        attributes
+            .iter()
+            .map(|entry| serde_json::json!({"name": entry.0, "stringValue": entry.1})),
+    );
+    serde_json::json!({
+        "type": "RULE",
+        "rule": {"name": name, "ruleClass": "rust_library", "attribute": attribute},
+    })
+    .to_string()
+}
+
+#[must_use]
+pub fn check_target_rules(kinds: &[&str]) -> Vec<u8> {
+    let mut rules = vec![
+        check_rule("//p:x", &["dx-has-checks"], &[]),
+        check_rule("//p:hand", &["dx-has-checks", "manual"], &[]),
+    ];
+    let mut quiet = vec!["dx-has-checks".to_owned()];
+    for kind in kinds {
+        let tag = format!("dx-{kind}");
+        for (owner, tags) in [
+            ("x", &["dx-check", &tag][..]),
+            ("hand", &["dx-check", &tag, "dx-manual-owner"]),
+        ] {
+            rules.push(check_rule(
+                &format!("//p:{owner}.{kind}"),
+                tags,
+                &[("owner", owner), ("target", &format!("//p:{owner}"))],
+            ));
+        }
+        quiet.push(format!("no-{kind}"));
+    }
+    let quiet: Vec<&str> = quiet.iter().map(String::as_str).collect();
+    rules.push(check_rule("//p:quiet", &quiet, &[]));
+    rules.join("\n").into_bytes()
+}
+
+pub fn check_target_events<C: Cli>(
+    harness: &Harness<C>,
+    label: &str,
+    diagnostics: Vec<proto::Diagnostic>,
+) -> Vec<(Option<&'static str>, String)> {
+    let set = label.replace(['/', ':'], "_");
+    let uri = write_bep_artifact(
+        harness,
+        &format!("{set}.pb"),
+        &harness.valid_result(diagnostics, vec![]),
+    );
+    [
+        serde_json::json!({
+            "id": {"namedSet": {"id": set}},
+            "namedSetOfFiles": {"files": [{"uri": uri}]},
+        }),
+        serde_json::json!({
+            "id": {"targetCompleted": {"label": label}},
+            "completed": {"success": true, "outputGroup": result_groups(&[&set])},
+        }),
+    ]
+    .map(|event| (None, event.to_string()))
+    .into()
 }
 
 #[must_use]

@@ -5,7 +5,8 @@ var stdlib = map[string]struct{}{
 	"FoundationNetworking": {}, "FoundationXML": {}, "Dispatch": {}, "Glibc": {},
 	"Musl": {}, "Darwin": {}, "Observation": {}, "RegexBuilder": {}, "Synchronization": {},
 	"XCTest": {}, "Testing": {}, "Cxx": {}, "CoreFoundation": {},
-	"AppKit": {}, "SwiftUI": {}, "UIKit": {},
+	"Distributed": {}, "Android": {}, "Bionic": {}, "CRT": {}, "ucrt": {}, "WinSDK": {}, "WASILibc": {},
+	"AppKit": {}, "SwiftUI": {}, "UIKit": {}, "os": {},
 }
 
 func IsStdLib(name string) bool {

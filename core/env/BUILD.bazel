@@ -1,4 +1,4 @@
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/env/private:defs.bzl", "env_config", "env_metadata", "env_tool", "env_tree")
 load("//core/env/private:plan.bzl", "dx_env_shard", "env_plan_subject", "rust_env_shard")
@@ -36,15 +36,14 @@ env_tool(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = target + "_test",
-    expected_failure_substring = substring,
-    target = target,
-) for target, substring in {
-    "tool_dup_alias": "duplicate host name 'a'",
-    "tool_dup_bin": "duplicate host name 'alpha'",
-    "tool_dup_case": "duplicate host name 'Alpha'",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "tool_dup_alias_test": (":tool_dup_alias", "duplicate host name 'a'"),
+        "tool_dup_bin_test": (":tool_dup_bin", "duplicate host name 'alpha'"),
+        "tool_dup_case_test": (":tool_dup_case", "duplicate host name 'Alpha'"),
+    },
+)
 
 env_tool(
     name = "tool_dup_alias",

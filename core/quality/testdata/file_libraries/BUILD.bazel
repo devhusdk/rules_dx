@@ -3,6 +3,7 @@
 load("//core:defs.bzl", "css_library", "go_module_library", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load(":check_target_tests.bzl", "check_target_tests")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
 
@@ -61,6 +62,11 @@ json_library(
         "clean.json5",
         "clean.jsonc",
     ],
+)
+
+jupyter_library(
+    name = "jupyter_type_clean",
+    srcs = ["//core/quality/testdata:jupyter/clean.ipynb"],
 )
 
 jupyter_library(
@@ -209,6 +215,11 @@ yaml_library(
 
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "check_target_tests.bzl",
+    ],
     tags = ["corpus"],
 )
+
+check_target_tests(name = "check_targets")

@@ -1,4 +1,4 @@
-load("//core/quality:source_libraries.bzl", "yaml_library")
+load("//core:defs.bzl", "yaml_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 

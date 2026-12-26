@@ -126,13 +126,19 @@ exports_files(
 
 exports_files(
     [
+        "jupyter/clean.ipynb",
+        "jupyter/format_dirty.ipynb",
         "jupyter/lint_dirty.ipynb",
         "jupyter/typecheck_dirty.ipynb",
         "real_clean.bzl",
         "real_clean.sh",
         "real_clean.txt",
+        "real_dirty.graphql",
+        "real_dirty.html",
+        "real_dirty.json",
         "real_dirty.md",
         "real_dirty.txt",
+        "real_format_dirty.sh",
         "sibling_clean.md",
         "sibling_license.txt",
     ],

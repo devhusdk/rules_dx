@@ -1,0 +1,91 @@
+"""Tests of the check targets that the file libraries declare."""
+
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core:defs.bzl", "css_library", "cue_library", "gherkin_library", "go_module_library", "graphql_library", "html_library", "html_template_library", "json_library", "jsonnet_library", "jupyter_library", "latex_library", "markdown_library", "nix_library", "pkl_library", "shell_library", "starlark_library", "text_library", "toml_library", "typst_library", "xml_library", "yaml_library")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//core/quality:source_libraries.bzl", "source_library_classes")
+load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo")
+load("//core/quality/testdata:check_target_results.bzl", "result_text_test")
+load("//core/testing:check_targets.bzl", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+
+visibility("private")
+
+_TESTDATA = "//core/quality/testdata:"
+
+_SPLIT = "//core/quality/testdata/split_sources:"
+
+_STEADY = "//core/quality/testdata/steady_sources:"
+
+_LIBRARIES = {
+    "css": struct(library = css_library, classes = ["clean.css", "clean.less", "clean.scss"], dirty = "unformatted.css", tool = "prettier", config = "opt_in"),
+    "cue": struct(library = cue_library, dirty = "unformatted.cue", tool = "cue", config = "shared"),
+    "gherkin": struct(library = gherkin_library, dirty = "unformatted.feature", tool = "prettier", config = "opt_in"),
+    "go_module": struct(library = go_module_library, dirty = _SPLIT + "mod_dirty/go.mod", tool = "modfmt"),
+    "graphql": struct(library = graphql_library, dirty = _TESTDATA + "real_dirty.graphql", tool = "prettier"),
+    "html": struct(library = html_library, dirty = _TESTDATA + "real_dirty.html", tool = "prettier"),
+    "html_template": struct(library = html_template_library, dirty = _SPLIT + "unformatted.jinja", tool = "djlint", config = "shared"),
+    "json": struct(library = json_library, classes = ["clean.json", "clean.json5", "clean.jsonc"], dirty = _TESTDATA + "real_dirty.json", tool = "biome"),
+    "jsonnet": struct(library = jsonnet_library, dirty = _STEADY + "dirty.jsonnet", tool = "jsonnetfmt", config = "shared"),
+    "jupyter": struct(library = jupyter_library, dirty = _TESTDATA + "jupyter/format_dirty.ipynb", tool = "ruff", config = "shared"),
+    "latex": struct(library = latex_library, dirty = _SPLIT + "unformatted.tex", tool = "latexindent", config = "shared"),
+    "markdown": struct(library = markdown_library, dirty = "unformatted.md", tool = "prettier", config = "opt_in"),
+    "nix": struct(library = nix_library, dirty = _STEADY + "dirty.nix", tool = "nixfmt", config = "shared"),
+    "pkl": struct(library = pkl_library, dirty = "unformatted.pkl", tool = "pkl", config = "shared"),
+    "shell": struct(library = shell_library, dirty = _TESTDATA + "real_format_dirty.sh", tool = "shfmt"),
+    "starlark": struct(library = starlark_library, dirty = "unformatted.bzl", tool = "buildifier"),
+    "text": struct(library = text_library, dirty = _TESTDATA + "real_dirty.txt", tool = "keep_sorted", kind = "lint"),
+    "toml": struct(library = toml_library, dirty = _SPLIT + "unformatted.toml", tool = "taplo", config = "shared"),
+    "typst": struct(library = typst_library, dirty = _STEADY + "unformatted.typ", tool = "typstyle", config = "shared"),
+    "xml": struct(library = xml_library, dirty = "unformatted.xml", tool = "prettier", config = "opt_in"),
+    "yaml": struct(library = yaml_library, classes = [".github/workflows/nested.yaml", "//.github:workflows/dx-update.yml"], dirty = "unformatted.yaml", tool = "yamlfmt"),
+}
+
+_FURTHER_CHECKS = {
+    "json_clean.format": struct(clean = "clean.json", finding = "file is not formatted"),
+    "jupyter_type_clean.typecheck": struct(clean = _TESTDATA + "jupyter/clean.ipynb", finding = "invalid-assignment", config = "shared"),
+    "jupyter_type_dirty.typecheck": struct(dirty = _TESTDATA + "jupyter/typecheck_dirty.ipynb", tool = "ty", config = "shared"),
+    "shell_clean.lint": struct(clean = _TESTDATA + "real_clean.sh", finding = "SC2086"),
+    "shell_dirty.lint": struct(dirty = "//tools/coverage/conformance:lint_dirty.sh", tool = "shellcheck"),
+}
+
+def _path(source):
+    label = native.package_relative_label(source)
+    return label.package + "/" + label.name
+
+def _result_test(name, check, config, dirty = None, tool = None, clean = None, finding = None):
+    """Tests that the check target reports the dirty file and no other, or checks the clean file without the finding."""
+    result_text_test(
+        name = name,
+        absent = ["Fatal error"] + ([finding] if finding else []),
+        config = config,
+        contains = [_path(dirty or clean)],
+        reported = [{"tool": tool, "path": _path(dirty)}] if dirty else [],
+        subject = ":" + check,
+        target_compatible_with = platform_constraints("linux_x86_64"),
+    )
+
+def _classes_impl(env, target):
+    asserts.equals(env, env.ctx.attr.classes, sorted(target[QualitySourcesInfo].direct_sources.keys()))
+
+_classes_test = target_test(_classes_impl, attrs = {"classes": attr.string_list(doc = "The file classes of the library.")})
+
+def check_target_tests(name):
+    """Tests that each file library has a check of each kind, that those run every tool of its file classes and no other, and that they report a dirty file."""
+    kinds = {}
+    for language, row in _LIBRARIES.items():
+        owner = language + "_unformatted"
+        every_class = language + "_every_class"
+        row.library(name = owner, testonly = True, srcs = [row.dirty], tags = ["manual"])
+        row.library(name = every_class, testonly = True, srcs = getattr(row, "classes", [row.dirty]), tags = ["manual"])
+        kinds[language] = declared_check_kinds(owner)
+        check_tools_tests(name = every_class, only_classes = source_library_classes(language), owner = every_class)
+        _classes_test(name = every_class + "_classes", size = "small", classes = sorted(source_library_classes(language)), target_under_test = ":" + every_class)
+        _result_test(owner + "_result", owner + "." + getattr(row, "kind", "format"), getattr(row, "config", "default"), dirty = row.dirty, tool = row.tool)
+    for check, row in _FURTHER_CHECKS.items():
+        _result_test(check.replace(".", "_") + "_result", check, getattr(row, "config", "default"), **{key: getattr(row, key) for key in ["dirty", "tool", "clean", "finding"] if hasattr(row, key)})
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [expect_equal(language + "_library declares every kind of check", declared, sorted(CAPABILITIES)) for language, declared in kinds.items()],
+    )

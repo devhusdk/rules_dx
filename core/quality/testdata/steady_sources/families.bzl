@@ -1,4 +1,4 @@
-"""Sources and tools of each language whose tools find nothing in any real result case on the host."""
+"""Sources and tools of each language for the policy that turns on tools no other test policy covers."""
 
 load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//cc:defs.bzl", "cc_library")
@@ -17,14 +17,14 @@ STEADY_FAMILIES = {
     "asciidoc": struct(library = asciidoc_library, source = "dirty.adoc", tools = {"lint": ["asciidoctor"]}),
     "cc": struct(library = cc_library, source = "dirty.cc", tools = {"format": ["clang_format"]}),
     "core": struct(library = joined_sources, class_id = "github_workflow", source = "workflow.yml", tools = {"lint": ["actionlint", "zizmor"]}),
-    "css": struct(library = javascript_library, source = "dirty.css", tools = {"lint": ["ast_grep", "stylelint"]}),
+    "css": struct(library = javascript_library, source = "dirty.css", tools = {"format": ["prettier"], "lint": ["ast_grep", "stylelint"]}),
     "d": struct(library = joined_sources, class_id = "d", source = "dirty.d", tools = {"lint": ["dscanner"]}),
-    "gherkin": struct(library = gherkin_library, source = "dirty.feature", tools = {"lint": ["gplint"]}),
+    "gherkin": struct(library = gherkin_library, source = "dirty.feature", tools = {"format": ["prettier"], "lint": ["gplint"]}),
     "graphql": struct(library = javascript_library, config = ":graphql_config", source = "dirty.graphql", tools = {"lint": ["graphql_eslint"]}),
     "jsonnet": struct(library = jsonnet_library, source = "dirty.jsonnet", tools = {"format": ["jsonnetfmt"], "lint": ["jsonnet_lint"]}),
     "jupyter": struct(library = jupyter_library, source = "dirty.ipynb", tools = {"lint": ["notebook_outputs"]}),
     "make": struct(library = make_library, source = "Makefile", tools = {"format": ["mbake"], "lint": ["checkmake"]}),
-    "markdown": struct(library = markdown_library, source = "dirty.md", tools = {"lint": ["lychee"]}),
+    "markdown": struct(library = markdown_library, source = "dirty.md", tools = {"format": ["prettier"], "lint": ["lychee"]}),
     "mdx": struct(library = mdx_library, source = "dirty.mdx", tools = {"format": ["remark"]}),
     "nix": struct(library = nix_library, source = "dirty.nix", tools = {"format": ["nixfmt"], "lint": ["deadnix"]}),
     "python": struct(library = python_library, source = "dirty.py", tools = {"lint": ["pydoclint"]}),
@@ -32,7 +32,7 @@ STEADY_FAMILIES = {
     "shell": struct(library = shell_library, source = "dirty.sh", tools = {"format": ["shfmt"]}),
     "starlark": struct(tools = {"lint": ["buildifier"]}),
     "text": struct(library = text_library, source = "dirty.txt", tools = {"lint": ["keep_sorted", "typos"]}),
-    "xml": struct(library = xml_library, source = "dirty.xml", tools = {"lint": ["xml_check"]}),
+    "xml": struct(library = xml_library, source = "dirty.xml", tools = {"format": ["prettier"], "lint": ["xml_check"]}),
 }
 
 STEADY_CASES = [

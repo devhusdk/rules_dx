@@ -533,8 +533,15 @@ def _expand_shard(tools_table, spec):
     return {
         "doc": "Additive " + spec["shard"] + " " + spec["capability"] + " family aspect (" + ", ".join(tools) + ").",
         "suffix": "-" + spec["shard"],
-    } | spec | {
-        "attrs": _real_attrs_for(tools_table, tools) | spec.get("extra_attrs", {}),
+    } | spec | _shard_of_tools(tools_table, spec, tools)
+
+def _shard_of_tools(tools_table, spec, tools):
+    """Returns the parts of a shard that depend on its tools. An attr that only one tool needs belongs in tool_attrs of the spec, so a shard without the tool lacks it."""
+    attrs = _real_attrs_for(tools_table, tools) | spec.get("extra_attrs", {})
+    for tool in tools:
+        attrs |= spec.get("tool_attrs", {}).get(tool, {})
+    return {
+        "attrs": attrs,
         "has_toolchain": len([tool for tool in tools if tools_table[tool]["kind"] == "toolchain"]) > 0,
         "tools": tools,
     }
@@ -1170,6 +1177,24 @@ def _workspace_crate(ctx):
 def real_member(cfg, shards = None, follows_crate = False):
     """Names the shards of one family config a bundle runs; all of them by default."""
     return struct(cfg = cfg, shards = shards, follows_crate = follows_crate)
+
+def real_member_of_classes(member, capability, classes):
+    """Returns the member with only the shards and tools that run the capability on one of the classes, so a check loads no other tool."""
+    cfg = member.cfg
+    shards = {}
+    for (_, name) in _bundle_shards(capability, [member]):
+        shard = cfg.shards[name]
+        tools = [
+            tool
+            for tool in shard["tools"]
+            if any([class_id in classes and class_id in cfg.tool_classes.get(tool, classes) for class_id in REAL_ADAPTERS[tool].get(capability, [])])
+        ]
+        if tools:
+            shards[name] = shard | _shard_of_tools(cfg.tools, shard, tools)
+    return real_member(
+        _config_struct(cfg.tools, shards, cfg.hook_order, cfg.context_hooks, cfg.source_recognizers, cfg.harness_sources, cfg.toolchain, cfg.check_policy, cfg.merge_error, cfg.every_language),
+        follows_crate = member.follows_crate,
+    )
 
 def _follow_crate(found, ctx):
     """Merges the in-workspace crate's output groups into the format results of a test rule."""

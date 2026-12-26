@@ -14,6 +14,7 @@ real_source_target(
         "cgo.bzl",
         "defs.bzl",
         "go_analysis.bzl",
+        "source_specs.bzl",
     ],
     tags = ["corpus"],
 )

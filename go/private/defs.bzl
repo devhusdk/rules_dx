@@ -10,7 +10,8 @@ load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "w
 load("//core:platform_key.bzl", "target_has")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "GO", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS", "UPSTREAM_GO_EXTENSIONS")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//go/private:source_specs.bzl", "GO_AND_C_SOURCE_SPECS")
 load("//go/private/quality:checks.bzl", "go_checks")
 load(":cgo.bzl", "cgo_toolchain_error")
 
@@ -23,8 +24,6 @@ _DX_GO_LIBRARY_PROVIDES = [
     InstrumentedFilesInfo,
     QualitySourcesInfo,
 ]
-
-_DX_GO_SOURCE_SPECS = [(GO, UPSTREAM_GO_EXTENSIONS)] + [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
 
 _CGO_ATTRS = {
     "cgo": attr.bool(doc = "Whether the target uses cgo."),
@@ -58,7 +57,7 @@ def _validate_cgo(ctx):
     if err:
         fail(str(ctx.label) + ": " + err)
 
-_GO = dx_language_spec(what = "go_*", quality_specs = _DX_GO_SOURCE_SPECS, allow_files = True, toolchains = _CGO_TOOLCHAINS, validate = _validate_cgo, wasm = True)
+_GO = dx_language_spec(what = "go_*", quality_specs = GO_AND_C_SOURCE_SPECS, allow_files = True, toolchains = _CGO_TOOLCHAINS, validate = _validate_cgo, wasm = True)
 
 _go_library_forward = dx_library_forward_rule(
     _GO,

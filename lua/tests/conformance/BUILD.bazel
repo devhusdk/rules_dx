@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests")
 load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
@@ -143,6 +143,12 @@ dx_conformance_suite(
         "pass_subject_test",
     ]
 ]
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["lua"],
+    owner = "conformance",
+)
 
 dx_typecheck_error_test(
     name = "check_target_typecheck_error_test",

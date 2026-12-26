@@ -2,6 +2,7 @@ use core::fmt::Display;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_error::Location;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
 use dx_exec_core::common::Env;
@@ -18,6 +19,7 @@ pub(super) struct Wiring<'tree> {
     pub(super) failed: bool,
     pub(super) notices: Vec<dx_output::NoticeEvent>,
     pub(super) pending: bool,
+    unread_manifest: Option<Location>,
     writes_to: Option<&'tree SourceTree>,
 }
 
@@ -169,7 +171,11 @@ pub(super) fn seed_cargo_builds(
             Ok(dir) if dir == "." => continue,
             Ok(dir) => dir,
             Err(broken) => {
-                wiring.failed(err, unread("Cargo packages", &broken.error));
+                let named = wiring.unread_manifest.as_ref().map(Location::file);
+                if named.is_none() || named != broken.error.location().as_ref().map(Location::file)
+                {
+                    wiring.failed(err, unread("Cargo packages", &broken.error));
+                }
                 unread_locks.extend(broken.locks);
                 continue;
             }
@@ -201,6 +207,7 @@ pub(super) fn wire_cargo_members(
             return;
         }
         Err(error) => {
+            wiring.unread_manifest = error.location();
             wiring.failed(env.err, unread("Cargo workspace members", &error));
             return;
         }

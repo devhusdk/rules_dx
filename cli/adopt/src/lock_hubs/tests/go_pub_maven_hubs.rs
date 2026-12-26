@@ -1,6 +1,7 @@
 use super::{MODULE, expand, hub_block, plan, planned, unlocked};
 use crate::lock_hubs::tags::{string, tag};
 use crate::lock_hubs::{MODULE_FILE, lock_of, manifest_of, plan_lock_hubs};
+use dx_error::Location;
 use dx_test_scratch::{tempdir, write};
 
 #[test]
@@ -10,6 +11,16 @@ fn a_go_mod_without_requirements_gets_no_go_tag() {
         "module example.com/app\n\ngo 1.24\n",
     )]);
     assert_eq!(hubs.edit, None);
+}
+
+#[test]
+fn a_go_mod_that_cannot_be_parsed_is_an_error_that_names_it() {
+    let dir = tempdir("lock_hubs");
+    let manifest = manifest_of("go").expect("hub");
+    write(dir.path(), MODULE_FILE, MODULE).unwrap();
+    write(dir.path(), manifest, "module example.com/app\nrequire (\n").unwrap();
+    let error = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect_err("broken");
+    assert_eq!(error.location(), Some(Location::new(manifest)));
 }
 
 #[test]

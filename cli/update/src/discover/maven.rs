@@ -4,7 +4,7 @@ use super::{Candidate, Fetch, Findings, LookupError, Overridden, Scope, wanted};
 use alloc::collections::BTreeMap;
 use dx_module_bazel::ModuleFile;
 use mvn_version::ComparableVersion;
-use toml_edit::{DocumentMut, Item};
+use toml_edit::{DocumentMut, Item, TomlError};
 
 pub const DEFAULT_BASE: &str = "https://repo1.maven.org/maven2";
 
@@ -22,32 +22,13 @@ pub fn outdated(
 ) -> Findings {
     match module.maven_artifacts_of(set) {
         Ok(artifacts) => {
-            let coordinates: Vec<&str> = artifacts
+            let coordinates: Vec<String> = artifacts
                 .iter()
-                .map(|artifact| artifact.value.as_str())
+                .map(|artifact| artifact.value.clone())
                 .collect();
             outdated_coordinates(set, &coordinates, resolved, scope, prereleases, base, fetch)
         }
         Err(error) => lookup_failed(set, "maven.install", error.to_string()),
-    }
-}
-
-#[inline]
-pub fn outdated_catalog(
-    set: &str,
-    catalog: &str,
-    resolved: &BTreeMap<String, String>,
-    scope: Scope<'_>,
-    prereleases: bool,
-    base: &str,
-    fetch: &dyn Fetch,
-) -> Findings {
-    match catalog_coordinates(catalog) {
-        Ok(coordinates) => {
-            let borrowed: Vec<&str> = coordinates.iter().map(String::as_str).collect();
-            outdated_coordinates(set, &borrowed, resolved, scope, prereleases, base, fetch)
-        }
-        Err(error) => lookup_failed(set, "libraries", error.to_string()),
     }
 }
 
@@ -63,8 +44,11 @@ fn lookup_failed(set: &str, package: &str, reason: String) -> Findings {
     }
 }
 
-fn catalog_coordinates(text: &str) -> Result<Vec<String>, toml_edit::TomlError> {
-    let doc: DocumentMut = text.parse()?;
+#[inline]
+pub fn catalog_coordinates(text: &str) -> Result<Vec<String>, DxError> {
+    let doc: DocumentMut = text
+        .parse()
+        .map_err(|error: TomlError| DxError::failure(error.to_string()))?;
     let versions = doc.get("versions").and_then(Item::as_table_like);
     let Some(libraries) = doc.get("libraries").and_then(Item::as_table_like) else {
         return Ok(Vec::new());
@@ -96,9 +80,10 @@ fn catalog_coordinates(text: &str) -> Result<Vec<String>, toml_edit::TomlError> 
         .collect())
 }
 
-fn outdated_coordinates(
+#[inline]
+pub fn outdated_coordinates(
     set: &str,
-    coordinates: &[&str],
+    coordinates: &[String],
     resolved: &BTreeMap<String, String>,
     scope: Scope<'_>,
     prereleases: bool,
@@ -356,9 +341,9 @@ mod tests {
     #[test]
     fn a_version_catalog_is_read_as_toml() {
         let catalog = "[versions]\nlang = \"3.12.0\"\n\n[libraries]\njunit = { module = \"junit:junit\", version = \"4.12\" }\nlang3 = { group = \"org.apache.commons\", name = \"commons-lang3\", version.ref = \"lang\" }\nfresh = \"com.x:fresh:1.0\"\n";
-        let found = outdated_catalog(
+        let found = outdated_coordinates(
             "dx_dokka",
-            catalog,
+            &catalog_coordinates(catalog).expect("catalog"),
             &BTreeMap::new(),
             Scope::public(&[]),
             false,
@@ -378,26 +363,6 @@ mod tests {
                 ("org.apache.commons:commons-lang3", "3.13.0")
             ]
         );
-    }
-
-    #[test]
-    fn a_malformed_catalog_is_a_lookup_error() {
-        let found = outdated_catalog(
-            "dx_dokka",
-            "[libraries\n",
-            &BTreeMap::new(),
-            Scope::public(&[]),
-            false,
-            DEFAULT_BASE,
-            &repo,
-        );
-        let failed: Vec<(&str, &str)> = found
-            .errors
-            .iter()
-            .map(|error| (error.set.as_str(), error.package.as_str()))
-            .collect();
-        assert_eq!(failed, [("dx_dokka", "libraries")]);
-        assert_eq!(found.candidates, Vec::<Candidate>::new());
     }
 
     #[test]

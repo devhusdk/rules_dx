@@ -1,11 +1,11 @@
 use super::discovery::{file_names, member_dirs, subdirs};
-use super::file_checks::in_dir;
+use super::file_checks::{in_dir, read_failed, toml_table};
 use super::layouts::project_packages;
 use super::npm::yaml_list;
 use super::types::{DependencySet, DependencySetsError};
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::{Ecosystem, name_matches};
-use dx_lockfiles::uv;
+use dx_lockfiles::{Error, pnpm, uv};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -23,79 +23,104 @@ pub fn locked_members(
     workspace: &Path,
     set: &DependencySet,
 ) -> Result<Vec<String>, DependencySetsError> {
-    if set.ecosystem == Ecosystem::Uv {
-        return uv_members(workspace, set);
-    }
-    Ok(members_of(workspace, set).unwrap_or_default())
+    set.manifests.first().map_or_else(
+        || Ok(Vec::new()),
+        |manifest| members_of(workspace, set, manifest),
+    )
 }
 
-fn uv_members(workspace: &Path, set: &DependencySet) -> Result<Vec<String>, DependencySetsError> {
-    let (Some(rel), Some(manifest)) = (set.locks.first(), set.manifests.first()) else {
-        return Ok(Vec::new());
+fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DependencySetsError> {
+    if_exists(fs::read_to_string(workspace.join(rel))).map_err(read_failed(rel))
+}
+
+fn read_lock<'set>(
+    workspace: &Path,
+    set: &'set DependencySet,
+) -> Result<Option<(&'set str, String)>, DependencySetsError> {
+    let Some(rel) = set.locks.first() else {
+        return Ok(None);
     };
-    let Some(text) = if_exists(fs::read_to_string(workspace.join(rel))).map_err(|error| {
-        DependencySetsError::Read {
-            detail: error.to_string(),
-            rel: rel.clone(),
-        }
-    })?
-    else {
-        return Ok(Vec::new());
-    };
-    let lock = uv::lock(&text).map_err(|error| DependencySetsError::InvalidToml {
+    Ok(read(workspace, rel)?.map(|text| (rel.as_str(), text)))
+}
+
+fn unparsed(rel: &str) -> impl Fn(Error) -> DependencySetsError {
+    move |error| DependencySetsError::InvalidToml {
         detail: error.to_string(),
         line: error.line(),
-        rel: rel.clone(),
-    })?;
-    let sources: Vec<&str> = lock
-        .packages
-        .iter()
-        .filter_map(|package| package.source.source_tree())
-        .collect();
-    Ok(at(&set.dir(), &sources, manifest))
+        rel: rel.to_owned(),
+    }
 }
 
-fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
+fn members_of(
+    workspace: &Path,
+    set: &DependencySet,
+    manifest: &str,
+) -> Result<Vec<String>, DependencySetsError> {
     let dir = set.dir();
-    let manifest = set.manifests.first()?;
-    let read = |rel: &str| fs::read_to_string(workspace.join(rel)).ok();
-    let table = |rel: &str| toml::from_str::<toml::Table>(&read(rel)?).ok();
     let dirs = subdirs(workspace);
     let files = file_names(workspace);
-    let globbed = |members: &[&str], file: &str| -> Option<Vec<String>> {
+    let globbed = |members: &[&str], file: &str| {
         let mut found = Vec::new();
         for member in members {
-            for rel in member_dirs(manifest, &dir, member, &dirs).ok()? {
+            for rel in member_dirs(manifest, &dir, member, &dirs)? {
                 found.extend(matching(&dir, &rel, file, &files)?);
             }
         }
-        Some(found)
+        Ok(found)
     };
     match set.ecosystem {
+        Ecosystem::Uv => {
+            let Some((rel, text)) = read_lock(workspace, set)? else {
+                return Ok(Vec::new());
+            };
+            let lock = uv::lock(&text).map_err(unparsed(rel))?;
+            let sources: Vec<&str> = lock
+                .packages
+                .iter()
+                .filter_map(|package| package.source.source_tree())
+                .collect();
+            Ok(at(&dir, &sources, manifest))
+        }
         Ecosystem::Npm => {
-            let lock = read(set.locks.first()?)?;
-            Some(at(&dir, &pnpm_importers(&lock), manifest))
+            let Some((rel, text)) = read_lock(workspace, set)? else {
+                return Ok(Vec::new());
+            };
+            let lock = pnpm::lock(&text)
+                .map_err(unparsed(rel))?
+                .unwrap_or_default();
+            let importers: Vec<&str> = lock.importers.keys().map(String::as_str).collect();
+            Ok(at(&dir, &importers, manifest))
         }
         Ecosystem::Pub => {
-            let text = read(manifest)?;
+            let Some(text) = read(workspace, manifest)? else {
+                return Ok(Vec::new());
+            };
             let packages = yaml_list(&text, "workspace:");
             let members: Vec<&str> = packages.iter().map(String::as_str).collect();
             globbed(&members, set.ecosystem.manifest_name())
         }
         Ecosystem::Julia => {
-            let project = table(manifest)?;
+            let Some(text) = read(workspace, manifest)? else {
+                return Ok(Vec::new());
+            };
+            let project = toml_table(manifest, &text)?;
             let projects: Vec<&str> = project
-                .get("workspace")?
-                .get("projects")?
-                .as_array()?
-                .iter()
+                .get("workspace")
+                .and_then(|table| table.get("projects")?.as_array())
+                .into_iter()
+                .flatten()
                 .filter_map(toml::Value::as_str)
                 .collect();
-            Some(at(&dir, &projects, manifest))
+            Ok(at(&dir, &projects, manifest))
         }
         Ecosystem::Cabal => {
-            let project = read(manifest)?;
-            let listed = project_packages(&project);
+            let Some(text) = read(workspace, manifest)? else {
+                return Ok(Vec::new());
+            };
+            let listed = project_packages(&text);
+            if listed.is_empty() {
+                return matching(&dir, ".", CABAL_FILES, &files);
+            }
             let mut found = Vec::new();
             for package in &listed {
                 let entry = package.trim_matches(',').trim_end_matches('/');
@@ -106,22 +131,20 @@ fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
                 };
                 found.extend(globbed(&[member], file)?);
             }
-            if listed.is_empty() {
-                found = matching(&dir, ".", CABAL_FILES, &files)?;
-            }
-            Some(found)
+            Ok(found)
         }
         Ecosystem::Bicep | Ecosystem::LuaRocks => matching(&dir, ".", file_name(manifest), &files),
         Ecosystem::Hex => {
-            let project = read(manifest)?;
-            let apps_path = keyword_value(&project, "apps_path")?
-                .strip_prefix('"')?
-                .split_once('"')?
-                .0;
-            let apps = keyword_value(&project, "apps").map_or_else(
-                || dirs(&dx_path_core::join_relative(&dir, apps_path)?).ok(),
-                atom_list,
-            )?;
+            let Some(text) = read(workspace, manifest)? else {
+                return Ok(Vec::new());
+            };
+            let Some((apps_path, folder)) = apps_folder(&dir, &text) else {
+                return Ok(Vec::new());
+            };
+            let apps = match keyword_value(&text, "apps") {
+                Some(value) => atom_list(value).unwrap_or_default(),
+                None => dirs(&folder).map_err(read_failed(&folder))?,
+            };
             let members: Vec<String> = apps
                 .iter()
                 .map(|app| format!("{apps_path}/{app}"))
@@ -143,9 +166,15 @@ fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
         | Ecosystem::PowerShell
         | Ecosystem::Ruby
         | Ecosystem::SwiftPm
-        | Ecosystem::Uv
-        | Ecosystem::Zig => None,
+        | Ecosystem::Zig => Ok(Vec::new()),
     }
+}
+
+fn apps_folder<'text>(dir: &str, project: &'text str) -> Option<(&'text str, String)> {
+    let (apps_path, _) = keyword_value(project, "apps_path")?
+        .strip_prefix('"')?
+        .split_once('"')?;
+    Some((apps_path, dx_path_core::join_relative(dir, apps_path)?))
 }
 
 fn file_name(path: &str) -> &str {
@@ -164,16 +193,16 @@ fn matching(
     member: &str,
     pattern: &str,
     files: &dyn Fn(&str) -> io::Result<Vec<String>>,
-) -> Option<Vec<String>> {
-    let folder = dx_path_core::join_relative(dir, member)?;
-    let names = files(&folder).ok()?;
-    Some(
-        names
-            .into_iter()
-            .filter(|name| name_matches(pattern, name))
-            .filter_map(|name| dx_path_core::join_relative(&folder, &name))
-            .collect(),
-    )
+) -> Result<Vec<String>, DependencySetsError> {
+    let Some(folder) = dx_path_core::join_relative(dir, member) else {
+        return Ok(Vec::new());
+    };
+    let names = files(&folder).map_err(read_failed(&folder))?;
+    Ok(names
+        .into_iter()
+        .filter(|name| name_matches(pattern, name))
+        .filter_map(|name| dx_path_core::join_relative(&folder, &name))
+        .collect())
 }
 
 fn keyword_value<'text>(source: &'text str, key: &str) -> Option<&'text str> {
@@ -191,21 +220,5 @@ fn atom_list(value: &str) -> Option<Vec<String>> {
         .trim_end_matches(|ch: char| ch == ',' || ch.is_whitespace())
         .split(',')
         .map(|item| item.trim().strip_prefix(':').map(str::to_owned))
-        .collect()
-}
-
-fn pnpm_importers(lock: &str) -> Vec<&str> {
-    lock.lines()
-        .skip_while(|line| *line != "importers:")
-        .skip(1)
-        .take_while(|line| line.is_empty() || line.starts_with(' '))
-        .filter_map(|line| {
-            let key = line.strip_prefix("  ")?;
-            if key.starts_with(' ') {
-                return None;
-            }
-            let (name, _) = key.rsplit_once(':')?;
-            Some(name.trim_matches('\''))
-        })
         .collect()
 }

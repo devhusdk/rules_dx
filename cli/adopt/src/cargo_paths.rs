@@ -5,10 +5,9 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use dx_atomic_fs::path_io::if_exists;
-use dx_error::line_at;
 
 use crate::AdoptError;
-use crate::module_pin::{parse_error, read_error};
+use crate::module_pin::{read_error, toml_table};
 
 const MANIFEST: &str = "Cargo.toml";
 
@@ -122,10 +121,7 @@ impl Walk {
         let Some(text) = if_exists(fs::read_to_string(&path)).map_err(read_error(&shown))? else {
             return Ok(None);
         };
-        text.parse().map(Some).map_err(|error: toml::de::Error| {
-            let line = error.span().map(|span| line_at(&text, span.start));
-            parse_error(&shown, line)(error.message())
-        })
+        toml_table(&shown, &text).map(Some)
     }
 
     fn needed_table(&self, dir: &Path) -> Result<toml::Table, AdoptError> {

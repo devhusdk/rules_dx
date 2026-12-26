@@ -3,6 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
+use dx_error::line_at;
 use dx_lockfiles::cargo::{self, Package};
 use globset::{GlobBuilder, GlobMatcher};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value, value};
@@ -11,7 +12,9 @@ use crate::AdoptError;
 use crate::cargo_paths::declared_paths;
 use crate::dependency_sets::{GLOB_META, cargo_workspace_manifests};
 use crate::lock_hubs::{Excludes, in_dir, skipped_dir};
-use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
+use crate::module_pin::{
+    ModuleEdit, parse_error, read_error, read_if_exists, read_listed, toml_table,
+};
 use crate::source_tree::{Listing, SourceTree};
 
 const DEFAULT_MEMBERS: &str = "default-members";
@@ -46,7 +49,10 @@ fn under(dir: &str, parent: &str) -> bool {
 }
 
 fn manifest(root: &Path, dir: &str) -> Result<Option<toml::Table>, AdoptError> {
-    Ok(read_listed(root, &in_dir(dir, MANIFEST))?.and_then(|text| text.parse().ok()))
+    let rel = in_dir(dir, MANIFEST);
+    read_listed(root, &rel)?
+        .map(|text| toml_table(&rel, &text))
+        .transpose()
 }
 
 fn joins_root_workspace(root: &Path, listing: &Listing, dir: &str) -> Result<bool, AdoptError> {
@@ -393,9 +399,11 @@ pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, Ado
     let Some(old) = read_if_exists(root, MANIFEST)? else {
         return Ok(None);
     };
-    let Ok(mut doc) = old.replace("\r\n", "\n").parse::<DocumentMut>() else {
-        return Ok(None);
-    };
+    let unix = old.replace("\r\n", "\n");
+    let mut doc = unix.parse::<DocumentMut>().map_err(|error| {
+        let line = error.span().map(|span| line_at(&unix, span.start));
+        parse_error(MANIFEST, line)(error.message())
+    })?;
     let Some(workspace) = doc.get_mut("workspace").and_then(Item::as_table_like_mut) else {
         return Ok(None);
     };
@@ -569,7 +577,6 @@ mod tests {
                 None,
             ),
             ("a/Cargo.toml", "[workspace.dependencies]\n", None),
-            ("a/Cargo.toml", "[package\n", None),
             (
                 "a/b/Cargo.toml",
                 CRATE,
@@ -750,9 +757,33 @@ mod tests {
             plan(&[("Cargo.toml", CRATE), ("a/Cargo.toml", CRATE)]),
             Ok(None)
         );
-        assert_eq!(
-            plan(&[("Cargo.toml", "[workspace\n"), ("a/Cargo.toml", CRATE)]),
-            Ok(None)
-        );
+    }
+
+    #[test]
+    fn a_manifest_that_is_not_toml_is_named_with_its_line() {
+        let root = "[workspace]\nmembers = []\n";
+        let nested = "[package]\nname = \"b\"\n";
+        for (rel, files) in [
+            ("Cargo.toml", vec![("Cargo.toml", "[a]\n[workspace\n")]),
+            (
+                "a/Cargo.toml",
+                vec![("Cargo.toml", root), ("a/Cargo.toml", "[a]\n[package\n")],
+            ),
+            (
+                "a/Cargo.toml",
+                vec![
+                    ("Cargo.toml", root),
+                    ("a/Cargo.toml", "[a]\n[package\n"),
+                    ("a/b/Cargo.toml", nested),
+                ],
+            ),
+        ] {
+            let error = plan(&files).expect_err(rel);
+            assert_eq!(
+                error.location(),
+                Some(Location::new(rel).with_line(Some(2))),
+                "{files:?}"
+            );
+        }
     }
 }

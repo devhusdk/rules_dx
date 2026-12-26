@@ -75,5 +75,8 @@ powershell_source_library(
         "Ledger/Public/Test-LedgerBalance.ps1",
         "Scoped/Scoped.psm1",
     ],
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )

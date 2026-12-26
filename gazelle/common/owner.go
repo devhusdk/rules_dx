@@ -81,7 +81,7 @@ type Owner struct {
 func (o Owner) Ours() bool { return o.class == ourRule && !o.macro }
 
 func (o Owner) Covers(kind, name string) bool {
-	return !o.Ours() && (o.Name == name || o.rule == kind && o.class != externalRule)
+	return !o.Ours() && (o.Name == name || o.target == name || o.rule == kind && o.class != externalRule)
 }
 
 func (o Owner) label() string {

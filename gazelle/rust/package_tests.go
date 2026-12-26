@@ -45,15 +45,35 @@ func discoverPackageTests(args language.GenerateArgs, files []string) ([]TestTar
 			return nil, nil
 		}
 	}
-	declared := fileRefsIn(args.Config, enclosingPackage(args)).modules
-	if args.File == nil && usedFromOutside(declared, args.Rel) {
+	refs := fileRefsIn(args.Config, enclosingPackage(args))
+	if args.File == nil && usedFromOutside(refs.modules, args.Rel) {
 		return nil, nil
 	}
 	placeable := common.Placeable(args, rustKinds, names)
 	return slices.DeleteFunc(tests, func(test TestTarget) bool {
 		name := relativeTo(args.Rel, test.Root)
-		return !slices.Contains(placeable, name) || ownedInLoop(args, testKind, name) || len(declared[test.Root]) > 0
+		return !slices.Contains(placeable, name) || ownedInLoop(args, testKind, name) || len(refs.modules[test.Root]) > 0 ||
+			len(refs.includes[test.Root]) > 0 && partOfOtherTest(args, name)
 	}), nil
+}
+
+func partOfOtherTest(args language.GenerateArgs, name string) bool {
+	if args.File == nil {
+		return false
+	}
+	part := false
+	for _, r := range args.File.Rules {
+		if r.Kind() != testKind {
+			continue
+		}
+		if hasCrateRoot(args.Rel, r, name) || r.Name()+".rs" == name && mayRootCrate(args.File, r, name) {
+			return false
+		}
+		part = part || slices.ContainsFunc([]string{"srcs", compileDataAttr}, func(attr string) bool {
+			return slices.Contains(common.LocalSources(args.File, r, attr), name)
+		})
+	}
+	return part
 }
 
 func noticeIgnoredParent(args language.GenerateArgs, tests []TestTarget) {

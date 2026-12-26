@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
@@ -216,22 +217,27 @@ func TestOwnersOfCrate(t *testing.T) {
 	const (
 		external = "load(\"@my_rules//:defs.bzl\", \"check\")\n"
 		theirs   = "load(\"@rules_go//go:def.bzl\", \"go_test\")\n"
+		macro    = "load(\":defs.bzl\", \"app\")\n"
 	)
+	files := map[string]string{"defs.bzl": external + "\ndef app(name, lib):\n    check(name = name + \"_check\", crate = lib)\n"}
 	for _, tc := range []struct {
-		name, build string
-		owned, same bool
+		name, build, covered string
+		owned, same          bool
 	}{
 		{name: "our rule", build: `go_test(name = "x", crate = ":lib")`, owned: true},
 		{name: "a rule of the same kind", build: theirs + `go_test(name = "y", crate = ":lib")`, owned: true, same: true},
 		{name: "a rule of the same name", build: external + `check(name = "x", crate = ":lib")`, owned: true, same: true},
 		{name: "a rule of another kind and name", build: external + `check(name = "y", crate = ":lib")`, owned: true},
 		{name: "a crate by its canonical label", build: `go_test(name = "x", crate = "@@//pkg:lib")`, owned: true},
+		{name: "a macro that makes the name", build: macro + `app(name = "x", lib = ":lib")`, covered: "x_check", owned: true, same: true},
+		{name: "a macro of the same name", build: macro + `app(name = "x", lib = ":lib")`, owned: true, same: true},
+		{name: "a loop that makes the name", build: external + `[check(name = n, crate = ":lib") for n in ["x"]]`, owned: true, same: true},
 		{name: "another crate", build: theirs + `go_test(name = "x", crate = ":other")`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			owners := FileOwners(ownerArgs(t, tc.build+"\n", nil), ownedKinds)
+			owners := FileOwners(ownerArgs(t, tc.build+"\n", files), ownedKinds)
 			found := owners.OfCrate("lib")
-			covers := slices.ContainsFunc(found, func(owner Owner) bool { return owner.Covers("go_test", "x") })
+			covers := slices.ContainsFunc(found, func(owner Owner) bool { return owner.Covers("go_test", cmp.Or(tc.covered, "x")) })
 			if len(found) > 0 != tc.owned || covers != tc.same || len(owners.Of("lib")) != 0 {
 				t.Errorf("owners = %v, covers = %v, want owned %v, covers %v", found, covers, tc.owned, tc.same)
 			}

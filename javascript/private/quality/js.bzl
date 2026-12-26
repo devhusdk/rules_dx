@@ -1,8 +1,8 @@
 """JavaScript and TypeScript real quality aspects."""
 
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
-load("//core/quality:family_hooks.bzl", "upstream_files", "without")
 load("//core/quality:families/web.bzl", _WEB_HOOKS = "HOOKS", _WEB_HOOK_ORDER = "HOOK_ORDER", _WEB_SHARD_SPECS = "SHARD_SPECS", _WEB_TOOLS = "TOOLS")
+load("//core/quality:family_hooks.bzl", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:tsc.bzl", "FRAMEWORKS", "TscInfo", "is_ts_project", "tsc_aspect")

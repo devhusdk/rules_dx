@@ -220,12 +220,25 @@ func (o *Owners) WithoutHidden(files []string, kind string, targetName func(file
 
 func (o *Owners) adopts(file string, planned *rule.Rule) bool {
 	kind, conventional := planned.Kind(), planned.Name()
-	written := o.Where(func(owner Owner) bool { return owner.Ours() && owner.Kind == kind && owner.Name == conventional })
-	if len(written) > 0 {
-		return len(written) > 1 || !written[file]
+	written := o.sourcesOf(kind, conventional)
+	if written[file] {
+		return len(written) > 1
 	}
 	names, _ := o.Names(file, kind)
 	return len(names) > 0 || o.Hidden(file, kind, conventional)
+}
+
+func (o *Owners) sourcesOf(kind, name string) map[string]bool {
+	return o.Where(func(owner Owner) bool { return owner.Ours() && owner.Kind == kind && owner.Name == name })
+}
+
+func (o *Owners) testsOther(args language.GenerateArgs, file string, planned *rule.Rule) *rule.Rule {
+	written := o.sourcesOf(planned.Kind(), planned.Name())
+	existing := ExistingRule(args.File, planned.Kind(), planned.Name())
+	if existing == nil || len(written) == 0 || written[file] || lostSources(args, existing) {
+		return nil
+	}
+	return hold(existing)
 }
 
 func (o *Owners) AppTargets(file *rule.File, kind, app, conventional string, srcs []string, appName func(*rule.Rule) string) []string {

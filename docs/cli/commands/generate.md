@@ -83,7 +83,7 @@ Text starts with `Running generate for <scope>`. `--quiet` hides it. Then it pri
 
 Each ignored import prints `Ignored import '<import>' in <path> [<language>]: ...`.
 
-Each binary that gets no target because its name is taken prints one line: `<source> gets no <kind> "<name>": ...`. The line names the other target and says what to rename. `and is in no other target` means that nothing builds the source until you do.
+Each binary, and each Lua, Perl or PHP test, that gets no target because its name is taken prints one line: `<source> gets no <kind> "<name>": ...`. The line names the other target and says what to rename. `and is in no other target` means that nothing builds the source until you do.
 
 Each binary that generate keeps although its main file is gone prints one line: `<kind> "<name>" in <path> is broken: main file <file> does not exist; fix or delete the target`. When all of several `srcs` are gone, the line lists them. For a `julia_binary` whose `srcs` list a deleted file that the program still includes, the line says `<source> includes <file>, which does not exist`. The target does not build until you point it at a file that exists or delete it. A `zig_library` you edited whose main file is now a program prints `zig_library "<name>" in <path> stays: main file <file> is now a program, and dx did not write the target as it is; delete the target if nothing needs it`.
 
@@ -111,7 +111,7 @@ With `--output json`:
 - One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
 - Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - Each directory without a `BUILD` file because a parent package lists its files emits an `info` notice `ancestor_owned` with `path`. `message` names the target.
-- Each binary that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
+- Each binary, and each Lua, Perl or PHP test, that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
 - Each binary that generate keeps although its main file, or a file that its Julia program includes, is gone, and each `zig_library` that stays although its main file is now a program, emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each deleted binary whose `deps` no generated program has emits an `info` notice `lost_deps` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.
@@ -251,7 +251,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - When you delete a file, dx removes it from the `srcs` of a library or test. An entry marked `# keep` stays.
 - A dependency that no source imports is reported, not removed: `<kind> "<name>" in <path> lists <deps> in deps, and none of its sources imports it; ...`. [`dx check --apply`](check.md) removes it. To keep it, for example because the program needs it only at run time, put `# keep` on its line.
 - dx reports a dependency only when it can tell what that target provides. A package from a lock file is never reported.
-- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`. JavaScript, TypeScript, Lua, Perl and PHP also report none when a source picks what it loads at run time, such as `require(name)`.
+- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`. JavaScript, TypeScript, Dart, Lua, Perl and PHP also report none when a source picks what it loads at run time, such as `require(name)`.
 - Rust: a macro can use a crate that no source names. When a target uses a `rust_proc_macro` of your repository, dx reports none of its dependencies. When it uses a `rust_library` of your repository with `#[macro_export]` and the sources of that library name a dependency, dx reports that dependency, but `dx check --apply` keeps it. The same holds for every dependency that no source imports when dx cannot read all sources of a `rust_library` that the target uses, for example when a target generates them. dx does not look for macros in crates from a lock file.
 - An import that another attribute gives to the compiler is not added to `deps`: `implementation_deps` in C and C++, `associates` in Kotlin, `private_deps` in Swift, `exports` and `narrowed_deps` in Haskell. `runtime_deps` and `data` never count. An `alias` of a target counts as that target.
 - dx never adds a dependency that closes a cycle. It prints `<target> needs <dep>, but <dep> already depends on <target>, so dx did not add it: ...`. Put the sources of both in one target, or move what both need to a third. This also holds for targets that dx named.
@@ -261,9 +261,10 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - Go: a new source file joins the `go_library` that already lists the other files of the folder. A new test file joins the `<directory>_test` target.
 - JavaScript and TypeScript: a new source file gets a target of its own, also when a library you wrote lists the other files of the folder. In a `javascript_test` and a `javascript_binary`, dx adds what the sources import to `data` and never reports an entry there, because `data` also lists what the program reads.
 - Lua and PHP: dx updates the libraries and tests you wrote. It leaves `lua_binary` and `php_binary` as you wrote them.
+- Dart: a file outside `lib/` that your library, program or test imports and that no library lists joins its `srcs`. A file in `lib/` becomes a dependency.
 - To stop dx from changing a target at all, put `# keep` above it.
 
-In Ansible, Dart, Elixir, Erlang, Julia, OCaml and PowerShell, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
+In Ansible, Elixir, Erlang, Julia, OCaml and PowerShell, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
 
 ## Your own generated files
 

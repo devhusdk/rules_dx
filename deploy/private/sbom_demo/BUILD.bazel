@@ -79,8 +79,8 @@ sbom(
     package_name = "locked",
     artifact = ":app",
     go_mod = "go.mod",
-    maven_lock = "maven_install.json",
-    pip_lock = "uv.lock",
+    maven_lock = "//java/private/deps:maven_install.json",
+    pip_lock = "//deploy/private/pypi_attestations:uv.lock",
     pnpm_lock = "pnpm-lock.yaml",
 )
 
@@ -95,8 +95,8 @@ pkg:npm/isarray@2.0.5?download_url=
 pkg:npm/local-tar@4.5.6
 "algorithm": "SHA512"
 pkg:golang/github.com/google/uuid@v1.6.0
-pkg:maven/com.google.guava:guava@33.8.0-jre
-pkg:pypi/requests@2.34.2
+pkg:maven/com.google.guava:guava@
+pkg:pypi/requests@
 """,
     },
     mode = "execution",

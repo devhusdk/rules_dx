@@ -39,19 +39,7 @@ jobs:
         run: bash tools/ci/remote_cache_rc.sh
       - name: Put dx, the runner, Bazelisk and the source archive in one folder
         id: bundle
-        env:
-          BUNDLE: ${{ runner.temp }}/bundle
-          COMMIT: ${{ github.sha }}
-        run: |
-          mkdir -p "${BUNDLE}/bin"
-          printed="$(dx --version)"
-          bazel run //deploy/private/release:source_archive -- "v${printed#dx }" "${COMMIT}" "${RUNNER_TEMP}/source"
-          cp "${RUNNER_TEMP}/source/rules_dx-${printed#dx }.tar.gz" "${BUNDLE}/rules_dx.tar.gz"
-          bazel build //tools/ci/outside_repos:outside_repos_bin
-          cp -L bazel-bin/tools/ci/outside_repos/outside_repos_bin "$(command -v dx)" "$(command -v bazel)" "${BUNDLE}/bin/"
-          cp tools/ci/outside_repos/repos.json "${BUNDLE}/"
-          repos="$(jq -c '[.[].url | split("/") | last]' tools/ci/outside_repos/repos.json)"
-          echo "repos=${repos}" >> "${GITHUB_OUTPUT}"
+        run: bash tools/ci/outside_repos/bundle.sh
       - uses: ./.github/actions/upload-scanned
         with:
           name: outside-repos-bundle
@@ -72,17 +60,12 @@ jobs:
         with:
           name: outside-repos-bundle
           path: ${{ runner.temp }}/bundle
+      - name: Unpack the source archive
+        run: tar -xzf "${RUNNER_TEMP}/bundle/rules_dx.tar.gz" --one-top-level="${RUNNER_TEMP}/rules_dx" --strip-components=1
       - name: Run dx in the repository
         env:
           REPO: ${{ matrix.repo }}
-        run: |
-          bundle="${RUNNER_TEMP}/bundle"
-          rules_dx="${RUNNER_TEMP}/rules_dx"
-          scratch="${RUNNER_TEMP}/scratch"
-          mkdir -p "${rules_dx}" "${scratch}"
-          tar -xzf "${bundle}/rules_dx.tar.gz" -C "${rules_dx}" --strip-components=1
-          chmod +x "${bundle}"/bin/*
-          PATH="${bundle}/bin:${PATH}" outside_repos_bin --list "${bundle}/repos.json" --dx "${bundle}/bin/dx" --rules-dx "${rules_dx}" --out "${RUNNER_TEMP}/out" --scratch "${scratch}" --only "${REPO}"
+        run: bash "${RUNNER_TEMP}/rules_dx/tools/ci/outside_repos/run.sh"
       - name: Show the result
         if: ${{ !cancelled() }}
         run: cat "${RUNNER_TEMP}/out/report.md" >> "${GITHUB_STEP_SUMMARY}"

@@ -1,6 +1,0 @@
-{
-  "artifacts": {
-    "com.google.guava:guava": {"version": "33.8.0-jre"}
-  },
-  "version": "2"
-}

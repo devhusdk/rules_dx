@@ -1,0 +1,20 @@
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
+
+julia_library(
+    name = "shop_lib",
+    srcs = [
+        "src/Shop.jl",
+        "src/gone.jl",
+    ],
+)
+
+julia_library(
+    name = "Prices",
+    srcs = ["src/Prices.jl"],
+)
+
+julia_test(
+    name = "suite",
+    size = "small",
+    srcs = ["test/prices.jl"],
+)

@@ -11,6 +11,7 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
 load("//tools/coverage/sancov:sancov.bzl", "dx_sancov_attrs", "dx_sancov_test_coverage", "dx_sancov_tools")
+load("//zig/private/quality:checks.bzl", "ZIG_CHECKS")
 load(":mode.bzl", "ZigOptsInfo", "ZigReleaseFastInfo", "zig_opts_aspect")
 
 visibility(["//zig", "//zig/tests"])
@@ -124,7 +125,7 @@ def zig_import_name(name, import_name):
 def zig_library(name, *, srcs = None, main = None, import_name = None, visibility = None, **kwargs):
     """Minimal wrapper over zig_library; @import uses the public name. main is name.zig, else the single src."""
     main = dx_infer_main("zig_library", name, main, srcs, dx_main_candidates(name, ".zig"))
-    dx_wrap(name, _zig_library, _zig_library_forward, srcs, visibility = visibility, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, import_name = zig_import_name(name, import_name), **kwargs)
+    dx_wrap(name, _zig_library, _zig_library_forward, srcs, visibility = visibility, checks = ZIG_CHECKS, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, import_name = zig_import_name(name, import_name), **kwargs)
 
 def _zigopts(kwargs):
     """Returns the zigopts of a binary or test after the default it can override."""
@@ -134,7 +135,7 @@ def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_relea
     """Minimal wrapper over zig_binary in ReleaseSafe. main is name.zig, else the single src."""
     main = dx_infer_main("zig_binary", name, main, srcs, dx_main_candidates(name, ".zig"))
     upstream = dict(kwargs, main = main, tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
-    dx_wrap_binary(name, _zig_binary, _zig_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, **kwargs)
+    dx_wrap_binary(name, _zig_binary, _zig_binary_forward, srcs, visibility = visibility, checks = ZIG_CHECKS, upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, **kwargs)
 
 _TEST_RUNNER = Label("//zig/private:test_runner.zig")
 
@@ -149,6 +150,7 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             _zig_wasi_forward_test,
             srcs,
             visibility = visibility,
+            checks = ZIG_CHECKS,
             upstream_kwargs = dict(kwargs, main = main, test_runner = test_runner, zigopts = _zigopts(kwargs)),
             extra_forward_kwargs = {"allow_release_fast": allow_release_fast},
             quality_srcs = dx_entry_quality_srcs(main, srcs),
@@ -175,7 +177,7 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             "//conditions:default": None,
         }),
     )
-    dx_wrap_test(name, _zig_test, _zig_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, extra_forward_kwargs = {"allow_release_fast": allow_release_fast, "deps": kwargs.get("deps", [])}, **kwargs)
+    dx_wrap_test(name, _zig_test, _zig_forward_test, srcs, visibility = visibility, checks = ZIG_CHECKS, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, extra_forward_kwargs = {"allow_release_fast": allow_release_fast, "deps": kwargs.get("deps", [])}, **kwargs)
 
 def _zig_bench_binary(name, tags = None, **kwargs):
     """A ReleaseFast zig_binary under `name`."""

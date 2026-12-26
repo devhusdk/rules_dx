@@ -5,6 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fortran_library")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//fortran/private/quality:checks.bzl", "FORTRAN_CHECKS")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
 load(":kwargs.bzl", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_package_kwargs", "fortran_with_defaults", _FORTRAN_COMPATIBLE_WITH = "FORTRAN_COMPATIBLE_WITH")
 
@@ -84,15 +85,15 @@ _fortran_cc_test = _linked(_cc_test)
 
 def fortran_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_fortran fortran_library rule."""
-    dx_wrap(name, _fortran_library, _library_forward, srcs or [], visibility = visibility, **fortran_with_defaults(kwargs))
+    dx_wrap(name, _fortran_library, _library_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, **fortran_with_defaults(kwargs))
 
 def fortran_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_binary."""
-    dx_wrap_binary(name, _fortran_cc_binary, _binary_forward, srcs or [], visibility = visibility, **fortran_with_defaults(kwargs))
+    dx_wrap_binary(name, _fortran_cc_binary, _binary_forward, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, **fortran_with_defaults(kwargs))
 
 def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
-    dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **fortran_with_defaults(kwargs))
+    dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **fortran_with_defaults(kwargs))
 
 def fpm_package(name, source_dir, deps = []):
     """Builds a locked fpm package from every Fortran source under its library source directory."""
@@ -102,6 +103,7 @@ def fpm_package(name, source_dir, deps = []):
         _library_forward,
         native.glob([source_dir + "/**/*." + ext for ext in FORTRAN_EXTENSIONS], allow_empty = True),
         visibility = ["//visibility:public"],
+        checks = FORTRAN_CHECKS,
         **fortran_package_kwargs({
             "deps": deps,
             "includes": [source_dir],

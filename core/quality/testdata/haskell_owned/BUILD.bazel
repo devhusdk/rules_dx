@@ -1,4 +1,5 @@
 load("//core/quality:policy.bzl", "quality_family")
+load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//haskell:defs.bzl", "haskell_library")
 
 package(
@@ -64,4 +65,41 @@ haskell_library(
     name = "rooted",
     srcs = ["Main.hs"],
     deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+haskell_library(
+    name = "partial",
+    srcs = ["Partial.hs"],
+    warnings_as_errors = False,
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+haskell_library(
+    name = "unformatted",
+    srcs = ["Unformatted.hs"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+check_target_result_test(
+    name = "hlint_check_target_test",
+    contains = [
+        "core/quality/testdata/haskell_owned/Partial.hs",
+        "Avoid restricted function",
+    ],
+    target = ":partial.lint",
+)
+
+check_target_result_test(
+    name = "ormolu_check_target_test",
+    contains = [
+        "core/quality/testdata/haskell_owned/Unformatted.hs",
+        "file is not formatted",
+    ],
+    target = ":unformatted.format",
+)
+
+check_target_result_test(
+    name = "weeder_check_target_test",
+    contains = ["unused is unused"],
+    target = ":weeds.lint",
 )

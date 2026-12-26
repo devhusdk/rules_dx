@@ -12,8 +12,9 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
+load("//ocaml/private/quality:checks.bzl", "OCAML_CHECKS")
 load("//ocaml/private/rules:binary.bzl", _ocaml_binary = "ocaml_binary")
 load("//ocaml/private/rules:lex.bzl", _ocaml_lex = "ocaml_lex")
 load("//ocaml/private/rules:library.bzl", _ocaml_library = "ocaml_library")
@@ -296,7 +297,7 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     upstream = dx_without_platform_kwargs(kwargs)
     upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
-    dx_declare_library(forward_rule, name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
+    dx_declare_library(forward_rule, name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, checks = OCAML_CHECKS, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
 
 def ocaml_warnings_rejection(kind, name, opts, warnings_as_errors):
     """Returns the rejection for opts that change the warnings without warnings_as_errors = False, or None."""
@@ -344,8 +345,10 @@ def ocaml_binary(name, *, main = None, sig = None, visibility = None, instrument
     kwargs = ocaml_with_defaults(kwargs)
     upstream = dx_binary_upstream_kwargs(_compile_kwargs("ocaml_binary", name, kwargs, main, sig, instrument_coverage, coverage_ppx), None)
     _ocaml_binary(name = name + "_upstream", main = main, **upstream)
-    _ocaml_forward_binary(
+    dx_declare_checked(
+        _ocaml_forward_binary,
         name = name,
+        checks = OCAML_CHECKS,
         upstream = ":" + name + "_upstream",
         checked_upstream = ":" + name + "_upstream",
         srcs = owned_sources(main, sig),
@@ -363,8 +366,10 @@ def _test_shape(kind, name, forward_rule, main, sig = None, visibility = None, i
     kwargs = ocaml_with_defaults(kwargs)
     upstream = ocaml_test_upstream_kwargs(dx_test_upstream_kwargs(_compile_kwargs(kind, name, kwargs, main, sig, instrument_coverage, coverage_ppx)))
     _ocaml_binary(name = name + "_upstream", testonly = True, main = main, **upstream)
-    forward_rule(
+    dx_declare_checked(
+        forward_rule,
         name = name,
+        checks = OCAML_CHECKS,
         testonly = True,
         upstream = ":" + name + "_upstream",
         checked_upstream = ":" + name + "_upstream",

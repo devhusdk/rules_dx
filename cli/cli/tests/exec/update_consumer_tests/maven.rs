@@ -189,10 +189,11 @@ fn consumer_maven_failing_pin_fails_only_its_own_set() {
 }
 
 #[test]
-fn consumer_maven_keeps_the_shared_manifest_only_for_a_set_that_updated() {
-    const EDITED: &str = "# edited\n";
-    let kept =
-        "MODULE.bazel (keeps this run's edits for the updated sets; check it with `git diff`)";
+fn consumer_maven_keeps_only_the_edits_of_the_sets_that_updated() {
+    let edit = |module: &str, set: &str| {
+        let name = format!("name = \"{set}\", ");
+        module.replace(&name, &format!("{name}artifacts = [], "))
+    };
     let failed = |set: &str, tail: &str| {
         (
             "update_failed",
@@ -203,13 +204,13 @@ fn consumer_maven_keeps_the_shared_manifest_only_for_a_set_that_updated() {
         (
             &["maven"][..],
             &["maven"][..],
-            false,
+            None,
             vec![failed("maven", "MODULE.bazel (restored)")],
         ),
         (
             &["maven", "tool_maven"],
             &["maven", "tool_maven"],
-            false,
+            None,
             vec![
                 failed("maven", "MODULE.bazel (restored)"),
                 failed("tool_maven", "MODULE.bazel (restored)"),
@@ -218,14 +219,26 @@ fn consumer_maven_keeps_the_shared_manifest_only_for_a_set_that_updated() {
         (
             &["maven", "tool_maven"],
             &["maven"],
-            true,
-            vec![failed("maven", kept)],
+            Some("tool_maven"),
+            vec![failed("maven", "MODULE.bazel (this set's edits undone)")],
+        ),
+        (
+            &["maven", "tool_maven"],
+            &["tool_maven"],
+            Some("maven"),
+            vec![failed(
+                "tool_maven",
+                "MODULE.bazel (this set's edits undone)",
+            )],
         ),
     ];
-    for (sets, failing, keeps, want) in cases {
+    for (sets, failing, updated, want) in cases {
         let harness = maven_harness("maven-shared");
         let before = maven_bytes(&harness);
-        let edited = [EDITED.as_bytes(), &before[0]].concat();
+        let module = String::from_utf8(before[0].clone()).expect("MODULE.bazel is text");
+        let edited = sets
+            .iter()
+            .fold(module.clone(), |text, set| edit(&text, set));
         let keys: Vec<String> = failing
             .iter()
             .map(|set| ScriptRunner::key_for(&maven_pin_call(set)))
@@ -236,7 +249,7 @@ fn consumer_maven_keeps_the_shared_manifest_only_for_a_set_that_updated() {
         runner
             .writes
             .borrow_mut()
-            .push((harness.workspace.join("MODULE.bazel"), edited.clone()));
+            .push((harness.workspace.join("MODULE.bazel"), edited.into_bytes()));
         let argv = [&["update", "--apply"], sets].concat();
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_eq!(code, 1i32, "{sets:?} {failing:?}: {out}{err}");
@@ -248,7 +261,9 @@ fn consumer_maven_keeps_the_shared_manifest_only_for_a_set_that_updated() {
         assert_eq!(failures, want, "{sets:?} {failing:?}: {err}");
         assert_eq!(
             read_bytes(&harness, "MODULE.bazel"),
-            if keeps { edited } else { before[0].clone() },
+            updated
+                .map_or_else(|| module.clone(), |set| edit(&module, set))
+                .into_bytes(),
             "{sets:?} {failing:?}"
         );
     }

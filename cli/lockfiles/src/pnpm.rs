@@ -1,8 +1,12 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize as _;
 use yaml_serde::{Deserializer, Mapping, Value};
 
 use crate::{Error, checked};
+
+mod omissions;
+
+pub use omissions::{Absence, Doubt, Omissions};
 
 const DEPENDENCY_SECTIONS: [&str; 3] = ["dependencies", "optionalDependencies", "devDependencies"];
 
@@ -44,7 +48,60 @@ pub struct Link {
 pub struct Lock {
     pub importers: BTreeMap<String, Vec<Dependency>>,
     pub links: Vec<Link>,
+    pub omissions: Omissions,
     pub packages: Vec<Package>,
+    pub peers: BTreeMap<String, BTreeSet<String>>,
+    pub transitive_peers: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Lock {
+    #[inline]
+    pub fn needed_peers(
+        &self,
+        entries: &[Dependency],
+        is_used: &dyn Fn(&str) -> bool,
+    ) -> Result<BTreeSet<&str>, Error> {
+        let mut queue: Vec<&Dependency> = entries
+            .iter()
+            .filter(|entry| is_used(&entry.name))
+            .collect();
+        let mut needed = BTreeSet::new();
+        while let Some(dependency) = queue.pop() {
+            for peer in self.peers_of(dependency)? {
+                if needed.insert(peer) {
+                    queue.extend(entries.iter().filter(|entry| entry.name == peer));
+                }
+            }
+        }
+        Ok(needed)
+    }
+
+    fn peers_of(&self, dependency: &Dependency) -> Result<Vec<&str>, Error> {
+        let Some(key) = locked_key(&dependency.name, &dependency.version) else {
+            return Ok(Vec::new());
+        };
+        let package = split_key(&key).map(|(name, reference)| format!("{name}@{reference}"));
+        let own = package
+            .as_ref()
+            .and_then(|found| self.peers.get(found))
+            .ok_or_else(|| Error::new(format!("no package `{key}`")))?;
+        let transitive = self
+            .transitive_peers
+            .get(&key)
+            .ok_or_else(|| Error::new(format!("no snapshot `{key}`")))?;
+        Ok(own.iter().chain(transitive).map(String::as_str).collect())
+    }
+}
+
+fn locked_key(name: &str, version: &str) -> Option<String> {
+    if version.starts_with("link:") {
+        return None;
+    }
+    let before_at = version.split_once('@').map(|(before, _)| before);
+    if before_at.is_some_and(|before| !before.contains([':', '('])) {
+        return Some(version.to_owned());
+    }
+    Some(format!("{name}@{version}"))
 }
 
 #[inline]
@@ -65,6 +122,7 @@ pub fn lock(text: &str) -> Result<Option<Lock>, Error> {
 fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {
     let root = mapping(value, "pnpm lock")?;
     check_version(root)?;
+    lock.omissions.read(root)?;
     if let Some(importers) = section(root, "importers", "importers")? {
         for (key, body) in importers {
             let importer = text_key(key, "importers")?;
@@ -77,16 +135,39 @@ fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {
         read_importer(".", value, lock)?;
     }
     for (key, detail) in section(root, "packages", "packages")?.into_iter().flatten() {
-        lock.packages
-            .push(package(text_key(key, "packages")?, detail)?);
+        let package_key = text_key(key, "packages")?;
+        let found = package(package_key, detail)?;
+        let place = format!("package '{package_key}' peerDependencies");
+        let mut peers = BTreeSet::new();
+        if let Some(fields) = detail.as_mapping() {
+            for (name, _) in section(fields, "peerDependencies", &place)?
+                .into_iter()
+                .flatten()
+            {
+                let _new = peers.insert(text_key(name, &place)?.to_owned());
+            }
+        }
+        lock.peers
+            .entry(format!("{}@{}", found.name, found.reference))
+            .or_default()
+            .append(&mut peers);
+        lock.packages.push(found);
     }
     for (key, detail) in section(root, "snapshots", "snapshots")?
         .into_iter()
         .flatten()
-        .filter(|(_, detail)| !detail.is_null())
     {
-        let place = format!("snapshot '{}'", text_key(key, "snapshots")?);
+        let snapshot_key = text_key(key, "snapshots")?;
+        let transitive = lock
+            .transitive_peers
+            .entry(snapshot_key.to_owned())
+            .or_default();
+        if detail.is_null() {
+            continue;
+        }
+        let place = format!("snapshot '{snapshot_key}'");
         let snapshot = mapping(detail, &place)?;
+        note_transitive_peers(snapshot, &place, transitive)?;
         for field in ["dependencies", "optionalDependencies"] {
             let field_place = format!("{place} {field}");
             for (name, locked) in section(snapshot, field, &field_place)?
@@ -97,6 +178,27 @@ fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {
                 note_link(".", text_key(name, &field_place)?, version, lock);
             }
         }
+    }
+    Ok(())
+}
+
+fn note_transitive_peers(
+    snapshot: &Mapping,
+    place: &str,
+    peers: &mut BTreeSet<String>,
+) -> Result<(), Error> {
+    const FIELD: &str = "transitivePeerDependencies";
+    let Some(value) = snapshot.get(FIELD).filter(|value| !value.is_null()) else {
+        return Ok(());
+    };
+    let names = value
+        .as_sequence()
+        .ok_or_else(|| Error::new(format!("{place} {FIELD} must be a list")))?;
+    for name in names {
+        let text = name
+            .as_str()
+            .ok_or_else(|| Error::new(format!("{place} {FIELD} has a non-string name")))?;
+        let _new = peers.insert(text.to_owned());
     }
     Ok(())
 }
@@ -253,10 +355,16 @@ mod tests {
                     ("web".to_owned(), Vec::new()),
                 ]),
                 links: Vec::new(),
+                omissions: Omissions::default(),
                 packages: vec![
                     package("a", "1.0.0", &[("integrity", "sha512-a")]),
                     package("@s/b", "2.0.0", &[]),
                 ],
+                peers: BTreeMap::from([
+                    ("a@1.0.0".to_owned(), BTreeSet::new()),
+                    ("@s/b@2.0.0".to_owned(), BTreeSet::new()),
+                ]),
+                transitive_peers: BTreeMap::new(),
             }))
         );
     }
@@ -308,7 +416,10 @@ mod tests {
                     }]
                 )]),
                 links: Vec::new(),
+                omissions: Omissions::default(),
                 packages: Vec::new(),
+                peers: BTreeMap::new(),
+                transitive_peers: BTreeMap::new(),
             }))
         );
     }
@@ -329,6 +440,98 @@ mod tests {
                 link(".", "e", "e"),
             ]
         );
+    }
+
+    #[test]
+    fn a_used_package_needs_its_peers_and_those_its_dependencies_pass_on() {
+        const TEXT: &str = "\
+lockfileVersion: '9.0'
+importers:
+  web:
+    dependencies:
+      react: {specifier: ^18.0.0, version: 18.0.0}
+      react-dom: {specifier: ^18.0.0, version: 18.0.0(react@18.0.0)}
+      dom-alias: {specifier: 'npm:react-dom@^18.0.0', version: react-dom@18.0.0(react@18.0.0)}
+      tool: {specifier: 'npm:@acme/tool@^1.0.0', version: '@acme/tool@1.0.0(typescript@5.0.0)'}
+      typescript: {specifier: ^5.0.0, version: 5.0.0}
+      ui: {specifier: ^1.0.0, version: 1.0.0(react-dom@18.0.0(react@18.0.0))(react@18.0.0)}
+      wrapper: {specifier: ^1.0.0, version: 1.0.0(react@18.0.0)}
+      local: {specifier: 'link:../local', version: 'link:../local'}
+      archive: {specifier: 'file:a.tgz', version: 'file:a.tgz(react@18.0.0)'}
+packages:
+  react@18.0.0: {}
+  react-dom@18.0.0:
+    peerDependencies: {react: ^18.0.0}
+  '@acme/tool@1.0.0':
+    peerDependencies: {typescript: '*'}
+    peerDependenciesMeta: {typescript: {optional: true}}
+  typescript@5.0.0: {}
+  ui@1.0.0:
+    peerDependencies: {react-dom: '*'}
+  wrapper@1.0.0: {}
+  archive@file:a.tgz:
+    peerDependencies: {react: '*'}
+snapshots:
+  react@18.0.0: {}
+  react-dom@18.0.0(react@18.0.0): {}
+  '@acme/tool@1.0.0(typescript@5.0.0)': {}
+  typescript@5.0.0: {}
+  ui@1.0.0(react-dom@18.0.0(react@18.0.0))(react@18.0.0): {}
+  wrapper@1.0.0(react@18.0.0):
+    transitivePeerDependencies: [react, supports-color]
+  archive@file:a.tgz(react@18.0.0): {}
+";
+        let found = lock(TEXT).expect("lock").expect("content");
+        let entries = &found.importers["web"];
+        for (used, needed) in [
+            ("react", &[][..]),
+            ("react-dom", &["react"]),
+            ("dom-alias", &["react"]),
+            ("tool", &["typescript"]),
+            ("ui", &["react", "react-dom"]),
+            ("wrapper", &["react", "supports-color"]),
+            ("local", &[]),
+            ("archive", &["react"]),
+            ("undeclared", &[]),
+        ] {
+            let peers = found.needed_peers(entries, &|name| name == used);
+            assert_eq!(peers, Ok(needed.iter().copied().collect()), "{used}");
+        }
+    }
+
+    #[test]
+    fn a_used_package_the_lock_does_not_describe_is_an_error() {
+        const IMPORTER: &str = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a: {specifier: ^1.0.0, version: 1.0.0(b@1.0.0)}\n";
+        for (rest, message) in [
+            ("", "no package `a@1.0.0(b@1.0.0)`"),
+            (
+                "snapshots:\n  a@1.0.0(b@1.0.0): {}\n",
+                "no package `a@1.0.0(b@1.0.0)`",
+            ),
+            (
+                "packages:\n  a@1.0.0: {}\n",
+                "no snapshot `a@1.0.0(b@1.0.0)`",
+            ),
+            (
+                "packages:\n  a@1.0.0: {}\nsnapshots:\n  a@1.0.0: {}\n",
+                "no snapshot `a@1.0.0(b@1.0.0)`",
+            ),
+        ] {
+            let found = lock(&format!("{IMPORTER}{rest}"))
+                .expect(message)
+                .expect(message);
+            let entries = &found.importers["."];
+            assert_eq!(
+                found.needed_peers(entries, &|_| true),
+                Err(Error::new(message)),
+                "{rest}"
+            );
+            assert_eq!(
+                found.needed_peers(entries, &|_| false),
+                Ok(BTreeSet::new()),
+                "{rest}"
+            );
+        }
     }
 
     #[test]
@@ -402,6 +605,21 @@ mod tests {
             (
                 "packages:\n  react: {}\n",
                 "cannot resolve package key `react`",
+                None,
+            ),
+            (
+                "packages:\n  a@1.0.0: {peerDependencies: [b]}\n",
+                "package 'a@1.0.0' peerDependencies must be a mapping",
+                None,
+            ),
+            (
+                "snapshots:\n  a@1.0.0: {transitivePeerDependencies: {b: 1}}\n",
+                "snapshot 'a@1.0.0' transitivePeerDependencies must be a list",
+                None,
+            ),
+            (
+                "snapshots:\n  a@1.0.0: {transitivePeerDependencies: [1]}\n",
+                "snapshot 'a@1.0.0' transitivePeerDependencies has a non-string name",
                 None,
             ),
             (

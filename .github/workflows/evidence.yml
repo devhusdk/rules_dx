@@ -18,10 +18,6 @@ on:
         description: "Seconds each test may run (test task only)."
         required: false
         default: "600"
-      displays:
-        description: "Linux only: xcb, wayland or xcb,wayland. Starts Xvfb and a headless Weston and sets DX_QT_DISPLAYS."
-        required: false
-        default: ""
       android:
         description: "linux_x86_64 only: boot an Android emulator and run the device scenarios after the scope task."
         type: boolean
@@ -63,7 +59,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}-{11}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.displays, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses, inputs.windows_symlinks) }}
+  group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses, inputs.windows_symlinks) }}
   cancel-in-progress: true
 
 env:
@@ -147,7 +143,6 @@ jobs:
           DX_SCOPE: ${{ inputs.scope }}
           DX_TASK: ${{ inputs.task }}
           DX_PLATFORMS: ${{ inputs.platforms }}
-          DX_DISPLAYS: ${{ inputs.displays }}
           DX_TEST_TIMEOUT: ${{ inputs.test_timeout }}
           DX_FLAGS: ${{ inputs.flags }}
           DX_RELOCATE: ${{ inputs.relocate }}
@@ -172,11 +167,6 @@ jobs:
       - name: Boot the emulator
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
         run: bash tools/ci/evidence/android/boot_emulator.sh
-      - name: Start virtual displays
-        if: ${{ inputs.displays != '' && startsWith(matrix.platform, 'linux') }}
-        env:
-          DX_DISPLAYS: ${{ inputs.displays }}
-        run: bash tools/ci/evidence/displays.sh
       - if: ${{ runner.os == 'macOS' && inputs.task != 'check' && steps.inputs.outputs.simulator_runtime != '' }}
         uses: ./.github/actions/ios-simulator
         with:

@@ -1327,7 +1327,6 @@ mod tests {
                 "inputs.accept_licenses",
                 "inputs.android",
                 "inputs.concurrency_key",
-                "inputs.displays",
                 "inputs.flags",
                 "inputs.platforms",
                 "inputs.qualify",

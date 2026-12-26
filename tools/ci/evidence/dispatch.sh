@@ -23,13 +23,13 @@ args=()
 key=
 for token in ${tokens[@]+"${tokens[@]}"}; do
   case "${token}" in
-    platforms=* | task=* | scope=* | test_timeout=* | displays=* | android=* | qualify=* | relocate=* | release_cell=* | flags=* | accept_licenses=* | windows_symlinks=*)
+    platforms=* | task=* | scope=* | test_timeout=* | android=* | qualify=* | relocate=* | release_cell=* | flags=* | accept_licenses=* | windows_symlinks=*)
       key="${token%%=*}"
       args+=("${token}")
       ;;
     *)
       if [[ ${key} != scope && ${key} != flags ]]; then
-        reply "/evidence could not read '${token}'. Use platforms=, task=, scope=, test_timeout=, displays=, android=, qualify=, relocate=, release_cell=, flags=, accept_licenses= or windows_symlinks=."
+        reply "/evidence could not read '${token}'. Use platforms=, task=, scope=, test_timeout=, android=, qualify=, relocate=, release_cell=, flags=, accept_licenses= or windows_symlinks=."
         exit 1
       fi
       args[${#args[@]} - 1]+=" ${token}"

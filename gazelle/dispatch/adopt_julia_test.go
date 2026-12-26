@@ -68,6 +68,21 @@ func TestJuliaTargetsWithTheirOwnNames(t *testing.T) {
 			},
 		},
 		{
+			name:  "a test without main gets one when a file joins it",
+			build: loadJulia + target("julia_test", "unit", `srcs = ["test/runtests.jl"]`),
+			steps: []fixture.Step{
+				{Write: files{"Project.toml": juliaProject, "src/Shop.jl": "module Shop\nend\n", "test/runtests.jl": ""}, Want: files{"unit.srcs": `["test/runtests.jl"]`, "unit.main": ""}},
+				{Write: files{"test/a.jl": "", "test/runtests.jl": "include(\"a.jl\")\n"}, Want: files{"unit.srcs": `["test/a.jl","test/runtests.jl"]`, "unit.main": `"test/runtests.jl"`, "Shop_test": ""}},
+			},
+		},
+		{
+			name:  "a test named after its file needs no main when a file joins it",
+			build: loadJulia + target("julia_test", "unit", `srcs = ["unit.jl"]`),
+			steps: []fixture.Step{
+				{Write: files{"a.jl": "", "unit.jl": "include(\"a.jl\")\n"}, Want: files{"unit.srcs": `["a.jl","unit.jl"]`, "unit.main": ""}},
+			},
+		},
+		{
 			name:  "a binary gets a file that its program starts to include",
 			build: loadJulia + target("julia_binary", "server", `srcs = ["serve.jl"]`, `main = "serve.jl"`),
 			steps: []fixture.Step{

@@ -54,7 +54,7 @@ mod tests {
         dx_lock_testing::assert_golden(
             "GOLDEN",
             &canonical,
-            "java/tests/fixtures/maven_lock/golden.json",
+            "java/tests/fixtures/maven_lock/golden.lock.json",
         );
         assert_eq!(
             lock(&tools, &set_request(dir.path(), true)),

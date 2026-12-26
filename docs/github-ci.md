@@ -45,7 +45,7 @@ A remote cache is optional. See [Caches](#caches).
 
 A `ci.yml` that checks Linux x86_64 and dry-runs the release deployments looks like this:
 
-<!-- snippet: examples/consumer-ci/caller.yml -->
+<!-- snippet: examples/consumer-ci/.github/workflows/ci.yml -->
 ```yaml
 ---
 name: ci
@@ -59,7 +59,7 @@ on:
 permissions: {}
 jobs:
   dx:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>
+    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@4da106e0d3a6662f51ee2fc39c28c74fe45861f0
     with:
       platforms: '["linux_x86_64"]'
       deploy_dry_run: true
@@ -72,7 +72,7 @@ jobs:
       pull-requests: write  # Why: the checks job comments its report on the pull request.
 ```
 
-The `ci.yml` that init writes uses your default branch under `push`, pins `<commit>`, and sets `remote_cache: ${{ vars.DX_REMOTE_CACHE }}` in place of `platforms`. Add or change inputs under `with:`. The inputs are listed under [Inputs](#inputs).
+The `ci.yml` that init writes uses your default branch under `push` and sets `remote_cache: ${{ vars.DX_REMOTE_CACHE }}` in place of `platforms`. Add or change inputs under `with:`. The inputs are listed under [Inputs](#inputs).
 
 When you open a pull request, you get one `checks (<platform>)` job per platform, a `security-audit` job per platform, and `dx-ci (aggregate)` with the overall result.
 
@@ -231,7 +231,7 @@ To check and publish an mdBook docs site:
 3. Before the first publish, set the Pages source to GitHub Actions in the repository settings.
 4. In branch protection, require `docs-check`. Add `docs-publish (GitHub Pages)` when `publish` is true.
 
-<!-- snippet: examples/docs-ci/caller.yml -->
+<!-- snippet: examples/docs-ci/.github/workflows/docs.yml -->
 ```yaml
 ---
 name: docs

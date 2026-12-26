@@ -687,7 +687,7 @@ class TestUpdateArchive:
             mock.patch.object(update, "download", download),
         ):
             update.main(["--tool", "demo", *argv])
-        lock = json.loads((self.work / "lock.json").read_text(encoding="utf-8"))
+        lock = json.loads((self.work / "tools.lock.json").read_text(encoding="utf-8"))
         return [entry["checksum_source"] for entry in lock["demo"].values()], asked
 
     @pytest.mark.parametrize(
@@ -770,10 +770,10 @@ class TestUpdateArchive:
         assert self.write_lock(url, {api: unlisted})[0] == [None, None]
         compared = self.write_lock(url, {api: listed})[0]
         assert None not in compared
-        before = (self.work / "lock.json").read_bytes()
+        before = (self.work / "tools.lock.json").read_bytes()
         with pytest.raises(SystemExit, match="no checksum is published for demo on a"):
             self.write_lock(url, {api: unlisted})
-        assert (self.work / "lock.json").read_bytes() == before
+        assert (self.work / "tools.lock.json").read_bytes() == before
 
     @pytest.mark.parametrize(
         ("url", "api", "served"),
@@ -803,7 +803,7 @@ class TestUpdateArchive:
         """
         with pytest.raises(SystemExit, match="does not match"):
             self.write_lock(url, {api: served})
-        assert not (self.work / "lock.json").exists()
+        assert not (self.work / "tools.lock.json").exists()
 
     def test_verify_only_compares_the_lock_as_data(self) -> None:
         """Check that verify only takes any layout of the lock but no other digest."""
@@ -811,7 +811,7 @@ class TestUpdateArchive:
             GITHUB_API: {"assets": [{"name": "demo", "digest": ASSET_SHA256}]}
         }
         locked = self.write_lock(GITHUB_URL, served)[0]
-        lock = self.work / "lock.json"
+        lock = self.work / "tools.lock.json"
         compact = json.dumps(json.loads(lock.read_text(encoding="utf-8")))
         lock.write_text(compact, encoding="utf-8")
         assert self.write_lock(GITHUB_URL, {}, "--verify-only")[0] == locked
@@ -827,7 +827,7 @@ class TestUpdateArchive:
             GITHUB_API: {"assets": [{"name": "demo", "digest": ASSET_SHA256}]}
         }
         locked = self.write_lock(GITHUB_URL, served)
-        lock = self.work / "lock.json"
+        lock = self.work / "tools.lock.json"
         before = lock.read_text(encoding="utf-8")
         write_text = pathlib.Path.write_text
 
@@ -844,7 +844,7 @@ class TestUpdateArchive:
             self.write_lock(GITHUB_URL, served)
         assert lock.read_text(encoding="utf-8") == before
         assert self.write_lock(GITHUB_URL, served) == locked
-        assert [path.name for path in self.work.iterdir()] == ["lock.json"]
+        assert [path.name for path in self.work.iterdir()] == ["tools.lock.json"]
 
     @pytest.mark.parametrize(
         ("url", "sent"),

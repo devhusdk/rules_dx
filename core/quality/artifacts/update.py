@@ -60,7 +60,7 @@ def source_dir() -> pathlib.Path:
 
 
 PINS_PATH = source_dir() / "pins.json"
-LOCK_NAME = "lock.json"
+LOCK_NAME = "tools.lock.json"
 
 ZIP_CREATE_UNIX = 3
 
@@ -1444,10 +1444,10 @@ def lock_content(lock: Spec) -> str:
     Returns
     -------
     str
-        The lock.json text.
+        The tools.lock.json text.
 
     """
-    return json.dumps(lock, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+    return json.dumps(lock, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
 def parse_args(argv: Sequence[str]) -> tuple[str | None, bool]:
@@ -1504,7 +1504,7 @@ def _collect_tools(only_tool: str | None, lock: Spec) -> list[Spec]:
 
 
 def main(argv: Sequence[str]) -> None:
-    """Regenerate or verify lock.json.
+    """Regenerate or verify tools.lock.json.
 
     Parameters
     ----------

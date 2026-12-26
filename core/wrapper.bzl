@@ -971,7 +971,7 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
     return None
 
 def dx_source_library(language, extensions, noun, schemas = False, variants = {}, links = False, folders = {}):
-    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attribute that lists the files the sources link to, and folders maps a file class to the folder of the main repository whose files have that class instead."""
+    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attribute that lists the files the sources link to, and folders maps a file class to a folder, at any depth, whose files have that class instead."""
     specs = [(language, extensions)] + variants.items()
     allowed = ["." + ext for _, exts in specs for ext in exts]
 
@@ -983,7 +983,9 @@ def dx_source_library(language, extensions, noun, schemas = False, variants = {}
         by_folder = {folder: [] for folder in folders.values()}
         others = []
         for f in ctx.files.srcs:
-            by_folder.get(f.short_path.rpartition("/")[0], others).append(f)
+            path = "/" + f.dirname
+            matches = [folder for folder in by_folder if path.endswith("/" + folder)]
+            by_folder.get(matches[0] if matches else None, others).append(f)
         return [
             DefaultInfo(files = depset(
                 ctx.files.srcs,

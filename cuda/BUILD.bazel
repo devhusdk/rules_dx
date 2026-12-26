@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_support.bzl", "compatible_with")
 load("//cuda/private:components.bzl", "cuda_component_library")
@@ -101,4 +102,9 @@ real_source_target(
         "extensions.bzl",
     ],
     tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
 )

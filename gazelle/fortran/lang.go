@@ -1,6 +1,7 @@
 package fortran
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
 
@@ -79,7 +80,7 @@ func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
 		}
 		facts := d.facts(content)
 		for _, ref := range facts.includes {
-			d.included[filepath.Clean(ref.name)] = true
+			d.included[path.Clean(ref.name)] = true
 		}
 		d.uses[name] = facts.uses
 		d.helpers[name] = IsTestSource(name) && len(facts.modules) > 0 && !facts.program

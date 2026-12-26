@@ -5,7 +5,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fortran_library")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//fortran/private/quality:checks.bzl", "FORTRAN_CHECKS")
+load("//fortran/private/quality:checks.bzl", "FORTRAN_CHECKS", "FORTRAN_EXTENSIONS", "FORTRAN_SOURCE_SPECS")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
 load(":kwargs.bzl", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_package_kwargs", "fortran_with_defaults", _FORTRAN_COMPATIBLE_WITH = "FORTRAN_COMPATIBLE_WITH")
 
@@ -13,13 +13,9 @@ visibility("public")
 
 FORTRAN_COMPATIBLE_WITH = _FORTRAN_COMPATIBLE_WITH
 
-FORTRAN_EXTENSIONS = ["f", "f90", "f95", "f03", "f08", "F", "F90", "F95", "F03", "F08"]
-
-_FORTRAN = [("fortran", FORTRAN_EXTENSIONS)]
-
 _SOURCE_EXTS = ["." + ext for ext in FORTRAN_EXTENSIONS]
 
-_FORTRAN_LANGUAGE = dx_language_spec(what = "fortran_*", quality_specs = _FORTRAN, allow_files = _SOURCE_EXTS)
+_FORTRAN_LANGUAGE = dx_language_spec(what = "fortran_*", quality_specs = FORTRAN_SOURCE_SPECS, allow_files = _SOURCE_EXTS)
 
 _library_forward = dx_library_forward_rule(
     _FORTRAN_LANGUAGE,

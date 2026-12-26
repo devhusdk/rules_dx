@@ -11,7 +11,7 @@ load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_flags", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
-load("//cuda/private:checks.bzl", "CUDA_CHECKS")
+load("//cuda/private:checks.bzl", "CUDA_CHECKS", "CUDA_SOURCE_SPECS")
 load("//cuda/private:components.bzl", _cuda_component_library = "cuda_component_library")
 load("//cuda/private/toolchain:check.bzl", "cuda_check", "cuda_gpu_check")
 load("//cuda/private/toolchain:settings.bzl", "PLATFORM_SUPPORT")
@@ -27,13 +27,7 @@ CUDA_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT) + NEEDS_TOOLCHAIN_ON_WI
 _CUDA_SRCS = [".cu"]
 _CUDA_HDRS = [".cuh", ".h", ".hh", ".hpp", ".hxx"]
 
-_DX_CUDA_SOURCE_SPECS = [
-    ("cuda", ["cu", "cuh"]),
-    ("c", ["h"]),
-    ("cpp", ["hh", "hpp", "hxx"]),
-]
-
-_CUDA = dx_language_spec(what = "cuda_*", quality_specs = _DX_CUDA_SOURCE_SPECS, allow_files = _CUDA_SRCS + _CUDA_HDRS)
+_CUDA = dx_language_spec(what = "cuda_*", quality_specs = CUDA_SOURCE_SPECS, allow_files = _CUDA_SRCS + _CUDA_HDRS)
 
 _cuda_library_forward = dx_library_forward_rule(
     _CUDA,

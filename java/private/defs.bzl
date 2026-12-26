@@ -5,7 +5,7 @@ load("//core:wrapper.bzl", "dx_language_spec", "dx_pick_kwargs", "dx_upstream_ta
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench")
-load("//java/private/quality:checks.bzl", "JAVA_CHECKS")
+load("//java/private/quality:checks.bzl", "JAVA_CHECKS", "JAVA_SOURCE_SPECS")
 load(":kwargs.bzl", "java_android_kwargs", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_console_kwargs")
 
 visibility(["//java", "//kotlin/private", "//scala/private"])
@@ -14,9 +14,7 @@ _JMH_MAIN = "dx.bench.JmhRunner"
 
 _TEST_RUNNER = "com.google.testing.junit.runner.BazelTestRunner"
 
-_DX_JAVA_SOURCE_SPECS = [("java", "java")]
-
-_JAVA = dx_language_spec(what = "java_*", quality_specs = _DX_JAVA_SOURCE_SPECS, allow_files = True)
+_JAVA = dx_language_spec(what = "java_*", quality_specs = JAVA_SOURCE_SPECS, allow_files = True)
 
 _java_library_forward = jvm_library_forward_rule(_JAVA)
 

@@ -37,7 +37,7 @@ def qt_checks_tests(name):
         (name + "_qml", _on_qt_platform(name + "_qml"), {"lint": ["cc", "text"]}),
     ]:
         tests += check_results_tests(name = target, families = families, owner = owner, target = target)
-    tests += check_tools_tests(name = name + "_mixed", owner = mixed, only_families = ["cc", "qml"])
+    tests += check_tools_tests(name = name + "_mixed", owner = mixed, only_classes = ["c", "cpp", "qml"])
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

@@ -40,7 +40,10 @@ api_spec_library(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = ["api_spec"],
+    only_classes = [
+        "api_spec",
+        "api_spec_ref",
+    ],
     owner = "conformance",
 )
 

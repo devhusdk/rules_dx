@@ -6,11 +6,13 @@ load(":make.bzl", _MAKE_MEMBER = "MEMBER")
 
 visibility(["//make/private"])
 
+_MAKE_SPECS = [("make",)]
+
 _MAKE_MEMBERS = [_MAKE_MEMBER, _TEXT_MEMBER]
 
-_make_format_aspect = dx_check_aspect("format", _MAKE_MEMBERS)
-_make_lint_aspect = dx_check_aspect("lint", _MAKE_MEMBERS)
-_make_typecheck_aspect = dx_check_aspect("typecheck", _MAKE_MEMBERS)
+_make_format_aspect = dx_check_aspect("format", _MAKE_MEMBERS, _MAKE_SPECS)
+_make_lint_aspect = dx_check_aspect("lint", _MAKE_MEMBERS, _MAKE_SPECS)
+_make_typecheck_aspect = dx_check_aspect("typecheck", _MAKE_MEMBERS, _MAKE_SPECS)
 
 _make_format_check = dx_check_rule("format", _make_format_aspect)
 _make_lint_check = dx_check_rule("lint", _make_lint_aspect)

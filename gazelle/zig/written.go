@@ -21,7 +21,10 @@ type writtenRules struct {
 }
 
 func rulesOf(args language.GenerateArgs) writtenRules {
-	library, _ := libraryName(args, func(common.PackageRef, string, ...any) {})
+	library, err := libraryName(args, func(common.PackageRef, string, ...any) {})
+	if err != nil {
+		library = ""
+	}
 	return writtenRules{args, library, common.LostProgram(args, zigKinds), common.FileOwners(args, zigKinds)}
 }
 

@@ -321,41 +321,73 @@ func TestModuleChangesInOneRun(t *testing.T) {
 		files, want      files
 		refusals, notice []string
 	}{
-		{name: "library stops importing", files: files{"BUILD.bazel": demo, "demo.zig": "", "sub/args.zig": ""},
-			want: with(files{":demo": LibraryKind, ":demo main": "demo.zig"})},
-		{name: "library stops importing two files", files: files{"BUILD.bazel": demo, "demo.zig": "", "sub/args.zig": "", "sub/b.zig": ""},
-			refusals: []string{"no module root among args.zig, b.zig"}},
-		{name: "library stops importing a file that embeds another", files: files{"BUILD.bazel": embedded, "demo.zig": "", "sub/args.zig": "const t = @embedFile(\"t.txt\");\n", "sub/t.txt": ""},
-			want: with(files{":demo": LibraryKind, ":demo main": "demo.zig", "sub:sub extra_srcs": "t.txt"})},
-		{name: "binary stops importing", files: files{"BUILD.bazel": tool, "tool.zig": mainSource, "sub/args.zig": ""},
-			want: with(files{":tool": BinaryKind, ":tool main": "tool.zig"})},
-		{name: "a kept entry holds the folder", files: files{"BUILD.bazel": strings.Replace(demo, "\"sub/args.zig\"", "\n        \"sub/args.zig\",  # keep\n    ", 1), "demo.zig": "", "sub/args.zig": ""},
-			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"}},
-		{name: "a file between the folders", files: files{"BUILD.bazel": demo, "demo.zig": "const n = @import(\"sub/new/n.zig\");\n", "sub/args.zig": "", "sub/new/n.zig": ""},
-			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig sub/new/n.zig"}},
-		{name: "a main between the folders", files: files{"demo.zig": "const n = @import(\"sub/new/n.zig\");\n", "sub/tool.zig": mainSource, "sub/new/n.zig": ""},
-			refusals: []string{"demo.zig imports \"sub/new/n.zig\", but sub/tool.zig needs its own rule"}},
-		{name: "a library written by hand", files: files{"BUILD.bazel": mine, "demo.zig": imports, "sub/args.zig": "", "sub/b.zig": ""},
-			want: mineStays},
-		{name: "a binary written by hand", files: files{"BUILD.bazel": strings.Replace(tool, "\"tool\"", "\"mine\"", 1), "tool.zig": imports + mainSource, "sub/args.zig": "", "sub/b.zig": ""},
-			want: files{":mine": BinaryKind, ":mine main": "tool.zig", ":mine srcs": "sub/args.zig"}},
-		{name: "a binary takes the whole folder", files: files{"BUILD.bazel": tool, "tool.zig": imports + mainSource, "sub/args.zig": "", "sub/b.zig": ""},
-			want: files{":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "sub/args.zig sub/b.zig"}},
-		{name: "a binary keeps the files of another binary apart", files: files{"BUILD.bazel": "zig_binary(\n    name = \"mine\",\n    srcs = [\"sub/b.zig\"],\n    main = \"other.zig\",\n)\n", "other.zig": mainSource, "tool.zig": imports + mainSource, "sub/args.zig": "", "sub/b.zig": ""},
-			want: files{":mine": BinaryKind, ":mine main": "other.zig", ":mine srcs": "sub/b.zig", ":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "sub/args.zig"}},
-		{name: "a test written by hand beside a library written by hand", files: files{"BUILD.bazel": mine + "\nzig_test(\n    name = \"t\",\n    main = \"sub/args_test.zig\",\n)\n", "demo.zig": imports, "sub/args.zig": "", "sub/args_test.zig": ""},
-			want: files{":mine": LibraryKind, ":mine main": "demo.zig", ":mine srcs": "sub/args.zig", ":t": TestKind, ":t main": "sub/args_test.zig"}},
-		{name: "a test written by hand beside a generated library", files: files{"BUILD.bazel": demo + "\nzig_test(\n    name = \"t\",\n    main = \"sub/args_test.zig\",\n)\n", "demo.zig": imports, "sub/args.zig": "", "sub/args_test.zig": ""},
-			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":t": TestKind, ":t main": "sub/args_test.zig"}},
+		{
+			name: "library stops importing", files: files{"BUILD.bazel": demo, "demo.zig": "", "sub/args.zig": ""},
+			want: with(files{":demo": LibraryKind, ":demo main": "demo.zig"}),
+		},
+		{
+			name: "library stops importing two files", files: files{"BUILD.bazel": demo, "demo.zig": "", "sub/args.zig": "", "sub/b.zig": ""},
+			refusals: []string{"no module root among args.zig, b.zig"},
+		},
+		{
+			name: "library stops importing a file that embeds another", files: files{"BUILD.bazel": embedded, "demo.zig": "", "sub/args.zig": "const t = @embedFile(\"t.txt\");\n", "sub/t.txt": ""},
+			want: with(files{":demo": LibraryKind, ":demo main": "demo.zig", "sub:sub extra_srcs": "t.txt"}),
+		},
+		{
+			name: "binary stops importing", files: files{"BUILD.bazel": tool, "tool.zig": mainSource, "sub/args.zig": ""},
+			want: with(files{":tool": BinaryKind, ":tool main": "tool.zig"}),
+		},
+		{
+			name: "a kept entry holds the folder", files: files{"BUILD.bazel": strings.Replace(demo, "\"sub/args.zig\"", "\n        \"sub/args.zig\",  # keep\n    ", 1), "demo.zig": "", "sub/args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
+		},
+		{
+			name: "a file between the folders", files: files{"BUILD.bazel": demo, "demo.zig": "const n = @import(\"sub/new/n.zig\");\n", "sub/args.zig": "", "sub/new/n.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig sub/new/n.zig"},
+		},
+		{
+			name: "a main between the folders", files: files{"demo.zig": "const n = @import(\"sub/new/n.zig\");\n", "sub/tool.zig": mainSource, "sub/new/n.zig": ""},
+			refusals: []string{"demo.zig imports \"sub/new/n.zig\", but sub/tool.zig needs its own rule"},
+		},
+		{
+			name: "a library written by hand", files: files{"BUILD.bazel": mine, "demo.zig": imports, "sub/args.zig": "", "sub/b.zig": ""},
+			want: mineStays,
+		},
+		{
+			name: "a binary written by hand", files: files{"BUILD.bazel": strings.Replace(tool, "\"tool\"", "\"mine\"", 1), "tool.zig": imports + mainSource, "sub/args.zig": "", "sub/b.zig": ""},
+			want: files{":mine": BinaryKind, ":mine main": "tool.zig", ":mine srcs": "sub/args.zig"},
+		},
+		{
+			name: "a binary takes the whole folder", files: files{"BUILD.bazel": tool, "tool.zig": imports + mainSource, "sub/args.zig": "", "sub/b.zig": ""},
+			want: files{":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "sub/args.zig sub/b.zig"},
+		},
+		{
+			name: "a binary keeps the files of another binary apart", files: files{"BUILD.bazel": "zig_binary(\n    name = \"mine\",\n    srcs = [\"sub/b.zig\"],\n    main = \"other.zig\",\n)\n", "other.zig": mainSource, "tool.zig": imports + mainSource, "sub/args.zig": "", "sub/b.zig": ""},
+			want: files{":mine": BinaryKind, ":mine main": "other.zig", ":mine srcs": "sub/b.zig", ":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "sub/args.zig"},
+		},
+		{
+			name: "a test written by hand beside a library written by hand", files: files{"BUILD.bazel": mine + "\nzig_test(\n    name = \"t\",\n    main = \"sub/args_test.zig\",\n)\n", "demo.zig": imports, "sub/args.zig": "", "sub/args_test.zig": ""},
+			want: files{":mine": LibraryKind, ":mine main": "demo.zig", ":mine srcs": "sub/args.zig", ":t": TestKind, ":t main": "sub/args_test.zig"},
+		},
+		{
+			name: "a test written by hand beside a generated library", files: files{"BUILD.bazel": demo + "\nzig_test(\n    name = \"t\",\n    main = \"sub/args_test.zig\",\n)\n", "demo.zig": imports, "sub/args.zig": "", "sub/args_test.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig", ":t": TestKind, ":t main": "sub/args_test.zig"},
+		},
 		{name: "the library root is deleted", files: files{"BUILD.bazel": demo, "sub/args.zig": ""}, want: own},
 		{name: "the binary root is deleted", files: files{"BUILD.bazel": tool, "sub/args.zig": ""}, want: own},
-		{name: "the library root is deleted and a binary imports the folder", files: files{"BUILD.bazel": demo, "tool.zig": imports + mainSource, "sub/args.zig": ""},
-			want: files{":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "sub/args.zig"}},
-		{name: "the library root is replaced", files: files{"BUILD.bazel": demo, "other.zig": imports, "sub/args.zig": ""},
-			want: files{":demo": LibraryKind, ":demo main": "other.zig", ":demo srcs": "sub/args.zig"}},
-		{name: "the root of an edited library is deleted", files: files{"BUILD.bazel": strings.Replace(demo, "    main", "    import_name = \"d\",\n    main", 1), "sub/args.zig": ""},
+		{
+			name: "the library root is deleted and a binary imports the folder", files: files{"BUILD.bazel": demo, "tool.zig": imports + mainSource, "sub/args.zig": ""},
+			want: files{":tool": BinaryKind, ":tool main": "tool.zig", ":tool srcs": "sub/args.zig"},
+		},
+		{
+			name: "the library root is replaced", files: files{"BUILD.bazel": demo, "other.zig": imports, "sub/args.zig": ""},
+			want: files{":demo": LibraryKind, ":demo main": "other.zig", ":demo srcs": "sub/args.zig"},
+		},
+		{
+			name: "the root of an edited library is deleted", files: files{"BUILD.bazel": strings.Replace(demo, "    main", "    import_name = \"d\",\n    main", 1), "sub/args.zig": ""},
 			want:   files{":demo": LibraryKind, ":demo main": "demo.zig", ":demo srcs": "sub/args.zig"},
-			notice: []string{"zig_library \"demo\" in BUILD.bazel is broken: main file demo.zig does not exist; fix or delete the target"}},
+			notice: []string{"zig_library \"demo\" in BUILD.bazel is broken: main file demo.zig does not exist; fix or delete the target"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

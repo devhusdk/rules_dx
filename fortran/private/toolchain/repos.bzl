@@ -1,6 +1,6 @@
 """Hermetic flang-rt source acquisition."""
 
-load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
+load("//core:fetch.bzl", "fetch_pinned")
 
 visibility("private")
 
@@ -8,22 +8,22 @@ HUB_NAME = "dx_fortran_toolchains"
 
 FLANG_RT_NAME = "dx_fortran_flang_rt"
 
-_FLANG_TREES = [
-    "include/flang",
-    "lib/Decimal",
-    "module",
+_TREES = [
+    "flang-rt",
+    "flang/include/flang",
+    "flang/lib/Decimal",
+    "libc/shared",
 ]
 
 def flang_rt_build(template, hub):
     """Returns the flang-rt BUILD file wired to the hub's exec Flang."""
-    return template.replace("{flang}", "@" + hub + "//:flang").replace("{compiler_files}", "@" + hub + "//:compiler_files")
+    return template.replace("{flang}", "@" + hub + "//:flang")
 
 def _flang_rt_impl(rctx):
-    fetch_pin(rctx, rctx.attr, output = "flang-rt", strip_prefix = rctx.attr.strip_prefix + "/flang-rt")
-    flang = "_src/flang.tar.xz"
-    fetch_pinned(rctx, urls = rctx.attr.flang_urls, sha256 = rctx.attr.flang_sha256, download_as = flang)
-    for tree in _FLANG_TREES:
-        rctx.extract(flang, output = "flang/" + tree, strip_prefix = rctx.attr.flang_strip_prefix + "/" + tree)
+    source = "_src/llvm-project.tar.zst"
+    fetch_pinned(rctx, urls = rctx.attr.urls, sha256 = rctx.attr.sha256, download_as = source)
+    for tree in _TREES:
+        rctx.extract(source, output = tree, strip_prefix = rctx.attr.strip_prefix + "/" + tree)
     rctx.delete("_src")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", flang_rt_build(rctx.read(rctx.attr.build_file), HUB_NAME))
@@ -31,12 +31,9 @@ def _flang_rt_impl(rctx):
 
 flang_rt_repo = repository_rule(
     implementation = _flang_rt_impl,
-    doc = "Extracts the pinned flang-rt sources and their Flang headers.",
+    doc = "Extracts flang-rt and the Flang and libc headers it includes from the pinned LLVM sources.",
     attrs = {
         "build_file": attr.label(mandatory = True, doc = "BUILD file for the flang-rt sources."),
-        "flang_sha256": attr.string(mandatory = True, doc = "Digest of the Flang source archive."),
-        "flang_strip_prefix": attr.string(mandatory = True, doc = "Top directory of the Flang source archive."),
-        "flang_urls": attr.string_list(mandatory = True, doc = "URLs of the Flang source archive."),
         "sha256": attr.string(mandatory = True, doc = "Digest of the LLVM source archive."),
         "strip_prefix": attr.string(mandatory = True, doc = "Top directory of the LLVM source archive."),
         "urls": attr.string_list(mandatory = True, doc = "URLs of the LLVM source archive."),

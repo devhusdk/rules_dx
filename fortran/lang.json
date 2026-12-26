@@ -26,26 +26,24 @@
 	"tools": ["fortitude"],
 	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
 	"evidence": {
-		"windows_arm64": {
-			"upstream": {
-				"package": "github/miinso/flang-releases",
-				"version": "21.1.8",
-				"platform": ["aarch64-pc-windows", "arm64-pc-windows"]
-			}
-		},
-		"windows_x86_64": {
-			"vendor": "https://github.com/miinso/flang-releases/releases/tag/v21.1.8"
-		}
+		"windows_arm64": { "ours": 20156 },
+		"windows_x86_64": { "ours": 20156 }
 	},
 	"unsupported": {
-		"windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build",
-		"windows_x86_64": "the flang-releases v21.1.8 Windows x86_64 build ships no flang-21.exe, and flang-rt does not compile with clang-cl"
+		"windows_arm64": "rules_dx builds flang-rt for Linux and macOS only",
+		"windows_x86_64": "rules_dx builds flang-rt for Linux and macOS only"
 	},
 	"toolchains": {
 		"type": "@rules_dx//fortran:toolchain_type",
 		"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
-		"target": "@dx_fortran_toolchains__{platform}//:toolchain",
-		"side": "both"
+		"target": "@dx_fortran_toolchains__{exec_os}_{exec_cpu}//:toolchain",
+		"side": "both",
+		"cross": [
+			["linux_arm64", "linux_x86_64"],
+			["linux_x86_64", "linux_arm64"],
+			["macos_arm64", "linux_arm64"],
+			["macos_arm64", "linux_x86_64"]
+		]
 	},
 	"pins": ["pins.json"],
 	"rule_files": [

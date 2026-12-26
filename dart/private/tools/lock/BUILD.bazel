@@ -1,24 +1,69 @@
-# gazelle:ignore
-
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
-    name = "dart_lock",
-    launcher_compatible_with = DART_COMPATIBLE_WITH,
-    path_args = {
-        "--dart": "//dart/private/tools:dart",
-        "--chmod": "//core/coreutils:chmod",
-    },
-    test_compatible_with = DART_COMPATIBLE_WITH,
-    test_deps = [
-        "//cli/digest:dx_digest",
-        "//tools/testing:dx_testing",
-    ],
-    test_files = {"DX_DART": "//dart/private/tools:dart"},
+rust_library(
+    name = "dart_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "dart_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
     ],
 )
+
+rust_binary(
+    name = "dart_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dart_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    path_args = {
+        "--dart": "//dart/private/tools:dart",
+        "--chmod": "//core/coreutils:chmod",
+    },
+    subcommand = "dart_lock",
+    target_compatible_with = DART_COMPATIBLE_WITH,
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = ["//dart/private/tools:dart"],
+    env = {
+        "DX_DART": "$(rootpath //dart/private/tools:dart)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = DART_COMPATIBLE_WITH,
+    deps = [
+        ":dart_lock_lib",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

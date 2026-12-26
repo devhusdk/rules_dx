@@ -1,16 +1,68 @@
-# gazelle:ignore
-
 load("@dx_crates//opam_lock:data.bzl", "all_crate_deps")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private/toolchain:pins.bzl", "OPAM_REPOSITORY_COMMIT")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
-    name = "ocaml_lock",
-    all_crate_deps = all_crate_deps,
+rust_library(
+    name = "ocaml_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "ocaml_lock",
     rustc_env = {"OPAM_REPOSITORY_COMMIT": OPAM_REPOSITORY_COMMIT},
-    test_files = {
-        "FMT_LITE": "testdata/fmt-lite.txt",
-        "GOLDEN": "testdata/golden.lock.json",
-    },
-    deps = ["//cli/lockfiles:dx_lockfiles"],
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
+    ],
 )
+
+rust_binary(
+    name = "ocaml_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ocaml_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "ocaml_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/fmt-lite.txt",
+        "testdata/golden.lock.json",
+    ],
+    env = {
+        "FMT_LITE": "$(rootpath testdata/fmt-lite.txt)",
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+    },
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":ocaml_lock_lib",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

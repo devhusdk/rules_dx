@@ -139,13 +139,17 @@ func TestGenerateSkipsFilesNamedLikeSourceTrees(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsNestedSourceTreesThatFailToRead(t *testing.T) {
-	root := t.TempDir()
-	fixture.WriteAll(t, root, map[string]string{"pkg/src/Models/A.php": "<?php\n"})
+func TestGenerateReportsSourceTreesThatFailToRead(t *testing.T) {
 	real := dirFS
-	dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), "src/Models") }
 	t.Cleanup(func() { dirFS = real })
-	generateFailing(t, root, "src/Models")
+	for _, locked := range []string{"src", "src/Models", "tests", "test"} {
+		t.Run(locked, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.WriteAll(t, root, map[string]string{"pkg/" + locked + "/A.php": "<?php\n"})
+			dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), locked) }
+			generateFailing(t, root, locked)
+		})
+	}
 }
 
 func TestGenerateAllowsMissingSourceTrees(t *testing.T) {

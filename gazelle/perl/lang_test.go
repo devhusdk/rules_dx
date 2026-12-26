@@ -240,17 +240,19 @@ func TestGenerateSkipsFilesNamedLikeSourceTrees(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsNestedDirectoriesThatFailToRead(t *testing.T) {
-	l := common.MustAs[*perlLang](NewLanguage())
-	l.Before(context.Background())
-	root := t.TempDir()
-	fixture.WriteAll(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n"})
+func TestGenerateReportsDirectoriesThatFailToRead(t *testing.T) {
 	real := dirFS
-	dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), "lib/Foo") }
 	t.Cleanup(func() { dirFS = real })
-	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
-	if len(result.Gen) != 0 || !l.Failed() {
-		t.Errorf("gen = %d failed = %v, want a failure and no rules", len(result.Gen), l.Failed())
+	for _, locked := range []string{"lib", "lib/Foo", "t"} {
+		l := common.MustAs[*perlLang](NewLanguage())
+		l.Before(context.Background())
+		root := t.TempDir()
+		fixture.WriteAll(t, root, map[string]string{"lib/Foo/Bar.pm": "1;\n", "t/a.t": "1;\n"})
+		dirFS = func(dir string) fs.FS { return fixture.FailReadDir(real(dir), locked) }
+		result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
+		if len(result.Gen) != 0 || !l.Failed() {
+			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", locked, len(result.Gen), l.Failed())
+		}
 	}
 }
 

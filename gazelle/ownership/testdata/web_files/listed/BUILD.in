@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "css_library", "html_library")
+load("@rules_dx//core:defs.bzl", "css_library", "html_library", "html_template_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 
 css_library(
@@ -9,6 +9,11 @@ css_library(
 html_library(
     name = "pages",
     srcs = ["page.html"],
+)
+
+html_template_library(
+    name = "partials",
+    srcs = ["footer.html"],
 )
 
 javascript_library(

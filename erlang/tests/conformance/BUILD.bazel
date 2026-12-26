@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
@@ -98,6 +99,16 @@ erlang_app(
 erlang_escript_archive(
     name = "source_escript",
     srcs = ["quality/source_escript.erl"],
+    hdrs = ["quality/source_escript.hrl"],
+)
+
+dx_direct_sources_test(
+    name = "source_escript_sources_test",
+    expected = {"erlang": [
+        "source_escript.erl",
+        "source_escript.hrl",
+    ]},
+    target_under_test = ":source_escript",
 )
 
 dx_conformance_suite(

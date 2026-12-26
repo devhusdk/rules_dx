@@ -158,8 +158,10 @@ real_source_target(
     html_srcs = [
         "testdata/by_name/leftovers_alone/index.html",
         "testdata/leftover_owners/checked/index.html",
+        "testdata/leftover_owners/published/index.html",
         "testdata/web_files/became_page/index.html",
         "testdata/web_files/listed/index.html",
+        "testdata/web_files/listed/footer.html",
         "testdata/web_files/listed/page.html",
         "testdata/web_files/plain/about.htm",
         "testdata/web_files/plain/index.html",
@@ -183,6 +185,7 @@ real_source_target(
         "testdata/leftover_files/app/ignored/a.md",
         "testdata/leftover_files/app/inner/inner.md",
         "testdata/leftover_files/app/sub/deep/notes.md",
+        "testdata/leftover_owners/published/README.md",
         "testdata/leftover_owners/taken/README.md",
         "testdata/leftover_owners/theirs/README.md",
         "testdata/corpus_off/notes.md",

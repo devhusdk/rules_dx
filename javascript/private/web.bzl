@@ -11,8 +11,6 @@ load("//javascript/private/quality:checks.bzl", "WEB_CHECKS")
 
 visibility(["//..."])
 
-_WEB_APP_SOURCE_SPECS = [("text", "txt")]
-
 _WEB_JS_EXTENSIONS = ["js", "mjs"]
 
 def _web_bindgen_entry(ctx, modules):
@@ -122,7 +120,7 @@ def _javascript_web_app_impl(ctx):
             wasm = info.wasm.basename,
             wasm_file = wasm_out,
         ),
-        dx_quality_sources([html] + asset_sources, _WEB_APP_SOURCE_SPECS, str(ctx.label)),
+        dx_quality_sources(asset_sources, [("html", ["html", "htm"], [], [html]), ("text", "txt")], str(ctx.label)),
     ]
 
 _javascript_web_app = rule(

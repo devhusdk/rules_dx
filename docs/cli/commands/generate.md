@@ -512,7 +512,7 @@ yaml_library(
 | `xml_library` | `xml_files` | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl` |
 | `yaml_library` | `yaml_files` | `*.yaml`, `*.yml` |
 
-The targets whose name ends in `_files` appear only in a directory that has a `BUILD` file or gets one for another reason. They also list the files in subdirectories that have no `BUILD` file. A file that another rule lists as a source is left out. A file that a rule lists only in `data` or `embedsrcs` is still added. To check files that no such directory holds, add an empty `BUILD.bazel` above them and run `dx generate --apply`.
+The targets whose name ends in `_files` appear only in a directory that has a `BUILD` file or gets one for another reason. They also list the files in subdirectories that have no `BUILD` file. A file that another rule lists as a source is left out. A file that a rule lists only in `data`, `embedsrcs` or `string_srcs`, or that only a deployment lists, is still added. To check files that no such directory holds, add an empty `BUILD.bazel` above them and run `dx generate --apply`.
 
 These targets leave out:
 
@@ -531,6 +531,17 @@ A file that you list in a rule of the same kind under a name of your own stays t
 To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself.
 
 When an HTML page gets its first template tag or loses its last one, the next `dx generate --apply` moves it to the other target.
+
+A page without a template tag gets the checks of `html_library`, not `djlint`. To keep `djlint` on such a page, list it in an `html_template_library` under a name of your own:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "html_template_library")
+
+html_template_library(
+    name = "partials",
+    srcs = ["footer.html"],
+)
+```
 
 For a template with another name, such as `base.jinja`, write the `html_template_library` yourself under a name of your own.
 

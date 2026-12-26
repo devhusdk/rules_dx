@@ -52,8 +52,11 @@ var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src
 var checkedAttrs = []string{"html", "refs", "values"}
 
 const (
-	embedAttr = "embed"
-	crateAttr = "crate"
+	embedAttr         = "embed"
+	crateAttr         = "crate"
+	stringImportsAttr = "string_srcs"
+
+	deployPackage = "deploy"
 )
 
 type ownerClass int
@@ -410,6 +413,8 @@ func (f *ownerFinder) resolve(name string, in *starlarkFile, top bool) ownerSymb
 		if symbol, loaded := in.loads[name]; loaded {
 			external := f.external(symbol.from)
 			switch {
+			case f.fromRulesDx(symbol.from) && symbol.from.Pkg == deployPackage:
+				return ownerSymbol{}
 			case f.fromRulesDx(symbol.from):
 				return ownerSymbol{class: ourRule, kind: symbol.name}
 			case upstreamRule(c, symbol.from, symbol.name):
@@ -739,7 +744,7 @@ func HeldFiles(args language.GenerateArgs, listing func(kind, name string) bool)
 }
 
 func holdsFiles(attr string) bool {
-	return slices.Contains(ownerAttrs, attr) || slices.Contains(checkedAttrs, attr) || strings.HasSuffix(attr, "_srcs")
+	return slices.Contains(ownerAttrs, attr) || slices.Contains(checkedAttrs, attr) || strings.HasSuffix(attr, "_srcs") && attr != stringImportsAttr
 }
 
 func CoveredBinary(args language.GenerateArgs, kinds map[string]rule.KindInfo, kind, want, src string) bool {

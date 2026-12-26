@@ -25,4 +25,7 @@ CHECK_TARGET_CASES = [
     _check_target_case("prettier", "format", "helm", "//core/quality/testdata/helm:unformatted_format", "core/quality/testdata/helm/values.yaml") | {
         "reported": [{"tool": "prettier", "path": "core/quality/testdata/helm/values.yaml"}],
     },
+    _check_target_case("prettier", "format", "html", "//javascript/tests/fixtures/web_app:app_unformatted_format", "javascript/tests/fixtures/web_app/unformatted.html", config = "shared") | {
+        "reported": [{"tool": "prettier", "path": "javascript/tests/fixtures/web_app/unformatted.html"}],
+    },
 ]

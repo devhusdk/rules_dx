@@ -57,6 +57,7 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 
 - A target that must fail is a `testonly` non-test executable such as `starlark_binary`.
 - A passing test runs that executable from runfiles and asserts its exit code and output.
+- A target tagged `no-format`, `no-lint` or `no-typecheck` also carries `negative-fixture` or `issue-<number>`. `negative-fixture` marks a fixture that is broken on purpose or tests the tag. `issue-<number>` names the open issue of a known gap. `//tools/testing/opt_out_tags` checks this.
 - An analysis failure is asserted with `failure_test` on the non-test target.
 - A language test that must fail is a conformance subject.
 - A compile that must fail is a `manual` target in a `compile_failures_test` from `//tools/testing/hermetic:compile_log.bzl`. The test runs the failing action itself and checks its exit code and message.

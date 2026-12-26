@@ -23,4 +23,4 @@ if ! jq -er '
   echo "The coverage report cannot be used."
   exit 1
 fi
-jq -e '.status == "pass"' "${report}" > /dev/null
+jq -e '.status == "pass"' "${report}" >/dev/null

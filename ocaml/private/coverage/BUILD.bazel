@@ -54,7 +54,6 @@ shell_library(
     srcs = [
         "collect.sh",
     ],
-    tags = ["no-format"],
 )
 
 module_srcs(name = "module_srcs")

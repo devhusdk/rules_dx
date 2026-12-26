@@ -8,7 +8,6 @@ load(":defs_tests.bzl", "schemas_config_test")
 kubernetes_library(
     name = "app",
     srcs = ["fixtures/manifests/app.yaml"],
-    tags = ["no-lint"],
 )
 
 dx_direct_sources_test(

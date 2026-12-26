@@ -245,7 +245,6 @@ shell_library(
         "release_repo.sh",
         "resolve.sh",
     ],
-    tags = ["no-format"],
 )
 
 module_srcs(name = "module_srcs")

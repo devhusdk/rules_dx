@@ -33,7 +33,7 @@ matrix="${workspace}/${found}"
 run build_release_matrix bazel build "${release}:release_matrix" --noshow_progress
 run build_release_artifacts bazel build "${release}:release_artifacts" --noshow_progress
 find_output release_artifacts_list "${release}:release_artifacts"
-echo "${found}" > "${stage}/release-artifacts.txt"
+echo "${found}" >"${stage}/release-artifacts.txt"
 find_output spdx "${release}:sbom_demo_spdx"
 run copy_spdx cp "${found}" "${stage}/sbom_demo.spdx.json"
 find_output provenance "${release}:sbom_demo_provenance"
@@ -48,14 +48,14 @@ find_output notice_a "${release}:notice_demo_a.txt"
 notice_a="${workspace}/${found}"
 find_output notice_b "${release}:notice_demo_b.txt"
 notice_b="${workspace}/${found}"
-run draft_dry_run bazel run //cli/cli:github_draft > "${stage}/draft-dry-run.log" 2>&1
-run release_tests bazel test "${release}:all" --noshow_progress > "${stage}/release-tests.log" 2>&1
-run signing_demo env RELEASE_SIGN_DRY_RUN=1 bazel run "${release}:signing_demo" > "${stage}/signing-dry-run.log" 2>&1
-run bcr_demo env BCR_DRY_RUN=1 bazel run "${release}:bcr_demo" > "${stage}/bcr-dry-run.log" 2>&1
-run release_driver bazel run "${release}:release_driver" -- v0.0.0-dryrun > "${stage}/human-run-dry-run.log" 2>&1
+run draft_dry_run bazel run //cli/cli:github_draft >"${stage}/draft-dry-run.log" 2>&1
+run release_tests bazel test "${release}:all" --noshow_progress >"${stage}/release-tests.log" 2>&1
+run signing_demo env RELEASE_SIGN_DRY_RUN=1 bazel run "${release}:signing_demo" >"${stage}/signing-dry-run.log" 2>&1
+run bcr_demo env BCR_DRY_RUN=1 bazel run "${release}:bcr_demo" >"${stage}/bcr-dry-run.log" 2>&1
+run release_driver bazel run "${release}:release_driver" -- v0.0.0-dryrun >"${stage}/human-run-dry-run.log" 2>&1
 echo "install verifier refusal proof (no network, publishes nothing):"
-run verify_help bazel run //deploy/private/install:dx_verify -- --help > "${stage}/verify-help.txt"
-if bazel run //deploy/private/install:dx_verify -- --binary "${stage}/dx" --sha256 deadbeef > "${stage}/verify-refusal.log" 2>&1; then
+run verify_help bazel run //deploy/private/install:dx_verify -- --help >"${stage}/verify-help.txt"
+if bazel run //deploy/private/install:dx_verify -- --binary "${stage}/dx" --sha256 deadbeef >"${stage}/verify-refusal.log" 2>&1; then
   echo "::error::expected checksum-only refusal failed"
   failed+=(verify_refusal)
 fi
@@ -89,13 +89,15 @@ bazel run "${release}:publish_dry_run_check" -- \
   echo "- release cells (\`release-cells.yml\`, version \`${version}\`, commit \`${sha}\`):"
   echo '```'
   cat "${stage}/verification.txt"
-  echo '```'
-  echo "- operations (all \`not-authorized\`, none executed):"
-  echo '```'
+  cat <<'EOF'
+```
+- operations (all `not-authorized`, none executed):
+```
+EOF
   jq -r '.operations[] | "\(.operation) \(.subject): \(.state)"' "${stage}/dry-run-report.json"
   echo '```'
   echo "- failed steps: \`${failed[*]:-none}\`"
-} >> "${GITHUB_STEP_SUMMARY:?}"
+} >>"${GITHUB_STEP_SUMMARY:?}"
 if ((${#failed[@]} > 0)); then
   exit 1
 fi

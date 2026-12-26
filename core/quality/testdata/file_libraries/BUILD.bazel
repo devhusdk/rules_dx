@@ -206,10 +206,10 @@ yaml_library(
         "//.github:workflows/dx-update.yml",
     ],
     tags = [
+        "issue-20559",
         "manual",
         "no-format",
         "no-lint",
-        "no-typecheck",
     ],
 )
 

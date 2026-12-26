@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-read -ra roots <<< "${DX_DISK_WATCH_PATHS-}"
+read -ra roots <<<"${DX_DISK_WATCH_PATHS-}"
 if [[ ${#roots[@]} -eq 0 ]]; then
   exec "$@"
 fi
@@ -53,14 +53,14 @@ low_memory() {
     return
   fi
   while read -r rss pid args; do
-    cwd=$(readlink "${proc_root}/${pid}/cwd" 2> /dev/null) || cwd="?"
+    cwd=$(readlink "${proc_root}/${pid}/cwd" 2>/dev/null) || cwd="?"
     printf '%6d %s %s %s\n' "$((rss / 1024))" "${pid}" "${cwd}" "${args:0:160}"
-  done <<< "${rows}"
+  done <<<"${rows}"
 }
 
 nap_once() {
   if [[ -n ${ticks} ]]; then
-    read -r _ < "${ticks}/tick"
+    read -r _ <"${ticks}/tick"
   else
     exec sleep "${poll}"
   fi
@@ -74,7 +74,7 @@ memory_mb() {
 
 stop() {
   trap '' TERM
-  kill -TERM -- "-$1" 2> /dev/null || true
+  kill -TERM -- "-$1" 2>/dev/null || true
 }
 
 watch() {
@@ -91,12 +91,12 @@ watch() {
       echo "::error::less than ${floor_gb} GB of disk left; see the disk watch lines for what grew"
       stop "$1"
       if [[ ${#found[@]} -gt 0 ]]; then
-        timeout 30 du -xsh "${found[@]}" 2> /dev/null || true
+        timeout 30 du -xsh "${found[@]}" 2>/dev/null || true
       fi
       return
     fi
     memory=$(memory_mb)
-    read -r avail_mb swap_mb <<< "${memory}"
+    read -r avail_mb swap_mb <<<"${memory}"
     if [[ -n ${avail_mb} ]] && ((avail_mb < mem_stop_mb && swap_mb < swap_stop_mb)); then
       exhausted=$((exhausted + 1))
     else
@@ -116,7 +116,7 @@ watch() {
       last=${SECONDS}
     fi
     if [[ -n ${ticks} ]]; then
-      echo polled > "${ticks}/ack"
+      echo polled >"${ticks}/ack"
     fi
   done
 }
@@ -133,11 +133,11 @@ watch_pid=$!
 code=0
 while true; do
   wait "${command_pid}" && code=0 || code=$?
-  if ! kill -0 "${command_pid}" 2> /dev/null; then
+  if ! kill -0 "${command_pid}" 2>/dev/null; then
     break
   fi
 done
-kill "${watch_pid}" 2> /dev/null || true
-wait "${watch_pid}" 2> /dev/null || true
+kill "${watch_pid}" 2>/dev/null || true
+wait "${watch_pid}" 2>/dev/null || true
 report "end, exit ${code}"
 exit "${code}"

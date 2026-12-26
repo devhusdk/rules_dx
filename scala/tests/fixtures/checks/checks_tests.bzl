@@ -19,7 +19,7 @@ def scala_checks_tests(name):
     deps = [":" + name + "_library"]
     scala_library(name = name + "_library", srcs = ["Greet.scala"], tags = ["requires-network"])
     scala_library(name = name + "_mixed", srcs = ["Loud.java", "LoudGreet.scala"])
-    scala_library(name = name + "_no_lint", srcs = ["Greet.scala"], tags = ["no-lint"])
+    scala_library(name = name + "_no_lint", srcs = ["Greet.scala"], tags = ["negative-fixture", "no-lint"])
     scala_library(name = name + "_typecheck_dirty", srcs = ["TypecheckDirty.scala"], tags = ["manual"], warnings_as_errors = False)
     scala_binary(name = name + "_binary", srcs = ["Main.scala"], main_class = "checks.Main", deps = deps)
     scala_test(name = name + "_unit", srcs = ["GreetTest.scala"], deps = deps + _SCALATEST)

@@ -23,7 +23,10 @@ protobuf_library(
     name = "hyphenated_proto",
     srcs = ["protofixture/v1/user-v1.proto"],
     strip_import_prefix = "/csharp/tests/fixtures/proto",
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 csharp_proto_library(

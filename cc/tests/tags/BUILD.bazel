@@ -8,6 +8,7 @@ cc_library(
     srcs = ["main.c"],
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -16,6 +17,7 @@ cc_binary(
     name = "bin_auto",
     srcs = ["main.c"],
     tags = [
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -25,6 +27,7 @@ cc_binary(
     srcs = ["main.c"],
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -33,6 +36,7 @@ cc_test(
     name = "unit",
     srcs = ["main.c"],
     tags = [
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -55,14 +59,14 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //cc/tests/tags:tags_subject
-field bin=dx-has-checks,manual,no-lint
-field bin_auto=dx-has-checks,no-lint
-field bin_auto_upstream=dx:no-lint,manual
-field bin_upstream=dx:no-lint,manual
-field lib=dx-has-checks,manual,no-lint
-field lib_upstream=dx:no-lint,manual
-field unit=dx-has-checks,no-lint
-field unit_upstream=dx:no-lint,manual
+field bin=dx-has-checks,manual,negative-fixture,no-lint
+field bin_auto=dx-has-checks,negative-fixture,no-lint
+field bin_auto_upstream=dx:no-lint,manual,negative-fixture
+field bin_upstream=dx:no-lint,manual,negative-fixture
+field lib=dx-has-checks,manual,negative-fixture,no-lint
+field lib_upstream=dx:no-lint,manual,negative-fixture
+field unit=dx-has-checks,negative-fixture,no-lint
+field unit_upstream=dx:no-lint,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],

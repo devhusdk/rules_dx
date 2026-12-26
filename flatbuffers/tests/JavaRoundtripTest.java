@@ -20,8 +20,8 @@ public final class JavaRoundtripTest {
 
     final Shape shape = Shape.getRootAsShape(ByteBuffer.wrap(builder.sizedByteArray()));
     if (!shape.name().equals("circle")
-        || shape.origin().x() != 1.5F
-        || shape.origin().y() != -2.0F) {
+        || Float.compare(shape.origin().x(), 1.5F) != 0
+        || Float.compare(shape.origin().y(), -2.0F) != 0) {
       throw new AssertionError("round trip mismatch");
     }
   }

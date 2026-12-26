@@ -4,6 +4,7 @@ import dx.api.Color;
 import dx.api.Shape;
 import dx.base.Point;
 import org.apache.thrift.TDeserializer;
+import org.apache.thrift.TException;
 import org.apache.thrift.TSerializer;
 import org.apache.thrift.protocol.TBinaryProtocol;
 
@@ -12,7 +13,7 @@ public final class JavaRoundtripTest {
   private JavaRoundtripTest() {}
 
   /** Runs the round trip. */
-  public static void main(final String[] args) throws Exception {
+  public static void main(final String[] args) throws TException {
     final Shape shape = new Shape();
     shape.setName("circle");
     shape.setOrigin(new Point());
@@ -24,8 +25,8 @@ public final class JavaRoundtripTest {
     final Shape read = new Shape();
     new TDeserializer(new TBinaryProtocol.Factory()).deserialize(read, bytes);
     if (!read.getName().equals("circle")
-        || read.getOrigin().getX() != 1.5
-        || read.getOrigin().getY() != -2.0
+        || Double.compare(read.getOrigin().getX(), 1.5) != 0
+        || Double.compare(read.getOrigin().getY(), -2.0) != 0
         || read.getTint() != Color.BLUE) {
       throw new AssertionError("round trip mismatch");
     }

@@ -19,17 +19,17 @@ while read -r file; do
   dest="${dest%.fixture}"
   mkdir -p "${dest%/*}"
   case "${dest}" in
-    demo-app/MODULE.bazel | demo-app/.bazelrc)
-      {
-        printf '\n'
-        cat "${fixture}/${file}"
-      } >> "${dest}"
-      ;;
-    *) cp "${fixture}/${file}" "${dest}" ;;
+  demo-app/MODULE.bazel | demo-app/.bazelrc)
+    {
+      printf '\n'
+      cat "${fixture}/${file}"
+    } >>"${dest}"
+    ;;
+  *) cp "${fixture}/${file}" "${dest}" ;;
   esac
-done <<< "${files}"
+done <<<"${files}"
 cd demo-app
-printf 'local_path_override(module_name = "rules_dx", path = "%s")\n' "${checkout}" >> MODULE.bazel
+printf 'local_path_override(module_name = "rules_dx", path = "%s")\n' "${checkout}" >>MODULE.bazel
 "${RUNNER_TEMP}/dx" generate --apply
 bazel build --noshow_progress :demo-app_apk_file
 bazel build --noshow_progress :demo-app_release_sign

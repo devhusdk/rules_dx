@@ -36,9 +36,7 @@ pub use ecosystem::php::{parse_php_lock, parse_php_manifest};
 pub use ecosystem::powershell::{parse_powershell_lock, parse_powershell_manifest};
 pub use ecosystem::python::{normalize_py, parse_python_lock, parse_python_manifest, satisfies_py};
 pub use ecosystem::ruby::{parse_ruby_lock, parse_ruby_manifest};
-pub use ecosystem::rust::{
-    WorkspaceCrate, parse_rust_lock, parse_rust_manifest, workspace_crates,
-};
+pub use ecosystem::rust::{WorkspaceCrate, parse_rust_lock, parse_rust_manifest, workspace_crates};
 pub use ecosystem::swift::{parse_swift_lock, parse_swift_manifest};
 pub use ecosystem::zig::{parse_zig_lock, parse_zig_manifest};
 pub use missing::{MissingDep, find_missing, find_missing_go};

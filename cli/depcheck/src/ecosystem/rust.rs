@@ -50,7 +50,11 @@ fn package(dep: &Value) -> String {
 pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
     let data = parse_toml_file(path)?;
     Ok(dependency_tables(&data)
-        .chain(data.get("workspace").into_iter().flat_map(dependency_tables))
+        .chain(
+            data.get("workspace")
+                .into_iter()
+                .flat_map(dependency_tables),
+        )
         .flat_map(Map::values)
         .any(|dep| origin(dep) == Origin::Registry))
 }

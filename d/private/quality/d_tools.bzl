@@ -1,12 +1,13 @@
 """Quality tool rows for the d family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "dscanner",
+        suppressions = markers(["@(\"nolint(", "@suppress(dscanner"], [".d"]),
         adapters = {"lint": ["d"]},
         config = config(
             suffixes = [".ini"],
@@ -25,6 +26,7 @@ TOOLS = [
     ),
     tool(
         id = "ldc",
+        suppressions = NO_MARKERS,
         adapters = {"typecheck": ["d"]},
         support = [
             row(

@@ -1,12 +1,13 @@
 """Quality tool rows for the perl family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "own_guard", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "perlcritic",
+        suppressions = own_guard("perl_guard"),
         adapters = {"lint": ["perl"]},
         config = config(suffixes = [".perlcriticrc", "perlcriticrc"], ships_config = True),
         severity = severity(default = "warning", categories = {"guard/": "error"}),
@@ -21,6 +22,7 @@ TOOLS = [
     ),
     tool(
         id = "perltidy",
+        suppressions = unguarded(["#<<<"], LAYOUT_ONLY),
         adapters = {"format": ["perl"]},
         config = config(
             suffixes = [".perltidyrc", "perltidyrc"],

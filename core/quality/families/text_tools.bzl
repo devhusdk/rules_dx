@@ -1,12 +1,13 @@
 """Quality tool rows for the text family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "docstrfmt",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["rst"]},
         config = config(
             suffixes = [".toml"],
@@ -26,6 +27,7 @@ TOOLS = [
     ),
     tool(
         id = "keep_sorted",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["text"]},
         concerns = {"lint": "sorting"},
         support = [
@@ -40,6 +42,7 @@ TOOLS = [
     ),
     tool(
         id = "vale",
+        suppressions = unguarded(["vale off"], "Prose quotes the marker, and a guard that reads text cannot tell a quote from a comment."),
         adapters = {"lint": ["asciidoc", "markdown", "rst"]},
         concerns = {"lint": "prose"},
         config = config(

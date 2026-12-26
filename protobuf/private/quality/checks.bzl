@@ -3,10 +3,11 @@
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
+load("//core/quality:sources.bzl", "PROTOBUF")
 
 visibility(["//protobuf/private"])
 
-_PROTOBUF_SPECS = [("protobuf",)]
+_PROTOBUF_SPECS = [(PROTOBUF,)]
 
 _PROTOBUF_MEMBERS = [_PROTOBUF_MEMBER, _TEXT_MEMBER]
 

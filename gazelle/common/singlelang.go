@@ -75,6 +75,7 @@ type SingleLangSpec struct {
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
 	SharedNames         bool
+	OneProvider         bool
 	Peers               []string
 	ImplicitDeps        []string
 	CompileDeps         []string
@@ -448,6 +449,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
 		SharedNames:         l.spec.SharedNames,
+		OneProvider:         l.spec.OneProvider,
 		Lookups:             l.spec.Lookups,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,

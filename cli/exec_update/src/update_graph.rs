@@ -143,13 +143,28 @@ impl<'q> Graph<'q> {
             .map(String::as_str)
             .collect();
         let mut reached = BTreeSet::new();
+        let mut stores = Vec::new();
         while let Some(label) = queue.pop() {
-            if (is_link(label) || is_store(label))
-                && reached.insert(label)
-                && !is_store(label)
-                && !is_package_link(label)
-            {
-                queue.extend(inputs.get(label).into_iter().flatten().map(String::as_str));
+            if !(is_link(label) || is_store(label)) || !reached.insert(label) {
+                continue;
+            }
+            let labels = inputs.get(label).into_iter().flatten().map(String::as_str);
+            if is_store(label) {
+                stores.push(label);
+            } else if is_package_link(label) {
+                stores.extend(labels.filter(|input| is_store(input)));
+            } else {
+                queue.extend(labels);
+            }
+        }
+        let mut walked = BTreeSet::new();
+        while let Some(store) = stores.pop() {
+            let labels = inputs.get(store).map_or(&[][..], Vec::as_slice);
+            if walked.insert(store) && labels.iter().any(|label| is_workspace_source(label)) {
+                for label in labels.iter().filter(|label| is_store(label)) {
+                    let _new = reached.insert(label);
+                    stores.push(label);
+                }
             }
         }
         let links = inputs.iter().filter(|(rule, _)| is_package_link(rule));
@@ -214,6 +229,10 @@ fn is_store(label: &str) -> bool {
     target_name(label).starts_with(STORE)
 }
 
+fn is_workspace_source(label: &str) -> bool {
+    main_package(label).is_some() && !is_link(label) && !is_store(label)
+}
+
 fn unreadable(error: &ResolveError) -> DxError {
     let kind = if Failure::resolve(error).exit >= EXIT_INFRA {
         ErrorKind::Infra
@@ -227,7 +246,7 @@ fn graph_error(kind: ErrorKind, detail: &str) -> DxError {
     DxError::new(
         kind,
         format!(
-            "cannot read the build graph, so unused and missing packages are unknown; no manifest was changed: {detail}"
+            "cannot read the build graph, so unused and missing packages are unknown: {detail}"
         ),
     )
 }

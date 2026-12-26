@@ -6,10 +6,10 @@ use std::path::Path;
 use toml::Value;
 use toml::map::Map;
 
-use crate::toml_util::{parse_toml_file, toml_bool, toml_string};
+use crate::toml_util::{parse_toml, toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError, LockVersions, Origin};
 
-use super::{normalize_lower, put};
+use super::{manifest_text, normalize_lower, put};
 
 const TABLES: [(&str, &str); 3] = [
     ("prod", "dependencies"),
@@ -48,7 +48,7 @@ fn package(dep: &Value) -> String {
 }
 
 pub(crate) fn declares(path: &Path) -> Result<bool, DepcheckError> {
-    let data = parse_toml_file(path)?;
+    let data = parse_toml(&manifest_text(path)?)?;
     Ok(dependency_tables(&data)
         .chain(
             data.get("workspace")
@@ -79,7 +79,7 @@ pub struct WorkspaceCrate {
 
 #[inline]
 pub fn workspace_crates(path: &Path) -> Result<BTreeMap<String, WorkspaceCrate>, DepcheckError> {
-    let data = parse_toml_file(path)?;
+    let data = parse_toml(&manifest_text(path)?)?;
     Ok(data
         .get("workspace")
         .and_then(|workspace| workspace.get("dependencies"))
@@ -132,8 +132,8 @@ fn put_tables(deps: &mut BTreeMap<String, DepInfo>, data: &Value, platform: bool
 }
 
 #[inline]
-pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let data = parse_toml_file(path)?;
+pub fn parse_rust_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data = parse_toml(text)?;
     let mut deps = BTreeMap::new();
     put_tables(&mut deps, &data, false);
     let targets = data.get("target").and_then(Value::as_table);

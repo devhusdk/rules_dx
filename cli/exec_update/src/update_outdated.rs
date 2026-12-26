@@ -25,9 +25,11 @@ use dx_output::{
 };
 use dx_path_resolve::workspace;
 use dx_plan::args::{Invocation, is_version};
+use dx_plan::resolve::QueryRunner;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use dx_process_core::capture::RunOptions;
+use dx_process_core::interrupted;
 use dx_update::backend;
 use dx_update::discover::LookupError;
 use dx_update::discover::Overridden;
@@ -327,42 +329,63 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         fetch,
     );
     let startup = &invocation.bazel_startup_options;
-    let checked =
-        update_unused::find(workspace, &resolved, query_runner, startup).and_then(|unused| {
-            update_unused::find_missing(workspace, &resolved, query_runner, startup)
-                .map(|missing| (unused, missing))
-        });
-    let (unused, missing) = match checked {
-        Ok(checked) => checked,
-        Err(error) => {
-            report_lookups(err, ErrorCode::UpdateOutdatedLookupFailed, &found.errors);
-            return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, &error);
-        }
-    };
+    let compared = Compared::read(workspace, &resolved, query_runner, startup);
+    if let Some(ref error) = compared.unread
+        && interrupted().is_some()
+    {
+        return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, error);
+    }
     let findings_fail =
         dx_output::meets_threshold(dx_output::Severity::Warning, invocation.fail_on)
-            && !(unused.unused.is_empty() && missing.is_empty());
+            && !(compared.unused.unused.is_empty() && compared.missing.is_empty());
+    let unread_exit = compared
+        .unread
+        .as_ref()
+        .map_or(dx_error::EXIT_SUCCESS, DxError::exit_code);
     let exit = if found.io_failed {
         dx_error::EXIT_INFRA
     } else {
-        i32::from(!found.errors.is_empty() || findings_fail)
+        unread_exit.max(i32::from(!found.errors.is_empty() || findings_fail))
     };
     if let Err(code) = if json {
-        emit_json(
-            out,
-            &found,
-            &unsupported,
-            &ecosystems,
-            (&unused, &missing),
-            exit,
-        )
+        emit_json(out, &found, &unsupported, &ecosystems, &compared, exit)
     } else {
-        emit_text(out, &found, &unsupported, &ecosystems, (&unused, &missing))
+        emit_text(out, &found, &unsupported, &ecosystems, &compared)
     } {
         return code;
     }
     report_lookups(err, ErrorCode::UpdateOutdatedLookupFailed, &found.errors);
+    if let Some(ref error) = compared.unread {
+        report_problems(err, ErrorCode::UpdateFailed, &[error.message().to_owned()]);
+    }
     exit
+}
+
+#[derive(Default)]
+struct Compared {
+    missing: Vec<Missing>,
+    unread: Option<DxError>,
+    unused: DepFindings,
+}
+
+impl Compared {
+    fn read(
+        workspace: &Path,
+        resolved: &[dependency_sets::ResolvedTarget],
+        query: &dyn QueryRunner,
+        startup: &[String],
+    ) -> Self {
+        let mut compared = Self::default();
+        let read = update_unused::find(workspace, resolved, query, startup).and_then(|unused| {
+            compared.unused = unused;
+            update_unused::find_missing(workspace, resolved, query, startup)
+        });
+        match read {
+            Ok(missing) => compared.missing = missing,
+            Err(error) => compared.unread = Some(error),
+        }
+        compared
+    }
 }
 
 pub(crate) fn report_lookups(err: &mut dyn Write, code: ErrorCode, errors: &[LookupError]) {
@@ -1357,7 +1380,7 @@ fn emit_json(
     found: &Findings,
     unsupported: &[String],
     ecosystems: &BTreeMap<String, Ecosystem>,
-    (unused, missing): (&DepFindings, &[Missing]),
+    compared: &Compared,
     exit: i32,
 ) -> Result<(), i32> {
     for candidate in &found.candidates {
@@ -1408,8 +1431,14 @@ fn emit_json(
             ),
         )?;
     }
-    update_unused::emit_json(out, unused)?;
-    update_unused::emit_missing_json(out, missing)?;
+    if let Some(ref error) = compared.unread {
+        emit_built(
+            out,
+            located_event(ErrorCode::UpdateFailed, error.message(), error.location()),
+        )?;
+    }
+    update_unused::emit_json(out, &compared.unused)?;
+    update_unused::emit_missing_json(out, &compared.missing)?;
     emit_built(
         out,
         Ok(command_finished(
@@ -1444,7 +1473,7 @@ fn emit_text(
     found: &Findings,
     unsupported: &[String],
     ecosystems: &BTreeMap<String, Ecosystem>,
-    (unused, missing): (&DepFindings, &[Missing]),
+    compared: &Compared,
 ) -> Result<(), i32> {
     for candidate in &found.candidates {
         let published = candidate
@@ -1479,15 +1508,16 @@ fn emit_text(
             overridden_message(over)
         ))?;
     }
-    if found.candidates.is_empty()
+    if compared.unread.is_none()
+        && found.candidates.is_empty()
         && found.errors.is_empty()
         && found.unknown.is_empty()
         && found.overridden.is_empty()
     {
         check_stdout_write(writeln!(out, "nothing is outdated"))?;
     }
-    update_unused::emit_text(out, unused)?;
-    update_unused::emit_missing_text(out, missing)
+    update_unused::emit_text(out, &compared.unused)?;
+    update_unused::emit_missing_text(out, &compared.missing)
 }
 
 fn http_error(error: dx_http::Error) -> DxError {
@@ -2285,7 +2315,7 @@ pub(crate) mod tests {
             &collected.found,
             &[],
             &BTreeMap::new(),
-            (&DepFindings::default(), &[]),
+            &Compared::default(),
             1,
         )
         .expect("json");
@@ -2640,7 +2670,7 @@ pub(crate) mod tests {
             &Findings::default(),
             &[],
             &BTreeMap::new(),
-            (&DepFindings::default(), &[]),
+            &Compared::default(),
         )
         .expect("text");
         assert_eq!(String::from_utf8_lossy(&out), "nothing is outdated\n");
@@ -2663,7 +2693,7 @@ pub(crate) mod tests {
             &found,
             &["gradle".into()],
             &BTreeMap::new(),
-            (&DepFindings::default(), &[]),
+            &Compared::default(),
         )
         .expect("text");
         let text = String::from_utf8_lossy(&out_inner);
@@ -2949,7 +2979,7 @@ pub(crate) mod tests {
             &found,
             &[],
             &BTreeMap::new(),
-            (&DepFindings::default(), &[]),
+            &Compared::default(),
         )
         .expect("text");
         assert_eq!(
@@ -2975,7 +3005,7 @@ pub(crate) mod tests {
             &found,
             &[],
             &BTreeMap::new(),
-            (&DepFindings::default(), &[]),
+            &Compared::default(),
         )
         .expect("text");
         assert_eq!(
@@ -2988,7 +3018,7 @@ pub(crate) mod tests {
             &found,
             &[],
             &BTreeMap::new(),
-            (&DepFindings::default(), &[]),
+            &Compared::default(),
             0,
         )
         .expect("json");
@@ -3013,23 +3043,71 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn outdated_fails_when_the_graph_cannot_be_read() {
+    fn outdated_reports_what_it_found_when_the_graph_cannot_be_read() {
         let test = TestEnv::new("outdated-graph");
         test.cargo_set(
-            &Content::Bytes(b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n"),
-            "version = 4\n",
+            &Content::Bytes(
+                b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\nserde = \"1\"\ngone = \"1\"\n",
+            ),
+            &["gone", "serde"]
+                .map(|name| {
+                    format!(
+                        "[[package]]\nname = \"{name}\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
+                    )
+                })
+                .concat(),
         );
-        let invocation =
-            args::parse(&cli::strings(&["update", "--outdated", "--output=json"])).expect("parse");
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let env = Env {
-            query_runner: &NoBazel,
-            ..test.env(&ExitZero, &mut out, &mut err)
-        };
-        let code = run(&invocation, env, &DirFetch(test.temp.clone()));
-        let events = String::from_utf8_lossy(&out);
-        assert_ne!(code, dx_error::EXIT_SUCCESS, "{events}");
-        assert!(events.contains("cannot read the build graph"), "{events}");
+        dx_test_scratch::write_file(
+            &test.temp,
+            "index.crates.io/se/rd/serde",
+            "{\"name\":\"serde\",\"vers\":\"1.0.0\",\"yanked\":false}\n{\"name\":\"serde\",\"vers\":\"2.0.0\",\"yanked\":false}\n",
+        );
+        for output in ["json", "text"] {
+            let invocation = args::parse(&cli::strings(&[
+                "update",
+                "--outdated",
+                &format!("--output={output}"),
+            ]))
+            .expect("parse");
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let env = Env {
+                query_runner: &NoBazel,
+                ..test.env(&ExitZero, &mut out, &mut err)
+            };
+            let code = run(&invocation, env, &DirFetch(test.temp.clone()));
+            let stdout = String::from_utf8_lossy(&out);
+            let stderr = String::from_utf8_lossy(&err);
+            assert_eq!(code, dx_error::EXIT_FAILURE, "{stdout}{stderr}");
+            assert!(stdout.contains("2.0.0"), "{stdout}{stderr}");
+            assert!(stderr.contains("dx_crates:gone"), "{stderr}");
+            assert!(stderr.contains("cannot read the build graph"), "{stderr}");
+            if output == "text" {
+                continue;
+            }
+            let events: Vec<serde_json::Value> = stdout
+                .lines()
+                .map(|line| serde_json::from_str(line).expect("event"))
+                .collect();
+            let codes: Vec<&str> = events
+                .iter()
+                .filter_map(|event| event["code"].as_str())
+                .collect();
+            assert_eq!(
+                codes,
+                [
+                    NoticeCode::UpdateOutdated.name(),
+                    ErrorCode::UpdateOutdatedLookupFailed.name(),
+                    ErrorCode::UpdateFailed.name(),
+                ],
+                "{stdout}"
+            );
+            let finished: Vec<_> = events
+                .iter()
+                .filter(|event| event["event"] == "command_finished")
+                .map(|event| event["exit_code"].as_i64())
+                .collect();
+            assert_eq!(finished, [Some(code.into())], "{stdout}");
+        }
     }
 
     #[test]
@@ -3076,9 +3154,14 @@ pub(crate) mod tests {
                 .lines()
                 .map(|event| serde_json::from_str::<serde_json::Value>(event).expect("event"))
                 .filter(|event| event["event"] == "error")
-                .map(|event| (event["path"].clone(), event["line"].clone()))
+                .map(|event| ["code", "path", "line"].map(|key| event[key].clone()))
                 .collect();
-            assert_eq!(places, [(lock.into(), 3i32.into())], "{out}");
+            let want: [[serde_json::Value; 3]; 2] = [
+                ErrorCode::UpdateOutdatedLookupFailed,
+                ErrorCode::UpdateFailed,
+            ]
+            .map(|expected| [expected.name().into(), lock.into(), 3i32.into()]);
+            assert_eq!(places, want, "{out}");
         }
     }
 

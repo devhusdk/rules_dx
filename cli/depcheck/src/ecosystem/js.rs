@@ -66,8 +66,8 @@ fn manifest_spec(field: &str, name: &str, spec: &Value) -> Result<String, Depche
 }
 
 #[inline]
-pub fn parse_js_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let data = manifest_json(path)?;
+pub fn parse_js_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data = manifest_json(text)?;
     let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
     for (field, category, optional) in CONCRETE_FIELDS {
         let Some(map) = manifest_section(&data, field)? else {

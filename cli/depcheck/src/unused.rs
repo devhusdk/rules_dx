@@ -1,7 +1,8 @@
 use crate::DepcheckError;
 use crate::consistency;
 use crate::dep_key::normalize_dep_key;
-use crate::ecosystem::{ansible, bicep, cc, haskell, js, jvm, powershell, rust};
+use crate::ecosystem::{ansible, bicep, cc, haskell, js, jvm, manifest_text, powershell, rust};
+use crate::entry::entry_lines;
 use crate::usage;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
@@ -28,19 +29,18 @@ pub struct UnusedDep {
     pub name: String,
 }
 
-fn declaration_line(text: &str, raw: &str) -> usize {
-    text.lines()
-        .position(|line| line.contains(raw))
-        .map_or(0, |at| at + 1)
+fn declaration_line(eco: Language, manifest: &Path, text: &str, raw: &str) -> usize {
+    let parse = |mutated: &str| {
+        let deps = consistency::own_deps(eco, manifest, mutated).ok()?;
+        Some(deps.into_values().map(|dep| (dep.raw, ())).collect())
+    };
+    entry_lines(text, raw, &parse).first().copied().unwrap_or(0)
 }
 
 #[inline]
 pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, DepcheckError> {
-    let mut deps = consistency::load_manifest(eco, manifest)?;
-    if matches!(eco, Language::Js | Language::Ts) {
-        deps.retain(|_, value| !value.peer);
-    }
     let text = manifest_text(manifest)?;
+    let deps = consistency::own_deps(eco, manifest, &text)?;
     let ignored = native_ignores(eco, &text)?;
     let origins = if eco == Language::Rust {
         rust::origins(&toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?)
@@ -52,7 +52,7 @@ pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, Depc
         if ignored.contains(key) {
             continue;
         }
-        let line = declaration_line(&text, &info.raw);
+        let line = declaration_line(eco, manifest, &text, &info.raw);
         let hub = if info.package.is_empty() {
             info.raw.clone()
         } else {
@@ -108,7 +108,7 @@ pub fn declares_unmanaged(registry: &str, manifest: &Path) -> Result<bool, Depch
     if registry == cc::VCPKG {
         return cc::vcpkg_declares(manifest);
     }
-    let text = dx_conflict::read_to_string(manifest).map_err(DepcheckError::ManifestIo)?;
+    let text = manifest_text(manifest)?;
     Ok(text
         .lines()
         .map(str::trim)
@@ -122,15 +122,12 @@ pub fn find_unused(
     sources: &Path,
     used: &[String],
 ) -> Result<Vec<UnusedDep>, DepcheckError> {
-    let mut deps = consistency::load_manifest(eco, manifest)?;
-    if matches!(eco, Language::Js | Language::Ts) {
-        deps.retain(|_, value| !value.peer);
-    }
+    let text = manifest_text(manifest)?;
+    let deps = consistency::own_deps(eco, manifest, &text)?;
     let mut ignored: BTreeSet<String> = used
         .iter()
         .map(|name| normalize_dep_key(eco, name))
         .collect();
-    let text = manifest_text(manifest)?;
     ignored.extend(native_ignores(eco, &text)?);
     let names: Vec<String> = deps.keys().cloned().collect();
     let usages = usage::find_usages(eco, sources, &names)?;
@@ -142,14 +139,10 @@ pub fn find_unused(
         }
         out.push(UnusedDep {
             name: info.raw.clone(),
-            line: declaration_line(&text, &info.raw),
+            line: declaration_line(eco, manifest, &text, &info.raw),
         });
     }
     Ok(out)
-}
-
-fn manifest_text(manifest: &Path) -> Result<String, DepcheckError> {
-    dx_conflict::read_to_string(manifest).map_err(DepcheckError::ManifestIo)
 }
 
 fn native_ignores(eco: Language, text: &str) -> Result<BTreeSet<String>, DepcheckError> {

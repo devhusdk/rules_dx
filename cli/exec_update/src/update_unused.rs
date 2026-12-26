@@ -30,6 +30,25 @@ pub(super) struct Unused {
     pub manifest: String,
     pub name: String,
     pub set: String,
+    pub source: Source,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum Source {
+    Manifest(Language),
+    Maven(String),
+}
+
+impl Source {
+    fn of(set: &ResolvedSet, language: Language) -> Self {
+        if set.ecosystem == Ecosystem::Maven
+            && let Some(ref repository) = set.repository
+        {
+            Self::Maven(repository.clone())
+        } else {
+            Self::Manifest(language)
+        }
+    }
 }
 
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -301,6 +320,24 @@ fn maven_declared(module: &ModuleFile, repository: &str) -> Option<Vec<DeclaredD
     Some(out)
 }
 
+pub(super) fn maven_artifacts(
+    text: &str,
+    repository: &str,
+) -> Option<BTreeMap<String, Vec<String>>> {
+    let module = ModuleFile::parse(text).ok()?;
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for artifact in module.maven_artifacts_of(repository).ok()? {
+        let mut parts = artifact.value.split(':');
+        if let (Some(group), Some(name)) = (parts.next(), parts.next()) {
+            found
+                .entry(format!("{group}:{name}"))
+                .or_default()
+                .push(artifact.value.clone());
+        }
+    }
+    Some(found)
+}
+
 fn underscored(text: &str) -> String {
     text.chars()
         .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
@@ -401,7 +438,7 @@ fn dep_label(repo: &str, key: &str) -> String {
 fn find_in_graph(
     graph: &Graph<'_>,
     target: &ResolvedTarget,
-    hub: &Hub,
+    (hub, eco): (&Hub, Language),
     manifest: &str,
     declared: Vec<DeclaredDep>,
     out: &mut Findings,
@@ -420,6 +457,7 @@ fn find_in_graph(
         manifest: manifest.to_owned(),
         name: dep.name,
         set: set.to_owned(),
+        source: Source::of(&target.set, eco),
     };
     if declared.is_empty() {
         return Ok(());
@@ -550,7 +588,7 @@ pub(super) fn find(
             }
             let mut declared = declared_deps(workspace, &target.set, eco, manifest, &inherited)?;
             declared.retain(|dep| dep.origin == Origin::Registry && wanted(target, &dep.name));
-            find_in_graph(&graph, target, &hub, manifest, declared, &mut out)?;
+            find_in_graph(&graph, target, (&hub, eco), manifest, declared, &mut out)?;
         }
     }
     out.unused.sort_by(|left_value, second| {
@@ -581,6 +619,7 @@ fn find_by_scan(
             manifest: manifest.to_owned(),
             name: dep.name,
             set: target.set.name.clone(),
+            source: Source::Manifest(eco),
         })
         .collect())
 }
@@ -1244,6 +1283,50 @@ mod tests {
             let found = find(root, &resolved, &query, &[]).expect("links");
             assert_eq!(names(&found), want, "{name}");
             assert_eq!(found.unchecked, [], "{name}");
+        }
+    }
+
+    #[test]
+    fn a_workspace_package_uses_the_packages_it_brings_along() {
+        const LIB_LINK: &str = "//app:node_modules/@acme/lib";
+        const LIB_STORE: &str = "//:.aspect_rules_js/node_modules/@acme+lib@0.0.0";
+        const DASH: &str = "//lib:node_modules/lodash";
+        const DASH_STORE: &str = "//:.aspect_rules_js/node_modules/lodash@4.0.0";
+        const REACT: &str = "//lib:node_modules/react";
+        const REACT_STORE: &str = "//:.aspect_rules_js/node_modules/react@18.0.0";
+        type Case<'input> = (&'input str, &'input [&'input str], &'input [&'input str]);
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let manifest = format!("lib/{}", manifest_of(Ecosystem::Npm));
+        write_file(
+            root,
+            &manifest,
+            "{\n  \"dependencies\": {\n    \"lodash\": \"4.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
+        );
+        let resolved = [target("lib", Ecosystem::Npm, &manifest)];
+        let cases: [Case<'_>; 4] = [
+            ("its link", &[LIB_LINK], &["react"]),
+            ("its scope", &["//app:node_modules/@acme"], &["react"]),
+            ("its store", &[LIB_STORE], &["react"]),
+            ("nothing", &["//app:main.js"], &["lodash", "react"]),
+        ];
+        for (name, inputs, want) in cases {
+            let query = GraphRules {
+                hub: "",
+                rules: &[
+                    ("//app:bin", inputs),
+                    ("//app:node_modules/@acme", &[LIB_LINK]),
+                    (LIB_LINK, &[LIB_STORE]),
+                    (LIB_STORE, &["//lib:pkg", DASH_STORE]),
+                    ("//lib:pkg", &["//lib:index.js"]),
+                    (DASH, &[DASH_STORE]),
+                    (DASH_STORE, &["@@npm//lodash:pkg", REACT_STORE]),
+                    (REACT, &[REACT_STORE]),
+                    (REACT_STORE, &["@@npm//react:pkg"]),
+                ],
+            };
+            let found = find(root, &resolved, &query, &[]).expect("links");
+            assert_eq!(names(&found), want, "{name}");
         }
     }
 

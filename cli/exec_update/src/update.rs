@@ -122,12 +122,6 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     if !invocation.applies() {
         return update_consumer::execute_configured(invocation, env, &registry, None, verbose);
     }
-    let guard = match dependency_sets::resolve(&registry, &invocation.targets) {
-        Ok(resolved) => ApplyGuard::take(env.workspace, &resolved),
-        Err(error) => {
-            return dependency_sets_failed(invocation.output, env.out, env.err, &error);
-        }
-    };
     let generated = |err: &mut dyn Write| {
         let request = check_request(invocation);
         let mut unread = io::sink();
@@ -138,7 +132,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         };
         generated_state(execute_generate_phase(&request, phase))
     };
-    let edited = edit_manifests(
+    let edited = edit_or_restore(
         invocation,
         env.workspace,
         env.query_runner,
@@ -147,11 +141,41 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         env.out,
         env.err,
     );
-    if let Err(code) = edited {
-        report_restored(env.err, &guard.restore_all(env.workspace));
-        return code;
+    match edited {
+        Ok(guard) => {
+            update_consumer::execute_configured(invocation, env, &registry, Some(&guard), verbose)
+        }
+        Err(code) => code,
     }
-    update_consumer::execute_configured(invocation, env, &registry, Some(&guard), verbose)
+}
+
+fn edit_or_restore(
+    invocation: &Invocation,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    registry: &Registry,
+    generated: Generated<'_>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<ApplyGuard, i32> {
+    let guard = match dependency_sets::resolve(registry, &invocation.targets) {
+        Ok(resolved) => ApplyGuard::take(workspace, &resolved),
+        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
+    };
+    let edited = edit_manifests(
+        invocation,
+        workspace,
+        query_runner,
+        registry,
+        generated,
+        out,
+        err,
+    );
+    if let Err(code) = edited {
+        report_restored(err, &guard.restore_all(workspace));
+        return Err(code);
+    }
+    Ok(guard)
 }
 
 type Generated<'input> = &'input dyn Fn(&mut dyn Write) -> Result<(), DxError>;
@@ -281,13 +305,13 @@ fn prune_unused(
             dx_output::write_stderr(err, format_args!("dx: update_unchecked: {item}\n"));
         }
         if found.unused.is_empty() {
-            return Ok(Vec::new());
+            return Ok(update_prune::Pruned::default());
         }
         generated(err)?;
         update_prune::prune(workspace, &found.unused)
     });
     match pruned {
-        Ok(removed) => {
+        Ok(update_prune::Pruned { refused, removed }) => {
             for item in removed {
                 dx_output::write_stderr(
                     err,
@@ -298,6 +322,15 @@ fn prune_unused(
                         item.manifest,
                         item.line,
                         item.pruned_advice()
+                    ),
+                );
+            }
+            for item in refused {
+                dx_output::write_stderr(
+                    err,
+                    format_args!(
+                        "dx: update_unpruned: {}: {} ({}:{}): the entry shares its line with others or spans several lines; remove it by hand\n",
+                        item.set, item.name, item.manifest, item.line
                     ),
                 );
             }
@@ -794,9 +827,11 @@ mod tests {
         CannotStart, Content, ExitZero, GraphRules, HUBS, Hub, LAUNCH_ERRORS, NoBazel, TestEnv,
         UNUSABLE_MANIFESTS, UV,
     };
+    use core::sync::atomic::{AtomicBool, Ordering};
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem, RepoHub};
     use dx_exec_core::common::PhaseEffects;
     use dx_plan::args::parse;
+    use dx_plan::resolve::QueryResult;
     use dx_process::{BazelHead, ChildStatus, Runner};
     use std::fs;
     #[cfg(unix)]
@@ -1112,6 +1147,64 @@ mod tests {
             let changed = fs::read_to_string(manifest).expect("manifest") != before;
             assert_eq!((done.is_ok(), changed), want, "{name} {flag}");
         }
+    }
+
+    struct GraphOnce(AtomicBool);
+
+    impl QueryRunner for GraphOnce {
+        fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+            let read = argv.iter().any(|arg| arg == "--output=streamed_jsonproto");
+            if read && self.0.swap(true, Ordering::Relaxed) {
+                return NoBazel.run_query(argv, cwd);
+            }
+            UNUSED_PAD.run_query(argv, cwd)
+        }
+    }
+
+    #[test]
+    fn a_failed_addition_undoes_the_prune_before_it() {
+        const BEFORE: &str = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
+        let test = TestEnv::new("prune-then-add");
+        test.cargo_set(
+            &Content::Bytes(b"[package]\nname = \"x\"\n"),
+            "version = 4\n",
+        );
+        let (dir, mut registry) = workspace(BEFORE, "");
+        let rust = dependency_sets::load(&test.workspace)
+            .expect("sets")
+            .expect("cargo set");
+        for path in ["MODULE.bazel", "rs/Cargo.toml", "rs/Cargo.lock"] {
+            let copied = fs::read_to_string(test.workspace.join(path)).expect(path);
+            dx_test_scratch::write_file(dir.path(), path, &copied);
+        }
+        registry.sets.extend(rust.sets);
+        let manifest = dir.path().join(&registry.sets[0].manifests[0]);
+        let args = [
+            "update",
+            "--output=json",
+            "--apply",
+            "--prune",
+            "--add-missing",
+        ];
+        let invocation = parse(&dx_testing::cli::strings(&args)).expect("parse");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = edit_or_restore(
+            &invocation,
+            dir.path(),
+            &GraphOnce(AtomicBool::new(false)),
+            &registry,
+            &|_| Ok(()),
+            &mut out,
+            &mut err,
+        )
+        .map(drop)
+        .expect_err("fails");
+        let errors = String::from_utf8_lossy(&err);
+        assert_eq!(code, dx_error::EXIT_FAILURE, "{errors}");
+        assert_eq!(fs::read_to_string(&manifest).expect("manifest"), BEFORE);
+        assert!(errors.contains("update_pruned"), "{errors}");
+        assert!(errors.contains("update_restored"), "{errors}");
+        assert!(!errors.contains("no manifest was changed"), "{errors}");
     }
 
     #[test]

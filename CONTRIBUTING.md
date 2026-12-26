@@ -34,7 +34,7 @@ Read [AGENTS.md](AGENTS.md) before you change code, and the [layout rules](docs/
    bazel run //dx:generate_check
    ```
 
-6. Check what you changed before you open the pull request. CI runs the full gate:
+6. Check what you changed before you open the pull request:
 
    ```sh
    dx check <paths>
@@ -62,9 +62,11 @@ dx worktree release
 
 ## What CI runs
 
-A push to `main` runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`, which runs the tests once, under coverage. `coverage (linux_x86_64)` then compares the coverage of that run with `coverage_min` in `MODULE.bazel`, so too little coverage fails that job and not the check. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. A newer push never stops a run: it waits for the run to end, and replaces an older push that still waits. A pull request starts no check. The docs publish also runs on a push to `main`.
+The `ci` and `docs` workflows are switched off, so a push to `main` starts no check. Run the checks yourself, and [test on other platforms](#run-tests-on-another-platform) with `/evidence`.
 
-To run the same jobs on a branch, dispatch `ci.yml`:
+When they are on, a push to `main` runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`, which runs the tests once, under coverage. `coverage (linux_x86_64)` then compares the coverage of that run with `coverage_min` in `MODULE.bazel`, so too little coverage fails that job and not the check. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. A newer push never stops a run: it waits for the run to end, and replaces an older push that still waits. A pull request starts no check. The docs publish also runs on a push to `main`.
+
+When `ci` is on, you can dispatch it to run the same jobs on a branch:
 
 ```sh
 gh workflow run ci.yml --ref <branch>
@@ -78,10 +80,10 @@ You can run a test on macOS or Windows in CI with `evidence.yml`. If you cannot 
 /evidence platforms=["macos_arm64"] task=test scope=//pkg/...
 ```
 
-It dispatches the run and replies with its URL. The pull request must come from a branch of this repository and have no merge conflict. Each run posts the commit status `evidence/<platform>/<task>/<scope>` on the commit: pending at dispatch, then success, failure or error. Watch it with:
+It dispatches the run and replies with its URL. The pull request must come from a branch of this repository and have no merge conflict. Each run posts the commit status `evidence/<platform>/<task>/<scope>` on the commit: pending at dispatch, then success, failure or error. Read it with:
 
 ```sh
-gh pr checks <n> --watch
+gh api repos/devhusdk/rules_dx/commits/<sha>/status --jq '.statuses[] | [.context, .state] | @tsv'
 ```
 
 A second run for the same platform, task and scope on one commit replaces the status.
@@ -94,25 +96,13 @@ To run Windows hosts without symlinks, add `windows_symlinks=off`:
 
 Every Bazel server in the run then starts with `--nowindows_enable_symlinks` and cannot create a symlink. The status is `evidence/<platform>/<task>/<scope>/windows-symlinks-off`.
 
-## Refresh the lock
-
-A change to a `MODULE.bazel`, a `.bzl` file, `patches/**`, `.bazelversion` or a `pins.json` refreshes `MODULE.bazel.lock` in the same pull request. `dx check --apply`, `dx update --apply` and the version bump do it for you:
-
-```bash
-dx check --apply
-```
-
-Commit the lock. Check that it matches a from-scratch record without writing:
-
-```bash
-dx run //tools/testing:locks -- --check
-```
+## Solve a conflict in the lock
 
 When a merge or rebase stops on `MODULE.bazel.lock`, solve the other conflicts first. Then take either side of the lock and write it again:
 
 ```bash
 git checkout --theirs MODULE.bazel.lock
-dx check --apply
+dx lock --apply
 git add MODULE.bazel.lock
 ```
 
@@ -147,14 +137,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
 
    GitHub source archives also come from `mirror.bazel.build` and `bcr.cloudflaremirrors.com`. `tools/workspace/downloader.cfg` tries GitHub first and the mirrors after it, so a proxy that blocks `github.com/<owner>/<repo>/archive/` or `codeload.github.com` needs no other step.
 
-2. Work in a slot, as `AGENTS.md` says. A slot is a second checkout with its own Bazel server and output base. Stop the main checkout's Bazel server first, so only one server holds memory:
-
-   ```sh
-   ~/.cache/dx/bazelisk/*/bazel shutdown
-   cd "$(dx worktree add <branch> --create=origin/main --path-only)"
-   ```
-
-   The slot gets a copy of your `user.bazelrc`. The copy leaves out `startup` lines that set `--output_base`.
+2. Work in the main folder, on the branch that is checked out there. You need no slot: `dx worktree add` refuses a branch that is already checked out.
 
 3. Run one test:
 

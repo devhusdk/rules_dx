@@ -13,6 +13,7 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "programs.go",
         "stdlib.go",
     ],
     embedsrcs = ["corelist.txt"],

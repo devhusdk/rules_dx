@@ -19,11 +19,7 @@ filegroup(
 
 exports_files(
     [
-        "Cargo.toml",
-        "extensions.bzl",
         "pins.json",
-        "src/lib.rs",
-        "src/lib_tests.rs",
     ],
     visibility = VIS_TOOLS,
 )

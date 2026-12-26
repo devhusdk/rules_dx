@@ -7,7 +7,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "pins.json",
-    "repo.bzl",
 ])
 
 alias(

@@ -11,7 +11,6 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "BUILD.bazel",
     "Cargo.lock",
-    "Cargo.toml",
 ])
 
 alias(

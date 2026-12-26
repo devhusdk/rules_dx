@@ -8,7 +8,6 @@ package(default_visibility = VIS_TOOLS)
 exports_files(
     [
         "hosts.txt",
-        "src/lib.rs",
     ],
     visibility = VIS_TOOLS,
 )
@@ -32,13 +31,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    [
-        "src/main.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

@@ -15,7 +15,6 @@ nested_sources(
         "//core/quality/configs/vale:styles/Dx/Filler.yml",
         "//core/quality/configs/vale:styles/Dx/Markers.yml",
         "//core/quality/configs/vale:styles/Dx/Placeholders.yml",
-        "//javascript/private/quality/bin:eslint_packages.json",
     ],
     module_srcs = [
         "//config:module_srcs",

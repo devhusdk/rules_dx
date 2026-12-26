@@ -1,8 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files(["unused_clang_cl.patch"])
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],

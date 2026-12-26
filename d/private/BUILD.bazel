@@ -12,18 +12,8 @@ package(default_visibility = [
 ])
 
 exports_files([
-    "containers.BUILD.bazel",
     "count_tests.d",
-    "dcd.BUILD.bazel",
-    "defs.bzl",
-    "dscanner.BUILD.bazel",
-    "dscanner_githash.txt",
-    "inifiled.BUILD.bazel",
     "kwargs.bzl",
-    "ldc.BUILD.bazel",
-    "libddoc.BUILD.bazel",
-    "libdparse.BUILD.bazel",
-    "rules_d.BUILD.bazel",
 ])
 
 bool_setting(

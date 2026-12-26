@@ -7,11 +7,6 @@ load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "dx/env/plan/v1/plan.proto",
-    "dx/env/v1/marker.proto",
-])
-
 proto_library(
     name = "marker_proto",
     srcs = ["dx/env/v1/marker.proto"],

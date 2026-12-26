@@ -74,6 +74,7 @@ test_suite(
         "//perl/tests/fixtures/empty:subtest_exited_failure_test",
         "//perl/tests/fixtures/negative:declared_module_is_a_runfile_test",
         "//perl/tests/fixtures/negative:dependency_without_perl_info_fails_test",
+        "//perl/tests/fixtures/negative:source_that_is_not_perl_fails_test",
         "//perl/tests/fixtures/negative:undeclared_module_is_not_a_runfile_test",
         "//perl/tests/fixtures/runtime:launcher_test",
         "//perl/tests/fixtures/runtime:probe_test",

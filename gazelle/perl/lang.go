@@ -18,6 +18,7 @@ const languageName = "perl"
 var perlKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	TestKind:    common.LibraryKindInfo(),
+	BinaryKind:  common.LibraryKindInfo(),
 }
 
 type perlLang struct {
@@ -28,7 +29,7 @@ func NewLanguage() language.Language {
 	return &perlLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{TestKind, BinaryKind},
 		Kinds:          perlKinds,
 		DefsPackage:    "perl:defs.bzl",
 		ImportAttr:     "srcs",
@@ -65,7 +66,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
-		Language: languageName,
+		Language:    languageName,
+		ProgramKind: BinaryKind,
 		Sources: func() ([]string, []string, error) {
 			srcs, err := moduleSources(args, tree)
 			if err != nil {
@@ -83,6 +85,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 		Test: func(src string) (common.PlannedRule, error) {
 			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)
+		},
+		Programs: func() ([]common.PlannedRule, error) {
+			programs, err := packagePrograms(args)
+			return planPrograms(args, programs), err
 		},
 	})
 }

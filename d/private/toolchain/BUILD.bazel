@@ -8,8 +8,6 @@ load(":pins.bzl", "LDC_CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["extensions.bzl"])
-
 cell_settings(
     name = "cell",
     cells = LDC_CELLS,

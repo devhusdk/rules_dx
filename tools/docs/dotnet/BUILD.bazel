@@ -7,9 +7,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
-        "extract_test.rs",
-        "fsharp_extract_test.rs",
         "pinned_driver.sh",
         "runfiles_only_driver.sh",
     ],

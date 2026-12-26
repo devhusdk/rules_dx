@@ -4,20 +4,19 @@ use yaml_serde::Value as Yaml;
 
 use crate::{DepInfo, DepcheckError};
 
-use super::put;
+use super::{manifest_text, put};
 
 const fn manifest_error(message: String) -> DepcheckError {
     DepcheckError::ManifestParse(message)
 }
 
-fn requirements(path: &Path) -> Result<Yaml, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    yaml_serde::from_str(&text)
-        .map_err(|error| manifest_error(format!("invalid {}: {error}", path.display())))
+fn requirements(text: &str) -> Result<Yaml, DepcheckError> {
+    yaml_serde::from_str(text)
+        .map_err(|error| manifest_error(format!("invalid requirements: {error}")))
 }
 
 pub(crate) fn declares_roles(path: &Path) -> Result<bool, DepcheckError> {
-    let root = requirements(path)?;
+    let root = requirements(&manifest_text(path)?)?;
     Ok(root
         .get("roles")
         .unwrap_or(&root)
@@ -26,8 +25,8 @@ pub(crate) fn declares_roles(path: &Path) -> Result<bool, DepcheckError> {
 }
 
 #[inline]
-pub fn parse_ansible_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let root = requirements(path)?;
+pub fn parse_ansible_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let root = requirements(text)?;
     let Some(collections) = root.get("collections").filter(|value| !value.is_null()) else {
         return Ok(BTreeMap::new());
     };

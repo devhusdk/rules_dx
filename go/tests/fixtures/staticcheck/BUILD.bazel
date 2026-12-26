@@ -7,11 +7,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files([
-    "Sample.go",
-    "check_findings.json",
-])
-
 filegroup(
     name = "sample_source",
     testonly = True,

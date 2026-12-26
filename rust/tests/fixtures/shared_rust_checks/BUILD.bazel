@@ -5,7 +5,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "README.md",
-    "check_lifecycle.sh",
 ])
 
 rust_library(

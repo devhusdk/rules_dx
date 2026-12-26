@@ -3,10 +3,11 @@
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/core.bzl", "ASCIIDOCTOR_MEMBER", "LYCHEE_MEMBER", "VALE_MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
+load(":library.bzl", "ASCIIDOC")
 
 visibility("private")
 
-_ASCIIDOC_SPECS = [("asciidoc",)]
+_ASCIIDOC_SPECS = [(ASCIIDOC,)]
 
 _ASCIIDOC_MEMBERS = [ASCIIDOCTOR_MEMBER, LYCHEE_MEMBER, _TEXT_MEMBER, VALE_MEMBER]
 

@@ -90,8 +90,12 @@ that the `.ml` and `.mli` files name.
 Generate names the `cc_library` for C stubs after its directory. When a new
 OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the
 suffix `_ocaml`: `greet_ocaml` with `module_name = "greet"`. Your code still
-names it `Greet`. Generate does not link the stubs. Add the `cc_library` to
-[`cc_deps`](#c-stubs) yourself.
+names it `Greet`.
+
+Generate also writes [`cc_deps`](#c-stubs): it adds the `cc_library` of the same
+package whose C sources define the function that an `external` names. Add the
+library yourself when it is in another package, when a macro defines the
+function, or when two libraries define it. Generate keeps the entries you add.
 
 Generate stops with an error in two cases:
 
@@ -302,8 +306,8 @@ runs, and the conda wrapper scripts see only rules_dx tools on `PATH`.
 
 ### C stubs
 
-Put C stubs in a `cc_library` and name it in `cc_deps` of the target that
-declares the `external`:
+Put C stubs in a `cc_library` next to the OCaml file that declares the
+`external`. `dx generate` then writes `cc_deps`:
 
 ```python
 load("@rules_dx//cc:defs.bzl", "cc_library")
@@ -323,7 +327,11 @@ ocaml_module(
 ```
 
 A stub whose symbol is not reachable through `cc_deps` fails at link time.
-The bytecode cell does not support C stubs.
+Bytecode, the default, does not support C stubs. Run such a test natively:
+
+```sh
+bazel test //app:binding_test --@rules_dx//ocaml:emitter=sys
+```
 
 ### Example
 

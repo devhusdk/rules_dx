@@ -1,13 +1,12 @@
 """Typed native-configuration targets for adapters."""
 
-load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
 load(
     "//core/quality/private:native_config_impl.bzl",
     "native_config_error",
     _DxClangTidyProfileInfo = "DxClangTidyProfileInfo",
     _DxNativeConfigInfo = "DxNativeConfigInfo",
 )
-load(":sources.bzl", "config_source_class", "is_workspace_file", "quality_sources_info")
+load(":sources.bzl", "SCHEMAS_ATTRS", "config_source_class", "is_workspace_file", "quality_sources_info")
 
 visibility(["//..."])
 

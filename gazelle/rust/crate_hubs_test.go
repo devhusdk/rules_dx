@@ -274,12 +274,12 @@ func trackUnitTest(t *testing.T, manifest bool, parent, library, tests, build st
 	(&resolve.Configurer{}).Configure(cfg, "scripts", file)
 	cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
 	args.Config, args.File = cfg, file
-	directives, _ := common.TrackDirectives(cfg, "", root)
-	own, _ := common.TrackDirectives(cfg, "scripts", file)
-	directives = append(directives, own...)
 	l := &rustLang{}
+	directives, _ := common.TrackDirectives(cfg, "", root)
 	l.Configure(cfg, "", root)
+	own, _ := common.TrackDirectives(cfg, "scripts", file)
 	l.Configure(cfg, "scripts", file)
+	directives = slices.Concat(directives, own)
 	result := l.GenerateRules(withSubdirs(args))
 	if len(result.Gen) != 2 {
 		t.Fatalf("rules = %v, errors = %v", result.Gen, l.errors)
@@ -1032,7 +1032,7 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		first := string(file.Format())
 		if parent, own := withoutUnused(c.parent, directives[:len(c.parent)]), withoutUnused(c.directives, directives[len(c.parent):]); len(parent)+len(own) < len(directives) {
 			without, withoutErrs := generateUnitTest(t, c.manifest, generatedDirectives(parent), source, tests, generatedDirectives(own)+unitTestBuild(c.library.String(), c.test.String(), c.crateTest))
-			if got, want := formatRules(without), formatRules(file); got != want || len(withoutErrs) != 0 {
+			if got, want := formatRules(t, without), formatRules(t, file); got != want || len(withoutErrs) != 0 {
 				t.Errorf("case %d: %+v\nwithout the unused lines, generate reports %v and gives\n%s\nbut with them\n%s", i, c, withoutErrs, got, want)
 			}
 		}
@@ -1068,9 +1068,15 @@ func withoutUnused(lines []generatedLine, directives []*common.DirectiveLine) []
 	return used
 }
 
-func formatRules(file *rule.File) string {
+func formatRules(t *testing.T, file *rule.File) string {
+	t.Helper()
+	sorted, err := bzl.ParseBuild("BUILD.bazel", file.Format())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bzl.Rewrite(sorted)
 	var rules strings.Builder
-	for _, r := range file.Rules {
+	for _, r := range sorted.Rules("") {
 		for _, key := range r.AttrKeys() {
 			fmt.Fprintf(&rules, "%s.%s = %s\n", r.Name(), key, bzl.FormatString(r.Attr(key)))
 		}

@@ -1043,26 +1043,28 @@ mod tests {
         };
         let defaults = marks();
         assert!(defaults.contains(".md"), "{defaults:?}");
-        assert!(
-            defaults.contains(&dx_families::tool_mark("biome")),
-            "{defaults:?}"
-        );
-        assert!(
-            !defaults.contains(&dx_families::tool_mark("taplo")),
-            "{defaults:?}"
-        );
+        let settings = dx_settings::load(dir.path()).expect("default settings");
+        let default_tools: BTreeSet<String> = settings
+            .families
+            .values()
+            .flat_map(FamilySelection::tools)
+            .map(|id| dx_families::tool_mark(id))
+            .collect();
+        assert!(!default_tools.is_empty(), "no tool runs by default");
+        assert!(default_tools.is_subset(&defaults), "{defaults:?}");
         let add_tag = |tag: &str| {
             let module = format!(
                 "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tag}\n"
             );
             write(dir.path(), MODULE_FILE, &module).unwrap();
         };
-        add_tag("dx.tools(language = \"toml\", lint = [\"+taplo\"])");
+        let taplo = dx_families::tool_mark("taplo");
+        add_tag("dx.tools(language = \"toml\", format = [], lint = [])");
+        let without = marks();
+        assert!(!without.contains(&taplo), "{without:?}");
+        add_tag("dx.tools(language = \"toml\", format = [], lint = [\"taplo\"])");
         let opted = marks();
-        assert!(
-            opted.contains(&dx_families::tool_mark("taplo")),
-            "{opted:?}"
-        );
+        assert!(opted.contains(&taplo), "{opted:?}");
         for rejected in [
             "dx.tools(language = \"nope\")",
             "dx.tools(language = \"rust\", lint = [\"yamllint\"])",

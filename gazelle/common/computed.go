@@ -141,14 +141,23 @@ func matchesAny(patterns []string, name string) bool {
 	return slices.ContainsFunc(patterns, func(pattern string) bool { return MatchGlob(pattern, name) })
 }
 
+type globKey struct {
+	call                  *build.CallExpr
+	dir, include, exclude string
+}
+
 func globSources(file *rule.File, call *build.CallExpr) []string {
+	return globFiles(file, call, parseGlob(call))
+}
+
+func globFiles(file *rule.File, call *build.CallExpr, g globCall) []string {
 	if file == nil || file.Path == "" {
 		return nil
 	}
-	if found, ok := globs.Load(call); ok {
+	key := globKey{call, filepath.Dir(file.Path), strings.Join(g.include, "\x00"), strings.Join(g.exclude, "\x00")}
+	if found, ok := globs.Load(key); ok {
 		return MustAs[[]string](found)
 	}
-	g := parseGlob(call)
 	dir := filepath.Dir(file.Path)
 	var out []string
 	err := WalkFollow(os.DirFS(dir), ".", func(name string, isDir bool) error {
@@ -168,7 +177,7 @@ func globSources(file *rule.File, call *build.CallExpr) []string {
 	if err != nil {
 		FailRead(Errors.failFor("glob"), "glob", file.Pkg, strings.Join(g.include, ", "), err)
 	}
-	globs.Store(call, out)
+	globs.Store(key, out)
 	return out
 }
 

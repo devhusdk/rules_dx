@@ -96,6 +96,7 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 		after := args
 		after.OtherGen, after.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
 		common.NoticeMissingMains(after)
+		common.NoticeUncheckedFiles(after)
 		noticeLostDeps := common.DeletedPrograms(after)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
 		noticeLostDeps()
@@ -203,6 +204,7 @@ type Step struct {
 	Broken       []string
 	Lost         []string
 	Refused      []string
+	Unchecked    []common.UncheckedFile
 }
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
@@ -252,6 +254,7 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 		}
 		common.TakeMissingMains()
 		common.TakeLostDeps()
+		common.TakeUncheckedFiles()
 		merged = Merge(t, newLanguage, args, build)
 		for _, check := range []struct {
 			name    string
@@ -265,6 +268,9 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 			if !slices.Equal(got, check.want) {
 				t.Errorf("step %d: %s = %q, want %q", i, check.name, got, check.want)
 			}
+		}
+		if unchecked := common.TakeUncheckedFiles(); !slices.Equal(unchecked, step.Unchecked) {
+			t.Errorf("step %d: unchecked files = %q, want %q", i, unchecked, step.Unchecked)
 		}
 		build = string(merged.Format())
 		if _, refusals := resolveMerged(t, newLanguage, root, rel, build, args.RegularFiles, args.Subdirs); !slices.Equal(refusals, step.Refused) {

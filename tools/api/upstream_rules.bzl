@@ -38,6 +38,9 @@ load("@rules_py//py/private/py_venv:defs.bzl", _py_binary = "py_venv_exec", _py_
 load("@rules_ruby//ruby:defs.bzl", _rb_binary = "rb_binary", _rb_library = "rb_library", _rb_test = "rb_test")
 load("@rules_rust//rust/private:rust.bzl", _rust_binary = "rust_binary", _rust_library = "rust_library", _rust_proc_macro = "rust_proc_macro", _rust_shared_library = "rust_cdylib_library", _rust_static_library = "rust_static_library", _rust_test = "rust_test")
 load("@rules_scala//scala:scala.bzl", _scala_binary = "scala_binary", _scala_library = "scala_library", _scala_test = "scala_test")
+load("@rules_swift//swift:swift_binary.bzl", _swift_binary = "swift_binary")
+load("@rules_swift//swift:swift_library.bzl", _swift_library = "swift_library")
+load("@rules_swift//swift:swift_test.bzl", _swift_test = "swift_test")
 load("@rules_zig//zig:defs.bzl", _zig_binary = "zig_binary", _zig_library = "zig_library", _zig_test = "zig_test")
 
 visibility("private")
@@ -102,6 +105,9 @@ rust_test = _rust_test
 scala_binary = _scala_binary
 scala_library = _scala_library
 scala_test = _scala_test
+swift_binary = _swift_binary
+swift_library = _swift_library
+swift_test = _swift_test
 ts_project = _ts_project
 zig_binary = _zig_binary
 zig_library = _zig_library

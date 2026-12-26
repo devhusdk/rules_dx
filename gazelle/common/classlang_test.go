@@ -323,7 +323,9 @@ func TestClassLangSkipsMainOwnedByHandwrittenNonLibraryRule(t *testing.T) {
 	root := t.TempDir()
 	dotFile(t, root, "pkg/demo/Demo.cls", "package demo\n")
 	dotFile(t, root, "pkg/demo/Harness.cls", "package demo\nmain()\n")
-	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
+	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`load("@rules_dx//cls:defs.bzl", "cls_fuzz_test")
+
+cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

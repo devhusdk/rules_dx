@@ -68,6 +68,9 @@ func runFakeDir(t *testing.T, tests *TestSpec, files map[string]string, existing
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "demo")
 	regular := treetest.Write(t, dir, files)
+	if existing != nil {
+		existing.Path = filepath.Join(dir, "BUILD.bazel")
+	}
 	rep := &recordingRep{}
 	result := GenerateSingleDir(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},

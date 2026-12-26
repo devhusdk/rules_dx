@@ -98,7 +98,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			fail("%v", dartErr)
 			return language.GenerateResult{}
 		}
-		*group.out = files
+		*group.out = common.Placeable(args, kinds, files)
 	}
 	onDisk := map[string]bool{}
 	for _, list := range [][]string{lib, bin, test} {

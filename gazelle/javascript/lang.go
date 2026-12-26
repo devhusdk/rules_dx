@@ -83,6 +83,7 @@ func newLang() *common.SingleLang {
 		IsImportSource: func(src string) bool {
 			return common.HasExt(src, SupportedExts) || common.IsAssetSource(src)
 		},
+		Places: func(src string) bool { return common.HasExt(src, SupportedExts) },
 		Identity: func(src string) string {
 			if common.HasExt(src, SupportedExts) {
 				return ModuleName(src)
@@ -277,7 +278,7 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 			kind = testKind
 		}
 		binary := common.BinaryName(p.Name)
-		p.Entry = p.Entry && !common.CoveredBinary(left.File, binaryKind, binary, servesEntry(left.File, p.Src))
+		p.Entry = p.Entry && !common.CoveredBinary(left, javascriptKinds, binaryKind, binary, p.Src)
 		claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
 		if p.Entry {
 			holder, covered := common.JSBinaryHolder(left, binaryKind, binary, p.Src, manages(args.File, *p))
@@ -339,10 +340,6 @@ func hasTypeScript(files []string) bool {
 		}
 	}
 	return false
-}
-
-func servesEntry(file *rule.File, entry string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool { return slices.Contains(common.LocalSources(file, r, "main"), entry) }
 }
 
 func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {

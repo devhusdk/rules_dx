@@ -502,6 +502,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
+	result, elsewhere := l.withoutPlaced(args, result)
 	result, held := yieldToHandwritten(args.Config, args.File, result)
 	result = holdersFirst(args.File, result)
 	names := adoptExistingNames(args, edition, result.Gen)
@@ -535,11 +536,17 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		if !ok {
 			continue
 		}
-		if to, toOK := names.renamed[current.siblingLib]; toOK {
-			current.siblingLib = to
-		}
-		if to, toOK := names.renamed[current.scriptDep]; toOK {
-			current.scriptDep = to
+		for _, dep := range []*string{&current.siblingLib, &current.scriptDep} {
+			if to, toOK := names.renamed[*dep]; toOK {
+				*dep = to
+			}
+			if crate, placed := elsewhere[*dep]; placed {
+				if crate.err != nil {
+					l.fail(common.InPackage(args.Rel), "rust: %s: %s: %v", args.Rel, result.Gen[i].Name(), crate.err)
+					return language.GenerateResult{}
+				}
+				*dep = crate.name
+			}
 		}
 		current.cargoDeps.file = args.File
 		current.noManifest = !hasCargoManifest(args)
@@ -586,6 +593,37 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		return language.GenerateResult{}
 	}
 	return mergeStale(args, walked, edition, names, result)
+}
+
+type placedCrate struct {
+	name string
+	err  error
+}
+
+func (l *rustLang) withoutPlaced(args language.GenerateArgs, result language.GenerateResult) (language.GenerateResult, map[string]placedCrate) {
+	placed := make(map[string]placedCrate)
+	kept := language.GenerateResult{Empty: result.Empty}
+	owners := common.FileOwners(args, l.Kinds())
+	for i, r := range result.Gen {
+		root := r.AttrString("crate_root")
+		_, subjectPlaced := placed[unitTestOf(r)]
+		if !subjectPlaced && (root == "" || slices.Contains(common.Placeable(args, l.Kinds(), []string{root}), root)) {
+			kept.Gen = append(kept.Gen, r)
+			kept.Imports = append(kept.Imports, result.Imports[i])
+			continue
+		}
+		if subjectPlaced {
+			continue
+		}
+		kinds := []string{r.Kind()}
+		if isLibraryKind(r.Kind()) {
+			kinds = []string{libraryKind, procMacroKind}
+		}
+		name, err := owners.Dependency(root, r.Name(), kinds...)
+		placed[r.Name()] = placedCrate{name, err}
+		common.Placeable(args, l.Kinds(), plainStrings(r.Attr("srcs")))
+	}
+	return kept, placed
 }
 
 func yieldToHandwritten(c *config.Config, file *rule.File, result language.GenerateResult) (language.GenerateResult, map[*rule.Rule]bool) {

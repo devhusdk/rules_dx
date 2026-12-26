@@ -1,0 +1,15 @@
+load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+pkg_zip(
+    name = "zip",
+    srcs = ["src/lib.rs"],
+)
+
+rust_library(
+    name = "theirs",
+    srcs = ["src/lib.rs"],
+    crate_name = "foreign_crate_cargo",
+    crate_root = "src/lib.rs",
+    edition = "2021",
+)

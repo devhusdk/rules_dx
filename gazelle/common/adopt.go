@@ -370,6 +370,9 @@ func keepForMacros(graph *buildGraph, r *rule.Rule, adopted adoptedRule, from la
 	}
 	used := slices.DeleteFunc(slices.Concat(listed, needed), func(dep string) bool { return slices.Contains(unneeded, dep) })
 	notice := func(deps []string, cause string) {
+		if graph.dropping {
+			return
+		}
 		buildFile := fileBuildPath(adopted.file)
 		depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
 			"%s %q in %s lists %s in %s, and none of its sources imports it; dx keeps it, because %s. If nothing uses it, remove it; a \"# keep\" comment on the line ends this notice",

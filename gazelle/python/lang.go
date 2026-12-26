@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -237,6 +238,45 @@ func packageDepth(c *config.Config, rel string) int {
 	return depth
 }
 
+func enclosingDepth(c *config.Config, rel string, depth int) (int, bool) {
+	for parts := strings.Split(rel, "/"); depth < len(parts); depth++ {
+		if above := packageDepth(c, strings.Join(parts[:len(parts)-depth], "/")); above > 0 {
+			return depth + above, true
+		}
+	}
+	return 0, false
+}
+
+func spanningDepth(c *config.Config, rel string, depth int, highest func() int) int {
+	highest = sync.OnceValue(highest)
+	wider, ok := enclosingDepth(c, rel, depth)
+	if !ok || highest() <= depth {
+		return depth
+	}
+	for ok && highest() > wider {
+		wider, ok = enclosingDepth(c, rel, wider)
+	}
+	if !ok {
+		return depth
+	}
+	return wider
+}
+
+func dottedPackage(rel string, depth int) string {
+	if depth == 0 {
+		return ""
+	}
+	return strings.ReplaceAll(lastParts(rel, depth), "/", ".")
+}
+
+func highestLevel(imps []Import) int {
+	level := 0
+	for _, imp := range imps {
+		level = max(level, imp.Level)
+	}
+	return level
+}
+
 func existingDepth(file *rule.File, rel string) (int, bool) {
 	if file == nil {
 		return 0, false
@@ -339,10 +379,16 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if d, ok := existingDepth(args.File, args.Rel); ok {
 		depth = d
 	}
-	pkgDotted := ""
-	if depth > 0 {
-		pkgDotted = strings.ReplaceAll(lastParts(args.Rel, depth), "/", ".")
-	}
+	depth = spanningDepth(args.Config, args.Rel, depth, func() int {
+		level := 0
+		for _, src := range sources {
+			if content, err := common.ReadSource(filepath.Join(args.Dir, src)); err == nil {
+				level = max(level, highestLevel(ParseModule(content).Imports))
+			}
+		}
+		return level
+	})
+	pkgDotted := dottedPackage(args.Rel, depth)
 	rep.Adopt(adoption(args, pkgDotted))
 	ruff := ruffAt(args.Config)
 	var result language.GenerateResult

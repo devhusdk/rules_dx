@@ -187,3 +187,25 @@ go_test(
 		}
 	}
 }
+
+func TestAPythonTargetOfAFolderWithoutAnInitFile(t *testing.T) {
+	build := func(imports, deps string) string {
+		return `load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "core",
+    srcs = ["core.py"],
+` + imports + `    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "serve",
+    srcs = ["serve.py"],
+    main = "serve.py",
+` + deps + ")\n"
+	}
+	fixture.Rerun(t, composedByName()["python"], build("", ""), fixture.Step{
+		Write:    map[string]string{"../__init__.py": "", "core.py": "CORE = 1\n", "serve.py": "from .core import CORE\n"},
+		Resolved: build("    imports = [\"../..\"],\n", "    deps = [\":core\"],\n"),
+	})
+}

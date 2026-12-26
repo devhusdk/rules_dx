@@ -604,21 +604,20 @@ def _quality_error_tests(name, lang, quality, not_applicable, size, kwargs):
             kwargs,
         )
 
+def _check_target_error_test(name, lang, kind, mode, target, source, text, size, kwargs):
+    _quality_case(name, lang, kind, mode, target, source, text, config_subject, size, [], kwargs)
+
+def dx_format_error_test(name, lang, target, source, size = "small", **kwargs):
+    """Checks that the results of a format check target rewrite source."""
+    _check_target_error_test(name, lang, "format", "format_error", target, source, "", size, kwargs)
+
+def dx_lint_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
+    """Checks that the results of a lint check target report the rule at the line of source."""
+    _check_target_error_test(name, lang, "lint", "lint_error", target, source, _finding_text(rule, line), size, kwargs)
+
 def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "small", **kwargs):
     """Checks that the results of a typecheck check target report the rule at the line of source."""
-    _quality_case(
-        name,
-        lang,
-        "typecheck",
-        "lint_error",
-        target,
-        source,
-        _finding_text(rule, line),
-        config_subject,
-        size,
-        [],
-        kwargs,
-    )
+    _check_target_error_test(name, lang, "typecheck", "lint_error", target, source, _finding_text(rule, line), size, kwargs)
 
 def dx_conformance_fail_test(name, subject, text, args = [], size = "small", **kwargs):
     """Checks that the test subject, run with args, fails and prints text."""

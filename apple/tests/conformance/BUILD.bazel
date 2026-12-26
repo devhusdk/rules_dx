@@ -11,7 +11,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_quality_error_tests", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "cc_format_subject", "cc_lint_subject")
 
 package(
@@ -175,20 +175,20 @@ dx_quality_error_tests(
     ]
 ]
 
-dx_quality_error_tests(
-    name = "ios_test",
-    size = "small",
+dx_format_error_test(
+    name = "ios_test_format_error_test",
     lang = "apple",
-    quality = {
-        "format_dirty": ":ios_test_dirty_sources",
-        "format_source": "test_dirty.m",
-        "format_subject": cc_format_subject,
-        "lint_dirty": ":ios_test_dirty_sources",
-        "lint_line": 12,
-        "lint_rule": "readability-else-after-return",
-        "lint_source": "test_dirty.m",
-        "lint_subject": cc_lint_subject,
-    },
+    source = "test_dirty.m",
+    target = ":ios_test_dirty_sources.format",
+)
+
+dx_lint_error_test(
+    name = "ios_test_lint_error_test",
+    lang = "apple",
+    line = 12,
+    rule = "readability-else-after-return",
+    source = "test_dirty.m",
+    target = ":ios_test_dirty_sources.lint",
 )
 
 dx_typecheck_error_test(

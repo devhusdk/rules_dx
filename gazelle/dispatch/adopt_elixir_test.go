@@ -121,3 +121,19 @@ func TestDepsOfElixirTargetsWithTheirOwnNames(t *testing.T) {
 	}
 	checkWrittenDeps(t, "elixir", cases)
 }
+
+func TestDepsOfAnElixirAppWithTheDefaultSources(t *testing.T) {
+	named := func(name string) string { return "elixir_app(\n    name = \"" + name + "\",\n" }
+	for _, tc := range []struct{ name, core, ui, coreFile, uiFile string }{
+		{"the app imports", "    srcs = [\"other/core.ex\"],\n", "", "other/core.ex", "lib/ui.ex"},
+		{"the app is imported", "", "    srcs = [\"other/ui.ex\"],\n", "lib/core.ex", "other/ui.ex"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := loadElixir + named("core") + tc.core + ")\n\n" + named("ui") + tc.ui
+			fixture.Rerun(t, composedByName()["elixir"], build+")\n", fixture.Step{
+				Write:    map[string]string{tc.coreFile: "defmodule Core do\nend\n", tc.uiFile: "defmodule Ui do\n  def run, do: Core.run()\nend\n"},
+				Resolved: build + "    deps = [\":core\"],\n)\n",
+			})
+		})
+	}
+}

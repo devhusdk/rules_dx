@@ -282,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn yamlfmt_leaves_the_workflows_dx_writes_as_they_are() {
+    fn yamlfmt_leaves_the_yaml_files_dx_writes_as_they_are() {
         let (staged, mut targets) = stage_written_workflows();
         let gitlab = dx_adopt::plan_init_files_at(
             staged.path(),
@@ -296,6 +296,9 @@ mod tests {
         .expect("dx init plans the GitLab pipeline");
         fs::write(staged.path().join(&gitlab.path), gitlab.content).expect("staged pipeline");
         targets.push(gitlab.path);
+        let settings = dx_adopt::dependency_sets::PNPM_WORKSPACE;
+        fs::write(staged.path().join(settings), dx_adopt::PNPM_SETTINGS).expect("staged settings");
+        targets.push(settings.to_owned());
         let files: Vec<&Path> = targets.iter().map(Path::new).collect();
         let config = tool("DX_YAMLFMT_CONFIG");
         let check = quality_commands::commands::yamlfmt_check(

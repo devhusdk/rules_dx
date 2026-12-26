@@ -1,6 +1,6 @@
-load("@rules_dx//java:defs.bzl", "java_library")
-
 # gazelle:resolve java org.x //third_party:x
+
+load("@rules_dx//java:defs.bzl", "java_library")
 
 java_library(
     name = "consumer",

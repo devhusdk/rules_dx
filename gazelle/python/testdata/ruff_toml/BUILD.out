@@ -1,6 +1,6 @@
-load("@rules_dx//core:defs.bzl", "dx_tool_config")
-
 # gazelle:resolve python pytest @pypi//pytest
+
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
 
 dx_tool_config(
     name = "ruff_config",

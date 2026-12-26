@@ -126,6 +126,8 @@ func TestDepsOfElixirTargetsWithTheirOwnNames(t *testing.T) {
 		{name: "several aliases", body: "alias Shop.{Core, Core.Rates}\n  def f, do: {Core.tax(), Rates.all()}"},
 		{name: "import", body: "import Shop.Core"},
 		{name: "struct", body: "def f, do: %Shop.Core{}"},
+		{name: "value", body: "def f, do: [Shop.Core]"},
+		{name: "value that no target defines", body: "def f, do: [Shop.Core, Shop.Missing]", computed: true},
 		{name: "name in a comment", body: "# Shop.Core starts on its own", mentioned: true},
 		{name: "computed module", body: "def f(name), do: Module.concat([name]).tax()", computed: true},
 		{name: "configured module", body: "def f, do: Application.get_env(:shop, :rates).tax()", computed: true},

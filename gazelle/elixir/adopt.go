@@ -1,8 +1,10 @@
 package elixir
 
 import (
+	"maps"
 	"path"
 	"regexp"
+	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -19,14 +21,17 @@ func adoption() common.Adoption {
 		Kinds:  elixirKinds,
 		Judged: append([]string{"app_description", "app_name", "app_version", "elixirc_opts", "extra_apps"}, moduleAttrs...),
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
+			var infos []fileInfo
 			out := common.ReadNames(files, func(file common.SourceFile) common.SourceNames {
 				ext := path.Ext(file.Name)
 				info := analyze(file.Content)
+				infos = append(infos, info)
 				return common.SourceNames{
-					Declares: info.defs, Imports: info.refs,
+					Declares: info.defs, Mentioned: slices.Collect(maps.Keys(info.refs)),
 					Partial: ext != ".ex" && ext != ".exs" || computedModule.Match(file.Content),
 				}
 			})
+			out.Imports = common.WrapRefImportSet(importsOf(infos))
 			for _, attr := range moduleAttrs {
 				out.Mentioned = append(out.Mentioned, moduleWord.FindAllString(r.AttrString(attr), -1)...)
 			}

@@ -33,7 +33,7 @@ def _archive(ctx, members, link_order, cc_info):
         executable = toolchain.compiler,
         arguments = [args],
         inputs = depset(transitive = [members.manifest, members.ofiles]),
-        outputs = [archive] + ([work_file(ctx, name + ".a")] if native and own else []),
+        outputs = [archive] + ([work_file(ctx, name + toolchain.archive_ext)] if native and own else []),
         tools = depset(transitive = [toolchain.compiler_files, toolchain.native_files]),
         env = toolchain.cc_link_env_vars,
         mnemonic = "ArchiveOCamlLibrary",

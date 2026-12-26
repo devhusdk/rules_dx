@@ -5,6 +5,7 @@ fn driver_names_are_the_conda_ocaml_programs() {
     assert!(is_driver(OsStr::new("conda-ocaml-cc")));
     assert!(is_driver(OsStr::new("bin/conda-ocaml-mkexe.exe")));
     assert!(is_driver(OsStr::new("x/sys_cc/dx-ocaml-compile")));
+    assert!(is_driver(OsStr::new("x/sys_cc/ml64.exe")));
     assert!(!is_driver(OsStr::new("conda-ocaml-ocamlopt")));
     assert!(!is_driver(OsStr::new("ocaml_dune")));
     assert!(!is_driver(OsStr::new("dx")));

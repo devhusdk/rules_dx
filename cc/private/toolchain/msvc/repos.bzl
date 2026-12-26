@@ -101,6 +101,7 @@ def hub_build(accepted, vc_repo = "", sdk_repo = "", msvc_version = MSVC_TOOLSET
             )
         else:
             text += 'cc_toolchain_unavailable(\n    name = "{}",\n    error = {},\n)\n\n'.format(name, json.encode(UNACCEPTED))
+    text += 'filegroup(\n    name = "msvc_host_tools",\n    srcs = {},\n)\n\n'.format(json.encode(["@@{}//:msvc_host_tools".format(vc_repo)] if accepted else []))
     for arch in ["x64", "arm64"]:
         files = ["@@{}//:vc_runtime_dlls_{}".format(vc_repo, arch)] if accepted else []
         text += 'filegroup(\n    name = "vcruntime_{}",\n    srcs = {},\n)\n\n'.format(arch, json.encode(files))

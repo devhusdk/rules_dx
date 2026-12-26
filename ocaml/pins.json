@@ -26,6 +26,12 @@
         "https://conda.anaconda.org/conda-forge/osx-arm64/ocaml_osx-arm64-5.5.2-h9c96050_1.conda"
       ]
     },
+    "ocaml__windows_x86_64": {
+      "sha256": "6e4db6302b53c80c72e8719bd046d1682302564a612f4e56bfeecf0c6bb391c1",
+      "urls": [
+        "https://conda.anaconda.org/conda-forge/win-64/ocaml_win-64-5.5.2-vs_he7b3c1f_5.conda"
+      ]
+    },
     "opam_repository": {
       "version": "691408b00730fcedbd3e30ccdb42c388a83fd304",
       "sha256": "f6c38ba5a0ef7facfedaf046358b722e63ae9d1a1aa7ebc773a17ecb5752473a",
@@ -52,6 +58,12 @@
         "https://conda.anaconda.org/conda-forge/osx-arm64/zstd-static-1.5.7-hfbe9180_7.conda"
       ]
     },
+    "zstd-static__windows_x86_64": {
+      "sha256": "07f13ea28053b6d94a49c53b89eff596d0a8f92b36b7d75c5c02979934dd7bf1",
+      "urls": [
+        "https://conda.anaconda.org/conda-forge/win-64/zstd-static-1.6.0-h9b58108_0.conda"
+      ]
+    },
     "zstd__linux_arm64": {
       "sha256": "427fd14bcb3b8659796fecc682716617409350fb5a98e5b7b47558a10d1a2fc7",
       "urls": [
@@ -68,6 +80,12 @@
       "sha256": "da867f5092eb0cb746d353694f0098031fd9817a4ce7d5743121209ae0f406ca",
       "urls": [
         "https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda"
+      ]
+    },
+    "zstd__windows_x86_64": {
+      "sha256": "695ba7625e42c1daf7d8bc1182ffa323c3792c56bda054bf29a2a4536b40b039",
+      "urls": [
+        "https://conda.anaconda.org/conda-forge/win-64/zstd-1.6.0-h49982e4_0.conda"
       ]
     }
   },

@@ -2,6 +2,7 @@ package swift
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -33,6 +34,27 @@ func TestImportsUsesModuleName(t *testing.T) {
 	}
 	if got := l.Imports(nil, rule.NewRule(TestKind, "t"), nil); got != nil {
 		t.Errorf("test rule indexed: %v", got)
+	}
+}
+
+func TestAModuleOfTheRepoWinsOverTheSystem(t *testing.T) {
+	merged := fixture.MergeDeps(t, NewLanguage, map[string]string{
+		"os/os.swift":           "public let version = 1\n",
+		"cluster/cluster.swift": "import Foundation\n",
+		"demo.swift":            "import Dispatch\nimport Distributed\nimport os\n",
+	}, `swift_library(name = "os", srcs = ["os/os.swift"])
+swift_library(name = "cluster", srcs = ["cluster/cluster.swift"], module_name = "Distributed")
+`)
+	file, err := rule.LoadData("BUILD.bazel", "app", []byte(merged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := make(map[string]string)
+	for _, r := range file.Rules {
+		deps[r.Name()] = strings.Join(r.AttrStrings("deps"), ",")
+	}
+	if want := map[string]string{"os": "", "cluster": "", "app": ":cluster,:os"}; !maps.Equal(deps, want) {
+		t.Errorf("deps = %v, want %v", deps, want)
 	}
 }
 

@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -106,6 +107,35 @@ func TestPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 	} {
 		t.Run(tc.lang+": "+tc.name, func(t *testing.T) {
 			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
+		})
+	}
+}
+
+func TestATestWhoseNameAnotherTestHas(t *testing.T) {
+	for _, tc := range []struct {
+		lang, load, kind, content, old, added string
+	}{
+		{lang: "lua", load: loadLua, kind: "lua_test", content: "return {}\n", old: "old_test.lua", added: "a_test.lua"},
+		{lang: "perl", load: loadPerl, kind: "perl_test", content: "print 1;\n", old: "t/old.t", added: "t/a.t"},
+		{lang: "php", load: loadPHP, kind: "php_test", content: "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n", old: "OldTest.php", added: "ATest.php"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			build := tc.load + tc.kind + "(\n    name = \"a_test\",\n    srcs = [\"" + tc.old + "\"],\n)\n"
+			common.TakeNamesTaken()
+			fixture.Rerun(t, composedByName()[tc.lang], build,
+				fixture.Step{Write: map[string]string{tc.old: tc.content, tc.added: tc.content}, Resolved: build},
+			)
+			notices := common.TakeNamesTaken()
+			want := "pkg/demo/" + tc.added + " gets no " + tc.kind + ` "a_test" and is in no other target: existing ` + tc.kind + ` "a_test" in pkg/demo/BUILD.bazel has that name; rename or delete it to get the target`
+			if len(notices) == 0 || slices.ContainsFunc(notices, func(n common.NameTakenNotice) bool { return n.Message != want }) {
+				t.Errorf("notices = %q, want %q", notices, want)
+			}
+			fixture.Rerun(t, composedByName()[tc.lang], build,
+				fixture.Step{Write: map[string]string{tc.added: tc.content}, Want: map[string]string{"a_test.srcs": `["` + tc.added + `"]`}},
+			)
+			if left := common.TakeNamesTaken(); len(left) != 0 {
+				t.Errorf("notices of a renamed file = %q, want none", left)
+			}
 		})
 	}
 }

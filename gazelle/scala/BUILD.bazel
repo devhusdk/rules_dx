@@ -9,11 +9,16 @@ go_library(
     name = "scala",
     srcs = [
         "doc.go",
+        "imports.go",
         "lang.go",
         "parser.go",
+        "sourceset.go",
         "stdlib.go",
     ],
-    embedsrcs = ["stdlib_packages.txt"],
+    embedsrcs = [
+        "stdlib_members.txt",
+        "stdlib_packages.txt",
+    ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/scala",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -25,6 +30,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/scala",
         "@gazelle//language",
+        "@gazelle//v2/label",
     ],
 )
 

@@ -115,6 +115,9 @@ func (l *ansibleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.R
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	s := newScanner(args, kinds, rep)
 	s.discover()
+	if !s.failed {
+		s.followListed()
+	}
 	entries := common.NewEntries(args, kinds)
 	r := s.library(entries)
 	if s.failed {

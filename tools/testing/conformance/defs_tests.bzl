@@ -1,7 +1,7 @@
 """Tests for the conformance suite definitions."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":defs.bzl", "check_targets_error", "empty_error", "identical_error", "identical_targets", "quality_config")
+load(":defs.bzl", "TESTS", "check_targets_error", "empty_error", "identical_error", "identical_targets", "pending_error", "quality_config")
 
 visibility("private")
 
@@ -29,12 +29,15 @@ def _checks():
         expect_equal("identical_test may compile nothing for a reason", identical_error({"compiles_nothing": "scripts are links"}, [":hello"], True), ""),
         expect_equal("identical_test without a mnemonic or a reason fails", identical_error({}, [":hello"], True), "identical needs either the mnemonics in compiles or a compiles_nothing reason"),
         expect_equal("identical_test with a mnemonic and a reason fails", identical_error({"compiles": ["Compile"], "compiles_nothing": "scripts are links"}, [":hello"], True), "identical needs either the mnemonics in compiles or a compiles_nothing reason"),
-        expect_equal("empty_test without a subject fails", empty_error({}, True), "empty_test needs an empty subject, or a pending or not_applicable entry"),
-        expect_equal("empty_test with only a text fails", empty_error({"text": "no tests"}, True), "empty_test needs an empty subject, or a pending or not_applicable entry"),
-        expect_equal("empty_test without a subject may be pending or not applicable", empty_error({}, False), ""),
+        expect_equal("empty_test without a subject fails", empty_error({}, True), "empty_test needs an empty subject, or a not_applicable entry"),
+        expect_equal("empty_test with only a text fails", empty_error({"text": "no tests"}, True), "empty_test needs an empty subject, or a not_applicable entry"),
+        expect_equal("empty_test without a subject may be not applicable", empty_error({}, False), ""),
         expect_equal("empty_test with a subject passes", empty_error({"subject": ":empty"}, True), ""),
-        expect_equal("a subject of a pending empty_test fails", empty_error({"subject": ":empty"}, False), "empty is set but empty_test is pending or not applicable"),
+        expect_equal("a subject of an empty_test that is not applicable fails", empty_error({"subject": ":empty"}, False), "empty is set but empty_test is not applicable"),
         expect_equal("an unknown empty key fails", empty_error({"target": ":empty"}, True), "empty has unknown key \"target\""),
+        expect_equal("identical_test may be pending", pending_error("go identical_test linux_x86_64 #1 Make:.o"), ""),
+        expect_equal("no other test may be pending", ["only identical_test may be pending" in pending_error("go %s linux_x86_64 #1 Make:.o" % test) for test in TESTS if test != "identical_test"], [True] * (len(TESTS) - 1)),
+        expect_equal("a pending line without an issue or a difference fails", [pending_error(line) != "" for line in ["go identical_test linux_x86_64", "go identical_test linux_x86_64 later Make:.o", "go identical_test linux_x86_64 #1", "go cross_test * #1"]], [True] * 4),
         expect_equal("an unknown identical key fails", identical_error({"tool": []}, [":hello"], True), "identical has unknown key \"tool\""),
     ]
 

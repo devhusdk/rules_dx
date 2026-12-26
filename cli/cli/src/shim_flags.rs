@@ -3,9 +3,7 @@ use std::path::Path;
 use dx_path::state::{quality_set_option, quality_set_path, read_quality_set};
 use dx_plan::args::{BuildMode, Command};
 use dx_plan::plan;
-use dx_shim::spec::{Flags, Spec};
-
-const VERB: &str = "build";
+use dx_shim::spec::{Flags, Spec, VERB};
 
 #[must_use]
 #[inline]
@@ -15,17 +13,8 @@ pub fn own_build_flags(workspace: &Path) -> Flags {
         read_quality_set(&quality_set_path(workspace))
             .map(|families| quality_set_option(&families)),
     );
-    let argv =
-        dx_process::BazelHead::new(options, plan::shared_settings(VERB), Vec::new()).argv(VERB);
-    let verb = argv
-        .iter()
-        .position(|arg| arg == VERB)
-        .unwrap_or(argv.len());
-    Flags::new(
-        argv.get(1..verb).unwrap_or_default().to_vec(),
-        argv.get(verb.saturating_add(1)..)
-            .unwrap_or_default()
-            .to_vec(),
+    Flags::of_build(
+        &dx_process::BazelHead::new(options, plan::shared_settings(VERB), Vec::new()).argv(VERB),
     )
 }
 
@@ -60,7 +49,7 @@ mod tests {
         fs::write(&set, "rust,text\n").expect("set");
         assert_eq!(record(workspace), None);
         let spec = Spec::read(workspace).expect("spec");
-        let flags = spec.flags(workspace);
+        let flags = spec.flags(workspace).expect("flags");
         assert_eq!(flags, own_build_flags(workspace));
         let mut dx = dx_process::BazelHead::new(
             vec![
@@ -73,5 +62,14 @@ mod tests {
         .argv(VERB);
         dx.push("//app:dx".to_owned());
         assert_eq!(dx.get(1..), Some(spec.build_args(&flags).as_slice()));
+    }
+
+    #[test]
+    fn the_first_shim_build_has_the_options_dx_itself_builds_with() {
+        let spec_file = dx_testing::env_file("DX_SHIM_SPEC");
+        let spec: Spec =
+            serde_json::from_slice(&fs::read(spec_file).expect("shim.json")).expect("spec");
+        let scratch = dx_test_scratch::tempdir("dx-shim-flags-");
+        assert_eq!(spec.options, own_build_flags(scratch.path()).options);
     }
 }

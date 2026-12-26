@@ -2,6 +2,7 @@ package elixir
 
 import (
 	"cmp"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,6 +54,7 @@ func NewLanguage() language.Language {
 		IsStdLib:       IsStdLib,
 		External:       "hex",
 		Candidates:     Candidates,
+		OneProvider:    true,
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
 	})}
@@ -171,7 +173,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			}
 			common.MarkFixtureTestonly(args, r)
 			result.Gen = append(result.Gen, r)
-			result.Imports = append(result.Imports, common.WrapImportSet(imports))
+			result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 		}
 	}
 	if len(tests) > 0 {
@@ -182,7 +184,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		r := rule.NewRule(TestKind, testName)
 		r.SetAttr("srcs", tests)
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(imports))
+		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 	}
 	return common.MergeStaleOwned(args, result, kinds, Owns)
 }
@@ -200,7 +202,7 @@ func underTestDir(r *rule.Rule) bool {
 	return true
 }
 
-func external(root string, files []string) ([]string, error) {
+func external(root string, files []string) ([]common.ImportRef, error) {
 	defs := make(map[string]bool)
 	refs := make(map[string]bool)
 	for _, file := range files {
@@ -212,17 +214,16 @@ func external(root string, files []string) ([]string, error) {
 		for _, d := range info.defs {
 			defs[d] = true
 		}
-		for _, r := range info.refs {
-			refs[r] = true
+		for name, called := range info.refs {
+			refs[name] = refs[name] || called
 		}
 	}
-	out := make([]string, 0, len(refs))
-	for name := range refs {
+	out := make([]common.ImportRef, 0, len(refs))
+	for _, name := range slices.Sorted(maps.Keys(refs)) {
 		if !defs[name] {
-			out = append(out, name)
+			out = append(out, common.ImportRef{Spec: name, Root: name, Optional: !refs[name]})
 		}
 	}
-	sort.Strings(out)
 	return out, nil
 }
 

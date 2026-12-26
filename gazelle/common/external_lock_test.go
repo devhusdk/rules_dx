@@ -73,11 +73,11 @@ func TestLockLookupTrimsNamespaces(t *testing.T) {
 		t.Fatal(errs)
 	}
 	for name, want := range map[string]string{
-		`Psr\Http\Message\RequestFactoryInterface`: "@composer//psr/http-factory:psr/http-factory",
-		`Psr\Http\Message\RequestInterface`:        "@composer//psr/http-message:psr/http-message",
+		`Psr\Http\Message\RequestFactoryInterface`: "@composer//psr/http-factory",
+		`Psr\Http\Message\RequestInterface`:        "@composer//psr/http-message",
 		`Psr\Http\Message\Missing`:                 "",
-		`Slim\Psr7\Factory\UriFactory`:             "@composer//slim/psr7:slim/psr7",
-		`Tied\Name`:                                "@composer//psr/http-factory:psr/http-factory,@composer//psr/http-message:psr/http-message",
+		`Slim\Psr7\Factory\UriFactory`:             "@composer//slim/psr7",
+		`Tied\Name`:                                "@composer//psr/http-factory,@composer//psr/http-message",
 	} {
 		if got, _ := ExternalLabels(cfg, "composer", name); labelStrings(got) != want {
 			t.Errorf("%s = %q, want %q", name, labelStrings(got), want)

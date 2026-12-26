@@ -24,10 +24,17 @@ const QUERY: &[&str] = &["query", "--color=no", "--curses=no", "--output=label"]
 
 const SETTINGS_LANGS: &[&str] = &["go", "python", "rust", "scala"];
 
-const LAZY_LANGS: &[&str] = &["java", "rust", "go"];
-
-const NO_NODE_OR_PYTHON_LINTER: &str =
-    "//:all except kind(\"^_(markdown|yaml)_(format|lint|typecheck)_check rule$\", //:all)";
+const CHECKS_IN_TURN: &[(&str, &[&str])] = &[
+    (
+        "//:all except kind(\"^_(markdown|yaml)_(format|lint|typecheck)_check rule$\", //:all)",
+        &[],
+    ),
+    (
+        "//:all except kind(\"^_yaml_(format|lint|typecheck)_check rule$\", //:all)",
+        &["javascript"],
+    ),
+    ("//:all", &["javascript", "python"]),
+];
 
 const NO_LANGUAGE_BUILD: &str = r#"load(":defs.bzl", "no_language")
 
@@ -97,27 +104,13 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
     let go_targets: Vec<&str> = names.go.split_whitespace().collect();
     let linters_in = |repos: &BTreeSet<String>| linter_repos(repos, &registry_linters, &go_targets);
-    let foreign = foreign_linters_in_turn(&case, langs[0]);
-    plan_checks(&case, &langs[..1], NO_NODE_OR_PYTHON_LINTER);
+    let foreign = foreign_linters_in_turn(&case, &langs);
+    let mut eager_alone = eager_checks_in_turn(&case, &lazy, &repo_owners(&rules), langs[0]);
     let pins_load = loads_of_the_quality_pins(&case, langs[0]);
-    let checked = fetched_repos(&external);
     assert!(
-        !linters_in(&checked).is_empty(),
+        !linters_in(&fetched_repos(&external)).is_empty(),
         "the checks of //:all fetched no linter"
     );
-    let mut eager_alone = eager_repos(&checked, &lazy, &langs[..1]);
-    eager_alone.extend(
-        repo_owners(&rules)
-            .owned_by("rust", &checked)
-            .into_iter()
-            .map(|repo| format!("the {} checks fetch @@{repo}, which Rust owns", langs[0])),
-    );
-    plan_checks(&case, &langs[..1], "//:all");
-    eager_alone.extend(eager_repos(
-        &fetched_repos(&external),
-        &lazy,
-        &[langs[0], "javascript", "python"],
-    ));
     expunge(&case);
     let queried = repos_after_query(&case, &external, "deps(//...)");
     let mut plain = fetched_linter_problems("bazel query 'deps(//...)'", &linters_in(&queried));
@@ -327,24 +320,70 @@ fn eager_repos_in_turn(
     problems
 }
 
-#[inline]
-#[must_use]
-pub fn foreign_linters(case: &Case, lang: &str) -> Vec<String> {
+fn eager_checks_in_turn(
+    case: &Case,
+    lazy: &BTreeMap<String, BTreeSet<String>>,
+    owners: &RepoOwners,
+    root_lang: &str,
+) -> Vec<String> {
+    let external = external_dir(case);
+    let mut seen = BTreeSet::new();
+    let mut problems = Vec::new();
+    expunge(case);
+    for &(pattern, linter_langs) in CHECKS_IN_TURN {
+        plan_checks(case, &[root_lang], pattern);
+        let fetched = fetched_repos(&external);
+        let added: BTreeSet<String> = fetched.difference(&seen).cloned().collect();
+        let langs = [&[root_lang], linter_langs].concat();
+        problems.extend(
+            eager_repos(&added, lazy, &langs)
+                .into_iter()
+                .map(|problem| format!("the checks of {pattern}: {problem}")),
+        );
+        problems.extend(
+            owners
+                .owned_by("rust", &added)
+                .into_iter()
+                .map(|repo| format!("the checks of {pattern} fetch @@{repo}, which Rust owns")),
+        );
+        seen = fetched;
+    }
+    problems
+}
+
+fn found_linters(case: &Case) -> (LinterClasses, BTreeMap<String, BTreeSet<String>>) {
     let registry = linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
     let classes = LinterClasses::parse(&runfile("DX_LINTER_CLASSES"))
         .unwrap_or_else(|error| panic!("{error}"));
     let go = runfile("DX_PREBUILT_GO_HUB_TARGETS");
     let go_targets: Vec<&str> = go.split_whitespace().collect();
     let found = linter_repos(&fetched_repos(&external_dir(case)), &registry, &go_targets);
+    (classes, found)
+}
+
+#[inline]
+#[must_use]
+pub fn fetched_linter_of(case: &Case, lang: &str, capability: &str) -> bool {
+    let (classes, found) = found_linters(case);
+    classes
+        .serves(lang, capability, &found)
+        .unwrap_or_else(|error| panic!("{error}"))
+}
+
+#[inline]
+#[must_use]
+pub fn foreign_linters(case: &Case, lang: &str) -> Vec<String> {
+    let (classes, found) = found_linters(case);
     assert!(!found.is_empty(), "the {lang} checks fetched no linter");
     classes
         .foreign_linter_problems(lang, &found)
         .unwrap_or_else(|error| panic!("{error}"))
 }
 
-fn foreign_linters_in_turn(case: &Case, root_lang: &str) -> Vec<String> {
+fn foreign_linters_in_turn(case: &Case, consumer_langs: &[&str]) -> Vec<String> {
+    let root_lang = consumer_langs[0];
     let mut problems = Vec::new();
-    for &lang in LAZY_LANGS {
+    for &lang in consumer_langs {
         expunge(case);
         let (package, langs) = if lang == root_lang {
             ("//:all".to_owned(), vec![root_lang])

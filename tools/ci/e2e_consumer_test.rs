@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
-    use consumer_network::prebuilt_guard_test::{foreign_linters, placeholder_inputs};
+    use consumer_network::prebuilt_guard_test::{
+        fetched_linter_of, foreign_linters, placeholder_inputs,
+    };
     use dx_diff::{FilePatch, PatchKind, render_patch};
     use dx_nested::{Case, bazel_in, compose, shared_case};
     use dx_testing::Run;
@@ -56,6 +58,10 @@ dx_licenses.accept(ids = ["visual-studio-build-tools"])
         ("settings.toml", "answer = 42\n"),
         ("site.css", "body {\n  color: black;\n}\n"),
     ];
+
+    const LUA_FORMATTER: &str = r#"dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "lua", format = ["+stylua"])
+"#;
 
     const PREBUILT: [&str; 1] = ["root_only_tag"];
 
@@ -633,7 +639,7 @@ rust_binary(
             "find the rules_dx runfiles",
         );
         let module = format!(
-            "{}\n{}",
+            "{}\n{}\n{LUA_FORMATTER}",
             compose::RULES_DX_PATCHES_INCLUDE,
             prebuilt_assets()
         );
@@ -652,9 +658,18 @@ rust_binary(
         };
         for phase in ["format", "lint", "typecheck"] {
             let planned = consumer.dx("", &[phase, "//lib:all"], &[]);
-            println!("dx {phase}:\n{}", planned.combined());
+            let output = planned.combined();
+            assert!(planned.status.success(), "dx {phase}:\n{output}");
+            assert!(
+                fetched_linter_of(&consumer.case, "lua", phase),
+                "dx {phase} fetched no {phase} tool of Lua:\n{output}"
+            );
+            assert_eq!(
+                foreign_linters(&consumer.case, "lua"),
+                Vec::<String>::new(),
+                "dx {phase}:\n{output}"
+            );
         }
-        assert_eq!(foreign_linters(&consumer.case, "lua"), Vec::<String>::new());
     }
 
     #[test]

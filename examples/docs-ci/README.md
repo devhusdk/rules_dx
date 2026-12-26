@@ -2,11 +2,7 @@
 
 This example helps you check and publish an mdBook docs site on GitHub Actions.
 
-Copy the caller workflow into your repository:
-
-```sh
-cp caller.yml .github/workflows/docs.yml
-```
+Copy `.github/workflows/docs.yml` from this directory to the same path in your repository.
 
 Set `site` in the copied file to the label of the target that builds your rendered mdBook site.
 

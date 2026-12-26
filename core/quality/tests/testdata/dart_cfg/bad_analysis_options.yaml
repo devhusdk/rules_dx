@@ -1,3 +1,4 @@
+---
 linter:
   rules:
     - no_such_lint_rule

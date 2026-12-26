@@ -1,5 +1,5 @@
+---
 name: evidence
-
 on:
   workflow_dispatch:
     inputs:
@@ -54,14 +54,11 @@ on:
         description: "Concurrency group key, such as the hash of the other inputs that /evidence passes. Empty keys the group on the raw inputs."
         required: false
         default: ""
-
 permissions:
   contents: read
-
 concurrency:
   group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses, inputs.windows_symlinks) }}
   cancel-in-progress: true
-
 env:
   MSYS2_ARG_CONV_EXCL: "//"
   GIT_CONFIG_COUNT: "2"
@@ -71,7 +68,6 @@ env:
   GIT_CONFIG_VALUE_1: "0"
   DX_ANDROID_API: "34"
   DX_ANDROID_ABI: "x86_64"
-
 jobs:
   pending:
     name: evidence status (pending)
@@ -79,9 +75,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      statuses: write
+      statuses: write  # Why: the job posts commit statuses.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
           sparse-checkout: tools/ci/evidence
@@ -93,7 +89,6 @@ jobs:
           DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
           DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
         run: bash tools/ci/evidence/post_status.sh pending
-
   evidence:
     name: evidence (${{ matrix.platform }})
     timeout-minutes: ${{ inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}
@@ -104,7 +99,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platforms) }}
-    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' || 'ubuntu-latest' }}
     env:
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -123,7 +118,7 @@ jobs:
       - name: Free disk space
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
       - name: Print disk at the start of the job
@@ -243,9 +238,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      statuses: write
+      statuses: write  # Why: the job posts commit statuses.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
           sparse-checkout: tools/ci/evidence
@@ -256,11 +251,6 @@ jobs:
           DX_TASK: ${{ inputs.task }}
           DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
           DX_RESULTS: >-
-            ${{ needs.evidence.outputs.linux_arm64 }}
-            ${{ needs.evidence.outputs.linux_x86_64 }}
-            ${{ needs.evidence.outputs.macos_arm64 }}
-            ${{ needs.evidence.outputs.macos_x86_64 }}
-            ${{ needs.evidence.outputs.windows_arm64 }}
-            ${{ needs.evidence.outputs.windows_x86_64 }}
+            ${{ needs.evidence.outputs.linux_arm64 }} ${{ needs.evidence.outputs.linux_x86_64 }} ${{ needs.evidence.outputs.macos_arm64 }} ${{ needs.evidence.outputs.macos_x86_64 }} ${{ needs.evidence.outputs.windows_arm64 }} ${{ needs.evidence.outputs.windows_x86_64 }}
           DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
         run: bash tools/ci/evidence/post_status.sh final

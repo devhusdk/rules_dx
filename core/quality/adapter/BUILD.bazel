@@ -3,7 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "severity_gen")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
-load("//tools/visibility:visibility.bzl", "VIS_QUALITY", "VIS_QUALITY_CLI")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = VIS_QUALITY)
 
@@ -167,14 +167,6 @@ rust_test(
         "//core/quality/adapter/markup:quality_parsers_markup",
         "//core/quality/adapter/scripting:quality_parsers_scripting",
     ],
-)
-
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-    ],
-    visibility = VIS_QUALITY_CLI,
 )
 
 real_source_target(

@@ -86,6 +86,13 @@ fn failure_summaries_stay_on_one_line() {
         ),
         "exit 1: ERROR: no such package"
     );
+    assert_eq!(
+        exit_detail(
+            Some(1i32),
+            b"INFO: Invocation ID: 1\n\r\x1b[31m\x1b[1mERROR: \x1b[0mno such package\n"
+        ),
+        "exit 1: ERROR: no such package"
+    );
     assert_eq!(first_line(b""), None);
 }
 

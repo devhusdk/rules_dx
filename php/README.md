@@ -99,8 +99,11 @@ How the lock picks versions:
   only `provide`.
 - It does not check requirements on or conflicts with `ext-*`.
 - `dx update <set>:<package>` resolves that one package again.
-- It records each package's archive sha256 and PSR-4 namespaces, and reuses
-  unchanged packages without downloading them.
+- It records each package's archive sha256 and PSR-4 namespaces. When packages
+  share a namespace, it lists the classes of each one instead, so an import
+  resolves to the right package.
+- It reuses unchanged packages without downloading them. It downloads a package
+  again when another one starts to share its namespace.
 
 The lock refuses:
 

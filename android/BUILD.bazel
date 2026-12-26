@@ -4,6 +4,8 @@ load("//android/private/sdk:emulator.bzl", "declared_emulator")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:exclude tests
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
@@ -65,6 +67,13 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "//android/tests/fixtures/android_library:BUILD.bazel",
+        "//android/tests/fixtures/android_library:android_library_tests.bzl",
+        "//android/tests/fixtures/consumer_android:BUILD.bazel",
+        "//android/tests/fixtures/rust_starter:BUILD.bazel",
+        "//android/tests/fixtures/testonly_apk:BUILD.bazel",
+        "//android/tests:aar_import_tests.bzl",
+        "//android/tests:ndk_runtime_libs_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__subpackages__"],

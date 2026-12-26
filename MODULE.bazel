@@ -1253,6 +1253,10 @@ dx_pins.data(
     pins = "//core/portable_git:pins.json",
 )
 dx_pins.data(
+    name = "dx_python",
+    pins = "//python:pins.json",
+)
+dx_pins.data(
     name = "dx_qt",
     pins = "//qt:pins.json",
 )
@@ -4613,6 +4617,7 @@ use_repo(
     "dx_playwright_chromium_linux_arm64",
     "dx_playwright_chromium_linux_x86_64",
     "dx_playwright_chromium_macos_arm64",
+    "dx_playwright_chromium_windows_x86_64",
 )
 
 firefox = use_extension("//tools/docs/site/browser:extensions.bzl", "firefox", dev_dependency = True)

@@ -17,7 +17,7 @@ exports_files(
         "aar_import_tests.bzl",
         "ndk_runtime_libs_tests.bzl",
     ],
-    visibility = ["//:__pkg__"],
+    visibility = ["//android:__pkg__"],
 )
 
 build_test(

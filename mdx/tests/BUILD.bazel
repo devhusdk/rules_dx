@@ -1,6 +1,9 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
+# gazelle:exclude fixtures/app
+# gazelle:exclude fixtures/typecheck
+
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",

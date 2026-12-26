@@ -1,4 +1,4 @@
-# gazelle:ignore
+# gazelle:exclude fixtures
 
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -203,6 +203,10 @@ real_source_target(
         "macos_minimum_tests.bzl",
         "resolution_tests.bzl",
         "toolchain_tests.bzl",
+        "//d/tests/fixtures/bench:BUILD.bazel",
+        "//d/tests/fixtures/cc_interop:BUILD.bazel",
+        "//d/tests/fixtures/dub:BUILD.bazel",
+        "//d/tests/fixtures/fuzz:BUILD.bazel",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

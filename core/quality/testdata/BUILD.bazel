@@ -100,8 +100,8 @@ exports_files(
     [
         "all_languages.bzl",
         "biome_cfg/biome.json",
-        "biome_narrow/biome.json",
-        "biome_profiles/biome.json",
+        "biome_narrow/narrow.json",
+        "biome_profiles/profile.json",
         "matrix/terraform_shared/dep.tf",
         "real_clean.js",
         "runner_matrix_tests.bzl",
@@ -947,12 +947,6 @@ shell_library(
 )
 
 shell_library(
-    name = "fixture_real_shell_dirty",
-    srcs = ["real_dirty.sh"],
-    tags = ["manual"],
-)
-
-shell_library(
     name = "fixture_real_shell_format_dirty",
     srcs = ["real_format_dirty.sh"],
     tags = ["manual"],
@@ -1162,11 +1156,6 @@ real_aspect_subject(
 
 real_aspect_subject(
     target = ":fixture_real_shell",
-)
-
-real_aspect_subject(
-    tags = ["manual"],
-    target = ":fixture_real_shell_dirty",
 )
 
 real_aspect_subject(
@@ -2486,8 +2475,6 @@ filegroup(
     name = "broken_files",
     testonly = True,
     srcs = [
-        "biome_narrow/biome.json",
-        "biome_profiles/biome.json",
         "jupyter/format_dirty.ipynb",
         "jupyter/lint_dirty.ipynb",
         "jupyter/outputs_dirty.ipynb",
@@ -2500,7 +2487,6 @@ filegroup(
         "real_dirty.json",
         "real_dirty.json5",
         "real_dirty.md",
-        "real_dirty.sh",
         "real_format_dirty.sh",
     ],
     tags = [
@@ -2531,6 +2517,8 @@ json_library(
     srcs = [
         "ansible_collection_cfg/MANIFEST.json",
         "bicep_cfg/bicepconfig.json",
+        "biome_narrow/narrow.json",
+        "biome_profiles/profile.json",
         "eslint_cfg/typed_tsconfig.json",
         "graphql_cfg/graphql.json",
         "graphql_cfg/missing_schema.json",

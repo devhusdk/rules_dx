@@ -1,4 +1,4 @@
-load("//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//tools/testing:test_macros.bzl", "dx_diagnostics_test")
 
@@ -32,7 +32,7 @@ dx_diagnostics_test(
         "lint.js",
         "lint.ts",
         "missing_dep.ts",
-        "spaces/biome.json",
+        "spaces.json",
         "syntax_error.ts",
         "type_error.ts",
         "unformatted.ts",
@@ -46,7 +46,7 @@ dx_diagnostics_test(
         "DX_CLEAN": "$(rootpath clean.ts)",
         "DX_CONFIG": "$(rootpath //core/quality/testdata:biome_cfg/biome.json)",
         "DX_CONFIG_BASE": "$(rootpath //core/quality/configs/biome:config.json)",
-        "DX_OTHER_CONFIG": "$(rootpath spaces/biome.json)",
+        "DX_OTHER_CONFIG": "$(rootpath spaces.json)",
         "DX_FORMAT": "$(rootpath unformatted.ts)",
         "DX_ISOLATED": "$(rootpath isolated_declarations.ts)",
         "DX_LINT_JS": "$(rootpath lint.js)",
@@ -64,14 +64,8 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-filegroup(
-    name = "broken_files",
+json_library(
+    name = "json_files",
     testonly = True,
-    srcs = ["spaces/biome.json"],
-    tags = [
-        "negative-fixture",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
+    srcs = ["spaces.json"],
 )

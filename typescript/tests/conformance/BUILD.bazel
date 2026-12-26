@@ -178,17 +178,6 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-filegroup(
-    name = "broken_files",
-    srcs = ["pnpm-lock.stale.yaml"],
-    tags = [
-        "negative-fixture",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
-)
-
 json_library(
     name = "json_files",
     srcs = ["tsconfig.json"],

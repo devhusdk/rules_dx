@@ -168,14 +168,3 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
-
-filegroup(
-    name = "broken_files",
-    srcs = ["pnpm-lock.stale.yaml"],
-    tags = [
-        "negative-fixture",
-        "no-format",
-        "no-lint",
-        "no-typecheck",
-    ],
-)

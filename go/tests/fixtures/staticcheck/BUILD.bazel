@@ -1,4 +1,4 @@
-load("//core:defs.bzl", "json_library", "starlark_library")
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
@@ -83,9 +83,4 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
-)
-
-json_library(
-    name = "json_files",
-    srcs = ["check_findings.json"],
 )

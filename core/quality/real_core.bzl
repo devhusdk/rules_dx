@@ -271,33 +271,20 @@ def _worker_args(ctx):
     args.set_param_file_format("multiline")
     return args
 
-def _split_groups(shards):
-    """Returns lists of the indexes of the shards that share a plan and a parse.
-
-    Shards of one toolchain share them. An edit of a dependency then reruns every exec of the group,
-    so when only the hosted or only the spawned shards read dependencies, the others get a group of
-    their own. That saves their exec. Within one exec a split saves nothing, so there is none.
-    """
-    readers = {}
-    for shard in shards:
-        if shard.reads_dependencies:
-            readers.setdefault(str(shard.toolchain), {})[bool(shard.hosted)] = True
-    groups = {}
-    for (index, shard) in enumerate(shards):
-        toolchain = str(shard.toolchain)
-        apart = len(readers.get(toolchain, {})) == 1
-        groups.setdefault((toolchain, bool(shard.hosted) if apart else None), []).append(index)
-    return groups.values()
-
 def _split_actions(ctx, splits):
-    """Runs the split shards of each _split_groups group as one plan, exec and parse; a multi-shard batch writes under its shard names.
+    """Runs split shards as one plan, exec and parse per toolchain; a multi-shard batch writes under its shard names.
 
     Shards whose tools run in the JVM host get their own exec. Only the exec launches the tools. The plan
     names a tool's binary and runtime files and the parse reads the tool's captured output, so both leave
     out the source files among them and declare no tool: Bazel keys a worker on its action's tools, and
-    one plan worker and one parse worker then serve every tool. The actions of a group share every
+    one plan worker and one parse worker then serve every tool. The actions of a toolchain share every
     generated file but the runfiles trees of the tools, so Bazel's path mapping, which looks at no
     source file, takes the same decision for each and the paths one writes are the paths the next one sees.
+
+    The exec of the spawned shards takes only their own inputs when all of them are source files. An edit of
+    a dependency that a hosted shard reads then leaves it cached. Path mapping never changes the path of a
+    source file, so the plan of these shards names the same paths whatever Bazel decides for each action.
+    A shard with a generated input keeps the shared inputs, because its plan and its exec could disagree.
     """
     capability = splits[0].shard.capability
     batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
@@ -305,7 +292,10 @@ def _split_actions(ctx, splits):
     parse_plans = [ctx.actions.declare_file(batch + split.shard.prefix + "-parse-plan.json") for split in splits]
     captures = [ctx.actions.declare_file(batch + split.shard.prefix + "-capture.json") for split in splits]
     outs = [ctx.actions.declare_file(batch + split.shard.prefix + ".pb") for split in splits]
-    for indexes in _split_groups([split.shard for split in splits]):
+    by_toolchain = {}
+    for (index, split) in enumerate(splits):
+        by_toolchain.setdefault(str(split.shard.toolchain), []).append(index)
+    for indexes in by_toolchain.values():
         shards = [splits[index].shard for index in indexes]
         names = ", ".join([shard.name for shard in shards])
         hosted = {}
@@ -336,10 +326,13 @@ def _split_actions(ctx, splits):
             if not part:
                 continue
             part_shards = [splits[index].shard for index in part]
-            run = _exec_run(ctx, kind, [(plans[index], captures[index]) for index in part], hosted, tools)
+            own = kind == "exec" and all([splits[index].only_sources for index in part])
+            part_inputs = depset(transitive = [splits[index].inputs for index in part]) if own else inputs
+            part_tools = [tool for shard in part_shards for tool in shard.tools] if own else tools
+            run = _exec_run(ctx, kind, [(plans[index], captures[index]) for index in part], hosted, part_tools)
             ctx.actions.run(
                 executable = run.executable,
-                inputs = depset([plans[index] for index in part], transitive = [inputs]),
+                inputs = depset([plans[index] for index in part], transitive = [part_inputs]),
                 tools = run.tools,
                 outputs = [captures[index] for index in part],
                 arguments = run.args,
@@ -445,7 +438,7 @@ def real_context(
         delegated = False,
         notes = [],
         note_files = []):
-    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes. A tool that takes files by one of these depsets or by resolve_pairs, rather than by inputs, counts as a reader of dependencies in _split_groups."""
+    """Builds what one tool's context hook hands the core; resolve_lists holds real_resolve_list entries, dep_lists (depset, map_each) pairs, search_lists real_search_list entries, transitive_inputs depsets the tool reads in place, unstaged, classpath a real_classpath, notes the lines dx prints about files the tool skips, and note_files files with such lines that an action writes."""
     return struct(
         classpath = classpath,
         resolved = resolved,
@@ -469,7 +462,6 @@ def real_context(
         delegated = delegated,
         notes = notes,
         note_files = note_files,
-        reads_dependencies = bool(resolve_pairs or resolve_lists or transitive_inputs or late_staged or dep_lists or search_lists or classpath),
     )
 
 def real_classpath(owned, runtime = [], compile = [], extra = [], fallback = []):
@@ -1100,7 +1092,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     prefix = target.label.name + "-real-" + capability + output_suffix
     tiers = [cfg.tools[tool]["resources"] for tool in sorted(tool_binaries.keys())]
-    plan_inputs = depset(tool_file_inputs + upstream_inputs + inputs, transitive = staged_inputs)
+    direct_inputs = tool_file_inputs + upstream_inputs + inputs
+    plan_inputs = depset(direct_inputs, transitive = staged_inputs)
     all_inputs = depset(tool_sources, transitive = [plan_inputs] + tool_source_sets)
     has_unsafe_fixes = capability == "lint" and any([tool in UNSAFE_FIX_TOOLS for tool in stage_tools])
     runs = []
@@ -1122,7 +1115,6 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 mnemonic = "DxRealQuality" + capability.capitalize(),
                 name = shard_name,
                 prefix = prefix + ("-unsafe" if unsafe_fixes else ""),
-                reads_dependencies = any([found.reads_dependencies for found in contexts.values()]),
                 tiers = tiers,
                 toolchain = cfg.toolchain.type if has_toolchain else None,
                 tools = [run_tool.files_to_run for run_tool in run_tools],
@@ -1131,6 +1123,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             request = struct(doc = doc, refs = refs, lists = lists),
             plan_inputs = plan_inputs,
             inputs = all_inputs,
+            only_sources = not staged_inputs and all([f.is_source for f in direct_inputs]),
             unsafe_fixes = unsafe_fixes,
             results = ["dx_results_unsafe"] if unsafe_fixes else ["dx_results"] if has_unsafe_fixes else ["dx_results", "dx_results_unsafe"],
         ))

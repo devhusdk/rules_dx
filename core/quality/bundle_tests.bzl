@@ -15,7 +15,6 @@ load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEM
 load(":adapters.bzl", "REAL_ADAPTERS")
 load(":compile_check.bzl", "COMPILE_CHECK_MNEMONICS")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
-load(":families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER")
 load(":families/shell.bzl", _SHELL_MEMBER = "MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER")
@@ -235,7 +234,7 @@ _one_producer_test = analysistest.make(
 )
 
 _QUALITY_STEPS = ["DxQualityParse", "DxQualityPlan", "DxRealQualityLint"]
-_DEPENDENCY_BUNDLE = real_make_bundle_aspect("lint", [_JVM_MEMBER, _PROTOBUF_MEMBER, _TEXT_MEMBER])
+_DEPENDENCY_BUNDLE = real_make_bundle_aspect("lint", [_JVM_MEMBER, _TEXT_MEMBER])
 
 def _dependency_reads_impl(env, target):
     makers = [f.owner for f in env.ctx.files.dependency]
@@ -248,17 +247,22 @@ def _dependency_reads_impl(env, target):
             for shard in env.ctx.attr.shards:
                 if f.basename.startswith("%s-real-lint-%s" % (target.label.name, shard)):
                     readers.setdefault(shard, {}).setdefault(action.mnemonic, {})[reads] = True
-    wanted = {shard: {step: [shard in env.ctx.attr.readers] for step in _QUALITY_STEPS} for shard in env.ctx.attr.shards}
+    wanted = {shard: {"DxQualityParse": [True], "DxQualityPlan": [True], "DxRealQualityLint": [shard in env.ctx.attr.readers]} for shard in env.ctx.attr.shards}
     asserts.equals(env, wanted, {shard: {step: sorted(steps[step]) for step in sorted(steps)} for shard, steps in sorted(readers.items())}, "which steps of each shard take files of the dependency")
 
-_dependency_reads_test = target_test(
-    _dependency_reads_impl,
-    attrs = {
+_DEPENDENCY_READS = {
+    "attrs": {
         "dependency": attr.label(doc = "A dependency of the target under test, which makes the files its dependents read."),
-        "readers": attr.string_list(doc = "The shards whose steps take files that the dependency makes."),
+        "readers": attr.string_list(doc = "The shards whose exec takes files that the dependency makes; the plan and the parse are shared by all shards."),
         "shards": attr.string_list(doc = "All shards of the bundle that run on the target."),
     },
-    extra_target_under_test_aspects = [_DEPENDENCY_BUNDLE],
+    "extra_target_under_test_aspects": [_DEPENDENCY_BUNDLE],
+}
+_dependency_reads_test = target_test(_dependency_reads_impl, **_DEPENDENCY_READS)
+_built_tool_dependency_reads_test = target_test(
+    _dependency_reads_impl,
+    config_settings = {str(Label("//config:tool_typos")): str(Label("//core/quality/plan:quality_plan"))},
+    **_DEPENDENCY_READS
 )
 
 _separate_format_test = bundle_rows_test(FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
@@ -485,12 +489,19 @@ def bundle_analysis_tests(name):
     _one_producer_test(name = name + "_one_producer_zig", size = "small", target_under_test = "//zig/tests/fixtures/hello:greet")
     _one_producer_test(name = name + "_one_producer_mixed", size = "small", target_under_test = target, exec_batched = True)
     dependency_reads = []
-    for language, dependency, readers, shards, subject in [
-        ("java", "//core/quality/tests/testdata/spotbugs_owned:dep", ["jvm"], ["jvm", "text"], "//core/quality/tests/testdata/spotbugs_owned:app"),
-        ("protobuf", "//rust/tests/fixtures/prost_path_mapping:base_proto", ["protobuf", "text"], ["protobuf", "text"], "//rust/tests/fixtures/prost_path_mapping:route_proto"),
+    for case, test, readers in [
+        ("source_tool", _dependency_reads_test, ["jvm"]),
+        ("built_tool", _built_tool_dependency_reads_test, ["jvm", "text"]),
     ]:
-        dependency_reads.append(name + "_dependency_reads_" + language)
-        _dependency_reads_test(name = dependency_reads[-1], size = "small", dependency = dependency, readers = readers, shards = shards, target_under_test = subject)
+        dependency_reads.append(name + "_dependency_reads_" + case)
+        test(
+            name = dependency_reads[-1],
+            size = "small",
+            dependency = "//core/quality/tests/testdata/spotbugs_owned:dep",
+            readers = readers,
+            shards = ["jvm", "text"],
+            target_under_test = "//core/quality/tests/testdata/spotbugs_owned:app",
+        )
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     guard_tests = _guard_tests(name + "_guard")

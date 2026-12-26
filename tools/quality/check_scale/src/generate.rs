@@ -17,7 +17,6 @@ pub(crate) enum Mix {
     Go,
     Java,
     Mixed,
-    Protobuf,
 }
 
 impl Mix {
@@ -26,7 +25,6 @@ impl Mix {
             "go" => Some(Self::Go),
             "java" => Some(Self::Java),
             "mixed" => Some(Self::Mixed),
-            "protobuf" => Some(Self::Protobuf),
             _ => None,
         }
     }
@@ -41,7 +39,6 @@ impl Mix {
                 Language::Python,
                 Language::Rust,
             ],
-            Self::Protobuf => &[Language::Protobuf],
         }
     }
 }
@@ -51,7 +48,6 @@ enum Language {
     Files,
     Go,
     Java,
-    Protobuf,
     Python,
     Rust,
 }
@@ -77,7 +73,6 @@ impl Package {
             Language::Files => self.file_libraries(salt),
             Language::Go => self.go(deps, salt),
             Language::Java => self.java(deps, salt),
-            Language::Protobuf => self.protobuf(deps, salt),
             Language::Python => self.python(deps, salt),
             Language::Rust => self.rust(deps, salt),
         }
@@ -88,7 +83,6 @@ impl Package {
             Language::Files => "value.toml",
             Language::Go => "value.go",
             Language::Java => "Value.java",
-            Language::Protobuf => "value.proto",
             Language::Python => "value.py",
             Language::Rust => "value.rs",
         };
@@ -207,61 +201,6 @@ java_binary(
                 "Main.java",
                 format!(
                     "package {package};\n\n/** Prints the value of {name}. */\npublic final class Main {{\n  private Main() {{}}\n\n  /** Prints the value. */\n  public static void main(final String[] args) {{\n    System.out.println(Value.of(args.length));\n  }}\n}}\n"
-                ),
-            ),
-        ]
-    }
-
-    fn protobuf(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
-        let name = self.name();
-        let dir = self.dir();
-        let package = dir.replace('/', ".");
-        let mut imports = String::new();
-        let mut fields = format!("  int32 value_{salt} = 1;\n");
-        for (dep, number) in deps.iter().zip(2_u32..) {
-            writeln!(imports, "import \"{}/value.proto\";", dep.dir()).unwrap_or_default();
-            writeln!(
-                fields,
-                "  {}.Value {} = {number};",
-                dep.dir().replace('/', "."),
-                dep.name()
-            )
-            .unwrap_or_default();
-        }
-        if !deps.is_empty() {
-            imports.push('\n');
-        }
-        [
-            (
-                "BUILD.bazel",
-                format!(
-                    r#"load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
-
-protobuf_library(
-    name = "{name}",
-    srcs = ["value.proto"],
-    visibility = ["//visibility:public"],
-{})
-
-protobuf_library(
-    name = "{name}_list",
-    srcs = ["list.proto"],
-    deps = [":{name}"],
-)
-"#,
-                    deps_attr(deps),
-                ),
-            ),
-            (
-                "value.proto",
-                format!(
-                    "syntax = \"proto3\";\n\npackage {package};\n\n{imports}// The value of {name}.\nmessage Value {{\n{fields}}}\n"
-                ),
-            ),
-            (
-                "list.proto",
-                format!(
-                    "syntax = \"proto3\";\n\npackage {package};\n\nimport \"{dir}/value.proto\";\n\n// Many values of {name}.\nmessage ValueList {{\n  repeated Value values = 1;\n}}\n"
                 ),
             ),
         ]
@@ -571,17 +510,16 @@ mod tests {
 
     #[test]
     fn a_size_and_mix_always_give_the_same_files() {
-        for mix in [Mix::Go, Mix::Java, Mix::Mixed, Mix::Protobuf] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
             assert_eq!(sources(500, mix), sources(500, mix), "{mix:?}");
         }
         assert_ne!(sources(500, Mix::Go), sources(500, Mix::Mixed));
         assert_ne!(sources(500, Mix::Go), sources(500, Mix::Java));
-        assert_ne!(sources(500, Mix::Go), sources(500, Mix::Protobuf));
     }
 
     #[test]
     fn a_workspace_has_the_targets_it_is_asked_for() {
-        for mix in [Mix::Go, Mix::Java, Mix::Mixed, Mix::Protobuf] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
             for targets in [2, 200, 1000] {
                 let found: usize = sources(targets, mix)
                     .iter()
@@ -615,10 +553,6 @@ mod tests {
             extensions(Mix::Java),
             ["bazel", "java"].map(str::to_owned).into()
         );
-        assert_eq!(
-            extensions(Mix::Protobuf),
-            ["bazel", "proto"].map(str::to_owned).into()
-        );
     }
 
     #[test]
@@ -651,7 +585,7 @@ mod tests {
 
     #[test]
     fn an_edit_changes_one_file_and_names_every_package_that_depends_on_it() {
-        for mix in [Mix::Go, Mix::Java, Mix::Mixed, Mix::Protobuf] {
+        for mix in [Mix::Go, Mix::Java, Mix::Mixed] {
             let files = sources(200, mix);
             let edits = edits(200, mix).expect("edits");
             assert_eq!(edits.leaf.dependents, 0, "{mix:?}");

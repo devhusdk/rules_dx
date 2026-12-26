@@ -612,10 +612,15 @@ impl BazelRcPolicy {
             .repo_contents_cache
             .as_deref()
             .and_then(crate::local_disk_space);
+        let cache_dir = user_cache_dir(&env_get);
         if let Some(setup) = remote {
-            policy.use_remote_cache(setup, &env_get, &|path| fs::read_to_string(path).ok());
+            let read = |path: &Path| fs::read_to_string(path).ok();
+            policy.use_remote_cache(setup, &env_get, &read);
+            if let Ok(Some(state)) = policy.remote.as_mut() {
+                state.check_key(cache_dir.as_deref(), &env_get, &read);
+            }
         }
-        policy.ensure_remote_cache_helper(user_cache_dir(&env_get).as_deref());
+        policy.ensure_remote_cache_helper(cache_dir.as_deref());
         policy
     }
 
@@ -834,7 +839,9 @@ impl BazelRcPolicy {
     }
 
     // Why: a `--config` in the user options can name the cache, so only a later flag turns it off.
-    fn remote_cache_off(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
+    #[must_use]
+    #[inline]
+    pub fn remote_cache_off(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         if !RESOURCE_VERBS.contains(&bazel_command) || names_remote_cache(user_options) {
             return Vec::new();
         }

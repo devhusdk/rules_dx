@@ -70,7 +70,8 @@ pub(crate) fn read_results(
         let label = gap.label.clone().ok_or_else(|| gap.describe())?;
         let _new = found.skipped.insert(label);
     }
-    for target in read_group(SKIP_OUTPUT_GROUP)?.targets {
+    let skips = read_group(SKIP_OUTPUT_GROUP)?.targets;
+    for target in skips.iter().filter(|target| target.success) {
         for artifact in &target.artifacts {
             let notes = str::from_utf8(&artifact.bytes).map_err(|error| {
                 format!("{} reported an unreadable skip note: {error}", target.label)
@@ -85,8 +86,9 @@ pub(crate) fn read_results(
     for target in &account.targets {
         if !target.success {
             let _new = unbuilt.insert(target.label.clone());
+            continue;
         }
-        if target.incomplete && target.success {
+        if target.incomplete {
             return Err(format!(
                 "{} reported only a part of its results",
                 target.label

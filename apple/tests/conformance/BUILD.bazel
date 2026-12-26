@@ -1,15 +1,17 @@
-load("//apple:defs.bzl", "apple_ios_app", "apple_macos_app")
+load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_macos_app")
 
 # gazelle:exclude format_dirty.m
 # gazelle:exclude greet.rs
 # gazelle:exclude lint_dirty.m
 # gazelle:exclude main.m
+# gazelle:exclude test_dirty.m
+# gazelle:exclude test_typecheck_dirty.m
 # gazelle:exclude typecheck_dirty.m
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_format_error_test", "dx_lint_error_test", "dx_quality_error_tests", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "cc_format_subject", "cc_lint_subject")
 
 package(
@@ -154,6 +156,48 @@ dx_quality_error_tests(
         "lint_source": "lint_dirty.m",
         "lint_subject": cc_lint_subject,
     },
+)
+
+[
+    apple_ios_app_test(
+        name = "ios_" + dirty,
+        size = "large",
+        srcs = [dirty + ".m"],
+        app = "//apple/tests/fixtures/swift_app:ledger_app",
+        device_type = "iPhone 16",
+        min_os = {"ios": "18.0"},
+        os_version = "18.5",
+        tags = ["manual"],
+    )
+    for dirty in [
+        "test_dirty",
+        "test_typecheck_dirty",
+    ]
+]
+
+dx_format_error_test(
+    name = "ios_test_format_error_test",
+    lang = "apple",
+    source = "test_dirty.m",
+    target = ":ios_test_dirty_sources.format",
+)
+
+dx_lint_error_test(
+    name = "ios_test_lint_error_test",
+    lang = "apple",
+    line = 12,
+    rule = "readability-else-after-return",
+    source = "test_dirty.m",
+    target = ":ios_test_dirty_sources.lint",
+)
+
+dx_typecheck_error_test(
+    name = "ios_test_typecheck_error_test",
+    lang = "apple",
+    line = 10,
+    rule = "",
+    source = "test_typecheck_dirty.m",
+    target = ":ios_test_typecheck_dirty_sources.typecheck",
 )
 
 real_source_target(

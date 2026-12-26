@@ -1,15 +1,63 @@
-# gazelle:ignore
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-load("//cli/lock:lock_tool.bzl", "lock_tool")
-
-lock_tool(
-    name = "elixir_lock",
-    test_files = {
-        "MIX_GOLDEN": "testdata/mix.lock.json",
-        "REBAR_GOLDEN": "testdata/rebar.lock.json",
-    },
+rust_library(
+    name = "elixir_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "elixir_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
     ],
 )
+
+rust_binary(
+    name = "elixir_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":elixir_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "elixir_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/mix.lock.json",
+        "testdata/rebar.lock.json",
+    ],
+    env = {
+        "MIX_GOLDEN": "$(rootpath testdata/mix.lock.json)",
+        "REBAR_GOLDEN": "$(rootpath testdata/rebar.lock.json)",
+    },
+    tags = ["block-network"],
+    deps = [
+        ":elixir_lock_lib",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

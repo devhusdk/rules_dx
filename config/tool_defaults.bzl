@@ -143,7 +143,6 @@ HELPER_DEFAULTS = {
     "helper_error_prone": "@dx_error_prone//jar",
     "helper_error_prone_dataflow": "@dx_error_prone_dataflow//jar",
     "helper_escript": "//erlang/private/tools:escript_or_stub",
-    "helper_jacoco_runtime": "@bazel_tools//tools/jdk:JacocoCoverage",
     "helper_javac_check": "@dx_prebuilt//:javac_check",
     "helper_jdk_classes": "@rules_java//toolchains:platformclasspath",
     "helper_jvm_host": "@dx_prebuilt//:jvm_host",

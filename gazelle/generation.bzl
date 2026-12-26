@@ -1,8 +1,22 @@
 """The generation test every Gazelle language package declares."""
 
 load("@gazelle//:def.bzl", "gazelle_generation_test")
+load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:wrapper.bzl", "dx_symlink_default_info")
 
 visibility(["//gazelle/..."])
+
+def _gazelle_without_coverage_impl(ctx):
+    return [dx_symlink_default_info(ctx, "gazelle_without_coverage")]
+
+gazelle_without_coverage = rule(
+    implementation = _gazelle_without_coverage_impl,
+    doc = "Runs a Gazelle binary built without coverage: a Go program with coverage warns on stderr when no test collects it, and the generation tests compare stderr.",
+    executable = True,
+    attrs = {
+        "upstream": attr.label(doc = "The Gazelle binary.", cfg = no_coverage_transition, executable = True, mandatory = True),
+    },
+)
 
 def language_generation_test(name, size = "small", testdata_visibility = None):
     """Declares the generation_testdata filegroup and the test that runs the repository's Gazelle binary on it."""
@@ -14,7 +28,7 @@ def language_generation_test(name, size = "small", testdata_visibility = None):
     gazelle_generation_test(
         name = name,
         size = size,
-        gazelle_binary = "@dx_gazelle//:gazelle",
+        gazelle_binary = "//gazelle:gazelle_without_coverage",
         tags = ["no-coverage"],
         test_data = [":generation_testdata"],
     )
@@ -51,7 +65,7 @@ def second_run_test(name, testdata, size = "small", env = {}):
         name = name,
         size = size,
         env = env,
-        gazelle_binary = "@dx_gazelle//:gazelle",
+        gazelle_binary = "//gazelle:gazelle_without_coverage",
         tags = ["no-coverage"],
         test_data = [":" + name + "_testdata"],
     )

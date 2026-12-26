@@ -77,6 +77,9 @@ const PATTERN_FILE_VERBS: [&str; 3] = ["build", "test", "coverage"];
 pub(crate) const REPORT_DOWNLOAD_REGEX_FLAG: &str =
     r"--remote_download_regex=.*/testlogs/.*|.*\.dx_coverage_sources\.txt";
 
+pub(crate) const CHECK_DOWNLOAD_REGEX_FLAG: &str =
+    r"--remote_download_regex=.*-real-[^/]*(\.pb|-request\.json|-skips\.txt|-unrecognized\.txt)";
+
 const RULES_DX: &str = "rules_dx";
 
 static RULES_DX_REPO: OnceLock<String> = OnceLock::new();
@@ -260,7 +263,11 @@ pub(crate) fn dev_argv(
 }
 
 pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
-    let mut flag = DOWNLOAD_TOPLEVEL_FLAG;
+    download_flag_or(DOWNLOAD_TOPLEVEL_FLAG, user_options)
+}
+
+fn download_flag_or(default: &'static str, user_options: &[String]) -> &'static str {
+    let mut flag = default;
     for option in user_options {
         match option.as_str() {
             DOWNLOAD_ALL_FLAG | "--remote_download_all" => flag = DOWNLOAD_ALL_FLAG,
@@ -269,6 +276,15 @@ pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
         }
     }
     flag
+}
+
+pub(crate) fn checks_with_coverage_download_options(user_options: &[String]) -> Vec<String> {
+    let flag = download_flag_or(DOWNLOAD_MINIMAL_FLAG, user_options);
+    vec![
+        flag.to_owned(),
+        REPORT_DOWNLOAD_REGEX_FLAG.to_owned(),
+        CHECK_DOWNLOAD_REGEX_FLAG.to_owned(),
+    ]
 }
 
 pub(crate) fn report_download_options(user_options: &[String]) -> Vec<String> {

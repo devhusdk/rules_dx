@@ -299,7 +299,9 @@ def _compile_check_impl(target, ctx):
         return [CompileCheckInfo(diagnostics = [], scratch = [], skipped = reason, sources = [], statuses = [], tool = "ocaml")]
     if len(actions) == 0:
         upstream = None
-        if hasattr(attrs, "upstream"):
+        if hasattr(attrs, "checked_upstream"):
+            upstream = single_target(attrs.checked_upstream)
+        elif hasattr(attrs, "upstream"):
             upstream = single_target(attrs.upstream)
         elif ctx.rule.kind in _LINKED_FORTRAN_KINDS:
             for dep in getattr(attrs, "deps", []):
@@ -372,7 +374,7 @@ def _compile_check_edges(ctx):
     """Follows deps only from the cc_binary or cc_test that links a fortran_binary or fortran_test library."""
     if ctx.rule.qualified_kind.rule_name in _LINKED_FORTRAN_KINDS:
         return ["upstream", "deps"]
-    return ["upstream"]
+    return ["checked_upstream", "upstream"]
 
 _cc_admits = quality_helper_admits("cc")
 

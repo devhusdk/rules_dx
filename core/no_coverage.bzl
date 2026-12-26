@@ -1,6 +1,6 @@
 """Transition that builds one dependency edge without coverage instrumentation, with the coverage-only options at their defaults so the edge shares the uninstrumented configuration."""
 
-visibility(["//android/...", "//apple/...", "//cc/...", "//cli/...", "//core/...", "//d/...", "//dotnet/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//ocaml/...", "//php/...", "//qt/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
+visibility(["//android/...", "//apple/...", "//cc/...", "//cli/...", "//core/...", "//d/...", "//dotnet/...", "//fortran/...", "//gazelle/...", "//go/...", "//haskell/...", "//java/...", "//ocaml/...", "//php/...", "//qt/...", "//rego/...", "//rust/...", "//swift/...", "//tools/...", "//zig/..."])
 
 _COVERAGE = "//command_line_option:collect_code_coverage"
 

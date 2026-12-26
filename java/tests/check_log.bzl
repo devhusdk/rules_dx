@@ -1,5 +1,7 @@
 """Runs a compiler check in build actions, so that a test reads the logs and starts no compiler."""
 
+load("//core:no_coverage.bzl", "no_coverage_transition")
+
 visibility("private")
 
 def _check_logs_impl(ctx):
@@ -43,7 +45,7 @@ _check_logs = rule(
         "cases": attr.string_dict(mandatory = True, doc = "The files and options of each case, as JSON."),
         "check": attr.label(mandatory = True, executable = True, cfg = "exec", doc = "The check to run."),
         "compiler": attr.label_list(mandatory = True, allow_files = [".jar"], doc = "The compiler jars."),
-        "data": attr.label_list(allow_files = True, doc = "The files the options name with $(execpath)."),
+        "data": attr.label_list(allow_files = True, cfg = no_coverage_transition, doc = "The files the options name with $(execpath), built without coverage: a compiler that loads an instrumented annotation processor has no JaCoCo runtime."),
         "libraries": attr.string_list(mandatory = True, doc = "Parts of the paths of the compiler jars that are also on the classpath."),
     },
 )

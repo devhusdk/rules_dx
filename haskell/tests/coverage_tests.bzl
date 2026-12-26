@@ -40,6 +40,7 @@ _coverage_on_test = analysistest.make(
 _coverage_off_test = analysistest.make(
     _coverage_impl,
     attrs = {"expect_lcov": attr.bool(default = False)},
+    config_settings = {"//command_line_option:collect_code_coverage": False},
 )
 
 def dx_haskell_coverage_tests(name, target, size):

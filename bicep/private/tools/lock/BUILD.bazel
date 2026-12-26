@@ -1,15 +1,67 @@
-# gazelle:ignore
-
 load("@dx_crates//bicep_lock:data.bzl", "all_crate_deps")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
-    name = "bicep_lock",
-    all_crate_deps = all_crate_deps,
-    test_deps = ["//tools/testing:dx_testing"],
-    test_files = {
-        "GOLDEN": "testdata/golden.lock.json",
-        "MANIFEST": "testdata/manifest.json",
-    },
-    deps = ["//cli/digest:dx_digest"],
+rust_library(
+    name = "bicep_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "bicep_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/digest:dx_digest",
+        "//cli/lock:dx_lock",
+    ],
 )
+
+rust_binary(
+    name = "bicep_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":bicep_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "bicep_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/golden.lock.json",
+        "testdata/manifest.json",
+    ],
+    env = {
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+        "MANIFEST": "$(rootpath testdata/manifest.json)",
+    },
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":bicep_lock_lib",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

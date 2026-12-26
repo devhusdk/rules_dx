@@ -71,6 +71,7 @@ use report::{
 struct Ctx<'input> {
     bazel_code: i32,
     bep: &'input Path,
+    excluded: &'input [String],
     invocation: &'input Invocation,
     joined: Option<&'input Foreign>,
     query_runner: &'input dyn QueryRunner,
@@ -138,6 +139,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         err,
         verb,
         bep,
+        excluded,
         planned_reports,
         failure_reports,
         results_reports,
@@ -154,6 +156,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
     let ctx = Ctx {
         bazel_code,
         bep,
+        excluded,
         invocation,
         joined,
         query_runner,
@@ -211,6 +214,7 @@ fn gather(
         query_runner,
         whole_repo,
         joined,
+        excluded,
         ..
     } = *ctx;
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
@@ -218,7 +222,7 @@ fn gather(
         && read.is_ok()
         && (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED)
     {
-        collect_sources(bep, workspace)
+        collect_sources(bep, workspace, excluded)
     } else {
         Sources::default()
     };
@@ -361,7 +365,7 @@ fn emit_phase(
     });
     let sources_document = account
         .as_ref()
-        .map(|account| sources_report(sources, account));
+        .map(|account| sources_report(sources, account, invocation.coverage_minimums.min));
     let planned = PlannedRun {
         verb,
         suites,
@@ -593,29 +597,21 @@ fn coverage_gates(
         lcov_documents,
     } = *inputs;
     let coverage = verb == WorkflowVerb::Coverage;
+    let enforced = invocation
+        .coverage_minimums
+        .min
+        .filter(|_| !invocation.no_coverage_min);
     let threshold_ok = if coverage {
-        coverage_threshold(
-            invocation.coverage_minimums.min,
-            account,
-            sources,
-            invocation.output,
-            out,
-            err,
-        )?
+        coverage_threshold(enforced, account, sources, invocation.output, out, err)?
     } else {
         true
     };
     if coverage && let Some(account) = account {
-        coverage_summary(
-            account,
-            invocation.coverage_minimums.min.is_none(),
-            invocation.output,
-            err,
-        );
+        coverage_summary(account, enforced.is_none(), invocation.output, err);
     }
     let sources_ok = match account {
         Some(account) => {
-            let enforce = invocation.coverage_minimums.min.is_some();
+            let enforce = enforced.is_some();
             coverage_sources(sources, account, invocation.output, enforce, out, err)? || !enforce
         }
         None => true,

@@ -1,6 +1,7 @@
-load("//core/quality:check_binary.bzl", "check_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -12,13 +13,27 @@ rust_library(
     deps = ["@dx_crates//similar"],
 )
 
-check_binary(
+rust_binary(
     name = "buf_diff",
-    args_as = "os",
-    crates = ["unified_diff"],
-    entry = "unified_diff::run_process",
-    lib = ":diff_lib",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [":diff_lib"],
+)
+
+binary_exit_test(
+    name = "buf_diff_exit_test",
+    args = ["--bogus"],
+    binary = ":buf_diff",
+    exit_code = 2,
     output = "usage: diff -u OLD NEW",
+)
+
+crate_allowlist_test(
+    name = "crate_allowlist_test",
+    size = "small",
+    allowed = ["unified_diff"],
+    required = ["unified_diff"],
+    target_under_test = ":buf_diff",
 )
 
 rust_test(

@@ -1,0 +1,35 @@
+Upstream: aspect-build/rules_js#3010
+Why: npm packages and pnpm itself are patched by Bazel when no patch tool is set, so a host needs no shell or `patch` program to fetch a patched package. Needs the native_patch_in_directory patch of bazel_lib
+
+diff --git a/npm/private/npm_import.bzl b/npm/private/npm_import.bzl
+--- a/npm/private/npm_import.bzl
++++ b/npm/private/npm_import.bzl
+@@ -651,7 +651,7 @@
+     # the patch targets the package.json itself
+     patch(
+         rctx,
+-        patch_tool = rctx.path(rctx.attr.patch_tool) if rctx.attr.patch_tool else "patch",
++        patch_tool = rctx.path(rctx.attr.patch_tool) if rctx.attr.patch_tool else None,
+         patch_args = rctx.attr.patch_args,
+         patch_directory = _EXTRACT_TO_DIRNAME,
+     )
+@@ -1222,7 +1222,7 @@
+     """),
+     "npm_auth_password": attr.string(doc = "Auth password to authenticate with npm. When using Basic authentication."),
+     "npm_auth_username": attr.string(doc = "Auth username to authenticate with npm. When using Basic authentication."),
+-    "patch_tool": attr.label(doc = "The patch tool to use. If not specified, the `patch` from `PATH` is used."),
++    "patch_tool": attr.label(doc = "The patch tool to use. If not specified, Bazel applies the patches itself, unless `patch_args` has other options than `-p`; then the `patch` from `PATH` is used."),
+     "patch_args": attr.string_list(default = ["-p0"], doc = """
+         Arguments to pass to the patch tool.
+ 
+diff --git a/npm/private/pnpm_repository.bzl b/npm/private/pnpm_repository.bzl
+--- a/npm/private/pnpm_repository.bzl
++++ b/npm/private/pnpm_repository.bzl
+@@ -100,7 +100,6 @@
+     patch(
+         rctx,
+         patches = rctx.attr.patches,
+-        patch_tool = "patch",
+         patch_args = rctx.attr.patch_args,
+         patch_directory = "package",
+     )

@@ -818,6 +818,7 @@ single_version_override(
     patches = [
         "//patches/bazel_lib:windows_shell_runfiles.patch",
         "//patches/bazel_lib:watch_patch_files.patch",
+        "//patches/bazel_lib:native_patch_in_directory.patch",
     ],
     version = "3.9.0",
 )
@@ -3451,6 +3452,7 @@ single_version_override(
         "//patches/rules_js:hub_links_text.patch",
         "//patches/rules_js:launcher_bindir.patch",
         "//patches/rules_js:windows_hermetic_launcher.patch",
+        "//patches/rules_js:native_patch.patch",
     ],
     version = "3.6.1",
 )

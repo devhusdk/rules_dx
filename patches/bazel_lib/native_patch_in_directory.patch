@@ -1,0 +1,22 @@
+Upstream: held (bazel-contrib/bazel-lib)
+Why: `patch` applies patches in a `patch_directory` with the patcher of Bazel, so a host needs no shell or `patch` program. `repository_ctx.patch` takes a `directory` since Bazel 9.3
+
+diff --git a/lib/private/patch.bzl b/lib/private/patch.bzl
+--- a/lib/private/patch.bzl
++++ b/lib/private/patch.bzl
+@@ -118,13 +118,13 @@
+     ctx.delete(ctx.path(_REMOTE_PATCH_DIR))
+ 
+     # Apply local patches
+-    if native_patch and _use_native_patch(patch_args) and not patch_directory:
++    if native_patch and _use_native_patch(patch_args):
+         if patch_args:
+             strip = int(patch_args[-1][2:])
+         else:
+             strip = 0
+         for patchfile in patches:
+-            ctx.patch(patchfile, strip)
++            ctx.patch(patchfile, strip, directory = patch_directory or "")
+     else:
+         for patchfile in patches:
+             ctx.read(patchfile)

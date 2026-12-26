@@ -118,7 +118,8 @@ A run over the whole repository names each `# gazelle:resolve`, `resolve_regexp`
 dx does not name:
 
 - any line, when you give a scope smaller than `//...` or a language extension fails.
-- `resolve` and `resolve_regexp` lines of Rust, or of a language dx does not generate.
+- `resolve` and `resolve_regexp` lines of a language dx does not generate.
+- a Rust `resolve` or `resolve_regexp` line that no import uses, but that changes which crate another import gets.
 - lines in the `BUILD` files at or above a directory that your configuration leaves out of the default scope.
 - `exclude` lines in or above a directory with `# gazelle:generation_mode update_only`.
 - `exclude` lines with a wildcard or braces, such as `*.js`.

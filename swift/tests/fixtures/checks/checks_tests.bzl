@@ -15,7 +15,7 @@ def swift_checks_tests(name):
     deps = [":" + library]
     swift_library(name = library, srcs = ["twice.swift"], module_name = "Twice", tags = ["requires-network"])
     swift_library(name = name + "_old_os", srcs = ["twice.swift"], min_os = {"macos": "15.0"})
-    swift_library(name = name + "_no_lint", srcs = ["twice.swift"], tags = ["no-lint"])
+    swift_library(name = name + "_no_lint", srcs = ["twice.swift"], tags = ["negative-fixture", "no-lint"])
     swift_binary(name = name + "_binary", srcs = ["main.swift"], deps = deps)
     swift_test(name = name + "_unit", srcs = ["twice_test.swift"], deps = deps)
     swift_fuzz_test(name = name + "_fuzz", srcs = ["fuzz.swift"], deps = deps)

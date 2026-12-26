@@ -7,8 +7,8 @@ other_home="${RUNNER_TEMP}/other-home"
 other_root="${RUNNER_TEMP}/other-root"
 other_temp="${RUNNER_TEMP}/other-temp"
 mkdir -p "${evidence}" "${bep}"
-read -ra patterns <<< "${DX_SCOPE:?}"
-read -ra flags <<< "${DX_FLAGS-}"
+read -ra patterns <<<"${DX_SCOPE:?}"
+read -ra flags <<<"${DX_FLAGS-}"
 startup=()
 other_drives=()
 profile=("--profile=${evidence}/profile.gz" --noslim_profile --experimental_profile_include_target_label --experimental_profile_include_primary_output)
@@ -56,71 +56,71 @@ reach_host_tools_by_other_paths() {
 }
 
 case "${DX_TASK:?}" in
-  build_scripts)
-    exec bash "${BASH_SOURCE[0]%/*}/build_scripts.sh"
-    ;;
-  check)
-    export BAZEL_CONFIG="${BAZEL_CONFIG-} ${flags[*]}"
-    export DX_PROFILE_DIR="${evidence}/dx-profiles"
-    export DX_RESULTS_DIR="${evidence}/test-results"
-    export SCOPE="--output=json ${patterns[*]}"
-    tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "${evidence}/evidence.log"
-    ;;
-  check_list)
-    unfinished="${RUNNER_TEMP}/check-list/check-list.txt"
-    mkdir -p "${unfinished%/*}"
-    directories=()
-    for pattern in "${patterns[@]}"; do
-      if [[ ${pattern} != //... ]]; then
-        directory="${pattern#//}"
-        directories+=("${directory%/...}")
-      fi
-    done
-    bazel run --noshow_progress //tools/quality/check_coverage -- --record "${unfinished}" ${directories[@]:+"${directories[@]}"} 2>&1 | tee "${evidence}/evidence.log"
-    mv "${unfinished}" "${evidence}/check-list.txt"
-    ;;
-  check_scale_*)
-    measured="${DX_TASK#check_scale_}"
-    case "${measured}" in
-      go | mixed) size=(200 "${measured}" 8192) ;;
-      *) size=("${measured}" go 8192 -- --nobuild) ;;
-    esac
-    unfinished="${RUNNER_TEMP}/check-scale/check-scale.json"
-    mkdir -p "${unfinished%/*}"
-    bazel run --noshow_progress //tools/quality/check_scale -- --record "${unfinished}" "${size[@]}" 2>&1 | tee "${evidence}/evidence.log"
-    mv "${unfinished}" "${evidence}/check-scale.json"
-    ;;
-  coverage)
-    export DX_PROFILE_DIR="${evidence}/dx-profiles"
-    bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "${evidence}/evidence.log"
-    ;;
-  *)
-    if [[ ${DX_RELOCATE-} != true ]]; then
-      build_or_test evidence ""
-      exit 0
+build_scripts)
+  exec bash "${BASH_SOURCE[0]%/*}/build_scripts.sh"
+  ;;
+check)
+  export BAZEL_CONFIG="${BAZEL_CONFIG-} ${flags[*]}"
+  export DX_PROFILE_DIR="${evidence}/dx-profiles"
+  export DX_RESULTS_DIR="${evidence}/test-results"
+  export SCOPE="--output=json ${patterns[*]}"
+  tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "${evidence}/evidence.log"
+  ;;
+check_list)
+  unfinished="${RUNNER_TEMP}/check-list/check-list.txt"
+  mkdir -p "${unfinished%/*}"
+  directories=()
+  for pattern in "${patterns[@]}"; do
+    if [[ ${pattern} != //... ]]; then
+      directory="${pattern#//}"
+      directories+=("${directory%/...}")
     fi
-    build_or_test evidence first.exec.log
-    if [[ ${DX_TASK} == build ]]; then
-      bazel shutdown
-      bazel test --noshow_progress //tools/testing:action_replay_tests 2>&1 | tee "${evidence}/replay.log"
-    fi
-    install_base="$(bazel info install_base)"
-    rm -rf "${relocated_base}" "${other_temp}"
-    mkdir -p "${other_home}" "${other_temp}"
-    startup=("--output_user_root=${install_base%/install/*}" "--output_base=${relocated_base}" --noexperimental_remote_repo_contents_cache --nohome_rc "--bazelrc=${USERPROFILE:-${HOME:?}}/.bazelrc")
-    common+=("--sandbox_writable_path=${other_temp}")
-    profile=()
-    stateless=()
-    (
-      export USER=dx-other LOGNAME=dx-other USERNAME=dx-other
-      export TMPDIR="${other_temp}" TMP="${other_temp}" TEMP="${other_temp}"
-      export HOME="${other_home}" USERPROFILE="${other_home}"
-      export LANG=POSIX TZ=DXT-5:45 JAVA_HOME=/dx-other-java
-      flags+=("--repo_env=JAVA_HOME=${JAVA_HOME}" --repo_contents_cache=)
-      reach_host_tools_by_other_paths
-      build_or_test relocated relocated.exec.log
-      bazel "${startup[@]}" shutdown
-    )
-    bazel run --noshow_progress //tools/testing:determinism_check -- relocated "${evidence}/first.exec.log" "${evidence}/relocated.exec.log" 2>&1 | tee "${evidence}/relocation.txt"
-    ;;
+  done
+  bazel run --noshow_progress //tools/quality/check_coverage -- --record "${unfinished}" ${directories[@]:+"${directories[@]}"} 2>&1 | tee "${evidence}/evidence.log"
+  mv "${unfinished}" "${evidence}/check-list.txt"
+  ;;
+check_scale_*)
+  measured="${DX_TASK#check_scale_}"
+  case "${measured}" in
+  go | mixed) size=(200 "${measured}" 8192) ;;
+  *) size=("${measured}" go 8192 -- --nobuild) ;;
+  esac
+  unfinished="${RUNNER_TEMP}/check-scale/check-scale.json"
+  mkdir -p "${unfinished%/*}"
+  bazel run --noshow_progress //tools/quality/check_scale -- --record "${unfinished}" "${size[@]}" 2>&1 | tee "${evidence}/evidence.log"
+  mv "${unfinished}" "${evidence}/check-scale.json"
+  ;;
+coverage)
+  export DX_PROFILE_DIR="${evidence}/dx-profiles"
+  bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "${evidence}/evidence.log"
+  ;;
+*)
+  if [[ ${DX_RELOCATE-} != true ]]; then
+    build_or_test evidence ""
+    exit 0
+  fi
+  build_or_test evidence first.exec.log
+  if [[ ${DX_TASK} == build ]]; then
+    bazel shutdown
+    bazel test --noshow_progress //tools/testing:action_replay_tests 2>&1 | tee "${evidence}/replay.log"
+  fi
+  install_base="$(bazel info install_base)"
+  rm -rf "${relocated_base}" "${other_temp}"
+  mkdir -p "${other_home}" "${other_temp}"
+  startup=("--output_user_root=${install_base%/install/*}" "--output_base=${relocated_base}" --noexperimental_remote_repo_contents_cache --nohome_rc "--bazelrc=${USERPROFILE:-${HOME:?}}/.bazelrc")
+  common+=("--sandbox_writable_path=${other_temp}")
+  profile=()
+  stateless=()
+  (
+    export USER=dx-other LOGNAME=dx-other USERNAME=dx-other
+    export TMPDIR="${other_temp}" TMP="${other_temp}" TEMP="${other_temp}"
+    export HOME="${other_home}" USERPROFILE="${other_home}"
+    export LANG=POSIX TZ=DXT-5:45 JAVA_HOME=/dx-other-java
+    flags+=("--repo_env=JAVA_HOME=${JAVA_HOME}" --repo_contents_cache=)
+    reach_host_tools_by_other_paths
+    build_or_test relocated relocated.exec.log
+    bazel "${startup[@]}" shutdown
+  )
+  bazel run --noshow_progress //tools/testing:determinism_check -- relocated "${evidence}/first.exec.log" "${evidence}/relocated.exec.log" 2>&1 | tee "${evidence}/relocation.txt"
+  ;;
 esac

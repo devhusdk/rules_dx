@@ -542,5 +542,4 @@ shell_library(
     srcs = [
         "make_bindings.sh",
     ],
-    tags = ["no-format"],
 )

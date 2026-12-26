@@ -8,6 +8,7 @@ elixir_app(
     app_name = "dx_tags_probe",
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -38,10 +39,10 @@ field plain=dx-has-checks
 field plain_upstream=manual
 field plain_upstream_app_file=manual
 field plain_upstream_beam_files=manual
-field tagged=dx-has-checks,manual,no-lint
-field tagged_upstream=dx:no-lint,manual
-field tagged_upstream_app_file=dx:no-lint,manual
-field tagged_upstream_beam_files=dx:no-lint,manual
+field tagged=dx-has-checks,manual,negative-fixture,no-lint
+field tagged_upstream=dx:no-lint,manual,negative-fixture
+field tagged_upstream_app_file=dx:no-lint,manual,negative-fixture
+field tagged_upstream_beam_files=dx:no-lint,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],

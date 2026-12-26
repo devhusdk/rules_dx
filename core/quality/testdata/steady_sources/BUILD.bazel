@@ -19,6 +19,9 @@ exports_files(
 exports_files(
     [
         "dirty.bzl",
+        "dirty.jsonnet",
+        "dirty.nix",
+        "unformatted.typ",
     ],
     visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
 )

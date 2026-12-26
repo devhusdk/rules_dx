@@ -5,16 +5,7 @@ load(
     _dx_lock_check = "dx_lock_check",
 )
 load(
-    "//core/quality:native_config.bzl",
-    _DxNativeConfigInfo = "DxNativeConfigInfo",
-    _dx_tool_config = "dx_tool_config",
-)
-load(
-    "//core/quality:quality_tool.bzl",
-    _dx_quality_tool = "dx_quality_tool",
-)
-load(
-    "//core/quality:source_libraries.bzl",
+    "//core/quality:checked_source_libraries.bzl",
     _css_library = "css_library",
     _cue_library = "cue_library",
     _gherkin_library = "gherkin_library",
@@ -36,6 +27,15 @@ load(
     _typst_library = "typst_library",
     _xml_library = "xml_library",
     _yaml_library = "yaml_library",
+)
+load(
+    "//core/quality:native_config.bzl",
+    _DxNativeConfigInfo = "DxNativeConfigInfo",
+    _dx_tool_config = "dx_tool_config",
+)
+load(
+    "//core/quality:quality_tool.bzl",
+    _dx_quality_tool = "dx_quality_tool",
 )
 load(
     "//core/quality/private:generated_policy.bzl",

@@ -1,0 +1,78 @@
+name: outside-repos
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: outside-repos
+  cancel-in-progress: false
+
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+jobs:
+  build:
+    name: build (dx, the runner and the source archive)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      repos: ${{ steps.bundle.outputs.repos }}
+    env:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          build-dx: true
+          build-dx-targets: //tools/ci/outside_repos:outside_repos_bin //deploy/private/release:source_archive
+      - name: Use the BuildBuddy remote cache
+        run: bash tools/ci/remote_cache_rc.sh
+      - name: Put dx, the runner, Bazelisk and the source archive in one folder
+        id: bundle
+        run: bash tools/ci/outside_repos/bundle.sh
+      - uses: ./.github/actions/upload-scanned
+        with:
+          name: outside-repos-bundle
+          path: ${{ runner.temp }}/bundle
+  run:
+    name: run (${{ matrix.repo }})
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: ${{ fromJSON(needs.build.outputs.repos) }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: outside-repos-bundle
+          path: ${{ runner.temp }}/bundle
+      - name: Unpack the source archive
+        run: tar -xzf "${RUNNER_TEMP}/bundle/rules_dx.tar.gz" --one-top-level="${RUNNER_TEMP}/rules_dx" --strip-components=1
+      - name: Run dx in the repository
+        env:
+          REPO: ${{ matrix.repo }}
+        run: bash "${RUNNER_TEMP}/rules_dx/tools/ci/outside_repos/run.sh"
+      - name: Show the result
+        if: ${{ !cancelled() }}
+        run: cat "${RUNNER_TEMP}/out/report.md" >> "${GITHUB_STEP_SUMMARY}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: outside-repo-${{ matrix.repo }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 7

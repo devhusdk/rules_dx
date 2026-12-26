@@ -15,7 +15,7 @@ def typescript_checks_tests(name):
     config = {"tsconfig": ":tsconfig"}
     typescript_library(name = library, srcs = ["greet.ts"], **config)
     typescript_library(name = name + "_old_os", srcs = ["old_os.ts"], min_os = {"macos": "15.0"}, **config)
-    typescript_library(name = name + "_no_lint", srcs = ["no_lint.ts"], tags = ["no-lint"], **config)
+    typescript_library(name = name + "_no_lint", srcs = ["no_lint.ts"], tags = ["negative-fixture", "no-lint"], **config)
     typescript_library(name = name + "_typecheck_dirty", srcs = ["typecheck_dirty.ts"], tags = ["manual"], **config)
     typescript_binary(name = name + "_binary", srcs = ["main.ts"], **config)
     typescript_test(name = name + "_unit", srcs = ["unit.ts"], main = "unit.js", runner = "node", **config)

@@ -43,7 +43,6 @@ shell_library(
     srcs = [
         "fsharplint.sh",
     ],
-    tags = ["no-format"],
 )
 
 module_srcs(name = "module_srcs")

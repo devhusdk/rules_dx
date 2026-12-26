@@ -2,9 +2,10 @@ extern crate alloc;
 
 #[cfg(test)]
 mod tests {
-    use alloc::collections::BTreeMap;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use configparser::ini::Ini;
-    use dx_path::state::{LOCAL_DIR, PRESET};
+    use core::cell::RefCell;
+    use dx_path::state::{LOCAL_DIR, PRESET, REMOTE_CACHE_RC, USER_BAZELRC};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
     use starlark_syntax as _;
@@ -16,6 +17,7 @@ mod tests {
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
     const WORKSPACE: &str = "/workspace";
     const TEST_CONFIGURATION_OPTIONS: &[&str] = &["--test_env"];
+    const PLATFORM_CONFIGS: &[&str] = &["linux", "macos", "windows"];
     const INI_GLOBAL: &str = "default";
 
     const REASON_CLASSES: &[&str] = &[
@@ -276,19 +278,32 @@ mod tests {
         found
     }
 
-    fn rc_lines(bazelrc: &str) -> Vec<Line> {
+    fn load_root(bazelrc: &str) -> (Vec<Line>, Vec<String>) {
         let workspace = Path::new(WORKSPACE);
         let preset = preset_text();
+        let per_user = [
+            workspace.join(USER_BAZELRC),
+            workspace.join(LOCAL_DIR).join(REMOTE_CACHE_RC),
+        ];
+        let unknown = RefCell::new(Vec::new());
         let read = |path: &Path| {
             if path == workspace.join(".bazelrc") {
                 Some(bazelrc.to_owned())
             } else if path == workspace.join(PRESET) {
                 Some(preset.clone())
             } else {
+                if !per_user.iter().any(|own| own == path) {
+                    unknown.borrow_mut().push(dx_path::posix(path));
+                }
                 None
             }
         };
-        load_rc(&|_| None, workspace, &read, false, &[])
+        let lines = load_rc(&|_| None, workspace, &read, false, &[]);
+        (lines, unknown.into_inner())
+    }
+
+    fn rc_lines(bazelrc: &str) -> Vec<Line> {
+        load_root(bazelrc).0
     }
 
     fn workspace_rc() -> Vec<Line> {
@@ -425,6 +440,138 @@ mod tests {
                 (name, document)
             })
             .collect()
+    }
+
+    fn root_flags(bazelrc: &str) -> Vec<(Option<String>, String)> {
+        let preset: BTreeSet<String> = rc_lines(&format!("import %workspace%/{PRESET}\n"))
+            .iter()
+            .flat_map(flags_of)
+            .collect();
+        rc_lines(bazelrc)
+            .iter()
+            .filter(|line| line.source() != Path::new(WORKSPACE).join(PRESET))
+            .flat_map(|line| {
+                let optional = line
+                    .config()
+                    .filter(|config| !PLATFORM_CONFIGS.contains(config));
+                flags_of(line)
+                    .into_iter()
+                    .map(move |flag| (optional.map(str::to_owned), flag))
+            })
+            .filter(|entry| !preset.contains(&entry.1))
+            .collect()
+    }
+
+    fn flags_of(line: &Line) -> Vec<String> {
+        line.tokens()
+            .iter()
+            .map(|token| format!("{} {token}", section(line)))
+            .collect()
+    }
+
+    fn listed_names(entry: &serde_json::Value, key: &str) -> Vec<String> {
+        match entry[key] {
+            serde_json::Value::String(ref name) => vec![name.clone()],
+            serde_json::Value::Array(ref names) => names
+                .iter()
+                .filter_map(|name| Some(name.as_str()?.to_owned()))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn root_flag_problems(bazelrc: &str, listed: &serde_json::Value) -> Vec<String> {
+        let set = root_flags(bazelrc);
+        let mut configs = BTreeSet::new();
+        let mut flags = BTreeSet::new();
+        let mut problems: Vec<String> = load_root(bazelrc)
+            .1
+            .iter()
+            .map(|path| format!("imports a file this test does not read: {path}"))
+            .collect();
+        for entry in listed.as_array().expect("a list of reasons") {
+            let named = listed_names(entry, "config");
+            let given = listed_names(entry, "flags");
+            if named.is_empty() == given.is_empty() {
+                problems.push(format!("needs either config or flags: {entry}"));
+            }
+            if listed_names(entry, "reason").concat().trim().is_empty() {
+                problems.push(format!("needs a reason: {entry}"));
+            }
+            for config in named {
+                if !configs.insert(config.clone()) {
+                    problems.push(format!("listed twice: config {config}"));
+                }
+            }
+            for flag in given {
+                if !flags.insert(flag.clone()) {
+                    problems.push(format!("listed twice: {flag}"));
+                }
+            }
+        }
+        for entry in &set {
+            let (config, flag) = (entry.0.as_deref(), entry.1.as_str());
+            if !config.is_some_and(|name| configs.contains(name)) && !flags.contains(flag) {
+                problems.push(format!("no reason: {flag}"));
+            }
+        }
+        for config in configs {
+            if !set.iter().any(|entry| entry.0.as_ref() == Some(&config)) {
+                problems.push(format!("not an optional config of .bazelrc: {config}"));
+            }
+        }
+        for flag in flags {
+            if !set.iter().any(|entry| entry.1 == flag) {
+                problems.push(format!("not a flag that only .bazelrc sets: {flag}"));
+            }
+        }
+        problems
+    }
+
+    #[test]
+    fn every_flag_only_the_root_bazelrc_sets_has_a_reason() {
+        let listed: serde_json::Value =
+            serde_json::from_str(&read_runfiles("tools/ci/root_flags.json"))
+                .unwrap_or_else(|error| panic!("tools/ci/root_flags.json: {error}"));
+        let problems = root_flag_problems(&read_runfiles(".bazelrc"), &listed);
+        assert!(
+            problems.is_empty(),
+            "users do not get these flags; ship them in tools/bazelrc or the setup flags of a lang.json, or give a reason in tools/ci/root_flags.json:\n{}",
+            problems.join("\n")
+        );
+    }
+
+    #[test]
+    fn a_root_flag_without_a_reason_and_a_stale_reason_are_found() {
+        let shared = "build --verbose_failures";
+        assert!(
+            preset_text().lines().any(|line| line == shared),
+            "{shared} left the preset"
+        );
+        let bazelrc = format!(
+            "try-import %workspace%/{PRESET}\ntry-import %workspace%/{USER_BAZELRC}\ntry-import %workspace%/{LOCAL_DIR}/{REMOTE_CACHE_RC}\ntry-import %workspace%/tools/more.bazelrc\n{shared}\nbuild:windows --a=1\nbuild --b --c\ntest:own --d\ntest:other --e\n"
+        );
+        let listed = serde_json::json!([
+            {"flags": ["build --b", "build --gone"], "reason": "why"},
+            {"flags": ["build --b"], "reason": " "},
+            {"reason": "why"},
+            {"config": "own", "reason": "why"},
+            {"config": "windows", "reason": "why"},
+        ]);
+        assert_eq!(
+            root_flag_problems(&bazelrc, &listed),
+            [
+                "imports a file this test does not read: /workspace/tools/more.bazelrc",
+                r#"needs a reason: {"flags":["build --b"],"reason":" "}"#,
+                "listed twice: build --b",
+                r#"needs either config or flags: {"reason":"why"}"#,
+                "no reason: build:windows --a=1",
+                "no reason: build --c",
+                "no reason: test:other --e",
+                "not an optional config of .bazelrc: windows",
+                "not a flag that only .bazelrc sets: build --gone",
+            ]
+        );
     }
 
     #[test]

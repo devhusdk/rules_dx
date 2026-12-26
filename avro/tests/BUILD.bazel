@@ -241,7 +241,6 @@ java_test(
     srcs = ["RoundtripTest.java"],
     jvm_flags = ["-Dorg.apache.avro.SERIALIZABLE_PACKAGES=dx.test,dx.avro"],
     main_class = "avro.tests.RoundtripTest",
-    tags = ["no-lint"],
     test_class = "avro.tests.RoundtripTest",
     use_testrunner = False,
     visibility = ["//avro/tests/conformance:__pkg__"],

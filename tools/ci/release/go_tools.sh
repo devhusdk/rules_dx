@@ -17,16 +17,16 @@ for host in "${hosts[@]}"; do
   cp "${root}/${built}" "${asset}"
   chmod 0755 "${asset}"
   case "${host}" in
-    linux-x86_64) wanted=("ELF 64-bit" "x86-64" "statically linked") ;;
-    linux-arm64) wanted=("ELF 64-bit" "aarch64" "statically linked") ;;
-    macos-arm64) wanted=("Mach-O 64-bit" "arm64") ;;
-    macos-x86_64) wanted=("Mach-O 64-bit" "x86_64") ;;
-    windows-x86_64) wanted=("PE32[+]" "x86-64") ;;
-    windows-arm64) wanted=("PE32[+]" "Aarch64|ARM64") ;;
-    *)
-      echo "no file format is known for ${host}" >&2
-      exit 1
-      ;;
+  linux-x86_64) wanted=("ELF 64-bit" "x86-64" "statically linked") ;;
+  linux-arm64) wanted=("ELF 64-bit" "aarch64" "statically linked") ;;
+  macos-arm64) wanted=("Mach-O 64-bit" "arm64") ;;
+  macos-x86_64) wanted=("Mach-O 64-bit" "x86_64") ;;
+  windows-x86_64) wanted=("PE32[+]" "x86-64") ;;
+  windows-arm64) wanted=("PE32[+]" "Aarch64|ARM64") ;;
+  *)
+    echo "no file format is known for ${host}" >&2
+    exit 1
+    ;;
   esac
   kind="$(file -b "${asset}")"
   for token in "${wanted[@]}"; do

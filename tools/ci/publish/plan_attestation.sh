@@ -2,20 +2,20 @@
 set -euo pipefail
 tag="${RELEASE_TAG:?}"
 bundle=dx-sha256sums.txt.sigstore.json
-if ! gh release view "${tag}" > /dev/null 2>&1; then
+if ! gh release view "${tag}" >/dev/null 2>&1; then
   echo "No release for ${tag}. Create the draft first (see RELEASING.md), then re-run this workflow with the tag." >&2
   exit 1
 fi
 assets="$(gh release view "${tag}" --json assets --jq '.assets[].name')"
-if grep -Fxq "${bundle}" <<< "${assets}"; then
+if grep -Fxq "${bundle}" <<<"${assets}"; then
   for file in "${bundle}" "rules_dx-${tag#v}.tar.gz.intoto.jsonl" "rules_dx-${tag#v}.docs.tar.gz.intoto.jsonl"; do
-    if grep -Fxq "${file}" <<< "${assets}"; then
+    if grep -Fxq "${file}" <<<"${assets}"; then
       gh release download "${tag}" --pattern "${file}" --dir out
     fi
   done
-  echo "attest=false" >> "${GITHUB_OUTPUT:?}"
+  echo "attest=false" >>"${GITHUB_OUTPUT:?}"
 elif [[ ${GITHUB_REF:?} == "refs/tags/${tag}" ]]; then
-  echo "attest=true" >> "${GITHUB_OUTPUT:?}"
+  echo "attest=true" >>"${GITHUB_OUTPUT:?}"
 else
   echo "Refusing to sign from ${GITHUB_REF}; dispatch with --ref ${tag}." >&2
   exit 1

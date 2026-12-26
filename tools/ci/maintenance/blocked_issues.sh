@@ -19,16 +19,16 @@ This issue has the \`blocked\` label but no \`Blocked on:\` line in its body. Ad
 
 check_release() {
   local issue=$1 repo=$2 number=$3 sha tag status
-  sha="$(gh api "repos/${repo}/pulls/${number}" --jq 'select(.merged_at != null) | .merge_commit_sha' 2> /dev/null)" || sha=
+  sha="$(gh api "repos/${repo}/pulls/${number}" --jq 'select(.merged_at != null) | .merge_commit_sha' 2>/dev/null)" || sha=
   if [[ -z ${sha} ]]; then
     return
   fi
-  tag="$(gh api "repos/${repo}/releases/latest" --jq .tag_name 2> /dev/null)" || tag=
+  tag="$(gh api "repos/${repo}/releases/latest" --jq .tag_name 2>/dev/null)" || tag=
   if [[ -z ${tag} ]]; then
     echo "::warning title=No release to check::#${issue}: ${repo} has no latest GitHub release"
     return
   fi
-  status="$(gh api "repos/${repo}/compare/${tag}...${sha}" --jq .status 2> /dev/null)" || status=
+  status="$(gh api "repos/${repo}/compare/${tag}...${sha}" --jq .status 2>/dev/null)" || status=
   if [[ ${status} == behind || ${status} == identical ]]; then
     settled=true
     how="released in ${tag}"
@@ -37,7 +37,7 @@ check_release() {
 
 check_closed() {
   local repo=$1 number=$2
-  settled="$(gh api "repos/${repo}/issues/${number}" --jq 'if .pull_request then (.pull_request.merged_at != null) else (.state == "closed") end' 2> /dev/null)" || settled=unknown
+  settled="$(gh api "repos/${repo}/issues/${number}" --jq 'if .pull_request then (.pull_request.merged_at != null) else (.state == "closed") end' 2>/dev/null)" || settled=unknown
   how=closed
 }
 
@@ -80,7 +80,7 @@ while IFS=$'\t' read -r issue line <&3; do
   all_settled=true
   written=
   for entry in "${refs[@]}"; do
-    read -r repo number ref <<< "${entry}"
+    read -r repo number ref <<<"${entry}"
     settled=false
     how=
     if [[ ${release} == true && ${repo,,} != "${GH_REPO,,}" ]]; then
@@ -97,4 +97,4 @@ while IFS=$'\t' read -r issue line <&3; do
     gh issue comment "${issue}" --body "Unblocked: ${written}"
     gh issue edit "${issue}" --remove-label blocked
   fi
-done 3<<< "${issues}"
+done 3<<<"${issues}"

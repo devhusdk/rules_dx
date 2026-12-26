@@ -5,18 +5,18 @@ load("//core/testing:defs.bzl", "starlark_test")
 visibility("private")
 
 EXPECTED_OBSERVATIONS = """subject //core/quality/testdata:fixture_real_cc_hinted_subject
-field dx_count=1
-field dx_results=fixture_real_cc_hinted-real-format-cc.pb
+field dx_count=3
+field dx_results=fixture_real_cc_hinted-real-format-cc.pb,fixture_real_cc_hinted-real-lint-cc.pb,fixture_real_cc_hinted-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_cc_hinted
 subject //core/quality/testdata:fixture_real_cc_subject
-field dx_count=1
-field dx_results=fixture_real_cc-real-format-cc.pb
+field dx_count=3
+field dx_results=fixture_real_cc-real-format-cc.pb,fixture_real_cc-real-lint-cc.pb,fixture_real_cc-real-lint-text.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_cc
 subject //core/quality/testdata:fixture_real_delim_python_subject
-field dx_count=2
-field dx_results=fixture_real_delim_python-real-format-py.pb,fixture_real_delim_python-real-typecheck-py.pb
+field dx_count=4
+field dx_results=fixture_real_delim_python-real-format-py.pb,fixture_real_delim_python-real-lint-py.pb,fixture_real_delim_python-real-lint-text.pb,fixture_real_delim_python-real-typecheck-py.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_delim_python
 subject //core/quality/testdata:fixture_real_external_subject

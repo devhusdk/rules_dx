@@ -29,12 +29,12 @@ def foreign_lock_sbom_tests(name):
     sbom(
         name = name + "_target",
         artifact = ":app",
-        pnpm_lock = "uv.lock",
+        pnpm_lock = "//deploy/private/pypi_attestations:uv.lock",
         tags = ["manual"],
     )
     failure_test(
         name = name,
         size = "small",
         target = ":" + name + "_target",
-        expected_failure_substring = "//deploy/private/sbom_demo:%s_target: pnpm_lock is deploy/private/sbom_demo/uv.lock, but sbom reads only pnpm-lock.yaml" % name,
+        expected_failure_substring = "//deploy/private/sbom_demo:%s_target: pnpm_lock is deploy/private/pypi_attestations/uv.lock, but sbom reads only pnpm-lock.yaml" % name,
     )

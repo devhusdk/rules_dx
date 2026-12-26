@@ -104,7 +104,7 @@ func TestHelpersGoOnlyToTheEntriesThatReachThem(t *testing.T) {
 		"test/unused.dart":            "import 'package:undeclared/undeclared.dart';\n",
 		"test/listed.dart":            "",
 	}
-	want := []string{
+	shared := []string{
 		"dart_binary greet_bin main=bin/greet.dart srcs=bin/src/native.dart,bin/src/run.dart,bin/src/stub.dart",
 		"dart_binary other main=bin/other.dart srcs=",
 		"dart_library greet main= srcs=lib/greet.dart",
@@ -123,7 +123,7 @@ func TestHelpersGoOnlyToTheEntriesThatReachThem(t *testing.T) {
 		"own library":      {"dart_library(name = \"listed\", srcs = [\"test/listed.dart\"])\n", []string{plain, "dart_library listed main= srcs=test/listed.dart"}, []string{"test/unused.dart"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			want := slices.Sorted(slices.Values(append(slices.Clone(want), tc.rules...)))
+			want := slices.Sorted(slices.Values(append(slices.Clone(shared), tc.rules...)))
 			common.TakeSkippedFiles()
 			result, errs := generate(t, files, tc.build)
 			if len(errs) > 0 {

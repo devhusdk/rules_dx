@@ -88,6 +88,7 @@ func newLang() *typescriptLang {
 			return isSupported(src) || (common.IsAssetSource(src) && !IsDeclaration(src))
 		},
 		IsTestSource: func(src string) bool { return isSupported(src) && IsTestFile(src) },
+		Places:       isSupported,
 		Identity: func(src string) string {
 			if isSupported(src) {
 				return ModuleName(src)
@@ -264,7 +265,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			continue
 		}
 		keepsLibrary[p.Src] = true
-		if !p.Entry || common.CoveredBinary(left.File, binaryKind, binary, servesEntry(left.File, p.Src)) {
+		if !p.Entry || common.CoveredBinary(left, typescriptKinds, binaryKind, binary, p.Src) {
 			continue
 		}
 		holder, covered := common.JSBinaryHolder(left, binaryKind, binary, p.Src, own)
@@ -324,9 +325,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			if jest.HasCustomRunner(p) {
 				continue
 			}
-			r, err := jest.Rule(p)
-			if err != nil {
-				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+			r, generated := jest.Rule(p, languageName, rep)
+			if !generated {
 				return language.GenerateResult{}
 			}
 			setTSConfig(args.File, r, tsconfig)
@@ -369,7 +369,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
 	if err != nil {
-		common.FailManifest(rep, languageName, err)
+		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
 	if member {
@@ -480,10 +480,6 @@ func allHaveTSConfig(args language.GenerateArgs, plans []common.JSSource) bool {
 		}
 	}
 	return true
-}
-
-func servesEntry(file *rule.File, entry string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool { return slices.Equal(common.BinaryMain(file, r), []string{entry}) }
 }
 
 func importedEntries(rel string, plans []common.JSSource) map[string]bool {

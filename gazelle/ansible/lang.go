@@ -33,6 +33,7 @@ func NewLanguage() language.Language {
 		DefsPackage:         "ansible:defs.bzl",
 		ImportAttr:          "srcs",
 		IsImportSource:      isYAML,
+		Places:              func(string) bool { return false },
 		IsStdLib:            isBuiltinCollection,
 		Lookups:             lookups,
 		External:            ecosystem,
@@ -108,23 +109,8 @@ func (l *ansibleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.R
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
 
-func listedElsewhere(file *rule.File) map[string]bool {
-	listed := map[string]bool{}
-	if file == nil {
-		return listed
-	}
-	for _, r := range file.Rules {
-		if r.Kind() == LibraryKind && r.Name() != targetName {
-			for _, name := range common.LocalSources(file, r, "srcs") {
-				listed[name] = true
-			}
-		}
-	}
-	return listed
-}
-
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	s := newScanner(args, rep, listedElsewhere(args.File))
+	s := newScanner(args, kinds, rep)
 	s.discover()
 	entries := common.NewEntries(args, kinds)
 	r := s.library(entries)

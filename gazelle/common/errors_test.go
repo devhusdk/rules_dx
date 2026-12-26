@@ -46,11 +46,16 @@ func TestSortErrorsDedups(t *testing.T) {
 		{Language: "cc", Message: "y"},
 		{Language: "go", Package: InPackage("b"), Message: "x"},
 		{Language: "go", Package: InPackage("a"), Message: "z"},
+		{Language: "cc", Package: InPackage("c"), Message: "same text, other package"},
+		{Language: "go", Package: InPackage("d"), Message: "same text, other package"},
+		{Language: "typescript", Package: InPackage("d"), Message: "same text, other package"},
 	}
 	want := []GenerationError{
 		{Language: "cc", Message: "y"},
+		{Language: "cc", Package: InPackage("c"), Message: "same text, other package"},
 		{Language: "go", Package: InPackage("a"), Message: "z"},
 		{Language: "go", Package: InPackage("b"), Message: "x"},
+		{Language: "go", Package: InPackage("d"), Message: "same text, other package"},
 	}
 	if got := SortErrors(in); !reflect.DeepEqual(got, want) {
 		t.Fatalf("SortErrors = %+v, want %+v", got, want)

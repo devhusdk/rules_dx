@@ -11,3 +11,7 @@ serde_json = "1"
 [lib]
 name = "quality_preflight"
 path = "src/lib.rs"
+
+[[bin]]
+name = "terraform_preflight"
+path = "src/main.rs"

@@ -23,6 +23,7 @@ exports_files(
     ["upstream.json"],
     visibility = [
         "//docs:__pkg__",
+        "//gazelle/common:__pkg__",
         "//tools/docs/site:__pkg__",
     ],
 )

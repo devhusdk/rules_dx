@@ -88,7 +88,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 - `resolver` labels one runnable rules_dx target. dx runs `bazel run <resolver> -- --dir <set directory>`, plus `--check` to compare only.
 - A `dx_subcommand` resolver target runs `dx <lang>_lock` from the prebuilt dx, each `path_args` entry as `<flag>=<absolute path>`.
-- A lock tool is the `resolver` label in `lang.json` and one `lock_tool()` call (`cli/lock/lock_tool.bzl`) in that package. The `dx <lang>_lock` subcommand, its prebuilt label and the package's access to the lock crates follow from the label.
+- A lock tool is the `resolver` label in `lang.json` and that package's crate `<lang>_lock`, its binary, and the `dx_subcommand` target `lock`. The `dx <lang>_lock` subcommand, its prebuilt label and the package's access to the lock crates follow from the label.
 - No user BUILD file declares a lock, pin, resolve or digest target. Gazelle writes one `dx_lock_check` target per set, `<set>_lock_check`, in the nearest package at or above the lock.
 - `dx generate --apply` runs the step for a set with a missing or stale lock, `dx update` to move versions, and the `<set>_lock_check` validation action fails a build that reaches a stale lock.
 - A dx class lock is stale when an `inputs` file has another sha256. For upstream class the resolver's frozen mode decides.

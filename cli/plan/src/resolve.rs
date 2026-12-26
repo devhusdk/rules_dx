@@ -23,7 +23,6 @@ pub mod test_map;
 pub mod types;
 
 pub use checks::{Checks, SelectedChecks, opt_out_tag};
-pub use classify::first_line;
 pub(crate) use classify::{
     classify_generate_scopes, classify_scopes, files_graph, no_owner_error, parse_owners,
 };

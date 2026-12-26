@@ -93,13 +93,15 @@ impl RuleGraph {
             None
         } else {
             let failure = QueryFailure::exited(&result, workspace);
-            let packages = broken_packages(workspace, &result.stderr)
-                .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
+            let broken = broken_packages(workspace, &result.stderr);
+            if broken.main.is_empty() && !broken.has_external {
+                return Err(ResolveError::query(expression, failure));
+            }
             Some(Unloaded {
                 errors: LoadErrors::read(workspace, &result.stderr),
                 expression: expression.to_owned(),
                 failure,
-                packages,
+                packages: broken.main,
             })
         };
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();

@@ -51,12 +51,6 @@ fn dir_pattern(rel: &str) -> String {
     }
 }
 
-#[must_use]
-#[inline]
-pub fn first_line(bytes: &[u8]) -> String {
-    dx_output::first_diagnostic_line(bytes, 300, "no Bazel diagnostic")
-}
-
 pub(crate) fn parse_owners(stdout: &[u8], label: &str) -> Result<Vec<String>, ResolveError> {
     use core::str;
     let text = str::from_utf8(stdout).ok().ok_or_else(|| {

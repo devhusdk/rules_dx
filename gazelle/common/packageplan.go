@@ -49,6 +49,7 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if err != nil {
 		return fail(err)
 	}
+	srcs, tests = Placeable(args, kinds, srcs), Placeable(args, kinds, tests)
 	var programs []PlannedRule
 	if plan.Programs != nil {
 		if programs, err = plan.Programs(); err != nil {

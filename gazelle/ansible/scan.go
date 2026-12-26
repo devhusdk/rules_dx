@@ -12,6 +12,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"go.yaml.in/yaml/v3"
 )
@@ -60,6 +61,7 @@ type expressionVisit struct {
 
 type scanner struct {
 	args        language.GenerateArgs
+	kinds       map[string]rule.KindInfo
 	rep         common.Reporter
 	listed      map[string]bool
 	srcs        map[string]bool
@@ -72,11 +74,14 @@ type scanner struct {
 	failed      bool
 }
 
-func newScanner(args language.GenerateArgs, rep common.Reporter, listed map[string]bool) *scanner {
+func newScanner(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *scanner {
 	return &scanner{
-		args:        args,
-		rep:         rep,
-		listed:      listed,
+		args:  args,
+		kinds: kinds,
+		rep:   rep,
+		listed: common.FileOwners(args, kinds).Where(func(o common.Owner) bool {
+			return o.Ours() && o.Kind == LibraryKind && o.Name != targetName && o.Attr == "srcs"
+		}),
 		srcs:        map[string]bool{},
 		refs:        map[string]common.ImportRef{},
 		hints:       map[string]string{},
@@ -235,7 +240,7 @@ func (s *scanner) playbooks() []string {
 			s.unreadable(path.Join(s.args.Rel, name), err)
 		}
 	}
-	return out
+	return common.Placeable(s.args, s.kinds, out)
 }
 
 func (s *scanner) lists(name string) bool {

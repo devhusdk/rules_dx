@@ -533,7 +533,7 @@ func TestHandwrittenNifSourceNotClaimed(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pkg/demo/probe_nif.c", "int x;\n")
 	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
-		[]byte("erlang_nif(name = \"probe_nif\", srcs = [\"probe_nif.c\"])\n"))
+		[]byte("load(\"@rules_dx//erlang:defs.bzl\", \"erlang_nif\")\n\nerlang_nif(name = \"probe_nif\", srcs = [\"probe_nif.c\"])\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

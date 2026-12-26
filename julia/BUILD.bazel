@@ -19,6 +19,7 @@ real_source_target(
     links = [
         "//docs:bazel-for-dx-users.md",
         "//docs:cli/commands/quality.md",
+        "//docs:own-cc-toolchain.md",
     ],
     markdown_srcs = ["README.md"],
     starlark_srcs = [

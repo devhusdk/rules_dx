@@ -271,8 +271,11 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	var claimants []common.Claimant
 	heads := newHeadCache(args, rep)
 	entries := common.NewEntries(args, kinds)
+	owners := common.FileOwners(args, kinds)
 	for _, f := range families {
-		listed := listedElsewhere(args.File, f)
+		listed := owners.Where(func(o common.Owner) bool {
+			return o.Ours() && o.Kind == f.kind && o.Name != f.target && o.Attr == "srcs"
+		})
 		var srcs []string
 		for _, name := range args.RegularFiles {
 			if f.matches(name, heads) && !listed[name] {
@@ -663,21 +666,6 @@ func ociStale(existing *rule.Rule, images []string) bool {
 	return existing.AttrString("image") == ":"+image && !slices.Contains(images, image)
 }
 
-func listedElsewhere(file *rule.File, f family) map[string]bool {
-	listed := map[string]bool{}
-	if file == nil {
-		return listed
-	}
-	for _, r := range file.Rules {
-		if r.Kind() == f.kind && r.Name() != f.target {
-			for _, name := range common.LocalSources(file, r, "srcs") {
-				listed[name] = true
-			}
-		}
-	}
-	return listed
-}
-
 type ownershipLang struct {
 	*common.SingleLang
 }
@@ -709,6 +697,7 @@ func NewLanguage() language.Language {
 		IndexKinds:     index[1:],
 		ImportAttr:     "srcs",
 		IsImportSource: func(string) bool { return true },
+		Places:         func(string) bool { return false },
 		UnresolvedHint: "ownership rules have no dependencies",
 		Generate:       generate,
 	})}

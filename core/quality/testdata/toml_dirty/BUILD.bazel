@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "toml_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -10,14 +10,14 @@ exports_files(
     ],
 )
 
-real_source_target(
+toml_library(
     name = "unformatted",
+    srcs = ["unformatted.toml"],
     tags = ["manual"],
-    toml_srcs = ["unformatted.toml"],
 )
 
-real_source_target(
+toml_library(
     name = "broken",
+    srcs = ["broken.toml"],
     tags = ["manual"],
-    toml_srcs = ["broken.toml"],
 )

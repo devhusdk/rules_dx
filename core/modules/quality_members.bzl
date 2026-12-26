@@ -175,6 +175,7 @@ QUALITY_CARRIERS = [
     "//cmake/private:defs.bzl",
     "//core/quality/testdata:attribute_shapes.bzl",
     "//core/quality/testdata:consumer_forward.bzl",
+    "//core/quality/testdata:joined_sources.bzl",
     "//core/quality/testdata:real_aspect_subject.bzl",
     "//core/quality/testdata:real_typecheck_subject.bzl",
     "//core/quality/testdata:tool_override_tests.bzl",

@@ -1,6 +1,6 @@
 """Repository GitHub metadata corpus."""
 
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "shell_library", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -72,9 +72,9 @@ module_srcs(
     ],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "actions/free-disk-report/report.sh",
         "actions/ios-simulator/boot.sh",
         "actions/setup-bazel/build_dx.sh",
@@ -82,10 +82,7 @@ real_source_target(
         "actions/setup-bazel/startup.sh",
         "actions/setup-bazel/windows.sh",
     ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
+    tags = ["no-format"],
 )
 
 yaml_library(

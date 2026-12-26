@@ -376,7 +376,7 @@ _api_spec_library_test = _schema_library_test({"api_spec": ["clean.yaml"], "api_
 
 _cloudformation_library_test = _schema_library_test({"cloudformation": ["clean.yaml"]})
 
-_github_workflow_test = _schema_library_test({"github_workflow": ["clean.yaml"]})
+_github_workflow_test = _schema_library_test({"github_workflow": ["dx-update.yml"]})
 
 _helm_library_test = _schema_library_test({"helm": ["Chart.yaml", "cm.yaml", "values.yaml"]}, unchecked = ["cm.yaml"])
 

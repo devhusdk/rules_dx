@@ -1,6 +1,7 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "go_module_library", "html_template_library", "latex_library", "toml_library", "typst_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
+load("//haskell:defs.bzl", "haskell_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -20,74 +21,79 @@ exports_files(
     visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
 )
 
-real_source_target(
+typst_library(
     name = "typst_clean",
-    typst_srcs = ["clean.typ"],
+    srcs = ["clean.typ"],
 )
 
-real_source_target(
+typst_library(
     name = "typst_dirty",
-    typst_srcs = ["dirty.typ"],
+    srcs = ["dirty.typ"],
 )
 
-real_source_target(
+typst_library(
     name = "typst_today",
-    typst_srcs = ["today.typ"],
+    srcs = ["today.typ"],
 )
 
-real_source_target(
+latex_library(
     name = "latex_clean",
-    latex_srcs = ["clean.tex"],
+    srcs = ["clean.tex"],
 )
 
-real_source_target(
+latex_library(
     name = "latex_dirty",
-    latex_srcs = ["dirty.tex"],
+    srcs = ["dirty.tex"],
 )
 
-real_source_target(
+latex_library(
     name = "latex_unformatted",
-    latex_srcs = ["unformatted.tex"],
+    srcs = ["unformatted.tex"],
 )
 
-real_source_target(
+haskell_library(
     name = "haskell_clean",
-    haskell_srcs = ["Clean.hs"],
+    srcs = ["Clean.hs"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
-real_source_target(
+haskell_library(
     name = "haskell_dirty",
-    haskell_srcs = ["Dirty.hs"],
+    srcs = ["Dirty.hs"],
+    warnings_as_errors = False,
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
-real_source_target(
+haskell_library(
     name = "haskell_unformatted",
-    haskell_srcs = ["Unformatted.hs"],
+    srcs = ["Unformatted.hs"],
+    warnings_as_errors = False,
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
-real_source_target(
+html_template_library(
     name = "html_template_clean",
-    html_template_srcs = ["clean.jinja"],
+    srcs = ["clean.jinja"],
 )
 
-real_source_target(
+html_template_library(
     name = "html_template_dirty",
-    html_template_srcs = ["dirty.jinja"],
+    srcs = ["dirty.jinja"],
 )
 
-real_source_target(
+html_template_library(
     name = "html_template_unformatted",
-    html_template_srcs = ["unformatted.jinja"],
+    srcs = ["unformatted.jinja"],
 )
 
-real_source_target(
+toml_library(
     name = "toml_clean",
-    toml_srcs = ["clean.toml"],
+    srcs = ["clean.toml"],
 )
 
-real_source_target(
+toml_library(
     name = "toml_dirty",
-    toml_srcs = ["dirty.toml"],
+    srcs = ["dirty.toml"],
 )
 
 dx_tool_config(
@@ -96,30 +102,30 @@ dx_tool_config(
     tool = "typos",
 )
 
-real_source_target(
+toml_library(
     name = "toml_with_word_list",
-    aspect_hints = [":word_list"],
-    tags = ["manual"],
-    toml_srcs = [
+    srcs = [
         "spelling.toml",
         "word_list.toml",
     ],
-)
-
-real_source_target(
-    name = "toml_unformatted",
+    aspect_hints = [":word_list"],
     tags = ["manual"],
-    toml_srcs = ["unformatted.toml"],
 )
 
-real_source_target(
+toml_library(
+    name = "toml_unformatted",
+    srcs = ["unformatted.toml"],
+    tags = ["manual"],
+)
+
+go_module_library(
     name = "go_mod_clean",
-    go_module_srcs = ["mod_clean/go.mod"],
+    srcs = ["mod_clean/go.mod"],
 )
 
-real_source_target(
+go_module_library(
     name = "go_mod_unformatted",
-    go_module_srcs = ["mod_dirty/go.mod"],
+    srcs = ["mod_dirty/go.mod"],
     tags = ["manual"],
 )
 

@@ -1,12 +1,27 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//ansible:defs.bzl", "ansible_library")
 load("//api_spec:defs.bzl", "api_spec_library")
+load("//asciidoc:defs.bzl", "asciidoc_library")
+load("//bicep:defs.bzl", "bicep_library")
+load("//cc:defs.bzl", dx_cc_library = "cc_library")
+load("//cloudformation:defs.bzl", "cloudformation_library")
+load("//cmake:defs.bzl", "cmake_library")
+load("//core:defs.bzl", "cue_library", "html_template_library", "json_library", "jsonnet_library", "jupyter_library", "latex_library", "nix_library", "pkl_library", "toml_library", "typst_library", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
-load("//kubernetes:defs.bzl", "kubernetes_schemas")
+load("//haskell:defs.bzl", "haskell_binary")
+load("//javascript:defs.bzl", "javascript_library")
+load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
+load("//lua:defs.bzl", "lua_library")
+load("//make:defs.bzl", "make_library")
+load("//python:defs.bzl", "python_library")
+load("//rego:defs.bzl", "rego_library")
+load("//rst:defs.bzl", "rst_library")
+load("//terraform:defs.bzl", "terraform_library")
 
 package(default_visibility = [
     "//core/quality/testdata:__pkg__",
@@ -386,32 +401,28 @@ dx_tool_config(
     tool = "clang_tidy",
 )
 
-real_source_target(
+dx_cc_library(
     name = "clean_c",
+    srcs = ["clean.c"],
     aspect_hints = [":consumer_clang_tidy_config"],
-    c_srcs = ["clean.c"],
-    tags = ["corpus"],
 )
 
-real_source_target(
+javascript_library(
     name = "clean_js",
+    srcs = ["clean.js"],
     aspect_hints = [
         ":consumer_eslint_config",
     ],
-    javascript_srcs = ["clean.js"],
-    tags = ["corpus"],
 )
 
-real_source_target(
+json_library(
     name = "clean_json",
-    json_srcs = ["clean.json"],
-    tags = ["corpus"],
+    srcs = ["clean.json"],
 )
 
-real_source_target(
+toml_library(
     name = "clean_toml",
-    tags = ["corpus"],
-    toml_srcs = ["clean.toml"],
+    srcs = ["clean.toml"],
 )
 
 real_source_target(
@@ -445,9 +456,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+terraform_library(
     name = "clean_terraform",
-    terraform_srcs = [":terraform_module"],
+    srcs = [":terraform_module"],
 )
 
 quality_family(
@@ -469,9 +480,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+cue_library(
     name = "clean_cue",
-    cue_srcs = [":cue_module"],
+    srcs = [":cue_module"],
 )
 
 quality_family(
@@ -493,9 +504,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+jsonnet_library(
     name = "clean_jsonnet",
-    jsonnet_srcs = [":jsonnet_module"],
+    srcs = [":jsonnet_module"],
 )
 
 quality_family(
@@ -517,9 +528,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+typst_library(
     name = "clean_typst",
-    typst_srcs = [":typst_module"],
+    srcs = [":typst_module"],
 )
 
 quality_family(
@@ -539,9 +550,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+latex_library(
     name = "clean_latex",
-    latex_srcs = [":latex_module"],
+    srcs = [":latex_module"],
 )
 
 quality_family(
@@ -558,9 +569,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+yaml_library(
     name = "clean_yaml",
-    yaml_srcs = [":yaml_module"],
+    srcs = [":yaml_module"],
 )
 
 quality_family(
@@ -580,9 +591,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+make_library(
     name = "clean_make",
-    make_srcs = [":make_module"],
+    srcs = [":make_module"],
 )
 
 quality_family(
@@ -602,9 +613,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+cmake_library(
     name = "clean_cmake",
-    cmake_srcs = [":cmake_module"],
+    srcs = [":cmake_module"],
 )
 
 quality_family(
@@ -640,14 +651,14 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+nix_library(
     name = "clean_nix",
-    nix_srcs = [":nix_module"],
+    srcs = [":nix_module"],
 )
 
-real_source_target(
+jupyter_library(
     name = "clean_jupyter",
-    jupyter_srcs = [":jupyter_module"],
+    srcs = [":jupyter_module"],
 )
 
 quality_family(
@@ -683,10 +694,10 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+kubernetes_library(
     name = "clean_kubernetes",
+    srcs = [":kubernetes_module"],
     aspect_hints = [":kubernetes_schemas"],
-    kubernetes_srcs = [":kubernetes_module"],
 )
 
 quality_family(
@@ -703,9 +714,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+ansible_library(
     name = "clean_ansible",
-    ansible_srcs = [":ansible_module"],
+    srcs = [":ansible_module"],
 )
 
 quality_family(
@@ -719,9 +730,9 @@ quality_family(
     ],
 )
 
-real_source_target(
+bicep_library(
     name = "clean_bicep",
-    bicep_srcs = ["bicep_module/main.bicep"],
+    srcs = ["bicep_module/main.bicep"],
 )
 
 quality_family(
@@ -750,9 +761,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+cloudformation_library(
     name = "clean_cloudformation",
-    cloudformation_srcs = [":cloudformation_module"],
+    srcs = [":cloudformation_module"],
 )
 
 quality_family(
@@ -769,9 +780,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+html_template_library(
     name = "clean_html_template",
-    html_template_srcs = [":html_template_module"],
+    srcs = [":html_template_module"],
 )
 
 filegroup(
@@ -783,9 +794,11 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+haskell_binary(
     name = "clean_haskell",
-    haskell_srcs = [":haskell_module"],
+    srcs = [":haskell_module"],
+    src_strip_prefix = "haskell_module",
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 quality_family(
@@ -805,9 +818,9 @@ filegroup(
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+pkl_library(
     name = "clean_pkl",
-    pkl_srcs = [":pkl_module"],
+    srcs = [":pkl_module"],
 )
 
 quality_family(
@@ -818,9 +831,9 @@ quality_family(
     typecheck = ["luals"],
 )
 
-real_source_target(
+lua_library(
     name = "clean_lua",
-    lua_srcs = ["lua_module/greet.lua"],
+    srcs = ["lua_module/greet.lua"],
 )
 
 quality_family(
@@ -890,9 +903,9 @@ quality_family(
     typecheck = ["opa"],
 )
 
-real_source_target(
+rego_library(
     name = "clean_rego",
-    rego_srcs = ["rego_module/greet/greet.rego"],
+    srcs = ["rego_module/greet/greet.rego"],
 )
 
 quality_family(
@@ -911,9 +924,9 @@ filegroup(
     ],
 )
 
-real_source_target(
+rst_library(
     name = "clean_rst",
-    rst_srcs = [":rst_module"],
+    srcs = [":rst_module"],
 )
 
 quality_family(
@@ -951,9 +964,9 @@ filegroup(
     ],
 )
 
-real_source_target(
+asciidoc_library(
     name = "clean_asciidoc",
-    asciidoc_srcs = [":asciidoc_module"],
+    srcs = [":asciidoc_module"],
 )
 
 quality_family(
@@ -1002,9 +1015,9 @@ workspace_policy(
     families = [":python_unknown_typecheck_family"],
 )
 
-real_source_target(
+python_library(
     name = "policy_bound_py",
-    python_srcs = ["clean.py"],
+    srcs = ["clean.py"],
 )
 
 dx_generated_policy(
@@ -1016,10 +1029,10 @@ cc_library(
     srcs = ["clean.c"],
 )
 
-real_source_target(
+python_library(
     name = "hinted_py",
+    srcs = ["clean.py"],
     aspect_hints = [":target_ruff_config"],
-    python_srcs = ["clean.py"],
 )
 
 dx_tool_config(
@@ -1060,38 +1073,38 @@ config_setting(
     flag_values = {"//config:workspace": ":shared_policy"},
 )
 
-real_source_target(
+json_library(
     name = "config_is_source",
+    srcs = ["checked_config/biome.json"],
     aspect_hints = [":biome_source_config"],
-    json_srcs = ["checked_config/biome.json"],
 )
 
-real_source_target(
+json_library(
     name = "config_over_source",
+    srcs = ["config_source/biome.json"],
     aspect_hints = select({
         ":uses_shared_policy": [":renamed_biome_config"],
         "//conditions:default": [],
     }),
-    json_srcs = ["config_source/biome.json"],
     tags = ["manual"],
 )
 
-real_source_target(
+json_library(
     name = "config_behind_source",
+    srcs = ["config_source/biome.json"],
     aspect_hints = select({
         ":uses_shared_policy": [":hidden_biome_config"],
         "//conditions:default": [],
     }),
-    json_srcs = ["config_source/biome.json"],
     tags = ["manual"],
 )
 
-real_source_target(
+json_library(
     name = "config_over_its_data",
+    srcs = ["clean.json"],
     aspect_hints = select({
         ":uses_shared_policy": [":renamed_biome_config_with_data"],
         "//conditions:default": [],
     }),
-    json_srcs = ["clean.json"],
     tags = ["manual"],
 )

@@ -1,11 +1,10 @@
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature")
-load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_bytecode_path_mapped_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test", "ocaml_native_path_mapped_test", "ocaml_toolchain_options_test")
+load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_bytecode_path_mapped_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test", "ocaml_native_path_mapped_test", "ocaml_toolchain_options_test", "ocaml_undeclared_dep_test")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 
-# gazelle:dx_ignore_import ocaml Clean
 # gazelle:exclude user.ml
 
 real_source_target(
@@ -57,23 +56,16 @@ ocaml_toolchain_options_test(
 )
 
 ocaml_module(
-    name = "undeclared_dep",
-    src = "user.ml",
-    tags = ["manual"],
-)
-
-ocaml_module(
     name = "declared_dep",
     src = "user.ml",
     tags = ["manual"],
     deps = [":clean"],
 )
 
-ocaml_compile_input_test(
+ocaml_undeclared_dep_test(
     name = "undeclared_dep_is_not_a_compile_input_test",
+    src = "user.ml",
     file = "Clean.cmi",
-    present = False,
-    target = ":undeclared_dep_upstream",
 )
 
 ocaml_compile_input_test(

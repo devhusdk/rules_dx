@@ -1,6 +1,7 @@
 """Analysis tests for the inputs and environment of OCaml build actions."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//ocaml:defs.bzl", "ocaml_module")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_rule")
@@ -12,6 +13,15 @@ _EMITTER = str(Label("//ocaml/private/toolchain:emitter"))
 def ocaml_compile_input_test(name, target, file, present):
     """Checks whether the module's compile action receives file as an input."""
     action_input_test(name, target, "CompileOCamlModule", file, present)
+
+def ocaml_undeclared_dep_test(name, src, file):
+    """Checks that a module whose `src` uses file, without a dep on it, does not receive it as an input."""
+    ocaml_module(
+        name = name + "_module",
+        src = src,
+        tags = ["manual"],
+    )
+    ocaml_compile_input_test(name, name + "_module_upstream", file, False)
 
 def _hermetic_impl(ctx):
     env = analysistest.begin(ctx)

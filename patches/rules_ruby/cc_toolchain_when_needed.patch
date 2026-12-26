@@ -150,3 +150,23 @@ diff --git a/ruby/private/cc_install.bzl b/ruby/private/cc_install.bzl
 +    doc = "Stands for `cc_install` in an install that does not use the C++ toolchain, so that Bazel does not fetch one.",
 +    provides = [CcInstallInfo],
 +)
+diff --git a/ruby/private/bundle_install/bundle_install.sh.tpl b/ruby/private/bundle_install/bundle_install.sh.tpl
+--- a/ruby/private/bundle_install/bundle_install.sh.tpl
++++ b/ruby/private/bundle_install/bundle_install.sh.tpl
+@@ -33,12 +33,14 @@
+ 
+ export RULES_RUBY_BUILD_ROOT="$(pwd -P)"
+ export RULES_RUBY_BUNDLE_PATH="$RULES_RUBY_BUILD_ROOT/$bundle_dir"
++ruby_options=()
+ case "$PWD" in
+-  *" "*) ;;
++  # RUBYOPT splits at a space. An install without a C++ toolchain still has to refuse native gems.
++  *" "*) if [ -z "${tools_dir:-}" ]; then ruby_options=(-r "$PWD/$reproducible_paths"); fi ;;
+   *) export RUBYOPT="-r$PWD/$reproducible_paths${RUBYOPT:+ $RUBYOPT}" ;;
+ esac
+ 
+-{ruby_path} "$bundler_exe" install --standalone --local {extra_args}
++{ruby_path} "${ruby_options[@]}" "$bundler_exe" install --standalone --local {extra_args}
+ install_status=$?
+ {binstubs_cmd}
+ binstubs_status=$?

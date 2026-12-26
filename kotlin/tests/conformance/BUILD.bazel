@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
@@ -150,4 +151,9 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["jvm_deps.toml"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["maven_install.stale.json"],
 )

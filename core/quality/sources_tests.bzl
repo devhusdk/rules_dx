@@ -349,12 +349,12 @@ _html_classes_test = _classes_test({"html": ["%s/clean.%s" % (_FILE_LIBRARIES, e
 _json_classes_test = _classes_test({name: ["%s/clean.%s" % (_FILE_LIBRARIES, name)] for name in ["json", "json5", "jsonc"]})
 
 _workflow_classes_test = _classes_test({
-    "github_workflow": [".github/workflows/dx-update.yml"],
-    "yaml": [_FILE_LIBRARIES + "/.github/workflows/nested.yaml", ".github/actions/setup-check/action.yml"],
+    "github_workflow": [_FILE_LIBRARIES + "/.github/workflows/nested.yaml", ".github/workflows/dx-update.yml"],
+    "yaml": [".github/actions/setup-check/action.yml"],
 })
 
 def file_class_analysis_tests(name, **kwargs):
-    """Tests the class each file library gives its files; only the files of the root workflow folder are workflows."""
+    """Tests the class each file library gives its files; only the files of a .github/workflows folder are workflows."""
     for target, test in {
         "css_clean": _css_classes_test,
         "graphql_clean": _graphql_classes_test,

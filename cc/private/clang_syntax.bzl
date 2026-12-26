@@ -177,6 +177,18 @@ def _toolchain_compile_env(ctx):
     )
     return cc_common.get_environment_variables(feature_configuration = config, action_name = ACTION_NAMES.cpp_compile, variables = variables)
 
+def _header_compilers(ctx):
+    """Returns the compiler behind the tool that parses headers, keyed by that tool, which may be a wrapper that needs an environment action.env leaves out."""
+    cc_toolchain = cc_toolchain_info(ctx)
+    if cc_toolchain == None:
+        return {}
+    config = cc_common.configure_features(ctx = ctx, cc_toolchain = cc_toolchain)
+    if not cc_common.action_is_enabled(feature_configuration = config, action_name = ACTION_NAMES.cpp_header_parsing):
+        return {}
+    return {
+        cc_common.get_tool_for_action(feature_configuration = config, action_name = ACTION_NAMES.cpp_header_parsing): cc_common.get_tool_for_action(feature_configuration = config, action_name = ACTION_NAMES.cpp_compile),
+    }
+
 def cuda_include_dirs(includes, header_paths):
     """Keeps the include dirs that exist in the execroot."""
     return [
@@ -318,7 +330,8 @@ def _tidy_capture(log):
 
 def _syntax_command(replay):
     """Returns the compiler command line of one ClangSyntax replay."""
-    return clang_syntax_argv(replay.action.argv, replay.src, replay.identity).argv
+    argv = clang_syntax_argv(replay.action.argv, replay.src, replay.identity).argv
+    return [replay.compiler] + argv[1:]
 
 def _tidy_command(replay):
     """Returns the clang-tidy command line of one ClangTidy replay."""
@@ -384,6 +397,10 @@ def _compile_actions(target):
         return []
     return [action for action in actions if action.mnemonic in CLANG_SYNTAX_MNEMONICS]
 
+def _parses_header(action):
+    """Returns whether Bazel's parse_headers feature registered the action, whose output is header.processed."""
+    return any([f.extension == "processed" for f in action.outputs.to_list()])
+
 _HEADER_EXTENSIONS = ["h", "hh", "hpp", "hxx", "h++", "H"]
 
 _HEADER_LANGUAGES = {
@@ -436,7 +453,7 @@ def _header_parse_actions(target, ctx, identity):
         tool = cc_common.get_tool_for_action(feature_configuration = config, action_name = language.action)
         argv = [tool] + cc_common.get_memory_inefficient_command_line(feature_configuration = config, action_name = language.action, variables = variables)
         env = cc_common.get_environment_variables(feature_configuration = config, action_name = language.action, variables = variables)
-        actions.append(struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = inputs))
+        actions.append(struct(mnemonic = "CppCompile", argv = argv, env = env, inputs = inputs, outputs = depset()))
     return actions
 
 _RULES_CUDA_TOOLCHAIN_TYPE = Label("@rules_cuda//cuda:toolchain_type")
@@ -570,6 +587,7 @@ def _clang_syntax_impl(target, ctx):
     tidy_inputs = []
     driver = None
     toolchain_env = _toolchain_compile_env(ctx) if identity.driver == "msvc" else {}
+    header_compilers = _header_compilers(ctx)
     cuda_indices = [i for i in range(len(actions)) if actions[i].mnemonic == "CudaCompile"]
     cuda_keep = [cuda_indices[j] for j in nvcc_syntax_select([actions[i].argv or [] for i in cuda_indices])]
     cuda_headers = depset()
@@ -636,7 +654,7 @@ def _clang_syntax_impl(target, ctx):
             mnemonic = "ClangSyntax",
             progress_message = "Syntax check %{label}: " + src,
             executable = helper_target(ctx.attr._capture).files_to_run,
-            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, src = src, identity = identity))],
+            arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, compiler = header_compilers.get(argv[0], argv[0]) if _parses_header(action) else argv[0], src = src, identity = identity))],
             inputs = all_inputs,
             outputs = [log, status],
             env = base_env,

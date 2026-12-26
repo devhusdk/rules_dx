@@ -24,7 +24,7 @@ check_path() {
   if [[ ${branch} == dx-update/* ]]; then
     case "$1" in
     MODULE.bazel | .bazelversion | core/modules/bcr_newest.json | \
-      pins.json | */pins.json | core/quality/artifacts/lock.json | \
+      pins.json | */pins.json | core/quality/artifacts/tools.lock.json | \
       core/pins_data.bzl | core/quality_pins_data.bzl | core/pins/*.bzl | \
       gazelle/erlang/otp_modules.txt | \
       gazelle/ocaml/stdlib_modules.txt | \

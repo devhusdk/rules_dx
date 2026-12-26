@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@dx_crates//dx_ecosystems:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -69,4 +70,9 @@ copy_file(
     src = "@dx_langs//:lock_files.json",
     out = "lock_files.json",
     visibility = ["//visibility:public"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["ecosystems.json"],
 )

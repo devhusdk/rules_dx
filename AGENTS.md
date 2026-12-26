@@ -44,10 +44,10 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 ## Workflow
 
 - Fresh clone or container: run `dx --version` first. It builds dx from source.
-- Changed a lock input (`MODULE.bazel`, a `.bzl` file, a patch, `.bazelversion`, a `pins.json`)? `dx check --apply` refreshes `MODULE.bazel.lock`. Commit it in the same PR.
+- Cloud thread: work in the main folder, where your branch is already checked out. Skip the `dx worktree` step below; it refuses that branch.
 - Never pass `--announce_rc`. It prints the remote cache key.
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
-- No `actions: write`? Comment `/evidence platforms=["macos_arm64"] task=test scope=//pkg/...` on the PR. It dispatches `evidence.yml` and replies with the run URL.
+- No `actions: write`? Submit a review with `gh pr review <n> --comment --body '/evidence platforms=["macos_arm64"] task=test scope=//pkg/...'`. It dispatches `evidence.yml` and replies with the run URL.
 
 <!-- dx:begin -->
 - Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.

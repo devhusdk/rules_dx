@@ -1,5 +1,5 @@
+---
 name: release-consumer
-
 on:
   release:
     types: [published]
@@ -9,19 +9,15 @@ on:
         description: "Published release tag to check, for example v1.2.3."
         required: true
         type: string
-
 permissions:
   contents: read
-
 env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
-
 concurrency:
   group: release-consumer-${{ inputs.tag || github.event.release.tag_name }}
   cancel-in-progress: false
-
 jobs:
   consumer:
     name: consumer (${{ matrix.platform }})
@@ -30,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
-    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -42,13 +38,13 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       BAZELISK_VERSION: "1.29.0"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
           sparse-checkout: tools/ci/publish
       - name: Name the release cell, its archive and its dx_prebuilt key
         run: bash tools/ci/publish/consumer_names.sh
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: false
@@ -62,22 +58,20 @@ jobs:
         run: bash tools/ci/publish/consumer_verify.sh
       - name: Run the prebuilt dx and check its version
         run: bash tools/ci/publish/consumer_run.sh
-
   bcr:
     needs: consumer
     if: vars.BCR_REGISTRY_FORK != '' && !startsWith(inputs.tag || github.event.release.tag_name, 'v0.0.')
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    uses: bazel-contrib/publish-to-bcr/.github/workflows/publish.yaml@1ae09341a6014e9bea052879c42392ac6b8b632c # v1.7.0
+      contents: write  # Why: the called workflow can publish a GitHub release.
+      id-token: write  # Why: the called workflow signs attestations.
+      attestations: write  # Why: the called workflow attests release assets.
+    uses: bazel-contrib/publish-to-bcr/.github/workflows/publish.yaml@1ae09341a6014e9bea052879c42392ac6b8b632c  # v1.7.0
     with:
       tag_name: ${{ inputs.tag || github.event.release.tag_name }}
       registry_fork: ${{ vars.BCR_REGISTRY_FORK }}
       attest: true
     secrets:
       publish_token: ${{ secrets.BCR_PUBLISH_TOKEN }}
-
   bcr-ledger:
     name: bcr-ledger
     needs: [consumer, bcr]
@@ -91,14 +85,14 @@ jobs:
       RESULT: ${{ needs.bcr.result }}
       PR_URL: ${{ needs.bcr.outputs.pr_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
       - name: Record the BCR submission
         run: bash tools/ci/publish/bcr_ledger.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: bcr-ledger

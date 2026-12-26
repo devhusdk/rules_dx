@@ -16,6 +16,8 @@ go_library(
     srcs = [
         "bindings.go",
         "fixture.go",
+        "unreadable_other.go",
+        "unreadable_windows.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common/fixture",
     deps = [

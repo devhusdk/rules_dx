@@ -31,7 +31,7 @@ This page helps you share build outputs between your checkouts, your worktree sl
 3. Check it.
 
    ```sh
-   dx status
+   dx status --all
    ```
 
    The `remote_cache` line shows the cache, where the key came from, whether the cache answers, and how many actions of the last build came from it.

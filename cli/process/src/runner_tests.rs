@@ -44,6 +44,46 @@ fn run_keeps_exit_codes() {
 }
 
 #[test]
+fn a_quiet_run_shows_its_output_only_when_it_matters() {
+    let _fork = dx_testing::forking();
+    let _tail = dx_testing::serial();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
+    let bazel_scratch = dx_test_scratch::tempdir("dx-runner-bazel-quiet");
+    let bazel = bazel_probe(bazel_scratch.path());
+    for (stderr, code, want) in [
+        ("Copying file a to b", 0i32, vec![]),
+        (
+            "Copying file a to b",
+            4i32,
+            vec!["wrote b", "Copying file a to b"],
+        ),
+        (
+            "DEBUG: /w/a.bzl:1:2: WARNING: old name",
+            0i32,
+            vec!["DEBUG: /w/a.bzl:1:2: WARNING: old name"],
+        ),
+    ] {
+        let argv = [
+            bazel.clone(),
+            "--stdout-text=wrote b\n".to_owned(),
+            format!("--stderr-text={stderr}\n"),
+            format!("--exit-code={code}"),
+        ];
+        let mut shown = Vec::new();
+        let status = runner()
+            .run_held(&argv, scratch.path(), &[], &mut shown)
+            .expect("run");
+        assert_eq!(status.code, Some(code));
+        let text = String::from_utf8(shown).expect("utf-8");
+        let mut lines: Vec<&str> = text.lines().collect();
+        lines.sort_unstable();
+        let mut sorted = want;
+        sorted.sort_unstable();
+        assert_eq!(lines, sorted, "{stderr}: {code}");
+    }
+}
+
+#[test]
 fn run_passes_extra_env() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-runner-");

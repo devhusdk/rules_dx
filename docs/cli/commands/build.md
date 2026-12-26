@@ -167,7 +167,7 @@ dx build --all-platforms //...
 `dx build`, `dx test` and `dx coverage` skip the targets in your scope that cannot build for the platform, and say how many:
 
 ```text
-dx: skipped 3 targets incompatible with this platform; dx status lists what it lacks
+dx: skipped 3 targets incompatible with this platform; dx status --all lists what it lacks
 ```
 
 With `--all-platforms`, the line for each other platform names it.

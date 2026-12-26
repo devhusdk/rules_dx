@@ -167,6 +167,7 @@ pub(crate) struct Flags {
     pub accept_license: Vec<String>,
     pub add_missing: bool,
     pub agents: Vec<Agent>,
+    pub all: bool,
     pub allow_major: bool,
     pub apply: bool,
     pub automerge: Option<String>,
@@ -892,6 +893,13 @@ flag_group! {
 }
 
 flag_group! {
+    AllFlag, {
+        #[arg(long, overrides_with = "all", help = "Also show the checks that pass, the tool configs dx binds and the tools of each language")]
+        all: bool,
+    }
+}
+
+flag_group! {
     CapabilitiesFlag, {
         #[arg(long, overrides_with = "capabilities", help = "Add one capability record per command and one for the workspace tools")]
         capabilities: bool,
@@ -1121,6 +1129,7 @@ command_args! {
     Upgrade => 17, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, own: ToFlag, };
     Status => 18, NoScopeTail, {
         output: OutputFlag,
+        all: AllFlag,
         capabilities: CapabilitiesFlag,
         files: FilesFlag,
     };

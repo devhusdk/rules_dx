@@ -544,7 +544,7 @@ mod tests {
 
     #[test]
     fn a_root_flag_without_a_reason_and_a_stale_reason_are_found() {
-        let shared = "build --verbose_failures";
+        let shared = "test --test_verbose_timeout_warnings";
         assert!(
             preset_text().lines().any(|line| line == shared),
             "{shared} left the preset"

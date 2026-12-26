@@ -11,11 +11,7 @@ pub const PRESET_FILE: &str = ".dx/bazelrc";
 
 const HEADER_MARKER: &str = "# Vendored Bazel execution preset -- GENERATED";
 
-const UPSTREAM_FLAGS: [Flag; 3] = [
-    (
-        "build --verbose_failures",
-        "Print the full command line of a failed action.",
-    ),
+const UPSTREAM_FLAGS: [Flag; 2] = [
     (
         "test --test_output=errors",
         "Show the log of a failing test in the console.",
@@ -1319,9 +1315,12 @@ mod tests {
     #[test]
     fn collisions_ignore_imports_comments_and_blanks() {
         let rendered = render(DEFAULT_REPO);
-        let root = "# comment\n\nimport %workspace%/.dx/bazelrc\ntry-import %workspace%/user.bazelrc\nbuild --verbose_failures\n";
+        let root = "# comment\n\nimport %workspace%/.dx/bazelrc\ntry-import %workspace%/user.bazelrc\ntest --test_verbose_timeout_warnings\n";
         let collisions = owned_collisions_in_content(root, &rendered);
-        assert_eq!(collisions, vec!["build --verbose_failures".to_owned()]);
+        assert_eq!(
+            collisions,
+            vec!["test --test_verbose_timeout_warnings".to_owned()]
+        );
         let clean = "import %workspace%/.dx/bazelrc\nbuild --jobs=2\n";
         assert_eq!(
             owned_collisions_in_content(clean, &rendered),
@@ -1375,14 +1374,13 @@ mod tests {
     #[test]
     fn collisions_are_sorted_and_deduped() {
         let rendered = render(DEFAULT_REPO);
-        let root =
-            "test --test_output=errors\nbuild --verbose_failures\ntest --test_output=errors\n";
+        let root = "test --test_output=errors\ntest --test_verbose_timeout_warnings\ntest --test_output=errors\n";
         let collisions = owned_collisions_in_content(root, &rendered);
         assert_eq!(
             collisions,
             vec![
-                "build --verbose_failures".to_owned(),
-                "test --test_output=errors".to_owned()
+                "test --test_output=errors".to_owned(),
+                "test --test_verbose_timeout_warnings".to_owned()
             ]
         );
     }
@@ -1391,13 +1389,13 @@ mod tests {
     fn collisions_match_whole_generated_lines_only() {
         let rendered = render(DEFAULT_REPO);
         for root in [
-            "build --verbose_failures # why\n",
-            "build  --verbose_failures\n",
-            "build --verbose_failures --keep_going\n",
-            "build --verbose_failures=\"x\"\n",
-            "# build --verbose_failures \\\nbuild --verbose_failures\n",
-            "build --foo \\\nbuild --verbose_failures\n",
-            "build --verbose_failures\\",
+            "test --test_verbose_timeout_warnings # why\n",
+            "test  --test_verbose_timeout_warnings\n",
+            "test --test_verbose_timeout_warnings --keep_going\n",
+            "test --test_verbose_timeout_warnings=\"x\"\n",
+            "# test --test_verbose_timeout_warnings \\\ntest --test_verbose_timeout_warnings\n",
+            "build --foo \\\ntest --test_verbose_timeout_warnings\n",
+            "test --test_verbose_timeout_warnings\\",
             "\\",
         ] {
             assert!(
@@ -1406,16 +1404,16 @@ mod tests {
             );
         }
         for root in [
-            "build --verbose_failures\r\n",
-            "  build --verbose_failures  \n",
-            "\tbuild --verbose_failures",
-            "build \\\n--verbose_failures\n",
-            "build \\\r\n--verbose_failures\r\n",
-            "\u{feff}build --verbose_failures\n",
+            "test --test_verbose_timeout_warnings\r\n",
+            "  test --test_verbose_timeout_warnings  \n",
+            "\ttest --test_verbose_timeout_warnings",
+            "test \\\n--test_verbose_timeout_warnings\n",
+            "test \\\r\n--test_verbose_timeout_warnings\r\n",
+            "\u{feff}test --test_verbose_timeout_warnings\n",
         ] {
             assert_eq!(
                 owned_collisions_in_content(root, &rendered),
-                vec!["build --verbose_failures".to_owned()],
+                vec!["test --test_verbose_timeout_warnings".to_owned()],
                 "{root:?}"
             );
         }

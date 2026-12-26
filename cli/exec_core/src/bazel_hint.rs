@@ -205,7 +205,7 @@ fn no_toolchain(stderr: &str) -> Option<Hint> {
     Some(Hint {
         code: ErrorCode::NoToolchain,
         next: format!(
-            "next: no matching toolchain for {subject}; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
+            "next: no matching toolchain for {subject}; run `dx status --all` to see the toolchains and platforms dx pins, then run the command again."
         ),
     })
 }
@@ -598,7 +598,7 @@ mod tests {
             ),
             hint(
                 ErrorCode::NoToolchain,
-                "next: no matching toolchain for @@rules_cc//cc:toolchain_type on platform @@platforms//host:host; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
+                "next: no matching toolchain for @@rules_cc//cc:toolchain_type on platform @@platforms//host:host; run `dx status --all` to see the toolchains and platforms dx pins, then run the command again."
             )
         );
     }
@@ -626,7 +626,7 @@ mod tests {
             ),
             hint(
                 ErrorCode::NoToolchain,
-                "next: no matching toolchain for //a:b; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
+                "next: no matching toolchain for //a:b; run `dx status --all` to see the toolchains and platforms dx pins, then run the command again."
             )
         );
     }

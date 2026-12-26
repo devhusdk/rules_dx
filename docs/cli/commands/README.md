@@ -373,6 +373,11 @@ Shim commands:
   `MODULE.bazel`, `dx-shim` or `bazel`), the binary path, and whether it is
   cached. It never downloads.
 
+When the shim cannot run dx, it prints the error to stderr. With `--output=json`
+it also prints an `error` event with the code and the message to
+stdout. If dx does not build from source, the message and its excerpt hold
+Bazel's errors.
+
 The dx binary itself rejects `shim` as a command name.
 
 ```sh

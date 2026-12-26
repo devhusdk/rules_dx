@@ -131,7 +131,7 @@ pub fn skipped_notice(
         "targets"
     };
     let message = format!(
-        "skipped {} {noun} incompatible with {}; dx status lists what it lacks",
+        "skipped {} {noun} incompatible with {}; dx status --all lists what it lacks",
         labels.len(),
         platform.unwrap_or("this platform")
     );
@@ -336,13 +336,13 @@ mod tests {
         let (out, err) = render(output, &[gap("//a:x"), gap("//a:y")]);
         assert_eq!(
             err,
-            "dx: skipped 2 targets incompatible with this platform; dx status lists what it lacks\n"
+            "dx: skipped 2 targets incompatible with this platform; dx status --all lists what it lacks\n"
         );
         assert!(out.is_empty(), "{out:?}");
         let (_, one) = render(output, &[gap("//a:x")]);
         assert_eq!(
             one,
-            "dx: skipped 1 target incompatible with this platform; dx status lists what it lacks\n"
+            "dx: skipped 1 target incompatible with this platform; dx status --all lists what it lacks\n"
         );
     }
 
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(event["labels"], serde_json::json!(["//a:x", "//b:z"]));
         assert_eq!(
             event["message"],
-            "skipped 2 targets incompatible with this platform; dx status lists what it lacks"
+            "skipped 2 targets incompatible with this platform; dx status --all lists what it lacks"
         );
         assert!(event.get("language").is_none(), "{event}");
     }

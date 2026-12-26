@@ -298,6 +298,7 @@ impl UmbrellaRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invocation {
+    pub all: bool,
     pub accept: Vec<String>,
     pub accept_license: Vec<String>,
     pub add_missing: bool,
@@ -830,6 +831,7 @@ mod tests {
             disk: false,
             bases: false,
             download_age: None,
+            all: false,
             capabilities: false,
             files: false,
             timings: false,

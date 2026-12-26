@@ -1,7 +1,7 @@
 use super::super::{ArgsError, OperationMode};
 use super::{parse_with, parse_with_ci};
-use dx_adopt::defaults::ENV_DEFAULTS;
 use dx_output::OutputMode;
+use dx_output::defaults::ENV_DEFAULTS;
 use dx_testing::cli::strings;
 
 fn env_of<'pairs>(

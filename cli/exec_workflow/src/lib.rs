@@ -864,7 +864,7 @@ fn emit_build_completion(
             out,
             bazel_failure_code(bazel_code),
             &format!(
-                "Bazel {}{built_for} failed with exit {bazel_code} (see stderr diagnostics; run `dx status` for toolchain/pin)",
+                "Bazel {}{built_for} failed with exit {bazel_code} (see stderr diagnostics)",
                 invocation.command.name(),
             ),
             bazel_code,

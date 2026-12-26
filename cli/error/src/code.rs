@@ -138,7 +138,7 @@ error_codes! {
         cause: Unknown,
         summary: "A signal stopped Bazel before it finished.",
         explanation: "Something outside dx stopped the Bazel process: another person or program, the end of a CI job, or the operating system when memory ran out.",
-        next: "check that the machine has free memory and run the command again.",
+        next: "check that the machine has free memory and disk space and run the command again.",
     }
     BenchCompare = "bench_compare" {
         cause: Operational,
@@ -502,7 +502,7 @@ error_codes! {
         cause: Bazel,
         summary: "Bazel has no compiler or tool for the platform you build for.",
         explanation: "Each language needs a toolchain that fits both your machine and the target platform. A target can also say that it does not work on this platform.",
-        next: "run `dx status` to see the toolchains and platforms dx pins, then run the command again.",
+        next: "run `dx status --all` to see the toolchains and platforms dx pins, then run the command again.",
     }
     NotACheckout = "not_a_checkout" {
         cause: Input,

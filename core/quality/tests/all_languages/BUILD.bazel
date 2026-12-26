@@ -86,8 +86,11 @@ consumer_policy_tests(
             "case": "default_ocaml",
             "expected_dx_results": [
                 "clean-real-format-ocaml.pb",
+                "clean-real-lint-ocaml.pb",
                 "clean-real-lint-text.pb",
+                "clean-real-typecheck-ocaml.pb",
             ],
+            "windows_exec_skipped": ["clean-real-lint-ocaml.pb"],
             "config": "default",
             "subject": "//core/quality/testdata/ocaml_owned:clean",
         },

@@ -157,16 +157,7 @@ ocaml_binary(
 
 ## Quality
 
-`topiary` and `typos` run by default. Turn on the others in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "ocaml",
-    lint = ["+zanuda"],
-    typecheck = ["+ocaml"],
-)
-```
+These tools run by default:
 
 | Command | Tool | Notes |
 | --- | --- | --- |
@@ -205,7 +196,7 @@ is an error.
 
 | Compiler warnings | `zanuda` |
 | --- | --- |
-| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
+| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `exc_failwith`, `mutability_check`, `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
 
 A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.
 To use your own warning flags, for example on third-party code, set

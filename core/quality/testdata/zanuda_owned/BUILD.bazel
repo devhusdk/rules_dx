@@ -20,15 +20,18 @@ ocaml_module(
 ocaml_module(
     name = "dirty",
     src = "dirty.ml",
+    tags = ["manual"],
 )
 
 ocaml_binary(
     name = "dirty_binary",
     main = "dirty.ml",
+    tags = ["manual"],
 )
 
 check_target_result_test(
     name = "zanuda_check_target_test",
+    config = "default",
     contains = [
         "core/quality/testdata/zanuda_owned/dirty.ml",
         "list_length_comparisons",

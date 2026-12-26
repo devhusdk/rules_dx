@@ -54,6 +54,7 @@ const TERRAFORM_PLUGIN_DIRS_ENV: &str = "DX_TERRAFORM_PLUGIN_DIRS";
 const TERRAFORM_EMPTY_MIRROR_REL: &str = "dx-terraform/empty-mirror";
 const DEADNIX_SHIPPED: &str = include_str!("../../configs/deadnix/config.txt");
 const ZANUDA_SHIPPED: &str = include_str!("../../configs/zanuda/config.txt");
+const ZANUDA_OPT_IN: &[&str] = &["exc_failwith", "mutability_check"];
 const JULIALINT_SHIPPED: &str = include_str!("../../configs/julialint/config.toml");
 
 #[derive(Clone)]

@@ -4,7 +4,6 @@ camel_extra_dollar
 dont_disable_all_warnings
 eta_reduction
 exc_error_swallowing
-exc_failwith
 expect_tests_no_names
 forbid_many_nested_if_expressions
 format_module_usage
@@ -16,7 +15,6 @@ manual_map
 match_bool
 misc_aggregate_defs
 monad_laws_simplify
-mutability_check
 mutually_rec_types
 no_docs_parsetree
 no_toplevel_eval

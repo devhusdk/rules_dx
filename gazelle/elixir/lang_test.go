@@ -2,6 +2,7 @@ package elixir
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -73,10 +74,10 @@ func TestGenerateAppAndTest(t *testing.T) {
 	if got := summary(result); got != want {
 		t.Fatalf("rules = %s, want %s", got, want)
 	}
-	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
+	if got := common.MustAs[common.RefImportSet](result.Imports[0]).Roots(); strings.Join(got, ",") != "Shared" {
 		t.Errorf("app imports = %v, want own modules dropped", got)
 	}
-	if got := common.MustAs[common.ImportSet](result.Imports[1]).Names; strings.Join(got, ",") != "App,ExUnit,ExUnit.Case" {
+	if got := common.MustAs[common.RefImportSet](result.Imports[1]).Roots(); strings.Join(got, ",") != "App,ExUnit,ExUnit.Case" {
 		t.Errorf("test imports = %v", got)
 	}
 	if app := result.Gen[0]; app.Attr("app_name") != nil || app.AttrString("app_version") != "1.0.0" || app.Attr("app_module") != nil {
@@ -286,6 +287,72 @@ func TestResolvePrefixAndStdlib(t *testing.T) {
 	lang.Resolve(cfg, index, nil, rule.NewRule(AppKind, "app"), common.WrapImportSet([]string{"String.Utils"}), label.New("", "app", "app"))
 	if msg := errorsText(lang); !strings.Contains(msg, `unresolved import "String.Utils"`) || !strings.Contains(msg, UnresolvedHint) || !strings.Contains(msg, `add "# gazelle:dx_ignore_import elixir String.Utils" to app/BUILD.bazel`) {
 		t.Errorf("errors = %q", msg)
+	}
+}
+
+func TestOnlyCalledModulesMustResolve(t *testing.T) {
+	const value, call = "value", "call"
+	for name, tc := range map[string]struct{ kind, src string }{
+		"argument":              {value, "def f, do: plug(%s)"},
+		"tuple":                 {value, "def f, do: {%s, []}"},
+		"module attribute":      {value, "@default %s"},
+		"keyword value":         {value, "def f, do: [to: %s]"},
+		"rescued exception":     {value, "def f do\n  g()\nrescue\n  %s -> nil\nend"},
+		"aliased value":         {value, "alias %s, as: Short\ndef f, do: Short"},
+		"implementation target": {value, "defimpl Local, for: %s do\nend"},
+		"one of many targets":   {value, "defimpl Local, for: [Any, %s] do\nend"},
+		"call":                  {call, "def f, do: %s.run()"},
+		"capture":               {call, "def f, do: &%s.run/1"},
+		"struct":                {call, "def f, do: %%%s{}"},
+		"import":                {call, "import %s"},
+		"require":               {call, "require %s"},
+		"use":                   {call, "use %s"},
+		"behaviour":             {call, "@behaviour %s"},
+		"derived protocol":      {call, "@derive [Inspect, {%s, only: [:id]}]\ndefstruct [:id]"},
+		"raised exception":      {call, "def f, do: raise(%s, message: \"no\")"},
+		"delegate":              {call, "defdelegate run(x), to: %s"},
+		"implemented protocol":  {call, "defimpl %s, for: Any do\nend"},
+		"value and call":        {call, "def f, do: {%[1]s, %[1]s.run()}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for module, want := range map[string]struct{ deps, failure string }{
+				"Known.Mod": {deps: "@hex//known"},
+				"Typo.Mod":  {failure: `unresolved import "Typo.Mod"`},
+				"Twice.Mod": {failure: `ambiguous import "Twice.Mod" resolves to [//p, //q]`},
+			} {
+				if tc.kind == value && module == "Typo.Mod" {
+					want.failure = ""
+				}
+				lang := common.MustAs[*elixirLang](NewLanguage())
+				f := fixture.DirectivesFile(t, "# gazelle:resolve elixir Known @hex//known\n")
+				cfg := fixture.ResolverConfig(t, f.Directives)
+				lang.Configure(cfg, "", f)
+				cfg.RepoRoot = t.TempDir()
+				index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+				for _, pkg := range []string{"p", "q"} {
+					fixture.Write(t, cfg.RepoRoot, pkg+"/lib/twice.ex", "defmodule Twice.Mod do\nend\n")
+					provider := rule.NewRule(AppKind, pkg)
+					provider.SetAttr("srcs", []string{"lib/twice.ex"})
+					index.AddRule(cfg, provider, rule.EmptyFile(filepath.Join(cfg.RepoRoot, pkg, "BUILD.bazel"), pkg))
+				}
+				index.Finish()
+				result := generate(t, lang, "app", nil, map[string]string{
+					"mix.exs":    "defmodule App.MixProject do\n  def project, do: [app: :app]\nend\n",
+					"lib/app.ex": "defprotocol Local do\nend\ndefmodule App do\n" + fmt.Sprintf(tc.src, module) + "\nend\n",
+				})
+				if len(result.Gen) != 1 {
+					t.Fatalf("%s: rules = %s", module, summary(result))
+				}
+				app := result.Gen[0]
+				lang.Resolve(cfg, index, nil, app, result.Imports[0], label.New("", "app", "app"))
+				if got := strings.Join(app.AttrStrings("deps"), ","); got != want.deps {
+					t.Errorf("%s: deps = %q, want %q", module, got, want.deps)
+				}
+				if got := errorsText(lang); (got == "") != (want.failure == "") || !strings.Contains(got, want.failure) {
+					t.Errorf("%s: errors = %q, want %q", module, got, want.failure)
+				}
+			}
+		})
 	}
 }
 

@@ -3,13 +3,16 @@ package swift
 import (
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/rules_go/go/runfiles"
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -97,6 +100,21 @@ func TestGenerateSkipsPackageManifests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture.Rerun(t, NewLanguage, "", fixture.Step{Write: tc.files, Want: tc.want})
 		})
+	}
+}
+
+func TestGenerateSkipsPackagePlugins(t *testing.T) {
+	const plugin = "import Foundation\nimport PackagePlugin\n\n@main\nstruct Docs: CommandPlugin {}\n"
+	common.TakeSkippedFiles()
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Docs.swift": plugin, "Greet.swift": "public let greeting = 1\n"}, Want: map[string]string{"demo.srcs": `["Greet.swift"]`, "Docs": ""}},
+	)
+	var skipped []string
+	for _, notice := range common.TakeSkippedFiles() {
+		skipped = append(skipped, path.Base(notice.Path))
+	}
+	if !slices.Contains(skipped, "Docs.swift") || slices.Contains(skipped, "Greet.swift") {
+		t.Errorf("skipped files = %q, want only Docs.swift", skipped)
 	}
 }
 

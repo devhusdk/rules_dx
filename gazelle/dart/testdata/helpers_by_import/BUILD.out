@@ -1,0 +1,56 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "greet",
+)
+
+dart_library(
+    name = "greet",
+    srcs = ["lib/greet.dart"],
+    package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
+)
+
+dart_binary(
+    name = "greet_bin",
+    srcs = ["bin/src/run.dart"],
+    main = "bin/greet.dart",
+    deps = [":greet"],
+)
+
+dart_binary(
+    name = "version",
+    main = "bin/version.dart",
+)
+
+dart_test(
+    name = "names_test",
+    srcs = [
+        "test/shared.dart",
+        "test/support/names.dart",
+    ],
+    main = "test/names_test.dart",
+)
+
+dart_test(
+    name = "plain_test",
+    main = "test/plain_test.dart",
+    deps = [":greet"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
+)

@@ -1,6 +1,8 @@
 package rust
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
@@ -8,7 +10,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -285,11 +289,36 @@ var cfgTargets = []cfgTarget{
 	{"aarch64-linux-android", "android", "unix", "aarch64", "", "unknown", "64"},
 	{"x86_64-apple-ios", "ios", "unix", "x86_64", "", "apple", "64"},
 	{"aarch64-apple-ios", "ios", "unix", "aarch64", "", "apple", "64"},
+	{"aarch64-apple-ios-sim", "ios", "unix", "aarch64", "", "apple", "64"},
 	{"x86_64-unknown-freebsd", "freebsd", "unix", "x86_64", "", "unknown", "64"},
 	{"x86_64-unknown-netbsd", "netbsd", "unix", "x86_64", "", "unknown", "64"},
 	{"x86_64-unknown-openbsd", "openbsd", "unix", "x86_64", "", "unknown", "64"},
 	{"wasm32-unknown-unknown", "unknown", "wasm", "wasm32", "", "unknown", "32"},
 	{"wasm32-wasip1", "wasi", "wasm", "wasm32", "p1", "unknown", "32"},
+}
+
+//go:embed platform_names.json
+var platformNamesJSON []byte
+
+var platformNames = sync.OnceValue(func() map[string]string {
+	var names map[string]string
+	if err := json.Unmarshal(platformNamesJSON, &names); err != nil {
+		panic("platform_names.json: " + err.Error())
+	}
+	return names
+})
+
+const platformSetting = "@rules_dx//platforms:is_"
+
+func selectKeys(c *config.Config, constraint string) string {
+	keys := strings.Split(constraint, ",")
+	for i, key := range keys {
+		if name, ok := strings.CutPrefix(key, platformSetting); ok {
+			keys[i] = common.RulesDxLabel(c, "platforms", "is_"+name).String()
+		}
+	}
+	slices.Sort(keys)
+	return strings.Join(keys, ",")
 }
 
 func cargoCfgPlatform(cfg string) (string, error) {
@@ -332,7 +361,7 @@ func cargoCfgPlatform(cfg string) (string, error) {
 	for _, t := range matched {
 		switch {
 		case t.family == "wasm" || matchedOS[t.os] < count[t.os]:
-			keys = append(keys, "@rules_rust//rust/platform:"+t.triple)
+			keys = append(keys, platformSetting+platformNames()[t.triple])
 		case !seenOS[t.os]:
 			seenOS[t.os] = true
 			keys = append(keys, "@platforms//os:"+t.os)

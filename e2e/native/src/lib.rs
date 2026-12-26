@@ -1,5 +1,16 @@
 //! A Rust library the e2e consumer builds, tests and lints.
 
+#[cfg(unix)]
+cfg_if::cfg_if! {
+    if #[cfg(target_os = "linux")] {
+        /// The system this library is built for.
+        pub const SYSTEM: &str = "linux";
+    } else {
+        /// The system this library is built for.
+        pub const SYSTEM: &str = "unix";
+    }
+}
+
 /// Joins `words` with single spaces.
 #[must_use]
 #[inline]

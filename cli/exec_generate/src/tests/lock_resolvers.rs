@@ -144,6 +144,33 @@ fn a_mix_project_gets_its_first_lock_only_with_apply() {
 }
 
 #[test]
+fn a_mix_lock_with_a_git_entry_gets_a_note_and_no_failure() {
+    for (mode, args) in [
+        ("check", ["generate"].as_slice()),
+        ("default", ["generate", "--apply"].as_slice()),
+    ] {
+        let (mut harness, hub) = mix_project(&format!("generate-mix-git-{mode}"), mode);
+        harness.generate_code = Some(0i32);
+        let state = hub.state.as_deref().expect("state");
+        harness.write_source(
+            state,
+            "%{\"own\": {:git, \"https://git.example/own.git\", \"abc\", []}}\n",
+        );
+        let (code, out, err) = harness.run(args);
+        assert_eq!(code, 0i32, "{out}{err}");
+        let lock = hub.lock.as_deref().expect("lock");
+        assert_eq!(
+            dx_notes(&err),
+            [format!(
+                "{lock} not created: {state}: entry own is a git dependency; only hex entries are supported"
+            )]
+        );
+        let resolver = hub.resolver.as_deref().expect("resolver");
+        assert_eq!(harness.resolver_runs(resolver), Vec::<Vec<String>>::new());
+    }
+}
+
+#[test]
 fn a_failed_first_mix_lock_leaves_no_lock_and_no_hub() {
     let (mut harness, hub) = mix_project("generate-mix-broken", "default");
     harness.generate_code = Some(0i32);

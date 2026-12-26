@@ -1,7 +1,8 @@
-use super::RESOLVER_LOCKS;
-use super::lookup::{lock_of, manifest_of, state_of};
+use super::lookup::{hub_of, lock_of, manifest_of, state_of};
 use super::paths::root_match;
+use super::{MODULE_FILE, RESOLVER_LOCKS};
 use crate::AdoptError;
+use crate::includes::included_modules;
 use crate::module_pin::{parse_error, read_if_exists, read_listed};
 use dx_error::line_at;
 use serde_json::Value;
@@ -55,7 +56,7 @@ pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> 
     for ecosystem in RESOLVER_LOCKS {
         let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
             Ok(Some(manifest)) => match ecosystem {
-                "hex" => !matches!(root_match(root, state_of(ecosystem)?), Ok(None)),
+                "hex" => wants_hex_lock(root)?,
                 "pub" => pubspec_declares_dependency(&root.join(manifest)),
                 _ => true,
             },
@@ -67,6 +68,29 @@ pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> 
         }
     }
     Ok(out)
+}
+
+fn wants_hex_lock(root: &Path) -> Result<bool, AdoptError> {
+    if matches!(root_match(root, state_of("hex")?), Ok(None))
+        || unsupported_mix_lock(root)?.is_some()
+    {
+        return Ok(false);
+    }
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
+        return Ok(true);
+    };
+    let hex = hub_of("hex")?;
+    Ok(included_modules(root, &text)?
+        .iter()
+        .all(|file| file.hub_bindings(&hex.extension, &hex.ecosystem).is_empty()))
+}
+
+pub(super) fn unsupported_mix_lock(root: &Path) -> Result<Option<String>, AdoptError> {
+    let state = state_of("hex")?;
+    Ok(fs::read_to_string(root.join(state))
+        .ok()
+        .and_then(|text| elixir_lock::unsupported_mix_entry(&text))
+        .map(|reason| format!("{state}: {reason}")))
 }
 
 fn wants_uv_lock(root: &Path) -> Result<bool, AdoptError> {

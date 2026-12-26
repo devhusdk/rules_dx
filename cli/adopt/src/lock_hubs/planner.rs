@@ -3,7 +3,7 @@ use super::paths::{
     Excludes, dir_label, in_dir, npm_hub_name, root_label, root_match, skipped_dir,
 };
 use super::tags::{string, tag};
-use super::unlocked::{declares_dependency, package_json};
+use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::includes::module_include;
@@ -207,12 +207,18 @@ impl Planner<'_> {
         {
             return Ok(());
         }
-        let Some(lock) = self.root_file(lock_pattern)? else {
-            return Ok(());
-        };
         if self.root_file(&eco.manifest)?.is_none() {
             return Ok(());
         }
+        let Some(lock) = self.root_file(lock_pattern)? else {
+            if ecosystem == "hex"
+                && let Some(reason) = unsupported_mix_lock(self.root)?
+            {
+                self.notes
+                    .push(format!("{lock_pattern} not created: {reason}"));
+            }
+            return Ok(());
+        };
         let tags = vec![tag(
             tag_name,
             vec![

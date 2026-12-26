@@ -473,6 +473,62 @@ pub fn fetched_linter_problems(
         .collect()
 }
 
+#[derive(Debug)]
+pub struct LinterClasses {
+    languages: BTreeMap<String, BTreeSet<String>>,
+    linters: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl LinterClasses {
+    #[inline]
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut tables: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> =
+            serde_json::from_str(text).map_err(|error| format!("linter_classes.json: {error}"))?;
+        let mut table = |key: &str| {
+            tables
+                .remove(key)
+                .ok_or_else(|| format!("linter_classes.json has no {key}"))
+        };
+        Ok(Self {
+            languages: table("languages")?,
+            linters: table("linters")?,
+        })
+    }
+
+    #[inline]
+    pub fn foreign_linter_problems(
+        &self,
+        lang: &str,
+        found: &BTreeMap<String, BTreeSet<String>>,
+    ) -> Result<Vec<String>, String> {
+        let held = self
+            .languages
+            .get(lang)
+            .ok_or_else(|| format!("linter_classes.json names no file class of {lang}"))?;
+        let mut served: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (tool, repos) in found {
+            for repo in repos {
+                served.entry(repo).or_default().push(tool);
+            }
+        }
+        Ok(served
+            .into_iter()
+            .filter(|(_, tools)| {
+                tools
+                    .iter()
+                    .filter_map(|&tool| self.linters.get(tool))
+                    .all(|classes| classes.is_disjoint(held))
+            })
+            .map(|(repo, tools)| {
+                format!(
+                    "the {lang} checks fetch @@{repo}, but {} checks no {lang} file",
+                    tools.join(", ")
+                )
+            })
+            .collect())
+    }
+}
+
 #[inline]
 #[must_use]
 pub fn unrecognized_linters(
@@ -1337,6 +1393,32 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
                 "`bazel build //...` fetches @@rules_dx++dx_tools+dx_typos_linux_x86_64 of the linter typos"
             ]
         );
+    }
+
+    #[test]
+    fn a_repository_of_a_check_needs_a_linter_of_the_language() {
+        let classes = LinterClasses::parse(
+            r#"{"languages": {"go": ["go"]},
+                "linters": {"actionlint": ["github_workflow"], "gofumpt": ["go"], "modfmt": ["go_module"]}}"#,
+        )
+        .expect("parses");
+        let go = "rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64";
+        let foreign = "rules_dx++dx_tools+dx_actionlint_linux_x86_64";
+        let found = BTreeMap::from([
+            ("actionlint".to_owned(), repo_set(&[foreign])),
+            ("gofumpt".to_owned(), repo_set(&[go])),
+            ("modfmt".to_owned(), repo_set(&[go])),
+        ]);
+        assert_eq!(
+            classes.foreign_linter_problems("go", &found),
+            Ok(vec![format!(
+                "the go checks fetch @@{foreign}, but actionlint checks no go file"
+            )])
+        );
+        let _unknown = classes
+            .foreign_linter_problems("cobol", &found)
+            .expect_err("no such language");
+        let _incomplete = LinterClasses::parse("{}").expect_err("no table");
     }
 
     #[test]

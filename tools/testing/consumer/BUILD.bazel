@@ -234,10 +234,13 @@ filegroup(
 linters_gen(
     name = "linters",
     out = "generated/linters.json",
+    classes_out = "generated/linter_classes.json",
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 PREBUILT_GUARD_DATA = [
     "generated/guard_consumer.json",
+    "generated/linter_classes.json",
     "generated/linters.json",
     "lazy_repos.txt",
     "prebuilt_guard_allowlist.txt",
@@ -258,6 +261,7 @@ PREBUILT_GUARD_ENV = {
     "DX_GUARD_CONSUMER": "$(rlocationpath generated/guard_consumer.json)",
     "DX_LAZY_REPOS": "$(rlocationpath lazy_repos.txt)",
     "DX_LINTERS": "$(rlocationpath generated/linters.json)",
+    "DX_LINTER_CLASSES": "$(rlocationpath generated/linter_classes.json)",
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
     "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
     "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",

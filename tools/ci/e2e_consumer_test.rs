@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use consumer_network::prebuilt_guard_test::placeholder_inputs;
+    use consumer_network::prebuilt_guard_test::{foreign_linters, placeholder_inputs};
     use dx_diff::{FilePatch, PatchKind, render_patch};
     use dx_nested::{Case, bazel_in, compose, shared_case};
     use dx_testing::Run;
@@ -42,6 +42,20 @@ mod tests {
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["visual-studio-build-tools"])
 "#;
+
+    const SEVERAL_LANGUAGES: [(&str, &str); 5] = [
+        (
+            ".github/workflows/ci.yml",
+            "name: ci\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo test\n",
+        ),
+        (
+            "lib/BUILD.bazel",
+            "load(\"@rules_dx//lua:defs.bzl\", \"lua_library\")\n\nlua_library(\n    name = \"lib\",\n    srcs = [\"lib.lua\"],\n)\n",
+        ),
+        ("lib/lib.lua", "return {}\n"),
+        ("settings.toml", "answer = 42\n"),
+        ("site.css", "body {\n  color: black;\n}\n"),
+    ];
 
     const PREBUILT: [&str; 1] = ["root_only_tag"];
 
@@ -610,6 +624,37 @@ rust_binary(
             checked.combined()
         );
         assert_reads_only_analysis_inputs(&consumer.case.join("root_only_tag"));
+    }
+
+    #[test]
+    fn dx_phases_of_one_language_fetch_no_linter_of_another() {
+        let rules = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
+        );
+        let module = format!(
+            "{}\n{}",
+            compose::RULES_DX_PATCHES_INCLUDE,
+            prebuilt_assets()
+        );
+        let case = Case::consumer_at("one_language_check", &rules, &module);
+        let _include = dx_testing::must(
+            compose::write_user_patches(case.root()),
+            "write the rules_dx patches",
+        );
+        for (rel, text) in SEVERAL_LANGUAGES {
+            case.write(rel, text);
+        }
+        let consumer = Consumer {
+            case,
+            flags: vec!["--nobuild".to_owned()],
+            kept: BTreeMap::new(),
+        };
+        for phase in ["format", "lint", "typecheck"] {
+            let planned = consumer.dx("", &[phase, "//lib:all"], &[]);
+            println!("dx {phase}:\n{}", planned.combined());
+        }
+        assert_eq!(foreign_linters(&consumer.case, "lua"), Vec::<String>::new());
     }
 
     #[test]

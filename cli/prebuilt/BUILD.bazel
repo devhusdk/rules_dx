@@ -86,7 +86,10 @@ write_file(
     name = "go_hub_targets",
     out = "go_hub_targets.txt",
     content = sorted(GO_TOOLS) + [""],
-    visibility = ["//tools/testing/consumer:__pkg__"],
+    visibility = [
+        "//tools/ci:__pkg__",
+        "//tools/testing/consumer:__pkg__",
+    ],
 )
 
 write_file(

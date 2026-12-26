@@ -85,7 +85,10 @@ func extraKindDefs() map[string]string {
 	return defs
 }
 
-const writtenKey = "dx_written_library"
+const (
+	writtenKey = "dx_written_library"
+	protoKey   = "dx_proto_library"
+)
 
 type writtenLibrary struct {
 	file *rule.File
@@ -202,6 +205,8 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	}
 	defer common.KeepComputed(r, from)
 	spec := l.ResolveSpecFor(c, r, from)
+	proto := common.MustAs[*rule.Rule](r.PrivateAttr(protoKey))
+	protoSpec := l.ResolveSpecFor(c, proto, from)
 	deps := map[string]bool{}
 	for _, dep := range base {
 		deps[dep] = true
@@ -210,11 +215,11 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		if strings.HasPrefix(name, "google/protobuf/") {
 			continue
 		}
-		owners := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
-		if len(owners) != 1 {
+		owner, chosen := common.ChosenProvider(c, ix, proto, label.New(from.Repo, from.Pkg, proto.Name()), protoSpec, name)
+		if !chosen {
 			continue
 		}
-		own := bindingKey(key, owners[0].Label.String())
+		own := bindingKey(key, owner.String())
 		found := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: own}, languageName)
 		switch len(found) {
 		case 0:
@@ -317,6 +322,7 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 		}
 		r := rule.NewRule(kind, lib.Name()+suffix)
 		r.SetAttr("proto", ":"+lib.Name())
+		r.SetPrivateAttr(protoKey, lib)
 		switch kind {
 		case tsKind:
 			r.SetAttr("deps", []string{tsRuntime})

@@ -79,6 +79,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		IsStdLib:       s.IsStdLib,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
+		SharedNames:    s.PackageIDs && s.Friends,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{

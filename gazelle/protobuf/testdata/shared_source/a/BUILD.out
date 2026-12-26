@@ -1,0 +1,48 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//csharp:proto.bzl", "csharp_proto_library")
+load("@rules_go//proto:def.bzl", "go_proto_library")
+
+proto_library(
+    name = "a_proto",
+    srcs = ["a.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+# keep
+proto_library(
+    name = "a2_proto",
+    srcs = ["a.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+go_proto_library(
+    name = "a_go_proto",
+    importpath = "example.com/gen/a",
+    proto = ":a_proto",
+    visibility = ["//visibility:public"],
+)
+
+csharp_proto_library(
+    name = "a_proto_cs",
+    proto = ":a_proto",
+    visibility = ["//visibility:public"],
+    deps = ["@nuget//google.protobuf"],
+)
+
+# keep
+go_proto_library(
+    name = "a2_go_proto",
+    importpath = "example.com/gen/a",
+    proto = ":a2_proto",
+    visibility = ["//visibility:public"],
+)
+
+# keep
+csharp_proto_library(
+    name = "a2_proto_cs",
+    proto = ":a2_proto",
+    visibility = ["//visibility:public"],
+    deps = ["@nuget//google.protobuf"],
+)

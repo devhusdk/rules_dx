@@ -1265,6 +1265,7 @@ type ResolveSpec struct {
 	SkipDep             func(dep label.Label) bool
 	Optional            func(name string) bool
 	Derived             map[string]bool
+	SharedNames         bool
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
@@ -1293,11 +1294,6 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	}
 	optional := func(ref ImportRef) bool {
 		return ref.Optional || spec.Derived[ref.Root] || (spec.Optional != nil && spec.Optional(ref.Root))
-	}
-	depended := As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[spec.Attr]
-	dependsOn := func(target label.Label) bool {
-		target = CanonicalLabel(from, target.String())
-		return depended[target] || slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target })
 	}
 	for _, ref := range refs {
 		name := ref.Root
@@ -1377,14 +1373,10 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			}
 			spec.FailUnresolved(from, name, hint)
 		default:
-			chosen := false
-			for _, m := range matches {
-				if m.Label == from || dependsOn(m.Label) {
-					chosen = true
-					add(m.Label)
+			if chosen := chooseWritten(r, spec.Attr, from, matches); len(chosen) == 1 || len(chosen) > 1 && spec.SharedNames {
+				for _, target := range chosen {
+					add(target)
 				}
-			}
-			if chosen {
 				continue
 			}
 			if optional(ref) {
@@ -1399,6 +1391,36 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps))); len(union) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, union))
 	}
+}
+
+func chooseWritten(r *rule.Rule, attr string, from label.Label, matches []resolve.FindResult) []label.Label {
+	depended := As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[attr]
+	var chosen []label.Label
+	for _, m := range matches {
+		if m.Label == from {
+			return []label.Label{from}
+		}
+		target := CanonicalLabel(from, m.Label.String())
+		if (depended[target] || slices.ContainsFunc(r.AttrStrings(attr), func(dep string) bool { return CanonicalLabel(from, dep) == target })) && !slices.Contains(chosen, m.Label) {
+			chosen = append(chosen, m.Label)
+		}
+	}
+	return chosen
+}
+
+func ChosenProvider(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label, spec ResolveSpec, name string) (label.Label, bool) {
+	imp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: name}
+	if override, found := FindRuleWithOverride(c, imp, spec.LanguageName); found {
+		return override.Abs(from.Repo, from.Pkg), true
+	}
+	matches := ix.FindRulesByImportWithConfig(c, imp, spec.LanguageName)
+	if len(matches) == 1 {
+		return matches[0].Label, true
+	}
+	if chosen := chooseWritten(r, spec.Attr, from, matches); len(chosen) == 1 {
+		return chosen[0], true
+	}
+	return label.NoLabel, false
 }
 
 func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, from label.Label, add func(label.Label)) (matches []resolve.FindResult, done bool) {

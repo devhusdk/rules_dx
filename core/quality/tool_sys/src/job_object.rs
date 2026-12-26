@@ -1,3 +1,4 @@
+use crate::job_list::{assigned, complete_len};
 use crate::win32::{
     Access, next_process, open, owned_or_last_error, process_id, struct_size, wait,
 };
@@ -218,13 +219,11 @@ impl JobObject {
             } != 0i32;
             let err = io::Error::last_os_error();
             let header = buffer.first().copied().unwrap_or(0);
-            let assigned = header & 0xffff_ffff;
-            let listed = header >> 32i32;
-            if queried && assigned <= listed {
+            if queried && let Some(listed) = complete_len(header, capacity) {
                 return buffer
                     .iter()
                     .skip(1)
-                    .take(listed.min(capacity))
+                    .take(listed)
                     .map(|&pid| u32::try_from(pid).map_err(io::Error::other))
                     .collect();
                 // LCOV_EXCL_START - reason: the list outgrowing its buffer between two calls, issue: 8104
@@ -232,7 +231,9 @@ impl JobObject {
             if !queried && err.raw_os_error() != Some(ERROR_MORE_DATA.cast_signed()) {
                 return Err(err);
             }
-            capacity = assigned.saturating_add(16).max(capacity.saturating_mul(2));
+            capacity = assigned(header)
+                .saturating_add(16)
+                .max(capacity.saturating_mul(2));
         }
         Err(io::Error::other("the job's process list kept growing"))
         // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104

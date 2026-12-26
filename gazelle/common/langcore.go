@@ -1294,9 +1294,10 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	optional := func(ref ImportRef) bool {
 		return ref.Optional || spec.Derived[ref.Root] || (spec.Optional != nil && spec.Optional(ref.Root))
 	}
+	depended := As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[spec.Attr]
 	dependsOn := func(target label.Label) bool {
 		target = CanonicalLabel(from, target.String())
-		return slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target })
+		return depended[target] || slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target })
 	}
 	for _, ref := range refs {
 		name := ref.Root
@@ -1376,7 +1377,14 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			}
 			spec.FailUnresolved(from, name, hint)
 		default:
-			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from || dependsOn(m.Label) }) {
+			chosen := false
+			for _, m := range matches {
+				if m.Label == from || dependsOn(m.Label) {
+					chosen = true
+					add(m.Label)
+				}
+			}
+			if chosen {
 				continue
 			}
 			if optional(ref) {

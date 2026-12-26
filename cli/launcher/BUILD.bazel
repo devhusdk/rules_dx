@@ -120,7 +120,6 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "defs_tests.bzl",
-        "subcommand_binary.bzl",
     ],
     tags = ["corpus"],
 )

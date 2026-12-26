@@ -1,6 +1,8 @@
 package haskell
 
 import (
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -42,11 +44,12 @@ func NewLanguage() language.Language {
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	imported := common.ImportedInDir(args, languageName, isSupported, func(content []byte) []string { return Parse(content).Imports }, rep)
+	compiled := func(file string) bool { return isSupported(file) && !isCabalSetup(file, args.RegularFiles) }
+	imported := common.ImportedInDir(args, languageName, compiled, func(content []byte) []string { return Parse(content).Imports }, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		IsSource:     func(file string) bool { return isSupported(file) && !IsTestSource(file) },
+		IsSource:     func(file string) bool { return compiled(file) && !IsTestSource(file) },
 		DirName:      DirTargetName,
 		Parse:        Parse,
 		MainRule:     BinaryKind,
@@ -63,6 +66,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		IsStdLib: IsStdLib,
 		Wrap:     common.WrapImportSet,
 	}, rep)
+}
+
+func isCabalSetup(file string, siblings []string) bool {
+	return path.Base(file) == "Setup.hs" && slices.ContainsFunc(siblings, func(sibling string) bool {
+		return path.Ext(sibling) == ".cabal" && path.Dir(sibling) == path.Dir(file)
+	})
 }
 
 func setMainFunction(r, existing *rule.Rule, module string) {

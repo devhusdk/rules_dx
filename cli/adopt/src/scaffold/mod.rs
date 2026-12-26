@@ -48,6 +48,7 @@ pub struct Applied {
 #[inline]
 pub(crate) fn with_header(ownership: Ownership, path: &str, body: &str) -> String {
     let start = if is_yaml(path) { "---\n" } else { "" };
+    let body = body.strip_prefix(start).unwrap_or(body);
     ownership.header(path, None).map_or_else(
         || format!("{start}{body}"),
         |header| format!("{start}{header}\n{body}"),

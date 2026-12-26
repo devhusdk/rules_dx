@@ -205,7 +205,7 @@ JS_CASES = [
         tool = "eslint",
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "javascript",
-        generated = {"core/quality/testdata/eslint_profile/a.js": "export function rename(user, name) {\n  user.name = name;\n}\n"},
+        generated = {"core/quality/testdata/eslint_profile/a.js": "export const link = \"javascript:void(0)\";\n"},
         platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile.mjs", "//core/quality/configs/eslint:config.mjs"],

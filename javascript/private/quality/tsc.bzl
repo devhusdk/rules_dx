@@ -138,7 +138,9 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
     }}))
     options = {"noEmit": True}
     if framework != None or any([f.extension in _JS_EXTENSIONS for f in files]):
-        options |= {"allowJs": True, "checkJs": True, "isolatedDeclarations": False}
+        options |= {"allowJs": True, "isolatedDeclarations": False}
+    if framework != None:
+        options["checkJs"] = True
 
     # Why: no action has the base that `dx sync` writes, so tsc cannot resolve the import of it in a root config.
     bases = ctx.actions.declare_file("dx_tsc/%s.bases.d.ts" % name)

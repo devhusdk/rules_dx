@@ -1045,7 +1045,7 @@ mod tests {
             "{defaults:?}"
         );
         assert!(
-            !defaults.contains(&dx_families::tool_mark("ast_grep")),
+            !defaults.contains(&dx_families::tool_mark("taplo")),
             "{defaults:?}"
         );
         let add_tag = |tag: &str| {
@@ -1054,10 +1054,10 @@ mod tests {
             );
             write(dir.path(), MODULE_FILE, &module).unwrap();
         };
-        add_tag("dx.tools(language = \"python\", lint = [\"+ast_grep\"])");
+        add_tag("dx.tools(language = \"toml\", lint = [\"+taplo\"])");
         let opted = marks();
         assert!(
-            opted.contains(&dx_families::tool_mark("ast_grep")),
+            opted.contains(&dx_families::tool_mark("taplo")),
             "{opted:?}"
         );
         for rejected in [

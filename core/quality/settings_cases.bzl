@@ -66,7 +66,7 @@ _CASES = {
     )],
     "no tag": [],
     "no tool of a capability": [tools(language = "erlang", lint = ["-dialyzer"])],
-    "two linters of a class": [tools(language = "javascript", lint = ["+eslint"])],
+    "two linters of a class": [tools(language = "python", lint = ["+pydoclint"])],
     "two owners of a concern": [tools(language = "go"), tools(language = "toml", format = ["taplo", "tombi"])],
 }
 

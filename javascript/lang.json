@@ -81,8 +81,8 @@
 		"classes": ["javascript", "jsx"],
 		"defaults": {
 			"format": ["biome"],
-			"lint": ["biome", "typos"],
-			"typecheck": []
+			"lint": ["ast_grep", "biome", "eslint", "typos"],
+			"typecheck": ["tsc"]
 		},
 		"file_extensions": [".cjs", ".js", ".jsx", ".mjs"],
 		"aspects": {

@@ -505,12 +505,8 @@ fn unplaced_below(
 }
 
 fn partial(lines: &[serde_json::Value]) -> FakeQuery {
-    let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
     FakeQuery::new(vec![
-        crate::resolve::QueryResult {
-            code: Some(crate::resolve::types::KEEP_GOING_PARTIAL),
-            ..FakeQuery::ok(&lines.join("\n"))
-        },
+        partial_result(lines),
         FakeQuery::ok(""),
         FakeQuery::ok(""),
     ])
@@ -544,7 +540,7 @@ fn a_folder_scope_looks_for_owners_in_the_packages_that_could_hold_the_file() {
     assert_eq!(found.files, ["docs/b.yaml"]);
     assert!(!found.is_uncertain, "{found:?}");
     let asked = query.expressions();
-    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[1].contains("//..."), "{asked:?}");
     assert!(
         asked[0].contains("//:all") && asked[0].contains("//other:all"),
         "{asked:?}"
@@ -552,13 +548,61 @@ fn a_folder_scope_looks_for_owners_in_the_packages_that_could_hold_the_file() {
     assert!(!asked[0].contains("unrelated"), "{asked:?}");
 }
 
+fn partial_result(lines: &[serde_json::Value]) -> crate::resolve::QueryResult {
+    let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
+    crate::resolve::QueryResult {
+        code: Some(crate::resolve::types::KEEP_GOING_PARTIAL),
+        ..FakeQuery::ok(&lines.join("\n"))
+    }
+}
+
 #[test]
-fn a_file_is_uncertain_when_a_package_that_could_hold_it_does_not_load() {
+fn a_folder_scope_finds_an_owner_that_no_build_file_shows() {
     let scratch = workspace("app");
     let root = scratch.path();
     write_file(root, "BUILD.bazel", "");
     write_file(root, "docs/a.yaml", "a: 1\n");
-    let found = unplaced_below(root, &["//docs/..."], &[], &partial(&[])).expect("files");
+    write_file(root, "docs/b.yaml", "b: 1\n");
+    write_file(root, "far/BUILD.bazel", "load(\":files.bzl\", \"files\")\n");
+    let owner = holding("//far:files", "yaml_library", &["//:docs/a.yaml"], &[]);
+    let query = FakeQuery::new(vec![FakeQuery::ok(""), FakeQuery::ok(&owner.to_string())]);
+    let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
+    assert_eq!(found.files, ["docs/b.yaml"]);
+    assert!(!found.is_uncertain, "{found:?}");
+}
+
+#[test]
+fn an_incomplete_folder_answer_is_settled_by_the_whole_workspace() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    let placed = Placed::default();
+    let found = crate::resolve::unplaced_files(
+        &dx_adopt::SourceTree::settled(root),
+        &scope(&["//docs/..."]),
+        &placed,
+        &answer(&[]),
+        &[],
+    )
+    .expect("files");
+    assert_eq!(found.files, ["docs/a.yaml"]);
+    assert!(!found.is_uncertain, "{found:?}");
+}
+
+#[test]
+fn a_file_is_uncertain_when_a_package_of_the_workspace_does_not_load() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    let query = FakeQuery::new(vec![
+        FakeQuery::ok(""),
+        partial_result(&[]),
+        FakeQuery::ok(""),
+        FakeQuery::ok(""),
+    ]);
+    let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
     assert_eq!(found.files, ["docs/a.yaml"]);
     assert!(found.is_uncertain, "{found:?}");
 }

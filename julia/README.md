@@ -73,6 +73,36 @@ A test that runs on a Distributed worker counts when the worker returns its
 result or test set. When it returns `nothing`, the target has no tests. A
 script that does not load `Test` is one test: its exit code.
 
+## Standalone binaries
+
+`julia_standalone_binary` compiles a package and its dependencies into a system
+image, so the program starts without compiling anything. The package defines
+`julia_main()::Cint`:
+
+```python
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_standalone_binary")
+
+julia_library(
+    name = "Hello",
+    srcs = ["src/Hello.jl"],
+)
+
+julia_standalone_binary(
+    name = "hello",
+    binary = ":Hello",
+)
+```
+
+Run it with `bazel run //:hello`.
+
+On a Linux build machine this rule, and `julia_sysimage` from `rules_julia`,
+need a C++ toolchain: Bazel compiles a small C library that keeps the memory use
+of the image build low. The dx preset gives you one. With
+`--@rules_dx//config:toolchains=false`, install a C++ compiler or
+[register your own toolchain](../docs/own-cc-toolchain.md). Without one, the
+build stops with `No matching toolchains found` for
+`@@rules_cc+//cc:toolchain_type`.
+
 ## Quality
 
 `julia_binary` and `julia_test` run with `--depwarn=error` and

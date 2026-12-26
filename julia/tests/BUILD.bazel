@@ -13,6 +13,7 @@ load("//julia/private/runtime:defs.bzl", "SOURCE_COMPATIBLE_WITH", "SOURCE_EXEC_
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "julia_entrypoint_depot_test", "julia_listed_runfiles_test", "julia_shared_directories_test", "julia_wrapper_contract_tests")
+load(":other_host.bzl", "julia_other_host_statements")
 load(":precompile_tests.bzl", "julia_depots", "julia_precompile_cpu_target_test")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
 load(":runtime_choice_tests.bzl", "julia_runtime_choice_tests")
@@ -380,10 +381,16 @@ rebuilt_identical_test(
     ],
 )
 
+julia_other_host_statements(
+    name = "other_host_statements",
+    testonly = True,
+)
+
 julia_sysimage(
     name = "greet_sysimage",
     testonly = True,
     cpu_target = "generic",
+    precompile_statements = [":other_host_statements"],
     tags = ["manual"],
     target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
     deps = ["//julia/tests/fixtures/hello:Greet"],
@@ -400,24 +407,33 @@ filegroup(
 rust_test(
     name = "system_image_test",
     srcs = ["system_image_test.rs"],
+    data = [":greet_sysimage_archive"],
+    env = {"DX_ARCHIVE": "$(rlocationpath :greet_sysimage_archive)"},
+    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//object",
+    ],
+)
+
+rust_test(
+    name = "system_image_host_facts_test",
+    srcs = ["system_image_host_facts_test.rs"],
     data = [
         "system_image.jl",
-        ":greet_sysimage",
-        ":greet_sysimage_archive",
+        "//julia/tests/fixtures/hello/app:hello_standalone",
         "@rules_julia//julia:current_julia_toolchain",
     ],
     env = {
-        "DX_ARCHIVE": "$(rlocationpath :greet_sysimage_archive)",
-        "DX_IMAGE": "$(rlocationpath :greet_sysimage)",
         "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
         "DX_SCRIPT": "$(rlocationpath system_image.jl)",
+        "DX_STANDALONE": "$(rlocationpath //julia/tests/fixtures/hello/app:hello_standalone)",
     },
-    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
     toolchains = ["@rules_julia//julia:current_julia_toolchain"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//object",
     ],
 )
 
@@ -469,6 +485,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "precompile_tests.bzl",
+        "other_host.bzl",
         "defs_tests.bzl",
         "resolved_toolchain.bzl",
         "runtime_choice_tests.bzl",

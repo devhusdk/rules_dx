@@ -70,8 +70,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	fail := func(format string, a ...any) {
 		rep.Fail(common.InPackage(args.Rel), "dart: "+args.Rel+": "+format, a...)
 	}
-	owners := common.FileOwners(args, kinds)
-	rep.Adopt(adoption(args, owners))
+	adopt := newAdopter(args, kinds)
+	owners := adopt.owners
+	rep.Adopt(adopt.adoption(rep))
 	hasPubspec := false
 	for _, f := range args.RegularFiles {
 		if f == pubManifestFile {
@@ -79,6 +80,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if !hasPubspec {
+		adopt.join("")
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenMetadata(args.File)...)
 	}
 	content, err := common.ReadSource(filepath.Join(args.Dir, pubManifestFile))
@@ -91,6 +93,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		fail("%s: %v", pubManifestFile, err)
 		return language.GenerateResult{}
 	}
+	adopt.join(spec.Name)
 	var lib, bin, test []string
 	for _, group := range []struct {
 		root string
@@ -175,7 +178,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 					case strings.HasPrefix(target, "../") || target == "..":
 						fail("%s: %s %q leaves the package", file, d.Kind, d.URI)
 					case ships[target]:
-					case libFiles[target] || !isLib && inOwnLibrary(owners, target, spec.Name):
+					case libFiles[target] || adopt.inOwnLibrary(target):
 						refs = append(refs, common.ImportRef{Spec: path.Join(args.Rel, target), Root: spec.Name})
 					case !onDisk[target] && genOuts[target]:
 						ships[target] = true
@@ -281,7 +284,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, wrapRefs(e.imports))
 	}
-	noticeUnreached(left, kinds, entries, yielded, slices.Concat(bin, test))
+	noticeUnreached(left, kinds, entries, yielded, slices.DeleteFunc(slices.Concat(bin, test), func(file string) bool { return adopt.placed[file] }))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
 }
 

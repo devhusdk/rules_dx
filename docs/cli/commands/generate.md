@@ -260,6 +260,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - Go: a new source file joins the `go_library` that already lists the other files of the folder. A new test file joins the `<directory>_test` target.
 - JavaScript and TypeScript: a new source file gets a target of its own, also when a library you wrote lists the other files of the folder. In a `javascript_test` and a `javascript_binary`, dx adds what the sources import to `data` and never reports an entry there, because `data` also lists what the program reads.
 - Lua and PHP: dx updates the libraries and tests you wrote. It leaves `lua_binary` and `php_binary` as you wrote them.
+- Dart: a file outside `lib/` that your library, program or test imports and that no library lists joins its `srcs`. A file in `lib/` becomes a dependency.
 - To stop dx from changing a target at all, put `# keep` above it.
 
 In Ansible, Elixir, Erlang, Julia, OCaml and PowerShell, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.

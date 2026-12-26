@@ -10,6 +10,14 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(
+    [
+        "extensionless_dirty",
+        "lint_dirty.sh",
+    ],
+    visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
+)
+
 sh_test(
     name = "conformance",
     srcs = ["clean.sh"],

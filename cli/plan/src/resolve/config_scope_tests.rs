@@ -1,4 +1,6 @@
 use super::*;
+use crate::args::Command;
+use crate::plan::registry::{Consumer, aspects_for};
 use crate::resolve::exclude::apply;
 use crate::resolve::types::KEEP_GOING_PARTIAL;
 use crate::resolve::{FakeQuery, NeverQuery, QueryResult, ResolvedScope};
@@ -394,7 +396,7 @@ fn every_owner_in_scope_is_checked_or_noted() {
         let resolved = apply(labels(&targets), &excludes, &targets).expect("scope");
         let selected = widened(&resolved.targets, root, &graph)
             .checks
-            .select(&resolved, &excludes, crate::args::Command::Lint)
+            .select(&resolved, &excludes, Command::Lint)
             .expect("every owner has a check or opts out");
         let owners: BTreeSet<&str> = selected
             .owners
@@ -427,8 +429,7 @@ fn only_an_owner_whose_package_did_not_load_may_lack_a_check() {
         &graph,
     )
     .checks;
-    let select =
-        |name: &str| checks.select(&labels(&strings(&[name])), &[], crate::args::Command::Lint);
+    let select = |name: &str| checks.select(&labels(&strings(&[name])), &[], Command::Lint);
     let [bad, good] = owners;
     let unsure = select(bad).expect("its package did not load").unsure;
     assert_eq!(unsure, [bad.to_owned()].into());
@@ -683,6 +684,38 @@ fn a_scope_wants_the_rule_kind_marks_of_what_it_builds_or_all_when_unknown() {
         widened(&strings(&["//app:image_test"]), root, &graph).rule_kind_marks(),
         vec![dx_families::rule_kind_mark("oci_image_quality")]
     );
+}
+
+#[test]
+fn a_shell_script_without_an_extension_selects_the_shell_checks() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = GraphQuery::new();
+    drop(
+        graph
+            .nodes
+            .borrow_mut()
+            .insert("//hooks:pre-commit".to_owned(), Node::Source),
+    );
+    for kind in ["shell_library", "sh_binary", "sh_test"] {
+        drop(graph.nodes.borrow_mut().insert(
+            "//hooks:hooks".to_owned(),
+            Node::Rule(kind, strings(&["//hooks:pre-commit"])),
+        ));
+        let marks: BTreeSet<String> = widened(&strings(&["//hooks:hooks"]), root, &graph)
+            .rule_kind_marks()
+            .into_iter()
+            .collect();
+        for command in [Command::Format, Command::Lint] {
+            let aspects = aspects_for(command, Consumer { extensions: &marks });
+            assert!(
+                aspects
+                    .iter()
+                    .any(|aspect| aspect.starts_with("core/quality:families/shell.bzl%")),
+                "{kind}: {aspects:?}"
+            );
+        }
+    }
 }
 
 #[test]

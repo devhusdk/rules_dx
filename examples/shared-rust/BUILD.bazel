@@ -384,7 +384,7 @@ javascript_web_app(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = [
+    links = [
         "//deploy:README.md",
         "//rust/tests/fixtures/shared_rust_checks:README.md",
     ],

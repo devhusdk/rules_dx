@@ -11,6 +11,7 @@ load("//core:platform_key.bzl", "target_has")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "GO", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS", "UPSTREAM_GO_EXTENSIONS")
+load("//go/private/quality:checks.bzl", "go_checks")
 load(":cgo.bzl", "cgo_toolchain_error")
 
 visibility(["//go"])
@@ -123,13 +124,13 @@ def go_library(name, srcs, importpath, visibility = None, **kwargs):
     """Minimal wrapper over go_library."""
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
-    dx_wrap(name, _go_library, _go_library_forward, srcs, visibility = visibility, importpath = importpath, extra_forward_kwargs = forward_kwargs, **kwargs)
+    dx_wrap(name, _go_library, _go_library_forward, srcs, checks = go_checks(srcs), visibility = visibility, importpath = importpath, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def go_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_binary. cgo is off unless set."""
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
-    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs | WASM_COVERAGE_KWARGS, **kwargs)
+    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs | WASM_COVERAGE_KWARGS, **kwargs)
 
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""
@@ -137,10 +138,10 @@ def go_test(name, *, srcs = None, visibility = None, **kwargs):
     forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
     if dx_is_wasi_test("go_test", name, kwargs.get("platforms")):
-        dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
+        dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
         return
     kwargs["env"] = {"GO_TEST_WRAP_TESTV": "1"} | kwargs.get("env", {})
-    dx_wrap_test(name, _go_test, _go_forward_test, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
+    dx_wrap_test(name, _go_test, _go_forward_test, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = None, **kwargs):
     """A go_test plus a `<name>_run` runner that fuzzes `target`, or the only fuzz function, for `dx fuzz`."""

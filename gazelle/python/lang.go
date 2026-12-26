@@ -476,6 +476,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if IsConftest(p.main) {
 			r.SetAttr("testonly", true)
 		}
+		if slices.Contains(p.srcs, "__init__.py") {
+			common.MarkProgramLibrary(r)
+		}
 		keepIgnoredDeps(args, r, refs)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(refs)))

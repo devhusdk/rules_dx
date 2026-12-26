@@ -261,7 +261,7 @@ _DEPENDENCY_READS = {
 _dependency_reads_test = target_test(_dependency_reads_impl, **_DEPENDENCY_READS)
 _built_tool_dependency_reads_test = target_test(
     _dependency_reads_impl,
-    config_settings = {str(Label("//config:tool_typos")): str(Label("//core/quality/plan:quality_plan"))},
+    config_settings = {str(Label("//config:tool_typos")): str(Label("//core/quality/tests:probe_tool"))},
     **_DEPENDENCY_READS,
 )
 

@@ -12,6 +12,7 @@ use dx_output::{
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
 
+use super::AdoptEnv;
 use super::config;
 use super::init_files;
 use super::init_files::Drift;
@@ -20,8 +21,8 @@ use super::status_environment::{Environment, environment_checks};
 use super::status_tools;
 use super::status_unsupported::unsupported_checks;
 use alloc::collections::BTreeSet;
-use dx_adopt::FileSnapshot;
-use dx_adopt::Ownership;
+use dx_adopt::scaffold::{Deployments, RELEASE_CALLER};
+use dx_adopt::{CiProvider, FileSnapshot, Ownership};
 use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_notices::remote_cache;
@@ -30,7 +31,7 @@ use dx_path::host::Os;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
-use dx_process::Runner;
+use dx_plan::resolve::{QueryRunner, ResolveError, RuleGraph};
 use dx_process::rc::BazelRcPolicy;
 use dx_process::remote_cache::{Credential, OFF_ENV, RemoteState, RemoteStatus};
 use dx_settings::Settings;
@@ -179,15 +180,52 @@ fn init_check(workspace: &Path) -> dx_adopt::StatusCheck {
     }
 }
 
-fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxError> {
-    let files = init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
-        .map_err(|error| super::from_adopt("", &error))?;
+fn deployments(
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Deployments, ResolveError> {
+    if !workspace.join(MODULE_BAZEL).exists()
+        || workspace.join(RELEASE_CALLER).exists()
+        || CiProvider::detect(workspace) != CiProvider::Github
+    {
+        return Ok(Deployments::Absent);
+    }
+    let excluded = dx_adopt::excluded_scopes(&dx_adopt::SourceTree::changing(workspace))
+        .map_err(ResolveError::Config)?;
+    let graph = RuleGraph::load_main(workspace, query_runner, startup_options)?;
+    Ok(match graph.target_of_kind("deployment", &excluded)? {
+        Some(_) => Deployments::Present,
+        None => Deployments::Absent,
+    })
+}
+
+fn owned_files(
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<(Vec<OwnedFileEvent>, Option<dx_adopt::StatusCheck>), dx_error::DxError> {
+    let (known, unread) = match deployments(workspace, query_runner, startup_options) {
+        Ok(known) => (known, None),
+        Err(error) => (Deployments::Present, Some(error.with_cause())),
+    };
+    let files = init_files::plan_for(
+        workspace,
+        "refresh",
+        dx_adopt::is_fresh_dir(workspace),
+        &[],
+        None,
+        known,
+    )
+    .map_err(|error| super::from_adopt("", &error))?;
     let drift = init_files::drift(workspace, "", &files);
-    Ok(files
+    let owned = files
         .iter()
         .map(|file| {
             let owns = file.ownership();
-            let state = if init_files::named(&drift.missing, &file.path) {
+            let state = if unread.is_some() && file.path == RELEASE_CALLER {
+                "unknown"
+            } else if init_files::named(&drift.missing, &file.path) {
                 "missing"
             } else if init_files::named(&drift.unread, &file.path) {
                 "unreadable"
@@ -206,7 +244,14 @@ fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxErro
                 state: state.to_owned(),
             }
         })
-        .collect())
+        .collect();
+    let check = unread.map(|reason| {
+        problem_check(
+            "graph",
+            format!("dx cannot tell whether {RELEASE_CALLER} is needed: {reason}"),
+        )
+    });
+    Ok((owned, check))
 }
 
 fn severity(status: &str) -> &str {
@@ -531,13 +576,15 @@ fn print_status_text(
     0
 }
 
-pub(crate) fn execute_status(
-    invocation: &Invocation,
-    workspace: &Path,
-    runner: &dyn Runner,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
+pub(crate) fn execute_status(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
+    let AdoptEnv {
+        workspace,
+        runner,
+        query_runner,
+        out,
+        err,
+        ..
+    } = env;
     let _files = FileSnapshot::begin();
     let tools = status_tools::managed_tools_check(workspace);
     let records = if invocation.capabilities {
@@ -545,8 +592,8 @@ pub(crate) fn execute_status(
     } else {
         Vec::new()
     };
-    let owned = if invocation.files {
-        match owned_files(workspace) {
+    let (owned, graph) = if invocation.files {
+        match owned_files(workspace, query_runner, &invocation.bazel_startup_options) {
             Ok(files) => files,
             Err(error) => {
                 return common::report_dx_error(
@@ -559,12 +606,13 @@ pub(crate) fn execute_status(
             }
         }
     } else {
-        Vec::new()
+        (Vec::new(), None)
     };
     let mut bound = bindings(workspace);
     let mut checks = dx_adopt::observed_status_checks(workspace, tools);
     checks.append(&mut bound.problems);
     checks.push(init_check(workspace));
+    checks.extend(graph);
     if let Some(check) = lease_check(workspace) {
         checks.push(check);
     }
@@ -598,18 +646,18 @@ pub(crate) fn execute_status(
 mod tests {
     use super::*;
     use crate::test_support;
-    use crate::test_support::{
-        NoRunner, adopt, event, event_kinds, invocation, json_events, run, run_with,
-    };
+    use crate::test_support::{adopt, event, event_kinds, invocation, json_events, run, run_with};
     use dx_adopt::MODULE_VERSION;
     use dx_error::DxError;
     use dx_plan::args::Agent;
-    use dx_process::ChildStatus;
+    use dx_plan::resolve::QueryResult;
     use dx_process::rc::RemoteSetup;
-    use dx_testing::cli::stderr_diagnostics;
+    use dx_process::{ChildStatus, Runner};
+    use dx_testing::cli::{graph_rule_of_kind, graph_stdout, stderr_diagnostics};
     use dx_worktree::setup;
     use dx_worktree::setup::CLAUDE;
     use dx_worktree::setup::CODEX;
+    use std::cell::Cell;
     use std::collections::BTreeMap;
     use std::fs;
     use std::io::{self, ErrorKind};
@@ -1156,6 +1204,8 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-");
         let root = scratch.path().to_path_buf();
         adopt(&root);
+        let query = graph_answer(0, &[], "");
+        let run = |inv: &Invocation, workspace: &Path| run_queried(inv, workspace, &query);
         let (code, out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 0i32, "{err}");
         let planned = init_files::plan(&root, "refresh", false, &[]).expect("plan");
@@ -1192,6 +1242,170 @@ mod tests {
                 && event["owns"] == "pin"
                 && event["state"] == "stale"
         }));
+    }
+
+    struct Graph {
+        answer: QueryResult,
+        asked: Cell<usize>,
+    }
+
+    impl QueryRunner for Graph {
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            self.asked.set(self.asked.get() + 1);
+            Ok(self.answer.clone())
+        }
+    }
+
+    fn graph_answer(code: i32, rules: &[String], stderr: &str) -> Graph {
+        Graph {
+            answer: QueryResult {
+                code: Some(code),
+                stdout: graph_stdout(rules).into_bytes(),
+                stderr: stderr.as_bytes().to_vec(),
+            },
+            asked: Cell::new(0),
+        }
+    }
+
+    fn run_queried(
+        inv: &Invocation,
+        root: &Path,
+        query_runner: &dyn QueryRunner,
+    ) -> (i32, String, String) {
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = execute_status(
+            inv,
+            AdoptEnv {
+                query_runner,
+                ..test_support::env(root, &mut out, &mut err)
+            },
+        );
+        (
+            code,
+            String::from_utf8(out).expect("stdout"),
+            String::from_utf8(err).expect("stderr"),
+        )
+    }
+
+    const NO_PACKAGES: &str = "ERROR: Skipping '//...': no targets found beneath ''\n";
+
+    #[test]
+    fn status_files_asks_the_graph_whether_the_release_caller_is_needed() {
+        let deployment = || graph_rule_of_kind("//app:from_a_macro", "deployment", &[], &[]);
+        let bad = "ERROR: error loading package 'app': name 'x' is not defined\n";
+        let stray =
+            "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\ndeployment(name = \"x\")\n";
+        for (name, query, args, files, want, asked) in [
+            (
+                "macro",
+                graph_answer(0, &[deployment()], ""),
+                &["status", "--files"][..],
+                &[][..],
+                Some("absent"),
+                1,
+            ),
+            (
+                "text only",
+                graph_answer(0, &[], ""),
+                &["status", "--files"],
+                &[("old/BUILD.bazel", stray)],
+                None,
+                1,
+            ),
+            (
+                "unreadable",
+                graph_answer(7, &[], bad),
+                &["status", "--files"],
+                &[],
+                Some("unknown"),
+                1,
+            ),
+            (
+                "no package loads",
+                graph_answer(3, &[], &format!("{bad}{NO_PACKAGES}")),
+                &["status", "--files"],
+                &[],
+                Some("unknown"),
+                1,
+            ),
+            (
+                "no packages",
+                graph_answer(3, &[], NO_PACKAGES),
+                &["status", "--files"],
+                &[],
+                None,
+                1,
+            ),
+            (
+                "excluded folder does not load",
+                graph_answer(3, &[], &format!("{bad}{NO_PACKAGES}")),
+                &["status", "--files"],
+                &[("app/BUILD.bazel", "# dx:exclude\nx\n")],
+                None,
+                1,
+            ),
+            (
+                "only in an excluded folder",
+                graph_answer(0, &[deployment()], ""),
+                &["status", "--files"],
+                &[("app/BUILD.bazel", "# dx:exclude\n")],
+                None,
+                1,
+            ),
+            (
+                "caller exists",
+                graph_answer(7, &[], bad),
+                &["status", "--files"],
+                &[(RELEASE_CALLER, "on: push\n")],
+                Some("current"),
+                0,
+            ),
+            (
+                "gitlab",
+                graph_answer(7, &[], bad),
+                &["status", "--files"],
+                &[(".gitlab-ci.yml", "stages: []\n")],
+                None,
+                0,
+            ),
+            (
+                "no --files",
+                graph_answer(7, &[], bad),
+                &["status"],
+                &[],
+                None,
+                0,
+            ),
+        ] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-status-release-");
+            let root = scratch.path();
+            write_module(root);
+            for &(path, text) in files {
+                dx_test_scratch::write_file(root, path, text);
+            }
+            let (_code, out, _err) = run_queried(&invocation(args), root, &query);
+            let line = format!("file {RELEASE_CALLER} pin ");
+            let state = out.lines().find_map(|text| text.strip_prefix(&line));
+            assert_eq!(state, want, "{name}: {out}");
+            assert_eq!(query.asked.get(), asked, "{name}");
+            let graph = check_line(&out, "graph");
+            assert_eq!(graph.is_some(), want == Some("unknown"), "{name}: {out}");
+            if let Some((severity, detail, _hint)) = graph {
+                assert_eq!(severity, "warn");
+                assert!(detail.contains("name 'x' is not defined"), "{detail}");
+            }
+        }
+    }
+
+    #[test]
+    fn status_files_before_a_module_file_never_asks_bazel() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-status-no-module-");
+        let query = graph_answer(7, &[], "ERROR: not a workspace\n");
+        let (_code, out, _err) =
+            run_queried(&invocation(&["status", "--files"]), scratch.path(), &query);
+        assert_eq!(query.asked.get(), 0);
+        assert!(!out.contains(RELEASE_CALLER), "{out}");
     }
 
     #[test]
@@ -1472,10 +1686,11 @@ mod tests {
             let mut err = Vec::new();
             let code = execute_status(
                 &inv,
-                &root,
-                &NoRunner,
-                &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
-                &mut err,
+                test_support::env(
+                    &root,
+                    &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
+                    &mut err,
+                ),
             );
             assert_eq!(code, 128i32 + 13i32, "words: {words:?}");
         }

@@ -15,6 +15,13 @@ scala_library(
 )
 
 scala_library(
+    name = "unexpanded_lib",
+    srcs = ["Hello.scala"],
+    scalacopts = ["-Dhello=$(execpath Hello.scala)"],
+    tags = ["manual"],
+)
+
+scala_library(
     name = "mixed_lib",
     srcs = [
         "Greeter.java",

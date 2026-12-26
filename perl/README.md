@@ -43,7 +43,9 @@ A wrong digest fails the fetch.
 - Modules that ship with Perl need no dep.
 - A CPAN module resolves to the distribution that lists it in
   `cpan.lock.json`.
-- `perl_binary` targets and `.pl` scripts stay hand-written.
+- Each `.pl` file gets one `perl_binary` named `<file>_bin`. So does a file
+  without an extension in `bin/` or `script/` whose first line names `perl`.
+  A `perl_binary` stays as long as its file exists.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
 - Helper libraries under `t/lib` are not generated.

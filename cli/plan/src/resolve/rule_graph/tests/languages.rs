@@ -187,8 +187,18 @@ fn an_upstream_rule_has_the_language_that_lists_its_file() {
 fn an_unreadable_part_of_the_scope_is_an_error_and_not_a_missing_language() {
     let broken = "ERROR: error loading package 'broken': bad syntax\n";
     let elsewhere = "ERROR: error loading package '@@other//x': bad syntax\n";
+    let nothing = "ERROR: Skipping '//...': no targets found beneath ''\n";
+    let all_broken = format!("{broken}{nothing}");
+    let coloured_nothing = FakeQuery::coloured(nothing);
+    let coloured_broken = FakeQuery::coloured(&all_broken);
     let cases = [
         (0, "", &[][..], true),
+        (3, coloured_nothing.as_str(), &[], true),
+        (3, coloured_broken.as_str(), &[], false),
+        (3, coloured_broken.as_str(), &["//broken/..."], true),
+        (3, nothing, &[], true),
+        (3, all_broken.as_str(), &[], false),
+        (3, all_broken.as_str(), &["//broken/..."], true),
         (2, "ERROR: bad flag\n", &[], false),
         (3, broken, &[], false),
         (3, broken, &["//broken/..."], true),

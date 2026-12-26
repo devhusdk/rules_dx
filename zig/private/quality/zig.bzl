@@ -3,7 +3,7 @@
 load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 
-visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "//zig/tests", "@dx_quality//..."])
 
 TOOLS = {
     "zig": {
@@ -30,6 +30,8 @@ SHARD_SPECS = {
     },
 }
 
+_REACHED_ONLY = "it does not check a library on its own; nothing to do if a zig_binary or zig_test uses these files, otherwise add a zig_test that uses them"
+
 def _zig_ast_check_hook(_target, _ctx, _resolved, _capability, _what, _shared):
     return real_context()
 
@@ -38,7 +40,7 @@ _CFG = real_config(
     shard_specs = SHARD_SPECS,
     shard = "zig",
     hook_order = ["zig", "zig_ast_check"],
-    context_hooks = {"zig": compile_check_hook("zig"), "zig_ast_check": _zig_ast_check_hook},
+    context_hooks = {"zig": compile_check_hook("zig", unchecked = _REACHED_ONLY), "zig_ast_check": _zig_ast_check_hook},
 )
 
 MEMBER = real_member(_CFG)

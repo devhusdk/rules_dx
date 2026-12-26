@@ -8,12 +8,18 @@ exports_files([
     "missing.bzl",
 ])
 
+exports_files(
+    ["library.bzl"],
+    visibility = ["//tools/api:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "codegen.bzl",
         "defs.bzl",
+        "library.bzl",
         "missing.bzl",
         "providers.bzl",
     ],

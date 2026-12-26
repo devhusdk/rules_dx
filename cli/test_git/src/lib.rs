@@ -86,6 +86,8 @@ fn git_command(root: &Path, sandbox: &Path, args: &[&str]) -> Command {
             "commit.gpgsign=false",
             "-c",
             "tag.gpgsign=false",
+            "-c",
+            "maintenance.auto=false",
         ])
         .args(args);
     cmd
@@ -156,12 +158,20 @@ pub fn init_bare(path: &Path, sandbox: &Path) {
         sandbox,
         &["init", "--quiet", "--bare", "--initial-branch=main", &path],
     ));
+    stop_upkeep(Path::new(&*path), sandbox);
 }
 
 #[inline]
 pub fn init_branch(root: &Path, sandbox: &Path, branch: &str) {
     let initial = format!("--initial-branch={branch}");
     drop(git_ok(root, sandbox, &["init", "--quiet", &initial]));
+    stop_upkeep(root, sandbox);
+}
+
+// Why: after a commit, a fetch or a push Git starts a process that outlives the command and changes files in .git.
+fn stop_upkeep(repository: &Path, sandbox: &Path) {
+    let setting = ["config", "maintenance.auto", "false"];
+    drop(git_ok(repository, sandbox, &setting));
 }
 
 #[inline]
@@ -277,6 +287,56 @@ mod tests {
         drop(run("", &["clone", "--quiet", "origin", "copy"]));
         let head = ["rev-parse", "HEAD"];
         assert_eq!(run("copy", &head), run("work", &head));
+    }
+
+    #[test]
+    fn no_command_leaves_git_running_upkeep_in_a_repository() {
+        let sandbox = scratch("git-upkeep").unwrap();
+        let root = sandbox.path();
+        let trace = root.join("trace");
+        let ran = |mut cmd: Command| {
+            let _traced: &mut Command = cmd.env("GIT_TRACE2_EVENT", &trace);
+            drop(capture::run_git_command(&mut cmd, dx_test_wait::time_left()).unwrap());
+            let events = fs::read_to_string(&trace).unwrap();
+            fs::remove_file(&trace).unwrap();
+            events
+                .lines()
+                .filter(|event| event.contains(r#""event":"start""#))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        let outside_the_helper = |dir: &str, args: &[&str]| {
+            let mut cmd = Command::new(git_program());
+            let _args: &mut Command = isolate_git(&mut cmd, root)
+                .arg("-C")
+                .arg(root.join(dir))
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args);
+            cmd
+        };
+        let work = root.join("work");
+        fs::create_dir_all(&work).unwrap();
+        init_bare(&root.join("origin"), root);
+        init_main(&work, root);
+        let commit = ["commit", "-q", "--allow-empty", "-m", "x"];
+        let push = ["push", "--quiet", "../origin", "HEAD:main"];
+        drop(git_ok(&work, root, &commit));
+        drop(git_ok(&work, root, &push));
+        drop(git_ok(root, root, &["clone", "--quiet", "origin", "copy"]));
+        for cmd in [
+            outside_the_helper("work", &commit),
+            outside_the_helper("work", &push),
+            git_command(&root.join("copy"), root, &commit),
+        ] {
+            let started = ran(cmd);
+            assert_ne!(started, Vec::<String>::new());
+            assert!(
+                started
+                    .iter()
+                    .all(|event| !event.contains(r#""maintenance""#)),
+                "{started:?}"
+            );
+        }
     }
 
     #[test]

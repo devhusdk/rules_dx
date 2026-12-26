@@ -10,7 +10,7 @@ load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_targ
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//core/testing:config_subject.bzl", "config_subject_rule")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "output_group_contents", "target_test")
 
 visibility(["//core/quality/tests"])
 
@@ -41,13 +41,21 @@ def _macos_objc_env_impl(env, target):
 
 _macos_objc_env_test = target_test(_macos_objc_env_impl)
 
-_lint_platform_subject = platform_subject_rule([real_cc_lint_aspect], [OutputGroupInfo])
-
 def _objc_header_tidy_impl(env, target):
-    """Checks clang_tidy on an Objective-C target whose sources are not opted in drops its header-only stage."""
-    asserts.equals(env, [], target[OutputGroupInfo].dx_results.to_list(), "a header-only clang_tidy stage has no diagnostics to plan")
+    """Checks clang_tidy on an Objective-C target whose sources are not opted in drops its header-only stage and says so."""
+    groups = target[OutputGroupInfo]
+    asserts.equals(env, [], groups.dx_results.to_list(), "a header-only clang_tidy stage has no diagnostics to plan")
+    asserts.equals(
+        env,
+        ["clang_tidy on core/quality/testdata/clang_syntax/dep.h: skipped, no source of the target runs clang_tidy; set lint = [\"+clang_tidy\"] for the language of the sources, such as objc, in a dx.tools tag to check them\n"],
+        output_group_contents(target, "dx_skips"),
+    )
 
-_objc_header_tidy_test = target_test(_objc_header_tidy_impl)
+_objc_header_tidy_test = platform_target_test(
+    _objc_header_tidy_impl,
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))},
+    extra_target_under_test_aspects = [real_cc_lint_aspect],
+)
 
 def _no_tidy_config_impl(env, target):
     """Checks a policy without a clang_tidy config still replays the syntax check, without clang-tidy."""
@@ -246,17 +254,10 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = name + "_macos_objc_subject",
     )
-    _lint_platform_subject(
-        name = name + "_objc_header_tidy_subject",
-        platform = str(Label("//tools/platforms:macos_arm64")),
-        tags = ["manual"],
-        target = "//core/quality/testdata/clang_syntax:header_objc",
-        testonly = True,
-    )
     _objc_header_tidy_test(
         name = name + "_objc_header_tidy",
         size = "small",
-        target_under_test = name + "_objc_header_tidy_subject",
+        target_under_test = "//core/quality/testdata/clang_syntax:header_objc",
     )
     _syntax_subject(
         name = name + "_no_tidy_config_subject",

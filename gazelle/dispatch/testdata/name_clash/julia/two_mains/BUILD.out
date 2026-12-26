@@ -1,0 +1,6 @@
+load("@rules_dx//julia:defs.bzl", "julia_binary")
+
+julia_binary(
+    name = "app_main_bin",
+    srcs = ["app-main.jl"],
+)

@@ -18,19 +18,23 @@ import (
 
 const resolveExtName = "_resolve"
 
-func lookupOverride(c *config.Config, name string) (label.Label, bool) {
-	var zero label.Label
-	if c == nil {
-		return zero, false
+func findOverride(c *config.Config, name string, find func(*config.Config, resolve.ImportSpec, string) (label.Label, bool)) (label.Label, bool) {
+	if c == nil || c.Exts[resolveExtName] == nil {
+		return label.NoLabel, false
 	}
-	if _, ok := c.Exts[resolveExtName]; !ok {
-		return zero, false
-	}
-	return resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
+	return find(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
+}
+
+func peekOverride(c *config.Config, name string) (label.Label, bool) {
+	return findOverride(c, name, resolve.FindRuleWithOverride)
+}
+
+func useOverride(c *config.Config, name string) (label.Label, bool) {
+	return findOverride(c, name, common.FindRuleWithOverride)
 }
 
 func resolveImportOverride(c *config.Config, name string) (bool, error) {
-	if _, ok := lookupOverride(c, name); ok {
+	if _, ok := peekOverride(c, name); ok {
 		if ignore := common.MatchingIgnore(c, languageName, name); ignore != nil {
 			return false, fmt.Errorf("import %q has both an exact resolve mapping and an ignore directive", name)
 		}
@@ -133,14 +137,17 @@ func validateImports(c *config.Config, manifest *cargoManifest, imports targetIm
 			if err != nil {
 				return err
 			}
-			if mapped || undeclaredImport(c, manifest, name) || (scope.rules.implicit && builtinImport(c, manifest, name)) {
+			if undeclaredImport(c, manifest, name) || (scope.rules.implicit && builtinImport(c, manifest, name)) {
 				continue
 			}
 			allowed, err := scope.rules.allow(manifest, name)
-			if err != nil {
+			switch {
+			case allowed:
+			case mapped:
+				useOverride(c, name)
+			case err != nil:
 				return err
-			}
-			if !allowed {
+			default:
 				return fmt.Errorf("unresolved %s import %q; declare it in %s or add an exact mapping", scope.name, name, scope.rules.sections)
 			}
 		}
@@ -214,13 +221,13 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 				result.production = append(result.production, name)
 				noteRename(&result, name, devDep)
 				noteGate(&result, name, devDep)
-			} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
+			} else if _, mapped := peekOverride(c, name); mapped {
 				result.production = append(result.production, name)
 			} else if undeclaredImport(c, manifest, name) {
 				result.production = append(result.production, name)
 				noteDeferred(&result, name)
 			}
-		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
+		} else if _, mapped := peekOverride(c, name); mapped {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -244,7 +251,7 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 				result.test = append(result.test, name)
 				noteRename(&result, name, devDep)
 				noteGate(&result, name, devDep)
-			} else if _, ok := lookupOverride(c, name); ok {
+			} else if _, ok := peekOverride(c, name); ok {
 				result.test = append(result.test, name)
 			} else if undeclaredImport(c, manifest, name) {
 				result.test = append(result.test, name)
@@ -270,7 +277,7 @@ func (result *targetImports) addMappedPaths(c *config.Config, imports targetImpo
 				_, found := scope[name]
 				return found
 			})
-			if _, found := lookupOverride(c, name); !found || inManifest {
+			if _, found := peekOverride(c, name); !found || inManifest {
 				continue
 			}
 			if imports.declared[name] {
@@ -330,7 +337,7 @@ func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports
 			result.production = append(result.production, name)
 			noteRename(&result, name, devDep)
 			noteGate(&result, name, devDep)
-		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
+		} else if _, mapped := peekOverride(c, name); mapped {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -349,7 +356,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 			result.production = append(result.production, name)
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
-		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
+		} else if _, mapped := peekOverride(c, name); mapped {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -361,7 +368,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 			result.test = append(result.test, name)
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
-		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
+		} else if _, mapped := peekOverride(c, name); mapped {
 			result.test = append(result.test, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.test = append(result.test, name)
@@ -530,7 +537,7 @@ func libNameImports(c *config.Config, manifest *cargoManifest, used map[string]b
 		if !candidates[name] {
 			continue
 		}
-		if _, mapped := lookupOverride(c, name); mapped || common.MatchingIgnore(c, languageName, name) != nil {
+		if _, mapped := peekOverride(c, name); mapped || common.MatchingIgnore(c, languageName, name) != nil {
 			continue
 		}
 		if undeclaredImport(c, manifest, name) {
@@ -649,7 +656,15 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		imports.listed = slices.Concat(imports.listed, imports.mappedCrates(c, r.Kind() == testKind))
 	}
 	taken := imports.takenByAnotherName(c, r.Kind() == testKind)
-	mapped := mappedToAnotherName(c)
+	mappedAway := mappedToAnotherName(c)
+	var skipped []label.Label
+	mapped := func(target label.Label) bool {
+		if !mappedAway(target) {
+			return false
+		}
+		skipped = append(skipped, target)
+		return true
+	}
 	addListed := func(name string, skip func(label.Label) bool) bool {
 		labels := listedCrates(from, imports, name, skip)
 		if len(labels) == 0 {
@@ -673,7 +688,16 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	addDropped := func(name string, skip func(label.Label) bool) bool {
 		return imports.noManifest && addOnly(name, externalsNaming(from, imports.droppedDeps, name, skip))
 	}
+	useLinesOfSkippedCrates := func() {
+		for _, target := range skipped {
+			if len(externalsNaming(from, slices.Collect(maps.Keys(deps)), crateOf(target), func(dep label.Label) bool { return dep != target })) == 0 {
+				useLinesTo(c, target)
+			}
+		}
+		skipped = nil
+	}
 	addProvided := func(name string) bool {
+		defer useLinesOfSkippedCrates()
 		if addListed(name, mapped) {
 			return true
 		}
@@ -702,8 +726,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		return len(written) > 0
 	}
 	for _, name := range all {
-		spec := resolve.ImportSpec{Lang: languageName, Imp: name}
-		if override, found := resolve.FindRuleWithOverride(c, spec, languageName); found {
+		if override, found := useOverride(c, name); found {
 			if ignore := common.MatchingIgnore(c, languageName, name); ignore != nil {
 				ignore.MarkUsed(from.Pkg)
 				l.fail(common.InPackage(from.Pkg), "rust: %s: import %q has both an exact resolve mapping and ignore", from, name)
@@ -770,8 +793,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			ignore.MarkUsed(from.Pkg)
 			continue
 		}
-		spec := resolve.ImportSpec{Lang: languageName, Imp: name}
-		if override, found := resolve.FindRuleWithOverride(c, spec, languageName); found {
+		if override, found := useOverride(c, name); found {
 			addDep(name, override.Rel(from.Repo, from.Pkg).String())
 			continue
 		}
@@ -888,7 +910,11 @@ func mappedImports(c *config.Config) map[label.Label][]string {
 
 func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
 	for _, dep := range written {
-		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] && len(namesInUse(c, crateTarget(from, dep))) == 0 {
+		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] {
+			if crate := crateTarget(from, dep); len(namesInUse(c, crate)) > 0 {
+				useLinesTo(c, crate)
+				continue
+			}
 			l.fail(common.InPackage(from.Pkg), "rust: %s: no import needs dep %q, but no known crate provides the path root %s; add \"# gazelle:resolve rust <crate> %s\" for the crate it provides, or remove the dep", from, dep, strings.Join(unknown, ", "), dep)
 		}
 	}

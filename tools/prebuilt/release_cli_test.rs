@@ -183,13 +183,10 @@ cp "assets/${9##*/}" "$8"
         }
 
         fn branch(&self) {
-            for args in [
-                &["init", "--quiet", "--bare", "origin.git"][..],
-                &["init", "--quiet", "branch"],
-            ] {
-                let _done = self.git(args);
-            }
-            write_file(self.0.path(), &format!("branch/{PINS}"), NO_PINS);
+            let root = self.0.path();
+            write_file(root, &format!("branch/{PINS}"), NO_PINS);
+            dx_test_git::init_bare(&root.join("origin.git"), root);
+            dx_test_git::init_branch(&root.join("branch"), root, "base");
             for args in [
                 &["add", "."][..],
                 &["commit", "--quiet", "-m", "base"],

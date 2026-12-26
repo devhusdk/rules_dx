@@ -26,7 +26,8 @@ type ansibleLang struct {
 }
 
 func NewLanguage() language.Language {
-	return &ansibleLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &ansibleLang{}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:        languageName,
 		LibraryKind:         LibraryKind,
 		Kinds:               map[string]rule.KindInfo{LibraryKind: common.LibraryKindInfo()},
@@ -40,7 +41,9 @@ func NewLanguage() language.Language {
 		MissingExternalHint: missingCollection,
 		UnresolvedHint:      "or add an exact # gazelle:resolve ansible mapping",
 		Generate:            generateRules,
-	})}
+		Resolve:             l.Resolve,
+	})
+	return l
 }
 
 func missingCollection(c *config.Config, _, name string) string {
@@ -62,7 +65,7 @@ func lookups(pkg, name string) []string {
 	return append(keys, name)
 }
 
-func (*ansibleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *ansibleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind || f == nil {
 		return nil
 	}
@@ -93,7 +96,7 @@ func (*ansibleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 			add(rolesPrefix + local.name + "." + strings.ReplaceAll(name, "/", "."))
 		}
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func (l *ansibleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
@@ -117,6 +120,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if s.failed {
 		return language.GenerateResult{}
 	}
+	rep.Adopt(adoption(args, kinds, rep, s.srcs))
 	var result language.GenerateResult
 	if r != nil {
 		if srcs := s.sources(); len(srcs) > 0 {

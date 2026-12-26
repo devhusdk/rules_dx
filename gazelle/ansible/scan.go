@@ -72,6 +72,7 @@ type scanner struct {
 	expressions map[expressionVisit]bool
 	broken      map[string]bool
 	failed      bool
+	partial     bool
 }
 
 func newScanner(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *scanner {
@@ -344,6 +345,7 @@ func (s *scanner) read(file string, kind fileKind, sc scope) {
 		return
 	}
 	if content == nil || isVaulted(content) {
+		s.partial = true
 		return
 	}
 	if s.owns(file) {
@@ -479,9 +481,12 @@ func (s *scanner) playbook(doc *yaml.Node, sc scope) {
 }
 
 func (s *scanner) importPlaybook(name string, sc scope) {
-	if isYAML(name) {
+	switch {
+	case isYAML(name):
 		s.include(name, "playbooks", playbookFile, sc)
-	} else {
+	case isTemplated(name):
+		s.partial = true
+	default:
 		s.plugin(name)
 	}
 }
@@ -544,6 +549,7 @@ func (s *scanner) module(name string, params map[string]string, sc scope) {
 		s.collection(collection)
 		return
 	}
+	s.partial = s.partial || isTemplated(name)
 	base := withoutBuiltin(name)
 	switch base {
 	case "include_tasks", "import_tasks", "include":
@@ -598,6 +604,7 @@ func (s *scanner) shortModule(name string, sc scope) {
 
 func (s *scanner) find(name, sub string, sc scope, matches func(file string) bool) string {
 	if name == "" || isTemplated(name) || path.IsAbs(name) {
+		s.partial = s.partial || name != ""
 		return ""
 	}
 	dirs := []string{path.Dir(sc.file)}
@@ -609,6 +616,7 @@ func (s *scanner) find(name, sub string, sc scope, matches func(file string) boo
 			return file
 		}
 	}
+	s.partial = true
 	return ""
 }
 
@@ -650,6 +658,7 @@ func (s *scanner) role(n *yaml.Node, sc scope) {
 
 func (s *scanner) namedRole(name, src string, sc scope) {
 	if name == "" || isTemplated(name) || strings.Contains(name, ":") {
+		s.partial = s.partial || isTemplated(name)
 		return
 	}
 	if collection := collectionOf(name); collection != "" {

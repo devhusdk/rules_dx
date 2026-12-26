@@ -82,7 +82,7 @@ Build failures and the two summary lines at the end look the same as in [`dx bui
 
 JSON emits the events of `dx build` and a `test_outcome` event for each result that did not plainly pass:
 
-- `status` says what happened, such as `failed`, `timeout`, `passed_after_retry` or `skipped`.
+- `status` says what happened, such as `failed`, `timeout` or `passed_after_retry`.
 - `log_path` and `log_tail` have the log and its last lines.
 - `outputs_path` is the zip of the files the test wrote to its outputs directory, when there is one.
 - `failing_cases` has up to 10 failed cases, and `failing_cases_omitted` counts the rest. Each case has `name`, `status` and, when known, `classname`, `message`, `path` and `line`. `path` and `line` come from the test report or the failure text.
@@ -143,7 +143,7 @@ A pass after a retry has the outcome `passed_after_retry` and does not fail the 
 
 ## Tests that did not run
 
-- A test that does not fit the platform has the outcome `skipped`.
+- A test that does not fit the platform is listed in the `targets_skipped` notice, and has the outcome `skipped` in the `results` report.
 - A test that a tag or size filter removed has the outcome `filtered`. dx prints a `tests_filtered` notice.
 
 ## Stop a test run

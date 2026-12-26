@@ -43,15 +43,12 @@ _IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "rule", "
 _QUALITY_CONFIG = "default"
 
 _QUALITY_CONFIGS = {
-    "ansible": "shared",
     "api_spec": {"format": "shared"},
     "apple": "objc",
-    "asciidoc": "shared",
     "astro": "shared",
     "avro": {"format": "shared", "typecheck": "shared"},
     "bicep": "shared",
     "capnproto": {"format": "shared", "typecheck": "shared"},
-    "cmake": {"format": "shared"},
     "csharp": "shared",
     "dart": "tool_overrides",
     "dotnet": "shared",
@@ -60,19 +57,13 @@ _QUALITY_CONFIGS = {
     "flatbuffers": {"format": "shared", "typecheck": "shared"},
     "flutter": "tool_overrides",
     "fsharp": "shared",
-    "haskell": "shared",
-    "helm": "shared",
     "julia": "tool_overrides",
     "lua": "tool_overrides",
-    "make": {"format": "shared"},
-    "ocaml": {"lint": "shared"},
     "perl": "tool_overrides",
     "php": "tool_overrides",
     "powershell": "tool_overrides",
     "protobuf": {"format": "shared", "typecheck": "shared"},
     "qt": {"format": "tool_overrides"},
-    "rego": {"format": "shared"},
-    "rst": "shared",
     "ruby": "tool_overrides",
     "scala": {"lint": "shared"},
     "sql": "shared",
@@ -96,12 +87,17 @@ _core_lint_subject = config_subject_rule([real_lint_aspect, real_biome_lint_aspe
 
 _JS_QUALITY_SUBJECTS = QUALITY_SUBJECTS["javascript"]
 
+_PRETTIER_FORMAT_SUBJECT = {"format": _JS_QUALITY_SUBJECTS["format"]}
+
 _CORE_QUALITY_SUBJECTS = {
     "api_spec": _JS_QUALITY_SUBJECTS,
     "asciidoc": {
         "lint": _core_lint_subject,
     },
     "astro": _JS_QUALITY_SUBJECTS,
+    "cloudformation": _PRETTIER_FORMAT_SUBJECT | QUALITY_SUBJECTS["cloudformation"],
+    "dockerfile": _PRETTIER_FORMAT_SUBJECT | QUALITY_SUBJECTS["dockerfile"],
+    "helm": _PRETTIER_FORMAT_SUBJECT | QUALITY_SUBJECTS["kubernetes"],
     "javascript": {
         "format": _core_format_subject,
         "lint": _core_lint_subject,

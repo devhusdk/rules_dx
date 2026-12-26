@@ -56,7 +56,8 @@ type ocamlLang struct {
 }
 
 func NewLanguage() language.Language {
-	return &ocamlLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	l := &ocamlLang{}
+	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    ModuleKind,
 		ExtraKinds:     []string{TestKind},
@@ -69,7 +70,9 @@ func NewLanguage() language.Language {
 		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Cmdliner @" + common.HubName(ecosystem) + "//cmdliner",
 		UnreadLock:     ecosystem,
 		Generate:       generateRules,
-	})}
+		Resolve:        l.Resolve,
+	})
+	return l
 }
 
 func ModuleName(stem string) string {
@@ -105,7 +108,7 @@ func (l *ocamlLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 		if sig := r.AttrString("sig"); sig != "" && !strings.HasSuffix(sig, interfaceExt) {
 			return []resolve.ImportSpec{implementationSpec(common.CanonicalLabel(label.New(c.RepoName, f.Pkg, r.Name()), sig))}
 		}
-		return []resolve.ImportSpec{moduleSpec(moduleName(r, r.Name()))}
+		return l.Indexed(r, f, []resolve.ImportSpec{moduleSpec(moduleName(r, r.Name()))})
 	}
 	return nil
 }
@@ -275,7 +278,7 @@ func targetNames(args language.GenerateArgs, owners *common.Owners, file string)
 	if len(names) == 0 && !unnamed && !owners.Unread(ModuleKind, strings.TrimSuffix(file, sourceExt)) {
 		return []string{freeName(args, owners, file)}
 	}
-	return names
+	return slices.DeleteFunc(names, func(name string) bool { return !namedByDx(name, file) })
 }
 
 func generatedRule(args language.GenerateArgs, file, name string) *rule.Rule {
@@ -308,6 +311,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	sort.Strings(impls)
 	stubs := sync.OnceValue(func() stubLibraries { return readStubLibraries(args, rep) })
+	rep.Adopt(adoption(args, rep, stubs))
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	for _, f := range impls {

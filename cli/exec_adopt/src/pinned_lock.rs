@@ -39,7 +39,7 @@ pub(super) fn refresh_lock(
     let mode = if locked { "update" } else { "off" };
     let mut argv = with_program(bazel, head.argv("mod"));
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
-    let (kind, detail, place) = match runner.run(&argv, workspace, &[]) {
+    let (kind, detail, place) = match runner.run_quietly(&argv, workspace, &[]) {
         Ok(status) if status.code == Some(0i32) && !locked => return Ok(()),
         Ok(status) if status.code == Some(0i32) => {
             match module_lock::check_general_only(&workspace.join(ROOT_LOCK)) {

@@ -36,6 +36,14 @@ A wrong digest fails the fetch.
 
 - Each package takes its own `.pm` files plus every `.pm` under `lib/` that
   has no `BUILD` file of its own.
+- The other files below `lib/` go in the `data` of the `perl_library`, so a
+  module can read a file that stands beside it. Entries you added to `data`
+  stay. These files are left out:
+  - hidden files, and files that git ignores or `# gazelle:exclude` names
+  - files in a folder with its own `BUILD` file
+  - sources of another language, such as `.py`
+  - files that a `filegroup` or another `perl_library` in the package lists.
+    Add that `filegroup` to `data` yourself.
 - Each `t/*.t` gets one `perl_test`.
 - A module is named by its path under `lib/`, never by its `package`
   statement: `lib/Inventory/Item.pm` is `Inventory::Item`. This matches the

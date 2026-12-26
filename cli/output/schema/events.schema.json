@@ -1253,22 +1253,22 @@
 						"type": "string"
 					}
 				},
-				"targets": {
+				"skipped": {
 					"type": "array",
 					"items": {
 						"type": "object",
 						"properties": {
-							"label": {
-								"type": "string"
-							},
-							"configuration": {
-								"type": "string"
+							"labels": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
 							},
 							"reason": {
 								"type": "string"
 							}
 						},
-						"required": ["label"],
+						"required": ["labels"],
 						"additionalProperties": false
 					}
 				}

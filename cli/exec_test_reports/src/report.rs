@@ -118,7 +118,8 @@ pub(super) fn emit_outcome(
     if output == OutputMode::Json {
         let quiet = outcome.evidence_complete
             && (outcome.outcome == "passed"
-                || (outcome.outcome == "no_cases" && !outcome.superseded));
+                || (outcome.outcome == "no_cases" && !outcome.superseded))
+            || outcome.outcome == "skipped";
         if !quiet {
             emit_built(out, test_outcome_event(outcome))?;
         }

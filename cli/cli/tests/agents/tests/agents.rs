@@ -341,7 +341,13 @@ mod tests {
     }
 
     fn assert_status_and_bazel_hook(launcher: &str, root: &Path, env: &Env) {
-        let status = run_with(launcher, &["status", "--output=json"], root, env, "");
+        let status = run_with(
+            launcher,
+            &["status", "--output=json", "--all"],
+            root,
+            env,
+            "",
+        );
         assert_eq!(status.code, 0, "{}{}", status.stdout, status.stderr);
         let events = dx_testing::cli::json_events(&status.stdout);
         let init: Vec<(&Value, &Value)> = dx_testing::cli::events_of_kind(&events, "status")

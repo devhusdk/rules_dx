@@ -117,7 +117,7 @@ dx_conformance_suite(
                 "fortran",
                 "text",
             ],
-            "typecheck": [],
+            "typecheck": ["fortran"],
         },
         owner = owner,
     )

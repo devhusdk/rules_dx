@@ -8,6 +8,7 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "powershell",
     srcs = [
+        "adopt.go",
         "doc.go",
         "lang.go",
         "naming.go",

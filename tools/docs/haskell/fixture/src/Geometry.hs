@@ -1,16 +1,17 @@
 -- | Geometry helpers.
 module Geometry
-  ( Shape (..)
-  , Circle (..)
-  , Area (..)
-  , area
-  , unitCircle
-  ) where
+  ( Shape (..),
+    Circle (..),
+    Area (..),
+    area,
+    unitCircle,
+  )
+where
 
 -- | A circle.
 newtype Circle = Circle
-  { radius :: Double
-  -- ^ The radius.
+  { -- | The radius.
+    radius :: Double
   }
 
 -- | A shape with an area.

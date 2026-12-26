@@ -724,6 +724,12 @@ fn worktree_subcommands_parse_with_their_flags() {
     assert_eq!(got_fourth.download_age, None);
     let got_sixth = parse(&strings(&["status", "--capabilities"])).expect("status");
     assert!(got_sixth.capabilities);
+    assert!(!got_sixth.all);
+    assert!(
+        parse(&strings(&["status", "--all"]))
+            .expect("status --all")
+            .all
+    );
     assert!(!parse(&strings(&["status"])).expect("status").capabilities);
     assert_eq!(
         parse(&strings(&["lint", "--capabilities"])),

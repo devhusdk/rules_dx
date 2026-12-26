@@ -18,7 +18,7 @@
 	"quality": {
 		"bzl": "cmake/private/quality:cmake.bzl",
 		"defaults": {
-			"format": [],
+			"format": ["gersemi"],
 			"lint": ["cmakelint", "typos"],
 			"typecheck": []
 		},

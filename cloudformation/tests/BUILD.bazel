@@ -17,7 +17,7 @@ dx_direct_sources_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["prettier"],
         "lint": [
             "cloudformation",
             "text",

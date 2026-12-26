@@ -36,8 +36,8 @@
 	"quality": {
 		"bzl": "ansible/private/quality:ansible.bzl",
 		"defaults": {
-			"format": [],
-			"lint": [],
+			"format": ["yamlfmt"],
+			"lint": ["ansible_lint", "typos"],
 			"typecheck": ["schema_check"]
 		},
 		"file_extensions": [".yaml", ".yml"],

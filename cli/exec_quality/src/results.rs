@@ -137,6 +137,7 @@ pub(crate) struct Collected {
     pub complete: bool,
     pub conflicts: Vec<Conflict>,
     pub filtered: BTreeSet<String>,
+    pub follow_on: BTreeSet<String>,
     pub initial: Vec<DiagnosticEvent>,
     pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
@@ -166,6 +167,7 @@ impl Collected {
         self.complete = self.complete && other.complete;
         self.conflicts.extend(other.conflicts);
         self.filtered.extend(other.filtered);
+        self.follow_on.extend(other.follow_on);
         fold_diagnostics(&mut self.initial, other.initial);
         for (path, digest) in other.original_digests {
             let _unused12 = self.original_digests.entry(path).or_insert(digest);
@@ -227,6 +229,12 @@ impl Collected {
         for (path, digest) in staged.originals {
             let _unused4 = self.original_digests.entry(path).or_insert(digest);
         }
+    }
+
+    pub(crate) fn only_follow_on(&self) -> bool {
+        self.problems
+            .iter()
+            .all(|problem| self.follow_on.contains(problem))
     }
 
     pub(crate) fn problem_detail(&self) -> Option<String> {
@@ -779,6 +787,11 @@ pub(crate) fn collect_results(
         .iter()
         .map(|target| target.label.clone())
         .collect();
+    let follow_on = account
+        .missing_events()
+        .filter(|gap| gap.is_follow_on())
+        .map(dx_bep::EventGap::describe)
+        .collect();
     let mut problems = account_problems(&account);
     let mut build_files = BuildFiles::new(workspace);
     for target in &account.targets {
@@ -872,6 +885,7 @@ pub(crate) fn collect_results(
             .filter(|(check, _)| events.filtered_out(check))
             .map(|(_, owner)| owner.clone())
             .collect(),
+        follow_on,
         unstable,
         complete: complete && problems.is_empty(),
         problems,

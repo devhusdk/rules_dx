@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+filegroup(
+    name = "page",
+    srcs = ["page.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)

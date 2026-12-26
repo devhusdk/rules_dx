@@ -100,13 +100,25 @@ func (o Owner) label() string {
 	return fmt.Sprintf("%s %q", o.Kind, o.Name)
 }
 
-var defaultSources = map[string]func(name string) bool{}
+type defaultSourcesOf struct{ globs, instead []string }
 
-func RegisterDefaultSources(kind string, takes func(name string) bool) { defaultSources[kind] = takes }
+var defaultSources = map[string]defaultSourcesOf{}
+
+func RegisterDefaultSources(kind string, globs []string, instead ...string) {
+	defaultSources[kind] = defaultSourcesOf{globs: globs, instead: append(instead, "srcs")}
+}
+
+func defaultFiles(file *rule.File, kind string, set func(attr string) bool) []string {
+	known, registered := defaultSources[kind]
+	if !registered || slices.ContainsFunc(known.instead, set) {
+		return nil
+	}
+	return walkGlob(file, globCall{include: known.globs})
+}
 
 type Owners struct {
 	files  map[string][]Owner
-	takes  []func(name string) bool
+	taken  map[string]bool
 	embeds map[string][]Owner
 	crates map[string][]Owner
 	unread []Owner
@@ -128,9 +140,7 @@ func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Own
 
 func (o *Owners) Of(file string) []Owner { return o.files[file] }
 
-func (o *Owners) TakenByDefault(file string) bool {
-	return slices.ContainsFunc(o.takes, func(takes func(string) bool) bool { return takes(file) })
-}
+func (o *Owners) TakenByDefault(file string) bool { return o.taken[file] }
 
 func (o *Owners) OfCrate(target string) []Owner { return o.crates[target] }
 
@@ -200,6 +210,13 @@ func (o *Owners) embedding(target, kind string) []Owner {
 	return found
 }
 
+func (o *Owners) NotHeld(files []string, kind string, names ...string) []string {
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
+		holders, _ := o.Names(file, kind)
+		return len(holders) > 0 && !slices.ContainsFunc(holders, func(holder string) bool { return slices.Contains(names, holder) })
+	})
+}
+
 func (o *Owners) Unread(kind, conventional string) bool {
 	return slices.ContainsFunc(o.unread, func(owner Owner) bool {
 		return owner.Kind == kind && (owner.Name != conventional || owner.Attr == embedAttr) || o.Embedded(owner.target, kind)
@@ -220,12 +237,25 @@ func (o *Owners) WithoutHidden(files []string, kind string, targetName func(file
 
 func (o *Owners) adopts(file string, planned *rule.Rule) bool {
 	kind, conventional := planned.Kind(), planned.Name()
-	written := o.Where(func(owner Owner) bool { return owner.Ours() && owner.Kind == kind && owner.Name == conventional })
-	if len(written) > 0 {
-		return len(written) > 1 || !written[file]
+	written := o.sourcesOf(kind, conventional)
+	if written[file] {
+		return len(written) > 1
 	}
 	names, _ := o.Names(file, kind)
 	return len(names) > 0 || o.Hidden(file, kind, conventional)
+}
+
+func (o *Owners) sourcesOf(kind, name string) map[string]bool {
+	return o.Where(func(owner Owner) bool { return owner.Ours() && owner.Kind == kind && owner.Name == name })
+}
+
+func (o *Owners) testsOther(args language.GenerateArgs, file string, planned *rule.Rule) *rule.Rule {
+	written := o.sourcesOf(planned.Kind(), planned.Name())
+	existing := ExistingRule(args.File, planned.Kind(), planned.Name())
+	if existing == nil || len(written) == 0 || written[file] || lostSources(args, existing) {
+		return nil
+	}
+	return hold(existing)
 }
 
 func (o *Owners) AppTargets(file *rule.File, kind, app, conventional string, srcs []string, appName func(*rule.Rule) string) []string {
@@ -340,7 +370,7 @@ type ownerFinder struct {
 }
 
 func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
-	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), embeds: make(map[string][]Owner), crates: make(map[string][]Owner)}}
+	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), taken: make(map[string]bool), embeds: make(map[string][]Owner), crates: make(map[string][]Owner)}}
 	maps.Copy(f.original, writtenKinds(args.Config, kinds))
 	f.starlarkRunner = &starlarkRunner{starlarkReader{args, kinds}, f.visitCall}
 	return f
@@ -657,9 +687,12 @@ func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkS
 			owner.target = name
 		}
 	}
-	if takes := defaultSources[symbol.kind]; takes != nil && symbol.class == ourRule {
-		if _, listed := attrs.key("srcs"); !listed {
-			f.owners.takes = append(f.owners.takes, takes)
+	if symbol.class == ourRule {
+		owner.Attr = "srcs"
+		files := defaultFiles(f.args.File, symbol.kind, func(attr string) bool { _, set := attrs.key(attr); return set })
+		f.claim(starlarkValue{items: files}, owner)
+		for _, name := range files {
+			f.owners.taken[name] = true
 		}
 	}
 	held := slices.Clone(ownerAttrs)

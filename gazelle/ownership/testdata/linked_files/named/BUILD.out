@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+filegroup(
+    name = "notes",
+    srcs = ["notes.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["notes.txt"],
+    visibility = ["//visibility:public"],
+)

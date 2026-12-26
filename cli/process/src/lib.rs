@@ -76,6 +76,7 @@ macro_rules! runner_tail {
 pub mod bazel_place;
 pub mod rc;
 pub mod remote_cache;
+mod remote_key;
 pub mod root_lock;
 pub mod runner;
 pub mod slot_pool;
@@ -382,6 +383,16 @@ pub trait Runner {
 
     #[inline]
     fn run_hermetic(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<ChildStatus> {
+        self.run(argv, cwd, env)
+    }
+
+    #[inline]
+    fn run_quietly(
         &self,
         argv: &[String],
         cwd: &Path,

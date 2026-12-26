@@ -117,7 +117,7 @@ dx_conformance_suite(
         "format_source": "FormatDirty.hs",
         "lint_dirty": ":lint_dirty",
         "lint_line": 4,
-        "lint_rule": "unused",
+        "lint_rule": "Use null",
         "lint_source": "LintDirty.hs",
     },
     runfiles = {
@@ -131,9 +131,12 @@ dx_conformance_suite(
     check_results_tests(
         name = owner + "_checks",
         families = {
-            "format": [],
-            "lint": ["text"],
-            "typecheck": [],
+            "format": ["haskell"],
+            "lint": [
+                "haskell",
+                "text",
+            ],
+            "typecheck": ["haskell"],
         },
         owner = owner,
     )

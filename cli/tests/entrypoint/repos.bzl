@@ -29,7 +29,7 @@ cmp "$(execpath public_help.txt)" "$(execpath crate_help.txt)"
 echo 'module(name = "consumer", version = "0.0.0")' > "$(execpath workspace/MODULE.bazel)"
 echo 'bazel_dep(name = "rules_dx", version = "@@DX_VERSION@@")' >> "$(execpath workspace/MODULE.bazel)"
 ws="$$(dirname "$(execpath workspace/MODULE.bazel)")"
-"$$public" status --workspace "$$ws" > "$(execpath public_status.txt)"
+"$$public" status --all --workspace "$$ws" > "$(execpath public_status.txt)"
 "$$public" --version > "$(execpath public_version.txt)"
 "$$public" completion bash --workspace "$$ws" > "$(execpath public_completion.txt)"
 """,
@@ -97,7 +97,7 @@ select_tool() {
 }
 status() {
   set +e
-  "$$public" status --output=json --capabilities --workspace "$$root/$$1" > "$$out/status_$$1.txt" 2> "$$root/$$1.err"
+  "$$public" status --output=json --all --capabilities --workspace "$$root/$$1" > "$$out/status_$$1.txt" 2> "$$root/$$1.err"
   code=$$?
   set -e
   echo "exit=$$code" >> "$$out/status_$$1.txt"

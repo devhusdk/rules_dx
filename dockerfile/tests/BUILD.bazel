@@ -32,7 +32,7 @@ failure_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["prettier"],
         "lint": [
             "dockerfile",
             "text",

@@ -56,7 +56,7 @@
 		"defaults": {
 			"format": [],
 			"lint": ["fortitude", "typos"],
-			"typecheck": []
+			"typecheck": ["flang"]
 		},
 		"file_extensions": [".f", ".f03", ".f08", ".f90", ".f95"],
 		"capabilities": ["lint", "typecheck"]

@@ -1,0 +1,11 @@
+[package]
+license = "Apache-2.0"
+name = "app"
+version = "0.0.0"
+edition = "2024"
+workspace = "../../hello"
+
+[dependencies]
+anyhow = "1"
+slim = { package = "narrow", path = "../narrow" }
+wide = { path = "../wide" }

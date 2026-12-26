@@ -1,0 +1,26 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//perl:defs.bzl", "perl_library", "perl_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//perl/tests:__pkg__"],
+)
+
+perl_library(
+    name = "beside",
+    srcs = ["lib/Beside.pm"],
+    data = ["lib/Beside/word.txt"],
+)
+
+perl_test(
+    name = "beside_test",
+    srcs = ["t/beside.t"],
+    deps = [":beside"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

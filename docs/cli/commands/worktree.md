@@ -296,7 +296,7 @@ command run in a free slot, including one that waited while its slot was
 released, exits `1` and asks for `dx worktree add <branch>`. A gone
 holder keeps its slot for 30 minutes after its last activity. A slot from
 `hook create` goes to the first agent of the same session that runs
-`dx worktree add` or `release` in it. `dx status` in a slot shows the lease.
+`dx worktree add` or `release` in it. `dx status --all` in a slot shows the lease.
 
 dx keeps each lease in a file, `<n>.json`. When it cannot read one, for example because the file is cut off,
 the slot counts as in use: `add` and `prune` leave it alone, and they and `list` print a `record_unreadable`

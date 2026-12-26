@@ -112,10 +112,10 @@ git add MODULE.bazel.lock
 
 ```sh
 (umask 077; mkdir -p ~/.config/dx/remote-cache; read -rs key; printf '%s\n' "$key" > ~/.config/dx/remote-cache/remote.buildbuddy.io)
-dx status
+dx status --all
 ```
 
-The `remote_cache` line of `dx status` shows where the key came from and the remote cache hits of the last build. See [Remote cache](docs/remote-cache.md).
+The `remote_cache` line of `dx status --all` shows where the key came from and the remote cache hits of the last build. See [Remote cache](docs/remote-cache.md).
 
 Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
 
@@ -237,7 +237,7 @@ bazel run //tools/quality/check_coverage -- --lost linux-before.txt linux-after.
 
 ## File an issue
 
-Use the bug template and paste the output of `dx status`.
+Use the bug template and paste the output of `dx status --all`.
 
 Each issue except pinned guides gets one priority label:
 

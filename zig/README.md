@@ -118,13 +118,14 @@ covers its name and sources.
 | --- | --- |
 | Format | `zig_fmt` |
 | Lint | `zig_ast_check`, `typos` |
-| Typecheck | none |
+| Typecheck | `zig` |
 
 The tools need no setup. Bazel fetches the Zig SDK only for Zig targets.
 
 ```sh
 dx format --apply
 dx lint
+dx typecheck
 ```
 
 `zig_fmt` runs `zig fmt`. `zig_ast_check` runs `zig ast-check` once per file
@@ -134,14 +135,7 @@ and reports syntax and AST errors. It also fails on
 `// SAFETY:` comment. [Quality tools](../docs/cli/commands/quality-tools.md#zig)
 lists the rule IDs.
 
-To typecheck, turn on `zig` in `MODULE.bazel`:
-
-```starlark
-dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "zig", typecheck = ["+zig"])
-```
-
-`dx typecheck` then replays the compile action of each `zig_binary` and
+`dx typecheck` replays the compile action of each `zig_binary` and
 `zig_test` with `-fno-emit-bin`. Zig analyzes lazily, so it checks only code
 reachable from the root module, and never checks a `zig_library` on its own.
 dx prints a note that names the `zig_library` files in scope, except those that

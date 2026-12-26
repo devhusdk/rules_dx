@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "markdown_library")
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["old.txt"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    links = [
+        "old.txt",
+        "//docs:guide.md",
+        "//other:markdown_linked_files",
+        "@site//:page",
+    ],
+)

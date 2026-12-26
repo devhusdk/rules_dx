@@ -1,4 +1,4 @@
-module LintDirty (unused) where
+module LintDirty (filled) where
 
-unused :: Int
-unused = 2
+filled :: [Int] -> Bool
+filled xs = xs /= []

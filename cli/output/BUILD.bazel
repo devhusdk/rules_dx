@@ -15,6 +15,7 @@ rust_library(
     name = "dx_output",
     srcs = [
         "src/changes.rs",
+        "src/defaults.rs",
         "src/diagnostics.rs",
         "src/findings.rs",
         "src/lib.rs",
@@ -44,6 +45,7 @@ rust_test(
     name = "dx_output_test",
     srcs = [
         "src/changes.rs",
+        "src/defaults.rs",
         "src/diagnostics.rs",
         "src/findings.rs",
         "src/lib.rs",

@@ -105,24 +105,26 @@ func TestHelpersGoOnlyToTheEntriesThatReachThem(t *testing.T) {
 		"test/unused.dart":            "import 'package:undeclared/undeclared.dart';\n",
 		"test/listed.dart":            "",
 	}
-	want := []string{
+	shared := []string{
 		"dart_binary greet_bin main=bin/greet.dart srcs=bin/src/native.dart,bin/src/run.dart,bin/src/stub.dart",
 		"dart_binary other main=bin/other.dart srcs=",
 		"dart_library greet main= srcs=lib/greet.dart",
 		"dart_test deep_test main=test/deep_test.dart srcs=test/shared.dart,test/support/deep.dart,test/support/deep_part.dart",
-		"dart_test plain_test main=test/plain_test.dart srcs=",
 	}
+	const plain = "dart_test plain_test main=test/plain_test.dart srcs="
 	const reason = " is in no target: no program, test or library of this package imports it; import it or delete it"
 	for name, tc := range map[string]struct {
-		build string
-		own   []string
+		build    string
+		rules    []string
+		unplaced []string
 	}{
-		"new package":      {"", []string{"pkg/greet/test/listed.dart"}},
-		"old helper lists": {"dart_test(name = \"plain_test\", srcs = [\"test/listed.dart\", \"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{"pkg/greet/test/listed.dart"}},
-		"own name":         {"dart_test(name = \"mine\", srcs = [\"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{"pkg/greet/test/listed.dart"}},
-		"own library":      {"dart_library(name = \"listed\", srcs = [\"test/listed.dart\"])\n", nil},
+		"new package":      {"", []string{plain}, []string{"test/listed.dart", "test/unused.dart"}},
+		"old helper lists": {"dart_test(name = \"plain_test\", srcs = [\"test/listed.dart\", \"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{plain}, []string{"test/listed.dart", "test/unused.dart"}},
+		"own name":         {"dart_test(name = \"mine\", srcs = [\"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{"dart_test mine main=test/plain_test.dart srcs=test/unused.dart"}, []string{"test/listed.dart"}},
+		"own library":      {"dart_library(name = \"listed\", srcs = [\"test/listed.dart\"])\n", []string{plain, "dart_library listed main= srcs=test/listed.dart"}, []string{"test/unused.dart"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			want := slices.Sorted(slices.Values(append(slices.Clone(shared), tc.rules...)))
 			common.TakeSkippedFiles()
 			result, errs := generate(t, files, tc.build)
 			if len(errs) > 0 {
@@ -135,7 +137,8 @@ func TestHelpersGoOnlyToTheEntriesThatReachThem(t *testing.T) {
 				t.Error("a handwritten library of helpers is deleted")
 			}
 			var notices []common.BuildNotice
-			for _, file := range append([]string{"pkg/greet/bin/src/unused.dart"}, append(tc.own, "pkg/greet/test/unused.dart")...) {
+			for _, file := range append([]string{"bin/src/unused.dart"}, tc.unplaced...) {
+				file = "pkg/greet/" + file
 				notices = append(notices, common.BuildNotice{Path: file, Message: file + reason})
 			}
 			if got := common.TakeSkippedFiles(); !slices.Equal(got, notices) {
@@ -292,7 +295,7 @@ func TestGenerateShipsRelativelyImportedPackageFiles(t *testing.T) {
 		if r.Kind() == MetadataKind || r.Kind() == LibraryKind {
 			continue
 		}
-		if got := common.MustAs[common.ImportSet](result.Imports[i]).Names; strings.Join(got, ",") != "greet" {
+		if got := common.RefRoots(common.MustAs[common.RefImportSet](result.Imports[i]).Refs); strings.Join(got, ",") != "greet" {
 			t.Errorf("%s imports %v, want the library that ships lib/src/a.dart", r.Name(), got)
 		}
 	}

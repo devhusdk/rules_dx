@@ -10,6 +10,7 @@ use crate::AdoptError;
 use crate::module_pin::{list_error, read_error, toml_table};
 
 const MANIFEST: &str = "Cargo.toml";
+const VENDORED: &str = ".cargo-checksum.json";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PathCrate {
@@ -110,6 +111,26 @@ fn joined(dir: &Path, path: &str) -> PathBuf {
     out
 }
 
+fn excludes(table: &toml::Table, home: &Path, dir: &Path) -> bool {
+    let covers = |key: &str| {
+        table
+            .get("workspace")
+            .and_then(|workspace| workspace.get(key))
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .any(|path| dir.starts_with(joined(home, path)))
+    };
+    covers("exclude") && !covers("members")
+}
+
+pub(crate) fn is_vendored(root: &Path, dir: &str) -> bool {
+    Path::new(dir)
+        .ancestors()
+        .any(|parent| root.join(parent).join(VENDORED).exists())
+}
+
 struct Walk {
     root: PathBuf,
 }
@@ -138,6 +159,7 @@ impl Walk {
         &self,
         dir: &Path,
         table: &toml::Table,
+        top: Option<&Path>,
     ) -> Result<Option<(PathBuf, toml::Table)>, AdoptError> {
         if table.contains_key("workspace") {
             return Ok(Some((dir.to_path_buf(), table.clone())));
@@ -151,15 +173,37 @@ impl Walk {
             let found = self.needed_table(&root)?;
             return Ok(Some((root, found)));
         }
-        for parent in dir.ancestors().skip(1) {
+        let parents = dir
+            .ancestors()
+            .skip(1)
+            .take_while(|parent| top.is_none_or(|limit| parent.starts_with(limit)));
+        for parent in parents {
             if let Some(found) = self.table(parent)?
                 && found.contains_key("workspace")
+                && !excludes(&found, parent, dir)
             {
                 return Ok(Some((parent.to_path_buf(), found)));
             }
         }
         Ok(None)
     }
+}
+
+pub(crate) fn cargo_workspace_above(
+    workspace: &Path,
+    dir: &str,
+) -> Result<Option<String>, AdoptError> {
+    let root = fs::canonicalize(workspace).map_err(list_error("."))?;
+    let walk = Walk { root };
+    let start = joined(&walk.root, dir);
+    let table = walk.needed_table(&start)?;
+    Ok(walk
+        .workspace_root(&start, &table, Some(&walk.root))?
+        .filter(|home| home.0 != start)
+        .map(|(home, _)| {
+            let path = home.join(MANIFEST);
+            dx_path::posix(path.strip_prefix(&walk.root).unwrap_or(&path))
+        }))
 }
 
 #[inline]
@@ -190,7 +234,7 @@ pub fn cargo_path_crates(
         let table = walk.needed_table(&dir)?;
         let real = fs::canonicalize(&dir).map_err(list_error(&dx_path::posix(&dir)))?;
         let is_inside = real.starts_with(&walk.root);
-        let home = walk.workspace_root(&dir, &table)?;
+        let home = walk.workspace_root(&dir, &table, None)?;
         let home_table = home.as_ref().map(|found| &found.1);
         for declared in declared_paths(&table, home_table, is_inside) {
             let from = match home {
@@ -217,7 +261,7 @@ pub fn cargo_path_crates(
 
 #[cfg(test)]
 mod tests {
-    use super::cargo_path_crates;
+    use super::{cargo_path_crates, cargo_workspace_above};
     use dx_test_scratch::{tempdir, write_file};
     use std::fs;
     use std::path::Path;
@@ -323,6 +367,51 @@ mod tests {
                 ("shared".to_owned(), Some("ISC".to_owned())),
             ]
         );
+    }
+
+    #[test]
+    fn an_excluded_crate_is_not_in_the_workspace_above_it() {
+        let scratch = tempdir("cargo-paths-");
+        let root = scratch.path();
+        for (rel, text) in [
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"out/kept\"]\nexclude = [\"out\"]\n",
+            ),
+            ("in/Cargo.toml", "[package]\nname = \"in\"\n"),
+            ("out/Cargo.toml", "[package]\nname = \"out\"\n"),
+            ("out/kept/Cargo.toml", "[package]\nname = \"kept\"\n"),
+            (
+                "out/sent/Cargo.toml",
+                "[package]\nname = \"sent\"\nworkspace = \"../..\"\n",
+            ),
+            ("own/Cargo.toml", "[workspace]\n"),
+        ] {
+            write_file(root, rel, text);
+        }
+        let above = |dir: &str| cargo_workspace_above(root, dir).expect("walks");
+        let top = Some("Cargo.toml".to_owned());
+        assert_eq!(above("in"), top);
+        assert_eq!(above("out"), None);
+        assert_eq!(above("out/kept"), top);
+        assert_eq!(above("out/sent"), top);
+        assert_eq!(above("own"), None);
+    }
+
+    #[test]
+    fn a_workspace_above_the_repository_does_not_cover_its_crates() {
+        let scratch = tempdir("cargo-paths-");
+        let outer = scratch.path();
+        for (rel, text) in [
+            ("Cargo.toml", "[workspace]\n"),
+            ("repo/Cargo.toml", "[package]\nname = \"top\"\n"),
+            ("repo/app/Cargo.toml", "[package]\nname = \"app\"\n"),
+        ] {
+            write_file(outer, rel, text);
+        }
+        let above = |dir: &str| cargo_workspace_above(&outer.join("repo"), dir).expect("walks");
+        assert_eq!(above(""), None);
+        assert_eq!(above("app"), None);
     }
 
     #[test]

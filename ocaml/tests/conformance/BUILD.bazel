@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_module", "ocaml_test")
 load("//ocaml/private:defs.bzl", "OCAML_COMPATIBLE_WITH")
@@ -95,7 +96,9 @@ dx_conformance_suite(
     },
     not_applicable = {
         "empty_test": "ocaml_test runs a program with no test framework; its exit code is the one test",
+        "lint_error_test:windows_arm64": "no zanuda prebuilt is published for Windows",
         "lint_error_test:windows_x86_64": "no zanuda prebuilt is published for Windows",
+        "lint_test:windows_arm64": "no zanuda prebuilt is published for Windows",
         "lint_test:windows_x86_64": "no zanuda prebuilt is published for Windows",
     },
     passing_test = ":pass_subject_test",
@@ -120,8 +123,14 @@ dx_conformance_suite(
         name = owner + "_checks",
         families = {
             "format": ["ocaml"],
-            "lint": ["text"],
-            "typecheck": [],
+            "lint": on_windows(
+                ["text"],
+                [
+                    "ocaml",
+                    "text",
+                ],
+            ),
+            "typecheck": ["ocaml"],
         },
         owner = owner,
     )

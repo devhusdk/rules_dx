@@ -210,6 +210,8 @@ BIOME_MEMBER = _group_member("biome")
 
 DOCSTRFMT_MEMBER = _group_member("docstrfmt")
 
+SCHEMA_CHECK_MEMBER = real_member(_CFG, ["real_typecheck"])
+
 VALE_MEMBER = _group_member("vale")
 
 real_lint_aspect = real_make_aspect(_CFG, "real_lint")

@@ -197,7 +197,8 @@
       "py_binary": "python_binary",
       "py_library": "python_library",
       "py_pytest_test": "python_test",
-      "py_test": "python_test"
+      "py_test": "python_test",
+      "py_unittest_test": "python_test"
     }
   },
   "@rules_python//python:defs.bzl": {

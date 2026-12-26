@@ -214,7 +214,7 @@ func TestGenerateDeclaresPackageMetadata(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("errors = %v", errs)
 	}
-	f := rule.EmptyFile("BUILD.bazel", "")
+	f := rule.EmptyFile("BUILD.bazel", "pkg/greet")
 	for _, r := range result.Gen {
 		r.Insert(f)
 	}
@@ -223,8 +223,12 @@ func TestGenerateDeclaresPackageMetadata(t *testing.T) {
 			if got := r.AttrString("package"); got != ":"+MetadataName {
 				t.Errorf("package = %q", got)
 			}
-			if got := packageName(r, f); got != "greet" {
-				t.Errorf("package name = %q, want greet", got)
+			r.SetName("renamed")
+			for _, metadata := range []string{":" + MetadataName, "//pkg/greet:" + MetadataName} {
+				r.SetAttr("package", metadata)
+				if got := packageName(r, f); got != "greet" {
+					t.Errorf("package name through %q = %q, want greet", metadata, got)
+				}
 			}
 			return
 		}

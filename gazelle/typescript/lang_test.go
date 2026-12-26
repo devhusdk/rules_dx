@@ -287,6 +287,28 @@ func binaries(file *rule.File) map[string]*rule.Rule {
 	return found
 }
 
+func TestUpdatesABinaryThatNamesItsLibraryByTheFullLabel(t *testing.T) {
+	for _, main := range []string{"tool.ts", ":tool.ts", "//pkg/demo:tool.ts"} {
+		found := binaries(regenerate(t, map[string]string{"tool.ts": "#!/usr/bin/env node\nconsole.log(1);\n"}, `typescript_library(
+    name = "tool",
+    srcs = ["tool.ts"],
+)
+
+typescript_binary(
+    name = "tool_bin",
+    library = "//pkg/demo:tool",
+    main = "`+main+`",
+)
+`))
+		if len(found) != 1 || found["tool_bin"] == nil {
+			t.Fatalf("main %q: binaries = %v, want only tool_bin", main, found)
+		}
+		if got := found["tool_bin"].AttrString("main"); got != "tool.ts" {
+			t.Errorf("main %q: tool_bin main = %q, want tool.ts", main, got)
+		}
+	}
+}
+
 func TestMergeStaleCleansBinary(t *testing.T) {
 	sources := map[string]string{"greet.ts": "export const x = 1;\n", "main.ts": "import { x } from \"./greet\";\n"}
 	readme := binaries(regenerate(t, sources, `typescript_binary(

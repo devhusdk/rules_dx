@@ -1,0 +1,46 @@
+Upstream: none (rules_dx only: loads the toolchains Go asks for from the rules_dx root module, which knows the languages of the workspace)
+Why: Bazel resolves an optional toolchain too, so every Go target fetched the LLVM toolchain wherever a C++ toolchain is registered, and rules_dx always registers one. The Go rules now ask for the toolchains in `//config:optional_cc.bzl`: the C++ toolchain when a language of the workspace needs C or C++, else none, and then Go builds as it does without a C++ toolchain, with cgo off. Stays rules_dx only: it loads the list from the root module
+
+diff --git a/go/private/context.bzl b/go/private/context.bzl
+--- a/go/private/context.bzl
++++ b/go/private/context.bzl
+@@ -12,6 +12,7 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
++load("@@//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
+ load(
+     "@bazel_skylib//lib:structs.bzl",
+     "structs",
+@@ -87,12 +88,7 @@
+     "_pure_flag": attr.label(default = "//go/private/rules:pure"),
+     "_pure_constraint": attr.label(default = "//go/toolchain:cgo_off"),
+ }
+-CGO_TOOLCHAINS = [
+-    # In pure mode, a C++ toolchain isn't needed when transitioning.
+-    # But if we declare a mandatory toolchain dependency here, a cross-compiling C++ toolchain is required at toolchain resolution time.
+-    # So we make this toolchain dependency optional, so that it's only attempted to be looked up if it's actually needed.
+-    config_common.toolchain_type(CPP_TOOLCHAIN_TYPE, mandatory = False),
+-]
++CGO_TOOLCHAINS = OPTIONAL_CC_TOOLCHAINS
+ CGO_FRAGMENTS = ["apple", "cpp"]
+ 
+ def go_rule(implementation, attrs = {}, fragments = [], toolchains = [], **kwargs):
+@@ -664,7 +660,7 @@
+     needs_cgo_context = maybe_needs_cc_toolchain or go_config_info != None
+     if not cgo_disabled and needs_cgo_context and CPP_TOOLCHAIN_TYPE in ctx.toolchains:
+         cgo_context_info = cgo_context_data_impl(ctx)
+-    elif not cgo_disabled and maybe_needs_cc_toolchain and _sources_use_cgo(attr, []):
++    elif CGO_TOOLCHAINS and not cgo_disabled and maybe_needs_cc_toolchain and _sources_use_cgo(attr, []):
+         fail((
+             "{} calls go_context() without declaring the C++ toolchain, " +
+             "configuration fragments, and attributes required by rules_go. " +
+@@ -683,7 +679,7 @@
+         mode_kwargs = structs.to_dict(go_config_info)
+         mode_kwargs["goos"] = toolchain.default_goos if goos == "auto" else goos
+         mode_kwargs["goarch"] = toolchain.default_goarch if goarch == "auto" else goarch
+-        if not cgo_available and (maybe_needs_cc_toolchain or CPP_TOOLCHAIN_TYPE in ctx.toolchains):
++        if not cgo_available and (not CGO_TOOLCHAINS or maybe_needs_cc_toolchain or CPP_TOOLCHAIN_TYPE in ctx.toolchains):
+             if getattr(ctx.attr, "pure", None) == "off":
+                 fail("{} has pure explicitly set to off, but no C++ toolchain could be found for its platform".format(ctx.label))
+             mode_kwargs["pure"] = True

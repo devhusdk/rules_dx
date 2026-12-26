@@ -1,10 +1,17 @@
 """The pinned cosign binary of the host."""
 
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/pins:dx_cosign.bzl", "DATA")
 
 visibility(["//deploy/private", "//deploy/private/release", "//tools/ci"])
 
 COSIGN_PLATFORMS = {name[len("cosign_"):]: pin for name, pin in DATA["archives"].items()}
+
+COSIGN_BY_PLATFORM = {platform: platform for platform in COSIGN_PLATFORMS} | {
+    platform: emulated
+    for platform, emulated in EMULATED_BY.items()
+    if platform not in COSIGN_PLATFORMS and emulated in COSIGN_PLATFORMS
+}
 
 CosignInfo = provider(
     doc = "A pinned cosign binary and its sha256.",

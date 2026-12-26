@@ -50,7 +50,7 @@ Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
 - The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a `.vale.ini`, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
-- `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `proto_library`.
+- `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
 - `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
@@ -302,7 +302,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `pkl` | Format and typecheck Pkl | |
 | `pkl_lsp` | Lint Pkl | |
 | `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet | |
-| `redocly` | Lint OpenAPI and AsyncAPI | |
+| `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
 | `ast_grep` | Flag lint suppression comments such as `# noqa` and `eslint-disable` in CSS, JavaScript, JSON, Python, Ruby and TypeScript. Off by default. See [Block lint suppression comments](../../ast-grep.md) | |

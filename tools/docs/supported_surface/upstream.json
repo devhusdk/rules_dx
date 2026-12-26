@@ -26,6 +26,11 @@
       "ts_project": "typescript_library"
     }
   },
+  "@protobuf//bazel:proto_library.bzl": {
+    "//protobuf:defs.bzl": {
+      "proto_library": "protobuf_library"
+    }
+  },
   "@rules_android//rules:rules.bzl": {
     "//android:defs.bzl": {
       "android_library": "android_resources"

@@ -109,6 +109,7 @@ Per-language guides in the repository:
 - [Perl](https://github.com/devhusdk/rules_dx/blob/main/perl/README.md)
 - [PHP](https://github.com/devhusdk/rules_dx/blob/main/php/README.md)
 - [PowerShell](https://github.com/devhusdk/rules_dx/blob/main/powershell/README.md)
+- [Protocol Buffers](https://github.com/devhusdk/rules_dx/blob/main/protobuf/README.md)
 - [Python](https://github.com/devhusdk/rules_dx/blob/main/python/README.md)
 - [Qt](https://github.com/devhusdk/rules_dx/blob/main/qt/README.md)
 - [Ruby](https://github.com/devhusdk/rules_dx/blob/main/ruby/README.md)

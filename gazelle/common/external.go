@@ -3,6 +3,7 @@ package common
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -162,7 +163,28 @@ func readTaggedSources(c *config.Config, eco string) taggedSources {
 type unreadableManifest struct{ err error }
 
 func (m unreadableManifest) Lookup(_, _ string) ([]label.Label, string) {
-	return nil, "cannot read the manifest: " + m.err.Error()
+	return nil, "cannot read the manifest: " + m.err.Error() + "; make this file readable or correct it, then run Gazelle again"
+}
+
+func pathCause(err error) error {
+	if failed := (*fs.PathError)(nil); errors.As(err, &failed) {
+		return failed.Err
+	}
+	return err
+}
+
+func hasManifest(c *config.Config, rel string) (bool, error) {
+	if IsFile(c, rel) {
+		return true, nil
+	}
+	entries, err := readDir(c, packageDir(rel))
+	if err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == path.Base(rel) }) {
+		_, err = os.Stat(absPath(c, rel))
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
 }
 
 type externalIndex struct {
@@ -237,7 +259,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	for _, eco := range ecos {
 		parser := externalParsers[eco]
 		unreadable := func(file string, err error) {
-			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: file, Manifest: unreadableManifest{err}}), directed[eco])
+			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: file, Manifest: unreadableManifest{pathCause(err)}}), directed[eco])
 		}
 		if rel != "" && parser.Below != nil {
 			below, err := parser.Below(c, rel)
@@ -262,7 +284,14 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			set(eco, here, false)
 		}
 		relPath := path.Join(rel, parser.Discover)
-		if len(here) > 0 || !IsFile(c, relPath) {
+		if len(here) > 0 {
+			continue
+		}
+		found, err := hasManifest(c, relPath)
+		if err != nil {
+			unreadable(relPath, err)
+		}
+		if !found {
 			continue
 		}
 		if len(tagged.sources)+len(tagged.problems) > 0 {
@@ -565,7 +594,7 @@ func loadExternal(parser externalParser, abs, relPath string) (externalManifest,
 		if os.IsNotExist(err) {
 			return nil, errNoSuchFile
 		}
-		return nil, err
+		return nil, pathCause(err)
 	}
 	if info.IsDir() {
 		return nil, fmt.Errorf("is a directory")
@@ -578,11 +607,10 @@ func loadExternal(parser externalParser, abs, relPath string) (externalManifest,
 		return entry.manifest, entry.err
 	}
 	content, err := os.ReadFile(abs)
-	if err == nil {
-		entry.manifest, entry.err = parser.Parse(StripBOM(content), relPath)
-	} else {
-		entry.err = err
+	if err != nil {
+		return nil, pathCause(err)
 	}
+	entry.manifest, entry.err = parser.Parse(StripBOM(content), relPath)
 	externalCacheMu.Lock()
 	externalCache[key] = entry
 	externalCacheMu.Unlock()

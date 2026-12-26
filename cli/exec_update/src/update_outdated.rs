@@ -1250,9 +1250,12 @@ fn run_builtins(
         }
     }
     if let Some(ref only) = builtins.pins {
-        let listed = pins::listed(workspace);
         let paths: Vec<String> = if only.is_empty() {
-            listed
+            pins::listed(workspace).unwrap_or_else(|error| {
+                let file = error.location().map_or(".", Location::file);
+                found.fail(pins::SET, file, &error);
+                Vec::new()
+            })
         } else {
             only.clone()
         };
@@ -2754,12 +2757,19 @@ pub(crate) mod tests {
 
     #[test]
     fn a_builtin_file_it_cannot_read_is_a_lookup_error_and_an_absent_one_is_not() {
-        let selectors = ["github-actions", "bazel:.bazelversion", "containers"].map(str::to_owned);
+        let selectors = [
+            "github-actions",
+            "bazel:.bazelversion",
+            "containers",
+            "pins",
+        ]
+        .map(str::to_owned);
         let workflow = ".github/workflows/ci.yml";
         let cases = [
             (None, None),
             (Some(workflow), Some(("github-actions", workflow))),
             (Some(".bazelversion"), Some(("bazel", ".bazelversion"))),
+            (Some("php/lang.json"), Some((pins::SET, "php/lang.json"))),
         ];
         for (broken, want) in cases {
             let scratch = dx_test_scratch::tempdir("dx-builtin-unreadable-");

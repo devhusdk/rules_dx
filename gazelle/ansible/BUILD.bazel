@@ -8,6 +8,7 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "ansible",
     srcs = [
+        "adopt.go",
         "builtin.go",
         "doc.go",
         "lang.go",

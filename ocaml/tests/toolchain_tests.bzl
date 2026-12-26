@@ -4,7 +4,7 @@ load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "relocated", "softlink_paths")
-load("//ocaml/private/toolchain:ocaml.bzl", "msvc_assembler", "native_cc_env")
+load("//ocaml/private/toolchain:ocaml.bzl", "dist_program", "msvc_assembler", "native_cc_env", "runtime_lib_globs")
 load("//ocaml/private/toolchain:opam.bzl", "hub_annotations", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "dist_repository_name", "dune_package_build", "hub_build")
@@ -25,12 +25,25 @@ def _checks():
     root_astring = _annotation("astring", "root")
     dep_fmt = _annotation("fmt", "dep")
     registered = LANGS["ocaml"]["toolchains"]
+    bytecode = {extra["name"]: extra["platforms"] for extra in registered["extra"]}
     hub = build_targets(hub_build())
     linux = OCAML_CELLS["linux_x86_64"]
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
     return [
-        expect_equal("every cell has a registered toolchain", {platform: ["sys", "vm"] for platform in registered["platforms"]}, {name: sorted(cell.emitters) for name, cell in OCAML_CELLS.items()}),
+        expect_equal("every cell with native code has a registered native toolchain", sorted(registered["platforms"]), sorted([name for name, cell in OCAML_CELLS.items() if "sys" in cell.emitters])),
+        expect_equal("the native limit names the cells with native code", sorted(LANGS["ocaml"]["limits"]["ocaml_native"]["platforms"]), sorted(registered["platforms"])),
+        expect_equal("every cell has both registered bytecode toolchains", bytecode, {name: sorted([cell for cell, spec in OCAML_CELLS.items() if "vm" in spec.emitters]) for name in ["bytecode", "vm"]}),
+        expect_equal(
+            "a cell without native code runs the bytecode compiler",
+            [dist_program("ocamlc", True, False), dist_program("ocamlc", True, True), dist_program("ocamlc", False, True)],
+            ["bin/ocamlc.opt", "bin/ocamlc.opt.exe", "bin/ocamlc.exe"],
+        ),
+        expect_equal(
+            "only a bytecode compiler stages the ocamlrun it starts",
+            [glob for glob in runtime_lib_globs(False, True) if glob not in runtime_lib_globs(True, True)],
+            ["bin/ocamlrun-*.exe"],
+        ),
         expect_equal("the dist rule gets every package field", [name for name, cell in OCAML_CELLS.items() if decode_packages(json.encode(cell.packages)) != cell.packages], []),
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),

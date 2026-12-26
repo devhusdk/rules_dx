@@ -97,6 +97,8 @@ SCRIPTING_CASES = [
     split_case("rubocop", "format", "ruby", "clean", "//ruby/tests/conformance:conformance", "ruby/tests/conformance/greet.rb", "Layout/"),
     split_case("rubocop", "format", "ruby", "unformatted", "//ruby/tests/conformance:format_dirty", "ruby/tests/conformance/lib/format_dirty.rb", "Layout/"),
     typecheck_case("jet", "julia", "clean", "//julia/tests/conformance:Greet", ["Greet.jl"], ["Fatal error"]) | EVERY_PLATFORM,
+    split_case("jet", "typecheck", "julia", "dependency_order_clean", "//julia/tests/fixtures/extension/floor:Floor", "julia/tests/fixtures/extension/floor/src/Floor.jl", "ActualErrorWrapped"),
+    split_case("jet", "typecheck", "julia", "artifact_clean", "//julia/tests/fixtures/julia_app/archive:Archive", "julia/tests/fixtures/julia_app/archive/src/Archive.jl", "ActualErrorWrapped"),
     typecheck_case("jet", "julia", "dirty", "//core/quality/testdata/jet_dirty:buggy", ["buggy.jl", "UndefVarError"], ["Fatal error"]) | EVERY_PLATFORM,
     typecheck_case("dart", "dart", "clean", "//dart/tests/conformance:conformance", ["greet.dart"], ["Fatal error", "invalid_assignment"]),
     typecheck_case("dart", "dart", "dirty", "//dart/tests/conformance:type_dirty", ["type_dirty.dart", "invalid_assignment"], ["Fatal error"]),

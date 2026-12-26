@@ -22,6 +22,7 @@ exports_files(
 
 quality_family(
     name = "cc_syntax_family",
+    testonly = False,
     disabled = [
         "format",
         "lint",
@@ -32,6 +33,7 @@ quality_family(
 
 workspace_policy(
     name = "cc_syntax_policy",
+    testonly = False,
     families = [
         ":cc_syntax_family",
         "//core/quality/testdata/nvcc_syntax:cuda_family",

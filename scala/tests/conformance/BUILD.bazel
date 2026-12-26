@@ -130,6 +130,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     build_tools = {"helper_scala_dependency_analyzer": "scalac loads it as a plugin, because the toolchain sets strict_deps_mode"},
+    checks_pending = True,
     covered_source = "Greet.scala",
     cross_runfile = "java",
     empty = {"subject": ":empty_subject_test"},

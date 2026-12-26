@@ -1,8 +1,6 @@
-use super::MODULE_BAZEL;
 use super::file_checks::in_dir;
 use super::types::{DependencySet, DependencySetsError, RepoHub};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::slice;
 use dx_ecosystems::Ecosystem;
 use dx_module_bazel::identity;
 use std::path::Path;
@@ -41,12 +39,6 @@ pub(super) fn hub_set(
     manifests: Vec<String>,
     locks: Vec<String>,
 ) -> Result<DependencySet, DependencySetsError> {
-    let mut scopes = BTreeSet::new();
-    for file in manifests.iter().chain(&locks) {
-        if file != MODULE_BAZEL {
-            let _inserted_6 = scopes.insert(manifest_dir(slice::from_ref(file)));
-        }
-    }
     let set = DependencySet {
         ecosystem,
         hub: RepoHub::default(),
@@ -54,7 +46,6 @@ pub(super) fn hub_set(
         manifests,
         name: name.to_owned(),
         repository: ecosystem.uses_repository().then(|| name.to_owned()),
-        scopes: scopes.into_iter().collect(),
         unread: None,
     };
     validate_set(&set)?;

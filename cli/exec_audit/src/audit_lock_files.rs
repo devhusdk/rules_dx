@@ -65,7 +65,17 @@ pub(crate) fn note_gaps(chosen: &LockScope<'_>, unchecked: &mut Unchecked) {
     }
 }
 
-pub(crate) fn lock_lines(chosen: &LockScope<'_>) -> Vec<String> {
+#[must_use]
+#[inline]
+pub fn scope_gaps(chosen: &LockScope<'_>) -> Option<String> {
+    let mut unchecked = Unchecked::default();
+    note_gaps(chosen, &mut unchecked);
+    unchecked.note()
+}
+
+#[must_use]
+#[inline]
+pub fn lock_lines(chosen: &LockScope<'_>) -> Vec<String> {
     let asked = chosen.targets.join(" ");
     chosen
         .used

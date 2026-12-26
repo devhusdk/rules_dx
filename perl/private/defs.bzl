@@ -8,12 +8,10 @@ load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
-load("//perl/private:source_specs.bzl", "PERL_PROGRAM_SPECS", "PERL_SOURCE_SPECS")
+load("//perl/private:source_specs.bzl", "PERL_PROGRAM_SPECS", "PERL_SOURCE_EXTS", "PERL_SOURCE_SPECS")
 load("//perl/private/quality:checks.bzl", "PERL_CHECKS")
 
 visibility(["//core/quality/testdata", "//perl", "//perl/tests"])
-
-PERL_SOURCE_EXTS = [".pl", ".pm", ".t"]
 
 PERL_COMPATIBLE_WITH = compatible_with(PERL_SUPPORT)
 

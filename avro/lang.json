@@ -22,7 +22,7 @@
 			"lint": ["avro_tools", "typos"],
 			"typecheck": []
 		},
-		"file_extensions": [".avsc"],
+		"file_extensions": [".avdl", ".avsc"],
 		"capabilities": ["lint", "typecheck"]
 	},
 	"docs": {

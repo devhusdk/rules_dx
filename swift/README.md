@@ -263,8 +263,7 @@ dx build //app:hello
 dx test //app:tests
 ```
 
-The package runs on Intel Macs too. An Intel Mac builds iOS targets and locks
-Swift packages, but Swift targets for x86_64 macOS are not supported.
+Intel Macs are not supported.
 
 A macOS arm64 host also builds binaries for `aarch64` and `x86_64` Linux: list
 the platform in `platforms`, as [Writing targets](#writing-targets) shows. The

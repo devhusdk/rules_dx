@@ -47,6 +47,12 @@ upstream_sh_library(
     tags = ["manual"],
 )
 
+upstream_sh_library(
+    name = "upstream_library_extensionless_dirty",
+    srcs = ["extensionless_dirty"],
+    tags = ["manual"],
+)
+
 dx_coverage_test(
     name = "python_report_test",
     covered_source = "hello.py",

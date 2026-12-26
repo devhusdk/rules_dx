@@ -9,7 +9,7 @@ TOOLS = [
         id = "shellcheck",
         adapters = {"lint": ["shell"]},
         config = config(suffixes = [".shellcheckrc", "shellcheckrc"], files = [".shellcheckrc"], ships_config = True),
-        severity = severity(default = "warning"),
+        severity = severity(default = "warning", categories = {"not-a-shell-script": "info"}),
         support = [
             row(
                 capability = "lint",
@@ -31,6 +31,7 @@ TOOLS = [
             comment = "#",
             ships_config = True,
         ),
+        severity = severity(categories = {"not-a-shell-script": "info"}),
         support = [
             row(
                 capability = "format",

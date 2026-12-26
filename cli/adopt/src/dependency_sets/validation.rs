@@ -78,9 +78,7 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
         let file = manifest.rsplit('/').next().unwrap_or(manifest);
         let allowed = set.ecosystem.alt_manifests().iter().any(|alt| alt == file)
             || (set.ecosystem == Ecosystem::Opam
-                && Path::new(file)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("opam"))
+                && Path::new(file).extension().is_some_and(|ext| ext == "opam")
                 && file != ".opam");
         if file != set.ecosystem.manifest_name() && !allowed {
             return Err(DependencySetsError::InvalidManifest {

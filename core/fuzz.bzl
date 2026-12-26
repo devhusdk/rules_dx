@@ -183,7 +183,7 @@ def dx_fuzz_test(
         name = name + "_bin",
         visibility = ["//visibility:private"],
         testonly = True,
-        tags = dx_public_tags(name, tags),
+        tags = dx_public_tags(name, _without_fuzz_tag(tags)),
         **build,
     )
     if fuzz_rule == None:

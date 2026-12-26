@@ -629,6 +629,12 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
+    name = "upstream_shell_library_extensionless_subject",
+    testonly = True,
+    target = "//tools/coverage/conformance:upstream_library_extensionless_dirty",
+)
+
+upstream_ownership_subject(
     name = "upstream_shell_library_subject",
     testonly = True,
     target = "//tools/coverage/conformance:upstream_library",
@@ -707,6 +713,7 @@ upstream_ownership_tests(
         ":upstream_rust_subject",
         ":upstream_shell_binary_subject",
         ":upstream_shell_extensionless_subject",
+        ":upstream_shell_library_extensionless_subject",
         ":upstream_shell_library_subject",
         ":upstream_shell_python_subject",
     ],

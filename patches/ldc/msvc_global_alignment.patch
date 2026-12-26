@@ -1,5 +1,5 @@
 Upstream: https://github.com/ldc-developers/ldc/pull/5343
-Why: On `x86_64-pc-windows-msvc`, clang expects every global of 64 bytes or more to be 16-byte aligned, as cl.exe does, and writes to it with `movaps`. LDC aligns a D global by its type, which is 8 bytes for these three, so `ldc2.exe` crashes at start when the linker puts `global` at an address that is only 8-byte aligned. The patch aligns every D global of that size that the C++ part uses.
+Why: On `x86_64-pc-windows-msvc`, clang expects every global of 64 bytes or more to be 16-byte aligned, as cl.exe does, and writes to it with `movaps`. LDC aligns a D global by its type, which is 8 bytes for these three, so `ldc2.exe` crashes at start when the linker puts `global` at an address that is only 8-byte aligned. The patch aligns every D global of that size that the C++ part uses. It changes only the compiler itself: the shipped `ldc2` does not yet have the code generation fix of LDC pull request 5343, so a non-D global of 64 bytes or more in D code that it compiles still gets only the alignment of its type.
 --- a/dmd/globals.d
 +++ b/dmd/globals.d
 @@ -657,4 +657,4 @@

@@ -14,6 +14,13 @@ exec_tool(
     tool = select({cell_setting("//d/private/toolchain", cell): "@dx_d_toolchains__%s//:dmd" % cell for cell in D_CELLS}),
 )
 
+exec_tool(
+    name = "official_ldc",
+    testonly = True,
+    target_compatible_with = D_COMPATIBLE_WITH,
+    tool = select({cell_setting("//d/private/toolchain", cell): "@dx_d_toolchains__%s//:bootstrap_dmd" % cell for cell in D_CELLS}),
+)
+
 rust_test(
     name = "diagnostics_test",
     srcs = ["diagnostics_test.rs"],
@@ -22,12 +29,14 @@ rust_test(
         "failing_unittest.d",
         "missing_dep.d",
         ":ldc",
+        ":official_ldc",
     ],
     env = {
         "DX_COMPILE_ERROR": "$(rootpath compile_error.d)",
         "DX_FAILING_UNITTEST": "$(rootpath failing_unittest.d)",
         "DX_LDC": "$(rootpath :ldc)",
         "DX_MISSING_DEP": "$(rootpath missing_dep.d)",
+        "DX_OFFICIAL_LDC": "$(rootpath :official_ldc)",
     },
     target_compatible_with = D_COMPATIBLE_WITH,
     deps = ["//tools/testing:dx_testing"],

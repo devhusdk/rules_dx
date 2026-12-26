@@ -406,14 +406,6 @@ fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks,
     Ok(marks)
 }
 
-#[inline]
-pub fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
-    let listing = tree
-        .listing()
-        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
-    content_marks_of(tree, &listing.files, &listed_text)
-}
-
 fn content_marks_of(
     tree: &SourceTree,
     paths: &[String],
@@ -614,6 +606,13 @@ mod tests {
             !plain_marks.contains(&dx_families::disabled_mark("go")),
             "{plain_marks:?}"
         );
+    }
+
+    fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
+        let listing = tree
+            .listing()
+            .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
+        content_marks_of(tree, &listing.files, &listed_text)
     }
 
     fn walked(dir: &Path) -> Vec<String> {

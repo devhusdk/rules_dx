@@ -2,12 +2,12 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load("//java/private/quality:jvm.bzl", "JAVA_MEMBER")
+load("//java/private/quality:jvm.bzl", _JAVA_MEMBER = "MEMBER")
 load(":kotlin.bzl", _KOTLIN_MEMBER = "MEMBER")
 
 visibility(["//kotlin/private"])
 
-_KOTLIN_MEMBERS = [_KOTLIN_MEMBER, JAVA_MEMBER, _TEXT_MEMBER]
+_KOTLIN_MEMBERS = [_KOTLIN_MEMBER, _JAVA_MEMBER, _TEXT_MEMBER]
 
 _kotlin_format_aspect = dx_check_aspect("format", _KOTLIN_MEMBERS)
 _kotlin_lint_aspect = dx_check_aspect("lint", _KOTLIN_MEMBERS)

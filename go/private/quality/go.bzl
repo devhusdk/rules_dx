@@ -25,11 +25,6 @@ TOOLS = {
         "kind": "upstream",
         "resources": "heavy",
     },
-    "modfmt": {
-        "fallback": "a modfmt binary",
-        "kind": "setting",
-        "resources": "light",
-    },
     "staticcheck": {
         "kind": "upstream",
         "resources": "heavy",

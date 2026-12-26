@@ -310,6 +310,49 @@ mod tests {
     }
 
     #[test]
+    fn go_mod_pkl_and_notebook_tools_run_only_when_selected() {
+        for (extension, tool, command, aspect) in [
+            (
+                ".mod",
+                "modfmt",
+                Command::Format,
+                "core/quality:families/go_module.bzl%real_go_module_format_aspect",
+            ),
+            (
+                ".pkl",
+                "pkl_lsp",
+                Command::Lint,
+                "core/quality:families/pkl.bzl%real_pkl_lint_aspect",
+            ),
+            (
+                ".ipynb",
+                "ruff",
+                Command::Format,
+                "core/quality:families/jupyter.bzl%real_jupyter_format_aspect",
+            ),
+            (
+                ".ipynb",
+                "ruff",
+                Command::Lint,
+                "core/quality:families/jupyter.bzl%real_jupyter_lint_aspect",
+            ),
+            (
+                ".ipynb",
+                "ty",
+                Command::Typecheck,
+                "core/quality:families/jupyter.bzl%real_jupyter_typecheck_aspect",
+            ),
+        ] {
+            let files_only = extensions(&[extension]);
+            let without = aspects_for(command, consumer(&files_only));
+            assert!(!without.contains(&aspect), "{without:?}");
+            let selected = extensions(&[extension, &dx_families::tool_mark(tool)]);
+            let with = aspects_for(command, consumer(&selected));
+            assert!(with.contains(&aspect), "{with:?}");
+        }
+    }
+
+    #[test]
     fn core_family_aspects_skip_a_consumer_without_their_files() {
         let java = extensions(&[".bazel", ".java", ".md", ".yml", "BUILD"]);
         let mut labels = Vec::new();
@@ -318,8 +361,10 @@ mod tests {
         }
         for family in [
             "cue",
+            "go_module",
             "html_template",
             "jsonnet",
+            "jupyter",
             "latex",
             "nix",
             "pkl",

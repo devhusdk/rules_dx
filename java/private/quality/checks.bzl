@@ -2,11 +2,11 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load(":jvm.bzl", "JAVA_MEMBER")
+load(":jvm.bzl", _JAVA_MEMBER = "MEMBER")
 
 visibility(["//java/private"])
 
-_JAVA_MEMBERS = [JAVA_MEMBER, _TEXT_MEMBER]
+_JAVA_MEMBERS = [_JAVA_MEMBER, _TEXT_MEMBER]
 
 _java_format_aspect = dx_check_aspect("format", _JAVA_MEMBERS)
 _java_lint_aspect = dx_check_aspect("lint", _JAVA_MEMBERS)

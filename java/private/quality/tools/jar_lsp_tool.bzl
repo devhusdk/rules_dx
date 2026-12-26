@@ -1,18 +1,10 @@
 """Bundles dx, whose lsp_check subcommand starts a language server, with a JDK and the server jar."""
 
 load("@rules_java//java/common:java_common.bzl", "java_common")
+load("//core/quality:families/pkl.bzl", "PklLspToolInfo")
 load("//java/private/quality/tools:java_runtime_files.bzl", "java_launcher")
 
 visibility(["//java/private/quality"])
-
-PklLspToolInfo = provider(
-    doc = "The java launcher and the server jar of a bundled JVM language server.",
-    fields = {
-        "jar": "File: the language server jar.",
-        "java": "File: the java launcher inside the selected JDK.",
-        "natives": "File: a jar of native libraries the server loads as classpath resources.",
-    },
-)
 
 def _impl(ctx):
     runtime = ctx.attr.runtime[java_common.JavaRuntimeInfo]

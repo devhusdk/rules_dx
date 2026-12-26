@@ -2,12 +2,12 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load("//java/private/quality:jvm.bzl", "JAVA_MEMBER")
+load("//java/private/quality:jvm.bzl", _JAVA_MEMBER = "MEMBER")
 load(":scala.bzl", _SCALA_MEMBER = "MEMBER")
 
 visibility(["//scala/private"])
 
-_SCALA_MEMBERS = [_SCALA_MEMBER, JAVA_MEMBER, _TEXT_MEMBER]
+_SCALA_MEMBERS = [_SCALA_MEMBER, _JAVA_MEMBER, _TEXT_MEMBER]
 
 _scala_format_aspect = dx_check_aspect("format", _SCALA_MEMBERS)
 _scala_lint_aspect = dx_check_aspect("lint", _SCALA_MEMBERS)

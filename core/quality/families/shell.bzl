@@ -2,21 +2,11 @@
 
 load("@rules_shell//shell:sh_binary_info.bzl", "ShBinaryInfo")
 load("@rules_shell//shell:sh_info.bzl", "ShInfo")
+load("//core/quality:families/shell_tools_member.bzl", "TOOLS")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
 visibility("public")
-
-TOOLS = {
-    "shellcheck": {
-        "kind": "file",
-        "resources": "tiny",
-    },
-    "shfmt": {
-        "kind": "file",
-        "resources": "tiny",
-    },
-}
 
 _SCRIPT_SPECS = [("shell", "")]
 

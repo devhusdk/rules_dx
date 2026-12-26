@@ -272,6 +272,20 @@
       }
     },
     {
+      "bzl": "core/quality:families/go_module.bzl",
+      "file_extensions": [
+        ".mod"
+      ],
+      "tools": [
+        "modfmt"
+      ],
+      "aspects": {
+        "format": [
+          "real_go_module_format_aspect"
+        ]
+      }
+    },
+    {
       "bzl": "core/quality:families/html_template.bzl",
       "family": "html_template",
       "classes": [
@@ -313,6 +327,37 @@
         ],
         "lint": [
           "real_jsonnet_lint_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/jupyter.bzl",
+      "file_extensions": [
+        ".ipynb"
+      ],
+      "tools": [
+        "ruff"
+      ],
+      "aspects": {
+        "format": [
+          "real_jupyter_format_aspect"
+        ],
+        "lint": [
+          "real_jupyter_lint_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/jupyter.bzl",
+      "file_extensions": [
+        ".ipynb"
+      ],
+      "tools": [
+        "ty"
+      ],
+      "aspects": {
+        "typecheck": [
+          "real_jupyter_typecheck_aspect"
         ]
       }
     },
@@ -407,6 +452,20 @@
         ],
         "typecheck": [
           "real_pkl_typecheck_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/pkl.bzl",
+      "file_extensions": [
+        ".pkl"
+      ],
+      "tools": [
+        "pkl_lsp"
+      ],
+      "aspects": {
+        "lint": [
+          "real_pkl_lint_aspect"
         ]
       }
     },

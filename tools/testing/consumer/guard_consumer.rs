@@ -47,9 +47,9 @@ fn guard_consumer(
         fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
     let tree = dx_adopt::SourceTree::settled(scratch);
-    let mut marks = dx_adopt::file_extensions(&tree).map_err(|error| error.to_string())?;
-    let content = dx_adopt::content_marks(&tree).map_err(|error| error.to_string())?;
-    marks.extend(content.found);
+    let marks = dx_adopt::consumer_quality_marks(&tree, &["//...".to_owned()])
+        .map_err(|error| error.to_string())?
+        .found;
     let table = json!({
         "commands": commands(langs),
         "consumer": composed.to_value(),
@@ -151,7 +151,7 @@ mod tests {
         }"#;
         let dir = dx_test_scratch::tempdir("dx-guard-consumer-");
         let (table, marks) = guard_consumer(snapshot, &["go"], dir.path()).unwrap();
-        for mark in [".go", ".bazel", ".patch"] {
+        for mark in [".go", ".bazel", ".patch", "tool:modfmt"] {
             assert!(marks.contains(mark), "{mark} in {marks:?}");
         }
         assert_eq!(table["langs"], json!(["go"]));

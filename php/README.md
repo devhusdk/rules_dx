@@ -157,6 +157,8 @@ deprecation is missing.
   has them.
 - A new library in another directory that `autoload-dev` names is also
   `testonly`.
+- When `autoload-dev.files` names a file outside a test directory and the
+  package library uses a name from it, the new library is not `testonly`.
 
 A class is found by what a file declares, not by its path, to match the
 classmap autoload. The parser indexes every class, interface, trait and enum

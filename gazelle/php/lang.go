@@ -187,6 +187,7 @@ type packageSources struct {
 	library, support, tests []string
 	autoload                map[string]autoloadList
 	dev                     composerDev
+	libraryUsesSupport      bool
 }
 
 type autoloadList struct {
@@ -278,7 +279,36 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 	}
 	sort.Strings(pkg.library)
 	sort.Strings(pkg.support)
-	return pkg, nil
+	beside := filter(pkg.support, func(name string) bool { return !inTests[name] })
+	pkg.libraryUsesSupport, err = importsAny(args.Dir, pkg.library, beside)
+	return pkg, err
+}
+
+func importsAny(dir string, users, used []string) (bool, error) {
+	declared := make(map[string]bool)
+	for _, name := range used {
+		content, err := common.ReadSource(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			return false, err
+		}
+		declares, _ := Parse(content)
+		for _, class := range declares {
+			declared[class] = true
+		}
+	}
+	if len(declared) == 0 {
+		return false, nil
+	}
+	for _, name := range users {
+		content, err := common.ReadSource(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			return false, err
+		}
+		if slices.ContainsFunc(parseImports(content), func(class string) bool { return declared[class] }) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func usedByOthers(tests []string, parsed map[string]parsedFile) []string {
@@ -302,16 +332,16 @@ func usedByOthers(tests []string, parsed map[string]parsedFile) []string {
 
 func (p packageSources) libraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string) []common.PlannedRule {
 	autoload := p.dev.filesIn(args.Rel, common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName))
-	dev := p.dev.covers(args.Rel) || len(autoload) > 0
+	testonly := p.dev.covers(args.Rel) || len(autoload) > 0
 	parse := parseImports
-	if dev {
+	if p.dev.holdsTests(args.Rel) {
 		parse = parseTestImports
 	}
 	splits := common.LibrarySplits(args, kinds, LibraryKind, libName, without(srcs, autoload))
 	if len(autoload) > 0 {
 		splits, _ = withSplit(splits, libName)
 	}
-	return p.planAll(args, splits, libName, parse, autoload, func(string) bool { return dev })
+	return p.planAll(args, splits, libName, parse, autoload, func(string) bool { return testonly })
 }
 
 func (p packageSources) supportLibraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string, hasLibrary bool) []common.PlannedRule {
@@ -331,7 +361,7 @@ func (p packageSources) supportLibraries(args language.GenerateArgs, kinds map[s
 		splits, i = withSplit(splits, name)
 		splits[i].Srcs = slices.Sorted(slices.Values(slices.Concat(splits[i].Srcs, moved)))
 	}
-	return p.planAll(args, splits, name, parseTestImports, autoload, func(split string) bool { return split == name })
+	return p.planAll(args, splits, name, parseTestImports, autoload, func(split string) bool { return split == name && !p.libraryUsesSupport })
 }
 
 func without(names, dropped []string) []string {

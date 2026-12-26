@@ -432,6 +432,12 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 			want:  []string{"php_library unit srcs=A.php autoload=", "php_library unit_test_support srcs= autoload=functions.php testonly"},
 		},
 		{
+			name:  "composer autoload-dev file the package library uses",
+			rel:   "spec/unit",
+			files: map[string]string{"composer.json": `{"autoload-dev": {"files": ["spec/unit/functions.php"]}}`, "spec/unit/functions.php": "<?php\nclass Loader {}\n", "spec/unit/A.php": "<?php\nclass A extends Loader {}\n"},
+			want:  []string{"php_library unit srcs=A.php autoload=", "php_library unit_test_support srcs= autoload=functions.php"},
+		},
+		{
 			name:  "composer autoload-dev file of an existing library in a test directory",
 			rel:   "tests",
 			build: `php_library(name = "tests", srcs = ["Helper.php", "functions.php"])`,
@@ -631,6 +637,37 @@ func TestGenerateDropsMissingAutoloadFiles(t *testing.T) {
 				{Write: map[string]string{"../composer.json": manifest(`"tests/a.php"`), "a.php": functions}, Want: want{"tests.autoload_files": `["a.php"]`}},
 				{Want: want{"tests.autoload_files": `["a.php"]`}},
 				{Write: map[string]string{"../composer.json": manifest(`"tests/b.php"`), "b.php": functions}, Remove: []string{"a.php"}, Want: want{"tests.autoload_files": `["b.php"]`}},
+			},
+		},
+		{
+			name: "autoload file that uses PHPUnit in a test directory", rel: "tests",
+			steps: []fixture.Step{
+				{
+					Write: map[string]string{
+						"../composer.json": manifest(`"tests/a.php"`), "Helper.php": "<?php\nclass Helper {}\n",
+						"a.php": "<?php\nuse PHPUnit\\Framework\\Assert;\nfunction a() { Assert::assertTrue(true); }\n",
+					},
+					Want: want{"tests.srcs": `["Helper.php"]`, "tests.autoload_files": `["a.php"]`, "tests.testonly": "True"},
+				},
+				{Want: want{"tests.srcs": `["Helper.php"]`, "tests.autoload_files": `["a.php"]`, "tests.testonly": "True"}},
+			},
+		},
+		{
+			name:  "attributes of a library whose sources are all gone",
+			build: "php_library(\n    name = \"demo_test_support\",\n    testonly = True,\n    srcs = [\"tests/Old.php\"],\n    autoload_files = [\"tests/a.php\"],\n    visibility = [\"//app:__pkg__\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: map[string]string{"composer.json": manifest(`"tests/a.php"`), "tests/a.php": functions},
+					Want:  want{support + ".srcs": "", support + ".autoload_files": `["tests/a.php"]`, support + ".testonly": "True", support + ".visibility": `["//app:__pkg__"]`},
+				},
+				{
+					Write: map[string]string{"composer.json": manifest(`"tests/b.php"`), "tests/b.php": functions}, Remove: []string{"tests/a.php"},
+					Want: want{support + ".autoload_files": `["tests/b.php"]`, support + ".testonly": "True", support + ".visibility": `["//app:__pkg__"]`},
+				},
+				{
+					Write: map[string]string{"composer.json": manifest(""), "tests/New.php": "<?php\nclass New_ {}\n"}, Remove: []string{"tests/b.php"},
+					Want: want{support + ".srcs": `["tests/New.php"]`, support + ".autoload_files": "", support + ".testonly": "True", support + ".visibility": `["//app:__pkg__"]`},
+				},
 			},
 		},
 		{

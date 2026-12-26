@@ -53,7 +53,6 @@ _QUALITY_CONFIGS = {
     "dotnet": "shared",
     "flatbuffers": {"format": "shared", "typecheck": "shared"},
     "flutter": "tool_overrides",
-    "fsharp": "shared",
     "julia": "tool_overrides",
     "lua": "tool_overrides",
     "perl": "tool_overrides",

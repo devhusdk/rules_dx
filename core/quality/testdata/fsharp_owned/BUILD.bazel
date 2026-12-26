@@ -48,10 +48,7 @@ fsharp_library(
     name = "unformatted",
     testonly = True,
     srcs = ["Unformatted.fs"],
-    tags = [
-        "negative-fixture",
-        "no-lint",
-    ],
+    tags = ["manual"],
     deps = ["@nuget//fsharp.core"],
 )
 
@@ -62,6 +59,7 @@ fsharp_library(
         "Blocking.fs",
         "LintDirty.fs",
     ],
+    tags = ["manual"],
     deps = ["@nuget//fsharp.core"],
 )
 

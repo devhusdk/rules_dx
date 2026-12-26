@@ -1,3 +1,3 @@
 namespace Layouts
 
-type Order = { item: Item; count: int }
+type Order = { Item: Item; Count: int }

@@ -5,5 +5,7 @@ open System
 
 type Greeter =
     static member SayHello(name: string) =
-        if isNull (box name) then raise (ArgumentNullException(nameof name))
+        if isNull (box name) then
+            raise (ArgumentNullException(nameof name))
+
         "hello " + name

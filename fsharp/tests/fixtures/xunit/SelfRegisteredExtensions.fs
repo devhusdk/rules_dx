@@ -14,6 +14,8 @@ open System.Runtime.CompilerServices
 type SelfRegisteredExtensions() =
 
     [<Extension>]
-    static member AddSelfRegisteredExtensions(builder: Microsoft.Testing.Platform.Builder.ITestApplicationBuilder, args: string[]) =
+    static member AddSelfRegisteredExtensions
+        (builder: Microsoft.Testing.Platform.Builder.ITestApplicationBuilder, args: string[])
+        =
         global.Microsoft.Testing.Platform.MSBuild.TestingPlatformBuilderHook.AddExtensions(builder, args)
         global.Microsoft.Testing.Extensions.Telemetry.TestingPlatformBuilderHook.AddExtensions(builder, args)

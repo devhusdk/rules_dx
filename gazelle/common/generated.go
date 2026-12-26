@@ -280,6 +280,8 @@ func (e *Entries) EditedAttrs(r *rule.Rule) []string {
 
 func (e *Entries) Unedited(r *rule.Rule) bool { return !e.editedAttrs(r, e.written(r)) }
 
+func (e *Entries) EditedProgram(r *rule.Rule) bool { return e.editedAttrs(r, nil) }
+
 func programFiles(file *rule.File, r *rule.Rule) []string {
 	main := r.Attr("main")
 	if main == nil {

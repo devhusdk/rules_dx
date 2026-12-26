@@ -1,6 +1,8 @@
 package zig
 
 import (
+	"slices"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -67,6 +69,17 @@ func (l *zigLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolv
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	if inParentModule(args, rep) {
+		return language.GenerateResult{}
+	}
+	var joined span
+	if slices.ContainsFunc(args.RegularFiles, isModuleSource) {
+		joined = spanOf(args.Config, args.Rel)
+	}
+	for _, e := range joined.errs {
+		common.FailRead(rep.Fail, languageName, args.Rel, e.file, e.err)
+	}
+	args = joined.join(args)
 	parsed := make(map[string]fileFacts)
 	facts := func(content []byte) fileFacts {
 		f, ok := parsed[string(content)]
@@ -77,23 +90,29 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return f
 	}
 	files := readModuleFiles(args, facts)
-	inBinaries := files.onlyInBinaries(args, rep)
-	inLibrary := files.reachFromLibrary(inBinaries)
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	rules := rulesOf(args)
+	inBinaries := files.onlyInBinaries(args, rules, rep)
+	inLibrary := files.reachFromLibrary(inBinaries.only)
+	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
-			return isModuleSource(file) && !inBinaries[file]
+			return isModuleSource(file) && !inBinaries.only[file]
 		},
 		DirName:     DirTargetName,
-		RootHint:    func(args language.GenerateArgs) string { return rootHint(args, rep) },
+		RootHint:    func(args language.GenerateArgs) string { return rootHint(args, rep.Fail) },
 		DefinesMain: func(content []byte) bool { return facts(content).main },
 		MainRule:    BinaryKind,
 		Binaries: &common.BinarySpec{
 			MainAttr: true,
 			Shared:   func(src string, _ common.ParsedSource) bool { return inLibrary[src] },
+			Imports:  func(src string, _ common.ParsedSource) []string { return files.imports(src, inBinaries.loose) },
+			Drops: func(binary, src string) bool {
+				r := common.ExistingRule(args.File, BinaryKind, binary)
+				return rules.renews(binary) && (rules.lost(r) || !files.program(r.AttrString("main"), inBinaries.loose)[src])
+			},
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
-				return files.setSources(args, r, existing, src)
+				return files.setSources(args, joined, r, existing, src, inBinaries.loose)
 			},
 		},
 		ParseImports: func(content []byte) []string { return facts(content).imports },
@@ -102,21 +121,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return OrderRootFirst(name, sources)
 		},
 		MakeRule: func(ruleName string, srcs []string, _ []string) *rule.Rule {
-			r := rule.NewRule(LibraryKind, ruleName)
-			r.SetAttr("main", srcs[0])
-			if len(srcs) > 1 {
-				r.SetAttr("srcs", srcs[1:])
-			}
-			return r
+			return makeRule(LibraryKind, ruleName, srcs[0], srcs[1:])
 		},
 		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
 			refs := make(map[string][]string, len(contents))
 			for src, content := range contents {
 				refs[src] = facts(content).fileRefs
 			}
-			return common.NewEntries(args, zigKinds).SetFileRefs(r, "extra_srcs", SupportedExts, refs)
+			return joined.setFileRefs(args, r, refs)
 		},
-		Wrap: common.WrapImportSet,
+		Wrap:  common.WrapImportSet,
+		Stale: rules.stale,
 		Tests: &common.TestSpec{
 			Kind: TestKind,
 			IsSource: func(file string) bool {
@@ -130,6 +145,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 	}, rep)
+	if !rep.Failed() {
+		rules.noticeKept(result)
+	}
+	return result
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterHeldEntries(heldEntries)
+}

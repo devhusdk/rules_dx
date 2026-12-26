@@ -124,7 +124,7 @@ func (d *directory) setHeaders(r *rule.Rule, contents map[string][]byte) error {
 	for src, content := range contents {
 		refs[src] = slices.DeleteFunc(names(d.facts(content).includes), entries.Gone)
 	}
-	return entries.SetFileRefs(r, "hdrs", nil, refs)
+	return entries.SetFileRefs(r, "hdrs", nil, refs, nil)
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {

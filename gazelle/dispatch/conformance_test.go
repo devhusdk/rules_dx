@@ -747,6 +747,7 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 	}
 	hints := map[string]lockHint{
 		"ansible":    {ecosystem: "ansible"},
+		"astro":      {ecosystem: "npm", create: true},
 		"csharp":     {ecosystem: "nuget"},
 		"d":          {ecosystem: "dub"},
 		"dart":       {ecosystem: "pub"},
@@ -761,14 +762,17 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		"julia":      {ecosystem: "julia", create: true},
 		"kotlin":     {ecosystem: "maven"},
 		"lua":        {ecosystem: "luarocks"},
+		"mdx":        {ecosystem: "npm", create: true},
 		"ocaml":      {ecosystem: "opam", unread: true},
 		"perl":       {ecosystem: "cpan"},
 		"php":        {ecosystem: "composer"},
 		"python":     {ecosystem: "uv", create: true},
 		"ruby":       {ecosystem: "ruby"},
 		"scala":      {ecosystem: "maven"},
+		"svelte":     {ecosystem: "npm", create: true},
 		"swift":      {ecosystem: "swiftpm"},
 		"typescript": {ecosystem: "npm", create: true},
+		"vue":        {ecosystem: "npm", create: true},
 		"zig":        {ecosystem: "zig"},
 	}
 	for name, newLang := range composedByName() {

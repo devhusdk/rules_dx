@@ -85,6 +85,7 @@ func kindInfo() rule.KindInfo {
 type rustLang struct {
 	language.BaseLang
 	errors         []common.GenerationError
+	generating     common.PackageRef
 	ignores        []*common.IgnoreEntry
 	generated      common.GeneratedRels
 	workspaceRoots map[string]*cargoManifest
@@ -246,7 +247,7 @@ func cratesHub(c *config.Config) string {
 }
 
 func (l *rustLang) fail(pkg common.PackageRef, format string, args ...any) {
-	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
+	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Generating: l.generating, Message: fmt.Sprintf(format, args...)})
 }
 
 func (l *rustLang) AfterResolvingDeps(ctx context.Context) {
@@ -337,6 +338,8 @@ func (*rustLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
 func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
+	l.generating = common.InPackage(args.Rel)
+	defer func() { l.generating = common.UnknownPackage }()
 	defer common.OriginalKinds(args, l.Kinds())()
 	failures := len(l.errors)
 	result := l.generateRules(args)

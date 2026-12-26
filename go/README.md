@@ -16,6 +16,9 @@ go = use_extension("@rules_dx//go:extensions.bzl", "go")
 go.from_file(go_mod = "//:go.mod")
 ```
 
+If you copy these lines by hand, also run `bazel mod tidy`, which adds the
+`use_repo` for your modules.
+
 An import from a module that `go.mod` requires directly resolves to
 `@<repo>//<package>`. A module required only as `// indirect` fails, with a
 hint to require it directly.

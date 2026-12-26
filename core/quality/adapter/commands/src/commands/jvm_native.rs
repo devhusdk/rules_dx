@@ -173,7 +173,11 @@ pub fn fsharplint_check(
     context: &FsharplintContext<'_>,
     config: Option<&Path>,
 ) -> Invocation {
-    let mut head = vec![binary.as_os_str().to_owned()];
+    let mut head = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("--assembly"),
+        OsString::from(context.assembly),
+    ];
     for source in context.compile {
         head.push(OsString::from("--compile"));
         head.push(source.as_os_str().to_owned());

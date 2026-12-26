@@ -31,7 +31,7 @@ load("//tools/docs/rust:site.bzl", "rust_docs_site")
 load("//tools/docs/swift:defs.bzl", "swift_doc_shard")
 load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
 load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
-load(":facts.bzl", "support_matrix_facts_dict", "tool_not_applicable")
+load(":facts.bzl", "column_problems", "support_matrix_facts_dict", "tool_not_applicable")
 load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "unmanaged_deps")
 
 visibility("private")
@@ -194,6 +194,36 @@ def support_matrix_facts_tests(name):
                     "f": {"lint": {"a": {"windows_arm64": "x", "windows_x86_64": "y"}}},
                     "g": {"typecheck": {"a": {"windows_arm64": "z"}}},
                 },
+            ),
+            expect_equal(
+                "a column needs a value or a reason, and a tool that runs",
+                column_problems(
+                    [
+                        {"name": "a", "section": "languages"},
+                        {"name": "b", "section": "languages"},
+                        {"families": ["a"], "name": "c", "section": "formats"},
+                    ],
+                    {
+                        "a": {"lint": ["linter"], "typecheck": ["compiler"]},
+                        "b": {"lint": [], "typecheck": []},
+                    },
+                    {
+                        "bench": {"a": "a_bench"},
+                        "dead_code": {
+                            "a": {"compiler": ["unused"], "linter": ["unused"]},
+                            "b": {"linter": ["unused"]},
+                            "c": {"linter": []},
+                        },
+                        "fuzz": {},
+                    },
+                    {"a": {"fuzz": "no fuzzer"}, "b": {"bench": ""}},
+                ),
+                [
+                    "b needs a bench value or gap(reason)",
+                    "b needs a fuzz value or gap(reason)",
+                    "b names linter for dead_code, which does not run for it",
+                    "c names no dead_code rule of linter",
+                ],
             ),
             expect_equal(
                 "compiler rows have no families",

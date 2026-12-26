@@ -111,17 +111,17 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
                     .map(|(host, reason)| (reason.clone(), vec![host.clone()])),
             );
             let dependencies = facts.dependencies.get(&row.name).cloned();
-            let macro_cell = |macros: &BTreeMap<String, String>| {
+            let macro_cell = |macros: &BTreeMap<String, String>, column: &str| {
                 macros
                     .get(&row.name)
-                    .map_or_else(|| "n/a".to_owned(), |name| format!("`{name}`"))
+                    .map_or_else(|| gap_cell(row, column), |name| format!("`{name}`"))
             };
             vec![
                 title_cell(row),
                 reasons_cell(gaps),
                 dependencies.unwrap_or_else(|| "none".to_owned()),
-                macro_cell(&facts.bench),
-                macro_cell(&facts.fuzz),
+                macro_cell(&facts.bench, "bench"),
+                macro_cell(&facts.fuzz, "fuzz"),
             ]
         })
         .collect();
@@ -306,21 +306,23 @@ fn doc_cell(facts: &Facts, row: &Row) -> String {
 }
 
 fn dead_code_cell(row: &Row) -> String {
-    match row.dead_code.as_ref() {
-        None => "n/a".to_owned(),
-        Some(tools) if tools.is_empty() => "no".to_owned(),
-        Some(tools) => tools
-            .iter()
-            .map(|tool| {
-                if tool == "none" {
-                    tool.clone()
-                } else {
-                    format!("`{tool}`")
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", "),
+    if row.dead_code.is_empty() {
+        return gap_cell(row, "dead_code");
     }
+    row.dead_code
+        .iter()
+        .map(|(tool, rules)| {
+            let rules: Vec<String> = rules.iter().map(|rule| format!("`{rule}`")).collect();
+            format!("`{tool}`: {}", rules.join(", "))
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn gap_cell(row: &Row, column: &str) -> String {
+    row.gaps
+        .get(column)
+        .map_or_else(|| "n/a".to_owned(), |reason| format!("none: {reason}"))
 }
 
 fn quality_table(facts: &Facts) -> String {
@@ -382,7 +384,7 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str("## Languages\n\n");
     out.push_str(
         "Follow a link in the first column for the page of that language. \
-         Bench and Fuzz name the rule you use for benchmarks and fuzz tests.\n\n",
+         Bench and Fuzz name the rule you use for benchmarks and fuzz tests, or say why there is none.\n\n",
     );
     out.push_str(&language_table(facts, platforms));
     out.push_str(&limited_rules_section(facts));
@@ -410,7 +412,7 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str(
         "Each cell names the tool `dx lint`, `dx format`, or `dx typecheck` runs for that row, and the tool that builds its API docs. \
          A tool runs on every platform its row supports unless a note says otherwise. \
-         \"Dead code\" names the tool and rule that report unused code, `no` when none runs yet, or `none` when the language has no such tool.\n\n",
+         \"Dead code\" names the tool and the rules that report unused code, or says why there is none. It is `n/a` for a file format with no such rule here.\n\n",
     );
     writeln!(
         out,
@@ -517,7 +519,7 @@ mod tests {
       "rows": [
         {"name": "go", "title": "Go", "section": "languages", "families": ["go"],
          "page": "languages/go.md",
-         "dead_code": [], "doc": "godoc", "doc_not_applicable": {"macos_arm64": "no godoc build"},
+         "dead_code": {"govet": ["unusedresult", "unusedwrite"]}, "gaps": {"fuzz": "no fuzzer"}, "doc": "godoc", "doc_not_applicable": {"macos_arm64": "no godoc build"},
          "workflows": []},
         {"name": "cc_llvm", "title": "LLVM", "section": "compilers", "families": [],
          "identity": {"driver": "gnu", "coverage": ""},
@@ -565,11 +567,11 @@ mod tests {
         assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
-            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain; `macos_x86_64`: unknown | none | `go_bench` | n/a |\n"),
+            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain; `macos_x86_64`: unknown | none | `go_bench` | none: no fuzzer |\n"),
             "{page}"
         );
         assert!(
-            page.contains("| Go | `govet` | `gofumpt` | no | `godoc` (not on `macos_arm64`: no godoc build) | no |\n"),
+            page.contains("| Go | `govet` | `gofumpt` | no | `godoc` (not on `macos_arm64`: no godoc build) | `govet`: `unusedresult`, `unusedwrite` |\n"),
             "{page}"
         );
         assert!(

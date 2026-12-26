@@ -108,12 +108,14 @@ pub struct PlatformFact {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Row {
     #[serde(default)]
-    pub dead_code: Option<Vec<String>>,
+    pub dead_code: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub doc: Option<String>,
     #[serde(default)]
     pub doc_not_applicable: BTreeMap<String, String>,
     pub families: Vec<String>,
+    #[serde(default)]
+    pub gaps: BTreeMap<String, String>,
     #[serde(default)]
     pub identity: Identity,
     pub name: String,

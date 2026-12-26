@@ -219,6 +219,10 @@ def unmanaged_deps(unmanaged, deps, unmanaged_reason):
         none += ": " + unmanaged_reason
     return deps + "; " + none if deps else none
 
+def gap(reason):
+    """Returns the entry of a column with no value, which shows the reason."""
+    return struct(reason = reason)
+
 def _language(name, bench = None, fuzz = None, deps = None, unmanaged_reason = None, doc = None, dead_code = None):
     deps = unmanaged_deps(LANGS.get(name, {}).get("unmanaged_lockfiles"), deps, unmanaged_reason)
     return struct(
@@ -235,6 +239,10 @@ LANGUAGES = [
         "android",
     ),
     _language(
+        "api_spec",
+        dead_code = {"redocly": ["no-unused-components"]},
+    ),
+    _language(
         "appimage",
     ),
     _language(
@@ -242,15 +250,23 @@ LANGUAGES = [
     ),
     _language(
         "astro",
+        bench = gap("a component is not a program; use `typescript_bench` for the code it imports"),
+        fuzz = gap("a component is not a program; use `typescript_fuzz_test` for the code it imports"),
         deps = "`npm`",
         doc = struct(tool = "astro-compiler", shard = "astro_doc_shard"),
-        dead_code = ["eslint @typescript-eslint/no-unused-vars"],
+        dead_code = {"eslint": ["@typescript-eslint/no-unused-vars"]},
     ),
     _language(
         "avro",
+        bench = gap("schemas have no code to run"),
+        fuzz = gap("schemas have no code to run"),
         deps = "none: schemas only, no packages",
         doc = struct(tool = "avro-tools", shard = "avro_doc_shard"),
-        dead_code = ["none"],
+        dead_code = gap("schemas only; `avro_tools` has no rule for an unused type"),
+    ),
+    _language(
+        "bicep",
+        dead_code = {"bicep": ["no-unused-params", "no-unused-vars", "no-unused-imports", "no-unused-types", "no-unused-existing-resources"]},
     ),
     _language(
         "cc",
@@ -258,7 +274,7 @@ LANGUAGES = [
         fuzz = "cc_fuzz_test",
         deps = "none: there is no set for `vcpkg`; dx names the file as not checked",
         doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
-        dead_code = ["clang_tidy misc-unused-parameters, misc-unused-using-decls"],
+        dead_code = {"clang_tidy": ["misc-unused-parameters", "misc-unused-using-decls"]},
     ),
     _language(
         "csharp",
@@ -266,13 +282,15 @@ LANGUAGES = [
         fuzz = "csharp_fuzz_test",
         deps = "`nuget`",
         doc = struct(tool = "csharp doc driver", shard = "csharp_doc_shard"),
-        dead_code = ["roslyn IDE0051, IDE0052, IDE0060, IDE0005"],
+        dead_code = {"roslyn": ["IDE0051", "IDE0052", "IDE0060", "IDE0005"]},
     ),
     _language(
         "cuda",
+        bench = gap("rules_dx has no CUDA benchmark rule yet"),
+        fuzz = gap("rules_dx has no CUDA fuzz rule yet"),
         deps = "none: the CUDA toolkit is a pinned download",
         doc = struct(tool = "doxygen", shard = "cuda_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
-        dead_code = ["none"],
+        dead_code = {"clang_tidy": ["misc-unused-parameters", "misc-unused-using-decls"]},
     ),
     _language(
         "d",
@@ -280,40 +298,47 @@ LANGUAGES = [
         fuzz = "d_fuzz_test",
         deps = "`dub` (no advisories)",
         doc = struct(tool = "ldc ddoc", shard = "d_doc_shard"),
-        dead_code = ["none"],
+        dead_code = {"dscanner": ["unused_variable_check", "unused_parameter_check", "unused_label_check"]},
     ),
     _language(
         "dart",
         bench = "dart_bench",
+        fuzz = gap("rules_dx has no Dart fuzz rule yet"),
         deps = "`pub`",
         doc = struct(tool = "dart doc", shard = "dart_doc_shard"),
-        dead_code = ["dart unused_element"],
+        dead_code = {"dart": ["unused_element"]},
     ),
     _language(
         "elixir",
         bench = "elixir_bench",
+        fuzz = gap("the BEAM has no coverage-guided fuzzer"),
         deps = "`hex`",
         doc = struct(tool = "Code.fetch_docs", shard = "elixir_doc_shard"),
-        dead_code = ["elixirc unused variable, unused function"],
+        dead_code = {"elixirc": ["unused variable", "unused function"]},
     ),
     _language(
         "erlang",
         bench = "erlang_bench",
+        fuzz = gap("the BEAM has no coverage-guided fuzzer"),
         deps = "`hex` from `" + LOCK_REGISTRY["hex"]["lock"] + "` or an `erlang.rebar` `rebar.lock`",
         doc = struct(tool = "edoc", shard = "erlang_doc_shard"),
-        dead_code = ["erlc warn_unused_vars, warn_unused_function"],
+        dead_code = {"erlc": ["warn_unused_vars", "warn_unused_function"]},
     ),
     _language(
         "flutter",
+        bench = gap("rules_dx has no Flutter benchmark rule yet; use `dart_bench` for plain Dart code"),
+        fuzz = gap("rules_dx has no Dart fuzz rule yet"),
         deps = "`pub`",
         doc = struct(tool = "dart doc", shard = "dart_doc_shard"),
-        dead_code = ["dart unused_element"],
+        dead_code = {"dart": ["unused_element"]},
     ),
     _language(
         "fortran",
+        bench = gap("rules_dx has no Fortran benchmark rule yet"),
+        fuzz = gap("rules_dx has no Fortran fuzz rule yet"),
         deps = "the `fpm.lock` tag of the `fpm` extension builds the locked packages; `dx security` and `dx license` read it, `dx update` runs the fpm lock step",
         doc = struct(tool = "ford", shard = "fortran_doc_shard"),
-        dead_code = ["fortitude C191 unreachable-statement"],
+        dead_code = {"fortitude": ["C191 unreachable-statement"]},
     ),
     _language(
         "fsharp",
@@ -321,7 +346,11 @@ LANGUAGES = [
         fuzz = "fsharp_fuzz_test",
         deps = "`nuget`",
         doc = struct(tool = "fsharp doc driver", shard = "fsharp_doc_shard"),
-        dead_code = ["fsc FS1182 (--warnon:1182)"],
+        dead_code = {"fsc": ["FS1182"]},
+    ),
+    _language(
+        "gherkin",
+        dead_code = {"gplint": ["no-unused-variables"]},
     ),
     _language(
         "go",
@@ -329,14 +358,15 @@ LANGUAGES = [
         fuzz = "go_fuzz_test",
         deps = "`go`",
         doc = struct(tool = "go doc", shard = "go_doc_shard"),
-        dead_code = ["staticcheck U1000"],
+        dead_code = {"staticcheck": ["U1000"]},
     ),
     _language(
         "haskell",
         bench = "haskell_bench",
+        fuzz = gap("Haskell has no maintained fuzz harness in the style of libFuzzer"),
         deps = "`hackage` from `" + LOCK_REGISTRY["cabal"]["state"] + "`",
         doc = struct(tool = "haddock", shard = "haskell_doc_shard"),
-        dead_code = ["ghc -Wunused-local-binds, -Wunused-matches (-Wall)"],
+        dead_code = {"ghc": ["-Wunused-local-binds", "-Wunused-matches"], "weeder": ["unused top-level definition"]},
     ),
     _language(
         "java",
@@ -345,7 +375,7 @@ LANGUAGES = [
         deps = "`maven`",
         unmanaged_reason = "`maven_install.json` is the supported lock file",
         doc = struct(tool = "javadoc", shard = "java_doc_shard"),
-        dead_code = ["pmd UnusedLocalVariable, UnusedPrivateField, UnusedPrivateMethod, UnusedFormalParameter"],
+        dead_code = {"pmd": ["UnusedLocalVariable", "UnusedPrivateField", "UnusedPrivateMethod", "UnusedFormalParameter"]},
     ),
     _language(
         "javascript",
@@ -354,14 +384,23 @@ LANGUAGES = [
         deps = "`npm`",
         unmanaged_reason = "pnpm is the supported manager",
         doc = struct(tool = "typedoc", shard = "javascript_doc_shard"),
-        dead_code = ["eslint no-unused-vars"],
+        dead_code = {"eslint": ["no-unused-vars"]},
     ),
     _language(
         "julia",
         bench = "julia_bench",
+        fuzz = gap("rules_dx has no Julia fuzz rule yet"),
         deps = "`julia`",
         doc = struct(tool = "documenter", shard = "julia_doc_shard"),
-        dead_code = ["none"],
+        dead_code = {"julialint": ["unused_binding", "unused_function_argument", "unused_type_parameter"]},
+    ),
+    _language(
+        "jsonnet",
+        dead_code = {"jsonnet_lint": ["Unused variable"]},
+    ),
+    _language(
+        "jupyter",
+        dead_code = {"ruff": ["F401", "F841"]},
     ),
     _language(
         "kotlin",
@@ -369,27 +408,30 @@ LANGUAGES = [
         fuzz = "kotlin_fuzz_test",
         deps = "`maven`",
         doc = struct(tool = "dokka", shard = "kotlin_doc_shard"),
-        dead_code = ["detekt"],
+        dead_code = {"detekt": ["UnusedImports", "UnusedParameter", "UnusedPrivateClass", "UnusedPrivateMember", "UnusedPrivateProperty"]},
     ),
     _language(
         "lua",
         bench = "lua_bench",
+        fuzz = gap("rules_dx has no Lua fuzz rule yet"),
         deps = "`luarocks` (no advisories)",
         doc = struct(tool = "ldoc", shard = "lua_doc_shard"),
-        dead_code = ["selene unused_variable"],
+        dead_code = {"selene": ["unused_variable"]},
     ),
     _language(
         "mdx",
+        bench = gap("a page is not a program; use `javascript_bench` for the code it imports"),
+        fuzz = gap("a page is not a program; use `javascript_fuzz_test` for the code it imports"),
         deps = "`npm`",
         doc = struct(tool = "mdx", shard = "mdx_doc_shard"),
-        dead_code = ["eslint no-unused-vars"],
+        dead_code = {"eslint": ["no-unused-vars"]},
     ),
     _language(
         "msix",
     ),
     _language(
         "nix",
-        dead_code = ["deadnix"],
+        dead_code = {"deadnix": ["unused_let_binding"]},
     ),
     _language(
         "ocaml",
@@ -397,33 +439,39 @@ LANGUAGES = [
         fuzz = "ocaml_fuzz_test",
         deps = "`opam`",
         doc = struct(tool = "odoc", shard = "ocaml_doc_shard"),
-        dead_code = ["ocamlc warnings 26, 27, 32 to 39"],
+        dead_code = {"ocaml": ["warnings 26, 27, 32 to 39"]},
     ),
     _language(
         "perl",
         bench = "perl_bench",
+        fuzz = gap("rules_dx has no Perl fuzz rule yet"),
         deps = "`cpan`",
         doc = struct(tool = "pod (perl)", shard = "perl_doc_shard"),
-        dead_code = ["perlcritic ProhibitUnusedVariables"],
+        dead_code = {"perlcritic": ["ProhibitUnusedVariables"]},
     ),
     _language(
         "php",
         bench = "php_bench",
+        fuzz = gap("rules_dx has no PHP fuzz rule yet"),
         deps = "`packagist`",
         doc = struct(tool = "phpdocumentor", shard = "php_doc_shard"),
-        dead_code = ["phpcs Generic.CodeAnalysis.UnusedFunctionParameter"],
+        dead_code = {"phpcs": ["Generic.CodeAnalysis.UnusedFunctionParameter"]},
     ),
     _language(
         "powershell",
+        bench = gap("rules_dx has no PowerShell benchmark rule yet"),
+        fuzz = gap("rules_dx has no PowerShell fuzz rule yet"),
         deps = "`powershell` (no advisories)",
         doc = struct(tool = "pwsh", shard = "powershell_doc_shard"),
-        dead_code = ["psscriptanalyzer PSUseDeclaredVarsMoreThanAssignments"],
+        dead_code = {"psscriptanalyzer": ["PSUseDeclaredVarsMoreThanAssignments"]},
     ),
     _language(
         "protobuf",
+        bench = gap("schemas have no code to run"),
+        fuzz = gap("schemas have no code to run"),
         deps = "none: schemas only, no packages",
         doc = struct(tool = "protoc", shard = "api_spec_protobuf_doc_shard"),
-        dead_code = ["none"],
+        dead_code = {"buf": ["IMPORT_USED"]},
     ),
     _language(
         "python",
@@ -432,7 +480,7 @@ LANGUAGES = [
         deps = "`uv`",
         unmanaged_reason = "uv is the supported manager",
         doc = struct(tool = "griffe", shard = "python_doc_shard"),
-        dead_code = ["ruff F401, F841"],
+        dead_code = {"ruff": ["F401", "F841"]},
     ),
     _language(
         "qt",
@@ -440,9 +488,10 @@ LANGUAGES = [
     _language(
         "ruby",
         bench = "ruby_bench",
+        fuzz = gap("rules_dx has no Ruby fuzz rule yet"),
         deps = "`ruby`",
         doc = struct(tool = "yard", shard = "ruby_doc_shard"),
-        dead_code = ["rubocop Lint/UselessAssignment"],
+        dead_code = {"rubocop": ["Lint/UselessAssignment"]},
     ),
     _language(
         "rust",
@@ -450,7 +499,7 @@ LANGUAGES = [
         fuzz = "rust_fuzz_test",
         deps = "`cargo`",
         doc = struct(tool = "rustdoc", shard = "rust_docs_site"),
-        dead_code = ["rustc dead_code"],
+        dead_code = {"rustc": ["dead_code"]},
     ),
     _language(
         "scala",
@@ -458,21 +507,23 @@ LANGUAGES = [
         fuzz = "scala_fuzz_test",
         deps = "`maven`",
         doc = struct(tool = "scaladoc", shard = "scala_doc_shard"),
-        dead_code = ["scalac -Wunused"],
+        dead_code = {"scalac": ["-Wunused"]},
     ),
     _language(
         "shell",
-        dead_code = ["shellcheck SC2034"],
+        dead_code = {"shellcheck": ["SC2034"]},
     ),
     _language(
         "starlark",
-        dead_code = ["buildifier unused-variable"],
+        dead_code = {"buildifier": ["unused-variable"]},
     ),
     _language(
         "svelte",
+        bench = gap("a component is not a program; use `typescript_bench` for the code it imports"),
+        fuzz = gap("a component is not a program; use `typescript_fuzz_test` for the code it imports"),
         deps = "`npm`",
         doc = struct(tool = "svelte2tsx", shard = "svelte_doc_shard"),
-        dead_code = ["eslint @typescript-eslint/no-unused-vars"],
+        dead_code = {"eslint": ["@typescript-eslint/no-unused-vars"]},
     ),
     _language(
         "swift",
@@ -480,6 +531,11 @@ LANGUAGES = [
         fuzz = "swift_fuzz_test",
         deps = "`swiftpm`",
         doc = struct(tool = "swift-symbolgraph-extract", shard = "swift_doc_shard"),
+        dead_code = {"swiftlint": ["unused_closure_parameter", "unused_control_flow_label", "unused_enumerated", "unused_optional_binding", "unused_parameter", "unused_setter_value"]},
+    ),
+    _language(
+        "terraform",
+        dead_code = {"tflint": ["terraform_unused_declarations", "terraform_unused_required_providers"]},
     ),
     _language(
         "typescript",
@@ -487,13 +543,15 @@ LANGUAGES = [
         fuzz = "typescript_fuzz_test",
         deps = "`npm`",
         doc = struct(tool = "typedoc", shard = "typescript_doc_shard"),
-        dead_code = ["eslint no-unused-vars"],
+        dead_code = {"eslint": ["@typescript-eslint/no-unused-vars"]},
     ),
     _language(
         "vue",
+        bench = gap("a component is not a program; use `typescript_bench` for the code it imports"),
+        fuzz = gap("a component is not a program; use `typescript_fuzz_test` for the code it imports"),
         deps = "`npm`",
         doc = struct(tool = "vue-component-meta", shard = "vue_doc_shard"),
-        dead_code = ["eslint @typescript-eslint/no-unused-vars"],
+        dead_code = {"eslint": ["@typescript-eslint/no-unused-vars"]},
     ),
     _language(
         "wasi",
@@ -501,19 +559,31 @@ LANGUAGES = [
     _language(
         "zig",
         bench = "zig_bench",
+        fuzz = gap("the Zig fuzzer runs only under `zig build --fuzz`"),
         deps = "`zig_deps` (`" + LOCK_REGISTRY["zig"]["manifest"] + "` `.dependencies`, pinned by sha256)",
         doc = struct(tool = "zig std.zig.Ast", shard = "zig_doc_shard"),
-        dead_code = ["zig ast-check unused local, unused parameter"],
+        dead_code = {"zig_ast_check": ["unused local", "unused parameter"]},
     ),
 ]
 
 def _view(field):
     return {lang.name: getattr(lang, field) for lang in LANGUAGES if getattr(lang, field) != None}
 
-BENCH = _view("bench")
-FUZZ = _view("fuzz")
+def _values(field):
+    return {name: value for name, value in _view(field).items() if not hasattr(value, "reason")}
+
+BENCH = _values("bench")
+FUZZ = _values("fuzz")
 DEPENDENCIES = _view("deps")
-DEAD_CODE = _view("dead_code")
+DEAD_CODE = _values("dead_code")
+GAPS = {
+    lang.name: {
+        column: getattr(lang, column).reason
+        for column in ["bench", "dead_code", "fuzz"]
+        if hasattr(getattr(lang, column), "reason")
+    }
+    for lang in LANGUAGES
+}
 
 _ROW_NAMES = [row["name"] for row in ROWS]
 

@@ -8,12 +8,13 @@ load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_
 visibility("private")
 
 _AT = "@"
+_CLIPPY = "default_linux_x86_64_" + RUST_VERSION.replace(".", "_") + "_clippy_toolchain"
 _RUSTC = "default_linux_x86_64_" + RUST_VERSION.replace(".", "_") + "_rust_toolchain"
 _RUSTFMT = "rustfmt_linux_x86_64_" + RUSTFMT_VERSION.replace(".", "_")
 
 EXPECTED_IDENTITY_OBSERVATIONS = """subject //rust/tests:identity_under_test
-field clippy.owner=""" + _AT + """@rules_rs++toolchains+dx_rust_toolchains//rustc:""" + _RUSTC + """
-field clippy.path=external/rules_rs++toolchains+dx_rust_toolchains/rustc/""" + _RUSTC + """/bin/clippy-driver
+field clippy.owner=""" + _AT + """@rules_rs++toolchains+dx_rust_toolchains//rustc:""" + _CLIPPY + """
+field clippy.path=external/rules_rs++toolchains+dx_rust_toolchains/rustc/""" + _CLIPPY + """/bin/clippy-driver
 field rustc.owner=""" + _AT + """@rules_rs++toolchains+dx_rust_toolchains//rustc:""" + _RUSTC + """
 field rustc.path=external/rules_rs++toolchains+dx_rust_toolchains/rustc/""" + _RUSTC + """/bin/rustc
 field rustfmt.owner=""" + _AT + """@rules_rs++toolchains+""" + _RUSTFMT + """//:bin/rustfmt

@@ -8,7 +8,7 @@ load("//core/quality:pipeline.bzl", "generated_source_paths", "prune_tool_genera
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//rust/private/quality:rust_rustc.bzl", "DxRustcInfo", "dx_rustc_aspect")
-load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE", "rust_toolchain_runtime_files", "rust_toolchain_rustc", "rust_toolchain_toolchains", "rust_toolchain_tools")
+load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_FILES", "RUST_TOOLCHAIN_TYPE", "rust_toolchain_file", "rust_toolchain_runtime_files", "rust_toolchain_toolchains")
 
 visibility(["//core/quality", "//core/quality/testdata", "//rust/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -30,21 +30,19 @@ TOOLS = {
     },
 }
 
-_SHARD_TOOLCHAINS = rust_toolchain_toolchains(mandatory = False)
-
 SHARD_SPECS = {
     "real_rust_format": {
-        "toolchains": _SHARD_TOOLCHAINS,
+        "toolchains": rust_toolchain_toolchains(["rustfmt"], mandatory = False),
     },
     "real_rust_lint": {
         "doc": "Additive Rust lint family aspect (delegated Clippy).",
         "requires": [dx_clippy_aspect],
-        "toolchains": _SHARD_TOOLCHAINS,
+        "toolchains": rust_toolchain_toolchains(["clippy_driver"], mandatory = False),
     },
     "real_rust_typecheck": {
         "doc": "Additive Rust typecheck family aspect (delegated rustc).",
         "requires": [dx_rustc_aspect],
-        "toolchains": _SHARD_TOOLCHAINS,
+        "toolchains": rust_toolchain_toolchains(["rustc"], mandatory = False),
     },
 }
 
@@ -177,13 +175,6 @@ def harness_sources(target, capability, direct_sources):
         tool = _HARNESS_TOOLS[capability],
     )
 
-def _toolchain_file(ctx, name):
-    """Returns one tool file from the resolved Rust toolchains."""
-    if name == "rustc":
-        return rust_toolchain_rustc(ctx)
-    clippy_driver, rustfmt = rust_toolchain_tools(ctx)
-    return clippy_driver if name == "clippy_driver" else rustfmt
-
 HOOK_ORDER = ["rustfmt", "clippy", "rustc"]
 
 HOOKS = {
@@ -194,7 +185,7 @@ HOOKS = {
 
 RECOGNIZER = _rust_sources
 
-TOOLCHAIN = struct(type = RUST_TOOLCHAIN_TYPE, file = _toolchain_file, files = ["clippy_driver", "rustc", "rustfmt"], runtime_files = rust_toolchain_runtime_files)
+TOOLCHAIN = struct(type = RUST_TOOLCHAIN_TYPE, file = rust_toolchain_file, files = RUST_TOOLCHAIN_FILES, runtime_files = rust_toolchain_runtime_files)
 
 _CFG = real_config(
     tools = TOOLS,

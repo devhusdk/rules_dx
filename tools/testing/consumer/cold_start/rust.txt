@@ -130,7 +130,6 @@ rules_rs++http_archive+rules_rust_tinyjson
 rules_rs++rules_rust+rules_rust
 rules_rs++rules_rust_bindgen+rules_rust_bindgen
 rules_rs++toolchains+cargo_linux_x86_64_1_99_1
-rules_rs++toolchains+clippy_linux_x86_64_1_99_1
 rules_rs++toolchains+default_rust_toolchains
 rules_rs++toolchains+dx_rust_toolchains
 rules_rs++toolchains+host_cargo

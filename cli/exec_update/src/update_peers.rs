@@ -1,6 +1,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::OnceCell;
 use dx_adopt::dependency_sets::ResolvedSet;
+use dx_depcheck::DepcheckError;
 use dx_ecosystems::Language;
 use dx_error::{DxError, Location};
 use dx_lockfiles::pnpm::{self, Dependency, Lock};
@@ -53,7 +54,7 @@ impl<'set> Peers<'set> {
         for manifest in &self.set.manifests {
             let place = manifest_dir(manifest);
             if place == dir || dir == root {
-                self.check_locked(path, manifest, importers.get(place).copied())?;
+                self.check_locked(path, lock, manifest, importers.get(place).copied())?;
             }
         }
         let entries = importers.get(dir).copied().unwrap_or_default();
@@ -77,6 +78,7 @@ impl<'set> Peers<'set> {
     fn check_locked(
         &self,
         path: &str,
+        lock: &Lock,
         manifest: &str,
         entries: Option<&[Dependency]>,
     ) -> Result<(), DxError> {
@@ -88,12 +90,22 @@ impl<'set> Peers<'set> {
             located(path, None, DxError::failure(message))
         };
         let locked = entries.ok_or_else(|| stale(&format!("no importer for {manifest}")))?;
-        let missing: Vec<String> = dx_depcheck::declared(self.eco, &self.workspace.join(manifest))
-            .map_err(|error| depcheck_failed(self.workspace, manifest, None, error))?
+        let unreadable = |error| depcheck_failed(self.workspace, manifest, None, error);
+        let file = self.workspace.join(manifest);
+        let mut missing: Vec<String> = dx_depcheck::declared(self.eco, &file)
+            .map_err(unreadable)?
             .into_iter()
             .map(|dep| dep.hub)
             .filter(|name| locked.iter().all(|entry| entry.name != *name))
             .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let text = dx_conflict::read_to_string(&file)
+            .map_err(|error| unreadable(DepcheckError::ManifestIo(error)))?;
+        let project = serde_json::from_str(&text)
+            .map_err(|error| unreadable(DepcheckError::ManifestJson(error)))?;
+        missing.retain(|name| !lock.omissions.cover(&project, name));
         if missing.is_empty() {
             return Ok(());
         }

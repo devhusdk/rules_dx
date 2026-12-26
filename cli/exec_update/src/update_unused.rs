@@ -1608,6 +1608,44 @@ snapshots:
     }
 
     #[test]
+    fn only_a_package_pnpm_leaves_out_on_purpose_may_lack_a_lock_entry() {
+        const MANIFEST: &str = "{\"name\": \"web\", \"dependencies\": {\"left-pad\": \"1.0.0\"}, \"optionalDependencies\": {\"fsevents\": \"2.0.0\"}}\n";
+        for (recorded, lacking) in [
+            ("overrides: {left-pad: '-', 'web>fsevents': '-'}", None),
+            (
+                "overrides: {left-pad: '-'}\nignoredOptionalDependencies: ['fs*']",
+                None,
+            ),
+            (
+                "overrides: {left-pad: '-', 'lib>fsevents': '-'}",
+                Some("fsevents"),
+            ),
+            (
+                "ignoredOptionalDependencies: ['fs*', left-pad]",
+                Some("left-pad"),
+            ),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let root = dir.path();
+            write_file(root, "web/package.json", MANIFEST);
+            let lock = format!("lockfileVersion: '9.0'\n{recorded}\nimporters:\n  web: {{}}\n");
+            let resolved = npm_target(root, "web", ("pnpm-lock.yaml", &lock));
+            let query = GraphRules {
+                hub: "",
+                rules: &[("//web:bin", &[]), ("//web:node_modules/left-pad", &[])],
+            };
+            let found = find(root, &[resolved], &query, &[]);
+            assert_eq!(
+                found.err().map(|error| error.message().to_owned()),
+                lacking.map(|name| format!(
+                    "read pnpm-lock.yaml: no entry for {name}, declared in web/package.json; refresh the lock with `dx update --apply web`"
+                )),
+                "{recorded}"
+            );
+        }
+    }
+
+    #[test]
     fn a_manifest_without_targets_or_labels_is_not_checked() {
         const LINK: &str = "//web:node_modules/left-pad";
         type Case<'input> = (&'input [(&'input str, &'input [&'input str])], Lacking);

@@ -4,6 +4,10 @@ use yaml_serde::{Deserializer, Mapping, Value};
 
 use crate::{Error, checked};
 
+mod omissions;
+
+pub use omissions::Omissions;
+
 const DEPENDENCY_SECTIONS: [&str; 3] = ["dependencies", "optionalDependencies", "devDependencies"];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -44,6 +48,7 @@ pub struct Link {
 pub struct Lock {
     pub importers: BTreeMap<String, Vec<Dependency>>,
     pub links: Vec<Link>,
+    pub omissions: Omissions,
     pub packages: Vec<Package>,
     pub peers: BTreeMap<String, BTreeSet<String>>,
     pub transitive_peers: BTreeMap<String, BTreeSet<String>>,
@@ -117,6 +122,7 @@ pub fn lock(text: &str) -> Result<Option<Lock>, Error> {
 fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {
     let root = mapping(value, "pnpm lock")?;
     check_version(root)?;
+    lock.omissions.read(root)?;
     if let Some(importers) = section(root, "importers", "importers")? {
         for (key, body) in importers {
             let importer = text_key(key, "importers")?;
@@ -349,6 +355,7 @@ mod tests {
                     ("web".to_owned(), Vec::new()),
                 ]),
                 links: Vec::new(),
+                omissions: Omissions::default(),
                 packages: vec![
                     package("a", "1.0.0", &[("integrity", "sha512-a")]),
                     package("@s/b", "2.0.0", &[]),
@@ -409,6 +416,7 @@ mod tests {
                     }]
                 )]),
                 links: Vec::new(),
+                omissions: Omissions::default(),
                 packages: Vec::new(),
                 peers: BTreeMap::new(),
                 transitive_peers: BTreeMap::new(),

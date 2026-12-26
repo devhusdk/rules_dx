@@ -112,7 +112,7 @@ pub(super) struct Evidence {
 
 impl Evidence {
     pub(super) const fn all_follow_on(&self) -> bool {
-        self.count > 0 && self.count == self.follow_on
+        self.count == self.follow_on
     }
 
     pub(super) fn record_follow_on(&mut self, problem: String) {

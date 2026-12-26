@@ -1728,7 +1728,7 @@ mod tests {
             }
         }
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-disk-");
-        let inv = invocation(&["status", "--output=json"]);
+        let inv = invocation(&["status", "--output=json", "--all"]);
         for (free, want) in [
             (None, None),
             (Some(0), Some("warning")),

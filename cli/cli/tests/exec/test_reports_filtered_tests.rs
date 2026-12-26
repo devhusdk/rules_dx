@@ -195,14 +195,14 @@ fn a_test_that_fails_to_build_is_its_own_outcome() {
     ] {
         assert!(outcomes[0].get(field).is_none(), "{field}: {out}");
     }
-    let error = events_of_kind(&events, "error")
-        .into_iter()
-        .find(|error| error["code"] == "incomplete_results")
-        .expect("incomplete");
-    assert_eq!(error["code"], serde_json::json!("incomplete_results"));
-    assert_eq!(
-        error["message"],
-        serde_json::json!("//a:broken failed to build")
+    let failures = events_of_kind(&events, "build_failure");
+    assert_eq!(failures.len(), 1, "{out}");
+    assert_eq!(failures[0]["target"], serde_json::json!("//a:broken"));
+    assert!(
+        events_of_kind(&events, "error")
+            .iter()
+            .all(|error| error["code"] != "incomplete_results"),
+        "{out}"
     );
     let finished = event(&events, "command_finished");
     assert_eq!(finished["results_complete"], serde_json::json!(false));

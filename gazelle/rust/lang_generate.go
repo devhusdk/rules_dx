@@ -344,7 +344,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 				}
 			} else {
 				testImports = localCargoImports(args.Config, manifest, targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, shadowedTest: imports.shadowedTest, declared: imports.declared}, true)
-				testImports.mirrorPaths = nil
+				testImports.dropMirrorPathsOf(resultImports)
 			}
 			testImports.crateLabels = testLabels
 			testImports.cargoDeps = testPolicy

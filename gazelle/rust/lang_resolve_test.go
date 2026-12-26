@@ -30,11 +30,6 @@ func TestResolveMirrorPaths(t *testing.T) {
 	if got := strings.Join(mirrored.AttrStrings("deps"), ","); got != "//lib/b" {
 		t.Errorf("mirrored deps = %q, want //lib/b", got)
 	}
-	silent := rule.NewRule(binaryKind, "quiet")
-	l.Resolve(cfg, index, nil, silent, targetImports{mirrorPaths: []string{"missing"}}, label.New("", "app", "quiet"))
-	if silent.Attr("deps") != nil {
-		t.Errorf("silent mirror emitted deps: %v", silent.AttrStrings("deps"))
-	}
 	own := rule.NewRule(libraryKind, "b")
 	l.Resolve(cfg, index, nil, own, targetImports{mirrorPaths: []string{"b"}}, label.New("", "lib/b", "b"))
 	if own.Attr("deps") != nil {
@@ -49,6 +44,40 @@ func TestResolveMirrorPaths(t *testing.T) {
 	}
 	if len(l.errors) != 0 {
 		t.Errorf("mirror errors = %v", l.errors)
+	}
+}
+
+func TestResolveMirrorPathWithoutProvider(t *testing.T) {
+	for name, tc := range map[string]struct {
+		directives []rule.Directive
+		imports    targetImports
+		want       string
+		failed     bool
+	}{
+		"not named":  {imports: targetImports{mirrorPaths: []string{"missing"}}, failed: true},
+		"named":      {imports: targetImports{mirrorPaths: []string{"missing"}, production: []string{"missing"}}, failed: true},
+		"written":    {imports: targetImports{mirrorPaths: []string{"missing"}, writtenDeps: []string{"//lib:missing"}}, want: "//lib:missing"},
+		"resolve":    {directives: []rule.Directive{{Key: "resolve", Value: "rust missing //lib:other"}}, imports: targetImports{mirrorPaths: []string{"missing"}}, want: "//lib:other"},
+		"not a path": {imports: targetImports{pathRefs: []string{"missing"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &rustLang{}
+			cfg := fixture.ResolverConfig(t, tc.directives)
+			r := rule.NewRule(binaryKind, "app")
+			l.Resolve(cfg, resolverIndex(l), nil, r, tc.imports, label.New("", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			if !tc.failed {
+				if len(l.errors) != 0 {
+					t.Errorf("errors = %v, want none", l.errors)
+				}
+				return
+			}
+			if len(l.errors) != 1 || l.errors[0].Kind != common.KindUnresolvedImport || l.errors[0].Import != "missing" || l.errors[0].Fix.Directive == "" {
+				t.Errorf("errors = %+v, want one unresolved import of missing with a fix", l.errors)
+			}
+		})
 	}
 }
 

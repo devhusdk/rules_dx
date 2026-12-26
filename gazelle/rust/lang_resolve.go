@@ -3,6 +3,7 @@ package rust
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -311,15 +312,26 @@ func appendMirrorPaths(result *targetImports, scopes ...map[string]cargoDependen
 	}
 	for _, scope := range scopes {
 		for name, dep := range scope {
-			if !dep.external && dep.depPath != "" && !seen[name] {
+			if dep.external || dep.depPath == "" {
+				continue
+			}
+			if !seen[name] {
 				seen[name] = true
 				result.mirrorPaths = append(result.mirrorPaths, name)
 				noteRename(result, name, dep)
+				noteGate(result, name, dep)
+			} else if dep.platformConstraint() == "" {
 				noteGate(result, name, dep)
 			}
 		}
 	}
 	sort.Strings(result.mirrorPaths)
+}
+
+func (imports *targetImports) dropMirrorPathsOf(tested targetImports) {
+	imports.mirrorPaths = slices.DeleteFunc(imports.mirrorPaths, func(name string) bool {
+		return slices.Contains(tested.mirrorPaths, name) && imports.gated[name] == tested.gated[name] && imports.gateTarget[name] == tested.gateTarget[name]
+	})
 }
 
 func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports targetImports) targetImports {
@@ -837,6 +849,12 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 			continue
 		}
 		if addListed(name, neverTaken) || keepWritten(name) {
+			continue
+		}
+		if slices.Contains(imports.mirrorPaths, name) {
+			if !slices.Contains(all, name) {
+				l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, fmt.Sprintf("%s has it as a path dependency, but no target provides its crate; add a rust_library in the folder of the dependency, or an exact # gazelle:resolve", path.Join(from.Pkg, cargoManifestFile))))
+			}
 			continue
 		}
 		if !imports.declared[name] {

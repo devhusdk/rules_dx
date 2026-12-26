@@ -668,6 +668,45 @@ func TestGenerateCargoExampleScopes(t *testing.T) {
 	}
 }
 
+func TestUnitTestGetsPathDepsThatItsCrateLacks(t *testing.T) {
+	const windows = "[target.'cfg(windows)'.dependencies]\n"
+	for name, tc := range map[string]struct {
+		manifest string
+		want     bool
+	}{
+		"dev path dependency":               {"[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n", true},
+		"path dependency of the crate":      {"[dependencies]\nserde = \"1\"\ntest_support = { path = \"test_support\" }\n", false},
+		"path dependency of both":           {"[dependencies]\nserde = \"1\"\ntest_support = { path = \"test_support\" }\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n", false},
+		"path dependency on one platform":   {"[dependencies]\nserde = \"1\"\n" + windows + "test_support = { path = \"test_support\" }\n", false},
+		"one platform, but every dev build": {"[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntest_support = { path = \"test_support\" }\n" + windows + "test_support = { path = \"test_support\" }\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
+			fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n"+tc.manifest)
+			fixture.Write(t, root, "src/lib.rs", "use serde::Serialize;\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn runs() { test_support::setup() }\n}\n")
+			fixture.Write(t, root, "test_support/Cargo.toml", "[package]\nname = \"test_support\"\n")
+			fixture.Write(t, root, "test_support/src/lib.rs", "pub fn setup() {}\n")
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = root
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: cfg, Dir: root, RegularFiles: []string{"Cargo.toml"}})))
+			i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == testKind })
+			if i < 0 {
+				t.Fatalf("no unit test in %+v, errors = %v", result.Gen, l.errors)
+			}
+			test := result.Gen[i]
+			l.Resolve(cfg, resolverIndex(l, struct{ pkg, name string }{"test_support", "test_support"}), nil, test, result.Imports[i], label.New("", "", test.Name()))
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			if got := exprString(test.Attr("deps")); strings.Contains(got, `"//test_support"`) != tc.want {
+				t.Errorf("deps of the test = %s, want the path dependency: %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGenerateCargoReportsUnreadableFiles(t *testing.T) {
 	const provider = "[package]\nname = \"renamed\"\nversion = \"1.0.0\"\n"
 	const renamed = "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", package = \"renamed\" }\n"

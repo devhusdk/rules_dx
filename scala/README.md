@@ -16,7 +16,8 @@ Use `dx format` or `dx typecheck` for the other checks.
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 
 Each `scala_library`, `scala_binary` and `scala_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+`<name>.typecheck`. For `scala_fuzz_test` and `scala_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
 target with one of them, Bazel stops with an error that the name is already used.
 Rename your target, or turn that check off with its tag.
 

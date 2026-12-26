@@ -3,7 +3,7 @@
 load("//core/quality:family_hooks.bzl", "default_files_hook")
 load("//core/quality:real_core.bzl", "real_config", "real_member")
 
-visibility(["//core/quality", "//javascript/private/quality"])
+visibility(["//api_spec/private", "//avro/private/quality", "//core/quality", "//helm/private", "//javascript/private/quality", "//php/private/quality"])
 
 TOOLS = {
     "prettier": {

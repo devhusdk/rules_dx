@@ -8,7 +8,7 @@ load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_search_list", "real_target_tool")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 
-visibility(["//core/quality/testdata", "//dart/tests", "//flutter/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//dart/tests", "//flutter/private", "//flutter/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "dart": {

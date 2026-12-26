@@ -2,11 +2,11 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load(":beam.bzl", _BEAM_MEMBER = "MEMBER")
+load(":beam.bzl", "ERLANG_MEMBER")
 
 visibility(["//erlang/private"])
 
-_ERLANG_MEMBERS = [_BEAM_MEMBER, _TEXT_MEMBER]
+_ERLANG_MEMBERS = [ERLANG_MEMBER, _TEXT_MEMBER]
 
 _erlang_format_aspect = dx_check_aspect("format", _ERLANG_MEMBERS)
 _erlang_lint_aspect = dx_check_aspect("lint", _ERLANG_MEMBERS)

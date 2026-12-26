@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
-load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
@@ -80,6 +81,25 @@ erlang_app(
     tags = ["manual"],
 )
 
+erlang_app(
+    name = "old_os",
+    srcs = ["quality/old_os.erl"],
+    app_version = "1.0.0",
+    min_os = {"macos": "15.0"},
+)
+
+erlang_app(
+    name = "no_lint",
+    srcs = ["quality/no_lint.erl"],
+    app_version = "1.0.0",
+    tags = ["no-lint"],
+)
+
+erlang_escript_archive(
+    name = "source_escript",
+    srcs = ["quality/source_escript.erl"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -136,13 +156,37 @@ dx_conformance_suite(
             "typecheck": [],
         },
         owner = owner,
+        target = target,
     )
-    for owner in [
-        "hello_app",
-        "hello_app_test_app",
-        "pass_subject_test",
+    for owner, target in [
+        ("hello_app", "hello_app"),
+        ("hello_app_test_app", "hello_app_test_app"),
+        ("lint_clean", "lint_clean"),
+        ("old_os", "old_os_min_os"),
+        ("pass_subject_test", "pass_subject_test"),
+        ("source_escript", "source_escript"),
     ]
 ]
+
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["erlang"],
+    owner = "hello_app",
+)
+
+starlark_test(
+    name = "no_lint_checks",
+    size = "small",
+    checks = [expect_equal(
+        "a no-lint owner has the other check targets",
+        declared_check_kinds("no_lint"),
+        [
+            "format",
+            "typecheck",
+        ],
+    )],
+    mode = "load",
+)
 
 dx_typecheck_error_test(
     name = "check_target_typecheck_error_test",

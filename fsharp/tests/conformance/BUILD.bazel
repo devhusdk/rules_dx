@@ -1,10 +1,12 @@
 load("@rules_dotnet//dotnet:defs.bzl", upstream_fsharp_binary = "fsharp_binary", upstream_fsharp_library = "fsharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
+load(":fsc_platforms.bzl", "FSC_COMPATIBLE_WITH")
 
 # gazelle:exclude Greet.fs
 
@@ -162,6 +164,21 @@ fsharp_library(
     name = "typecheck_dirty",
     srcs = ["quality/TypecheckDirty.fs"],
     tags = ["manual"],
+    target_compatible_with = FSC_COMPATIBLE_WITH,
+    deps = ["@nuget//fsharp.core"],
+)
+
+fsharp_library(
+    name = "old_os",
+    srcs = ["Greet.fs"],
+    min_os = {"macos": "15.0"},
+    deps = ["@nuget//fsharp.core"],
+)
+
+fsharp_library(
+    name = "no_lint",
+    srcs = ["Greet.fs"],
+    tags = ["no-lint"],
     deps = ["@nuget//fsharp.core"],
 )
 
@@ -215,13 +232,35 @@ dx_conformance_suite(
             "typecheck": [],
         },
         owner = owner,
+        target = target,
     )
-    for owner in [
-        "greet",
-        "hello",
-        "pass_subject_test",
+    for owner, target in [
+        ("greet", "greet"),
+        ("hello", "hello"),
+        ("old_os", "old_os_min_os"),
+        ("pass_subject_test", "pass_subject_test"),
     ]
 ]
+
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["fsharp"],
+    owner = "greet",
+)
+
+starlark_test(
+    name = "no_lint_checks",
+    size = "small",
+    checks = [expect_equal(
+        "a no-lint owner has the other check targets",
+        declared_check_kinds("no_lint"),
+        [
+            "format",
+            "typecheck",
+        ],
+    )],
+    mode = "load",
+)
 
 dx_typecheck_error_test(
     name = "check_target_typecheck_error_test",
@@ -235,6 +274,9 @@ dx_typecheck_error_test(
 real_source_target(
     name = "corpus_sources",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "fsc_platforms.bzl",
+    ],
     tags = ["corpus"],
 )

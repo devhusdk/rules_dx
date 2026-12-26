@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
-load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
@@ -135,6 +136,31 @@ elixir_app(
     tags = ["manual"],
 )
 
+elixir_app(
+    name = "old_os",
+    testonly = True,
+    srcs = ["lib/greet.ex"],
+    app_version = "1.0.0",
+    min_os = {"macos": "15.0"},
+)
+
+elixir_app(
+    name = "no_lint",
+    testonly = True,
+    srcs = ["lib/greet.ex"],
+    app_version = "1.0.0",
+    tags = ["no-lint"],
+)
+
+elixir_escript_archive(
+    name = "source_escript",
+    testonly = True,
+    srcs = ["escript/escript_greet.erl"],
+    app = ":hello_app",
+    main_module = "Hello",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -202,12 +228,41 @@ rebuilt_identical_test(
             "typecheck": [],
         },
         owner = owner,
+        target = target,
     )
-    for owner in [
-        "greet_app",
-        "pass_subject_test",
+    for owner, target in [
+        ("greet_app", "greet_app"),
+        ("old_os", "old_os_min_os"),
+        ("pass_subject_test", "pass_subject_test"),
+        ("source_escript", "source_escript"),
     ]
 ]
+
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["elixir"],
+    owner = "greet_app",
+)
+
+check_tools_tests(
+    name = "escript_own_checks",
+    only_families = ["erlang"],
+    owner = "source_escript",
+)
+
+starlark_test(
+    name = "no_lint_checks",
+    size = "small",
+    checks = [expect_equal(
+        "a no-lint owner has the other check targets",
+        declared_check_kinds("no_lint"),
+        [
+            "format",
+            "typecheck",
+        ],
+    )],
+    mode = "load",
+)
 
 dx_typecheck_error_test(
     name = "check_target_typecheck_error_test",

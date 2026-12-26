@@ -2,11 +2,11 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load("//dotnet/private/quality:dotnet.bzl", _DOTNET_MEMBER = "MEMBER")
+load("//dotnet/private/quality:dotnet.bzl", "CSHARP_MEMBER")
 
 visibility(["//csharp/private"])
 
-_CSHARP_MEMBERS = [_DOTNET_MEMBER, _TEXT_MEMBER]
+_CSHARP_MEMBERS = [CSHARP_MEMBER, _TEXT_MEMBER]
 
 _csharp_format_aspect = dx_check_aspect("format", _CSHARP_MEMBERS)
 _csharp_lint_aspect = dx_check_aspect("lint", _CSHARP_MEMBERS)

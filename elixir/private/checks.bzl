@@ -2,11 +2,11 @@
 
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
+load("//erlang/private/quality:beam.bzl", "ELIXIR_MEMBER")
 
 visibility(["//elixir/private"])
 
-_ELIXIR_MEMBERS = [_BEAM_MEMBER, _TEXT_MEMBER]
+_ELIXIR_MEMBERS = [ELIXIR_MEMBER, _TEXT_MEMBER]
 
 _elixir_format_aspect = dx_check_aspect("format", _ELIXIR_MEMBERS)
 _elixir_lint_aspect = dx_check_aspect("lint", _ELIXIR_MEMBERS)

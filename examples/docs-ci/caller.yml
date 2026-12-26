@@ -7,6 +7,7 @@ on:
     # Change to your default branch if it is not main.
     branches: [main]
   workflow_dispatch: {}
+permissions: {}
 jobs:
   docs:
     uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@48d2f34fc3783e9ce7c521cf5a83a4124d013bda
@@ -17,6 +18,6 @@ jobs:
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
-      contents: read
-      pages: write
-      id-token: write
+      contents: read  # Why: each job checks out the repository.
+      pages: write  # Why: the publish job deploys the site.
+      id-token: write  # Why: GitHub Pages checks which workflow deploys.

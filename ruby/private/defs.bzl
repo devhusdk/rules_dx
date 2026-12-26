@@ -8,7 +8,7 @@ load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "win
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "gem_dir")
-load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS")
+load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS", "RUBY_SOURCE_SPECS")
 
 visibility(["//ruby", "//ruby/tests"])
 
@@ -19,10 +19,9 @@ _DX_RUBY_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_RUBY_SOURCE_SPECS = [("ruby", "rb")]
 _DX_RUBY_SOURCE_EXTS = [".rb"]
 
-_RUBY = dx_language_spec(what = "ruby_*", quality_specs = _DX_RUBY_SOURCE_SPECS, allow_files = _DX_RUBY_SOURCE_EXTS)
+_RUBY = dx_language_spec(what = "ruby_*", quality_specs = RUBY_SOURCE_SPECS, allow_files = _DX_RUBY_SOURCE_EXTS)
 
 _ruby_library_forward = dx_library_forward_rule(
     _RUBY,

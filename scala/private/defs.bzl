@@ -8,14 +8,12 @@ load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forwa
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load("//java/private:kwargs.bzl", "junit_console_kwargs")
-load("//scala/private/quality:checks.bzl", "SCALA_CHECKS")
+load("//scala/private/quality:checks.bzl", "SCALA_CHECKS", "SCALA_SOURCE_SPECS")
 load(":validate.bzl", "scala_scalacopts_with_warnings_as_errors")
 
 visibility(["//scala"])
 
-_DX_SCALA_SOURCE_SPECS = [("scala", "scala"), ("java", "java")]
-
-_SCALA = dx_language_spec(what = "scala_*", quality_specs = _DX_SCALA_SOURCE_SPECS, allow_files = True)
+_SCALA = dx_language_spec(what = "scala_*", quality_specs = SCALA_SOURCE_SPECS, allow_files = True)
 
 _scala_library_forward = jvm_library_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo])
 

@@ -21,7 +21,7 @@ cloudformation_library(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = ["cloudformation"],
+    only_classes = ["cloudformation"],
     owner = "conformance",
 )
 

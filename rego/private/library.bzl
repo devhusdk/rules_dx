@@ -1,6 +1,7 @@
 """The rego_library rule."""
 
 load("//core:wrapper.bzl", "dx_quality_sources")
+load("//rego/private/quality:checks.bzl", "REGO_SOURCE_SPECS")
 load(":providers.bzl", "RegoInfo")
 
 visibility("private")
@@ -17,7 +18,7 @@ def _rego_library_impl(ctx):
     return [
         DefaultInfo(files = depset(transitive = [transitive_srcs, transitive_data])),
         RegoInfo(transitive_srcs = transitive_srcs, transitive_data = transitive_data),
-        dx_quality_sources(ctx.files.srcs, [("rego", ["rego"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, REGO_SOURCE_SPECS, str(ctx.label)),
     ]
 
 rego_library = rule(

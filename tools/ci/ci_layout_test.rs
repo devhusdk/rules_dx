@@ -1481,37 +1481,6 @@ mod tests {
         assert_eq!(missing, Vec::<String>::new());
     }
 
-    fn unexplained(listed: &[Value], found: &[Value]) -> Vec<String> {
-        let mut problems = Vec::new();
-        let mut unlisted = found.to_vec();
-        for entry in listed {
-            let mut thing = entry.clone();
-            let fields = thing.as_object_mut().expect("an entry is an object");
-            let reason = fields.remove("reason");
-            let issue = fields.remove("issue");
-            if reason
-                .as_ref()
-                .and_then(Value::as_str)
-                .is_none_or(|text| text.trim().is_empty())
-            {
-                problems.push(format!("{thing} has no reason"));
-            }
-            if issue.as_ref().and_then(Value::as_u64).unwrap_or(0) == 0 {
-                problems.push(format!("{thing} names no issue"));
-            }
-            match unlisted.iter().position(|candidate| *candidate == thing) {
-                Some(at) => drop(unlisted.remove(at)),
-                None => problems.push(format!("{thing} is listed but not off")),
-            }
-        }
-        problems.extend(
-            unlisted
-                .iter()
-                .map(|thing| format!("{thing} is off but not listed")),
-        );
-        problems
-    }
-
     fn off_in(workflows: &[(&str, &str)]) -> Vec<Value> {
         let parsed: Vec<(String, Value)> = workflows
             .iter()
@@ -1534,8 +1503,15 @@ mod tests {
         let found =
             ci_workflow::switched_off(&ci_workflow::all().expect("workflows parse"), &hosts)
                 .expect("workflows are readable");
+        let in_the_files: Vec<Value> = listed
+            .iter()
+            .filter(|entry| !ci_workflow::only_github_shows(entry))
+            .cloned()
+            .collect();
+        let mut problems = ci_workflow::unexplained(&listed);
+        problems.extend(ci_workflow::mismatches(&in_the_files, &found));
         assert_eq!(
-            unexplained(&listed, &found),
+            problems,
             Vec::<String>::new(),
             "fix the workflow or edit {OFF}"
         );
@@ -1788,7 +1764,9 @@ mod tests {
                 .into_iter()
                 .map(|problem| format!("{off} {problem}"))
                 .collect();
-            assert_eq!(unexplained(&listed, &found), problems);
+            let mut seen = ci_workflow::unexplained(&listed);
+            seen.extend(ci_workflow::mismatches(&listed, &found));
+            assert_eq!(seen, problems);
         }
     }
 }

@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:pipeline.bzl", "restrict_pipeline_classes", "stage_sources")
 load("//core/quality:quality_tool.bzl", "helper_target", "quality_tool_single_file")
-load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
+load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
 visibility(["//core/quality/testdata", "//helm/private", "//tools/testing/conformance", "@dx_quality//..."])
@@ -82,7 +82,7 @@ def _helm_hook(target, ctx, resolved, _capability, what, shared):
         files = [path for stage in resolved if stage["tool"] == "helm" for path in stage["sources"]]
         note = "kubeconform on " + " ".join(files) + ": skipped, " + _NO_SCHEMAS
         return _chart_context(target, ctx, "helm", note_files = [_rendered_chart_note(target, ctx, note, shared)])
-    kubeconform = quality_tool_single_file(ctx.attr._kubeconform, "kubeconform")
+    kubeconform = quality_tool_single_file(ctx.attr._helm_kubeconform, "kubeconform")
     return _chart_context(target, ctx, "helm", [kubeconform], {"path_tools": [("kubeconform", kubeconform)]})
 
 def _kubeconform_hook(target, ctx, resolved, _capability, what, _shared):
@@ -104,18 +104,20 @@ HOOK_ORDER = ["helm", "kubeconform", "trivy_config"]
 
 HOOKS = {"helm": _helm_hook, "kubeconform": _kubeconform_hook, "trivy_config": _trivy_hook}
 
-def _config(tools):
-    return real_config(
-        tools = tools,
-        shard = "kubernetes",
-        hook_order = [tool for tool in HOOK_ORDER if tool in tools],
-        context_hooks = {tool: hook for tool, hook in HOOKS.items() if tool in tools},
-    )
+_LINT_TOOL_ATTRS = {
+    "helm": {
+        "_helm_kubeconform": attr.label(default = "//config:tool_kubeconform", doc = "The pinned kubeconform that checks the manifests helm renders."),
+    },
+}
 
-_CFG = _config(TOOLS)
+_CFG = real_config(
+    tools = TOOLS,
+    shard_specs = {"real_kubernetes_lint": {"tool_attrs": _LINT_TOOL_ATTRS}},
+    shard = "kubernetes",
+    hook_order = HOOK_ORDER,
+    context_hooks = HOOKS,
+)
 
 MEMBER = real_member(_CFG)
-
-MANIFEST_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["kubernetes"])))
 
 real_kubernetes_lint_aspect = real_make_aspect(_CFG, "real_kubernetes_lint")

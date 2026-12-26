@@ -1,109 +1,86 @@
 [
-  {
-    "name": "json root key",
-    "file": "a/x.json",
-    "text": "{\"$schema\": \"./s.json\"}",
-    "schemas": [
-      "a/s.json"
-    ]
-  },
-  {
-    "name": "jsonc with comments",
-    "file": "a/x.jsonc",
-    "text": "// c\n{\"$schema\": \"../s.json\",}",
-    "schemas": [
-      "s.json"
-    ]
-  },
-  {
-    "name": "byte order mark",
-    "file": "a/x.json",
-    "text": "\ufeff{\"$schema\": \"s.json\"}",
-    "schemas": [
-      "a/s.json"
-    ]
-  },
-  {
-    "name": "nested key is data",
-    "file": "a/x.json",
-    "text": "{\"a\": {\"$schema\": \"s.json\"}}",
-    "schemas": []
-  },
-  {
-    "name": "toml directive",
-    "file": "a/x.toml",
-    "text": "# c\n#:schema ../b/s.json\nk = 1\n",
-    "schemas": [
-      "b/s.json"
-    ]
-  },
-  {
-    "name": "toml root key",
-    "file": "a/x.toml",
-    "text": "\"$schema\" = \"s.json\"\n",
-    "schemas": [
-      "a/s.json"
-    ]
-  },
-  {
-    "name": "toml directive before the root key",
-    "file": "a/x.toml",
-    "text": "#:schema one.json\n\"$schema\" = \"two.json\"\n",
-    "schemas": [
-      "a/one.json"
-    ]
-  },
-  {
-    "name": "yaml modeline",
-    "file": "a/x.yaml",
-    "text": "# yaml-language-server: $schema=s.json\nk: 1\n",
-    "schemas": [
-      "a/s.json"
-    ]
-  },
-  {
-    "name": "yaml modeline above the document marker",
-    "file": "a/x.yaml",
-    "text": "# yaml-language-server: $schema=s.json\n---\nk: 1\n",
-    "schemas": [
-      "a/s.json"
-    ]
-  },
-  {
-    "name": "yaml root key",
-    "file": "a/x.yml",
-    "text": "$schema: s.json\nk: 1\n",
-    "schemas": [
-      "a/s.json"
-    ]
-  },
-  {
-    "name": "yaml modeline before the root key",
-    "file": "a/x.yaml",
-    "text": "# yaml-language-server: $schema=one.json\n$schema: two.json\n",
-    "schemas": [
-      "a/one.json"
-    ]
-  },
-  {
-    "name": "yaml documents",
-    "file": "a/x.yaml",
-    "text": "$schema: one.json\n---\n# yaml-language-server: $schema=two.json\nk: 1\n",
-    "schemas": [
-      "a/one.json",
-      "a/two.json"
-    ]
-  },
-  {
-    "name": "yaml text that looks like a modeline",
-    "file": "a/x.yaml",
-    "text": "k: |\n  # yaml-language-server: $schema=s.json\n",
-    "schemas": []
-  },
-  {
-    "name": "no schema",
-    "file": "a/x.yaml",
-    "text": "k: 1\n",
-    "schemas": []
-  }
+	{
+		"name": "json root key",
+		"file": "a/x.json",
+		"text": "{\"$schema\": \"./s.json\"}",
+		"schemas": ["a/s.json"]
+	},
+	{
+		"name": "jsonc with comments",
+		"file": "a/x.jsonc",
+		"text": "// c\n{\"$schema\": \"../s.json\",}",
+		"schemas": ["s.json"]
+	},
+	{
+		"name": "byte order mark",
+		"file": "a/x.json",
+		"text": "\ufeff{\"$schema\": \"s.json\"}",
+		"schemas": ["a/s.json"]
+	},
+	{
+		"name": "nested key is data",
+		"file": "a/x.json",
+		"text": "{\"a\": {\"$schema\": \"s.json\"}}",
+		"schemas": []
+	},
+	{
+		"name": "toml directive",
+		"file": "a/x.toml",
+		"text": "# c\n#:schema ../b/s.json\nk = 1\n",
+		"schemas": ["b/s.json"]
+	},
+	{
+		"name": "toml root key",
+		"file": "a/x.toml",
+		"text": "\"$schema\" = \"s.json\"\n",
+		"schemas": ["a/s.json"]
+	},
+	{
+		"name": "toml directive before the root key",
+		"file": "a/x.toml",
+		"text": "#:schema one.json\n\"$schema\" = \"two.json\"\n",
+		"schemas": ["a/one.json"]
+	},
+	{
+		"name": "yaml modeline",
+		"file": "a/x.yaml",
+		"text": "# yaml-language-server: $schema=s.json\nk: 1\n",
+		"schemas": ["a/s.json"]
+	},
+	{
+		"name": "yaml modeline above the document marker",
+		"file": "a/x.yaml",
+		"text": "# yaml-language-server: $schema=s.json\n---\nk: 1\n",
+		"schemas": ["a/s.json"]
+	},
+	{
+		"name": "yaml root key",
+		"file": "a/x.yml",
+		"text": "$schema: s.json\nk: 1\n",
+		"schemas": ["a/s.json"]
+	},
+	{
+		"name": "yaml modeline before the root key",
+		"file": "a/x.yaml",
+		"text": "# yaml-language-server: $schema=one.json\n$schema: two.json\n",
+		"schemas": ["a/one.json"]
+	},
+	{
+		"name": "yaml documents",
+		"file": "a/x.yaml",
+		"text": "$schema: one.json\n---\n# yaml-language-server: $schema=two.json\nk: 1\n",
+		"schemas": ["a/one.json", "a/two.json"]
+	},
+	{
+		"name": "yaml text that looks like a modeline",
+		"file": "a/x.yaml",
+		"text": "k: |\n  # yaml-language-server: $schema=s.json\n",
+		"schemas": []
+	},
+	{
+		"name": "no schema",
+		"file": "a/x.yaml",
+		"text": "k: 1\n",
+		"schemas": []
+	}
 ]

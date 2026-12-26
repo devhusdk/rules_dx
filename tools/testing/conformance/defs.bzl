@@ -290,6 +290,10 @@ def pending_langs():
     """Returns the languages whose every suite test is pending on every platform."""
     return [lang for lang in LANGS if _all_pending(lang)]
 
+def pending_issues():
+    """Returns the numbers of the issues that the pending lines name."""
+    return sorted({int(line.issue[1:]): None for tests in _pending().values() for platforms in tests.values() for line in platforms.values()})
+
 def suite_langs():
     """Returns the languages that declare a conformance suite."""
     return [lang for lang in LANGS if not _all_pending(lang)]

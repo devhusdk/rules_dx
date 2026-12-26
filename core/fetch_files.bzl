@@ -1,6 +1,6 @@
 """Downloads many pinned files of one repository at the same time; kept apart from //core:fetch.bzl so a change here does not re-key every fetch."""
 
-load(":fetch.bzl", "digest_error")
+load(":fetch.bzl", "copy_source_file", "digest_error")
 
 visibility("//...")
 
@@ -11,6 +11,8 @@ def fetch_files(rctx, files):
         error = digest_error(rctx.name, file.sha256, "")
         if error:
             fail(error)
+        if copy_source_file(rctx, file.urls, file.sha256, file.path):
+            continue
         downloads.append(rctx.download(
             url = file.urls,
             output = file.path,

@@ -7,7 +7,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_language_spec", "dx
 load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET")
 load("//dotnet/private:sharpfuzz.bzl", "sharpfuzz_fuzz")
 load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_test_with_defaults", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
-load(":checks.bzl", "FSHARP_CHECKS")
+load(":checks.bzl", "FSHARP_CHECKS", "FSHARP_SOURCE_SPECS")
 load(":kwargs.bzl", "fsharp_with_core")
 
 visibility(["//fsharp"])
@@ -19,7 +19,7 @@ _DX_FSHARP_CONTEXT_ATTRS = {
     "_target_framework": attr.label(default = "@rules_dotnet//dotnet:target_framework", doc = "Incoming target framework setting."),
 }
 
-_FSHARP = dx_language_spec(what = "fsharp_*", quality_specs = [("fsharp", ["fs", "fsi"])], allow_files = [".fs", ".fsi"])
+_FSHARP = dx_language_spec(what = "fsharp_*", quality_specs = FSHARP_SOURCE_SPECS, allow_files = [".fs", ".fsi"])
 
 _fsharp_library_forward = dx_library_forward_rule(_FSHARP, dotnet_library_forward_spec(_DX_FSHARP_CONTEXT_ATTRS))
 

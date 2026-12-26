@@ -60,6 +60,8 @@ rules_dx++dx_prebuilt+dx_quality_exec_prebuilt_linux_x86_64
 rules_dx++dx_prebuilt+dx_quality_markdown_prebuilt_linux_x86_64
 rules_dx++dx_prebuilt+dx_quality_notebook_prebuilt_linux_x86_64
 rules_dx++dx_prebuilt+dx_quality_schema_check_prebuilt_linux_x86_64
+rules_dx++dx_source_files+dx_source_files
+rules_dx++dx_source_files+dx_source_index
 rules_dx++dx_toolchains+dx_toolchains
 rules_dx++dx_tools+dx_actionlint_linux_x86_64
 rules_dx++dx_tools+dx_ast_grep_linux_x86_64

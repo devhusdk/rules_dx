@@ -320,7 +320,7 @@ fn generated_caller_carries_the_required_inputs_permissions_and_secrets() {
         "secrets:\n      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}",
         "permissions:",
         "actions: read",
-        "contents: write",
+        "contents: read",
         "pull-requests: write",
     ] {
         assert!(

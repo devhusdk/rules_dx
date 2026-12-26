@@ -1,0 +1,59 @@
+load("@dx_crates//ci_off_state:data.bzl", "all_crate_deps")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(default_visibility = VIS_TOOLS)
+
+rust_binary(
+    name = "off_state_bin",
+    testonly = True,
+    srcs = [
+        "src/main.rs",
+        "src/state.rs",
+    ],
+    args = [
+        "$(rootpath //tools/testing/conformance:pending_issues)",
+        "$(rootpath //tools/ci/ci_workflow:off.json)",
+        "$(rootpaths //.github:workflows)",
+    ],
+    crate_root = "src/main.rs",
+    data = [
+        "//.github:workflows",
+        "//tools/ci/ci_workflow:off.json",
+        "//tools/testing/conformance:pending_issues",
+    ],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/http:dx_http",
+        "//tools/ci/ci_workflow",
+    ],
+)
+
+rust_test(
+    name = "off_state_test",
+    srcs = [
+        "src/main.rs",
+        "src/state.rs",
+        "src/state_tests.rs",
+    ],
+    crate_name = "off_state_bin",
+    crate_root = "src/main.rs",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/http:dx_http",
+        "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

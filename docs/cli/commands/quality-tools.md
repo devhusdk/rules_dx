@@ -351,7 +351,7 @@ yaml_library(
 )
 ```
 
-`ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.jsonc` files in their `srcs`. Put `*.json` files in a `json_library`, because the JavaScript targets do not check them.
+`ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.json` and `*.jsonc` files in their `srcs`.
 
 `dx_tool_config` takes `schemas` for the config file in its `src`, such as a `biome.json` that names a schema.
 

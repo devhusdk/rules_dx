@@ -32,8 +32,20 @@
 		"InventoryText": {
 			"additionalProperties": false,
 			"properties": {
+				"member": {
+					"default": null,
+					"type": ["string", "null"]
+				},
+				"redistributable": {
+					"default": true,
+					"type": "boolean"
+				},
 				"sha256": {
 					"type": "string"
+				},
+				"text_sha256": {
+					"default": null,
+					"type": ["string", "null"]
 				},
 				"url": {
 					"type": "string"

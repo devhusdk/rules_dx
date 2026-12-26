@@ -15,7 +15,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
-load("//javascript/private/quality:checks.bzl", "WEB_CHECKS")
+load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
@@ -179,7 +179,7 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
     dx_declare_library(
         _typescript_library_forward,
         name = name,
-        checks = WEB_CHECKS,
+        checks = TYPESCRIPT_CHECKS,
         upstream = name + "_upstream",
         srcs = list(srcs or []),
         visibility = visibility,
@@ -292,7 +292,7 @@ def typescript_binary(name, *, srcs = None, main = None, library = None, deps = 
     dx_declare_checked(
         _typescript_binary_forward,
         name = name,
-        checks = WEB_CHECKS,
+        checks = TYPESCRIPT_CHECKS,
         upstream = name + "_upstream",
         srcs = srcs,
         ts_project = name + "_ts_upstream" if library == None else None,
@@ -361,7 +361,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + list(deps or []) + list(data or []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, checks = WEB_CHECKS, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
+    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, checks = TYPESCRIPT_CHECKS, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
 
 def typescript_entry_rejection(rule, main):
     """Returns the rejection for an entry that is not a .ts, .mts or .cts file of the package, or None."""
@@ -448,4 +448,4 @@ def typescript_playwright_test(name, *, srcs, config, node_modules = ROOT_NODE_M
         "no_copy_to_bin": _PLAYWRIGHT_BROWSER,
     }
     a = node_test_wrap_args(name, srcs, upstream_data, package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, _js_test, _playwright_test, None, visibility = visibility, checks = WEB_CHECKS, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, _js_test, _playwright_test, None, visibility = visibility, checks = TYPESCRIPT_CHECKS, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)

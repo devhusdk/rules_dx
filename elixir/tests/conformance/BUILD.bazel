@@ -243,13 +243,13 @@ rebuilt_identical_test(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = ["elixir"],
+    only_classes = ["elixir"],
     owner = "greet_app",
 )
 
 check_tools_tests(
     name = "escript_own_checks",
-    only_families = ["erlang"],
+    only_classes = ["erlang"],
     owner = "source_escript",
 )
 

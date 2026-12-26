@@ -32,10 +32,7 @@ avro_library(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = [
-        "api_spec",
-        "avro",
-    ],
+    only_classes = ["avro"],
     owner = "conformance",
 )
 

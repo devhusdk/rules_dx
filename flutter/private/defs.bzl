@@ -14,7 +14,7 @@ load("//core:platform.bzl", "PLATFORMS_ATTRS", "PLATFORM_LABELS", "platform_labe
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//dart/private:defs.bzl", "DART_SOURCE_SPECS")
+load("//dart/private/quality:checks.bzl", "DART_SOURCE_SPECS")
 load("//flutter/private:checks.bzl", "FLUTTER_CHECKS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
 

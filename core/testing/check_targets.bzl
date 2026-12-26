@@ -1,8 +1,7 @@
 """Tests of the check targets that the public macros of a language declare."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "uncovered_tools", "unneeded_tools")
-load("//core/quality:families/text.bzl", _TEXT_TOOLS = "TOOLS")
+load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "uncovered_tools")
 load("//core/quality:real_core.bzl", "DxCheckToolsInfo")
 load("//core/quality:sources.bzl", "CAPABILITIES")
 load(":defs.bzl", "target_test")
@@ -34,9 +33,6 @@ _results_test = target_test(_results_impl, attrs = _KIND_ATTR | {
 
 def _tools_impl(env, target):
     checked = _check_tools(env, target)
-    if env.ctx.attr.only_families:
-        runs = {tool: classes for tool, classes in checked.runs.items() if tool not in _TEXT_TOOLS}
-        asserts.equals(env, [], unneeded_tools(env.ctx.attr.only_families, runs), "these tools run on no source of the families")
     if env.ctx.attr.only_classes:
         idle = [
             tool
@@ -47,15 +43,14 @@ def _tools_impl(env, target):
 
 _tools_test = target_test(_tools_impl, attrs = _KIND_ATTR | {
     "only_classes": attr.string_list(doc = "Rejects a tool that this kind of check runs on none of these classes. Empty accepts every tool."),
-    "only_families": attr.string_list(doc = "Rejects a tool that runs on no source of these families, other than the text tools. Empty accepts every tool."),
 })
 
 def declared_check_kinds(owner):
     """Returns the kinds of check that the owner has a target for."""
     return [kind for kind in sorted(CAPABILITIES) if native.existing_rule(owner + "." + kind) != None]
 
-def check_tools_tests(name, owner, only_families = [], only_classes = []):
-    """Checks that each check target of the owner can run every tool a policy can select for its sources, and with only_families no tool of another family except the text tools, and with only_classes no tool that it runs on none of those classes. Returns the names of the tests."""
+def check_tools_tests(name, owner, only_classes = []):
+    """Checks that each check target of the owner can run every tool a policy can select for its sources, and with only_classes no tool that it runs on none of those classes. Returns the names of the tests."""
     tests = []
     for kind in declared_check_kinds(owner):
         tests.append(name + "_" + kind + "_tools")
@@ -64,7 +59,6 @@ def check_tools_tests(name, owner, only_families = [], only_classes = []):
             size = "small",
             kind = kind,
             only_classes = only_classes,
-            only_families = only_families,
             target_under_test = ":" + owner + "." + kind,
         )
     return tests

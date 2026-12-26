@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_transform")
+load("//core:tool_files.bzl", "tool_files")
 load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -42,9 +43,10 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-alias(
+tool_files(
     name = "rustc_binary",
-    actual = "@rules_rust//rust/toolchain:current_rustc_files",
+    files = ["@rules_rust//rust/toolchain:current_rustc_lib_files"],
+    tool = "@rules_rust//rust/toolchain:current_rustc_files",
     visibility = ["//visibility:public"],
 )
 

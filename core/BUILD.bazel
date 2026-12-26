@@ -61,6 +61,7 @@ real_source_target(
         "repo.bzl",
         "resources.bzl",
         "tag_probe.bzl",
+        "tool_files.bzl",
         "test_runner.bzl",
         "toolchain.bzl",
         "toolchain_flag.bzl",

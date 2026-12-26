@@ -248,7 +248,13 @@ def _runtimes_platforms():
 ARCHIVES = {
     "llvm_runtimes": struct(
         asset = "dx-llvm-runtimes-{platform}.tar.zst",
+        keyed = True,
         platforms = _runtimes_platforms(),
+    ),
+    "source_files": struct(
+        asset = "dx-source-files.tar.gz",
+        keyed = False,
+        platforms = ["any"],
     ),
 }
 

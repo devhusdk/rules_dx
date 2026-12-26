@@ -3,7 +3,6 @@ package python
 import (
 	"maps"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -27,7 +26,7 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 			var out common.SourceImports
 			var refs []common.ImportRef
 			var names []string
-			libraries := siblingDeps(args, r)
+			inLibrary := common.InSiblingLibrary(args, owners, r, "deps", libraryKind)
 			for _, file := range files {
 				if !common.HasExt(file.Name, SupportedExts) {
 					out.Partial = true
@@ -42,9 +41,7 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 				for _, ref := range found {
 					out.Mentioned = append(out.Mentioned, ref.Spec)
 				}
-				holders, _ := owners.Names(file.Name, libraryKind)
-				inLibrary := slices.ContainsFunc(holders, func(name string) bool { return slices.Contains(libraries, name) })
-				if strings.HasSuffix(file.Name, ".py") && !inLibrary {
+				if strings.HasSuffix(file.Name, ".py") && !inLibrary(file.Name) {
 					refs = append(refs, found...)
 				}
 			}
@@ -57,16 +54,6 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 			return out
 		},
 	}
-}
-
-func siblingDeps(args language.GenerateArgs, r *rule.Rule) []string {
-	var names []string
-	for _, dep := range common.ExprSources(args.File, r.Attr("deps")) {
-		if name, sibling := common.SiblingName(args.Config, args.Rel, dep); sibling {
-			names = append(names, name)
-		}
-	}
-	return names
 }
 
 func packageOf(file, pkgDotted string) string {

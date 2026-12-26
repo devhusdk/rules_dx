@@ -133,11 +133,15 @@ func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporte
 }
 
 var naming = common.JSNaming{
-	Language:   languageName,
-	TargetName: TargetName,
-	IsTest:     IsTestFile,
-	IsEntry:    IsEntryFile,
-	CanRun:     func(src string) bool { return common.HasExt(src, SupportedExts) && !IsTestFile(src) },
+	Language:    languageName,
+	LibraryKind: libraryKind,
+	TestKind:    testKind,
+	Exts:        SupportedExts,
+	ModuleName:  ModuleName,
+	TargetName:  TargetName,
+	IsTest:      IsTestFile,
+	IsEntry:     IsEntryFile,
+	CanRun:      func(src string) bool { return common.HasExt(src, SupportedExts) && !IsTestFile(src) },
 }
 
 const syncState = ".cache/dx/"
@@ -212,6 +216,7 @@ func importedFiles(c *config.Config, ref common.ImportRef) []string {
 }
 
 func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.Reporter) language.GenerateResult {
+	rep.Adopt(adoption(args, known, rep))
 	var sources []string
 	for _, name := range args.RegularFiles {
 		if common.HasExt(name, SupportedExts) {
@@ -271,23 +276,16 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 	}
 
 	owners := common.FileOwners(args, javascriptKinds)
-	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
-		kind := libraryKind
-		if p.Test {
-			kind = testKind
-		}
-		return owners.Hidden(p.Src, kind, p.Name)
-	})
+	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool { return owners.Hidden(p.Src, naming.Kind(p), p.Name) })
+	naming.FindHolders(args, owners, plans)
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for i := range plans {
 		p := &plans[i]
-		kind := libraryKind
-		if p.Test {
-			kind = testKind
-		}
 		binary := common.BinaryName(p.Name)
 		p.Entry = p.Entry && !common.CoveredBinary(left, javascriptKinds, binaryKind, binary, p.Src)
-		claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
+		if !p.Held {
+			claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: naming.Kind(*p)})
+		}
 		if p.Entry {
 			holder, covered := common.JSBinaryHolder(left, binaryKind, binary, p.Src, manages(args.File, *p))
 			if p.Entry = !covered; covered {
@@ -305,7 +303,7 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 	var libraries []string
 	for _, p := range plans {
 		if p.Test {
-			if jest.HasCustomRunner(p) {
+			if p.Held || jest.HasCustomRunner(p) {
 				continue
 			}
 			r, generated := jest.Rule(p, languageName, rep)
@@ -316,15 +314,23 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			continue
 		}
-		r := rule.NewRule(libraryKind, p.Name)
-		r.SetAttr("srcs", []string{p.Src})
-		libraries = append(libraries, ":"+p.Name)
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
+		if p.Tie == nil {
+			libraries = append(libraries, ":"+p.Library)
+		}
+		if !p.Held {
+			r := rule.NewRule(libraryKind, p.Name)
+			r.SetAttr("srcs", []string{p.Src})
+			result.Gen = append(result.Gen, r)
+			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
+		}
 		if p.Entry {
+			if p.Tie != nil {
+				rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, p.Tie)
+				return language.GenerateResult{}
+			}
 			bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
 			bin.SetAttr("main", p.Src)
-			bin.SetAttr("data", []string{":" + p.Name})
+			bin.SetAttr("data", []string{":" + p.Library})
 			result.Gen = append(result.Gen, bin)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 		}
@@ -370,8 +376,10 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 			return r.Name() == linkName && entries.Gone(npmManifestFile) && entries.Unedited(r)
 		case packageKind:
 			return false
+		case libraryKind:
+			return naming.Generates(args, r)
 		case testKind:
-			return r.AttrString("runner") == ""
+			return r.AttrString("runner") == "" && naming.Generates(args, r)
 		case binaryKind:
 			return lost(r)
 		}

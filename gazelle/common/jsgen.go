@@ -1,28 +1,75 @@
 package common
 
 import (
+	"cmp"
 	"errors"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 type JSSource struct {
-	Name  string
-	Src   string
-	Test  bool
-	Entry bool
-	Refs  []ImportRef
+	Name    string
+	Src     string
+	Test    bool
+	Entry   bool
+	Refs    []ImportRef
+	Library string
+	Held    bool
+	Tie     error
 }
 
 type JSNaming struct {
-	Language   string
-	TargetName func(src string) (string, error)
-	IsTest     func(src string) bool
-	IsEntry    func(src string) bool
-	CanRun     func(src string) bool
+	Language    string
+	LibraryKind string
+	TestKind    string
+	Exts        []string
+	ModuleName  func(src string) string
+	TargetName  func(src string) (string, error)
+	IsTest      func(src string) bool
+	IsEntry     func(src string) bool
+	CanRun      func(src string) bool
+}
+
+func (n JSNaming) Kind(source JSSource) string {
+	if source.Test {
+		return n.TestKind
+	}
+	return n.LibraryKind
+}
+
+func (n JSNaming) FindHolders(args language.GenerateArgs, owners *Owners, sources []JSSource) {
+	for i := range sources {
+		source := &sources[i]
+		kind := n.Kind(*source)
+		name, err := owners.Choose([]string{source.Src}, kind, source.Name)
+		source.Library, source.Tie = cmp.Or(name, source.Name), err
+		existing := ExistingRule(args.File, kind, name)
+		source.Held = err != nil || name != "" && (name != source.Name || existing == nil || !n.Generates(args, existing))
+	}
+}
+
+func (n JSNaming) Generates(args language.GenerateArgs, r *rule.Rule) bool {
+	for _, attr := range []string{"srcs", "declaration_srcs"} {
+		expr := r.Attr(attr)
+		if expr == nil {
+			continue
+		}
+		if _, literal := expr.(*build.ListExpr); !literal {
+			return false
+		}
+		files := slices.DeleteFunc(LocalSources(args.File, r, attr), func(src string) bool { return !sourceOnDisk(args.Dir, src) })
+		if len(files) == 0 {
+			continue
+		}
+		name, err := n.TargetName(files[0])
+		return len(files) == 1 && HasExt(files[0], n.Exts) && err == nil && name == r.Name()
+	}
+	return true
 }
 
 func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, rep Reporter) []JSSource {
@@ -87,6 +134,8 @@ func (t *JestTests) Rule(source JSSource, languageName string, rep Reporter) (*r
 }
 
 func AddNpmPackage(result language.GenerateResult, kind, name string, libraries []string) language.GenerateResult {
+	slices.Sort(libraries)
+	libraries = slices.Compact(libraries)
 	pkg := rule.NewRule(kind, name)
 	pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
 	pkg.SetAttr("visibility", []string{"//visibility:public"})

@@ -6,7 +6,7 @@ use super::{CachedInfo, LazyGraphQuery, QueryResult, QueryRunner, fetch_options}
 use crate::args::BuildMode;
 use crate::plan;
 
-const REPOSITORY_VERBS: [&str; 4] = ["query", "cquery", "aquery", "mod"];
+const REPOSITORY_VERBS: [&str; 5] = ["query", "cquery", "aquery", "build", "mod"];
 
 pub struct RepositoryOptionsQuery<'runner> {
     inner: &'runner dyn QueryRunner,
@@ -52,6 +52,9 @@ impl QueryRunner for RepositoryOptionsQuery<'_> {
 #[must_use]
 #[inline]
 pub fn with_repository_options(argv: &[String], options: &[String]) -> Vec<String> {
+    if argv.first().map(String::as_str) != Some(dx_process_core::launcher_argv0()) {
+        return argv.to_vec();
+    }
     let found = argv
         .iter()
         .enumerate()
@@ -170,6 +173,7 @@ mod tests {
             strings(&["bazel", "query", "--lockfile_mode=error", "--", "//a"]),
             strings(&["bazel", "info", "output_base"]),
             strings(&["bazel", "--output_base=/o"]),
+            strings(&["/pinned/buf", "build", ".git#ref=abc123"]),
         ] {
             assert_eq!(with_repository_options(&argv, &options), argv);
         }

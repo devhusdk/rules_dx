@@ -1,0 +1,26 @@
+# gazelle:map_kind powershell_source_library script_library //tools:defs.bzl
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_library")
+load("//tools:defs.bzl", "script_library")
+
+script_library(
+    name = "powershell_files",
+    srcs = ["Start.ps1"],
+    visibility = ["//visibility:public"],
+)
+
+powershell_library(
+    name = "mapped",
+    srcs = [
+        "Greeting.ps1",
+        "Mapped.psm1",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

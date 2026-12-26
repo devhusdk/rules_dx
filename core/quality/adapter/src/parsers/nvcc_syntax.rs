@@ -189,7 +189,7 @@ mod tests {
         const TWO_ARCHS: &str = "core/quality/testdata/nvcc_syntax/two_archs.cu";
         for (line, expected) in [
             (
-                r#"D:\bz\rogjiast\execroot\_main\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: calling a __host__ function("_NV_ANON_NAMESPACE::host_only()") from a __global__ function("dirty_kernel") is not allowed"#,
+                r#"D:\bz\a\execroot\_main\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: calling a __host__ function("_NV_ANON_NAMESPACE::host_only()") from a __global__ function("dirty_kernel") is not allowed"#,
                 Some((
                     DIRTY,
                     7,
@@ -198,7 +198,7 @@ mod tests {
                 )),
             ),
             (
-                r#"D:\bz\rogjiast\execroot\_main\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: identifier "_NV_ANON_NAMESPACE::host_only" is undefined in device code"#,
+                r#"D:\bz\a\execroot\_main\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: identifier "_NV_ANON_NAMESPACE::host_only" is undefined in device code"#,
                 Some((
                     DIRTY,
                     7,
@@ -207,7 +207,7 @@ mod tests {
                 )),
             ),
             (
-                r#"D:\bz\rogjiast\execroot\_main\core\quality\testdata\nvcc_syntax\two_archs.cu(4): error #177-D: variable "unused" was declared but never referenced"#,
+                r#"D:\bz\a\execroot\_main\core\quality\testdata\nvcc_syntax\two_archs.cu(4): error #177-D: variable "unused" was declared but never referenced"#,
                 Some((
                     TWO_ARCHS,
                     4,
@@ -238,7 +238,7 @@ mod tests {
                 None,
             ),
             (
-                r#"D:\bz\rogjiast\execroot\_main\external\cuda\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: identifier "x" is undefined"#,
+                r#"D:\bz\a\execroot\_main\external\cuda\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: identifier "x" is undefined"#,
                 None,
             ),
             (

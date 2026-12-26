@@ -8,11 +8,13 @@ load(":image_quality.bzl", _oci_image_quality = "oci_image_quality")
 
 visibility("private")
 
+_OCI_IMAGE_SPECS = [("oci_image",)]
+
 _OCI_IMAGE_MEMBERS = [_OCI_IMAGE_MEMBER, _TEXT_MEMBER]
 
-_oci_image_format_aspect = dx_check_aspect("format", _OCI_IMAGE_MEMBERS)
-_oci_image_lint_aspect = dx_check_aspect("lint", _OCI_IMAGE_MEMBERS)
-_oci_image_typecheck_aspect = dx_check_aspect("typecheck", _OCI_IMAGE_MEMBERS)
+_oci_image_format_aspect = dx_check_aspect("format", _OCI_IMAGE_MEMBERS, _OCI_IMAGE_SPECS)
+_oci_image_lint_aspect = dx_check_aspect("lint", _OCI_IMAGE_MEMBERS, _OCI_IMAGE_SPECS)
+_oci_image_typecheck_aspect = dx_check_aspect("typecheck", _OCI_IMAGE_MEMBERS, _OCI_IMAGE_SPECS)
 
 _oci_image_format_check = dx_check_rule("format", _oci_image_format_aspect)
 _oci_image_lint_check = dx_check_rule("lint", _oci_image_lint_aspect)

@@ -785,7 +785,7 @@ fn unresolved_gitleaks(detail: &str) -> Reported {
     )
 }
 
-fn script_cquery(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
+fn script_bazel(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
     harness.query.outputs.borrow_mut().push(QueryResult {
         code: Some(code),
         stdout: stdout.as_bytes().to_vec(),
@@ -817,7 +817,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
 pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, calls, info_calls) = run_unpinned("audit-no-tool", &runner, &|harness| {
-        script_cquery(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
+        script_bazel(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
     });
     assert_eq!(
         reported,
@@ -842,11 +842,14 @@ pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset()
     let base_text = base.path().to_string_lossy().into_owned();
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, calls, info_calls) = run_unpinned("audit-resolve-tool", &runner, &|harness| {
-        script_cquery(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "", "");
         harness.query.script_info(&format!("{base_text}\n"));
     });
     assert_eq!(reported, Reported::clean(AuditFamily::Security));
-    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(calls[1].contains(&"build".to_owned()), "{calls:?}");
+    assert_eq!(calls[1].last().map(String::as_str), Some(TOOL_LABEL));
     assert_eq!(info_calls.len(), 1, "{info_calls:?}");
     assert!(info_calls[0].ends_with(&["info".to_owned(), "output_base".to_owned()]));
     let launches = runner.0.calls.borrow();
@@ -868,10 +871,27 @@ fn audit_live_asks_for_gitleaks_under_the_name_the_workspace_gives_rules_dx() {
                 "{module}bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n"
             ),
         );
-        script_cquery(harness, 1, "", "ERROR: stop here\n");
+        script_bazel(harness, 1, "", "ERROR: stop here\n");
     });
     let want = TOOL_LABEL.replace("@rules_dx//", "@dx//");
     assert!(calls[0].contains(&want), "{want}: {calls:?}");
+}
+
+#[test]
+pub(super) fn audit_live_failed_gitleaks_download_is_never_clean() {
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (reported, _calls, _info_calls) = run_unpinned("audit-no-download", &runner, &|harness| {
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 1, "", "ERROR: download failed\n");
+        harness.query.script_info("/base");
+    });
+    assert_eq!(
+        reported,
+        unresolved_gitleaks(&format!(
+            "build of {TOOL_LABEL} failed: exit 1: ERROR: download failed"
+        ))
+    );
+    assert!(runner.0.calls.borrow().is_empty(), "no launch");
 }
 
 #[test]
@@ -880,7 +900,8 @@ pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
     let base_text = base.path().to_string_lossy().into_owned();
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, _calls, _info_calls) = run_unpinned("audit-missing-tool", &runner, &|harness| {
-        script_cquery(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "", "");
         harness.query.script_info(&base_text);
     });
     let tool = base.path().join("external").join("x").join("gitleaks");

@@ -16,8 +16,10 @@ _HOOKS = {
 
 _REASONS = {"ghc": LISTED_ONLY, "zig": "no binary uses it"}
 
+_CTX = struct(rule = struct(kind = "other_library"))
+
 def _dropped(hook, tool, target = {}):
-    return hook(target, None, [{"sources": ["app/a"], "tool": tool}, _KEPT], "typecheck", "what", None)
+    return hook(target, _CTX, [{"sources": ["app/a"], "tool": tool}, _KEPT], "typecheck", "what", None)
 
 def _replay(skipped):
     return {CompileCheckInfo: CompileCheckInfo(diagnostics = [], scratch = [], skipped = skipped, sources = [], statuses = [], tool = "ocaml")}

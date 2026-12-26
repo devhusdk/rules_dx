@@ -46,27 +46,33 @@ mod tests {
     }
 
     fn run_roots(dir: &Path, sources: &[(&str, &str)]) -> (Output, PathBuf) {
+        let (mut command, report) = jet(dir, &[], sources);
+        let out = command
+            .run_output()
+            .unwrap_or_else(|error| panic!("spawn: {error}"));
+        (out, report)
+    }
+
+    fn jet(dir: &Path, includes: &[&str], sources: &[(&str, &str)]) -> (Command, PathBuf) {
         let mut roots = Vec::new();
         for &(name, source) in sources {
             fs::write(dir.join(name), source).unwrap_or_else(|error| panic!("{name}: {error}"));
             roots.push(format!("\"{name}\""));
         }
         let config = dir.join("config.toml");
-        let settings = format!("includes = []\nroots = [{}]\n", roots.join(", "));
+        let settings = format!("includes = {includes:?}\nroots = [{}]\n", roots.join(", "));
         fs::write(&config, settings).unwrap_or_else(|error| panic!("config: {error}"));
         let report = dir.join("report.json");
-        let bin = env_file("JULIA_JET");
-        let out = Command::new(bin)
+        let mut command = Command::new(env_file("JULIA_JET"));
+        let _args = command
             .arg("--config")
             .arg(&config)
             .arg("--scratch")
             .arg(dir)
             .arg("--report")
             .arg(&report)
-            .env("TMPDIR", dir)
-            .run_output()
-            .unwrap_or_else(|error| panic!("spawn: {error}"));
-        (out, report)
+            .env("TMPDIR", dir);
+        (command, report)
     }
 
     #[test]
@@ -101,6 +107,32 @@ mod tests {
     fn code_that_jet_only_approximates_is_reported() {
         let found = finding("UnsupportedFeature");
         assert!(found.contains("mapped.jl\",\"line\":2"), "{found}");
+    }
+
+    #[test]
+    fn a_library_of_the_checked_code_leaves_no_compiled_files() {
+        let scratch = dx_test_scratch::tempdir("julia-jet");
+        let dir = scratch.path();
+        let library = dir.join("dx-jet/rf/lib");
+        fs::create_dir_all(&library).unwrap();
+        fs::write(
+            library.join("Helper.jl"),
+            "module Helper\nhelp() = 1\nend\n",
+        )
+        .unwrap();
+        let source = "module Source\nusing Helper: help\ntotal() = help() + missing_global\nend\n";
+        let (mut command, report) = jet(dir, &["lib"], &[("source.jl", source)]);
+        let out = command
+            .env_remove("BAZEL_TEST")
+            .env("RULES_JULIA_COMPILED_MODULES", "existing")
+            .env("TEST_TMPDIR", dir)
+            .run_output()
+            .unwrap();
+        assert_exit_code(&out, 0);
+        let body = fs::read_to_string(report).unwrap();
+        assert!(body.contains("\"kind\":\"UndefVarError\""), "{body}");
+        let compiled = dir.join("rules_julia_depot/compiled");
+        assert!(!compiled.exists(), "{}", compiled.display());
     }
 
     #[test]

@@ -6,11 +6,13 @@ load(":powershell.bzl", _POWERSHELL_MEMBER = "MEMBER")
 
 visibility(["//powershell/private"])
 
+POWERSHELL_SOURCE_SPECS = [("powershell", ["ps1", "psm1", "psd1"])]
+
 _POWERSHELL_MEMBERS = [_POWERSHELL_MEMBER, _TEXT_MEMBER]
 
-_powershell_format_aspect = dx_check_aspect("format", _POWERSHELL_MEMBERS)
-_powershell_lint_aspect = dx_check_aspect("lint", _POWERSHELL_MEMBERS)
-_powershell_typecheck_aspect = dx_check_aspect("typecheck", _POWERSHELL_MEMBERS)
+_powershell_format_aspect = dx_check_aspect("format", _POWERSHELL_MEMBERS, POWERSHELL_SOURCE_SPECS)
+_powershell_lint_aspect = dx_check_aspect("lint", _POWERSHELL_MEMBERS, POWERSHELL_SOURCE_SPECS)
+_powershell_typecheck_aspect = dx_check_aspect("typecheck", _POWERSHELL_MEMBERS, POWERSHELL_SOURCE_SPECS)
 
 _powershell_format_check = dx_check_rule("format", _powershell_format_aspect)
 _powershell_lint_check = dx_check_rule("lint", _powershell_lint_aspect)

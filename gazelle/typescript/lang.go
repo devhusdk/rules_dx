@@ -377,9 +377,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if !IsDeclaration(p.Src) && !keepsLibrary[p.Src] && !yielded[p.Src] {
 			continue
 		}
-		if p.Tie == nil {
-			libraries = append(libraries, ":"+p.Library)
-		}
+		libraries = append(libraries, p.Libraries...)
 		if p.Held {
 			continue
 		}

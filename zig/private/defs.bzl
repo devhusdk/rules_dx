@@ -11,7 +11,7 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
 load("//tools/coverage/sancov:sancov.bzl", "dx_sancov_attrs", "dx_sancov_test_coverage", "dx_sancov_tools")
-load("//zig/private/quality:checks.bzl", "ZIG_CHECKS")
+load("//zig/private/quality:checks.bzl", "ZIG_CHECKS", "ZIG_SOURCE_SPECS")
 load(":mode.bzl", "ZigOptsInfo", "ZigReleaseFastInfo", "zig_opts_aspect")
 
 visibility(["//zig", "//zig/tests"])
@@ -23,10 +23,9 @@ _DX_ZIG_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_ZIG_SOURCE_SPECS = [("zig", "zig")]
 _DX_ZIG_SOURCE_EXTS = [".zig"]
 
-_ZIG = dx_language_spec(what = "zig_*", quality_specs = _DX_ZIG_SOURCE_SPECS, allow_files = _DX_ZIG_SOURCE_EXTS, wasm = True)
+_ZIG = dx_language_spec(what = "zig_*", quality_specs = ZIG_SOURCE_SPECS, allow_files = _DX_ZIG_SOURCE_EXTS, wasm = True)
 
 _zig_library_forward = dx_library_forward_rule(
     _ZIG,

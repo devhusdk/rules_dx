@@ -11,7 +11,7 @@ load("//core/testing:defs.bzl", "target_test")
 load("//dockerfile/private/quality:dockerfile.bzl", _DOCKERFILE_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER")
 load("//terraform/private/quality:terraform.bzl", _TERRAFORM_MEMBER = "MEMBER")
-load(":checks.bzl", "dx_check_aspect", "dx_check_rule")
+load(":checks.bzl", "dx_check_aspect", "dx_check_aspects", "dx_check_rule", "dx_check_rules")
 load(":families/core.bzl", _CORE_MEMBER = "MEMBER")
 load(":families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_MEMBER = "MEMBER")
@@ -21,31 +21,26 @@ visibility(["//core/quality/..."])
 
 _MEMBERS = [_CORE_MEMBER, _RUST_MEMBER, _TEXT_MEMBER]
 
-_format_check_aspect = dx_check_aspect("format", _MEMBERS)
-_lint_check_aspect = dx_check_aspect("lint", _MEMBERS)
-_typecheck_check_aspect = dx_check_aspect("typecheck", _MEMBERS)
-
-_format_check = dx_check_rule("format", _format_check_aspect)
-_lint_check = dx_check_rule("lint", _lint_check_aspect)
-_typecheck_check = dx_check_rule("typecheck", _typecheck_check_aspect)
+_format_check_aspect, _lint_check_aspect, _typecheck_check_aspect = dx_check_aspects(_MEMBERS, ["javascript", "rust"])
+_format_check, _lint_check, _typecheck_check = dx_check_rules([_format_check_aspect, _lint_check_aspect, _typecheck_check_aspect])
 
 _CHECKS = {"format": _format_check, "lint": _lint_check, "typecheck": _typecheck_check}
 
-_text_format_check_aspect = dx_check_aspect("format", [_TEXT_MEMBER])
+_text_format_check_aspect = dx_check_aspect("format", [_TEXT_MEMBER], [("text",)])
 _text_format_check = dx_check_rule("format", _text_format_check_aspect)
 
-_toml_specs_aspect = dx_check_aspect("format", _MEMBERS, [("toml", "toml")])
+_toml_specs_aspect = dx_check_aspect("format", _MEMBERS, [("toml",)])
 _toml_specs_check = dx_check_rule("format", _toml_specs_aspect)
 
-_yaml_aspect = dx_check_aspect("format", [_YAML_MEMBER])
+_yaml_aspect = dx_check_aspect("format", [_YAML_MEMBER], [("yaml",)])
 _yaml_check = dx_check_rule("format", _yaml_aspect)
-_ansible_aspect = dx_check_aspect("format", [_ANSIBLE_MEMBER])
+_ansible_aspect = dx_check_aspect("format", [_ANSIBLE_MEMBER], [("ansible",)])
 _ansible_check = dx_check_rule("format", _ansible_aspect)
-_yaml_and_ansible_aspect = dx_check_aspect("format", [_ANSIBLE_MEMBER, _YAML_MEMBER])
+_yaml_and_ansible_aspect = dx_check_aspect("format", [_ANSIBLE_MEMBER, _YAML_MEMBER], [("ansible",), ("yaml",)])
 _yaml_and_ansible_check = dx_check_rule("format", _yaml_and_ansible_aspect)
-_terraform_aspect = dx_check_aspect("lint", [_TERRAFORM_MEMBER, _TEXT_MEMBER])
+_terraform_aspect = dx_check_aspect("lint", [_TERRAFORM_MEMBER, _TEXT_MEMBER], [("terraform",)])
 _terraform_check = dx_check_rule("lint", _terraform_aspect)
-_dockerfile_aspect = dx_check_aspect("lint", [_DOCKERFILE_MEMBER, _TEXT_MEMBER])
+_dockerfile_aspect = dx_check_aspect("lint", [_DOCKERFILE_MEMBER, _TEXT_MEMBER], [("dockerfile",)])
 _dockerfile_check = dx_check_rule("lint", _dockerfile_aspect)
 
 _SPLIT_SETTINGS = {str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:shared_policy"))}

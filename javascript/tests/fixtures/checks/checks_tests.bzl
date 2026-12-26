@@ -8,12 +8,15 @@ visibility(["//javascript/tests/fixtures/checks"])
 
 _SHARDS = {"format": ["biome"], "lint": ["biome", "text"], "typecheck": []}
 
-_CLASSES = ["css", "graphql", "html", "javascript", "json5", "jsonc", "jsx", "less", "scss"]
+_JAVASCRIPT_CLASSES = ["javascript", "jsx"]
+
+_LIBRARY_CLASSES = _JAVASCRIPT_CLASSES + ["css", "graphql", "html", "json", "json5", "jsonc", "less", "scss"]
 
 def javascript_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""
     library = name + "_library"
     javascript_library(name = library, srcs = ["greet.js"], tags = ["requires-network"])
+    javascript_library(name = name + "_json", srcs = ["greeting.json"])
     javascript_library(name = name + "_old_os", srcs = ["old_os.js"], min_os = {"macos": "15.0"})
     javascript_library(name = name + "_no_lint", srcs = ["no_lint.js"], tags = ["negative-fixture", "no-lint"])
     javascript_binary(name = name + "_binary", main = "run.cjs")
@@ -24,6 +27,7 @@ def javascript_checks_tests(name):
     tests = []
     for owner, target, shards in [
         (library, library, _SHARDS),
+        (name + "_json", name + "_json", {"format": ["biome"], "lint": ["biome"], "typecheck": ["core"]}),
         (name + "_old_os", name + "_old_os_min_os", _SHARDS),
         (name + "_binary", name + "_binary", _SHARDS),
         (name + "_unit", name + "_unit", _SHARDS),
@@ -32,7 +36,8 @@ def javascript_checks_tests(name):
     ]:
         tests += check_results_tests(name = owner, families = shards, target = target)
     for owner in [library, name + "_binary", name + "_unit"]:
-        tests += check_tools_tests(name = owner, owner = owner, only_classes = _CLASSES)
+        tests += check_tools_tests(name = owner, owner = owner, only_classes = _JAVASCRIPT_CLASSES)
+    tests += check_tools_tests(name = name + "_json", owner = name + "_json", only_classes = _LIBRARY_CLASSES)
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

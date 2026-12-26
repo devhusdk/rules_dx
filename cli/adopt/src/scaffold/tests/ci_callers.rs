@@ -216,7 +216,7 @@ fn release_workflow_calls_the_pinned_reusable_release() {
         "default: false",
         "github.event_name != 'workflow_dispatch' || inputs.publish",
         uses.as_str(),
-        "secrets: inherit",
+        "secrets:\n      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n",
         "id-token: write",
         "attestations: write",
     ] {
@@ -320,7 +320,7 @@ fn generated_caller_carries_the_required_inputs_permissions_and_secrets() {
         "secrets:\n      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}",
         "permissions:",
         "actions: read",
-        "contents: write",
+        "contents: read",
         "pull-requests: write",
     ] {
         assert!(

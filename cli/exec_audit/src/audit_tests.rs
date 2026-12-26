@@ -482,20 +482,26 @@ fn zig_locks_name_their_packages() {
 }
 
 #[test]
-fn the_tool_cquery_carries_the_shared_settings_and_ends_with_the_label() {
+fn the_tool_cquery_and_build_carry_the_shared_settings_and_end_with_the_label() {
     let recorder = Recorder(RefCell::new(Vec::new()));
     let bazel = QueryBazel {
         query_runner: &recorder,
         workspace: Path::new("."),
         startup: &[],
     };
-    let _files = bazel.cquery_files("//t:tool", &[]).expect("cquery");
+    let args = [dx_process::DOWNLOAD_TOPLEVEL_FLAG.to_owned()];
+    let _files = bazel.cquery_files("//t:tool", &args).expect("cquery");
+    bazel.build("//t:tool", &args).expect("build");
     let calls = recorder.0.borrow();
-    let argv = &calls[0];
-    for setting in plan::shared_settings("cquery") {
-        assert!(argv.contains(&setting), "{setting}");
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    for (verb, argv) in ["cquery", "build"].into_iter().zip(calls.iter()) {
+        assert!(argv.contains(&verb.to_owned()), "{argv:?}");
+        assert!(argv.contains(&args[0]), "{argv:?}");
+        for setting in plan::shared_settings(verb) {
+            assert!(argv.contains(&setting), "{setting}");
+        }
+        assert_eq!(argv.last().map(String::as_str), Some("//t:tool"));
     }
-    assert_eq!(argv.last().map(String::as_str), Some("//t:tool"));
 }
 
 #[test]

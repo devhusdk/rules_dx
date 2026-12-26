@@ -53,8 +53,8 @@ mod tests {
             ids,
             [
                 "powershell:Ledger:Add-LedgerEntry",
+                "powershell:Ledger:Clear-LedgerEntry",
                 "powershell:Ledger:Get-LedgerBalance",
-                "powershell:Ledger:Remove-LedgerEntry",
                 "powershell:Ledger:Test-LedgerBalance",
             ],
             "private and unexported functions must be absent"
@@ -140,15 +140,15 @@ mod tests {
     #[test]
     fn a_function_without_help_is_marked_incomplete() {
         let shard = ledger();
-        let remove = symbol(&shard, "Remove-LedgerEntry");
+        let clear = symbol(&shard, "Clear-LedgerEntry");
         assert_eq!(
-            remove.signature_text,
-            "Remove-LedgerEntry [[-Ledger] <Object>] [[-Index] <Object>]"
+            clear.signature_text,
+            "Clear-LedgerEntry [[-Ledger] <Object>] [[-Index] <Object>]"
         );
-        assert_eq!(remove.doc_markdown, "");
-        assert_eq!(remove.returns, None);
+        assert_eq!(clear.doc_markdown, "");
+        assert_eq!(clear.returns, None);
         assert_eq!(
-            extension(remove, "powershell.incomplete").expect("extension lookup"),
+            extension(clear, "powershell.incomplete").expect("extension lookup"),
             Some("help")
         );
     }

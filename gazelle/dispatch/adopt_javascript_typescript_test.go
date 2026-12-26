@@ -73,6 +73,28 @@ func TestJavaScriptAndTypeScriptTargetsWithTheirOwnNames(t *testing.T) {
 			},
 		},
 		{
+			name: "an npm package lists every library that has a file", lang: "javascript",
+			build: javascript + target("javascript_library", "one", `srcs = ["a.js", "util.js"]`) + target("javascript_library", "two", `srcs = ["b.js", "util.js"]`) +
+				target("javascript_library", "three", `srcs = ["util.js"]`) + target("npm_package", "pkg", `srcs = ["package.json", ":one", ":two"]`),
+			steps: []fixture.Step{
+				{
+					Write: files{"../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.js": "export {};\n", "b.js": "export {};\n", "util.js": "export {};\n"},
+					Want:  files{"pkg.srcs": `["package.json",":one",":three",":two"]`, "util": ""},
+				},
+			},
+		},
+		{
+			name: "an npm package lists every library that has a file", lang: "typescript",
+			build: typescript + target("typescript_library", "one", `srcs = ["util.ts"]`) + target("typescript_library", "two", `srcs = ["util.ts"]`) +
+				target("npm_package", "pkg", `srcs = ["package.json", ":one", ":two"]`),
+			steps: []fixture.Step{
+				{
+					Write: files{tsconfig: "{}\n", "../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "util.ts": "export {};\n"},
+					Want:  files{"pkg.srcs": `["package.json",":one",":two"]`, "util": ""},
+				},
+			},
+		},
+		{
 			name: "a library keeps its files and a new file gets its own", lang: "typescript",
 			build: typescript + target("typescript_library", "ui", `srcs = ["a.ts", "b.ts"]`),
 			steps: []fixture.Step{
@@ -160,19 +182,46 @@ typescript_library(
 	jsFiles := map[string]string{"core.js": "export {};\n", "extra.js": "export {};\n", "a.js": "import \"./b.js\";\nimport \"./core.js\";\n", "b.js": "export {};\n"}
 	tsFiles := map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./b\";\nimport \"./core\";\n", "b.ts": "export {};\n"}
 	testFiles := map[string]string{"../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`, "core.js": "export {};\n", "extra.js": "export {};\n", "a.test.js": "import \"./core.js\";\n", "b.test.js": "test();\n"}
-	for _, tc := range []struct {
+	type depsCase struct {
 		name, lang, build, deps string
 		files                   map[string]string
 		want, dropped           string
 		notices                 []string
-	}{
+	}
+	cases := []depsCase{
 		{name: "missing", lang: "javascript", build: jsLibrary, files: jsFiles, want: one("deps"), dropped: one("deps")},
 		{name: "unneeded", lang: "javascript", build: jsLibrary, files: jsFiles, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"javascript" + unneeded}},
 		{name: "missing in a test", lang: "javascript", build: javascript + suite, files: testFiles, want: one("data"), dropped: one("data")},
 		{name: "data a test may read", lang: "javascript", build: javascript + suite, files: testFiles, deps: two("data"), want: two("data"), dropped: two("data")},
 		{name: "missing", lang: "typescript", build: tsLibrary, files: tsFiles, want: one("deps"), dropped: one("deps")},
 		{name: "unneeded", lang: "typescript", build: tsLibrary, files: tsFiles, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"typescript" + unneeded}},
+	}
+	for name, source := range map[string]string{
+		"a reference path":              "/// <reference path=\"./core.ts\" />\n",
+		"a reference path without ./":   "/// <reference path=\"core.ts\" />\n",
+		"a template literal import":     "import(`./core.js`);\n",
+		"a URL":                         "new URL(\"./core.js\", import.meta.url);\n",
+		"a URL with a query":            "new URL(\"./core.js?worker\", import.meta.url);\n",
+		"require.resolve":               "require.resolve(\"./core.js\");\n",
+		"a JSDoc type":                  "/** @type {import(\"./core.js\").Core} */\nlet core;\n",
+		"a path alias in a JSDoc type":  "/** @type {import(\"@demo/core\").Core} */\nlet core;\n",
+		"a path in a variable":          "const file = \"../demo/core.js\";\n",
 	} {
+		aliases := `{"compilerOptions": {"paths": {"@demo/*": ["./pkg/demo/*"]}}}`
+		cases = append(cases,
+			depsCase{name: "named by " + name, lang: "javascript", build: jsLibrary, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"javascript" + unneeded},
+				files: map[string]string{"../../tsconfig.json": aliases, "core.js": "export {};\n", "extra.js": "export {};\n", "a.js": source, "b.js": "export {};\n"}},
+			depsCase{name: "named by " + name, lang: "typescript", build: tsLibrary, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"typescript" + unneeded},
+				files: map[string]string{"../../tsconfig.json": aliases, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"}})
+	}
+	for _, source := range []string{
+		"import(name);\n", "require(name);\n", "require.resolve(name);\n", "import.meta.resolve(name);\n", "new URL(name, import.meta.url);\n",
+		"import(`${name}.js`);\n", "import(\"./\" + name);\n", "import.meta.glob(\"./*.js\");\n",
+	} {
+		cases = append(cases, depsCase{name: "computed by " + strings.TrimSpace(source), lang: "javascript", build: jsLibrary, deps: two("deps"), want: two("deps"), dropped: two("deps"),
+			files: map[string]string{"core.js": "export {};\n", "extra.js": "export {};\n", "a.js": source, "b.js": "export {};\n"}})
+	}
+	for _, tc := range cases {
 		for _, drop := range []bool{false, true} {
 			name := tc.lang + ": " + tc.name
 			if drop {

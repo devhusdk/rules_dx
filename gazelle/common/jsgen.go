@@ -13,14 +13,15 @@ import (
 )
 
 type JSSource struct {
-	Name    string
-	Src     string
-	Test    bool
-	Entry   bool
-	Refs    []ImportRef
-	Library string
-	Held    bool
-	Tie     error
+	Name      string
+	Src       string
+	Test      bool
+	Entry     bool
+	Refs      []ImportRef
+	Library   string
+	Libraries []string
+	Held      bool
+	Tie       error
 }
 
 type JSNaming struct {
@@ -48,6 +49,11 @@ func (n JSNaming) FindHolders(args language.GenerateArgs, owners *Owners, source
 		kind := n.Kind(*source)
 		name, err := owners.Choose([]string{source.Src}, kind, source.Name)
 		source.Library, source.Tie = cmp.Or(name, source.Name), err
+		if holders, _ := owners.Names(source.Src, kind); len(holders) > 0 {
+			source.Libraries = holders
+		} else {
+			source.Libraries = []string{source.Name}
+		}
 		existing := ExistingRule(args.File, kind, name)
 		source.Held = err != nil || name != "" && (name != source.Name || existing == nil || !n.Generates(args, existing))
 	}
@@ -135,9 +141,12 @@ func (t *JestTests) Rule(source JSSource, languageName string, rep Reporter) (*r
 
 func AddNpmPackage(result language.GenerateResult, kind, name string, libraries []string) language.GenerateResult {
 	slices.Sort(libraries)
-	libraries = slices.Compact(libraries)
+	srcs := []string{npmManifestFile}
+	for _, library := range slices.Compact(libraries) {
+		srcs = append(srcs, ":"+library)
+	}
 	pkg := rule.NewRule(kind, name)
-	pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
+	pkg.SetAttr("srcs", srcs)
 	pkg.SetAttr("visibility", []string{"//visibility:public"})
 	result.Gen = append(result.Gen, pkg)
 	result.Imports = append(result.Imports, WrapRefImportSet(nil))

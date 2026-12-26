@@ -314,9 +314,7 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			continue
 		}
-		if p.Tie == nil {
-			libraries = append(libraries, ":"+p.Library)
-		}
+		libraries = append(libraries, p.Libraries...)
 		if !p.Held {
 			r := rule.NewRule(libraryKind, p.Name)
 			r.SetAttr("srcs", []string{p.Src})

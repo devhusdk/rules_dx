@@ -87,6 +87,24 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml_module` for each other `.ml` file. It writes `deps` from the modules
 that the `.ml` and `.mli` files name.
 
+Generate names the `cc_library` for C stubs after its directory. When a new
+OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the
+suffix `_ocaml`: `greet_ocaml` with `module_name = "greet"`. Your code still
+names it `Greet`.
+
+Generate also writes [`cc_deps`](#c-stubs): it adds the `cc_library` of the same
+package whose C sources define the function that an `external` names. Add the
+library yourself when it is in another package, when a macro defines the
+function, or when two libraries define it. Generate keeps the entries you add.
+
+Generate stops with an error in two cases:
+
+- You add C files to `greet/` when `ocaml_module(name = "greet")` is already in
+  the BUILD file. Rename that target to `greet_ocaml` and set
+  `module_name = "greet"`.
+- A language other than C or C++, such as Ruby, needs the same name. Rename one
+  of the files.
+
 Generate finds the `ocaml_module` targets of your workspace, the
 `ocaml_signature` targets that no module uses as `sig`, and the libraries of
 the compiler. For a module from an opam package, an `ocaml_dune_library` or
@@ -288,8 +306,8 @@ runs, and the conda wrapper scripts see only rules_dx tools on `PATH`.
 
 ### C stubs
 
-Put C stubs in a `cc_library` and name it in `cc_deps` of the target that
-declares the `external`:
+Put C stubs in a `cc_library` next to the OCaml file that declares the
+`external`. `dx generate` then writes `cc_deps`:
 
 ```python
 load("@rules_dx//cc:defs.bzl", "cc_library")
@@ -309,7 +327,11 @@ ocaml_module(
 ```
 
 A stub whose symbol is not reachable through `cc_deps` fails at link time.
-The bytecode cell does not support C stubs.
+Bytecode, the default, does not support C stubs. Run such a test natively:
+
+```sh
+bazel test //app:binding_test --@rules_dx//ocaml:emitter=sys
+```
 
 ### Example
 

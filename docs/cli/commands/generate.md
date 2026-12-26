@@ -245,7 +245,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - When you delete a file, dx removes it from the `srcs` of a library or test. An entry marked `# keep` stays.
 - A dependency that no source imports is reported, not removed: `<kind> "<name>" in <path> lists <deps> in deps, and none of its sources imports it; ...`. [`dx check --apply`](check.md) removes it. To keep it, for example because the program needs it only at run time, put `# keep` on its line.
 - dx reports a dependency only when it can tell what that target provides. A package from a lock file is never reported.
-- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`.
+- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`. JavaScript, TypeScript, Lua, Perl and PHP also report none when a source picks what it loads at run time, such as `require(name)`.
 - An import that another attribute gives to the compiler is not added to `deps`: `implementation_deps` in C and C++, `associates` in Kotlin, `private_deps` in Swift, `exports` and `narrowed_deps` in Haskell. `runtime_deps` and `data` never count. An `alias` of a target counts as that target.
 - dx never adds a dependency that closes a cycle. It prints `<target> needs <dep>, but <dep> already depends on <target>, so dx did not add it: ...`. Put the sources of both in one target, or move what both need to a third. This also holds for targets that dx named.
 - An import that dx cannot place prints a line that says how to fix it, and the run goes on. In a target that dx named, the same import stops the run.
@@ -256,7 +256,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - Lua and PHP: dx updates the libraries and tests you wrote. It leaves `lua_binary` and `php_binary` as you wrote them.
 - To stop dx from changing a target at all, put `# keep` above it.
 
-In Ansible, Dart, Elixir, Erlang, Julia, OCaml, PowerShell and Rust, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
+In Ansible, Dart, Elixir, Erlang, Julia, OCaml and PowerShell, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
 
 ## Your own generated files
 
@@ -482,7 +482,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 
 ## Files that are only checked
 
-`dx check`, `dx lint` and `dx format` only read files that a target lists. For the files below, `dx generate` writes a rule from `@rules_dx//core:defs.bzl` whose one job is to list them:
+`dx check`, `dx lint` and `dx format` only read files that a target lists. For the files below, `dx generate` writes a rule whose one job is to list them:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "yaml_library")
@@ -497,6 +497,7 @@ yaml_library(
 | --- | --- | --- |
 | `css_library` | `css_files` | `*.css`, `*.scss`, `*.less` |
 | `cue_library` | `cue` | `*.cue` |
+| `elixir_library` | `elixir_files` | `*.ex`, `*.exs`, such as `mix.exs`, `.formatter.exs` and `config/*.exs` |
 | `gherkin_library` | `gherkin` | `*.feature` |
 | `go_module_library` | `go_module_files` | `go.mod` |
 | `graphql_library` | `graphql_files` | `*.graphql`, `*.gql` |
@@ -509,12 +510,15 @@ yaml_library(
 | `markdown_library` | `markdown_files` | `*.md` |
 | `nix_library` | `nix` | `*.nix` |
 | `pkl_library` | `pkl` | `*.pkl` |
+| `powershell_source_library` | `powershell_files` | `*.ps1`, `*.psd1`, `*.psm1` |
 | `shell_library` | `shell_files` | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash` |
 | `starlark_library` | `starlark_files` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
 | `toml_library` | `toml_files` | `*.toml` |
 | `typst_library` | `typst` | `*.typ` |
 | `xml_library` | `xml_files` | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl` |
 | `yaml_library` | `yaml_files` | `*.yaml`, `*.yml` |
+
+`elixir_library` comes from `@rules_dx//elixir:defs.bzl` and `powershell_source_library` from `@rules_dx//powershell:defs.bzl`. The other rules come from `@rules_dx//core:defs.bzl`.
 
 The targets whose name ends in `_files` appear only in a directory that has a `BUILD` file or gets one for another reason. They also list the files in subdirectories that have no `BUILD` file. A file that another rule lists as a source is left out. A file that a rule lists only in `data`, `embedsrcs` or `string_srcs`, or that only a deployment lists, is still added. To check files that no such directory holds, add an empty `BUILD.bazel` above them and run `dx generate --apply`.
 
@@ -525,6 +529,7 @@ These targets leave out:
 - symbolic links
 - directories that start with a dot, except `.github`
 - `node_modules`, directories that Bazel ignores, and directories with their own `MODULE.bazel` or `WORKSPACE`
+- Elixir files in `deps` and `_build` next to a `mix.exs`
 
 When a JSON, TOML or YAML file names a schema in the same package, the target lists the schema in `schemas`, with every file the schema refers to. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
 

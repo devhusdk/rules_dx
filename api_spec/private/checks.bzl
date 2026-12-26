@@ -7,11 +7,13 @@ load("//core/quality:families/web.bzl", "PRETTIER_REDOCLY_MEMBER")
 
 visibility(["//api_spec/private"])
 
+_API_SPEC_SPECS = [("api_spec",), ("api_spec_ref",)]
+
 _API_SPEC_MEMBERS = [PRETTIER_REDOCLY_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER]
 
-_api_spec_format_aspect = dx_check_aspect("format", _API_SPEC_MEMBERS)
-_api_spec_lint_aspect = dx_check_aspect("lint", _API_SPEC_MEMBERS)
-_api_spec_typecheck_aspect = dx_check_aspect("typecheck", _API_SPEC_MEMBERS)
+_api_spec_format_aspect = dx_check_aspect("format", _API_SPEC_MEMBERS, _API_SPEC_SPECS)
+_api_spec_lint_aspect = dx_check_aspect("lint", _API_SPEC_MEMBERS, _API_SPEC_SPECS)
+_api_spec_typecheck_aspect = dx_check_aspect("typecheck", _API_SPEC_MEMBERS, _API_SPEC_SPECS)
 
 _api_spec_format_check = dx_check_rule("format", _api_spec_format_aspect)
 _api_spec_lint_check = dx_check_rule("lint", _api_spec_lint_aspect)

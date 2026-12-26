@@ -8,11 +8,13 @@ load(":ansible.bzl", _ANSIBLE_MEMBER = "MEMBER")
 
 visibility(["//ansible/private"])
 
+_ANSIBLE_SPECS = [("ansible",), ("yaml",)]
+
 _ANSIBLE_MEMBERS = [_ANSIBLE_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER, _YAML_MEMBER]
 
-_ansible_format_aspect = dx_check_aspect("format", _ANSIBLE_MEMBERS)
-_ansible_lint_aspect = dx_check_aspect("lint", _ANSIBLE_MEMBERS)
-_ansible_typecheck_aspect = dx_check_aspect("typecheck", _ANSIBLE_MEMBERS)
+_ansible_format_aspect = dx_check_aspect("format", _ANSIBLE_MEMBERS, _ANSIBLE_SPECS)
+_ansible_lint_aspect = dx_check_aspect("lint", _ANSIBLE_MEMBERS, _ANSIBLE_SPECS)
+_ansible_typecheck_aspect = dx_check_aspect("typecheck", _ANSIBLE_MEMBERS, _ANSIBLE_SPECS)
 
 _ansible_format_check = dx_check_rule("format", _ansible_format_aspect)
 _ansible_lint_check = dx_check_rule("lint", _ansible_lint_aspect)

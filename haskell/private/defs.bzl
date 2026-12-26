@@ -8,7 +8,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_coverage_tools", "dx_haskell_test_coverage")
-load("//haskell/private/quality:checks.bzl", "HASKELL_CHECKS")
+load("//haskell/private/quality:checks.bzl", "HASKELL_CHECKS", "HASKELL_SOURCE_SPECS")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
@@ -18,11 +18,9 @@ HASKELL_COMPATIBLE_WITH = _HASKELL_COMPATIBLE_WITH
 
 GMP = Label("@dx_haskell_toolchains//lib:gmp")
 
-_HASKELL = [("haskell", ["hs"])]
-
 _SOURCES = [".hs", ".lhs", ".hsc", ".hs-boot", ".lhs-boot"]
 
-_HASKELL_LANGUAGE = dx_language_spec(what = "haskell_*", quality_specs = _HASKELL, allow_files = _SOURCES)
+_HASKELL_LANGUAGE = dx_language_spec(what = "haskell_*", quality_specs = HASKELL_SOURCE_SPECS, allow_files = _SOURCES)
 
 _haskell_library_forward = dx_library_forward_rule(
     _HASKELL_LANGUAGE,

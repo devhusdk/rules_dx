@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -144,10 +145,13 @@ func TestDepsOfPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 		"Core.php": phpFiles["Core.php"], "Extra.php": phpFiles["Extra.php"],
 		"ATest.php": "<?php\nnamespace Shop;\nuse Demo\\Core;\nuse PHPUnit\\Framework\\TestCase;\nclass ATest extends TestCase { public ?Core $core = null; }\n",
 	}
-	for _, tc := range []struct {
+	type depsCase struct {
 		name, lang, build, kind, target string
 		files                           map[string]string
-	}{
+		computed                        bool
+		named                           bool
+	}
+	cases := []depsCase{
 		{name: "library", lang: "lua", build: luaBuild + "lua_library(\n    name = \"ui\",\n    srcs = [\n        \"a.lua\",\n        \"b.lua\",\n    ],\n" + public, kind: "lua_library", target: "ui", files: luaFiles},
 		{name: "test that names no file", lang: "lua", build: luaBuild + "lua_test(\n    name = \"suite\",\n", kind: "lua_test", target: "suite", files: luaTest},
 		{name: "library", lang: "perl", build: perlBuild + library("perl_library", "ui", "lib/A.pm"), kind: "perl_library", target: "ui", files: perlFiles},
@@ -156,7 +160,48 @@ func TestDepsOfPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 		{name: "library", lang: "php", build: phpBuild + library("php_library", "ui", "A.php"), kind: "php_library", target: "ui", files: phpFiles},
 		{name: "autoload file", lang: "php", build: phpBuild + strings.Replace(library("php_library", "ui", "A.php"), public, "    autoload_files = [\"functions.php\"],\n"+public, 1), kind: "php_library", target: "ui", files: phpAutoload},
 		{name: "test", lang: "php", build: phpBuild + "php_test(\n    name = \"suite\",\n    srcs = [\"ATest.php\"],\n", kind: "php_test", target: "suite", files: phpTest},
+	}
+	with := func(files map[string]string, name, source string) map[string]string {
+		out := maps.Clone(files)
+		out[name] = source
+		return out
+	}
+	for _, tc := range []struct {
+		lang, source string
+		computed     bool
+	}{
+		{lang: "lua", source: "require(\"pkg/demo/core\")\n"},
+		{lang: "lua", source: "pcall(require, \"pkg.demo.core\")\n"},
+		{lang: "lua", source: "require(\"pkg.demo.\" .. name)\n", computed: true},
+		{lang: "lua", source: "require((\"pkg.demo.%s\"):format(name))\n", computed: true},
+		{lang: "lua", source: "require(name)\n", computed: true},
+		{lang: "lua", source: "dofile(\"core.lua\")\n", computed: true},
+		{lang: "perl", source: "eval { require Core; };\n1;\n"},
+		{lang: "perl", source: "do \"./lib/Core.pm\";\n1;\n"},
+		{lang: "perl", source: "my $class = 'Core';\n1;\n"},
+		{lang: "perl", source: "my $file;\nrequire $file;\n1;\n", computed: true},
+		{lang: "perl", source: "my $name;\neval \"use $name\";\n1;\n", computed: true},
+		{lang: "perl", source: "my $name;\nmy $class = \"Demo::$name\";\n1;\n", computed: true},
+		{lang: "php", source: "<?php\nnamespace Shop;\nconst CORE = 'Demo\\\\Core';\n"},
+		{lang: "php", source: "<?php\nnamespace Demo;\n/** @return Core */\nfunction a() { return null; }\n"},
+		{lang: "php", source: "<?php\nnamespace Shop;\nuse Demo as D;\n/** @return D\\Core */\nfunction a() { return null; }\n"},
+		{lang: "php", source: "<?php\nnamespace Shop;\nfunction a($name) { return new $name(); }\n", computed: true},
+		{lang: "php", source: "<?php\nnamespace Shop;\nfunction a($name) { return 'Demo\\\\' . $name; }\n", computed: true},
+		{lang: "php", source: "<?php\nnamespace Shop;\nrequire __DIR__ . '/Core.php';\n", computed: true},
 	} {
+		named := depsCase{name: strings.ReplaceAll(tc.source, "\n", " "), lang: tc.lang, target: "ui", named: !tc.computed, computed: tc.computed}
+		switch tc.lang {
+		case "lua":
+			named.build, named.kind, named.files = luaBuild+library("lua_library", "ui", "a.lua"), "lua_library", with(luaTest, "a.lua", tc.source)
+			delete(named.files, "suite.lua")
+		case "perl":
+			named.build, named.kind, named.files = perlBuild+library("perl_library", "ui", "lib/A.pm"), "perl_library", with(perlFiles, "lib/A.pm", tc.source)
+		case "php":
+			named.build, named.kind, named.files = phpBuild+library("php_library", "ui", "A.php"), "php_library", with(phpFiles, "A.php", tc.source)
+		}
+		cases = append(cases, named)
+	}
+	for _, tc := range cases {
 		for _, step := range []struct {
 			name, deps, want string
 			drop             bool
@@ -166,6 +211,12 @@ func TestDepsOfPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 			{name: "unneeded", deps: two, want: two, notices: unneeded(tc.kind, tc.target)},
 			{name: "unneeded, drop", deps: two, want: one, drop: true},
 		} {
+			if step.deps == "" && (tc.named || tc.computed) {
+				continue
+			}
+			if tc.computed {
+				step.want, step.notices = step.deps, nil
+			}
 			t.Run(tc.lang+": "+tc.name+": "+step.name, func(t *testing.T) {
 				if step.drop {
 					t.Setenv(common.EnvDropDeps, "1")

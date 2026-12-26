@@ -214,7 +214,7 @@ var writtenAttrs = map[string]attrCheck{
 	"package_json": onlyValue(RootPackageJSON),
 	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
 	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
-	"runner":       onlyValue("plain"),
+	"runner":       anyOf(onlyValue("plain"), ofKinds(onlyValue(nodeRunner), "javascript_test", "typescript_test")),
 	"size":         onlyValue("small"),
 	"test_class": textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
 		class := value[strings.LastIndex(value, ".")+1:]

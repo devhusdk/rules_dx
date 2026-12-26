@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_library", "typescript_test")
+
+typescript_test(
+    name = "tokenize_test",
+    srcs = ["tokenize.test.ts"],
+    main = "tokenize.test.js",
+    runner = "node",
+    deps = [
+        ":tokenize",
+        "//:node_modules/@types/node",
+    ],
+)
+
+typescript_library(
+    name = "tokenize",
+    srcs = ["tokenize.ts"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

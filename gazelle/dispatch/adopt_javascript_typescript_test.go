@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,91 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
+
+func TestNodeTests(t *testing.T) {
+	type files = map[string]string
+	const (
+		jest     = `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`
+		nodeTest = "import { test } from 'node:test';\ntest('a', () => {});\n"
+		types    = `{"devDependencies": {"@types/node": "1"}}`
+	)
+	for _, l := range []struct{ lang, ext, compiled string }{
+		{"javascript", ".js", ".js"},
+		{"javascript", ".mjs", ".mjs"},
+		{"typescript", ".ts", ".js"},
+		{"typescript", ".mts", ".mjs"},
+	} {
+		kind, src, main := l.lang+"_test", "a.test"+l.ext, `"a.test`+l.compiled+`"`
+		written := func(attrs string) string { return kind + "(\n    name = \"a_test\",\n    " + attrs + ",\n)\n" }
+		with := func(more files) files {
+			out := files{"../../tsconfig.json": "{}\n"}
+			maps.Copy(out, more)
+			return out
+		}
+		for _, tc := range []struct {
+			name, build string
+			steps       []fixture.Step
+		}{
+			{
+				name: "follows its file without jest",
+				steps: []fixture.Step{
+					{Write: with(files{src: nodeTest, "b" + l.ext: "export {};\n"}), Want: files{"a_test": kind, "a_test.runner": `"node"`, "a_test.main": main, "a_test.srcs": `["` + src + `"]`}},
+					{Want: files{"a_test": kind, "a_test.runner": `"node"`, "a_test.main": main}},
+					{Remove: []string{src}, Want: files{"a_test": "", "b": l.lang + "_library"}},
+				},
+			},
+			{
+				name: "replaces the jest test of its file",
+				steps: []fixture.Step{
+					{Write: with(files{"../../package.json": jest, "package.json": `{"type": "module"}`, "jest.config.cjs": "module.exports = {};\n", src: "test('a', () => {});\n"}), Want: files{"a_test.runner": "", "a_test.config": `"jest.config.cjs"`, "a_test.node_options": `["--experimental-vm-modules"]`}},
+					{Write: files{src: nodeTest}, Want: files{"a_test.runner": `"node"`, "a_test.main": main, "a_test.config": "", "a_test.node_options": ""}},
+				},
+			},
+			{
+				name:  "leaves a chosen jest runner",
+				build: written(`srcs = ["` + src + `"], runner = "jest"`),
+				steps: []fixture.Step{{Write: with(files{"../../package.json": jest, src: nodeTest}), Want: files{"a_test.runner": `"jest"`, "a_test.main": ""}}},
+			},
+			{
+				name:  "leaves a jest test with its own settings",
+				build: written(`srcs = ["` + src + `"], snapshots = True`),
+				steps: []fixture.Step{{Write: with(files{"../../package.json": jest, src: nodeTest}), Want: files{"a_test.runner": "", "a_test.main": "", "a_test.snapshots": "True"}}},
+			},
+			{
+				name:  "keeps what someone wrote",
+				build: written(`srcs = ["` + src + `"], data = ["in.txt"], main = ` + main + `, runner = "node", tags = ["mine"]`),
+				steps: []fixture.Step{
+					{Write: with(files{"in.txt": "", src: nodeTest}), Want: files{"a_test.runner": `"node"`, "a_test.data": `["in.txt"]`, "a_test.tags": `["mine"]`}},
+					{Write: files{src: "process.exit(0);\n"}, Want: files{"a_test.runner": `"node"`, "a_test.data": `["in.txt"]`}},
+					{Remove: []string{src}, Want: files{"a_test": kind}},
+				},
+			},
+			{
+				name:  "keeps another main",
+				build: written(`srcs = ["` + src + `"], main = "//tools:run.js", runner = "node"`),
+				steps: []fixture.Step{{Write: with(files{src: nodeTest}), Want: files{"a_test.main": `"//tools:run.js"`}}},
+			},
+		} {
+			t.Run(l.lang+l.ext+"/"+tc.name, func(t *testing.T) {
+				fixture.Rerun(t, composedByName()[l.lang], tc.build, tc.steps...)
+			})
+		}
+	}
+	for _, tc := range []struct{ name, manifest, deps string }{
+		{"node types", types, "    deps = [\":node_modules/@types/node\"],\n"},
+		{"no node types", "{}\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := "typescript_test(\n    name = \"a_test\",\n    srcs = [\"a.test.ts\"],\n    main = \"a.test.js\",\n    runner = \"node\",\n" + tc.deps + ")\n"
+			step := fixture.Step{
+				Write:    files{"../../tsconfig.json": "{}\n", "package.json": tc.manifest, "pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "a.test.ts": nodeTest},
+				Resolved: build,
+			}
+			fixture.Rerun(t, composedByName()["typescript"], "", step)
+			fixture.Rerun(t, composedByName()["typescript"], build, step)
+		})
+	}
+}
 
 func TestJavaScriptAndTypeScriptTargetsWithTheirOwnNames(t *testing.T) {
 	type files = map[string]string

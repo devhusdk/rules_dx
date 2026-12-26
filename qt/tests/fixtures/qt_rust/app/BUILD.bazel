@@ -7,6 +7,11 @@ load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//deploy:__pkg__"],
+)
+
 _QML_META = on_os(
     ["@dx_qt//:quick"],
     linux = [],

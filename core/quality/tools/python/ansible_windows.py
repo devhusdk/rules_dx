@@ -146,6 +146,12 @@ class _FixedSourceLoader(importlib.machinery.SourceFileLoader):
     """Loads one module after applying its entry of SOURCE_FIXES."""
 
     @override
+    def get_code(self, fullname: str) -> types.CodeType:
+        """Compile the source, never the unchecked bytecode a wheel ships."""
+        path = self.get_filename(fullname)
+        return self.source_to_code(self.get_data(path), path)
+
+    @override
     def source_to_code(
         self,
         data: Buffer | str | ast.Module | ast.Expression | ast.Interactive,

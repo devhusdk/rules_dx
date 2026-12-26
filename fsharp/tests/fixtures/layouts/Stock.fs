@@ -1,3 +1,3 @@
 namespace Layouts
 
-type Item = { label: string }
+type Item = { Label: string }

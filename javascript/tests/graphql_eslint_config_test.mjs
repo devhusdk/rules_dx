@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tool = path.join(here, "../private/quality/bin/graphql_eslint.mjs");
 
-function run(config) {
+function run(config, flags = []) {
 	const dir = fs.mkdtempSync(
 		path.join(process.env.TEST_TMPDIR, "graphql-eslint-"),
 	);
@@ -16,7 +16,7 @@ function run(config) {
 	fs.writeFileSync(file, JSON.stringify(config));
 	return spawnSync(
 		process.execPath,
-		[tool, "--config", file, "--root", dir, "--", "a.graphql"],
+		[tool, ...flags, "--config", file, "--root", dir, "--", "a.graphql"],
 		{
 			encoding: "utf8",
 		},
@@ -33,4 +33,10 @@ test("unknown rule set", () => {
 	const result = run({ schema: "schema.graphql", rules: { bogus: {} } });
 	assert.equal(result.status, 2);
 	assert.match(result.stderr, /unknown config key rules\.bogus/);
+});
+
+test("typecheck without a schema", () => {
+	const result = run({}, ["--typecheck"]);
+	assert.equal(result.status, 2);
+	assert.match(result.stderr, /config key schema must be a path/);
 });

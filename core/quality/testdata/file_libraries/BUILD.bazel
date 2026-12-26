@@ -38,12 +38,47 @@ css_library(
     ],
 )
 
+css_library(
+    name = "css_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.css"],
+    tags = ["manual"],
+)
+
+css_library(
+    name = "css_less_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.less"],
+    tags = ["manual"],
+)
+
+css_library(
+    name = "css_scss_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.scss"],
+    tags = ["manual"],
+)
+
+css_library(
+    name = "css_tailwind",
+    testonly = True,
+    srcs = ["tailwind.css"],
+    tags = ["manual"],
+)
+
 graphql_library(
     name = "graphql_clean",
     srcs = [
         "clean.gql",
         "clean.graphql",
     ],
+)
+
+graphql_library(
+    name = "graphql_dirty",
+    testonly = True,
+    srcs = ["lint_dirty.graphql"],
+    tags = ["manual"],
 )
 
 html_library(

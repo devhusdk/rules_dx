@@ -87,10 +87,11 @@ _UPSTREAM_CLASS_BY_EXTENSION = _COMPILED_CLASS_BY_EXTENSION | _class_by_extensio
 )
 
 def _language_class_by_extension():
-    """Maps each file extension to a class of the family that claims it, else to the class with its name, such as .scss. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds."""
+    """Maps each file extension to the class with its name in the family that claims it, such as .scss, or else to the first class of that family; an extension no family claims maps to the class with its name. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds."""
     claims = {}
     by_class = {}
-    for quality in CORE_FAMILIES.values() + [row.get("quality", {}) for row in LANGS.values()]:
+    families = CORE_FAMILIES.values() + [row.get("quality", {}) for row in LANGS.values()]
+    for quality in families:
         extensions = _bare(quality.get("file_extensions", []))
         if quality.get("classes"):
             by_class[quality["classes"][0]] = extensions
@@ -98,8 +99,9 @@ def _language_class_by_extension():
         for extension in extensions + named:
             claims[extension] = claims.get(extension, 0) + 1
     distinct = {class_id: extensions for class_id, extensions in by_class.items() if all([claims[e] == 1 for e in extensions])}
+    own_class = {e: e for quality in families if quality.get("classes") and quality["classes"][0] in distinct for e in distinct[quality["classes"][0]] if e in quality["classes"]}
     unclaimed = {class_id: class_id for class_id in TAXONOMY_CLASSES if class_id not in claims}
-    return unclaimed | _class_by_extension(distinct) | _UPSTREAM_CLASS_BY_EXTENSION
+    return unclaimed | _class_by_extension(distinct) | own_class | _UPSTREAM_CLASS_BY_EXTENSION
 
 _LANGUAGE_CLASS_BY_EXTENSION = _language_class_by_extension()
 

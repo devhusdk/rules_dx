@@ -59,6 +59,7 @@ test_suite(
         "//go/tests/fixtures/hello:hello_thin_output_test",
         "//go/tests/fixtures/no_srcs:lib_fails_test",
         "//go/tests/fixtures/no_srcs:lib_test_sources_test",
+        "//go/tests/fixtures/shared_protobuf:shared_protobuf_test",
         "//go/tests/fixtures/testonly_binary:testonly_binary_build_test",
         "//go/tests/fixtures/third_party:reexported_test",
         "//go/tests/fixtures/third_party:third_party_test",

@@ -154,6 +154,39 @@ MARKUP_CASES = [
         runner_failure = True,
     ),
     matrix_case(
+        name = "matrix_graphql_lint_no_schema_pass",
+        capability = "lint",
+        tool = "graphql_eslint",
+        binary = "//javascript/private/quality/bin:graphql_eslint",
+        source_class = "graphql",
+        generated = {
+            "matrix/graphql_no_schema_operation.graphql": "query User($id: ID!) {\n  user(id: $id) {\n    ...UserFields\n  }\n}\n\nfragment UserFields on User {\n  id\n}\n",
+            "matrix/graphql_no_schema_types.graphql": "type Query {\n  user(id: ID!): User\n}\n\ntype User {\n  id: ID!\n}\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_graphql_lint_no_schema_fail",
+        capability = "lint",
+        tool = "graphql_eslint",
+        binary = "//javascript/private/quality/bin:graphql_eslint",
+        source_class = "graphql",
+        generated = {
+            "matrix/graphql_no_schema_operation_dirty.graphql": "query User($id: ID!) {\n  user(id: $id) {\n    id\n    id\n  }\n}\n",
+            "matrix/graphql_no_schema_types_dirty.graphql": "type Query {\n  user: user\n}\n\ntype user {\n  id: ID!\n}\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_graphql_lint_no_schema_syntax_fail",
+        capability = "lint",
+        tool = "graphql_eslint",
+        binary = "//javascript/private/quality/bin:graphql_eslint",
+        source_class = "graphql",
+        generated = {
+            "matrix/graphql_no_schema_clean.graphql": "query Clean {\n  user {\n    id\n  }\n}\n",
+            "matrix/graphql_no_schema_syntax.graphql": "query Broken {\n  user {\n    id\n}\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_html_format_pass",
         capability = "format",
         tool = "prettier",

@@ -802,6 +802,9 @@ mod tests {
         for (path, family) in [
             ("schema/ping.avdl", "avro"),
             ("schema/ping.avsc", "avro"),
+            ("web/site.css", "css"),
+            ("web/theme.less", "css"),
+            ("web/theme.scss", "css"),
             ("lib/Greet.pm", "perl"),
             ("t/greet.t", "perl"),
         ] {
@@ -944,7 +947,7 @@ mod tests {
             Some(&vec![".bazel", ".bzl", ".star", "BUILD", "WORKSPACE"])
         );
         assert_eq!(marks.get("core"), Some(&vec![".yaml", ".yml"]));
-        assert_eq!(marks.get("css"), Some(&vec![]));
+        assert_eq!(marks.get("css"), Some(&vec![".css", ".less", ".scss"]));
     }
 
     #[test]

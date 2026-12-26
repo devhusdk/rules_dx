@@ -1,14 +1,28 @@
+avoidSinglePipeOperator: project input, one pipe such as x |> string is common F#
+avoidTooShortNames: project input, most lambdas and math functions use names such as x
 classMemberSpacing: formatter conflict, Fantomas owns layout
+disallowShadowing: project input, most code shadows a value to refine it
+ensureTailCallDiagnosticsInRecursiveFunctions: project input, a recursive function is not always tail recursive
+favourConsistentThis: project input, most classes name the self value x, this or _
+favourNamedMembers: project input, most union cases with one field leave it unnamed
+favourNestedFunctions: project input, most modules keep private helpers at the top level
+favourSingleton: project input, most code writes [ x ]
+favourStaticEmptyFields: project input, most code writes "" and []
+favourTypedIgnore: project input, most code pipes into ignore without a type
 indentation: formatter conflict, Fantomas owns layout
+indexerAccessorStyleConsistency: project input, F# 6 and later write items[0]
 maxCharactersOnLine: formatter conflict, Fantomas owns layout
 moduleDeclSpacing: formatter conflict, Fantomas owns layout
 patternMatchClauseIndentation: formatter conflict, Fantomas owns layout
 patternMatchClausesOnNewLine: formatter conflict, Fantomas owns layout
 patternMatchExpressionIndentation: formatter conflict, Fantomas owns layout
 patternMatchOrClausesOnNewLine: formatter conflict, Fantomas owns layout
+suggestUseAutoProperty: project input, most classes return a constructor argument from a member
 trailingNewLineInFile: formatter conflict, Fantomas owns layout
 trailingWhitespaceOnLine: formatter conflict, Fantomas owns layout
 tupleCommaSpacing: formatter conflict, Fantomas owns layout
 tupleIndentation: formatter conflict, Fantomas owns layout
+tupleParentheses: project input, most code writes a tuple as a, b
 typedItemSpacing: formatter conflict, Fantomas owns layout
 unionDefinitionIndentation: formatter conflict, Fantomas owns layout
+unnestedFunctionNames: project input, most modules name functions in camelCase

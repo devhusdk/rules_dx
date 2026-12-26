@@ -16,9 +16,12 @@ fsharp_bench(
 check_results_tests(
     name = "sum_bench_checks",
     families = {
-        "format": [],
-        "lint": [],
-        "typecheck": [],
+        "format": ["dotnet"],
+        "lint": [
+            "dotnet",
+            "text",
+        ],
+        "typecheck": ["dotnet"],
     },
     owner = "sum_bench",
 )

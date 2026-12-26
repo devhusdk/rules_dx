@@ -168,6 +168,36 @@ function readConfig(file) {
 	return config;
 }
 
+async function byContent(files) {
+	const {
+		GraphQLError,
+		isTypeSystemDefinitionNode,
+		isTypeSystemExtensionNode,
+		parse,
+	} = await import("graphql");
+	const types = new Set();
+	const broken = new Set();
+	for (const file of files) {
+		try {
+			const { definitions } = parse(fs.readFileSync(file, "utf8"));
+			if (
+				definitions.some(
+					(node) =>
+						isTypeSystemDefinitionNode(node) || isTypeSystemExtensionNode(node),
+				)
+			) {
+				types.add(file);
+			}
+		} catch (error) {
+			if (!(error instanceof GraphQLError)) {
+				throw error;
+			}
+			broken.add(file);
+		}
+	}
+	return { types, broken };
+}
+
 async function runTypecheck(schemaFiles, documentFiles, files) {
 	const graphql = await import("graphql");
 	const { validateSDL } = await import("graphql/validation/validate");
@@ -251,7 +281,7 @@ async function main() {
 	const root = path.resolve(args.root);
 	const files = args.files.map((file) => path.resolve(file));
 	process.chdir(root);
-	const schema = pointers(config, "schema", true);
+	const schema = pointers(config, "schema", args.typecheck);
 	const missing = files.find(
 		(file) => !fs.statSync(file, { throwIfNoEntry: false })?.isFile(),
 	);
@@ -269,8 +299,27 @@ async function main() {
 	const operationRules = ruleSet(config, "operations", OPERATION_RULES);
 	const { ESLint } = await import("eslint");
 	const plugin = (await import("@graphql-eslint/eslint-plugin")).default;
-	const isSchema = (file) => schemaFiles.has(path.resolve(file));
-	const graphQLConfig = { schema, ...(documents.length > 0 && { documents }) };
+	const hasSchema = schema.length > 0;
+	const { types, broken } = await byContent(documents);
+	const typeFiles = hasSchema ? schemaFiles : types;
+	const isSchema = (file) => typeFiles.has(path.resolve(file));
+	const operations = documents.filter(
+		(file) => !typeFiles.has(file) && !broken.has(file),
+	);
+	const graphQLConfig = {
+		...(hasSchema && { schema }),
+		...(operations.length > 0 && { documents: operations }),
+	};
+	const runnable = (rules) =>
+		hasSchema
+			? rules
+			: Object.fromEntries(
+					Object.entries(rules).filter(
+						([rule]) =>
+							!plugin.rules[rule.slice(PREFIX.length)]?.meta.docs
+								.requiresSchema,
+					),
+				);
 	const eslint = new ESLint({
 		cwd: root,
 		overrideConfigFile: true,
@@ -283,8 +332,8 @@ async function main() {
 				},
 				plugins: { "@graphql-eslint": plugin },
 			},
-			{ files: [isSchema], rules: schemaRules },
-			{ files: [(file) => !isSchema(file)], rules: operationRules },
+			{ files: [isSchema], rules: runnable(schemaRules) },
+			{ files: [(file) => !isSchema(file)], rules: runnable(operationRules) },
 		],
 	});
 	const results = await eslint.lintFiles(files);

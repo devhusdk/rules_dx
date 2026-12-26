@@ -18,7 +18,7 @@ _SPLIT = "//core/quality/testdata/split_sources:"
 _STEADY = "//core/quality/testdata/steady_sources:"
 
 _LIBRARIES = {
-    "css": struct(library = css_library, classes = ["clean.css", "clean.less", "clean.scss"], dirty = "unformatted.css", tool = "prettier", config = "opt_in"),
+    "css": struct(library = css_library, classes = ["clean.css", "clean.less", "clean.scss"], dirty = "unformatted.css", tool = "prettier"),
     "cue": struct(library = cue_library, dirty = "unformatted.cue", tool = "cue", config = "shared"),
     "gherkin": struct(library = gherkin_library, dirty = "unformatted.feature", tool = "prettier", config = "opt_in"),
     "go_module": struct(library = go_module_library, dirty = _SPLIT + "mod_dirty/go.mod", tool = "modfmt"),
@@ -41,8 +41,18 @@ _LIBRARIES = {
     "yaml": struct(library = yaml_library, classes = [".github/workflows/nested.yaml", "//.github:actions/setup-check/action.yml"], dirty = "unformatted.yaml", tool = "yamlfmt"),
 }
 
+_CSS_TOOLS = ["ast_grep", "stylelint", "typos"]
+
 _FURTHER_CHECKS = {
+    "css_clean.format": struct(clean = "clean.css", finding = "file is not formatted"),
+    "css_clean.lint": struct(clean = "clean.css", tools = _CSS_TOOLS),
+    "css_dirty.lint": struct(dirty = "lint_dirty.css", tools = _CSS_TOOLS),
+    "css_less_dirty.lint": struct(dirty = "lint_dirty.less", tools = _CSS_TOOLS),
+    "css_scss_dirty.lint": struct(dirty = "lint_dirty.scss", tools = _CSS_TOOLS),
+    "css_tailwind.lint": struct(clean = "tailwind.css", tools = _CSS_TOOLS),
     "json_clean.format": struct(clean = "clean.json", finding = "file is not formatted"),
+    "graphql_clean.lint": struct(clean = "clean.graphql", finding = "graphql-eslint"),
+    "graphql_dirty.lint": struct(dirty = "lint_dirty.graphql", tool = "graphql_eslint"),
     "jupyter_analysis.lint": struct(clean = _TESTDATA + "jupyter/analysis.ipynb", tool = "ruff"),
     "jupyter_analysis.typecheck": struct(clean = _TESTDATA + "jupyter/analysis.ipynb", tool = "ty"),
     "jupyter_dirty.lint": struct(dirty = _TESTDATA + "jupyter/lint_dirty.ipynb", tool = "ruff"),
@@ -56,15 +66,16 @@ def _path(source):
     label = native.package_relative_label(source)
     return label.package + "/" + label.name
 
-def _result_test(name, check, config, dirty = None, tool = None, clean = None, finding = None):
-    """Tests that the check target reports the dirty file and no other, or checks the clean file without the finding or any finding of the tool."""
+def _result_test(name, check, config, dirty = None, tool = None, tools = [], clean = None, finding = None):
+    """Tests that each tool of the check target reports the dirty file and no other, or that the check target checks the clean file without the finding and without any finding of the tools."""
+    tool_ids = tools or ([tool] if tool else [])
     result_text_test(
         name = name,
         absent = ["Fatal error"] + ([finding] if finding else []),
-        clean = [{"tool": tool, "path": _path(clean)}] if clean and tool else [],
+        clean = [{"tool": id, "path": _path(clean)} for id in tool_ids] if clean else [],
         config = config,
         contains = [_path(dirty or clean)],
-        reported = [{"tool": tool, "path": _path(dirty)}] if dirty else [],
+        reported = [{"tool": id, "path": _path(dirty)} for id in tool_ids] if dirty else [],
         subject = ":" + check,
         target_compatible_with = platform_constraints("linux_x86_64"),
     )
@@ -88,7 +99,7 @@ def check_target_tests(name):
         _classes_test(name = every_class + "_classes", size = "small", classes = sorted(source_library_classes(language)), target_under_test = ":" + every_class)
         _result_test(owner + "_result", owner + "." + getattr(row, "kind", "format"), getattr(row, "config", "default"), dirty = row.dirty, tool = row.tool)
     for check, row in _FURTHER_CHECKS.items():
-        _result_test(check.replace(".", "_") + "_result", check, getattr(row, "config", "default"), **{key: getattr(row, key) for key in ["dirty", "tool", "clean", "finding"] if hasattr(row, key)})
+        _result_test(check.replace(".", "_") + "_result", check, getattr(row, "config", "default"), **{key: getattr(row, key) for key in ["dirty", "tool", "tools", "clean", "finding"] if hasattr(row, key)})
     starlark_test(
         name = name,
         mode = "unit",

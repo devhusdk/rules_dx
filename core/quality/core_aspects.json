@@ -620,6 +620,22 @@
         "css",
         "less",
         "scss"
+      ],
+      "defaults": {
+        "format": [
+          "prettier"
+        ],
+        "lint": [
+          "ast_grep",
+          "stylelint",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".css",
+        ".less",
+        ".scss"
       ]
     },
     {
@@ -664,6 +680,7 @@
           "prettier"
         ],
         "lint": [
+          "graphql_eslint",
           "typos"
         ],
         "typecheck": []

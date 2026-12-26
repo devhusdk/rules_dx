@@ -1,6 +1,6 @@
 """Tests of the check targets that the shared wrapper macros declare next to a target."""
 
-load("//core:fuzz.bzl", "dx_fuzz_test")
+load("//core:fuzz.bzl", "dx_fuzz_runner", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_declare_library", "dx_owner_tags_error", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -94,6 +94,7 @@ def check_targets_tests(name):
         stub_target(name = name, **kwargs)
 
     dx_fuzz_test(name = name + "_fuzz", binary_rule = _fuzz_binary, binary_kwargs = {}, tags = ["gpu", "manual"])
+    dx_fuzz_runner(name = name + "_tagged_fuzz", fuzz = ":" + name + "_fuzz", tags = ["dx-fuzz", "gpu", "manual"])
     fuzz_owner = name + "_fuzz_bin"
     bench = _declared(_bench, tags = ["manual"])
     min_os = _declared(_MACROS["a library"], min_os = _IOS)
@@ -118,6 +119,7 @@ def check_targets_tests(name):
             expect_equal("a fuzz binary leads to its public name", ["dx-has-checks", "dx-public-" + name + "_fuzz", "gpu", "manual"], _tags(fuzz, fuzz_owner)),
             expect_equal("the check targets of a fuzz binary", _want(owner = fuzz_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_fuzz", "gpu"]), _checks(fuzz)),
             expect_equal("a fuzz runner has the tags of its fuzz test", ["gpu", "manual"], sorted(native.existing_rule(name + "_fuzz_run")["tags"])),
+            expect_equal("dx fuzz does not find a runner whose fuzz test names dx-fuzz itself", ["gpu", "manual"], sorted(native.existing_rule(name + "_tagged_fuzz_run")["tags"])),
             expect_equal("a bench binary leads to its public name", ["dx-has-checks", "dx-public-x", "manual"], _tags(bench, "x_bin")),
             expect_equal("the check targets of a bench binary", _want(owner = "x_bin", tags = ["dx-manual-owner", "dx-public-x"]), _checks(bench)),
             expect_equal("a hand-written owner tag is rejected", "x: remove the tag dx-has-checks; only a macro that declares check targets sets it", dx_owner_tags_error("x", ["gpu", "dx-has-checks"])),

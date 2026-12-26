@@ -99,7 +99,7 @@ Read [Scope defaults](scope-defaults.md) for details.
 
 - Every phase runs, even after an earlier phase reports findings. The run still exits nonzero.
 - A stale or missing dependency lock fails the check with `lock of <set> is stale; run dx generate --apply`. This covers `<ecosystem>.lock.json`, `pubspec.lock` and a `maven_install.json` that dx writes, not one that rules_jvm_external pins.
-- When the scope reaches the workspace root or a Cargo manifest or lock, a stale `MODULE.bazel.lock` or an untidy root `MODULE.bazel` also fails the check. `dx generate --apply` fixes both.
+- A stale `MODULE.bazel.lock` fails the check for every scope. When the scope reaches the workspace root, an untidy root `MODULE.bazel` also fails it. `dx check --apply` fixes both.
 - Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build. Each phase still reports only its own targets, findings and exit code.
 - A check of `//...` in CI, or on a Bazel server with a heap below 8.5 GB, drops Bazel's analysis cache in the phases after `generate` to save memory. With a larger heap, a rerun on the same server reuses the cache.
 - When dx drops the analysis cache, the tests run in the build that `format`, `lint` and `typecheck` share, so Bazel analyzes the workspace once. With `--coverage`, that build is one `bazel coverage` command. All phases of that build then report after the last test ends. With `--test_filter` after `--`, the tests keep their own command.

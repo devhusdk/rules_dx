@@ -175,7 +175,7 @@ That also updates the locks:
 - A `pubspec.lock` or `maven_install.json` that another tool wrote, such as `dart pub get`, counts as stale until one `dx generate --apply`. A `maven_install.json` that rules_jvm_external pins, with `__INPUT_ARTIFACTS_HASH`, is skipped.
 - A lock step that cannot run on your platform is skipped with a `not written` note. Run it on a platform it supports.
 
-When the scope reaches the workspace root or a Cargo manifest or lock, dx also checks `MODULE.bazel` and its lock:
+For every scope, dx also checks `MODULE.bazel.lock`:
 
 - A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --diff --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
 - At the workspace root, a `MODULE.bazel` that `bazel mod tidy` would rewrite also exits `1`.

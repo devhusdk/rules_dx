@@ -86,6 +86,9 @@ E2E_RELEASE_TOOLS = [
 
 E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + [
     "//cli/cli:dx",
+    "//cli/prebuilt:go_hub_targets",
+    "//tools/testing/consumer:generated/linter_classes.json",
+    "//tools/testing/consumer:generated/linters.json",
     "@dx_consumer_fixtures//:e2e.json",
     "@dx_gazelle//:gazelle",
 ] + ["@dx_prebuilt//:" + tool for tool in E2E_RELEASE_TOOLS]
@@ -96,6 +99,9 @@ E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
         "{0}=$(rlocationpath @dx_prebuilt//:{0})".format(tool)
         for tool in E2E_RELEASE_TOOLS
     ]),
+    "DX_LINTERS": "$(rlocationpath //tools/testing/consumer:generated/linters.json)",
+    "DX_LINTER_CLASSES": "$(rlocationpath //tools/testing/consumer:generated/linter_classes.json)",
+    "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
 }
 
 E2E_CONSUMER_DEPS = [
@@ -140,6 +146,7 @@ nested_bazel_test(
         "--exact",
         "tests::the_root_only_tags_of_a_dependency_are_ignored",
         "tests::dx_check_passes_with_the_prebuilt_dx",
+        "tests::dx_phases_of_one_language_fetch_no_linter_of_another",
     ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_PREBUILT_DATA,

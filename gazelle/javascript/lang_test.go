@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
@@ -987,6 +988,35 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 			fixture.WantErrors(t, l.Errors(), tc.want...)
 			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
 				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
+	}
+}
+
+func TestLockThatCannotBeReadIsNotAbsent(t *testing.T) {
+	const lock = "pnpm-lock.yaml"
+	for name, place := range map[string]func(t *testing.T, path string){
+		"dangling link":  func(t *testing.T, path string) { linktest.Link(t, "missing", path) },
+		"link to itself": func(t *testing.T, path string) { linktest.Link(t, lock, path) },
+		"folder": func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			place(t, filepath.Join(root, lock))
+			cfg := config.New()
+			cfg.RepoRoot = root
+			configured := newLang()
+			configured.Configure(cfg, "", nil)
+			fixture.WantErrors(t, configured.Errors(), "("+lock+")")
+			generated := newLang()
+			result := generated.GenerateRules(language.GenerateArgs{Config: cfg, Dir: root})
+			fixture.WantErrors(t, generated.Errors(), "("+lock+")")
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %v beside a lock that cannot be read", result.Gen)
 			}
 		})
 	}

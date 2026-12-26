@@ -128,13 +128,13 @@ func IsFile(c *config.Config, rel string) bool {
 
 var errDirectory = errors.New("is a directory")
 
-func hasManifest(c *config.Config, rel string) (bool, error) {
+func HasManifest(c *config.Config, rel string) (bool, error) {
 	exists, dir, err := pathKind(c, rel)
 	if dir {
 		err = errDirectory
 	}
 	if err != nil {
-		return false, &ManifestError{Path: rel, Err: pathCause(err)}
+		return false, &ManifestError{Path: rel, Err: err}
 	}
 	return exists, nil
 }

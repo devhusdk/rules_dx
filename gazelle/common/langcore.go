@@ -551,18 +551,19 @@ type ManifestError struct {
 }
 
 func (e *ManifestError) Error() string {
-	return "cannot read the manifest: " + e.Err.Error() + " (" + e.Path + ")"
+	return fmt.Sprintf("cannot read the manifest: %v; make this file readable or correct it, then run Gazelle again (%s)", pathCause(e.Err), e.Path)
 }
 
 func (e *ManifestError) Unwrap() error { return e.Err }
 
-func FailManifest(rep Reporter, languageName string, err error) {
+func (e *ManifestError) Package() PackageRef { return InPackage(packageDir(e.Path)) }
+
+func FailManifest(rep Reporter, err error) {
 	pkg := UnknownPackage
 	if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
-		dir, _ := path.Split(manifest.Path)
-		pkg = InPackage(strings.TrimSuffix(dir, "/"))
+		pkg = manifest.Package()
 	}
-	rep.Fail(pkg, "%s: %v", languageName, err)
+	rep.Fail(pkg, "%v", err)
 }
 
 func ReadManifest(repoRoot, rel string, parse func(content []byte) error) error {

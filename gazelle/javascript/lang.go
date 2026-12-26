@@ -107,7 +107,10 @@ const npmHubKey = "javascript:npm_hub"
 
 func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	common.ConfigureTSPathsExt(c, rel, f, rep)
-	if !common.IsFile(c, path.Join(rel, npmLockFile)) {
+	if locked, err := common.HasManifest(c, path.Join(rel, npmLockFile)); !locked {
+		if err != nil {
+			common.FailManifest(rep, err)
+		}
 		return
 	}
 	ours := c.Exts[npmHubKey] == true
@@ -220,10 +223,15 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 	var result language.GenerateResult
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
 	if err != nil {
-		common.FailManifest(rep, languageName, err)
+		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if common.IsFile(args.Config, path.Join(args.Rel, npmLockFile)) || member {
+	locked, err := common.HasManifest(args.Config, path.Join(args.Rel, npmLockFile))
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if locked || member {
 		link := rule.NewRule(linkKind, linkName)
 		result.Gen = append(result.Gen, link)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
@@ -292,9 +300,8 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 			if jest.HasCustomRunner(p) {
 				continue
 			}
-			r, jestErr := jest.Rule(p)
-			if jestErr != nil {
-				rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, jestErr)
+			r, generated := jest.Rule(p, languageName, rep)
+			if !generated {
 				return language.GenerateResult{}
 			}
 			result.Gen = append(result.Gen, r)

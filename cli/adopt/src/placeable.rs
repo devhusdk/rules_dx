@@ -85,7 +85,7 @@ fn listing(tree: &SourceTree) -> Result<Arc<Listing>, AdoptError> {
 #[inline]
 pub fn root_loads_rules_dx(tree: &SourceTree) -> Result<bool, AdoptError> {
     let root = tree.root();
-    if is_rules_dx_root(root) {
+    if is_rules_dx_root(root)? {
         return Ok(true);
     }
     let from = format!("@{}//", rules_dx_repo(root)?);

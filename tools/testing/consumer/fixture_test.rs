@@ -2,7 +2,7 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const STORED_MODULE: &str = "consumer.MODULE.bazel";
 
@@ -112,6 +112,23 @@ fn differences(files: &BTreeMap<String, String>, root: &Path) -> Vec<String> {
     out
 }
 
+fn stage_written(lang: &str, files: &BTreeMap<String, String>, root: &Path) -> String {
+    let outputs = PathBuf::from(dx_testing::env_text("TEST_UNDECLARED_OUTPUTS_DIR"));
+    let fixture_dir = format!("{lang}/tests/consumer");
+    for (rel, want) in files.iter().filter(|entry| written(entry.0)) {
+        let path = root.join(workspace_path(rel));
+        if path.exists() {
+            let have = dx_testing::read(&path);
+            if have != *want {
+                dx_testing::write(&outputs.join(&fixture_dir).join(rel), have);
+            }
+        }
+    }
+    format!(
+        "UPDATE_EXPECT: copy bazel-testlogs/tools/testing/consumer/{lang}_consumer_test/test.outputs/{fixture_dir} over {fixture_dir}, then review the diff"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,9 +157,16 @@ mod tests {
             run.combined()
         );
         let differences = differences(&files, &root);
+        let refresh = if differences.is_empty() {
+            String::new()
+        } else if dx_testing::update_expect() {
+            stage_written(&lang, &files, &root)
+        } else {
+            "re-run with --test_env=UPDATE_EXPECT=1 to stage the written files".to_owned()
+        };
         assert!(
             differences.is_empty(),
-            "dx init --apply does not write {lang}/tests/consumer as checked in\n{}",
+            "dx init --apply does not write {lang}/tests/consumer as checked in\n{}\n{refresh}",
             differences.join("\n")
         );
         let again = run_dx(&root, &["generate", "--diff", "--output=text"]).expect("generate");

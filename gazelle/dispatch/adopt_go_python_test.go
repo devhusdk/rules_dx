@@ -190,7 +190,7 @@ go_test(
 
 func TestAPythonTargetOfAFolderWithoutAnInitFile(t *testing.T) {
 	build := func(imports, deps string) string {
-		return `load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+		return `load("@rules_dx//python:defs.bzl", "python_library")
 
 python_library(
     name = "core",
@@ -198,10 +198,10 @@ python_library(
 ` + imports + `    visibility = ["//visibility:public"],
 )
 
-python_binary(
-    name = "serve",
+python_library(
+    name = "server",
     srcs = ["serve.py"],
-    main = "serve.py",
+` + imports + `    visibility = ["//visibility:public"],
 ` + deps + ")\n"
 	}
 	fixture.Rerun(t, composedByName()["python"], build("", ""), fixture.Step{

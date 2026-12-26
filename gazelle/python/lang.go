@@ -363,6 +363,13 @@ func mergeRefs(refs []common.ImportRef) []common.ImportRef {
 	return slices.CompactFunc(refs, func(a, b common.ImportRef) bool { return a == b })
 }
 
+func sourceKind(src string) string {
+	if IsTestFile(src) {
+		return testKind
+	}
+	return libraryKind
+}
+
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	stubs := make(map[string]bool)
@@ -379,9 +386,29 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if d, ok := existingDepth(args.File, args.Rel); ok {
 		depth = d
 	}
+	pkgName, pkgNameErr := common.Normalize(path.Base(args.Rel))
+	owners := common.FileOwners(args, pythonKinds)
+	held := heldSources(owners)
+	inPackage := func(src string) bool { return depth > 0 && !IsTestFile(src) && !IsConftest(src) }
+	conventionalName := func(src string) (string, error) {
+		if inPackage(src) {
+			return pkgName, pkgNameErr
+		}
+		return TargetName(src)
+	}
+	leftAlone := func(src, kind string) bool {
+		conventional, err := conventionalName(src)
+		if err != nil {
+			conventional = ""
+		}
+		return held[src] || owners.Hidden(src, kind, conventional)
+	}
 	depth = spanningDepth(args.Config, args.Rel, depth, func() int {
 		level := 0
 		for _, src := range sources {
+			if leftAlone(src, sourceKind(src)) {
+				continue
+			}
 			if content, err := common.ReadSource(filepath.Join(args.Dir, src)); err == nil {
 				level = max(level, highestLevel(ParseModule(content).Imports))
 			}
@@ -400,7 +427,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return mergeStale(args, result)
 	}
 
-	inPackage := func(src string) bool { return depth > 0 && !IsTestFile(src) && !IsConftest(src) }
 	writes := packagePrograms{args: args, inPackage: inPackage, files: make(map[string]program, len(sources))}
 
 	type plan struct {
@@ -413,28 +439,16 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		refs     []common.ImportRef
 	}
 	var plans []plan
-	pkgName, pkgNameErr := common.Normalize(path.Base(args.Rel))
-	owners := common.FileOwners(args, pythonKinds)
-	held := heldSources(owners)
 	for _, src := range sources {
 		writes.files[src] = program{}
 	}
 	for _, src := range sources {
-		test, kind := IsTestFile(src), libraryKind
-		if test {
-			kind = testKind
-		}
-		names, unnamed := owners.Names(src, kind)
-		if held[src] || unnamed && len(names) == 0 {
+		test, kind := IsTestFile(src), sourceKind(src)
+		if leftAlone(src, kind) {
 			continue
 		}
-		conventional, nameErr := pkgName, pkgNameErr
-		if !inPackage(src) {
-			conventional, nameErr = TargetName(src)
-		}
-		if len(names) == 0 && owners.Unread(kind, conventional) {
-			continue
-		}
+		names, _ := owners.Names(src, kind)
+		conventional, nameErr := conventionalName(src)
 		content, err := common.ReadSource(filepath.Join(args.Dir, src))
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: read %s: %v", args.Rel, src, err)

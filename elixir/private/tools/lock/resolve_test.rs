@@ -112,6 +112,7 @@ end
             ),
             "{error}"
         );
+        assert!(!dir.path().join(spec().lock_name()).exists());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use super::RESOLVER_LOCKS;
-use super::lookup::{lock_of, manifest_of};
+use super::lookup::{lock_of, manifest_of, state_of};
 use super::paths::root_match;
 use crate::AdoptError;
 use crate::module_pin::{parse_error, read_if_exists, read_listed};
@@ -54,9 +54,11 @@ pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> 
     }
     for ecosystem in RESOLVER_LOCKS {
         let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
-            Ok(Some(manifest)) => {
-                ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest))
-            }
+            Ok(Some(manifest)) => match ecosystem {
+                "hex" => !matches!(root_match(root, state_of(ecosystem)?), Ok(None)),
+                "pub" => pubspec_declares_dependency(&root.join(manifest)),
+                _ => true,
+            },
             Ok(None) => false,
             Err(_) => true,
         };

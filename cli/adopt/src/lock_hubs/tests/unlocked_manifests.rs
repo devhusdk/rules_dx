@@ -2,7 +2,7 @@ use super::{expand, unlocked};
 use crate::AdoptError;
 #[cfg(unix)]
 use crate::lock_hubs::lock_of;
-use crate::lock_hubs::{manifest_of, unlocked_manifests};
+use crate::lock_hubs::{manifest_of, state_of, unlocked_manifests};
 use dx_test_scratch::tempdir;
 use std::fs;
 
@@ -45,6 +45,20 @@ fn a_missing_or_empty_cargo_lock_is_unlocked() {
         unlocked(&[(expand("<cargo:lock>"), "")]),
         Vec::<&str>::new()
     );
+}
+
+#[test]
+fn a_mix_project_is_unlocked_only_with_a_mix_lock_to_read() {
+    let manifest = expand("<hex:manifest>");
+    let state = state_of("hex").expect("hub");
+    assert_eq!(unlocked(&[(manifest, ""), (state, "%{}\n")]), [manifest]);
+    for files in [
+        vec![(manifest, "")],
+        vec![(state, "%{}\n")],
+        vec![(manifest, ""), (state, "%{}\n"), (expand("<hex:lock>"), "")],
+    ] {
+        assert_eq!(unlocked(&files), Vec::<&str>::new(), "{files:?}");
+    }
 }
 
 #[test]

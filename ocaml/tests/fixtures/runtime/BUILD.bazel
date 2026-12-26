@@ -141,6 +141,7 @@ ocaml_module(
 ocaml_signature(
     name = "annot_sig",
     src = "greet.mli",
+    module_name = "no_annot_with_annot_sig",
 )
 
 ocaml_module(

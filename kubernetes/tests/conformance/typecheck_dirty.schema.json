@@ -1,0 +1,9 @@
+{
+	"type": "object",
+	"properties": {
+		"metadata": {
+			"type": "object",
+			"properties": { "name": { "type": "string" } }
+		}
+	}
+}

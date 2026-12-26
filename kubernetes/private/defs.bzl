@@ -1,13 +1,15 @@
 """Kubernetes manifest ownership and schema staging for dx lint."""
 
+load("//core:wrapper.bzl", "dx_declare_checked")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
+load("//kubernetes/private/quality:checks.bzl", "KUBERNETES_CHECKS")
 load(":library.bzl", _kubernetes_library = "kubernetes_library")
 
 visibility(["//kubernetes"])
 
 def kubernetes_library(name, **kwargs):
     """Owns the Kubernetes manifests of one package for dx lint (kubeconform)."""
-    _kubernetes_library(name = name, **kwargs)
+    dx_declare_checked(_kubernetes_library, name = name, checks = KUBERNETES_CHECKS, **kwargs)
 
 def _version_error(version):
     parts = version.split(".")

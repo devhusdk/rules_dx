@@ -4,7 +4,7 @@ These rules hold for every test. `docs/design/test-guards.md` covers the guards 
 
 ## Default set
 
-- `bazel test` on a package pattern runs every test in it. Only a conformance subject and the targets of `//tools/api/entry_macros` carry the `manual` tag.
+- `bazel test` on a package pattern runs every test in it. Only a conformance subject and the targets of `//tools/api/entry_macros_test` carry the `manual` tag.
 - A test for only some platforms says so with `target_compatible_with`, not a tag.
 
 ## Sandbox and cache

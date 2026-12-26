@@ -15,7 +15,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude apple/tests/fixtures
 # gazelle:exclude tools/testing/hermetic/consumers/cc_fixture
 # gazelle:exclude flutter/tests/fixtures/flutter_app/ios/Runner
-# gazelle:exclude tools/api/entry_macros/ios/Runner
+# gazelle:exclude tools/api/entry_macros_test/ios/Runner
 # gazelle:exclude go/tests/fixtures
 # gazelle:exclude javascript/tests/fixtures
 # gazelle:exclude rust/tests/fixtures

@@ -110,7 +110,7 @@ mod tests {
         );
         assert!(
             found.is_empty(),
-            "add these macros to ENTRY_MACROS in tools/api/entry_macros/entry_macros_tests.bzl, with _takes when the public rule has PLATFORMS_ATTRS and with _refuses when it does not:\n{}",
+            "add these macros to ENTRY_MACROS in tools/api/entry_macros_test/entry_macros_tests.bzl, with _takes when the public rule has PLATFORMS_ATTRS and with _refuses when it does not:\n{}",
             found.join("\n")
         );
     }

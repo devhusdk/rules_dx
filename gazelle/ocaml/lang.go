@@ -28,6 +28,7 @@ const (
 
 	signatureKind = "ocaml_signature"
 	testSuffix    = "_test"
+	clashSuffix   = "_ocaml"
 	writtenKey    = "ocaml_written"
 )
 
@@ -246,14 +247,24 @@ func mergeRefs(a, b []common.ImportRef) []common.ImportRef {
 
 func isTestSource(file string) bool { return strings.HasSuffix(file, testSuffix+sourceExt) }
 
-func targetNames(owners *common.Owners, file string) []string {
-	conventional := []string{strings.TrimSuffix(file, sourceExt)}
+func freeName(args language.GenerateArgs, owners *common.Owners, file string) string {
+	stem := strings.TrimSuffix(file, sourceExt)
+	if names, _ := owners.Names(file, TestKind); slices.Contains(names, stem+clashSuffix) {
+		return stem + clashSuffix
+	}
+	if slices.ContainsFunc(args.OtherGen, func(r *rule.Rule) bool { return r.Name() == stem }) {
+		return stem + clashSuffix
+	}
+	return stem
+}
+
+func targetNames(args language.GenerateArgs, owners *common.Owners, file string) []string {
 	if isTestSource(file) {
-		return conventional
+		return []string{freeName(args, owners, file)}
 	}
 	names, unnamed := owners.Names(file, ModuleKind)
-	if len(names) == 0 && !unnamed && !owners.Unread(ModuleKind, conventional[0]) {
-		return conventional
+	if len(names) == 0 && !unnamed && !owners.Unread(ModuleKind, strings.TrimSuffix(file, sourceExt)) {
+		return []string{freeName(args, owners, file)}
 	}
 	return names
 }
@@ -262,6 +273,10 @@ func generatedRule(args language.GenerateArgs, file, name string) *rule.Rule {
 	if !isTestSource(file) {
 		r := rule.NewRule(ModuleKind, name)
 		r.SetAttr("src", file)
+		stem := strings.TrimSuffix(file, sourceExt)
+		if name == stem+clashSuffix && common.ExistingRule(args.File, ModuleKind, name) == nil {
+			r.SetAttr("module_name", stem)
+		}
 		return r
 	}
 	r := rule.NewRule(TestKind, name)
@@ -286,7 +301,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	for _, f := range impls {
-		for _, name := range targetNames(owners, f) {
+		for _, name := range targetNames(args, owners, f) {
 			r := generatedRule(args, f, name)
 			if sig := f + "i"; present[sig] {
 				r.SetAttr("sig", sig)
@@ -350,7 +365,8 @@ func enters(args language.GenerateArgs, r *rule.Rule, file string) bool {
 
 func regenerates(kind, name, file string) bool {
 	if isTestSource(file) {
-		return kind == TestKind && name == strings.TrimSuffix(file, sourceExt)
+		stem := strings.TrimSuffix(file, sourceExt)
+		return kind == TestKind && (name == stem || name == stem+clashSuffix)
 	}
 	return kind == ModuleKind
 }

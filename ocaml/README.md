@@ -87,6 +87,11 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml_module` for each other `.ml` file. It writes `deps` from the modules
 that the `.ml` and `.mli` files name.
 
+When a target of another language already has the name of the file, such as the
+`cc_library` for the C stubs in `greet/`, the OCaml target gets the suffix
+`_ocaml`. `greet.ml` becomes `greet_ocaml` with `module_name = "greet"`, and
+your code still names it `Greet`.
+
 Generate finds the `ocaml_module` targets of your workspace, the
 `ocaml_signature` targets that no module uses as `sig`, and the libraries of
 the compiler. For a module from an opam package, an `ocaml_dune_library` or

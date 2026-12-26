@@ -45,6 +45,7 @@ go_test(
     embed = [":javascript"],
     deps = [
         "//gazelle/common/fixture",
+        "//gazelle/common/linktest",
         "//gazelle/common/treetest",
         "@gazelle//resolve",
         "@gazelle//v2/label",

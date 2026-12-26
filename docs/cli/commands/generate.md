@@ -280,7 +280,7 @@ Most repositories need no `dx_external`. Gazelle reads the lockfile and the hub 
 - The run fails when a hub has two lockfiles, except with `uv.project`, or when a lockfile is missing or unreadable.
 - Write the lockfile, the hub name, the names in `use_repo` and the arguments of `use_extension` as plain strings. Call the tags on the name you give `use_extension`. The run fails at anything it cannot read.
 
-When no tag names a lockfile for an ecosystem, each file below applies to its own directory and the ones under it:
+When no tag names a lockfile for an ecosystem, each file below applies to its own directory and the ones under it. The run fails when one of these files is there but Gazelle cannot read or parse it, for example a link that leads nowhere or a folder with that name. The same goes for a `pnpm-lock.yaml` it cannot read.
 
 | Ecosystem | File | Default `<repo>` |
 | --- | --- | --- |

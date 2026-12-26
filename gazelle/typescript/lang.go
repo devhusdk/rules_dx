@@ -321,7 +321,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
 	if err != nil {
-		common.FailManifest(rep, languageName, err)
+		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
 	if member {

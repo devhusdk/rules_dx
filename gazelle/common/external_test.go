@@ -69,7 +69,7 @@ func TestConfigureExternalDirectiveErrors(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "bad/go.mod", "require (\n")
 	dotFile(t, root, "other.lock.json", `{"ecosystem": "cobol"}`)
-	errs := ConfigureExternal(cfg, "app", directiveFile(t, "app", strings.Join([]string{
+	errs := Messages(ConfigureExternal(cfg, "app", directiveFile(t, "app", strings.Join([]string{
 		"# gazelle:dx_external go",
 		"# gazelle:dx_external cobol x.lock",
 		"# gazelle:dx_external go go.mod repo",
@@ -81,7 +81,7 @@ func TestConfigureExternalDirectiveErrors(t *testing.T) {
 		"# gazelle:dx_external nuget other.lock.json",
 		"# gazelle:dx_external cpan other.lock.json",
 		"",
-	}, "\n")))
+	}, "\n"))))
 	want := []string{
 		"malformed", `unsupported ecosystem "cobol"`, "takes no repo", "missing.json: no such file", "bad/go.mod", "off takes no repo", " bad: is a directory",
 		`lock of ecosystem "cobol", not "hex"`, `lock of ecosystem "cobol", not "nuget"`, `lock of ecosystem "cobol", not "cpan"`,
@@ -133,12 +133,12 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	}
 
 	bad := mod.Clone()
-	if errs := ConfigureExternal(bad, "mod/bad", nil); len(errs) != 1 || !strings.HasPrefix(errs[0], "dx_external: //mod/bad: cannot read the manifest: ") || !strings.HasSuffix(errs[0], "(mod/bad/go.mod)") {
+	if errs := Messages(ConfigureExternal(bad, "mod/bad", nil)); len(errs) != 1 || !strings.HasPrefix(errs[0], "cannot read the manifest: ") || !strings.HasSuffix(errs[0], "(mod/bad/go.mod)") {
 		t.Errorf("an unparsable discovered file reported %q, want it named once", errs)
 	}
 	below := bad.Clone()
 	if errs := ConfigureExternal(below, "mod/bad/sub", nil); errs != nil {
-		t.Errorf("a folder below an unparsable file reported it again: %q", errs)
+		t.Errorf("a folder below an unparsable file reported it again: %v", errs)
 	}
 	for _, c := range []*config.Config{bad, below} {
 		if got, hint := ExternalLabels(c, "go", "github.com/google/go-cmp/cmp"); got != nil || !strings.HasSuffix(hint, "(mod/bad/go.mod)") {
@@ -148,7 +148,7 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	dotFile(t, root, "mod/bad/fixed/go.mod", testGoMod)
 	fixed := bad.Clone()
 	if errs := ConfigureExternal(fixed, "mod/bad/fixed", nil); errs != nil {
-		t.Errorf("a readable file below an unparsable one reported %q", errs)
+		t.Errorf("a readable file below an unparsable one reported %v", errs)
 	}
 	if got, _ := ExternalLabels(fixed, "go", "github.com/google/go-cmp/cmp"); labelStrings(got) != "@com_github_google_go_cmp//cmp" {
 		t.Errorf("a readable file below an unparsable one gives %v", got)
@@ -156,7 +156,7 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	for directive, want := range map[string]string{"off": "", "mod/go.mod": "@com_github_google_go_cmp//cmp"} {
 		chosen := mod.Clone()
 		if errs := ConfigureExternal(chosen, "mod/bad", directiveFile(t, "mod/bad", "# gazelle:dx_external go "+directive+"\n")); errs != nil {
-			t.Errorf("dx_external go %s still reported the file it replaces: %q", directive, errs)
+			t.Errorf("dx_external go %s still reported the file it replaces: %v", directive, errs)
 		}
 		if got, _ := ExternalLabels(chosen, "go", "github.com/google/go-cmp/cmp"); labelStrings(got) != want {
 			t.Errorf("dx_external go %s gives %v, want %q", directive, got, want)
@@ -260,7 +260,7 @@ func TestExternalMaven(t *testing.T) {
 	}
 	dotFile(t, root, "old.json", `{"artifacts": {}}`)
 	sub := cfg.Clone()
-	if errs := ConfigureExternal(sub, "sub", directiveFile(t, "sub", "# gazelle:dx_external maven old.json\n")); len(errs) != 1 || !strings.Contains(errs[0], "no packages map") {
+	if errs := Messages(ConfigureExternal(sub, "sub", directiveFile(t, "sub", "# gazelle:dx_external maven old.json\n"))); len(errs) != 1 || !strings.Contains(errs[0], "no packages map") {
 		t.Errorf("lock without packages = %v", errs)
 	}
 }
@@ -633,8 +633,8 @@ func TestExternalNpmNamesBrokenWorkspaceFile(t *testing.T) {
 			for name, content := range tc.files {
 				dotFile(t, root, name, content)
 			}
-			errs := ConfigureExternal(cfg, "web/apps/ui", nil)
-			if tc.want == "" && errs != nil || tc.want != "" && (len(errs) != 1 || !strings.HasSuffix(errs[0], tc.want)) {
+			errs := Messages(ConfigureExternal(cfg, "web/apps/ui", nil))
+			if tc.want == "" && len(errs) != 0 || tc.want != "" && (len(errs) != 1 || !strings.HasSuffix(errs[0], tc.want)) {
 				t.Errorf("errors = %q, want one that names %q", errs, tc.want)
 			}
 			got, hint := ExternalLabels(cfg, "npm", "react")
@@ -912,7 +912,7 @@ func TestDirectiveWithoutRepoNeedsAHubName(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := taggedConfig(t, map[string]string{"MODULE.bazel": testMavenModule + tc.tag + "\n", "lock.json": `{"packages": {}}`, "other.json": `{"packages": {}}`})
-			errs := ConfigureExternal(cfg.Clone(), "app", directiveFile(t, "app", "# gazelle:dx_external maven "+tc.directive+"\n"))
+			errs := Messages(ConfigureExternal(cfg.Clone(), "app", directiveFile(t, "app", "# gazelle:dx_external maven "+tc.directive+"\n")))
 			if got := strings.Join(errs, "|"); got != tc.want {
 				t.Errorf("errors = %q, want %q", got, tc.want)
 			}

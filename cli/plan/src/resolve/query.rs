@@ -133,7 +133,7 @@ mod tests {
     use crate::args::BuildMode;
     use crate::resolve::rule_graph::packages_expression;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, first_line, resolve, tree, with_analysis_query};
+    use crate::resolve::{FakeQuery, resolve, tree, with_analysis_query};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
@@ -439,25 +439,5 @@ mod tests {
             err.to_string(),
             "query owners failed: could not launch Bazel: bazel: not found; install Bazelisk as `bazel`, then run dx status"
         );
-    }
-
-    #[test]
-    fn empty_stderr_reports_a_default_diagnostic() {
-        assert_eq!(first_line(b""), "no Bazel diagnostic");
-        assert_eq!(first_line(b"\n  \n"), "no Bazel diagnostic");
-        let long = format!("x: {}", "y".repeat(400));
-        let got = first_line(long.as_bytes());
-        assert!(got.len() <= 303, "bounded: {}", got.len());
-        assert!(got.ends_with("..."));
-    }
-
-    #[test]
-    fn a_wide_character_on_the_truncation_edge_is_not_split() {
-        let mut stderr = "x".repeat(298);
-        stderr.push('\u{20ac}');
-        stderr.push_str("ERROR: /home/u/pkg/BUILD.bazel");
-        let got = first_line(stderr.as_bytes());
-        assert_eq!(got, format!("{}...", "x".repeat(298)));
-        assert!(got.len() <= 301, "bounded: {}", got.len());
     }
 }

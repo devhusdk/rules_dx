@@ -86,11 +86,14 @@ func SortErrors(entries []GenerationError) []GenerationError {
 		return a.Message < b.Message
 	})
 	out := entries[:0]
-	for i, e := range entries {
-		if i > 0 && e == entries[i-1] {
-			continue
+	seen := map[GenerationError]bool{}
+	for _, e := range entries {
+		anyLanguage := e
+		anyLanguage.Language = ""
+		if !seen[anyLanguage] {
+			seen[anyLanguage] = true
+			out = append(out, e)
 		}
-		out = append(out, e)
 	}
 	if len(out) == 0 {
 		return nil

@@ -132,8 +132,8 @@ func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 	l.ignores = append(l.ignores, declared...)
 	c.Exts[l.spec.LanguageName] = &IgnoreConfig{Ignores: MergeIgnores(InheritedIgnores(c, l.spec.LanguageName), declared)}
 	if l.spec.External != "" {
-		for _, msg := range ConfigureExternal(c, rel, f) {
-			l.fail(InPackage(rel), "%s", msg)
+		for _, failure := range ConfigureExternal(c, rel, f) {
+			l.fail(failure.Package, "%s", failure.Message)
 		}
 	}
 	if l.spec.ConfigureExt != nil {

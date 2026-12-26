@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
@@ -57,5 +59,46 @@ func TestGenerateStopsBeforeARuleGoesWithABrokenLink(t *testing.T) {
 				t.Errorf("errors = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestBrokenLockIsReportedOncePerRun(t *testing.T) {
+	c := freshConfig(t.TempDir())
+	sources := []string{"app.js", "lib.ts"}
+	packages := []string{"", "apps/api", "apps/web", "libs/core"}
+	fixture.Write(t, c.RepoRoot, "tsconfig.json", "{}\n")
+	for _, rel := range packages {
+		fixture.Write(t, c.RepoRoot, filepath.Join(rel, "package.json"), "{}\n")
+		for _, src := range sources {
+			fixture.Write(t, c.RepoRoot, filepath.Join(rel, src), "export const x = 1;\n")
+		}
+	}
+	if err := os.Mkdir(filepath.Join(c.RepoRoot, "pnpm-lock.yaml"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	langs := append(composedLanguages(), &dispatchLang{})
+	for _, lang := range langs {
+		common.MustAs[language.LifecycleManager](lang).Before(context.Background())
+	}
+	common.CacheDirs(c)
+	for _, rel := range packages {
+		pkg := c
+		if rel != "" {
+			pkg = c.Clone()
+		}
+		for _, lang := range langs {
+			lang.Configure(pkg, rel, nil)
+		}
+		for _, lang := range langs {
+			lang.GenerateRules(language.GenerateArgs{Config: pkg, Dir: filepath.Join(c.RepoRoot, rel), Rel: rel, RegularFiles: append([]string{"package.json"}, sources...)})
+		}
+	}
+	_, errOut := stubExit(t)
+	for _, lang := range langs {
+		common.MustAs[language.LifecycleManager](lang).AfterResolvingDeps(context.Background())
+	}
+	want := "Generation failed:\n//: cannot read the manifest: is a directory; make this file readable or correct it, then run Gazelle again (pnpm-lock.yaml)\n"
+	if errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
 	}
 }

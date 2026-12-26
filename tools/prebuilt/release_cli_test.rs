@@ -286,21 +286,26 @@ cp "assets/${9##*/}" "$8"
         });
         let mut pinned: serde_json::Value = serde_json::from_str(NO_PINS).expect("JSON");
         pinned["tools"]["maven_resolver"] = old.clone();
-        for (before, inputs, key, kept) in [
+        for (before, inputs, key, warning) in [
             (
                 pinned.to_string(),
                 r#"{"maven_resolver": "built"}"#,
                 "built",
-                false,
+                None,
             ),
             (
                 pinned.to_string(),
                 r#"{"maven_resolver": "old"}"#,
                 "old",
-                true,
+                Some("changed its inputs"),
             ),
-            (pinned.to_string(), "{}", "old", true),
-            (NO_PINS.to_owned(), r#"{"maven_resolver": "new"}"#, "", true),
+            (pinned.to_string(), "{}", "old", Some("removed the archive")),
+            (
+                NO_PINS.to_owned(),
+                r#"{"maven_resolver": "new"}"#,
+                "",
+                Some("changed its inputs"),
+            ),
         ] {
             let workspace = Workspace::new();
             for build in ["assets", "second"] {
@@ -319,10 +324,30 @@ cp "assets/${9##*/}" "$8"
             assert_eq!(pin["inputs_sha256"].as_str().unwrap_or_default(), key);
             assert_eq!(*pin == old, key == "old");
             assert!(pins["tools"]["deadnix"]["release"].is_string(), "{pins}");
-            let said =
-                String::from_utf8_lossy(&done.stdout).contains("maven_resolver keeps its old pin");
-            assert_eq!(said, kept, "{inputs}");
+            let printed = String::from_utf8_lossy(&done.stdout);
+            let expected = warning.map(|reason| {
+                format!("::warning::maven_resolver keeps its old pin: main or topic {reason} ")
+            });
+            match expected {
+                Some(text) => assert!(printed.contains(&text), "{printed}"),
+                None => assert!(!printed.contains("::warning::"), "{printed}"),
+            }
         }
+    }
+
+    #[test]
+    fn an_archive_without_a_key_is_refused_when_the_merged_branch_has_one() {
+        let workspace = Workspace::new();
+        workspace.branch();
+        workspace.plan();
+        let before = workspace.pushed();
+        let refused = workspace.pin_for(r#"{"maven_resolver": "new"}"#);
+        assert!(!refused.status.success());
+        let printed = String::from_utf8_lossy(&refused.stderr);
+        assert!(printed.contains("maven_resolver: "), "{printed}");
+        assert_eq!(workspace.pushed(), before);
+        dx_testing::assert_success(&workspace.pin_for(r#"{"maven_resolver": ""}"#));
+        assert_ne!(workspace.pushed(), before);
     }
 
     #[test]

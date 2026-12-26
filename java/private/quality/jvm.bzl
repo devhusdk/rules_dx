@@ -146,6 +146,8 @@ _CFG = real_config(
 
 MEMBER = real_member(_CFG)
 
+JAVA_MEMBER = real_member(_CFG, ["real_jvm_format", "real_jvm_lint", "real_jvm_typecheck"])
+
 real_jvm_format_aspect = real_make_aspect(_CFG, "real_jvm_format")
 
 real_jvm_lint_aspect = real_make_aspect(_CFG, "real_jvm_lint")

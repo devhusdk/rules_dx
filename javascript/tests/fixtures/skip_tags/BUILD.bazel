@@ -67,7 +67,7 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //javascript/tests/fixtures/skip_tags:tags_subject
-field tagged_bin=no-typecheck
+field tagged_bin=dx-has-checks,no-typecheck
 field tagged_bin_upstream=dx:no-typecheck,manual
 field tagged_ts_test_ts_upstream=dx:no-typecheck,manual
 field tagged_ts_test_upstream=dx:no-typecheck,manual

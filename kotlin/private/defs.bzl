@@ -9,6 +9,7 @@ load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forwa
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load("//java/private:kwargs.bzl", "junit_console_kwargs", "jvm_android_kwargs")
+load("//kotlin/private/quality:checks.bzl", "KOTLIN_CHECKS")
 load(":javac_opts.bzl", "kotlin_javac_options")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
@@ -43,12 +44,12 @@ def kotlin_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over kt_jvm_library."""
     _kotlin_declare_warnings_as_errors_opts(name, kwargs)
     upstream_kwargs = jvm_android_kwargs(srcs, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))
-    dx_wrap(name, _kt_jvm_library, _kotlin_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
+    dx_wrap(name, _kt_jvm_library, _kotlin_library_forward, srcs, visibility = visibility, checks = KOTLIN_CHECKS, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
 
 def kotlin_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over kt_jvm_binary. Warnings are errors unless warnings_as_errors is False."""
     _kotlin_declare_warnings_as_errors_opts(name, kwargs)
-    dx_wrap_binary(name, _kt_jvm_binary, _kotlin_binary_forward, srcs, visibility = visibility, upstream_kwargs = kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs), **dx_without_warnings_attr(kwargs))
+    dx_wrap_binary(name, _kt_jvm_binary, _kotlin_binary_forward, srcs, visibility = visibility, checks = KOTLIN_CHECKS, upstream_kwargs = kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs), **dx_without_warnings_attr(kwargs))
     java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = True)
 
 def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
@@ -64,6 +65,7 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
         _kotlin_forward_test,
         srcs,
         visibility = visibility,
+        checks = KOTLIN_CHECKS,
         upstream_kwargs = junit_console_kwargs(upstream_kwargs),
         **dx_without_warnings_attr(kwargs),
     )

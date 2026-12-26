@@ -28,7 +28,6 @@ LINT_DEBT = {
     "jsonnet": _OPT_IN,
     "latex": _OPT_IN,
     "objc": "clang_tidy is opt-in for Objective-C",
-    "ocaml": "zanuda is opt-in",
     "php": _OPT_IN,
     "pkl": _OPT_IN,
     "rst": _OPT_IN,

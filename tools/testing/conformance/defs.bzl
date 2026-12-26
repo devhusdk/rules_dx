@@ -64,7 +64,6 @@ _QUALITY_CONFIGS = {
     "julia": "tool_overrides",
     "lua": "tool_overrides",
     "make": {"format": "shared"},
-    "ocaml": {"lint": "shared"},
     "perl": "tool_overrides",
     "php": "tool_overrides",
     "powershell": "tool_overrides",

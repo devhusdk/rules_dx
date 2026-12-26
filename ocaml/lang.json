@@ -94,8 +94,8 @@
 		"bzl": "ocaml/private/quality:ocaml.bzl",
 		"defaults": {
 			"format": ["topiary"],
-			"lint": ["typos"],
-			"typecheck": []
+			"lint": ["typos", "zanuda"],
+			"typecheck": ["ocaml"]
 		},
 		"file_extensions": [".ml", ".mli"],
 		"capabilities": ["format", "lint", "typecheck"]

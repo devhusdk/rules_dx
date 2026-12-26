@@ -53,8 +53,14 @@ check_results_tests(
     name = "sum_bench_checks",
     families = {
         "format": ["ocaml"],
-        "lint": ["text"],
-        "typecheck": [],
+        "lint": on_windows(
+            ["text"],
+            [
+                "ocaml",
+                "text",
+            ],
+        ),
+        "typecheck": ["ocaml"],
     },
     owner = "sum_bench",
 )

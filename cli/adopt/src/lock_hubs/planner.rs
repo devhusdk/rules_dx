@@ -16,11 +16,14 @@ use dx_module_bazel::{
     Arg, ModuleError, ModuleFile, NewTag, Value, respell_rules_dx, rules_dx_repo_of_files,
 };
 use dx_platforms::RUST_TRIPLES;
+use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
 pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
     "composer", "luarocks", "dub", "zig", "swiftpm", "hex", "cabal", "opam", "cpan", "ruby",
 ];
+
+const NPMRC: &str = ".npmrc";
 
 struct Planner<'plan> {
     files: &'plan [&'plan ModuleFile],
@@ -305,10 +308,17 @@ impl Planner<'_> {
             let hub = npm_hub_name(npm, &dir, &|name| {
                 existing.contains(&name) || hubs.iter().any(|planned| planned == name)
             });
-            tags.push(tag(
-                "npm_translate_lock",
-                vec![("name", string(&hub)), ("pnpm_lock", string(&lock))],
-            ));
+            let mut attributes = vec![("name", string(&hub)), ("pnpm_lock", string(&lock))];
+            let npmrc = in_dir(&dir, NPMRC);
+            if self.exists(&npmrc) {
+                attributes.push(("npmrc", string(&dir_label(&dir, NPMRC))));
+                if git_ignores(self.root, Path::new(&npmrc)) {
+                    self.notes.push(format!(
+                        "{npmrc} is git-ignored, but {MODULE_FILE} has to name it; {hub} fails in a clone or CI without that file. Commit it without tokens, or create it there before Bazel runs"
+                    ));
+                }
+            }
+            tags.push(tag("npm_translate_lock", attributes));
             hubs.push(hub);
         }
         if tags.is_empty() {

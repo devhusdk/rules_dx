@@ -2,12 +2,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_nested_core::Case;
 use dx_nested_core::compose::Composed;
 use prebuilt_guard::{
-    BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, checks_alone_build,
-    command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
-    fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
-    linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
-    release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
-    unrecognized_linters, upstream_rust_repos, wrapper_build,
+    BundleTool, DOCS_FOREIGN, LinterClasses, TargetRoot, allowlist, bundle_tools,
+    checks_alone_build, command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos,
+    eager_repos, fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query,
+    lazy_repos, linter_repos, linters, missing_target_repos, problems, real_input,
+    recorded_rules_dx_inputs, release_platform, stale_repos, stub_bundle, stub_url,
+    target_guard_build, target_guard_bzl, unrecognized_linters, upstream_rust_repos, wrapper_build,
 };
 use repo_owners::RepoOwners;
 use std::env::consts::ARCH;
@@ -16,13 +16,84 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
+const CC_TOOLCHAIN_REPOS: &str = "llvm++";
+
+const CGO_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "cgo",
+    srcs = ["cgo.go"],
+    cgo = True,
+    importpath = "example.com/cgo",
+)
+"#;
+
+const CGO_ON_WINDOWS: &str = "cgo needs the MinGW (GNU) ABI on Windows, and the Windows toolchains of rules_dx use the MSVC ABI";
+
+const FIRST_CC_BUILD: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "first",
+    srcs = ["first.c"],
+)
+"#;
+
+const GO_BENCH_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_bench")
+
+go_bench(
+    name = "bench",
+    srcs = ["parse_test.go"],
+)
+"#;
+
+const GO_FUZZ_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_fuzz_test")
+
+go_fuzz_test(
+    name = "fuzz",
+    srcs = ["parse_test.go"],
+)
+"#;
+
+const GO_RUNNERS_TEST: &str = r#"package runners
+
+import "testing"
+
+func BenchmarkParse(b *testing.B) {}
+
+func FuzzParse(f *testing.F) { f.Fuzz(func(t *testing.T, data []byte) {}) }
+"#;
+
+const GEMS_BUILD: &str = r#"load("@@rules_dx++dx_pins+rules_ruby//ruby:defs.bzl", "rb_bundle_install")
+
+rb_bundle_install(
+    name = "gems",
+    gemfile = "Gemfile",
+    gemfile_lock = "Gemfile.lock",
+    gems = [],
+)
+"#;
+
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
+
+const RELEASED_TOOLS: &[&str] = &["dx", "gazelle", "launcher", "runtime"];
 
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
 
 const QUERY: &[&str] = &["query", "--color=no", "--curses=no", "--output=label"];
 
 const SETTINGS_LANGS: &[&str] = &["go", "python", "rust", "scala"];
+
+const CHECKS_IN_TURN: &[(&str, &[&str])] = &[
+    (
+        "//:all except kind(\"^_(markdown|yaml)_(format|lint|typecheck)_check rule$\", //:all)",
+        &[],
+    ),
+    (
+        "//:all except kind(\"^_yaml_(format|lint|typecheck)_check rule$\", //:all)",
+        &["javascript"],
+    ),
+    ("//:all", &["javascript", "python"]),
+];
 
 const NO_LANGUAGE_BUILD: &str = r#"load(":defs.bzl", "no_language")
 
@@ -92,18 +163,12 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
     let go_targets: Vec<&str> = names.go.split_whitespace().collect();
     let linters_in = |repos: &BTreeSet<String>| linter_repos(repos, &registry_linters, &go_targets);
-    plan_checks(&case, &langs[..1], "//:all");
-    let checked = fetched_repos(&external);
+    let foreign = foreign_linters_in_turn(&case, &langs);
+    let mut eager_alone = eager_checks_in_turn(&case, &lazy, &repo_owners(&rules), langs[0]);
+    let pins_load = loads_of_the_quality_pins(&case, langs[0]);
     assert!(
-        !linters_in(&checked).is_empty(),
+        !linters_in(&fetched_repos(&external)).is_empty(),
         "the checks of //:all fetched no linter"
-    );
-    let mut eager_alone = eager_repos(&checked, &lazy, &langs[..1]);
-    eager_alone.extend(
-        repo_owners(&rules)
-            .owned_by("rust", &checked)
-            .into_iter()
-            .map(|repo| format!("the {} checks fetch @@{repo}, which Rust owns", langs[0])),
     );
     expunge(&case);
     let queried = repos_after_query(&case, &external, "deps(//...)");
@@ -111,11 +176,13 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     expunge(&case);
     eager_alone.extend(eager_repos_in_turn(&case, &lazy, langs[0]));
     let checks_alone = repos_a_plain_query_of_the_checks_fetches(&case);
-    plan_build(&case, None, &["//..."]);
-    plain.extend(fetched_linter_problems(
-        "bazel build //...",
-        &linters_in(&fetched_repos(&external)),
-    ));
+    for command in ["build", "test", "coverage"] {
+        plan(&case, command, None, &["//..."]);
+        plain.extend(fetched_linter_problems(
+            &format!("bazel {command} //..."),
+            &linters_in(&fetched_repos(&external)),
+        ));
+    }
     let mut list_args = QUERY.to_vec();
     list_args.push("kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)");
     let listed = case.bazel(&list_args);
@@ -164,6 +231,8 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
     problems.extend(upstream_rust_repos(&run.stdout));
     let fetched = fetched_repos(&external);
+    problems.extend(foreign);
+    problems.extend(pins_load);
     problems.extend(eager_alone);
     problems.extend(checks_alone);
     problems.extend(plain);
@@ -190,6 +259,90 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         targeted.keys().cloned().collect::<Vec<_>>().join(", "),
         problems.join("\n")
     );
+}
+
+#[inline]
+pub fn commands_analyse_without_cc(var: &str) {
+    let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
+    let mut composed =
+        Composed::from_value(&guard.consumer).unwrap_or_else(|error| panic!("{var}: {error}"));
+    composed.preset.clear();
+    let _absent = composed
+        .files
+        .insert(dx_preset::PRESET_FILE.to_owned(), guard.dx_preset);
+    let rules = dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
+    let key = host().unwrap_or_else(|error| panic!("{error}"));
+    let platform = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
+    let consumer = |name: &str, tools: &[&str]| -> Case {
+        let host: BTreeMap<String, String> = tools
+            .iter()
+            .map(|tool| ((*tool).to_owned(), key.clone()))
+            .collect();
+        let pins = stub_pins(&host, &BTreeMap::new(), &[], platform);
+        Case::composed_consumer_at(name, &rules, &composed, &pins)
+    };
+    let cc_repos = |external: &Path| -> Vec<String> {
+        fetched_repos(external)
+            .into_iter()
+            .filter(|repo| repo.starts_with(CC_TOOLCHAIN_REPOS))
+            .collect()
+    };
+    let released = consumer("without_cc_released", RELEASED_TOOLS);
+    let released_external = external_dir(&released);
+    released.write("fuzz/parse_test.go", GO_RUNNERS_TEST);
+    released.write("fuzz/BUILD.bazel", GO_FUZZ_BUILD);
+    released.write("gems/Gemfile", "");
+    released.write("gems/Gemfile.lock", "");
+    released.write("gems/BUILD.bazel", GEMS_BUILD);
+    plan(
+        &released,
+        "build",
+        None,
+        &["//...", "//fuzz:fuzz", "//fuzz:fuzz_run"],
+    );
+    assert_eq!(
+        cc_repos(&released_external),
+        Vec::<String>::new(),
+        "a build without C fetches a C++ toolchain"
+    );
+    let case = consumer("without_cc", GAZELLE_TOOLS);
+    let external = external_dir(&case);
+    let commands = command_roots("@rules_dx", &guard.commands);
+    let patterns: Vec<&str> = commands.iter().map(String::as_str).collect();
+    plan(&case, "build", None, &patterns);
+    assert_ne!(
+        cc_repos(&external),
+        Vec::<String>::new(),
+        "the dx commands resolved no C++ toolchain"
+    );
+    case.write("bench/parse_test.go", GO_RUNNERS_TEST);
+    case.write("bench/BUILD.bazel", GO_BENCH_BUILD);
+    plan(&case, "build", None, &["//bench:bench"]);
+    case.write("cgo/cgo.go", "package cgo\n\nimport \"C\"\n");
+    case.write("cgo/BUILD.bazel", CGO_BUILD);
+    case.write(
+        "first/first.c",
+        "int first(void);\nint first(void) { return 1; }\n",
+    );
+    case.write("first/BUILD.bazel", FIRST_CC_BUILD);
+    for target in ["//cgo:cgo", "//first:first"] {
+        let stale = case.bazel(&["build", "--nobuild", target]);
+        let text = stale.combined();
+        assert!(!stale.status.success(), "{target}: {text}");
+        for step in ["dx init --apply", "dx.tools(language = \"cc\")"] {
+            assert!(text.contains(step), "{target} names no `{step}`: {text}");
+        }
+    }
+    let families = format!("--repo_env=DX_FAMILIES=cc,{}", guard.langs.join(","));
+    plan(&case, "build", Some(&families), &["//first:first"]);
+    if OS == "windows" {
+        let msvc = case.bazel(&["build", "--nobuild", &families, "//cgo:cgo"]);
+        let text = msvc.combined();
+        assert!(!msvc.status.success(), "//cgo:cgo: {text}");
+        assert!(text.contains(CGO_ON_WINDOWS), "//cgo:cgo: {text}");
+    } else {
+        plan(&case, "build", Some(&families), &["//cgo:cgo"]);
+    }
 }
 
 fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
@@ -300,7 +453,7 @@ fn eager_repos_in_turn(
     ];
     let mut problems = Vec::new();
     for (pattern, langs) in turns {
-        plan_build(case, settings_off(langs).as_deref(), &[pattern]);
+        plan(case, "build", settings_off(langs).as_deref(), &[pattern]);
         problems.extend(
             eager_repos(&fetched_repos(&external), lazy, langs)
                 .into_iter()
@@ -308,6 +461,104 @@ fn eager_repos_in_turn(
         );
     }
     problems
+}
+
+fn eager_checks_in_turn(
+    case: &Case,
+    lazy: &BTreeMap<String, BTreeSet<String>>,
+    owners: &RepoOwners,
+    root_lang: &str,
+) -> Vec<String> {
+    let external = external_dir(case);
+    let mut seen = BTreeSet::new();
+    let mut problems = Vec::new();
+    expunge(case);
+    for &(pattern, linter_langs) in CHECKS_IN_TURN {
+        plan_checks(case, &[root_lang], pattern);
+        let fetched = fetched_repos(&external);
+        let added: BTreeSet<String> = fetched.difference(&seen).cloned().collect();
+        let langs = [&[root_lang], linter_langs].concat();
+        problems.extend(
+            eager_repos(&added, lazy, &langs)
+                .into_iter()
+                .map(|problem| format!("the checks of {pattern}: {problem}")),
+        );
+        problems.extend(
+            owners
+                .owned_by("rust", &added)
+                .into_iter()
+                .map(|repo| format!("the checks of {pattern} fetch @@{repo}, which Rust owns")),
+        );
+        seen = fetched;
+    }
+    problems
+}
+
+fn found_linters(case: &Case) -> (LinterClasses, BTreeMap<String, BTreeSet<String>>) {
+    let registry = linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
+    let classes = LinterClasses::parse(&runfile("DX_LINTER_CLASSES"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let go = runfile("DX_PREBUILT_GO_HUB_TARGETS");
+    let go_targets: Vec<&str> = go.split_whitespace().collect();
+    let found = linter_repos(&fetched_repos(&external_dir(case)), &registry, &go_targets);
+    (classes, found)
+}
+
+#[inline]
+#[must_use]
+pub fn fetched_linter_of(case: &Case, lang: &str, capability: &str) -> bool {
+    let (classes, found) = found_linters(case);
+    classes
+        .serves(lang, capability, &found)
+        .unwrap_or_else(|error| panic!("{error}"))
+}
+
+#[inline]
+#[must_use]
+pub fn foreign_linters(case: &Case, lang: &str) -> Vec<String> {
+    let (classes, found) = found_linters(case);
+    assert!(!found.is_empty(), "the {lang} checks fetched no linter");
+    classes
+        .foreign_linter_problems(lang, &found)
+        .unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn foreign_linters_in_turn(case: &Case, consumer_langs: &[&str]) -> Vec<String> {
+    let root_lang = consumer_langs[0];
+    let mut problems = Vec::new();
+    for &lang in consumer_langs {
+        expunge(case);
+        let (package, langs) = if lang == root_lang {
+            ("//:all".to_owned(), vec![root_lang])
+        } else {
+            (format!("//{lang}:all"), vec![root_lang, lang])
+        };
+        plan_checks(
+            case,
+            &langs,
+            &format!("kind(\"^_{lang}_(format|lint|typecheck)_check rule$\", {package})"),
+        );
+        problems.extend(foreign_linters(case, lang));
+    }
+    problems
+}
+
+fn loads_of_the_quality_pins(case: &Case, lang: &str) -> Option<String> {
+    let off = settings_off(&[lang]);
+    let mut args = QUERY.to_vec();
+    args.extend(off.as_deref());
+    args.push("loadfiles(//:all)");
+    let run = case.bazel(&args);
+    assert!(run.status.success(), "bazel query: {}", run.combined());
+    let files: Vec<&str> = run.stdout.split_whitespace().collect();
+    assert!(
+        files.iter().any(|file| file.ends_with("//core:defs.bzl")),
+        "the consumer does not load core:defs.bzl"
+    );
+    files
+        .iter()
+        .find(|file| file.ends_with("//core:quality_pins_data.bzl"))
+        .map(|file| format!("a consumer package loads {file}, the pins of every quality tool"))
 }
 
 fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
@@ -324,7 +575,7 @@ fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
     );
     let checks: Vec<&str> = listed.stdout.split_whitespace().collect();
     assert!(!checks.is_empty(), "{pattern} has no check target");
-    plan_build(case, off.as_deref(), &checks);
+    plan(case, "build", off.as_deref(), &checks);
 }
 
 fn expunge(case: &Case) {
@@ -370,13 +621,13 @@ fn repos_a_plain_query_of_the_checks_fetches(case: &Case) -> Vec<String> {
         .collect()
 }
 
-fn plan_build(case: &Case, flag: Option<&str>, patterns: &[&str]) {
+fn plan(case: &Case, command: &str, flag: Option<&str>, patterns: &[&str]) {
     // Why: analysis fetches every repository of a build, and the stub pins cannot run. A cquery would also analyse the manual targets that a plain build skips.
-    let mut args = vec!["build", "--nobuild"];
+    let mut args = vec![command, "--nobuild"];
     args.extend(flag);
     args.extend(patterns);
     let run = case.bazel(&args);
-    assert!(run.status.success(), "bazel build: {}", run.combined());
+    assert!(run.status.success(), "bazel {command}: {}", run.combined());
 }
 
 #[inline]

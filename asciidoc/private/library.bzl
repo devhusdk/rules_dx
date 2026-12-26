@@ -4,8 +4,10 @@ load("//core:wrapper.bzl", "dx_source_library")
 
 visibility("private")
 
+ASCIIDOC = "asciidoc"
+
 asciidoc_library = dx_source_library(
-    "asciidoc",
+    ASCIIDOC,
     ["adoc", "asciidoc", "asc"],
     "AsciiDoc",
 )

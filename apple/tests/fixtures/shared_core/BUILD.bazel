@@ -1,13 +1,9 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//apple:defs.bzl", "apple_ios_xcframework")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_binary", "rust_static_library")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 _MACOS_ARM64 = platform_constraints("macos_arm64")
 
@@ -49,4 +45,10 @@ build_test(
         ":core_cli",
         ":core_framework",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

@@ -1,13 +1,9 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", upstream_rust_library = "rust_library", upstream_rust_test = "rust_test")
+load("//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 write_file(
     name = "data",
@@ -82,4 +78,10 @@ upstream_rust_test(
     crate = ":native_library",
     edition = "2024",
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

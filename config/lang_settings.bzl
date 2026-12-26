@@ -1,4 +1,4 @@
-"""Creates @dx_lang_settings, whose defs.bzl lists the languages whose rule set settings no shared transition names, and whose scala.bzl holds the Scala versions."""
+"""Creates @dx_lang_settings, whose defs.bzl lists the languages whose rule set settings no shared transition names, whose scala.bzl holds the Scala versions, and whose families.bzl holds the languages of the workspace."""
 
 visibility(["//config/tests"])
 
@@ -25,16 +25,20 @@ def scala_versions_bzl(value):
     """Returns scala.bzl for a DX_LANG_SETTINGS_OFF value."""
     return '"""The Scala versions."""\n\n' + (_NO_SCALA if "scala" in _langs_off(value) else _SCALA)
 
+def _families_bzl(value):
+    return '"""The languages of the workspace, separated by commas."""\n\nFAMILIES = {}\n'.format(json.encode(value or ""))
+
 def _dx_lang_settings_impl(rctx):
     rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", 'exports_files(["defs.bzl", "scala.bzl"])\n')
+    rctx.file("BUILD.bazel", 'exports_files(["defs.bzl", "families.bzl", "scala.bzl"])\n')
     off = rctx.getenv("DX_LANG_SETTINGS_OFF")
     rctx.file("defs.bzl", lang_settings_bzl(off))
+    rctx.file("families.bzl", _families_bzl(rctx.getenv("DX_FAMILIES")))
     rctx.file("scala.bzl", scala_versions_bzl(off))
     return rctx.repo_metadata(reproducible = True)
 
 dx_lang_settings = repository_rule(
     implementation = _dx_lang_settings_impl,
-    environ = ["DX_LANG_SETTINGS_OFF"],
-    doc = "Sets SETTINGS_OFF in defs.bzl to the languages --repo_env=DX_LANG_SETTINGS_OFF lists. With scala listed, scala.bzl has no Scala version and does not load @rules_scala_config.",
+    environ = ["DX_FAMILIES", "DX_LANG_SETTINGS_OFF"],
+    doc = "Sets SETTINGS_OFF in defs.bzl to the languages --repo_env=DX_LANG_SETTINGS_OFF lists. With scala listed, scala.bzl has no Scala version and does not load @rules_scala_config. FAMILIES in families.bzl is the value of --repo_env=DX_FAMILIES.",
 )

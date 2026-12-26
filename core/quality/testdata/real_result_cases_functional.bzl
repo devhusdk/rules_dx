@@ -52,6 +52,7 @@ FUNCTIONAL_CASES = [
         "absent": ["unused variable", "Fatal error"],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_x86_64": True,
     },
     {
         "name": "real_result_ocaml_dirty",
@@ -64,6 +65,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_x86_64": True,
     },
     {
         "name": "real_result_ocaml_dirty_test",
@@ -76,6 +78,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_x86_64": True,
     },
     {
         "name": "real_result_ghc_clean",
@@ -126,6 +129,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_x86_64": True,
     },
     {
         "name": "real_result_weeder_clean",

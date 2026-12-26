@@ -16,7 +16,12 @@ func adoption(args language.GenerateArgs) common.Adoption {
 		Judged: []string{"config", "declaration_srcs", "extends", "node_modules", "node_options", "package_json", "transpiler", "tsconfig"},
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
 			compiledElsewhere := r.Attr("library") != nil
-			return naming.ReadWritten(args, files, func(string, []common.ImportRef) bool { return compiledElsewhere })
+			return naming.ReadWritten(args, files, func(_ string, refs []common.ImportRef) []common.ImportRef {
+				if compiledElsewhere {
+					return nil
+				}
+				return refs
+			})
 		},
 	}
 }

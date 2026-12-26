@@ -1,6 +1,6 @@
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//cc/tests/fixtures/c_app:__subpackages__"])
 
@@ -58,11 +58,19 @@ cc_test(
     deps = [":store"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = [
-        "//tools/ci:__pkg__",
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = [
+        "malformed/fractional.json",
+        "malformed/huge.json",
+        "malformed/negative.json",
+        "malformed/wrong_type.json",
+        "stock.json",
     ],
 )

@@ -63,6 +63,7 @@ jobs:
       - name: Unpack the source archive
         run: tar -xzf "${RUNNER_TEMP}/bundle/rules_dx.tar.gz" --one-top-level="${RUNNER_TEMP}/rules_dx" --strip-components=1
       - name: Run dx in the repository
+        timeout-minutes: 330
         env:
           REPO: ${{ matrix.repo }}
         run: bash "${RUNNER_TEMP}/rules_dx/tools/ci/outside_repos/run.sh"

@@ -1255,7 +1255,11 @@ fn verify_rejects_missing_duplicate_unknown_and_malformed_records() {
     assert_eq!(
         release.errors(),
         [
-            format!("cannot read {}: {}", dir.display(), read_error(&dir)),
+            format!(
+                "cannot read {}: {}; rename or remove the folder with this name",
+                dir.display(),
+                read_error(&dir)
+            ),
             unknown_field,
             no_record
         ]

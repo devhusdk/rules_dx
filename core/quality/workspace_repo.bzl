@@ -403,11 +403,11 @@ def owned_folders(names, owned):
     return folders
 
 def _bind(rctx, tool, owned):
-    """Returns the tool_binding() of a tool, or None when the user owns no config of it."""
+    """Returns the tool_binding() of a tool, or None when the user owns no config of it. A tool with a root_key matches paths from the folder of its root config, so it gets the root that dx makes instead of None."""
     names = config_candidates(tool.config)
     root = owned_root(names, owned)
     folders = owned_folders(names, owned) if tool.config.extend_base and not tool.config.root_only else {}
-    if not root and not folders:
+    if not root and not folders and not tool.config.root_key:
         return None
     given = [] if root else [root_name(tool)]
     nested = {folder: _binding(rctx, tool, path, given) for folder, path in folders.items()}
@@ -477,5 +477,5 @@ dx_workspace_repo = repository_rule(
         "policy": attr.string(default = "{}", doc = "JSON of the tools of each family that differs from the curated defaults."),
     },
     environ = ["DX_CONFIGS", "DX_FAMILIES"],
-    doc = "Binds the policy and the tool configs that `dx` lists in .dx/bazelrc for the families it lists there; without --repo_env=DX_FAMILIES it binds no config and turns no tool off.",
+    doc = "Binds the policy and the tool configs that `dx` lists in .dx/bazelrc for the families it lists there, and a root config for a tool that needs one; without --repo_env=DX_FAMILIES it binds no config and turns no tool off.",
 )

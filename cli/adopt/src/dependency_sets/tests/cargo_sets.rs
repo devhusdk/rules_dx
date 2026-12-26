@@ -75,8 +75,8 @@ fn cargo_hubs_resolve_by_their_visible_name_and_refuse_everything_else() {
         fs::write(scratch.path().join(MODULE_BAZEL), hub(import)).expect("module");
         assert_eq!(check_backend_settings(scratch.path(), &crates), Ok(()));
         assert_eq!(
-            cargo_fetch_repository(scratch.path(), &crates).as_deref(),
-            Some(visible)
+            cargo_fetch_repository(scratch.path(), &crates),
+            Ok(Some(visible.to_owned()))
         );
     }
     assert!(cargo_hub_detail(CARGO_EXT, &crates).contains("no crate.from_cargo"));
@@ -196,5 +196,73 @@ fn cargo_packages_use_the_crate_charset() {
             }),
             "{package}"
         );
+    }
+}
+
+#[test]
+fn a_cargo_fetch_repository_is_unknown_only_without_a_module_file_or_a_fitting_hub() {
+    let registry = cargo_sets();
+    let crates = ResolvedSet::of(registry.find("crates").expect("crates"));
+    let manifest = "apps/rs/Cargo.toml";
+    let hub = format!(
+        "{CARGO_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//apps/rs:Cargo.lock\", cargo_toml = \"//apps/rs:Cargo.toml\")\nuse_repo(crate, \"crates\")\n"
+    );
+    let computed = format!("{CARGO_EXT}crate.from_cargo(name = NAME)\n");
+    let package = b"[package]\nname = \"a\"\n".as_slice();
+    let cases = [
+        ("no module file", None, package, Ok(None)),
+        ("no hub", Some(CARGO_EXT.as_bytes()), package, Ok(None)),
+        (
+            "a hub",
+            Some(hub.as_bytes()),
+            package,
+            Ok(Some("crates".to_owned())),
+        ),
+        (
+            "a broken module file",
+            Some(b"crate = = 1\n".as_slice()),
+            package,
+            Err(Some(MODULE_BAZEL)),
+        ),
+        (
+            "a computed hub",
+            Some(computed.as_bytes()),
+            package,
+            Err(None),
+        ),
+        (
+            "a broken manifest",
+            Some(hub.as_bytes()),
+            b"[package\n",
+            Err(Some(manifest)),
+        ),
+        (
+            "an unreadable manifest",
+            Some(hub.as_bytes()),
+            b"# caf\xe9\n",
+            Err(Some(manifest)),
+        ),
+    ];
+    for (name, module, cargo_toml, want) in cases {
+        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-cargo-fetch-");
+        let root = scratch.path();
+        if let Some(bytes) = module {
+            fs::write(root.join(MODULE_BAZEL), bytes).expect(name);
+        }
+        drop(dx_testing::write_at(root, manifest, cargo_toml));
+        match (cargo_fetch_repository(root, &crates), want) {
+            (Ok(found), Ok(wanted)) => assert_eq!(found, wanted, "{name}"),
+            (Err(error), Err(Some(path))) => {
+                assert!(
+                    error.to_string().contains(path)
+                        || error
+                            .location()
+                            .is_some_and(|location| location.file() == path),
+                    "{name}: {error}"
+                );
+            }
+            (Err(_), Err(None)) => {}
+            (found, wanted) => panic!("{name}: {found:?}, not {wanted:?}"),
+        }
     }
 }

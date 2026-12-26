@@ -3,7 +3,9 @@
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
+load("//core/quality:root_config.bzl", "base_path")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
+load("//core/quality:tools.bzl", "TOOLS")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES")
 
 visibility(["//core/quality", "//javascript/private/quality", "//typescript/private/quality"])
@@ -50,6 +52,12 @@ _DECLARATIONS = tuple(TS_DECLARATION_SUFFIXES)
 _JS_EXTENSIONS = ("js", "jsx", "mjs", "cjs")
 
 _EXTENSIONS = _JS_EXTENSIONS + ("ts", "tsx", "mts", "cts")
+
+_SHIPPED_BASES = "".join([
+    'declare module "*/%s" { const config: any[]; export default config }\n' % base_path(tool)
+    for tool in TOOLS
+    if base_path(tool) and base_path(tool).endswith(tuple(["." + extension for extension in _JS_EXTENSIONS]))
+])
 
 def _launcher(ctx, framework):
     checker = {
@@ -114,7 +122,11 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_deps):
     options = {"noEmit": True}
     if framework != None or any([f.extension in _JS_EXTENSIONS for f in files]):
         options |= {"allowJs": True, "checkJs": True, "isolatedDeclarations": False}
-    extra = []
+
+    # Why: no action has the base that `dx sync` writes, so tsc cannot resolve the import of it in a root config.
+    bases = ctx.actions.declare_file("dx_tsc/%s.bases.d.ts" % name)
+    ctx.actions.write(bases, _SHIPPED_BASES)
+    extra = [bases]
     if framework == "mdx":
         options["jsx"] = "preserve"
 

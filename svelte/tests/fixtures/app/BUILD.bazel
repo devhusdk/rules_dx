@@ -1,6 +1,5 @@
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
-load("//core:defs.bzl", "html_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
 load("//svelte:defs.bzl", "svelte_build", "svelte_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 
@@ -52,9 +51,13 @@ html_library(
     srcs = ["index.html"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
 )

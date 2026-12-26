@@ -556,14 +556,6 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
 
 pub const DEFAULT_REPO: &str = "rules_dx";
 
-const CC_OFF_FLAGS: [&str; 5] = [
-    "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
-    "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --repo_env=DX_CC_TOOLCHAINS=off",
-    "common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
-];
-
 const SETTINGS_OFF_FLAG: &str = "common --repo_env=DX_LANG_SETTINGS_OFF=";
 
 const USER_BAZELRC: &str = "user.bazelrc";
@@ -648,17 +640,6 @@ pub fn page() -> String {
             let (flag, comment) = (&entry.0, &entry.1);
             writeln!(out, "| `{flag}` | {comment} |").unwrap_or_default();
         }
-    }
-    out
-}
-
-#[must_use]
-#[inline]
-pub fn render_cc_off(repo: &str) -> String {
-    let mut out = String::from("\n# No family needs a C or C++ toolchain.\n");
-    for flag in CC_OFF_FLAGS {
-        out.push_str(&flag.replace("@rules_dx//", &format!("@{repo}//")));
-        out.push('\n');
     }
     out
 }
@@ -1236,7 +1217,6 @@ mod tests {
     fn no_rc_the_preset_writes_or_the_repo_uses_defines_a_remote_executor() {
         for rc in [
             render(DEFAULT_REPO),
-            render_cc_off(DEFAULT_REPO),
             include_str!("../../../.bazelrc").to_owned(),
         ] {
             assert_eq!(executor_settings(&rc), Vec::<String>::new());

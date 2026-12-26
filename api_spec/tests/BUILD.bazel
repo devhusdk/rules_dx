@@ -1,10 +1,10 @@
 # gazelle:ignore
 load("@dx_crates//api_spec_tests:data.bzl", "all_crate_deps")
 load("//api_spec:defs.bzl", "api_spec_go_client", "api_spec_library", "api_spec_python_client", "api_spec_rust_client", "api_spec_typescript_client")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:defs.bzl", "json_library", "starlark_library", "toml_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//go:defs.bzl", "go_library")
@@ -212,17 +212,16 @@ api_spec_typescript_client(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = case + "_test",
-    expected_failure_substring = substring,
-    target = case + "_client",
-) for case, substring in {
-    "multi_root_go": "api_spec_go_client //api_spec/tests:multi_root_go_client: ",
-    "wrong_root": "is not a root of",
-    "wrong_root_go": "api_spec_go_client //api_spec/tests:wrong_root_go_client: root ",
-    "wrong_root_python": "api_spec_python_client //api_spec/tests:wrong_root_python_client: root ",
-    "wrong_root_rust": "api_spec_rust_client //api_spec/tests:wrong_root_rust_client: root ",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "multi_root_go_test": (":multi_root_go_client", "api_spec_go_client //api_spec/tests:multi_root_go_client: "),
+        "wrong_root_test": (":wrong_root_client", "is not a root of"),
+        "wrong_root_go_test": (":wrong_root_go_client", "api_spec_go_client //api_spec/tests:wrong_root_go_client: root "),
+        "wrong_root_python_test": (":wrong_root_python_client", "api_spec_python_client //api_spec/tests:wrong_root_python_client: root "),
+        "wrong_root_rust_test": (":wrong_root_rust_client", "api_spec_rust_client //api_spec/tests:wrong_root_rust_client: root "),
+    },
+)
 
 api_spec_library(
     name = "multi_root_spec",
@@ -309,15 +308,25 @@ check_results_tests(
     owner = "spec",
 )
 
-real_source_target(
-    name = "corpus_sources",
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
+    srcs = [
         "BUILD.bazel",
         "codegen_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["tsconfig.json"],
+)

@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality:policy.bzl", "quality_family")
 
 package(default_visibility = [
@@ -9,7 +10,6 @@ package(default_visibility = [
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/fixtures/consumer_policy:__pkg__",
     ],
@@ -63,4 +63,10 @@ rust_library(
     name = "strict_clean",
     srcs = ["strict_clean.rs"],
     edition = "2021",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

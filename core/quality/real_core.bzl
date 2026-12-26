@@ -694,11 +694,10 @@ RealClassInfo = provider(
 
 _UNCLASSIFIED = RealClassInfo(direct_files = {}, path_to_file = {}, resolved = {}, failures = {})
 
-def real_config_targets(target, ctx, tools, what):
-    """Returns tool ID to the config Target the aspect's target uses: aspect_hints, then the target itself when it is the tool's config, then the policy, then the tools' config flags."""
+def real_config_targets(ctx, tools, what):
+    """Returns tool ID to the config Target the aspect's target uses: aspect_hints, then the policy, then the tools' config flags."""
     flags = [getattr(ctx.attr, "_" + tool + "_config") for tool in tools if takes_config(tool)]
-    own = {target[DxNativeConfigInfo].tool_id: target} if DxNativeConfigInfo in target else {}
-    return bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags) | own, what)
+    return bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), what)
 
 def _real_classify_impl(target, ctx):
     if target.label.repo_name != "" or QualitySourcesInfo not in target:
@@ -908,7 +907,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         notes += real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
         stage_tools = [stage["tool"] for stage in resolved]
 
-    bound_targets = collect_native_configs([], stage_tools, str(target.label), real_config_targets(target, ctx, stage_tools, str(target.label)))
+    bound_targets = collect_native_configs([], stage_tools, str(target.label), real_config_targets(ctx, stage_tools, str(target.label)))
     configs_by_tool = {tool: t[DxNativeConfigInfo] for tool, t in bound_targets.items()}
     resolved = _without_own_config(resolved, configs_by_tool, path_to_file)
     stage_tools = [stage["tool"] for stage in resolved]

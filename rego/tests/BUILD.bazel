@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
@@ -39,10 +39,12 @@ rego_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "non_rego_src_fails",
-    expected_failure_substring = "notes.txt",
-    target = ":bad_src",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "non_rego_src_fails": (":bad_src", "notes.txt"),
+        "no_srcs_names_the_target": (":no_srcs", "//rego/tests:no_srcs: needs srcs."),
+    },
 )
 
 rego_exec(
@@ -50,12 +52,6 @@ rego_exec(
     testonly = True,
     srcs = [],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "no_srcs_names_the_target",
-    expected_failure_substring = "//rego/tests:no_srcs: needs srcs.",
-    target = ":no_srcs",
 )
 
 rego_test(

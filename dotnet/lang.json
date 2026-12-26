@@ -18,6 +18,7 @@
 		"dotnet_fuzz": {
 			"title": ".NET fuzzing",
 			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+			"evidence": { "ours": 20156 },
 			"reason": "rules_dx builds the libfuzzer-dotnet driver for Linux and macOS only"
 		}
 	},

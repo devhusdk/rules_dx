@@ -66,21 +66,27 @@ def pypi_unit_tests(name):
         ],
     )
 
-def _attestations_unavailable_impl(env, target):
-    asserts.true(env, DxUnavailableToolInfo in target, "want DxUnavailableToolInfo where cryptography has no wheel")
+def _attestations_unavailable(env, target, package):
+    asserts.true(env, DxUnavailableToolInfo in target, "want DxUnavailableToolInfo where {} has no wheel".format(package))
     message = target[DxUnavailableToolInfo].message
-    asserts.true(env, message.startswith("not supported on ") and ". Reason: cryptography" in message, "want the platform and the wheel reason, got: " + message)
+    asserts.true(env, message.startswith("not supported on ") and ". Reason: " + package in message, "want the platform and the wheel reason, got: " + message)
+
+def _attestations_macos_x86_64_impl(env, target):
+    _attestations_unavailable(env, target, "cryptography")
+
+def _attestations_windows_arm64_impl(env, target):
+    _attestations_unavailable(env, target, "rfc3161-client")
 
 def _attestations_available_impl(env, target):
     asserts.false(env, DxUnavailableToolInfo in target, "want the pinned pypi-attestations on linux_x86_64")
 
 _attestations_macos_x86_64_test = platform_target_test(
-    _attestations_unavailable_impl,
+    _attestations_macos_x86_64_impl,
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:macos_x86_64"))},
 )
 
 _attestations_windows_arm64_test = platform_target_test(
-    _attestations_unavailable_impl,
+    _attestations_windows_arm64_impl,
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:windows_arm64"))},
 )
 

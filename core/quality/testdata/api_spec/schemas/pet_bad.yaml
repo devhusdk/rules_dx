@@ -1,5 +1,6 @@
+---
 Pet:
-  type: object
   properties:
     id:
       type: 7
+  type: object

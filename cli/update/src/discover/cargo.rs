@@ -1,4 +1,6 @@
-use super::{Candidate, Fetch, Findings, LookupError, Scope, github_repo, wanted};
+use super::{
+    Candidate, Fetch, Findings, LookupError, ParseFault, Scope, github_repo, toml_document, wanted,
+};
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
 use semver::{Version, VersionReq};
@@ -24,9 +26,14 @@ pub struct IndexEntry {
 }
 
 #[inline]
+pub fn manifest(text: &str) -> Result<DocumentMut, ParseFault> {
+    toml_document(text)
+}
+
+#[inline]
 pub fn outdated(
     set: &str,
-    manifests: &[String],
+    manifests: &[DocumentMut],
     scope: Scope<'_>,
     prereleases: bool,
     base: &str,
@@ -35,10 +42,7 @@ pub fn outdated(
 ) -> Findings {
     let mut found = Findings::default();
     let mut wanted_reqs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for text in manifests {
-        let Ok(doc) = text.parse::<DocumentMut>() else {
-            continue;
-        };
+    for doc in manifests {
         collect(doc.as_table(), &mut wanted_reqs);
     }
     for (name, reqs) in wanted_reqs {
@@ -273,7 +277,7 @@ wsdep = "1.0"
     fn run_with(only: &[String], prereleases: bool) -> Findings {
         outdated(
             "cargo",
-            &[MANIFEST.to_owned()],
+            &[manifest(MANIFEST).expect("manifest")],
             Scope::public(only),
             prereleases,
             DEFAULT_BASE,

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_proc_macro", dx_rust_test = "rust_test")
 load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_test", upstream_rust_proc_macro = "rust_proc_macro")
 load("@rules_rust//rust/private:rust.bzl", raw_rust_proc_macro = "rust_proc_macro")
@@ -9,10 +10,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//rust/tests:__pkg__",
-    ],
+    visibility = ["//rust/tests:__pkg__"],
 )
 
 rust_library(
@@ -125,4 +123,9 @@ rust_library(
     edition = "2024",
     tags = ["manual"],
     deps = [":raw_macro"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

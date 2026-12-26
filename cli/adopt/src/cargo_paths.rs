@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use dx_atomic_fs::path_io::if_exists;
 
 use crate::AdoptError;
-use crate::module_pin::{read_error, toml_table};
+use crate::module_pin::{list_error, read_error, toml_table};
 
 const MANIFEST: &str = "Cargo.toml";
 
@@ -118,7 +118,9 @@ impl Walk {
     fn table(&self, dir: &Path) -> Result<Option<toml::Table>, AdoptError> {
         let path = dir.join(MANIFEST);
         let shown = dx_path::posix(path.strip_prefix(&self.root).unwrap_or(&path));
-        let Some(text) = if_exists(fs::read_to_string(&path)).map_err(read_error(&shown))? else {
+        let Some(text) =
+            if_exists(fs::read_to_string(&path)).map_err(read_error(&self.root, &shown))?
+        else {
             return Ok(None);
         };
         toml_table(&shown, &text).map(Some)
@@ -128,7 +130,7 @@ impl Walk {
         self.table(dir)?.ok_or_else(|| {
             let path = dir.join(MANIFEST);
             let shown = dx_path::posix(path.strip_prefix(&self.root).unwrap_or(&path));
-            read_error(&shown)(io::Error::from(io::ErrorKind::NotFound))
+            read_error(&self.root, &shown)(io::Error::from(io::ErrorKind::NotFound))
         })
     }
 
@@ -165,7 +167,7 @@ pub fn cargo_path_crates(
     workspace: &Path,
     manifests: &[String],
 ) -> Result<Vec<PathCrate>, AdoptError> {
-    let root = fs::canonicalize(workspace).map_err(read_error("."))?;
+    let root = fs::canonicalize(workspace).map_err(list_error("."))?;
     let walk = Walk { root };
     let mut open = Vec::new();
     for manifest in manifests {
@@ -186,7 +188,7 @@ pub fn cargo_path_crates(
             continue;
         }
         let table = walk.needed_table(&dir)?;
-        let real = fs::canonicalize(&dir).map_err(read_error(&dx_path::posix(&dir)))?;
+        let real = fs::canonicalize(&dir).map_err(list_error(&dx_path::posix(&dir)))?;
         let is_inside = real.starts_with(&walk.root);
         let home = walk.workspace_root(&dir, &table)?;
         let home_table = home.as_ref().map(|found| &found.1);

@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -186,7 +187,7 @@ typescript_library(
 		name, lang, build, deps string
 		files                   map[string]string
 		want, dropped           string
-		notices                 []string
+		notices, refused        []string
 	}
 	cases := []depsCase{
 		{name: "missing", lang: "javascript", build: jsLibrary, files: jsFiles, want: one("deps"), dropped: one("deps")},
@@ -221,12 +222,65 @@ typescript_library(
 	for _, source := range []string{
 		"import(name);\n", "require(name);\n", "require.resolve(name);\n", "import.meta.resolve(name);\n", "new URL(name, import.meta.url);\n",
 		"import(`${name}.js`);\n", "import(\"./\" + name);\n", "import.meta.glob(\"./*.js\");\n",
+		"require.context(\"./locales\", true);\n", "import.meta.webpackContext(\"./locales\");\n", "import.meta.glob(\"/pkg/demo/{core,extra}.js\");\n",
+		"import.meta.glob(\"/src/*.js\");\n", "import.meta.glob(\"@demo/*.js\");\n", "import.meta.glob([\"/src/*.js\", \"!/src/a.js\"]);\n",
+		"const pages = \"@demo/*.js\";\nload(pages);\n", "const pages = `/src/**/*.js`;\nload(pages);\n",
 	} {
 		cases = append(cases, depsCase{
 			name: "computed by " + strings.TrimSpace(source), lang: "javascript", build: jsLibrary, deps: two("deps"), want: two("deps"), dropped: two("deps"),
 			files: map[string]string{"core.js": "export {};\n", "extra.js": "export {};\n", "a.js": source, "b.js": "export {};\n"},
 		})
 	}
+	for _, source := range []string{
+		"(require as any).context(\"./locales\");\n", "import.meta.glob<Page>(\"/src/*.ts\");\n", "const pages: string = \"@demo/*.ts\";\nload(pages);\n",
+	} {
+		cases = append(cases, depsCase{
+			name: "computed by " + strings.TrimSpace(source), lang: "typescript", build: tsLibrary, deps: two("deps"), want: two("deps"), dropped: two("deps"),
+			files: map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": source, "b.ts": "export {};\n"},
+		})
+	}
+	holder := func(lang, ext string) string {
+		return lang + "_library(\n    name = \"a\",\n    srcs = [\"a." + ext + "\"],\n    visibility = [\"//visibility:public\"],\n    deps = [\":core\"],\n)\n\n"
+	}
+	eslint := javascript + "javascript" + strings.NewReplacer("a.%s", "b.js", "b.%s", "eslint.config.mjs").Replace(library)
+	configured := func(source string) map[string]string {
+		return map[string]string{
+			"core.js": "export {};\n", "extra.js": "export {};\n", "b.js": "export {};\n", "eslint.config.mjs": source,
+			"../../.gitignore": "/eslint.config.mjs\n", "../../eslint.config.mjs": "import \"./.cache/dx/config/eslint/base.mjs\";\n",
+		}
+	}
+	held, both := "    deps = [\":a\"],\n", "    deps = [\n        \":a\",\n        \":core\",\n    ],\n"
+	cases = append(cases,
+		depsCase{
+			name: "a library that holds a file of this one", lang: "javascript", build: javascript + holder("javascript", "js") + "javascript" + strings.ReplaceAll(library, "%s", "js"),
+			files: map[string]string{"core.js": "export {};\n", "extra.js": "export {};\n", "a.js": "import \"./core.js\";\n", "b.js": "export {};\n"}, deps: held, want: held, dropped: held,
+		},
+		depsCase{
+			name: "a library that holds a file of this one", lang: "typescript", build: typescript + holder("typescript", "ts") + "typescript" + strings.ReplaceAll(library, "%s", "ts"),
+			files: map[string]string{"../../tsconfig.json": "{}\n", "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./core\";\n", "b.ts": "export {};\n"}, deps: held, want: both, dropped: both,
+		},
+		depsCase{
+			name: "missing beside the synced base", lang: "javascript", build: eslint, want: one("deps"), dropped: one("deps"),
+			files: configured("import \"../../.cache/dx/config/eslint/base.mjs\";\nimport \"./core.js\";\n"),
+		},
+		depsCase{
+			name: "unneeded beside the synced base", lang: "javascript", build: eslint, deps: two("deps"), want: two("deps"), dropped: one("deps"), notices: []string{"javascript" + unneeded},
+			files: configured("import \"../../.cache/dx/config/eslint/base.mjs\";\nimport \"./core.js\";\n"),
+		},
+		depsCase{
+			name: "missing beside the config that sync writes", lang: "javascript", build: eslint, want: one("deps"), dropped: one("deps"),
+			files: configured("import \"../../eslint.config.mjs\";\nimport \"./core.js\";\n"),
+		},
+		depsCase{
+			name: "missing, and it reaches the synced base", lang: "javascript", build: jsLibrary, want: one("deps"), dropped: one("deps"),
+			files: map[string]string{"core.js": "import \"../../.cache/dx/config/eslint/base.mjs\";\n", "extra.js": "export {};\n", "a.js": "import \"./core.js\";\n", "b.js": "export {};\n"},
+		},
+		depsCase{
+			name: "unresolved beside the config that sync writes", lang: "javascript", build: eslint, deps: one("deps"), want: one("deps"), dropped: one("deps"),
+			files:   configured("import \"../../eslint.config.mjs\";\nimport \"./core.js\";\nimport \"./gone.js\";\n"),
+			refused: []string{`javascript: //pkg/demo:ui: unresolved import "pkg/demo/gone"; add a local one-source library or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index); or add "# gazelle:dx_ignore_import javascript pkg/demo/gone" to pkg/demo/BUILD.bazel`},
+		},
+	)
 	for _, tc := range cases {
 		for _, drop := range []bool{false, true} {
 			name := tc.lang + ": " + tc.name
@@ -234,10 +288,10 @@ typescript_library(
 				name += ", drop"
 			}
 			t.Run(name, func(t *testing.T) {
-				want, notices := tc.want, tc.notices
+				want, notices := tc.want, slices.Concat(tc.notices, tc.refused)
 				if drop {
 					t.Setenv(common.EnvDropDeps, "1")
-					want, notices = tc.dropped, nil
+					want, notices = tc.dropped, tc.refused
 				}
 				fixture.Rerun(t, composedByName()[tc.lang], tc.build+tc.deps+")\n", fixture.Step{
 					Write: tc.files, Resolved: tc.build + want + ")\n", Notices: notices,

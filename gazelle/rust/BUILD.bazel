@@ -33,6 +33,7 @@ write_file(
 go_library(
     name = "rust",
     srcs = [
+        "adopt.go",
         "cargo.go",
         "cargo_lock.go",
         "cargo_toml.go",

@@ -135,7 +135,7 @@ func (l *SingleLang) KnownDirectives() []string {
 
 func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 	ConfigureExcludes(c, rel, f)
-	configureBuildGraph(c, rel, f)
+	ConfigureBuildGraph(c, rel, f)
 	declared, errs := DeclaredIgnores(l.spec.LanguageName, rel, f)
 	for _, msg := range errs {
 		l.fail(InPackage(rel), "%s", msg)

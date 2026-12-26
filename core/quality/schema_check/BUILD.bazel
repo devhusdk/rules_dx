@@ -59,11 +59,6 @@ crate_allowlist_test(
     target_under_test = ":quality_schema_check",
 )
 
-exports_files([
-    "Cargo.toml",
-    "src/lib.rs",
-])
-
 rust_test(
     name = "quality_schema_check_test",
     srcs = [

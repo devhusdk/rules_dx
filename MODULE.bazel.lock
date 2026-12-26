@@ -3559,13 +3559,6 @@
     }
   },
   "facts": {
-    "//cli/bep/proto:repo.bzl%build_event_stream": {
-      "devhusdk/10.0.0-dx14": {
-        "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto": "6d7aa35294c84a5744766287eac67ef7c2258bc8deaf6f7b508db04d858fded8",
-        "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto": "679135cd318b1e13b920ded15094dc80a3483bb0c34514daeaa098b5fe334375",
-        "src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto": "e29d3d47a0c0d8a4addf6f25a4b4794956220744a488841560db55011afd8fd1"
-      }
-    },
     "//dotnet:extensions.bzl%dotnet": {
       "dotnet-sdk/v1:10.0.403": {
         "archives": {

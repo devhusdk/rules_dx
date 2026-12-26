@@ -1,10 +1,17 @@
 """Fetches the license texts that license.toml [[inventory]] texts entries pin by url and sha256."""
 
+load("//core:fetch.bzl", "fetch_pinned")
 load("//core:fetch_files.bzl", "fetch_files")
 
-visibility("private")
+visibility(["//cli/prebuilt", "//tools/prebuilt"])
 
-_TEXT_KEYS = ["sha256", "url"]
+_REQUIRED = ["sha256", "url"]
+
+_IN_ARCHIVE = ["member", "text_sha256"]
+
+_BOOLS = {"false": False, "true": True}
+
+_ARCHIVE = "_archive"
 
 _BUILD = """filegroup(
     name = "texts",
@@ -74,7 +81,11 @@ def _tokens(toml):
     return tokens, []
 
 def _unreadable(line):
-    return "license.toml:{}: a texts entry must be {{ url = \"<https url>\", sha256 = \"<hex>\" }}".format(line)
+    return "license.toml:{}: a texts entry must be {{ url = \"<https url>\", sha256 = \"<hex>\" }}, may set redistributable to true or false, and sets member and text_sha256 together".format(line)
+
+def _is_entry(fields):
+    keys = sorted([key for key in fields if key != "redistributable"])
+    return keys == _REQUIRED or keys == sorted(_REQUIRED + _IN_ARCHIVE)
 
 def _texts_array(tokens, start, opened):
     entries = []
@@ -95,13 +106,16 @@ def _texts_array(tokens, start, opened):
             state = "eq"
         elif state == "eq" and punct == "=":
             state = "val"
-        elif state == "val" and kind == "s" and key not in fields and "\\" not in value:
+        elif state == "val" and key not in fields and key != "redistributable" and kind == "s" and "\\" not in value:
             fields[key] = value
+            state = "sep"
+        elif state == "val" and key not in fields and key == "redistributable" and kind == "w" and value in _BOOLS:
+            fields[key] = _BOOLS[value]
             state = "sep"
         elif state == "sep" and punct == ",":
             state = "key"
         elif (state == "sep" or (state == "key" and fields)) and punct == "}":
-            if sorted(fields.keys()) != _TEXT_KEYS:
+            if not _is_entry(fields):
                 return entries, j + 1, _unreadable(opened)
             entries.append(fields)
             state = "after"
@@ -113,9 +127,18 @@ def _texts_array(tokens, start, opened):
             return entries, j + 1, _unreadable(opened if state != "open" else line)
     return entries, len(tokens), _unreadable(opened)
 
+def _add_pin(pins, fields):
+    url = fields.pop("url")
+    for pin in pins:
+        if {key: value for key, value in pin.items() if key != "urls"} == fields:
+            if url not in pin["urls"]:
+                pin["urls"].append(url)
+            return
+    pins.append(fields | {"urls": [url]})
+
 def inventory_text_pins(toml):
-    """Returns the urls of each pinned sha256 in the texts arrays of a license.toml, and the entries it cannot read."""
-    pins = {}
+    """Returns the texts arrays of a license.toml as pins with the keys of a pins.json, one per file with all its urls, and an error per entry it cannot read."""
+    pins = []
     tokens, errors = _tokens(toml)
     if errors:
         return pins, errors
@@ -129,19 +152,38 @@ def inventory_text_pins(toml):
         if problem:
             errors.append(problem)
         for fields in entries:
-            urls = pins.setdefault(fields["sha256"], [])
-            if fields["url"] not in urls:
-                urls.append(fields["url"])
+            _add_pin(pins, fields)
     return pins, errors
+
+def inventory_text_downloads(pins):
+    """Returns the urls of each text that is a download itself, and the pin of each text only an archive holds, both by the sha256 of the text."""
+    urls = {}
+    for pin in pins:
+        if "member" not in pin:
+            urls.setdefault(pin["sha256"], []).extend(pin["urls"])
+    archives = {
+        pin["text_sha256"]: pin
+        for pin in pins
+        if "member" in pin and pin["text_sha256"] not in urls
+    }
+    return urls, archives
 
 def _inventory_texts_repo_impl(rctx):
     pins, errors = inventory_text_pins(rctx.read(rctx.attr.license_toml))
     if errors:
         fail("\n".join(errors))
+    texts, archives = inventory_text_downloads(pins)
     fetch_files(rctx, [
         struct(canonical_id = " ".join(urls), path = "texts/" + sha256, sha256 = sha256, urls = urls)
-        for sha256, urls in pins.items()
+        for sha256, urls in texts.items()
     ])
+    for sha256, pin in archives.items():
+        fetch_pinned(rctx, urls = pin["urls"], sha256 = pin["sha256"], output = _ARCHIVE)
+        member = rctx.path(_ARCHIVE + "/" + pin["member"])
+        if not member.exists:
+            fail("license.toml: {} holds no {}".format(pin["urls"][0], pin["member"]))
+        rctx.rename(member, "texts/" + sha256)
+        rctx.delete(_ARCHIVE)
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _BUILD)
     return rctx.repo_metadata(reproducible = True)

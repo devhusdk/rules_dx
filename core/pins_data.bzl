@@ -3,6 +3,7 @@
 load("//core/pins:dx_android.bzl", _dx_android = "DATA")
 load("//core/pins:dx_appimage.bzl", _dx_appimage = "DATA")
 load("//core/pins:dx_apple.bzl", _dx_apple = "DATA")
+load("//core/pins:dx_bep.bzl", _dx_bep = "DATA")
 load("//core/pins:dx_cc_gcc.bzl", _dx_cc_gcc = "DATA")
 load("//core/pins:dx_cosign.bzl", _dx_cosign = "DATA")
 load("//core/pins:dx_cuda.bzl", _dx_cuda = "DATA")
@@ -23,6 +24,7 @@ load("//core/pins:dx_playwright.bzl", _dx_playwright = "DATA")
 load("//core/pins:dx_portable_git.bzl", _dx_portable_git = "DATA")
 load("//core/pins:dx_qt.bzl", _dx_qt = "DATA")
 load("//core/pins:dx_ruby.bzl", _dx_ruby = "DATA")
+load("//core/pins:dx_sbom.bzl", _dx_sbom = "DATA")
 load("//core/pins:dx_seven_zip.bzl", _dx_seven_zip = "DATA")
 
 visibility("//...")
@@ -914,6 +916,7 @@ DATA = {
     "dx_android": _dx_android,
     "dx_appimage": _dx_appimage,
     "dx_apple": _dx_apple,
+    "dx_bep": _dx_bep,
     "dx_cc_gcc": _dx_cc_gcc,
     "dx_cosign": _dx_cosign,
     "dx_cuda": _dx_cuda,
@@ -934,6 +937,7 @@ DATA = {
     "dx_portable_git": _dx_portable_git,
     "dx_qt": _dx_qt,
     "dx_ruby": _dx_ruby,
+    "dx_sbom": _dx_sbom,
     "dx_seven_zip": _dx_seven_zip,
 }
 

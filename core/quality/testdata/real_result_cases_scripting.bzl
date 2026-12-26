@@ -117,6 +117,7 @@ SCRIPTING_CASES = [
     split_case("ruff", "format", "python", "upstream_unformatted", "//python/tests/conformance:upstream_format_dirty", "python/tests/conformance/format_dirty.py", "would be reformatted", config = "default"),
     split_case("shellcheck", "lint", "shell", "path_collision_dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "shellcheck_path_collision"),
     split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment"),
+    split_case("tsc", "typecheck", "javascript", "typecheck_dirty_dependency_clean", "//javascript/tests/fixtures/typecheck:dirty_dep", "javascript/tests/fixtures/typecheck/use_implicit_any.js", "TS7006", config = "opt_in") | {"typecheck_subject": True},
 ] + [
     split_case("prettier", "format", lang, lang + "_unformatted", "//%s/tests/conformance:format_dirty" % lang, "%s/tests/conformance/%s" % (lang, file), "file is not formatted") | EVERY_PLATFORM
     for lang, file in {"astro": "format_dirty.astro", "vue": "FormatDirty.vue"}.items()

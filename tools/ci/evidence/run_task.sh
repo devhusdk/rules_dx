@@ -75,7 +75,7 @@ case "${DX_TASK:?}" in
         directories+=("${directory%/...}")
       fi
     done
-    bazel run --noshow_progress //tools/quality/check_coverage -- --record "${unfinished}" "${directories[@]}" 2>&1 | tee "${evidence}/evidence.log"
+    bazel run --noshow_progress //tools/quality/check_coverage -- --record "${unfinished}" ${directories[@]:+"${directories[@]}"} 2>&1 | tee "${evidence}/evidence.log"
     mv "${unfinished}" "${evidence}/check-list.txt"
     ;;
   coverage)

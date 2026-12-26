@@ -36,7 +36,7 @@
 		]
 	},
 	"commands": {
-		"python_interpreter": "@rules_dx//python:interpreter",
+		"python_interpreter": "@rules_dx//python:interpreter_tool",
 		"python_tool": "@rules_dx//python/private/ide:python_tool"
 	},
 	"tools": ["pydoclint", "ruff", "ty"],

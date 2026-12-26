@@ -10,7 +10,7 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//php/private/coverage:coverage.bzl", "PhpPcovInfo", "coverage_descriptor")
-load("//php/private/quality:checks.bzl", "PHP_CHECKS")
+load("//php/private/quality:checks.bzl", "PHP_CHECKS", "PHP_SOURCE_SPECS")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load(":php.bzl", "NATIVE_LAUNCHER_ATTRS", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_library = "php_library", _php_test = "php_test")
 load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
@@ -18,8 +18,6 @@ load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
 visibility(["//php", "//php/private/coverage", "//php/private/tools", "//php/tests", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//tools/docs/php/fixture"])
 
 PhpInfo = _PhpInfo
-
-PHP_SOURCE_SPECS = [("php", ["php"])]
 
 PLATFORM_SUPPORT = lang_support("php", PHP_CELLS)
 

@@ -103,6 +103,13 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
     let rows: Vec<Vec<String>> = rows_in(facts, "languages")
         .into_iter()
         .map(|row| {
+            let mut gaps = not_supported_on(facts, platforms, row);
+            gaps.extend(
+                facts
+                    .unsupported_hosts
+                    .iter()
+                    .map(|(host, reason)| (reason.clone(), vec![host.clone()])),
+            );
             let dependencies = facts.dependencies.get(&row.name).cloned();
             let macro_cell = |macros: &BTreeMap<String, String>| {
                 macros
@@ -111,7 +118,7 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
             };
             vec![
                 title_cell(row),
-                unsupported_cell(facts, platforms, row),
+                reasons_cell(gaps),
                 dependencies.unwrap_or_else(|| "none".to_owned()),
                 macro_cell(&facts.bench),
                 macro_cell(&facts.fuzz),
@@ -558,7 +565,7 @@ mod tests {
         assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
-            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain | none | `go_bench` | n/a |\n"),
+            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain; `macos_x86_64`: unknown | none | `go_bench` | n/a |\n"),
             "{page}"
         );
         assert!(

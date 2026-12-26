@@ -6,11 +6,13 @@ load(":cmake.bzl", _CMAKE_MEMBER = "MEMBER")
 
 visibility(["//cmake/private"])
 
+_CMAKE_SPECS = [("cmake",)]
+
 _CMAKE_MEMBERS = [_CMAKE_MEMBER, _TEXT_MEMBER]
 
-_cmake_format_aspect = dx_check_aspect("format", _CMAKE_MEMBERS)
-_cmake_lint_aspect = dx_check_aspect("lint", _CMAKE_MEMBERS)
-_cmake_typecheck_aspect = dx_check_aspect("typecheck", _CMAKE_MEMBERS)
+_cmake_format_aspect = dx_check_aspect("format", _CMAKE_MEMBERS, _CMAKE_SPECS)
+_cmake_lint_aspect = dx_check_aspect("lint", _CMAKE_MEMBERS, _CMAKE_SPECS)
+_cmake_typecheck_aspect = dx_check_aspect("typecheck", _CMAKE_MEMBERS, _CMAKE_SPECS)
 
 _cmake_format_check = dx_check_rule("format", _cmake_format_aspect)
 _cmake_lint_check = dx_check_rule("lint", _cmake_lint_aspect)

@@ -5,7 +5,7 @@ load("//core:entry.bzl", "dx_require_srcs")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//powershell/private/quality:checks.bzl", "POWERSHELL_CHECKS")
+load("//powershell/private/quality:checks.bzl", "POWERSHELL_CHECKS", "POWERSHELL_SOURCE_SPECS")
 load(":library.bzl", _powershell_source_library = "powershell_source_library")
 
 visibility(["//powershell", "//powershell/private/coverage", "//powershell/private/ide", "//powershell/private/runfiles"])
@@ -17,10 +17,9 @@ _DX_POWERSHELL_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_POWERSHELL_SPECS = [("powershell", ["ps1", "psm1", "psd1"])]
 _DX_POWERSHELL_EXTS = [".ps1", ".psm1", ".psd1"]
 
-_POWERSHELL = dx_language_spec(what = "pwsh_*", quality_specs = _DX_POWERSHELL_SPECS, allow_files = _DX_POWERSHELL_EXTS)
+_POWERSHELL = dx_language_spec(what = "pwsh_*", quality_specs = POWERSHELL_SOURCE_SPECS, allow_files = _DX_POWERSHELL_EXTS)
 
 _pwsh_library_forward = dx_library_forward_rule(
     _POWERSHELL,

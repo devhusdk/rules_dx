@@ -734,6 +734,7 @@ fn an_unsupported_host_says_why() {
     table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("");
     assert!(platform_table(&table).is_err());
     table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("no runner");
+    table["platforms"]["linux_arm64"]["issue"] = serde_json::json!(7);
     let rendered = platforms_rs(&table).unwrap();
     assert!(
         rendered.contains("= [(\"linux_arm64\", \"no runner\")];"),
@@ -741,6 +742,36 @@ fn an_unsupported_host_says_why() {
     );
     table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(true);
     assert!(platform_table(&table).is_err());
+}
+
+#[test]
+fn only_an_unsupported_host_names_an_issue() {
+    let missing = "linux_arm64: a host that is not supported names its issue number in issue, and no other platform does";
+    let invalid = "linux_arm64 issue is not an issue number";
+    for (issue, error) in [
+        (None, missing),
+        (Some(serde_json::json!(0)), invalid),
+        (Some(serde_json::json!("#7")), invalid),
+    ] {
+        let mut table = sample_platforms();
+        let row = &mut table["platforms"]["linux_arm64"];
+        row["supported"] = serde_json::json!(false);
+        row["unsupported"] = serde_json::json!("no runner");
+        if let Some(value) = issue {
+            row["issue"] = value;
+        }
+        assert_eq!(platform_table(&table).err().unwrap(), error);
+    }
+    for name in ["linux_arm64", "web_wasm32"] {
+        let mut table = sample_platforms();
+        table["platforms"][name]["issue"] = serde_json::json!(7);
+        assert_eq!(
+            platform_table(&table).err().unwrap(),
+            format!(
+                "{name}: a host that is not supported names its issue number in issue, and no other platform does"
+            )
+        );
+    }
 }
 
 #[test]

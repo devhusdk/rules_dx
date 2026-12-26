@@ -37,14 +37,6 @@ def uncovered_tools(capability, families, runs):
         if REAL_CLASS_TO_FAMILY[class_id] in families and class_id not in runs.get(tool, {})
     ]
 
-def unneeded_tools(families, runs):
-    """Lists the tools of runs that no policy can select for a class of the families."""
-    return sorted([
-        tool
-        for tool in runs
-        if not any([REAL_CLASS_TO_FAMILY[class_id] in families for classes in REAL_ADAPTERS[tool].values() for class_id in classes])
-    ])
-
 NOT_APPLICABLE = {
     "lint": {
         "cue": "cue vet is the only CUE analysis and it is already the typecheck capability; the pinned cue binary has no separate linter",

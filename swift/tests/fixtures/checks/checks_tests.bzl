@@ -36,7 +36,7 @@ def swift_checks_tests(name):
         (name + "_bench_bin", name + "_bench_bin"),
     ]:
         tests += check_results_tests(name = owner, families = _SHARDS, target = target)
-    tests += check_tools_tests(name = library, owner = library, only_families = ["swift"])
+    tests += check_tools_tests(name = library, owner = library, only_classes = ["swift"])
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

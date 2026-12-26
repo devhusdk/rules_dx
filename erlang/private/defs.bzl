@@ -14,7 +14,7 @@ load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwarg
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
-load("//erlang/private/quality:checks.bzl", "ERLANG_CHECKS")
+load("//erlang/private/quality:checks.bzl", "ERLANG_CHECKS", "ERLANG_SOURCE_SPECS")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
 load(":app.bzl", _erlang_app = "erlang_app", _erlang_test_app = "erlang_test_app")
 load(":compile.bzl", "DEFAULT_TEST_ERLC_OPTS", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts", _module_name = "module_name")
@@ -41,11 +41,9 @@ erlang_xrl_yrl = _erlang_xrl_yrl
 
 ERLANG_SOURCE_GLOBS = ["src/**/*.erl", "src/**/*.hrl", "include/**/*.hrl"]
 
-_SPECS = [("erlang", ["erl", "hrl"])]
-
 _EXTS = [".erl", ".hrl"]
 
-_ERLANG = dx_language_spec(what = "erlang_*", quality_specs = _SPECS, allow_files = _EXTS)
+_ERLANG = dx_language_spec(what = "erlang_*", quality_specs = ERLANG_SOURCE_SPECS, allow_files = _EXTS)
 
 _erlang_app_forward = dx_library_forward_rule(
     _ERLANG,
@@ -131,7 +129,7 @@ def _escript_binary_impl(ctx):
     return [
         DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
         coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], dependency_attributes = ["upstream"]),
-        dx_quality_sources(ctx.files.srcs, _SPECS, str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, ERLANG_SOURCE_SPECS, str(ctx.label)),
     ]
 
 _escript_binary = rule(

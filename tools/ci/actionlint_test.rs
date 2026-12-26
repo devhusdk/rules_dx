@@ -197,6 +197,86 @@ mod tests {
         );
     }
 
+    fn stage_written_workflows() -> (dx_test_scratch::TempDir, Vec<String>) {
+        let staged = stage(&[]);
+        let root = staged.path();
+        fs::create_dir_all(root.join(WORKFLOWS)).expect("workflow directory");
+        let written = dx_adopt::plan_init_files("demo")
+            .expect("dx init plans its files")
+            .into_iter()
+            .filter(|file| Path::new(&file.path).starts_with(WORKFLOWS))
+            .map(|file| (file.path, file.content));
+        let examples = CALLERS.iter().map(|caller| {
+            let name = caller.replace('/', "-");
+            (
+                format!("{WORKFLOWS}/{name}"),
+                dx_testing::read_runfiles(caller),
+            )
+        });
+        let targets = written
+            .chain(examples)
+            .map(|(path, text)| {
+                fs::write(root.join(&path), text).expect("staged workflow");
+                path
+            })
+            .collect();
+        (staged, targets)
+    }
+
+    #[test]
+    fn zizmor_reports_only_the_inherited_release_secrets_in_the_workflows_dx_writes() {
+        let (staged, targets) = stage_written_workflows();
+        let run = Command::new(tool("DX_ZIZMOR"))
+            .current_dir(staged.path())
+            .args(["--format", "json", "--offline", "--no-progress"])
+            .args(["--no-config", "--persona", "pedantic", "--"])
+            .args(&targets)
+            .run_output()
+            .expect("zizmor runs");
+        let report: serde_json::Value =
+            serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+                panic!(
+                    "zizmor printed no JSON report ({error}):\n{}",
+                    String::from_utf8_lossy(&run.stderr)
+                )
+            });
+        let reported: Vec<(&str, &str)> = report
+            .as_array()
+            .expect("a list of findings")
+            .iter()
+            .map(|finding| {
+                (
+                    finding["ident"].as_str().expect("a rule"),
+                    finding["locations"][0]["symbolic"]["key"]["Local"]["verbatim_path"]
+                        .as_str()
+                        .expect("a path"),
+                )
+            })
+            .collect();
+        assert_eq!(
+            reported,
+            [("secrets-inherit", ".github/workflows/release.yml")]
+        );
+    }
+
+    #[test]
+    fn yamlfmt_leaves_the_workflows_dx_writes_as_they_are() {
+        let (staged, targets) = stage_written_workflows();
+        let run = Command::new(tool("DX_YAMLFMT"))
+            .current_dir(staged.path())
+            .args(["-lint", "-conf"])
+            .arg(tool("DX_YAMLFMT_CONFIG"))
+            .args(&targets)
+            .run_output()
+            .expect("yamlfmt runs");
+        assert!(
+            run.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+    }
+
     #[test]
     fn the_invalid_fixture_reports_every_semantic_failure() {
         let files = fixture();

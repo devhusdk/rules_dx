@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
+load("//core:tool_files.bzl", "tool_files")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -40,6 +41,13 @@ alias(
         ":windows_arm64": "@python_aarch64_pc_windows_msvc//:files",
         ":windows_x86_64": "@python_x86_64_pc_windows_msvc//:files",
     }),
+    visibility = ["//visibility:public"],
+)
+
+tool_files(
+    name = "interpreter_tool",
+    files = [":interpreter_files"],
+    tool = ":interpreter",
     visibility = ["//visibility:public"],
 )
 

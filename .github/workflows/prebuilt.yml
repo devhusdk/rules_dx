@@ -241,7 +241,7 @@ jobs:
 
   landing:
     name: landing (the archive inputs of the branch merged into main)
-    needs: attest
+    needs: [resolve, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -263,6 +263,7 @@ jobs:
         id: landing
         env:
           BRANCH: ${{ inputs.branch }}
+          COMMIT: ${{ needs.resolve.outputs.commit }}
         run: bash tools/prebuilt/landing.sh "$RUNNER_TEMP/dx-landing"
 
   publish:

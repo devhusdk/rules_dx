@@ -9,7 +9,7 @@ package(default_visibility = ["//patches/rules_apple:__pkg__"])
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
+        "//apple/tests:__pkg__",
         "//patches/rules_apple:__pkg__",
     ],
 )

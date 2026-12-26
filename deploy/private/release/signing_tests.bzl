@@ -2,7 +2,7 @@
 
 load("//core/quality/artifacts:hub.bzl", "TOOL_PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
+load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_BY_PLATFORM", "COSIGN_PLATFORMS")
 load(":signing.bzl", "SIGNING_COSIGN_VERSION", "SIGNING_ISSUER", "signing_cosign_error", "signing_identity_error")
 
 visibility("private")
@@ -16,6 +16,11 @@ def signing_unit_tests(name):
                 "signing cosign pins cover exactly the tool platforms",
                 sorted(COSIGN_PLATFORMS.keys()),
                 sorted(TOOL_PLATFORMS),
+            ),
+            expect_equal(
+                "signing cosign runs the x86_64 binary on windows arm64",
+                COSIGN_BY_PLATFORM,
+                {platform: platform for platform in TOOL_PLATFORMS} | {"windows_arm64": "windows_x86_64"},
             ),
             expect_equal(
                 "signing cosign shas are 64 characters",

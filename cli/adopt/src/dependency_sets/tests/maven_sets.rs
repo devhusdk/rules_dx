@@ -4,6 +4,7 @@ use crate::dependency_sets::{
     DependencySetsError, Ecosystem, Registry, ResolvedSet, check_backend_settings,
     check_lock_ready, maven_resolver_set,
 };
+use dx_error::Location;
 use std::fs;
 
 const MAVEN_MODULE_TEXT: &str = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"maven\", lock_file = \"//third_party:maven_install.json\")\nmaven.install(name = \"tool_maven\", lock_file = \"//tools:tool_install.json\")\nuse_repo(maven, \"maven\", \"tool_maven\")\n";
@@ -180,7 +181,6 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
     for bad in [
         "",
         "{}",
-        "not json",
         "[1]",
         "{\"__INPUT_ARTIFACTS_HASH\":1}",
         "{\"dependency_tree\":{}}",
@@ -191,6 +191,13 @@ fn maven_check_needs_a_signed_lock_and_fail_if_repin_required() {
             "{bad}"
         );
     }
+    fs::write(&lock, "{\n  not json").expect("lock");
+    let broken = check_lock_ready(root, &set).expect_err("broken lock");
+    assert_eq!(
+        broken.location(),
+        Some(Location::new("third_party/maven_install.json").with_line(Some(2)))
+    );
+    assert!(hub_detail(Err(broken)).contains("cannot parse"));
     fs::write(&lock, SIGNED_LOCK).expect("lock");
     for policy in ["False", "FLAG"] {
         let module = MAVEN_MODULE_TEXT.replacen(

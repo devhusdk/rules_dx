@@ -189,8 +189,19 @@ fn quoted_after<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
     line.split(prefix).nth(1)?.split('\'').next()
 }
 
+pub(crate) fn name_toolchain(message: &str, stderr: &str) -> String {
+    unmatched(stderr).map_or_else(
+        || message.to_owned(),
+        |subject| format!("no matching toolchain for {subject}; {message}"),
+    )
+}
+
+fn unmatched(stderr: &str) -> Option<String> {
+    missing_toolchain(stderr).or_else(|| incompatible_target(stderr))
+}
+
 fn no_toolchain(stderr: &str) -> Option<Hint> {
-    let subject = missing_toolchain(stderr).or_else(|| incompatible_target(stderr))?;
+    let subject = unmatched(stderr)?;
     Some(Hint {
         code: ErrorCode::NoToolchain,
         next: format!(
@@ -589,6 +600,21 @@ mod tests {
                 ErrorCode::NoToolchain,
                 "next: no matching toolchain for @@rules_cc//cc:toolchain_type on platform @@platforms//host:host; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
             )
+        );
+    }
+
+    #[test]
+    fn the_message_of_a_missing_toolchain_names_its_type_and_the_platform() {
+        assert_eq!(
+            name_toolchain(
+                "Bazel generate failed with exit 1",
+                "ERROR: /w/a/BUILD.bazel:1:5: While resolving toolchains for target //a:b (abc): No matching toolchains found for target platform @@rules_dx+//tools/platforms:linux_x86_64:\n  @@rules_cc+//cc:toolchain_type\nERROR: Analysis of target '//a:b' failed",
+            ),
+            "no matching toolchain for @@rules_cc+//cc:toolchain_type on platform @@rules_dx+//tools/platforms:linux_x86_64; Bazel generate failed with exit 1"
+        );
+        assert_eq!(
+            name_toolchain("Bazel generate failed with exit 1", ""),
+            "Bazel generate failed with exit 1"
         );
     }
 

@@ -25,6 +25,7 @@ real_source_target(
         "BUILD.bazel",
         "archives.bzl",
         "cell_json.bzl",
+        "cell_pins.bzl",
         "extensions.bzl",
         "hub_repo.bzl",
         "layout_linux.bzl",

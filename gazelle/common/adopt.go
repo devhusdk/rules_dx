@@ -340,9 +340,6 @@ func unneededDeps(graph *buildGraph, old build.Expr, adopted adoptedRule, from l
 	if _, unread := ReadItems(adopted.file, old); adopted.partial || len(unread) > 0 || spec.Reachable == nil {
 		return nil
 	}
-	if len(spec.MacroKinds) > 0 && graph.reachesKind(graph.actuals(from, slices.Concat(listed, needed)), spec.MacroKinds) {
-		return nil
-	}
 	have := graph.actuals(from, needed)
 	have[label.New("", from.Pkg, adopted.linked)] = true
 	uses := func(dep label.Label) bool { return have[dep] || spec.Reachable(dep) }
@@ -359,7 +356,54 @@ func unneededDeps(graph *buildGraph, old build.Expr, adopted adoptedRule, from l
 			}
 		}
 	}
+	if len(unneeded) > 0 && len(spec.MacroKinds) > 0 && slices.ContainsFunc(graph.reachable(graph.actuals(from, slices.Concat(listed, needed))), func(target label.Label) bool {
+		return slices.Contains(spec.MacroKinds, graph.kinds[target])
+	}) {
+		return nil
+	}
 	return unneeded
+}
+
+func keepForMacros(graph *buildGraph, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, listed, needed, unneeded []string) []string {
+	if len(unneeded) == 0 || spec.MacroUses == nil {
+		return unneeded
+	}
+	used := slices.DeleteFunc(slices.Concat(listed, needed), func(dep string) bool { return slices.Contains(unneeded, dep) })
+	notice := func(deps []string, cause string) {
+		buildFile := fileBuildPath(adopted.file)
+		depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+			"%s %q in %s lists %s in %s, and none of its sources imports it; dx keeps it, because %s. If nothing uses it, remove it; a \"# keep\" comment on the line ends this notice",
+			r.Kind(), r.Name(), buildFile, strings.Join(deps, ", "), spec.Attr, cause,
+		)})
+	}
+	for {
+		libraries := graph.reachable(graph.actuals(from, used))
+		found := false
+		for _, library := range libraries {
+			kept := slices.DeleteFunc(slices.Clone(unneeded), func(dep string) bool {
+				return !spec.MacroUses(library, graph.actual(CanonicalLabel(from, dep))).Named
+			})
+			if len(kept) > 0 {
+				found = true
+				notice(kept, fmt.Sprintf("a macro that %s exports may use it", library))
+				used = append(used, kept...)
+				unneeded = slices.DeleteFunc(slices.Clone(unneeded), func(dep string) bool { return slices.Contains(kept, dep) })
+			}
+		}
+		if len(unneeded) == 0 {
+			return nil
+		}
+		if found {
+			continue
+		}
+		for _, library := range libraries {
+			if spec.MacroUses(library, nil).Unread {
+				notice(unneeded, fmt.Sprintf("%s may export a macro that uses it, and dx cannot read all sources of that library", library))
+				return nil
+			}
+		}
+		return unneeded
+	}
 }
 
 func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, imported importedDeps) {
@@ -371,6 +415,7 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 	if imported.placed {
 		unneeded = unneededDeps(graph, old, adopted, from, spec, listed, needed)
 	}
+	unneeded = keepForMacros(graph, r, adopted, from, spec, listed, needed, unneeded)
 	if graph.dropping {
 		graph.remove(from, unneeded)
 		return

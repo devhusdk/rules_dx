@@ -65,6 +65,35 @@ mod tests {
         }
     }
 
+    struct Archives<'files> {
+        catalog: Catalog<'files>,
+        fetched: RefCell<Vec<String>>,
+        members: &'files [(&'files str, &'files [&'files str])],
+    }
+
+    impl Download for Archives<'_> {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            let Some(name) = url
+                .strip_prefix("https://example.com/")
+                .and_then(|rest| rest.strip_suffix(".zip"))
+            else {
+                return self.catalog.bytes(url);
+            };
+            self.fetched.borrow_mut().push(name.to_owned());
+            let (_, members) = self
+                .members
+                .iter()
+                .find(|entry| entry.0 == name)
+                .ok_or_else(|| Error::missing("not found"))?;
+            let failed = |error: io::Error| Error::new(error.to_string());
+            let mut writer = dx_archive_testing::RawZip::new();
+            for member in *members {
+                writer.add_file(member, b"<?php").map_err(failed)?;
+            }
+            writer.finish().map_err(failed)
+        }
+    }
+
     struct UnsafeArchive;
 
     impl Download for UnsafeArchive {
@@ -159,6 +188,89 @@ mod tests {
         let remote = Remote(RefCell::default());
         assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
         assert_eq!(archives(&remote), Vec::<String>::new());
+    }
+
+    fn provides(dir: &Path) -> BTreeMap<String, Vec<String>> {
+        let text = fs::read_to_string(dir.join("composer.lock.json")).expect("lock");
+        Lock::from_json(&text)
+            .expect("json")
+            .packages
+            .into_iter()
+            .map(|package| (package.name, package.provides))
+            .collect()
+    }
+
+    #[test]
+    fn a_shared_namespace_is_locked_as_the_classes_of_each_package() {
+        let package = |file: &str, psr4: Value| {
+            json!([{
+                "version": "1.0.0",
+                "dist": {"type": "zip", "url": format!("https://example.com/{file}.zip")},
+                "autoload": {"psr-4": psr4},
+            }])
+        };
+        let files = [
+            (
+                "a/one",
+                package(
+                    "one",
+                    json!({"Shared\\": ["src/", "./more"], "One\\": "own"}),
+                ),
+            ),
+            ("a/two", package("two", json!({"Shared\\": ""}))),
+            ("a/three", package("three", json!({"Three\\": "src"}))),
+        ];
+        let remote = Archives {
+            catalog: Catalog(&files),
+            fetched: RefCell::default(),
+            members: &[
+                (
+                    "one",
+                    &[
+                        "top/src/A.php",
+                        "top/src/Deep/B.php",
+                        "top/src/notes.txt",
+                        "top/src/not-a-class.php",
+                        "top/more/C.php",
+                        "top/own/D.php",
+                        "top/srcs/E.php",
+                    ],
+                ),
+                ("two", &["F.php", "lib/G.php"]),
+                ("three", &["src/H.php"]),
+            ],
+        };
+        let manifest = |names: &[&str]| {
+            let require: BTreeMap<&str, &str> = names.iter().map(|name| (*name, "^1.0")).collect();
+            json!({"require": require}).to_string()
+        };
+        let one = ["One", "Shared\\A", "Shared\\C", "Shared\\Deep\\B"].as_slice();
+        let two = ["Shared\\F", "Shared\\lib\\G"].as_slice();
+        let dir = set("{}");
+        for (names, want, fetched) in [
+            (
+                ["a/one", "a/three"].as_slice(),
+                [["One", "Shared"].as_slice(), &["Three"]].as_slice(),
+                ["one", "three"].as_slice(),
+            ),
+            (
+                &["a/one", "a/two", "a/three"],
+                &[one, &["Three"], two],
+                &["one", "two"],
+            ),
+            (&["a/one", "a/two"], &[one, two], &[]),
+            (&["a/two"], &[&["Shared"]], &[]),
+        ] {
+            fs::write(dir.path().join("composer.json"), manifest(names)).expect("edit");
+            remote.fetched.borrow_mut().clear();
+            assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written), "{names:?}");
+            assert_eq!(
+                provides(dir.path()).into_values().collect::<Vec<_>>(),
+                want,
+                "{names:?}"
+            );
+            assert_eq!(*remote.fetched.borrow(), fetched, "{names:?}");
+        }
     }
 
     #[test]

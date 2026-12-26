@@ -123,6 +123,11 @@ javascript_library(
 )
 
 javascript_library(
+    name = "shipped_base",
+    srcs = ["shipped_base.mjs"],
+)
+
+javascript_library(
     name = "ts_dep",
     srcs = ["use_typed.js"],
     visibility = ["//core/quality/testdata:__pkg__"],
@@ -169,6 +174,7 @@ typescript_library(
         "default_config",
         "loose",
         "npm_import",
+        "shipped_base",
         "ts_dep",
     ]
     for kind in [
@@ -205,6 +211,7 @@ typescript_library(
         "default_config",
         "loose",
         "npm_import",
+        "shipped_base",
         "ts_dep",
     ]
 ]
@@ -230,6 +237,8 @@ typescript_library(
 """,
             "npm_import": """npm_import.js(4,14): error TS2322: Type 'number' is not assignable to type 'string'.
 """,
+            "shipped_base": """shipped_base.mjs(2,21): error TS2307: Cannot find module './nowhere.mjs' or its corresponding type declarations.
+""",
             "ts_dep": """use_typed.js(3,29): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
 """,
         }.get(case, ""),
@@ -240,6 +249,7 @@ typescript_library(
         "default_config",
         "loose",
         "npm_import",
+        "shipped_base",
         "ts_dep",
     ]
 ]

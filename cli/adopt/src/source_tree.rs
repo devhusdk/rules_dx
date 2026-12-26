@@ -240,7 +240,7 @@ impl SourceTree {
                 .chain(paths(&listed.untracked).filter(written))
                 .collect()
         } else {
-            let mut files = dx_tree_digest::walk(&self.root, false, &[]);
+            let mut files = dx_tree_digest::walk(&self.root, false, &[])?;
             files.retain(written);
             files
         };

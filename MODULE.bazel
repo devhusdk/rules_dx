@@ -123,6 +123,7 @@ single_version_override(
         "//patches/rules_cc:toolchain_runtime_rpath.patch",
         "//patches/rules_cc:toolchain_args_convert_once.patch",
         "//patches/rules_cc:parse_headers_main_repo.patch",
+        "//patches/rules_cc:windows_arm64_target_name.patch",
     ],
     version = "0.2.31",
 )
@@ -450,6 +451,7 @@ single_version_override(
         "//patches/rules_go:registered_toolchains_lazy.patch",
         "//patches/rules_go:stdlib_path_mapping.patch",
         "//patches/rules_go:empty_test_fails.patch",
+        "//patches/rules_go:cgo_toolchain_when_needed.patch",
     ],
     version = "0.66.0",
 )
@@ -698,6 +700,7 @@ single_version_override(
         "//patches/rules_java:registered_toolchains_lazy.patch",
         "//patches/rules_java:jdk25_without_jmods.patch",
         "//patches/rules_java:ijar_path_mapping.patch",
+        "//patches/rules_java:cc_toolchain_when_needed.patch",
     ],
     version = "10.0.0",
 )
@@ -1253,6 +1256,10 @@ dx_pins.data(
     pins = "//core/portable_git:pins.json",
 )
 dx_pins.data(
+    name = "dx_python",
+    pins = "//python:pins.json",
+)
+dx_pins.data(
     name = "dx_qt",
     pins = "//qt:pins.json",
 )
@@ -1662,6 +1669,7 @@ dx_pins.archive(
         "//patches/rules_zig:proc_self_cwd.patch",
         "//patches/rules_zig:wasm32_single_threaded.patch",
         "//patches/rules_zig:cache_in_execution_root.patch",
+        "//patches/rules_zig:cc_toolchain_when_needed.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",
@@ -2171,6 +2179,7 @@ dx_pins.archive(
         "//patches/rules_ruby:windows_bundler_script.patch",
         "//patches/rules_ruby:native_gem_platform.patch",
         "//patches/rules_ruby:install_without_coverage.patch",
+        "//patches/rules_ruby:cc_toolchain_when_needed.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2782,6 +2791,7 @@ single_version_override(
         "//patches/rules_dart:fetch_library_dependencies_in_parallel.patch",
         "//patches/rules_dart:fetch_pubspec_reader_inputs_in_parallel.patch",
         "//patches/rules_dart:relative_imports_across_targets.patch",
+        "//patches/rules_dart:cc_toolchain_when_needed.patch",
     ],
     version = "0.12.1",
 )
@@ -4613,6 +4623,7 @@ use_repo(
     "dx_playwright_chromium_linux_arm64",
     "dx_playwright_chromium_linux_x86_64",
     "dx_playwright_chromium_macos_arm64",
+    "dx_playwright_chromium_windows_x86_64",
 )
 
 firefox = use_extension("//tools/docs/site/browser:extensions.bzl", "firefox", dev_dependency = True)

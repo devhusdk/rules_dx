@@ -30,8 +30,8 @@ _NO_SCHEMAS = "no Kubernetes schemas are set. Declare kubernetes_schemas(name = 
 
 _NO_CHART = "the target is no chart. Own the files with helm_library from @rules_dx//helm:defs.bzl, or tag the target no-lint"
 
-def _has_schemas(target, ctx, tool, what):
-    return "kubeconform" in real_config_targets(target, ctx, [tool], what)
+def _has_schemas(ctx, tool, what):
+    return "kubeconform" in real_config_targets(ctx, [tool], what)
 
 def _chart_context(target, ctx, tool, inputs = [], options = {}, note_files = []):
     """Stages the chart context file and the vendored subcharts of one helm_library target for a tool."""
@@ -78,15 +78,15 @@ def _rendered_chart_note(target, ctx, note, shared):
 def _helm_hook(target, ctx, resolved, _capability, what, shared):
     if HelmChartInfo not in target:
         return without(resolved, "helm", _NO_CHART)
-    if not _has_schemas(target, ctx, "helm", what):
+    if not _has_schemas(ctx, "helm", what):
         files = [path for stage in resolved if stage["tool"] == "helm" for path in stage["sources"]]
         note = "kubeconform on " + " ".join(files) + ": skipped, " + _NO_SCHEMAS
         return _chart_context(target, ctx, "helm", note_files = [_rendered_chart_note(target, ctx, note, shared)])
     kubeconform = quality_tool_single_file(ctx.attr._helm_kubeconform, "kubeconform")
     return _chart_context(target, ctx, "helm", [kubeconform], {"path_tools": [("kubeconform", kubeconform)]})
 
-def _kubeconform_hook(target, ctx, resolved, _capability, what, _shared):
-    return real_context() if _has_schemas(target, ctx, "kubeconform", what) else without(resolved, "kubeconform", _NO_SCHEMAS)
+def _kubeconform_hook(_target, ctx, resolved, _capability, what, _shared):
+    return real_context() if _has_schemas(ctx, "kubeconform", what) else without(resolved, "kubeconform", _NO_SCHEMAS)
 
 def _trivy_hook(target, ctx, resolved, _capability, _what, shared):
     if HelmChartInfo in target:

@@ -1104,3 +1104,30 @@ json_library(
     }),
     tags = ["manual"],
 )
+
+javascript_library(
+    name = "javascript_files",
+    testonly = True,
+    srcs = ["eslint.config.js"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = [
+        "config_source/biome.json",
+        "config_source/strict.json",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["override/ruff.toml"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = ["rubocop.yml"],
+)

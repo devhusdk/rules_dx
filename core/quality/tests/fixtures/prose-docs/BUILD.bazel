@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
+load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
@@ -99,4 +99,13 @@ real_source_target(
     markdown_srcs = ["README.md"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = [
+        "latexindent.yaml",
+        "styles/House/Todo.yml",
+    ],
 )

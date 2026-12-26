@@ -3,7 +3,8 @@ mod tests {
     use consumer_network::prebuilt_guard_test::placeholder_inputs;
     use dx_nested::{Case, bazel_in, compose, shared_case};
     use dx_testing::Run;
-    use std::collections::BTreeMap;
+    use dx_testing::cli::{events_of_kind, finished_event, json_events};
+    use std::collections::{BTreeMap, BTreeSet};
     use std::env;
     use std::env::consts::{ARCH, OS};
     use std::fs;
@@ -118,6 +119,35 @@ yaml_library(
         (
             "schema_check/manifest.yaml",
             "# yaml-language-server: $schema=./named.schema.json\napiVersion: v1\nkind: ConfigMap\na: x\n",
+        ),
+    ];
+
+    const SCHEMA_LIBRARIES: &str = "set(//schema_check:cloudformation //schema_check:json //schema_check:kubernetes //schema_check:toml //schema_check:yaml)";
+
+    const FAILED_VALIDATION_FILES: [(&str, &str); 3] = [
+        (
+            "failed_validation/BUILD.bazel",
+            r#"load("@rules_dx//lua:defs.bzl", "lua_library")
+
+lua_library(
+    name = "invalid",
+    srcs = ["invalid.lua"],
+)
+
+lua_library(
+    name = "dependent",
+    srcs = ["dependent.lua"],
+    deps = [":invalid"],
+)
+"#,
+        ),
+        (
+            "failed_validation/invalid.lua",
+            concat!("print(\"rec", "ieve\")\nbreak\n"),
+        ),
+        (
+            "failed_validation/dependent.lua",
+            concat!("print(\"rec", "ieve\")\n"),
         ),
     ];
 
@@ -372,7 +402,7 @@ yaml_library(
             consumer.case.write(rel, text);
         }
         let builds = [
-            ("//schema_check:all", false),
+            (SCHEMA_LIBRARIES, false),
             ("@rules_dx//config:tool_schema_check_default", true),
         ]
         .map(|(target, needs)| {
@@ -401,6 +431,56 @@ yaml_library(
             assert!(analyzed.status.success(), "cquery:\n{queried}");
             assert_eq!(!analyzed.stdout.trim().is_empty(), needs, "{queried}");
         }
+    }
+
+    #[test]
+    fn a_failed_validation_keeps_the_findings_and_fails_the_lint() {
+        let consumer = Consumer::new(&[]);
+        for (rel, text) in FAILED_VALIDATION_FILES {
+            consumer.case.write(rel, text);
+        }
+        let built = consumer.bazel("", "build", &["//failed_validation:invalid"]);
+        let linted = consumer.dx(
+            "",
+            &[
+                "lint",
+                "//failed_validation:invalid",
+                "//failed_validation:dependent",
+                "--output=json",
+            ],
+            &[],
+        );
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("failed_validation")),
+            "remove the files with a failed validation",
+        );
+        let invalid = built.combined();
+        assert!(
+            !built.status.success(),
+            "the invalid target builds:\n{invalid}"
+        );
+        assert!(invalid.contains("LuacCheck"), "{invalid}");
+        let output = linted.combined();
+        assert!(!linted.status.success(), "the lint passes:\n{output}");
+        let events = json_events(&linted.stdout);
+        let found: BTreeSet<&str> = events_of_kind(&events, "diagnostic")
+            .into_iter()
+            .filter(|event| event["tool"] == "typos")
+            .filter_map(|event| event["path"].as_str())
+            .collect();
+        assert_eq!(
+            found,
+            BTreeSet::from([
+                "failed_validation/dependent.lua",
+                "failed_validation/invalid.lua",
+            ]),
+            "{output}"
+        );
+        assert_eq!(
+            finished_event(&events)["results_complete"],
+            false,
+            "{output}"
+        );
     }
 
     #[test]

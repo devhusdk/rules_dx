@@ -69,6 +69,7 @@ type SingleLangSpec struct {
 	MissingExternalHint func(c *config.Config, pkg, name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
+	SharedNames         bool
 	Fallback            []string
 	ImplicitDeps        []string
 	Lookups             func(pkg, name string) []string
@@ -289,6 +290,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
+	rememberDepended(args, l.spec.Kinds, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {
@@ -375,6 +377,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Implicit:            l.spec.ImplicitDeps,
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
+		SharedNames:         l.spec.SharedNames,
 		Lookups:             l.spec.Lookups,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,

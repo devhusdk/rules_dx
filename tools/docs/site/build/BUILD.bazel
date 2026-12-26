@@ -1,19 +1,10 @@
 load("@dx_crates//site_build:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("@rules_dx//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
-
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-        "src/lib_tests.rs",
-    ],
-    visibility = VIS_TOOLS,
-)
 
 rust_library(
     name = "dx_site_build",

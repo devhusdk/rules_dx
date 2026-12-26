@@ -13,7 +13,6 @@ package(default_visibility = VIS_TOOLS)
 
 exports_files(
     [
-        "kcov.BUILD",
         "pins.json",
     ],
     visibility = VIS_TOOLS,

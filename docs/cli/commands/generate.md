@@ -337,7 +337,14 @@ An import resolves in this order:
 4. The lockfiles for the language, from `MODULE.bazel`, the default file names or `dx_external`.
 5. Otherwise the run fails with an unresolved import.
 
-When several libraries declare an import, the run fails as ambiguous, unless the target already depends on one of them. Gazelle then keeps that one and adds no other. To use another library, map the import to it with `# gazelle:resolve`.
+When several libraries declare an import, the run fails as ambiguous, unless one of these applies:
+
+- The target provides the import itself. Gazelle then adds no library for it, and removes one that you listed only for that import.
+- The target is a test and Gazelle gives it the library of its directory, which is one of them. Gazelle uses that one.
+- The target already depends on exactly one of the libraries, not counting those that its other imports need. Gazelle keeps that one and adds no other.
+- The target already depends on several of them, and the language is `csharp` or `fsharp`, where several libraries can share a namespace. Gazelle keeps those and adds no other. In every other language the run still fails as ambiguous. The error names the libraries.
+
+To choose a library, map the import to it with `# gazelle:resolve`.
 
 | Language | Resolves through |
 | --- | --- |

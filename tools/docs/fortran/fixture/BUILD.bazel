@@ -10,11 +10,6 @@ exports_files(
     visibility = VIS_TOOLS + ["//:__pkg__"],
 )
 
-exports_files(
-    ["src/geom.f90"],
-    visibility = VIS_TOOLS,
-)
-
 fortran_library(
     name = "geom",
     srcs = ["src/geom.f90"],

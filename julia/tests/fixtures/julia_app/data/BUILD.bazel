@@ -2,8 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["readings.tsv"])
-
 genrule(
     name = "readings_csv",
     srcs = ["readings.tsv"],

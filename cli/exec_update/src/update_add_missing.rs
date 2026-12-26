@@ -246,7 +246,7 @@ fn declare(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_env::NoBazel;
+    use crate::test_env::NoQuery;
     use core::cell::RefCell;
     use dx_adopt::dependency_sets::{DependencySet, RepoHub, ResolvedSet};
     use dx_test_scratch::write_file;
@@ -347,7 +347,7 @@ mod tests {
                 &format!("web/{npm_lock}"),
             ),
         ];
-        let added = add_missing(root, &resolved, &registry, &NoBazel, &[]).expect("added");
+        let added = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect("added");
         let names: Vec<_> = added
             .iter()
             .map(|left_value| {
@@ -363,14 +363,14 @@ mod tests {
         let npm = fs::read_to_string(root.join(format!("web/{npm_manifest}"))).unwrap();
         assert!(npm.contains("\"left-pad\": \"1.3.0\""), "{npm}");
         assert!(
-            update_unused::find_missing(root, &resolved, &NoBazel, &[])
+            update_unused::find_missing(root, &resolved, &NoQuery, &[])
                 .expect("hubs")
                 .is_empty(),
             "{:?}",
-            update_unused::find_missing(root, &resolved, &NoBazel, &[]).expect("hubs")
+            update_unused::find_missing(root, &resolved, &NoQuery, &[]).expect("hubs")
         );
         assert!(
-            add_missing(root, &resolved, &registry, &NoBazel, &[])
+            add_missing(root, &resolved, &registry, &NoQuery, &[])
                 .expect("again")
                 .is_empty()
         );
@@ -395,7 +395,7 @@ mod tests {
         );
         let mut resolved = [target("crates", Ecosystem::Cargo, manifest, lock)];
         let fetch = |url: &str| -> Result<String, DxError> { panic!("looked up {url}") };
-        let missing = add_missing(root, &resolved, &fetch, &NoBazel, &[]);
+        let missing = add_missing(root, &resolved, &fetch, &NoQuery, &[]);
         resolved[0].request = Selection::Packages(vec!["own_crate".to_owned()]);
         let named = add_named(root, &resolved, &fetch);
         for result in [missing, named] {
@@ -639,7 +639,7 @@ mod tests {
             &format!("web/{npm_manifest}"),
             &format!("web/{npm_lock}"),
         )];
-        let error = add_missing(root, &resolved, &registry, &NoBazel, &[]).expect_err("zzz fails");
+        let error = add_missing(root, &resolved, &registry, &NoQuery, &[]).expect_err("zzz fails");
         assert!(error.message().contains("npm:zzz"), "{error}");
         assert!(
             error

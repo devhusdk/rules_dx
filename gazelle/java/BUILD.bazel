@@ -1,6 +1,6 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//gazelle:generation.bzl", "language_generation_test")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -43,6 +43,11 @@ exports_files(
 language_generation_test(
     name = "generation_test",
     testdata_visibility = ["//gazelle/java/tests:__pkg__"],
+)
+
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
 )
 
 go_test(

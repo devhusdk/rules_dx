@@ -1,4 +1,6 @@
-use crate::{parse_python_lock, parse_python_manifest};
+use crate::consistency::load_manifest;
+use crate::parse_python_lock;
+use dx_ecosystems::Language;
 
 #[test]
 fn python_lock_keeps_marker_forks() {
@@ -63,7 +65,7 @@ extra = ["opt-dep==1.0", "win-extra; os_name=='nt'"]
 dev = ["helper==2.0", "mac-dev; sys_platform=='darwin'"]
 "#,
     );
-    let deps = parse_python_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Python, &man).expect("parse");
     assert_eq!(deps["pytest"].category, "prod");
     let platform: Vec<&str> = deps
         .iter()
@@ -83,12 +85,12 @@ fn python_manifest_malformed_entries() {
         &groups_only,
         "[dependency-groups]\ndev = [\"left-pad==1.0\"]\n",
     );
-    let groups_deps = parse_python_manifest(&groups_only).expect("parse");
+    let groups_deps = load_manifest(Language::Python, &groups_only).expect("parse");
     assert!(groups_deps.contains_key("left_pad"));
 
     let no_deps = dir.path().join("no_deps.toml");
     dx_testing::write(&no_deps, "[project]\nname = \"hello\"\n");
-    let no_deps_map = parse_python_manifest(&no_deps).expect("parse");
+    let no_deps_map = load_manifest(Language::Python, &no_deps).expect("parse");
     assert!(no_deps_map.is_empty());
 
     let odd = dir.path().join("odd.toml");
@@ -107,7 +109,7 @@ grp = 5
 grp2 = [""]
 "#,
     );
-    let odd_deps = parse_python_manifest(&odd).expect("parse");
+    let odd_deps = load_manifest(Language::Python, &odd).expect("parse");
     assert_eq!(odd_deps.len(), 1);
     assert_eq!(odd_deps["extras"].spec, "*");
 }
@@ -156,7 +158,7 @@ fn python_manifest_same_package_in_two_tables() {
     for (body, category, spec, optional) in cases {
         let man = dir.path().join("pyproject.toml");
         dx_testing::write(&man, body);
-        let deps = parse_python_manifest(&man).expect("parse");
+        let deps = load_manifest(Language::Python, &man).expect("parse");
         assert_eq!(deps.len(), 1, "{body}");
         let dep = deps.values().next().expect("one dep");
         assert_eq!(dep.category, category, "{body}");
@@ -177,7 +179,7 @@ name = "hello"
 dependencies = ["bounded>=1,<2", "star", "compat~=1.4", "extras[bar,baz]==3.1"]
 "#,
     );
-    let deps = parse_python_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Python, &man).expect("parse");
     assert_eq!(deps["bounded"].spec, ">=1, <2");
     assert_eq!(deps["star"].spec, "*");
     assert_eq!(deps["compat"].spec, "~=1.4");

@@ -89,6 +89,7 @@ notice_codes! {
     UpdateSetCurrent = "update_set_current",
     UpdateSetPinned = "update_set_pinned",
     UpdateSetSuccess = "update_set_success",
+    UpdateUnchecked = "update_unchecked",
     UpdateUnused = "update_unused",
     UpdateWidened = "update_widened",
     Wiring = "wiring",

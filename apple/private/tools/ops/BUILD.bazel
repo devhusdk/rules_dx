@@ -256,15 +256,6 @@ real_source_target(
     tags = ["corpus"],
 )
 
-exports_files(
-    [
-        "src/app_check.rs",
-        "src/lib.rs",
-        "src/xcframework_check.rs",
-    ],
-    visibility = ["//:__subpackages__"],
-)
-
 rust_test(
     name = "xcframework_check_test",
     srcs = ["xcframework_check_test.rs"],

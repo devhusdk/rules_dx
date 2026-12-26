@@ -5,11 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//vue:__subpackages__"])
 
-exports_files([
-    "defs.bzl",
-    "jest_transform.cjs",
-])
-
 copy_to_bin(
     name = "jest_transform",
     srcs = ["jest_transform.cjs"],

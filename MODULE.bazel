@@ -1971,6 +1971,8 @@ dx_pins.archive(
         "//patches/rules_julia:precompiled_entrypoint.patch",
         "//patches/rules_julia:windows_launcher_reads.patch",
         "//patches/rules_julia:empty_test_fails.patch",
+        "//patches/rules_julia:image_shards.patch",
+        "//patches/rules_julia:image_host_facts.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

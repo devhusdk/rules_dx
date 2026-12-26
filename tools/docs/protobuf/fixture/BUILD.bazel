@@ -5,14 +5,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    [
-        "shop/v1/common.proto",
-        "shop/v1/shop.proto",
-    ],
-    visibility = VIS_TOOLS,
-)
-
 proto_library(
     name = "common_proto",
     srcs = ["shop/v1/common.proto"],

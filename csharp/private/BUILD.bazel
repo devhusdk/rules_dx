@@ -7,7 +7,6 @@ package(default_visibility = ["//csharp:__subpackages__"])
 
 exports_files([
     "BenchMain.cs",
-    "defs.bzl",
 ])
 
 real_source_target(

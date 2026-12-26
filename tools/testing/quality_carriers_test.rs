@@ -452,7 +452,20 @@ mod tests {
             && !UNIVERSAL_PROVIDERS.contains(&name)
     }
 
+    fn compared_mnemonic(expr: &AstExpr) -> Option<&AstExpr> {
+        let ExprP::Op(ref left, BinOp::Equal | BinOp::NotEqual | BinOp::In | BinOp::NotIn, _) =
+            expr.node
+        else {
+            return None;
+        };
+        matches!(left.node, ExprP::Dot(_, ref field) if field.node == "mnemonic").then_some(left)
+    }
+
     fn mentions<'ast>(expr: &'ast AstExpr, out: &mut BTreeSet<Mention<'ast>>) {
+        if let Some(read) = compared_mnemonic(expr) {
+            mentions(read, out);
+            return;
+        }
         match expr.node {
             ExprP::Identifier(ref ident) => {
                 let _new = out.insert(Mention::Name(&ident.node.ident));
@@ -658,6 +671,23 @@ mod tests {
                 ),
             ]),
             ["x/compile.bzl", "x/kind.bzl"]
+        );
+    }
+
+    #[test]
+    fn a_rule_that_only_compares_the_mnemonic_of_an_action_is_not_reported() {
+        assert_eq!(
+            flagged(&[
+                (
+                    "x/replay.bzl",
+                    "_READ = [\"XCompile\"]\ndef reads(action):\n    return action.mnemonic == \"XCompile\" or action.mnemonic in _READ\n"
+                ),
+                (
+                    "x/log.bzl",
+                    "load(\":replay.bzl\", \"reads\")\ndef _impl(ctx):\n    return [a for a in ctx.attr.target.actions if reads(a)]\nx = rule(implementation = _impl)\n"
+                ),
+            ]),
+            NONE
         );
     }
 

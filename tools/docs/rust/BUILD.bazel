@@ -1,15 +1,10 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 load(":aspect.bzl", "rust_docs_shard_files")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
-
-exports_files(
-    ["defs.bzl"],
-    visibility = VIS_TOOLS,
-)
 
 rust_docs_shard_files(
     name = "fixture_rustdoc_json",

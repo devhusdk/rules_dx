@@ -295,3 +295,47 @@ fn a_package_json_it_cannot_parse_is_noted_and_not_wired() {
     assert!(note.contains(expand("web/<npm:manifest>")), "{note}");
     assert!(note.ends_with(expand("web/<npm:lock> not wired")), "{note}");
 }
+
+#[test]
+fn a_computed_lock_tag_is_noted_and_its_hub_is_left_alone() {
+    for (binding, extension, tag_line, lock, manifest) in [
+        (
+            "npm",
+            "@aspect_rules_js//npm:extensions.bzl",
+            "npm.npm_translate_lock(name = \"npm\", pnpm_lock = LOCK)",
+            "web/<npm:lock>",
+            "web/<npm:manifest>",
+        ),
+        (
+            "uv",
+            "@rules_py//uv:extensions.bzl",
+            "uv.project(hub_name = \"pypi\", lock = LOCK, pyproject = \"//:pyproject.toml\")",
+            "<uv:lock>",
+            "<uv:manifest>",
+        ),
+        (
+            "crate",
+            "@rules_rs//rs:extensions.bzl",
+            "crate.from_cargo(name = \"crates\", cargo_lock = LOCK, cargo_toml = \"//:Cargo.toml\")",
+            "<cargo:lock>",
+            "<cargo:manifest>",
+        ),
+    ] {
+        let module = format!(
+            "{MODULE}\nLOCK = \"//:lock\"\n{binding} = use_extension(\"{extension}\", \"{binding}\")\n{tag_line}\n"
+        );
+        let hubs = plan(&[
+            (MODULE_FILE, &module),
+            (expand(lock), ""),
+            (expand(manifest), "{}"),
+        ]);
+        assert_eq!(hubs.edit, None, "{binding}");
+        for want in ["computed arguments", "cannot check that its lock exists"] {
+            assert!(
+                hubs.notes.iter().any(|note| note.contains(want)),
+                "{binding} {want}: {:?}",
+                hubs.notes
+            );
+        }
+    }
+}

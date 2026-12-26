@@ -15,6 +15,7 @@ use core::ops::Deref;
 use dx_testing::Run;
 use std::env;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -359,7 +360,11 @@ fn collect_files(dir: &Path, root: &Path, files: &mut Vec<(PathBuf, Vec<u8>)>) {
         if path.is_dir() {
             collect_files(&path, root, files);
         } else {
-            files.push((relative, fs::read(&path).unwrap_or_default()));
+            let bytes = match fs::read(&path) {
+                Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+                read => read.unwrap_or_else(|error| panic!("read {}: {error}", path.display())),
+            };
+            files.push((relative, bytes));
         }
     }
 }

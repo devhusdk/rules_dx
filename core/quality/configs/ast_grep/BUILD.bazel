@@ -1,5 +1,6 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -58,3 +59,9 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["config.yml"],
+    visibility = ["//visibility:public"],
+)

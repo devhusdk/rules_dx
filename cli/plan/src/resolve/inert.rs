@@ -8,7 +8,7 @@ use super::checks::{Checks, Noted};
 use super::config_scope::names_one_target;
 use super::exclude::covered;
 use super::query::run_partial_query_file;
-use super::rule_graph::is_pattern;
+use super::rule_graph::{is_pattern, is_rules_dx_root};
 use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
 
 const LABEL: &str = "inert targets";
@@ -122,7 +122,8 @@ pub(crate) fn query_inert(
         runner,
         startup_options,
     )?;
-    let (inert, mut checks) = read_rules(&result.stdout, dx_adopt::is_rules_dx_root(workspace))?;
+    let rules_dx_root = is_rules_dx_root(workspace)?;
+    let (inert, mut checks) = read_rules(&result.stdout, rules_dx_root)?;
     if result.code != Some(0i32) {
         checks.find_unsure(workspace, runner, startup_options)?;
     }

@@ -33,3 +33,9 @@ javascript_library(
     aspect_hints = [":eslint"],
     tags = ["corpus"],
 )
+
+javascript_library(
+    name = "javascript_files",
+    testonly = True,
+    srcs = ["eslint.config.mjs"],
+)

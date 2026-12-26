@@ -252,15 +252,8 @@ fn a_dune_workspace_file_of_the_tree_is_never_replaced() {
 }
 
 fn build_without_dune(dir: &Path) -> String {
-    build_library(
-        dir,
-        dir,
-        &std::collections::BTreeMap::new(),
-        "1",
-        "no-such-dune",
-        "p",
-    )
-    .expect_err("there is no dune to run")
+    build_library(dir, dir, &BTreeMap::new(), "1", "no-such-dune", "p")
+        .expect_err("there is no dune to run")
 }
 
 #[test]

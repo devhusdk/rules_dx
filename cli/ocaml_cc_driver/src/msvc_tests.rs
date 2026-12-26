@@ -48,15 +48,38 @@ fn archives_get_no_link_flags() {
 
 #[test]
 fn assembles_a_copy_whose_name_follows_the_object() {
-    let planned = assembly(words(&["-nologo", "-c", "-Foout/a.obj", "C:\\t\\x1.asm"])).unwrap();
-    assert_eq!(planned.copy, PathBuf::from("out/a.dx.asm"));
-    assert_eq!(planned.object, PathBuf::from("out/a.obj"));
-    assert_eq!(planned.source, PathBuf::from("C:\\t\\x1.asm"));
+    for [quiet, compile, object] in [
+        ["-nologo", "-c", "-Foout/a.obj"],
+        ["/nologo", "/c", "/Foout/a.obj"],
+    ] {
+        let planned = assembly(words(&[quiet, object, compile, "C:\\t\\x1.asm"])).unwrap();
+        assert_eq!(planned.copy, PathBuf::from("out/a.dx.asm"));
+        assert_eq!(planned.object, PathBuf::from("out/a.obj"));
+        assert_eq!(planned.source, PathBuf::from("C:\\t\\x1.asm"));
+        assert_eq!(
+            planned.args,
+            words(&[quiet, object, compile, "out/a.dx.asm"])
+        );
+    }
+    assert!(assembly(words(&["a.asm"])).unwrap_err().contains("-Fo"));
+}
+
+#[test]
+fn assembles_with_the_command_line_of_dune() {
+    let object = "/Foblake3_sse41_x86-64_windows_msvc.obj";
+    let source = "blake3_sse41_x86-64_windows_msvc.asm";
+    let planned = assembly(words(&["/nologo", "/quiet", object, "/c", source])).unwrap();
+    let copy = "blake3_sse41_x86-64_windows_msvc.dx.asm";
+    assert_eq!(
+        planned.object,
+        PathBuf::from("blake3_sse41_x86-64_windows_msvc.obj")
+    );
+    assert_eq!(planned.source, PathBuf::from(source));
+    assert_eq!(planned.copy, PathBuf::from(copy));
     assert_eq!(
         planned.args,
-        words(&["-nologo", "-c", "-Foout/a.obj", "out/a.dx.asm"])
+        words(&["/nologo", "/quiet", object, "/c", copy])
     );
-    assert!(assembly(words(&["a.asm"])).unwrap_err().contains("-Fo"));
 }
 
 #[test]

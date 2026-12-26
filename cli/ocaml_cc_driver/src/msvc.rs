@@ -94,7 +94,8 @@ pub(crate) struct Assembly {
 pub(crate) fn assembly(mut args: Vec<OsString>) -> Result<Assembly, String> {
     let object = args
         .iter()
-        .find_map(|arg| arg.to_str()?.strip_prefix("-Fo"))
+        .filter_map(|arg| arg.to_str())
+        .find_map(|arg| arg.strip_prefix("-Fo").or_else(|| arg.strip_prefix("/Fo")))
         .map(PathBuf::from)
         .ok_or("ml64: -Fo is required")?;
     let source = args.pop().map(PathBuf::from).unwrap_or_default();

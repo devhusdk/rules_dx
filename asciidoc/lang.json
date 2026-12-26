@@ -17,6 +17,11 @@
 	"pins": [],
 	"quality": {
 		"bzl": "core/quality:families/core.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["asciidoctor", "lychee", "typos", "vale"],
+			"typecheck": []
+		},
 		"file_extensions": [".adoc", ".asc", ".asciidoc"]
 	}
 }

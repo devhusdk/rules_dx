@@ -2790,7 +2790,7 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:docstrfmt",
         source_class = "rst",
         generated = {
-            "matrix/rst_format_clean/index.rst": "#######\n Title\n#######\n\nSome text.\n",
+            "matrix/rst_format_clean/index.rst": "Title\n=====\n\nSome text.\n\nPart\n----\n\nMore text.\n",
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/docstrfmt:config.toml",

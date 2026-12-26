@@ -34,6 +34,7 @@ func NewLanguage() language.Language {
 		DefsPackage:    "perl:defs.bzl",
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
+		Places:         func(name string) bool { return isSupported(name) || common.HasExt(name, []string{testExt, scriptExt}) },
 		IsStdLib:       IsStdLib,
 		External:       "cpan",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",

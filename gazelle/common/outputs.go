@@ -68,7 +68,7 @@ func declaredOutputs(r *rule.Rule) []string {
 }
 
 func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInfo) *macroOutputs {
-	m := &macroOutputs{args: args, kinds: kinds}
+	m := &macroOutputs{starlarkReader: starlarkReader{args, kinds}}
 	if args.File == nil {
 		return m
 	}

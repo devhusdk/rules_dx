@@ -34,6 +34,8 @@ var (
 
 type starlarkFile struct {
 	pkg     string
+	name    string
+	stmts   []build.Expr
 	loads   map[string]loadedSymbol
 	defs    map[string]*build.DefStmt
 	assigns map[string]build.Expr
@@ -45,7 +47,7 @@ type loadedSymbol struct {
 }
 
 func newStarlarkFile(pkg string, file *build.File) *starlarkFile {
-	f := &starlarkFile{pkg: pkg, loads: map[string]loadedSymbol{}, defs: map[string]*build.DefStmt{}, assigns: map[string]build.Expr{}}
+	f := &starlarkFile{pkg: pkg, stmts: file.Stmt, loads: map[string]loadedSymbol{}, defs: map[string]*build.DefStmt{}, assigns: map[string]build.Expr{}}
 	for _, stmt := range file.Stmt {
 		switch s := stmt.(type) {
 		case *build.LoadStmt:
@@ -67,9 +69,13 @@ func newStarlarkFile(pkg string, file *build.File) *starlarkFile {
 	return f
 }
 
+type starlarkReader struct {
+	args  language.GenerateArgs
+	kinds map[string]rule.KindInfo
+}
+
 type macroOutputs struct {
-	args     language.GenerateArgs
-	kinds    map[string]rule.KindInfo
+	starlarkReader
 	patterns []string
 }
 
@@ -79,11 +85,11 @@ func (m *macroOutputs) mayWrite(name string) bool {
 	})
 }
 
-func (m *macroOutputs) external(from label.Label) bool {
+func (m starlarkReader) external(from label.Label) bool {
 	return from.Repo != "" && from.Repo != "@" && from.Repo != m.args.Config.RepoName
 }
 
-func (m *macroOutputs) load(from label.Label) *starlarkFile {
+func (m starlarkReader) load(from label.Label) *starlarkFile {
 	rel := path.Join(from.Pkg, from.Name)
 	return Cached(m.args.Config, "starlark", rel, func() *starlarkFile {
 		content, err := os.ReadFile(absPath(m.args.Config, rel))
@@ -94,7 +100,9 @@ func (m *macroOutputs) load(from label.Label) *starlarkFile {
 		if err != nil {
 			return nil
 		}
-		return newStarlarkFile(from.Pkg, file)
+		loaded := newStarlarkFile(from.Pkg, file)
+		loaded.name = from.Name
+		return loaded
 	})
 }
 
@@ -102,7 +110,7 @@ func (m *macroOutputs) statement(stmt build.Expr, in *starlarkFile) {
 	m.body(&build.DefStmt{Body: []build.Expr{stmt}}, make(map[string]string), in, 0)
 }
 
-func (m *macroOutputs) languageKind(kind string) bool {
+func (m starlarkReader) languageKind(kind string) bool {
 	_, own := m.kinds[kind]
 	_, registered := registeredKinds()[kind]
 	return own || registered

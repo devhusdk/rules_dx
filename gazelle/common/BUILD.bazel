@@ -25,6 +25,12 @@ copy_file(
     out = "lock_files.json",
 )
 
+copy_file(
+    name = "upstream_rules",
+    src = "//tools/docs/supported_surface:upstream.json",
+    out = "upstream.json",
+)
+
 exports_files(
     [
         "dotnet_namespaces.txt",
@@ -86,6 +92,7 @@ go_library(
         "npmhub.go",
         "npmproject.go",
         "outputs.go",
+        "owner.go",
         "packageplan.go",
         "pnpmworkspace.go",
         "policyconfig.go",
@@ -96,6 +103,7 @@ go_library(
         "shebang.go",
         "singlelang.go",
         "stale.go",
+        "starlarkvalue.go",
         "testgen.go",
         "tsconfig.go",
         "walkfollow.go",
@@ -108,6 +116,7 @@ go_library(
         "fsharp_core_namespaces.txt",
         "lock_files.json",
         "lock_registry.json",
+        "upstream.json",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common",
     visibility = ["//gazelle:__subpackages__"],
@@ -160,6 +169,7 @@ go_test(
         "naming_test.go",
         "npmhub_test.go",
         "outputs_test.go",
+        "owner_test.go",
         "policyconfig_test.go",
         "qttranslation_test.go",
         "readsource_symlink_test.go",

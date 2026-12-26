@@ -4,7 +4,7 @@ This page fixes how languages lock, fetch and resolve third-party packages. Tool
 
 ## Terms
 
-- A dependency set is a directory with a root manifest of one ecosystem.
+- A dependency set is a directory with a root manifest of one ecosystem. A manifest name can hold a folder: the set of `gradle/libs.versions.toml` is the folder that holds `gradle/`.
 - A manifest listed by a workspace above it (`[workspace]` in `Cargo.toml`, `pnpm-workspace.yaml`, `[tool.uv.workspace]`, `workspace` in `pubspec.yaml`) roots no set. No other ecosystem has members.
 - A lock is the one file a hub builds from.
 
@@ -36,7 +36,20 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 ## Manifest
 
-- The manifest is in the ecosystem's own format, never `MODULE.bazel`. A user edits only it to change a dependency.
+- Each language has one manifest, in the ecosystem's own format. A user edits only it to change a dependency.
+- `MODULE.bazel` points to the lock and lists no package. C and C++ packages are the exception: they are Bazel modules.
+- C# and F# use `Directory.Packages.props`. Java, Kotlin and Scala use `gradle/libs.versions.toml`.
+- A second format of the same ecosystem is no manifest. `import.md` says how `dx init` turns it into one.
+- dx reads a manifest and a lock with its own Rust parser, built on a TOML, JSON, XML or YAML crate, and starts no program for it. Broken input is an error with file and line, never a panic.
+- `Gemfile`, `mix.exs`, `Package.swift`, `cpanfile` and `*.rockspec` are plain lists. Any other statement is an error that names the line and says what to write instead.
+- The ecosystem's own resolver chooses versions. dx never solves.
+
+## Sets
+
+- A repository has one set per ecosystem, at its root. A second set exists only when two projects can't share a version.
+- Code uses the nearest set at or above it.
+- A program that links packages from two sets of one ecosystem fails, and the error names both sets.
+- `dx add`, `dx update` and `dx remove` work the same way in every ecosystem.
 
 ## Lock
 

@@ -111,11 +111,13 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     expunge(&case);
     eager_alone.extend(eager_repos_in_turn(&case, &lazy, langs[0]));
     let checks_alone = repos_a_plain_query_of_the_checks_fetches(&case);
-    plan_build(&case, None, &["//..."]);
-    plain.extend(fetched_linter_problems(
-        "bazel build //...",
-        &linters_in(&fetched_repos(&external)),
-    ));
+    for command in ["build", "test", "coverage"] {
+        plan(&case, command, None, &["//..."]);
+        plain.extend(fetched_linter_problems(
+            &format!("bazel {command} //..."),
+            &linters_in(&fetched_repos(&external)),
+        ));
+    }
     let mut list_args = QUERY.to_vec();
     list_args.push("kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)");
     let listed = case.bazel(&list_args);
@@ -300,7 +302,7 @@ fn eager_repos_in_turn(
     ];
     let mut problems = Vec::new();
     for (pattern, langs) in turns {
-        plan_build(case, settings_off(langs).as_deref(), &[pattern]);
+        plan(case, "build", settings_off(langs).as_deref(), &[pattern]);
         problems.extend(
             eager_repos(&fetched_repos(&external), lazy, langs)
                 .into_iter()
@@ -324,7 +326,7 @@ fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
     );
     let checks: Vec<&str> = listed.stdout.split_whitespace().collect();
     assert!(!checks.is_empty(), "{pattern} has no check target");
-    plan_build(case, off.as_deref(), &checks);
+    plan(case, "build", off.as_deref(), &checks);
 }
 
 fn expunge(case: &Case) {
@@ -370,13 +372,13 @@ fn repos_a_plain_query_of_the_checks_fetches(case: &Case) -> Vec<String> {
         .collect()
 }
 
-fn plan_build(case: &Case, flag: Option<&str>, patterns: &[&str]) {
+fn plan(case: &Case, command: &str, flag: Option<&str>, patterns: &[&str]) {
     // Why: analysis fetches every repository of a build, and the stub pins cannot run. A cquery would also analyse the manual targets that a plain build skips.
-    let mut args = vec!["build", "--nobuild"];
+    let mut args = vec![command, "--nobuild"];
     args.extend(flag);
     args.extend(patterns);
     let run = case.bazel(&args);
-    assert!(run.status.success(), "bazel build: {}", run.combined());
+    assert!(run.status.success(), "bazel {command}: {}", run.combined());
 }
 
 #[inline]

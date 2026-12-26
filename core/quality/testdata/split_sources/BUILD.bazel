@@ -163,6 +163,7 @@ quality_family(
 ) for family in [
     "cloudformation",
     "dockerfile",
+    "helm",
 ]]
 
 [quality_family(
@@ -185,6 +186,7 @@ workspace_policy(
         ":asciidoc_lychee_family",
         ":cloudformation_prettier_family",
         ":dockerfile_prettier_family",
+        ":helm_prettier_family",
         ":rst_lychee_family",
         ":terraform_trivy_family",
         ":tombi_family",

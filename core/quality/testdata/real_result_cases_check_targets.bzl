@@ -6,7 +6,7 @@ def _check_target_case(tool, capability, cls, target, path, finding = [], config
     """Returns a case that reads the results of a check target, for a tool that is off by default."""
     return {
         "name": "real_result_%s_%s_check_target" % (tool, cls),
-        "target": ":%s.%s" % (target, capability),
+        "target": target if ":" in target else ":%s.%s" % (target, capability),
         "config": config,
         "tool": tool,
         "capability": capability,
@@ -22,4 +22,7 @@ CHECK_TARGET_CASES = [
     _check_target_case("opa", "typecheck", "rego", "rego_checks", "rego/tests/conformance/type_dirty.rego", finding = ["unsafe"], config = "shared"),
     _check_target_case("prettier", "format", "cloudformation", "cloudformation_schema_subject", "core/quality/testdata/schema_check/clean.yaml"),
     _check_target_case("prettier", "format", "dockerfile", "dockerfile_checks", "dockerfile/tests/conformance/clean.Dockerfile"),
+    _check_target_case("prettier", "format", "helm", "//core/quality/testdata/helm:unformatted_format", "core/quality/testdata/helm/values.yaml") | {
+        "reported": [{"tool": "prettier", "path": "core/quality/testdata/helm/values.yaml"}],
+    },
 ]

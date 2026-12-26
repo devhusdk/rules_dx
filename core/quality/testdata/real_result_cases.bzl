@@ -46,6 +46,7 @@ def real_result_cases(name):
             contains = case["contains"],
             absent = case["absent"],
             diagnostics = case.get("diagnostics", []),
+            reported = case.get("reported", []),
             typecheck_subject = case.get("typecheck_subject", False),
             target_compatible_with = case.get("target_compatible_with"),
             linux_arm64 = case.get("linux_arm64", False),

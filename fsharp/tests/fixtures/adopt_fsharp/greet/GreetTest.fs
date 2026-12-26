@@ -6,6 +6,7 @@ module GreetTest
 [<EntryPoint>]
 let main _ =
     let got = Greet.Greeter.SayHello("world")
+
     if got <> "hello world" then
         printfn "FAIL: got '%s'" got
         1

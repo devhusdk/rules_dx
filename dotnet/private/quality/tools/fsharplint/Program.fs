@@ -10,53 +10,80 @@ open FSharp.Compiler.Text
 open FSharpLint.Application
 
 type private Options =
-    { Assembly: string
-      Config: string option
-      Compile: string list
-      Refs: string list
-      Defines: string list
-      LangVersion: string
-      Files: string list }
+    {
+        Assembly: string
+        Config: string option
+        Compile: string list
+        Refs: string list
+        Defines: string list
+        LangVersion: string
+        Files: string list
+    }
 
 let private parse (argv: string[]) =
     let rec go options args =
         match args with
         | "--assembly" :: name :: rest -> go { options with Assembly = name } rest
         | "--config" :: path :: rest -> go { options with Config = Some path } rest
-        | "--compile" :: path :: rest -> go { options with Compile = path :: options.Compile } rest
-        | "--ref" :: path :: rest -> go { options with Refs = path :: options.Refs } rest
-        | "--define" :: symbol :: rest -> go { options with Defines = symbol :: options.Defines } rest
+        | "--compile" :: path :: rest ->
+            go
+                { options with
+                    Compile = path :: options.Compile
+                }
+                rest
+        | "--ref" :: path :: rest ->
+            go
+                { options with
+                    Refs = path :: options.Refs
+                }
+                rest
+        | "--define" :: symbol :: rest ->
+            go
+                { options with
+                    Defines = symbol :: options.Defines
+                }
+                rest
         | "--langversion" :: version :: rest -> go { options with LangVersion = version } rest
-        | flag :: [] when flag.StartsWith "--" -> Error(sprintf "%s needs a value" flag)
-        | file :: rest -> go { options with Files = file :: options.Files } rest
+        | [ flag ] when flag.StartsWith "--" -> Error(sprintf "%s needs a value" flag)
+        | file :: rest ->
+            go
+                { options with
+                    Files = file :: options.Files
+                }
+                rest
         | [] ->
             Ok
                 { options with
                     Compile = List.rev options.Compile
                     Refs = List.rev options.Refs
                     Defines = List.rev options.Defines
-                    Files = List.rev options.Files }
+                    Files = List.rev options.Files
+                }
 
     go
-        { Assembly = ""
-          Config = None
-          Compile = []
-          Refs = []
-          Defines = []
-          LangVersion = ""
-          Files = [] }
+        {
+            Assembly = ""
+            Config = None
+            Compile = []
+            Refs = []
+            Defines = []
+            LangVersion = ""
+            Files = []
+        }
         (List.ofArray argv)
 
 let private write path severity rule message (range: range) =
     let record =
-        {| path = path
-           severity = severity
-           rule = rule
-           message = message
-           startLine = range.StartLine
-           startColumn = range.StartColumn + 1
-           endLine = range.EndLine
-           endColumn = range.EndColumn + 1 |}
+        {|
+            path = path
+            severity = severity
+            rule = rule
+            message = message
+            startLine = range.StartLine
+            startColumn = range.StartColumn + 1
+            endLine = range.EndLine
+            endColumn = range.EndColumn + 1
+        |}
 
     Console.Out.WriteLine(JsonSerializer.Serialize record)
 
@@ -104,28 +131,33 @@ let private lintAll (options: Options) =
             Configuration =
                 match options.Config with
                 | Some path -> Lint.ConfigurationParam.FromFile path
-                | None -> Lint.ConfigurationParam.Default }
+                | None -> Lint.ConfigurationParam.Default
+        }
 
     let checker = FSharpChecker.Create(keepAssemblyContents = true)
 
     let arguments =
-        [| yield "--noframework"
-           yield "--nologo"
-           yield "--targetprofile:netcore"
-           yield "--out:" + options.Assembly + ".dll"
+        [|
+            yield "--noframework"
+            yield "--nologo"
+            yield "--targetprofile:netcore"
+            yield "--out:" + options.Assembly + ".dll"
 
-           for symbol in options.Defines do
-               yield "--define:" + symbol
+            for symbol in options.Defines do
+                yield "--define:" + symbol
 
-           if options.LangVersion <> "" then
-               yield "--langversion:" + options.LangVersion
+            if options.LangVersion <> "" then
+                yield "--langversion:" + options.LangVersion
 
-           for reference in frameworkReferences options.Refs @ options.Refs do
-               yield "-r:" + reference
+            for reference in frameworkReferences options.Refs @ options.Refs do
+                yield "-r:" + reference
 
-           yield! options.Compile |]
+            yield! options.Compile
+        |]
 
-    let project = checker.GetProjectOptionsFromCommandLineArgs("dx-fsharplint.fsproj", arguments)
+    let project =
+        checker.GetProjectOptionsFromCommandLineArgs("dx-fsharplint.fsproj", arguments)
+
     let projectResults = checker.ParseAndCheckProject project |> Async.RunSynchronously
 
     let mutable syntax = Set.empty
@@ -144,10 +176,12 @@ let private lintAll (options: Options) =
                 write file "error" (sprintf "FS%04d" error.ErrorNumber) error.Message error.Range
         else
             let information =
-                { Lint.ParsedFileInformation.Ast = parsed.ParseTree
-                  Lint.ParsedFileInformation.Source = File.ReadAllText file
-                  Lint.ParsedFileInformation.TypeCheckResults = Some checkAnswer
-                  Lint.ParsedFileInformation.ProjectCheckResults = Some projectResults }
+                {
+                    Lint.ParsedFileInformation.Ast = parsed.ParseTree
+                    Lint.ParsedFileInformation.Source = File.ReadAllText file
+                    Lint.ParsedFileInformation.TypeCheckResults = Some checkAnswer
+                    Lint.ParsedFileInformation.ProjectCheckResults = Some projectResults
+                }
 
             match Lint.lintParsedFile parameters information file with
             | LintResult.Success warnings ->
@@ -187,7 +221,7 @@ let main argv =
     | Ok options ->
         let compiled = options.Compile |> List.map Path.GetFullPath |> Set.ofList
 
-        match options.Files |> List.tryFind (fun file -> not (compiled.Contains(Path.GetFullPath file))) with
+        match options.Files |> List.tryFind (Path.GetFullPath >> compiled.Contains >> not) with
         | Some file ->
             eprintfn "fsharplint: %s is not in the compile context" file
             2

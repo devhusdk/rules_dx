@@ -100,9 +100,12 @@ dx_runner_attr_test(
 check_results_tests(
     name = "parse_fuzz_checks",
     families = {
-        "format": [],
-        "lint": [],
-        "typecheck": [],
+        "format": ["dotnet"],
+        "lint": [
+            "dotnet",
+            "text",
+        ],
+        "typecheck": ["dotnet"],
     },
     owner = "parse_fuzz",
 )

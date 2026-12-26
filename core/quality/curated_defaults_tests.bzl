@@ -14,7 +14,6 @@ _OPT_IN = "opt-in family with no curated defaults"
 LINT_DEBT = {
     "css": _OPT_IN,
     "cue": _OPT_IN,
-    "fsharp": _OPT_IN,
     "gherkin": _OPT_IN,
     "go_module": "modfmt formats go.mod; no go.mod linter is pinned",
     "graphql": "graphql_eslint is opt-in",

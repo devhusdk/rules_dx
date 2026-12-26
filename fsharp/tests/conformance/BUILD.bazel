@@ -4,7 +4,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tes
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 load(":fsc_platforms.bzl", "FSC_COMPATIBLE_WITH")
 
@@ -169,6 +169,13 @@ fsharp_library(
 )
 
 fsharp_library(
+    name = "typo_dirty",
+    srcs = ["quality/TypoDirty.fs"],
+    tags = ["manual"],
+    deps = ["@nuget//fsharp.core"],
+)
+
+fsharp_library(
     name = "old_os",
     srcs = ["Greet.fs"],
     min_os = {"macos": "15.0"},
@@ -230,9 +237,12 @@ dx_conformance_suite(
     check_results_tests(
         name = owner + "_checks",
         families = {
-            "format": [],
-            "lint": [],
-            "typecheck": [],
+            "format": ["dotnet"],
+            "lint": [
+                "dotnet",
+                "text",
+            ],
+            "typecheck": ["dotnet"],
         },
         owner = owner,
         target = target,
@@ -263,6 +273,15 @@ starlark_test(
         ],
     )],
     mode = "load",
+)
+
+dx_lint_error_test(
+    name = "check_target_typos_error_test",
+    lang = "fsharp",
+    line = 3,
+    rule = "",
+    source = "quality/TypoDirty.fs",
+    target = ":typo_dirty.lint",
 )
 
 dx_typecheck_error_test(

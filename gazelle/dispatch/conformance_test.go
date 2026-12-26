@@ -694,10 +694,24 @@ func wantErrorEntry(t *testing.T, name, want string, contains bool) {
 	t.Errorf("errors = %#v, want a %s entry matching %q", got, name, want)
 }
 
+func missingImport(t *testing.T, lang language.Language, name, root string) string {
+	t.Helper()
+	lm := lifecycle(t, lang)
+	lm.Before(context.Background())
+	c := fixture.ResolverConfig(t, nil)
+	c.RepoRoot = root
+	lang.Configure(c, "app", nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	index.Finish()
+	lang.Resolve(c, index, nil, rule.NewRule(conformanceRows[name].kind, "app"), common.WrapImportSet([]string{"missing"}), label.New("", "app", "app"))
+	lm.AfterResolvingDeps(context.Background())
+	return strings.Join(common.Messages(common.Errors.Take()), "\n")
+}
+
 func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 	type lockHint struct {
-		ecosystem, manifest string
-		create, unread      bool
+		ecosystem, manifest, declares string
+		create, unread                bool
 	}
 	hints := map[string]lockHint{
 		"ansible":    {ecosystem: "ansible"},
@@ -708,7 +722,7 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 		"erlang":     {ecosystem: "hex", manifest: common.RebarConfig},
 		"fortran":    {ecosystem: "fpm"},
 		"fsharp":     {ecosystem: "nuget"},
-		"go":         {ecosystem: "go", create: true},
+		"go":         {ecosystem: "go", declares: "go.mod", create: true},
 		"haskell":    {ecosystem: "cabal", unread: true},
 		"java":       {ecosystem: "maven"},
 		"javascript": {ecosystem: "npm", create: true},
@@ -735,28 +749,51 @@ func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
 			if !listed {
 				return
 			}
-			lm := lifecycle(t, lang)
-			lm.Before(context.Background())
-			c := fixture.ResolverConfig(t, nil)
-			c.RepoRoot = t.TempDir()
-			lang.Configure(c, "app", nil)
-			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
-			index.Finish()
-			lang.Resolve(c, index, nil, rule.NewRule(conformanceRows[name].kind, "app"), common.WrapImportSet([]string{"missing"}), label.New("", "app", "app"))
-			lm.AfterResolvingDeps(context.Background())
-			got := strings.Join(common.Messages(common.Errors.Take()), "\n")
-			lock := common.LockName(hint.ecosystem)
+			got := missingImport(t, lang, name, t.TempDir())
+			lock := cmp.Or(hint.declares, common.LockName(hint.ecosystem))
 			for text, want := range map[string]bool{
-				"for a package from " + cmp.Or(hint.manifest, common.ManifestName(hint.ecosystem)) + ", ": true,
-				"declare " + lock + " in MODULE.bazel":                                                    true,
-				"create " + lock + ", ":                                                                   hint.create,
-				"run dx generate --apply":                                                                 true,
-				"dx does not find modules in that lock yet, so also add":                                  hint.unread,
+				"for a package from " + cmp.Or(hint.manifest, common.ManifestName(hint.ecosystem)) + ", ": hint.declares == "",
+				"declare " + lock + " in MODULE.bazel with a ":                                            true,
+				"create " + lock + ", ":   hint.create,
+				"run dx generate --apply": true,
+				"dx does not find modules in that lock yet, so also add a mapping": hint.unread,
+				"go.sum": false,
 			} {
 				if strings.Contains(got, text) != want {
 					t.Errorf("message has %q: %v, want %v\n%s", text, !want, want, got)
 				}
 			}
 		})
+	}
+}
+
+func TestUnresolvedImportSaysWhetherTheUnreadLockIsDeclared(t *testing.T) {
+	const (
+		declare  = "declare %s in MODULE.bazel"
+		declared = "dx does not find modules in %s yet, so a package from it needs a mapping; add "
+	)
+	for _, lang := range []struct{ name, extension, lock string }{
+		{"haskell", "cabal", "cabal.lock.json"},
+		{"ocaml", "opam", "opam.lock.json"},
+	} {
+		use := fmt.Sprintf("bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//%s:extensions.bzl\", %q)\n", lang.name, lang.extension)
+		for _, tc := range []struct{ name, module, want, absent string }{
+			{"no module file", "", declare, declared},
+			{"another lock", "bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nlocks.lock(name = \"gems\", lock = \"//:ruby.lock.json\")\n", declare, declared},
+			{"declared", use + fmt.Sprintf("locks.lock(name = \"hub\", lock = \"//:%s\")\n", lang.lock), declared, declare},
+			{"computed", use + "locks.lock(name = \"hub\", lock = LOCK)\n", "MODULE.bazel:3: cannot read lock of ", declare},
+		} {
+			t.Run(lang.name+", "+tc.name, func(t *testing.T) {
+				root := t.TempDir()
+				if tc.module != "" {
+					fixture.Write(t, root, "MODULE.bazel", tc.module)
+				}
+				got := missingImport(t, composedByName()[lang.name](), lang.name, root)
+				text := func(format string) string { return strings.ReplaceAll(format, "%s", lang.lock) }
+				if !strings.Contains(got, text(tc.want)) || strings.Contains(got, text(tc.absent)) {
+					t.Errorf("message = %s\nwant %q and not %q", got, text(tc.want), text(tc.absent))
+				}
+			})
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 //go:embed lock_registry.json
@@ -40,6 +42,7 @@ type lockRegistryEntry struct {
 	Ecosystem string `json:"ecosystem"`
 	Manifest  string `json:"manifest"`
 	Lock      string `json:"lock"`
+	Declares  string `json:"declares"`
 	Hub       string `json:"hub"`
 	Imports   string `json:"imports"`
 	Extension string `json:"extension"`
@@ -47,16 +50,30 @@ type lockRegistryEntry struct {
 	Resolver  string `json:"resolver"`
 }
 
-func (e lockRegistryEntry) declareLock() string {
-	create := ""
-	if e.Resolver == "" {
-		create = "create " + e.Lock + ", "
+func (e lockRegistryEntry) declared() string { return cmp.Or(e.Declares, e.Lock) }
+
+func (e lockRegistryEntry) declareLock(manifest string) string {
+	file := e.declared()
+	var steps string
+	if file != manifest {
+		steps = "for a package from " + manifest + ", "
 	}
-	return fmt.Sprintf("%sdeclare %s in MODULE.bazel with a %s tag of %s, and run dx generate --apply", create, e.Lock, e.Tag, e.Extension)
+	if e.Resolver == "" {
+		steps += "create " + file + ", "
+	}
+	return fmt.Sprintf("%sdeclare %s in MODULE.bazel with a %s tag of %s, and run dx generate --apply", steps, file, e.Tag, e.Extension)
 }
 
-func DeclareLock(ecosystem string) string {
-	return registryEntry(ecosystem).declareLock()
+func unreadLockHint(c *config.Config, ecosystem string) string {
+	entry := registryEntry(ecosystem)
+	found := readHubLocks(c.RepoRoot, lockTag{Ecosystem: ecosystem, Hub: "name", Lock: "lock"})
+	if len(found.problems) > 0 {
+		return found.problems[0].text
+	}
+	if len(found.locks) > 0 {
+		return fmt.Sprintf("dx does not find modules in %s yet, so a package from it needs a mapping", entry.Lock)
+	}
+	return entry.declareLock(entry.Manifest) + "; dx does not find modules in that lock yet, so also add a mapping"
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {

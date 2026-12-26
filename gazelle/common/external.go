@@ -575,7 +575,7 @@ func noLockHint(c *config.Config, language, ecosystem, manifest, name string) st
 		return ""
 	}
 	entry := registryEntry(registryName(ecosystem))
-	return fmt.Sprintf("no %s is in scope; for a package from %s, %s", entry.Lock, cmp.Or(manifest, entry.Manifest), entry.declareLock())
+	return fmt.Sprintf("no %s is in scope; %s", entry.declared(), entry.declareLock(cmp.Or(manifest, entry.Manifest)))
 }
 
 func registryName(ecosystem string) string {

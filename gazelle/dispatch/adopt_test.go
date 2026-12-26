@@ -40,6 +40,7 @@ kotlin_library(
 		coreOnly = "    deps = [\":core\"],\n"
 		choice   = "    deps = [\":core\"] + select({\n        \"//conditions:default\": [\":extra\"],\n    }),\n"
 		kept     = "    deps = [\n        \":core\",\n        \":extra\",  # keep\n    ],\n"
+		whole    = "    deps = [\n        \":core\",\n        \":extra\",\n    ],  # keep\n"
 		unread   = "    deps = [\n        \":core\",\n        \":extra\",\n    ] + deps_of(\"ui\"),\n"
 		runtime  = "    deps = [\n        \":core\",\n        \"@maven//:org_postgresql_postgresql\",\n    ],\n"
 	)
@@ -54,6 +55,7 @@ kotlin_library(
 		{name: "the last unneeded dep is reported", deps: "    deps = [\":extra\"],\n", want: "    deps = [\":extra\"],\n", notices: []string{unneeded}, importsNothing: true},
 		{name: "a select stays", deps: choice, want: choice, dropped: choice},
 		{name: "a kept dep stays", deps: kept, want: kept, dropped: kept},
+		{name: "deps that are kept whole stay", deps: whole, want: whole, dropped: whole},
 		{name: "deps that are partly unreadable stay", deps: unread, want: unread, dropped: unread},
 		{name: "a dep no source can show stays", deps: runtime, want: runtime, dropped: runtime},
 	} {
@@ -103,7 +105,7 @@ kotlin_library(
 			"Extra.kt": "package demo.extra\n\nclass Extra\n",
 		},
 		Resolved: build,
-		Notices:  []string{`kotlin: //pkg/demo:ui: unresolved import "nowhere.Gone"; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import kotlin nowhere.Gone" to pkg/demo/BUILD.bazel`},
+		Notices:  []string{`kotlin: //pkg/demo:ui: unresolved import "nowhere.Gone"; no maven_install.json is in scope; for a package from libs.versions.toml, declare maven_install.json in MODULE.bazel with a from_toml tag of @rules_dx//java:extensions.bzl, and run dx generate --apply; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import kotlin nowhere.Gone" to pkg/demo/BUILD.bazel`},
 	})
 }
 

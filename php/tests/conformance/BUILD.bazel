@@ -103,7 +103,7 @@ php_test(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = ["php"],
+    only_classes = ["php"],
     owner = "conformance",
 )
 

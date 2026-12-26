@@ -64,7 +64,8 @@ func Parse(content []byte) common.ParsedSource {
 	if class != "" {
 		class = common.JoinDot(pkg, class)
 	}
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree), API: treeAPI(tree, pkg, err)}
+	facade, facadeName := fileFacade(tree)
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree), API: treeAPI(tree, pkg, err), Facade: facade, FacadeName: facadeName}
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -150,6 +151,12 @@ func jvmName(tree *treesitter.Tree, annotations []*treesitter.Node) (string, boo
 		}
 	}
 	return "", true
+}
+
+func fileFacade(tree *treesitter.Tree) (bool, string) {
+	name, known := jvmName(tree, topLevel(tree, "file_annotation"))
+	members := len(topLevel(tree, "function_declaration")) + len(topLevel(tree, "property_declaration"))
+	return known && members > 0, name
 }
 
 func treeMainClass(tree *treesitter.Tree) (string, bool, []string) {

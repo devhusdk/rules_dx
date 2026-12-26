@@ -7,11 +7,11 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_language_spec", "dx
 load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET")
 load("//dotnet/private:sharpfuzz.bzl", "sharpfuzz_fuzz")
 load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_test_with_defaults", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
-load(":checks.bzl", "CSHARP_CHECKS")
+load(":checks.bzl", "CSHARP_CHECKS", "CSHARP_SOURCE_SPECS")
 
 visibility(["//csharp"])
 
-_CSHARP = dx_language_spec(what = "csharp_*", quality_specs = [("csharp", "cs")], allow_files = [".cs"])
+_CSHARP = dx_language_spec(what = "csharp_*", quality_specs = CSHARP_SOURCE_SPECS, allow_files = [".cs"])
 
 _csharp_library_forward = dx_library_forward_rule(_CSHARP, dotnet_library_forward_spec())
 

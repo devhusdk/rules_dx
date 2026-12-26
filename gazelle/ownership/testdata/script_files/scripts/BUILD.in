@@ -1,0 +1,8 @@
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = ["Start.ps1"],
+    visibility = ["//visibility:public"],
+    deps = ["//tools/modules"],
+)

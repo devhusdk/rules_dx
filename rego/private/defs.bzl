@@ -5,7 +5,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources")
-load("//rego/private/quality:checks.bzl", "REGO_CHECKS")
+load("//rego/private/quality:checks.bzl", "REGO_CHECKS", "REGO_SOURCE_SPECS")
 load(":library.bzl", _rego_library = "rego_library")
 load(":providers.bzl", "RegoInfo")
 
@@ -59,7 +59,7 @@ def _rego_test_impl(ctx):
         RunEnvironmentInfo({"DX_REGO_TEST_MANIFEST": rlocation_path(ctx, manifest), "DX_RUNTIME_TOOL": "opa_test"}),
         OutputGroupInfo(rego_test_manifest = depset([manifest])),
         RegoInfo(transitive_srcs = transitive_srcs, transitive_data = transitive_data),
-        dx_quality_sources(ctx.files.srcs, [("rego", ["rego"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, REGO_SOURCE_SPECS, str(ctx.label)),
     ]
 
 _REGO_TEST_ATTRS = {

@@ -285,6 +285,25 @@ rust_test(
 )
 
 rust_test(
+    name = "dependency_locks_test",
+    srcs = ["dependency_locks_test.rs"],
+    data = [
+        "@dx_test_tags_sources//:all_paths.json",
+        "@dx_test_tags_sources//:files.json",
+    ],
+    env = {
+        "DX_ALL_PATHS_JSON": "$(rootpath @dx_test_tags_sources//:all_paths.json)",
+        "DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)",
+    },
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/ecosystems:dx_ecosystems",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
     name = "cargo_deny_test",
     srcs = ["cargo_deny_test.rs"],
     data = CARGO_DENY_DATA,
@@ -320,10 +339,13 @@ rust_test(
         "//.github:actionlint.yaml",
         "//.github:actions",
         "//.github:workflows",
+        "//core/quality/configs/yamlfmt:config.yaml",
         "//core/quality/tools/python:check_jsonschema",
         "//examples:docs-ci/caller.yml",
         "@com_github_rhysd_actionlint//cmd/actionlint",
         "@dx_tools//:shellcheck",
+        "@dx_tools//:yamlfmt",
+        "@dx_tools//:zizmor",
     ],
     env = {
         "DX_ACTIONLINT": "$(rootpath @com_github_rhysd_actionlint//cmd/actionlint)",
@@ -331,6 +353,9 @@ rust_test(
         "DX_CHECK_JSONSCHEMA": "$(rootpath //core/quality/tools/python:check_jsonschema)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
+        "DX_YAMLFMT": "$(rootpath @dx_tools//:yamlfmt)",
+        "DX_YAMLFMT_CONFIG": "$(rootpath //core/quality/configs/yamlfmt:config.yaml)",
+        "DX_ZIZMOR": "$(rootpath @dx_tools//:zizmor)",
     },
     deps = [
         "//cli/adopt:dx_adopt",

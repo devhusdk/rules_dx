@@ -502,8 +502,17 @@ func TestParseCargoBuildScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if withErr := undeclared.withImplicitTargets(map[string]bool{"build.rs": true}, "", nothingExcluded); withErr == nil || !strings.Contains(withErr.Error(), "build.rs") {
-		t.Errorf("undeclared build.rs err = %v", withErr)
+	if withErr := undeclared.withImplicitTargets(map[string]bool{"build.rs": true}, "", nothingExcluded); withErr != nil {
+		t.Fatal(withErr)
+	}
+	if undeclared.build == nil || undeclared.build.disabled || undeclared.build.path != "build.rs" {
+		t.Errorf("undeclared build.rs: %+v, want build.rs", undeclared.build)
+	}
+	if withErr := disabled.withImplicitTargets(map[string]bool{"build.rs": true}, "", nothingExcluded); withErr != nil {
+		t.Fatal(withErr)
+	}
+	if !disabled.build.disabled {
+		t.Errorf("build = false beside build.rs: %+v, want disabled", disabled.build)
 	}
 	scoped, err := parseCargoManifest("Cargo.toml", []byte("[package]\nname = \"demo\"\n[build-dependencies]\ncc = \"1\"\nlocal = { path = \"../local\", version = \"0.2\" }\n"))
 	if err != nil {

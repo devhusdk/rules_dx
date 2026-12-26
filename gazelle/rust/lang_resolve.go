@@ -570,11 +570,19 @@ func hasExternal(deps map[string]cargoDependency) bool {
 	return false
 }
 
-func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
-	imports, ok := raw.(targetImports)
-	if !ok {
+const resolvedKey = "dx_resolved"
+
+func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if written, ok := raw.(writtenImports); ok {
+		l.resolveWritten(c, ix, rc, r, written, from)
 		return
 	}
+	imports, ok := raw.(targetImports)
+	if !ok || r.PrivateAttr(resolvedKey) != nil {
+		return
+	}
+	r.SetPrivateAttr(resolvedKey, true)
+	before := slices.Clone(imports.listed)
 	if imports.resolveFollow != nil {
 		imports.resolveFollow(&imports)
 	}
@@ -771,7 +779,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, fmt.Sprintf("renamed package crate %q; add a local crate, Cargo mapping, or exact # gazelle:resolve", crate)))
 				continue
 			}
-			hint := "add a local crate, Cargo mapping, or exact # gazelle:resolve"
+			hint := unresolvedHint
 			if lines := linesForMappedCrate(c, name); len(lines) > 0 {
 				hint = "add a local crate, or " + strings.Join(lines, " or ")
 			}
@@ -875,9 +883,17 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 	}
 	android := slices.Sorted(maps.Keys(androidDeps))
+	if r.Attr("deps") != nil || len(android) > 0 || len(platform) > 0 || imports.cargoDeps.computed {
+		common.RecordDeps(c, from, canonicalLabels(from, before))
+	}
 	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed && len(imports.cargoDeps.replaced) == 0 {
 		return
 	}
+	var needed []label.Label
+	for _, set := range append(slices.Collect(maps.Values(platform)), labels, android) {
+		needed = append(needed, canonicalLabels(from, set)...)
+	}
+	common.RecordDeps(c, from, needed)
 	policy := imports.cargoDeps
 	policy.from = from
 	if len(android) > 0 || len(platform) > 0 || policy.computed {
@@ -899,6 +915,14 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
+}
+
+func canonicalLabels(from label.Label, deps []string) []label.Label {
+	labels := make([]label.Label, len(deps))
+	for i, dep := range deps {
+		labels[i] = common.CanonicalLabel(from, dep)
+	}
+	return labels
 }
 
 func mappedImports(c *config.Config) map[label.Label][]string {

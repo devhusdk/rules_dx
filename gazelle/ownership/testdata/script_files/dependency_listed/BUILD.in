@@ -1,0 +1,10 @@
+load("@rules_dx//elixir:defs.bzl", "elixir_library")
+
+elixir_library(
+    name = "elixir_files",
+    srcs = [
+        "deps/dep/mix.exs",
+        "mix.exs",
+    ],
+    visibility = ["//visibility:public"],
+)

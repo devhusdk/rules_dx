@@ -89,6 +89,7 @@ type rustLang struct {
 	generated      common.GeneratedRels
 	workspaceRoots map[string]*cargoManifest
 	cargoLocks     map[string]*cargoLock
+	written        *common.SingleLang
 }
 
 type rustConfig struct {
@@ -140,6 +141,7 @@ func (l *rustLang) Before(context.Context) {
 	common.Errors.Reset()
 	l.workspaceRoots = nil
 	l.cargoLocks = nil
+	l.written = nil
 }
 
 func (*rustLang) DoneGeneratingRules() {}
@@ -157,6 +159,7 @@ func (*rustLang) KnownDirectives() []string {
 
 func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	common.ConfigureExcludes(c, rel, file)
+	common.ConfigureBuildGraph(c, rel, file)
 	corpus := false
 	moduleSrcs := false
 	cratesHub := ""
@@ -243,9 +246,10 @@ func (l *rustLang) fail(pkg common.PackageRef, format string, args ...any) {
 	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
-func (l *rustLang) AfterResolvingDeps(context.Context) {
+func (l *rustLang) AfterResolvingDeps(ctx context.Context) {
 	l.errors = append(l.errors, common.StaleIgnores(languageName, l.ignores, l.generated)...)
 	common.Errors.Add(l.errors...)
+	l.adopter().AfterResolvingDeps(ctx)
 }
 
 func (*rustLang) Name() string { return languageName }
@@ -273,11 +277,11 @@ func rustLoads(rulesRepo string) []rule.LoadInfo {
 	}
 }
 
-func (*rustLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
+func (l *rustLang) Imports(_ *config.Config, r *rule.Rule, file *rule.File) []resolve.ImportSpec {
 	if r.Kind() != libraryKind && r.Kind() != procMacroKind {
 		return nil
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: effectiveCrateName(r)}}
+	return l.adopter().Indexed(r, file, []resolve.ImportSpec{{Lang: languageName, Imp: effectiveCrateName(r)}})
 }
 
 var crateNameEscaper = strings.NewReplacer("-", "_", "/", "_")
@@ -327,12 +331,17 @@ func (*rustLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
 	defer common.OriginalKinds(args, l.Kinds())()
+	failures := len(l.errors)
 	result := l.generateRules(args)
 	omitDefaults(args.File, result.Gen)
 	if !common.CorpusEnabled(args.Config) {
 		result.Empty = append(result.Empty, staleCorpus(args, nil)...)
 	}
-	return result
+	if len(l.errors) > failures {
+		return result
+	}
+	common.ResolveFirst(args, rustKinds, result, l.Resolve)
+	return l.adoptWritten(args, result)
 }
 
 func omitDefaults(file *rule.File, gen []*rule.Rule) {

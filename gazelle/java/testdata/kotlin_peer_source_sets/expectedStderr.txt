@@ -1,0 +1,2 @@
+Generation failed:
+java: //bench: ambiguous import "com.acme.io.Buffer" resolves to [//common, //jvm]; add "# gazelle:resolve java com.acme.io.Buffer <label>" to bench/BUILD.bazel

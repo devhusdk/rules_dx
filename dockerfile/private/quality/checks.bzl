@@ -7,11 +7,13 @@ load(":dockerfile.bzl", _DOCKERFILE_MEMBER = "MEMBER")
 
 visibility(["//dockerfile/private"])
 
+_DOCKERFILE_SPECS = [("dockerfile",)]
+
 _DOCKERFILE_MEMBERS = [_DOCKERFILE_MEMBER, PRETTIER_MEMBER, _TEXT_MEMBER]
 
-_dockerfile_format_aspect = dx_check_aspect("format", _DOCKERFILE_MEMBERS)
-_dockerfile_lint_aspect = dx_check_aspect("lint", _DOCKERFILE_MEMBERS)
-_dockerfile_typecheck_aspect = dx_check_aspect("typecheck", _DOCKERFILE_MEMBERS)
+_dockerfile_format_aspect = dx_check_aspect("format", _DOCKERFILE_MEMBERS, _DOCKERFILE_SPECS)
+_dockerfile_lint_aspect = dx_check_aspect("lint", _DOCKERFILE_MEMBERS, _DOCKERFILE_SPECS)
+_dockerfile_typecheck_aspect = dx_check_aspect("typecheck", _DOCKERFILE_MEMBERS, _DOCKERFILE_SPECS)
 
 _dockerfile_format_check = dx_check_rule("format", _dockerfile_format_aspect)
 _dockerfile_lint_check = dx_check_rule("lint", _dockerfile_lint_aspect)

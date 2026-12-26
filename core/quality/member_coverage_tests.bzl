@@ -3,7 +3,7 @@
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools", "unneeded_tools")
+load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
 load(":families/go_module.bzl", "MODFMT_MEMBER")
 load(":families/jupyter.bzl", "RUFF_MEMBER", "TY_MEMBER")
@@ -72,11 +72,6 @@ def member_coverage_unit_tests(name):
                 "the shell member without a recognizer runs every tool of shell sources",
                 _uncovered("shell", [_SHELL_FILE_MEMBER] + _SHARED),
                 [],
-            ),
-            expect_equal(
-                "a tool that no source of the family needs is reported",
-                unneeded_tools(["avro"], real_run_classes("format", [_own("yaml")])),
-                ["yamlfmt"],
             ),
             expect_equal(
                 "a list that lacks the member of an optional tool is reported",

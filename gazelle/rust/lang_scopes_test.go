@@ -429,6 +429,40 @@ func TestGenerateCargoBuildScript(t *testing.T) {
 	}
 }
 
+func TestGenerateCargoBuildScriptByDefault(t *testing.T) {
+	cases := []struct {
+		name string
+		key  string
+		want []string
+	}{
+		{name: "undeclared", want: []string{"app_build_script"}},
+		{name: "disabled", key: "build = false\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
+			fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n"+tc.key)
+			fixture.Write(t, root, "src/lib.rs", "pub fn value() {}\n")
+			fixture.Write(t, root, "build.rs", "fn main() {}\n")
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml", "build.rs"}})))
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			var got []string
+			for _, r := range result.Gen {
+				if r.Kind() == scriptKind {
+					got = append(got, r.Name())
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("build scripts = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestBuildScriptUserAttrsPreserved(t *testing.T) {
 	for _, attr := range []string{"data", "tools", "build_script_env", "build_script_env_files", "toolchains"} {
 		if kindInfo().MergeableAttrs[attr] {
@@ -512,12 +546,6 @@ func TestGenerateCargoClaimFailuresNameTheLanguageOnce(t *testing.T) {
 			manifest: "[package]\nname = \"app\"\n[[bin]]\nname = \"one\"\npath = \"a.rs\"\n[[bin]]\nname = \"two\"\npath = \"a.rs\"\n",
 			files:    []string{"a.rs"},
 			want:     `rust: Cargo.toml: the Cargo target path "a.rs" is claimed by one and two; one source may have only one owner`,
-		},
-		{
-			name:     "undeclared build script",
-			manifest: "[package]\nname = \"app\"\n",
-			files:    []string{"src/lib.rs", "build.rs"},
-			want:     `rust: Cargo.toml: build.rs exists without a [package] build key; declare build = "build.rs" or build = false`,
 		},
 	}
 	for _, tc := range cases {

@@ -3,11 +3,11 @@
 load("@rules_shell//shell:sh_test.bzl", _sh_test = "sh_test")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_wrap_test")
-load(":checks.bzl", "SH_CHECKS")
+load(":checks.bzl", "SHELL_SOURCE_SPECS", "SH_CHECKS")
 
 visibility(["//..."])
 
-_SHELL = dx_language_spec(what = "sh_test", quality_specs = [("shell", ["sh"])], allow_files = [".sh"])
+_SHELL = dx_language_spec(what = "sh_test", quality_specs = SHELL_SOURCE_SPECS, allow_files = [".sh"])
 
 _sh_forward_test = dx_executable_forward_rule(
     _SHELL,

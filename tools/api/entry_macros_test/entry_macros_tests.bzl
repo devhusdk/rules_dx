@@ -20,7 +20,7 @@ load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_tes
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
 load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_library", "dart_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
-load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_test")
+load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library", "flatbuffers_rust_library")
 load("//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
@@ -41,7 +41,7 @@ load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
 load("//php:defs.bzl", "php_bench", "php_binary", "php_library", "php_test")
-load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
+load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_bench", "python_binary", "python_fuzz_test", "python_library", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
@@ -135,6 +135,7 @@ ENTRY_MACROS = {
     "elixir_app": _takes(elixir_app, srcs = ["lib/a.ex"]),
     "elixir_bench": _takes(elixir_bench, srcs = ["a.exs"]),
     "elixir_escript_archive": _takes(elixir_escript_archive, app = ":a", main_module = "A"),
+    "elixir_library": _wraps(elixir_library, srcs = [":a.exs"], deps = [":b"]),
     "elixir_test": _takes(elixir_test, srcs = ["a.exs"]),
     "erlang_app": _takes(erlang_app, variants = ["_test_app"], srcs = ["src/a.erl"]),
     "erlang_bench": _takes(erlang_bench, app = ":a", srcs = ["test/a_SUITE.erl"]),
@@ -227,6 +228,7 @@ ENTRY_MACROS = {
     "php_test": _takes(php_test, srcs = ["ATest.php"]),
     "powershell_binary": _takes(powershell_binary, srcs = ["a.ps1"]),
     "powershell_library": _takes(powershell_library, srcs = ["a.psm1"]),
+    "powershell_source_library": _wraps(powershell_source_library, srcs = [":a.ps1"], deps = [":b"]),
     "powershell_test": _takes(powershell_test, srcs = ["a.Tests.ps1"]),
     "protobuf_library": _refuses(protobuf_library, srcs = ["a.proto"]),
     "python_bench": _takes(python_bench, srcs = ["a.py"]),

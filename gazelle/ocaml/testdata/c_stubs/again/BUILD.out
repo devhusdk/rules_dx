@@ -1,0 +1,29 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
+
+cc_library(
+    name = "again",
+    srcs = ["again_stubs.c"],
+    visibility = ["//visibility:public"],
+)
+
+ocaml_module(
+    name = "again_ocaml",
+    src = "again.ml",
+    cc_deps = [":again"],
+    module_name = "again",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_test(
+    name = "again_test",
+    main = "again_test.ml",
+    deps = [":again_ocaml"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

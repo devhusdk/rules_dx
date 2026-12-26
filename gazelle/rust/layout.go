@@ -148,8 +148,9 @@ func LoadCrate(root string, read func(string) ([]byte, error), exists func(strin
 }
 
 type crateSources struct {
-	read   func(string) ([]byte, error)
-	parsed map[string]parsedFile
+	untested bool
+	read     func(string) ([]byte, error)
+	parsed   map[string]parsedFile
 }
 
 type parsedFile struct {
@@ -232,6 +233,9 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 			}
 			switch len(found) {
 			case 0:
+				if s.untested && m.CfgTest {
+					continue
+				}
 				return fmt.Errorf("rust: %s: orphan module `%s` declared in %s: no %s; add the source or remove the declaration",
 					root, m.Name, file, strings.Join(candidates, " or "))
 			case 1:

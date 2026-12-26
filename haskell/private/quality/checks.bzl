@@ -6,11 +6,13 @@ load(":haskell.bzl", _HASKELL_MEMBER = "MEMBER")
 
 visibility(["//haskell/private"])
 
+HASKELL_SOURCE_SPECS = [("haskell", ["hs"])]
+
 _HASKELL_MEMBERS = [_HASKELL_MEMBER, _TEXT_MEMBER]
 
-_haskell_format_aspect = dx_check_aspect("format", _HASKELL_MEMBERS)
-_haskell_lint_aspect = dx_check_aspect("lint", _HASKELL_MEMBERS)
-_haskell_typecheck_aspect = dx_check_aspect("typecheck", _HASKELL_MEMBERS)
+_haskell_format_aspect = dx_check_aspect("format", _HASKELL_MEMBERS, HASKELL_SOURCE_SPECS)
+_haskell_lint_aspect = dx_check_aspect("lint", _HASKELL_MEMBERS, HASKELL_SOURCE_SPECS)
+_haskell_typecheck_aspect = dx_check_aspect("typecheck", _HASKELL_MEMBERS, HASKELL_SOURCE_SPECS)
 
 _haskell_format_check = dx_check_rule("format", _haskell_format_aspect)
 _haskell_lint_check = dx_check_rule("lint", _haskell_lint_aspect)

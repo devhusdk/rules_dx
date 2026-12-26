@@ -31,7 +31,7 @@ load(
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
-load(":checks.bzl", "QT_CHECKS")
+load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
@@ -48,12 +48,6 @@ _QT_TIDY_PROFILE_TEST = Label("//qt/private:clang_tidy_profile_test")
 qt_bundle = _qt_bundle
 QT_BUNDLE_RUNPATH = "-Wl,--disable-new-dtags,-rpath,$$ORIGIN/resources/lib"
 QT_BUNDLE_MACOS_RUNPATH = "-Wl,-rpath,@executable_path/resources/lib"
-
-QT_SOURCE_SPECS = [
-    ("c", ["c", "h"]),
-    ("cpp", ["cc", "cpp", "cxx", "hh", "hpp", "hxx"]),
-    ("qml", ["qml"]),
-]
 
 _CC_SRCS = [".c", ".cc", ".cpp", ".cxx"]
 

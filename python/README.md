@@ -64,15 +64,15 @@ benchmark becomes one row of `dx-bench.json`, in seconds.
 ### gRPC
 
 `python_grpc_library` generates the client and server stubs of the services in
-a `proto_library`. The `proto_library` can be in any package. Add `grpcio` to
+a `protobuf_library`. The `protobuf_library` can be in any package. Add `grpcio` to
 `pyproject.toml`, then:
 
 ```starlark
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//python:grpc.bzl", "python_grpc_library")
 
-proto_library(
+protobuf_library(
     name = "greeter_proto",
     srcs = ["greeter.proto"],
 )
@@ -90,7 +90,7 @@ python_grpc_library(
 ```
 
 - It generates stubs for the `.proto` files of `proto` only. Give each
-  `proto_library` with a service its own `python_grpc_library`.
+  `protobuf_library` with a service its own `python_grpc_library`.
 - `grpc` names the `grpcio` target. The default is `@pypi//grpcio`.
 
 The stubs need a `grpcio` at least as new as the `grpcio-tools` that

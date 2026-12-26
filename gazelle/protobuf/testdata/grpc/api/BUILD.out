@@ -1,7 +1,7 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_go//proto:def.bzl", "go_proto_library")
 
-proto_library(
+protobuf_library(
     name = "api_proto",
     srcs = ["greeter.proto"],
     strip_import_prefix = "/",

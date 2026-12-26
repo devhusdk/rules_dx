@@ -166,6 +166,7 @@ fn record(target: &Path, dirs: &[&str]) -> Result<String, String> {
     let workspace = env::var_os("BUILD_WORKSPACE_DIRECTORY")
         .map(PathBuf::from)
         .ok_or("run this with `bazel run`")?;
+    dx_process::rc::configure_real(&workspace);
     let dirs: Vec<&str> = dirs.iter().map(|dir| dir.trim_end_matches('/')).collect();
     let scope = Scope::new(OS, ARCH, &dirs);
     let scopes = scopes(&dirs);

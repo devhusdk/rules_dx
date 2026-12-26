@@ -8,6 +8,7 @@ load("@aspect_rules_jest//jest/private:jest_test.bzl", _jest_test_rule = "jest_t
 load("@aspect_rules_js//js:defs.bzl", _js_library = "js_library")
 load("@aspect_rules_js//js/private:js_binary.bzl", _js_binary = "js_binary", _js_test = "js_test")
 load("@aspect_rules_ts//ts:defs.bzl", _ts_project = "ts_project")
+load("@protobuf//bazel/private:proto_library_rule.bzl", _proto_library = "proto_library")
 load("@rules_android//rules/android_library:rule.bzl", _android_library = "android_library")
 load("@rules_apple//apple:ios.bzl", _ios_unit_test = "ios_unit_test")
 load("@rules_cc//cc:defs.bzl", _cc_library = "cc_library")
@@ -85,6 +86,7 @@ objc_library = _objc_library
 perl_binary = _perl_binary
 perl_library = _perl_library
 perl_test = _perl_test
+proto_library = _proto_library
 pwsh_binary = _pwsh_binary
 pwsh_library = _pwsh_library
 pwsh_test = _pwsh_test

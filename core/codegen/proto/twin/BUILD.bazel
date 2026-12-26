@@ -1,11 +1,11 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//core/codegen:__subpackages__"])
 
-proto_library(
+protobuf_library(
     name = "result_proto",
     srcs = ["dx/codegen/twin/v1/twin.proto"],
     strip_import_prefix = "/core/codegen/proto/twin",

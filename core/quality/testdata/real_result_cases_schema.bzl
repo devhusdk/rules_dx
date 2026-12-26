@@ -29,6 +29,6 @@ SCHEMA_CASES = [
     split_case("thrift", "typecheck", "thrift", "typecheck_dirty", "//thrift/tests/conformance:lint_dirty", "thrift/tests/conformance/lint_dirty.thrift", "syntax error"),
     split_case("avro_tools", "typecheck", "avro", "typecheck_clean", "//avro/tests/conformance:conformance", "avro/tests/conformance/greet.avsc", "Missing"),
     split_case("avro_tools", "typecheck", "avro", "typecheck_dirty", "//avro/tests/conformance:lint_dirty", "avro/tests/conformance/lint_dirty.avsc", "Missing"),
-    split_case("redocly", "lint", "api_spec", "clean", "//api_spec/tests/conformance:spec_clean", "api_spec/tests/conformance/spec/clean.yaml", "operation-summary"),
-    split_case("redocly", "lint", "api_spec", "dirty", "//api_spec/tests/conformance:spec_lint_dirty", "api_spec/tests/conformance/spec/lint_dirty.yaml", "operation-summary"),
+    split_case("redocly", "lint", "api_spec", "clean", "//api_spec/tests/conformance:conformance", "api_spec/tests/conformance/spec/clean.yaml", "operation-summary"),
+    split_case("redocly", "lint", "api_spec", "dirty", "//api_spec/tests/conformance:lint_dirty", "api_spec/tests/conformance/spec/lint_dirty.yaml", "operation-summary"),
 ]

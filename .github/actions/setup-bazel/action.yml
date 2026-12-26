@@ -68,58 +68,19 @@ runs:
         if [ -e "$knob" ] && sudo -n test -w "$knob"; then
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
         fi
-    - name: Pick the Linux disk with the most free space for Bazel
-      id: disk-root
-      if: ${{ inputs.free-disk == 'true' && runner.os == 'Linux' }}
-      shell: bash
-      run: |
-        df -h / /mnt 2>/dev/null || df -h /
-        avail() { df --output=avail -k "$1" | tail -n 1; }
-        if mountpoint -q /mnt && [ "$(avail /mnt)" -gt "$(avail "$RUNNER_TEMP")" ]; then
-          sudo mkdir -p /mnt/dx
-          sudo chown "$(id -u):$(id -g)" /mnt/dx
-          echo "root=/mnt/dx" >> "$GITHUB_OUTPUT"
-          echo "output-base=/mnt/dx/output_base" >> "$GITHUB_OUTPUT"
-        fi
-    - name: Point Bazel at a repository cache and the shared nested cache root
+    - name: Choose the Bazel folders and point Bazel at its caches
+      id: roots
       shell: bash
       env:
-        DISK_ROOT: ${{ steps.disk-root.outputs.root }}
+        ACTION_PATH: ${{ github.action_path }}
+        FREE_DISK: ${{ inputs.free-disk }}
         LOCAL_CACHE: ${{ inputs.local-cache }}
         LOCAL_REPO_CONTENTS_CACHE: ${{ inputs.local-repo-contents-cache }}
-      run: |
-        contents=""
-        if [ "$LOCAL_REPO_CONTENTS_CACHE" = true ]; then
-          contents="${DISK_ROOT:-$RUNNER_TEMP}/dx-repo-contents"
-          mkdir -p "$contents"
-        fi
-        if [ "$RUNNER_OS" = Windows ]; then
-          nested=D:/dx-nested
-          mkdir -p "$(cygpath -u "$nested")"
-          contents="${contents:+$(cygpath -m "$contents")}"
-        else
-          nested=/var/tmp/dx-nested
-          mkdir -p "$nested"
-        fi
-        {
-          if [ "$LOCAL_CACHE" != true ]; then
-            echo "common --repository_cache="
-          fi
-          echo "common --repo_contents_cache=$contents"
-          echo "common --noexperimental_check_external_repository_files"
-          echo "test --sandbox_writable_path=$nested"
-        } >> user.bazelrc
-        if [ "$RUNNER_OS" = Linux ]; then
-          user_root="$HOME/.cache/bazel"
-          if [ -n "$DISK_ROOT" ]; then
-            user_root="$DISK_ROOT/bazel"
-          fi
-          echo "DX_DISK_WATCH_PATHS=$user_root ${contents:+$contents }$nested" >> "$GITHUB_ENV"
-        fi
+      run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/roots.sh"
     - name: Configure the remote cache credential helper
       uses: ./.github/actions/remote-cache-helper
       with:
-        nested-root: ${{ runner.os == 'Windows' && 'D:/dx-nested' || '/var/tmp/dx-nested' }}
+        nested-root: ${{ steps.roots.outputs.nested }}
     - name: Split runner memory between the Bazel server and local actions
       shell: bash
       env:
@@ -157,7 +118,7 @@ runs:
     - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
       with:
         bazelisk-version: ${{ steps.pin.outputs.version }}
-        output-base: ${{ steps.disk-root.outputs.output-base }}
+        output-base: ${{ steps.roots.outputs.output-base }}
         # Off: the shared bazelisk cache piles up every Bazel version any
         # run fetched (680-800 MB a host), takes 6-13 s to restore and 2-27 s
         # to save, while bazelisk downloads the one pinned binary in ~2 s.
@@ -169,8 +130,8 @@ runs:
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
-        DISK_ROOT: ${{ steps.disk-root.outputs.root }}
         REMOTE_REPO_CONTENTS_CACHE: ${{ inputs.remote-repo-contents-cache }}
+        USER_ROOT: ${{ steps.roots.outputs.user-root }}
         WINDOWS_SYMLINKS: ${{ inputs.windows-symlinks }}
       run: |
         if [ "$RUNNER_OS" = Windows ]; then

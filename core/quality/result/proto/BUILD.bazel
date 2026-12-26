@@ -1,13 +1,13 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["dx/quality/v1/result.proto"])
 
-proto_library(
+protobuf_library(
     name = "result_proto",
     srcs = ["dx/quality/v1/result.proto"],
     strip_import_prefix = "/core/quality/result/proto",

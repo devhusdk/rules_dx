@@ -5,7 +5,6 @@ load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools", "unneeded_tools")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
-load(":families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER")
 load(":real_core.bzl", "real_member", "real_run_classes")
 load(":sources.bzl", "CAPABILITIES")
 
@@ -39,7 +38,6 @@ _BORROWED = {
     "objc": [_own("cc")],
     "php": [_PRETTIER_REDOCLY_MEMBER],
     "pkl": [_own("java")],
-    "protobuf": [_PROTOBUF_MEMBER],
     "rst": [DOCSTRFMT_MEMBER, VALE_MEMBER],
     "xml": [_PRETTIER_REDOCLY_MEMBER],
 }

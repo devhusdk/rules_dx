@@ -582,6 +582,8 @@ text_library(
 )
 ```
 
-In the `links` of a `markdown_library`, list the files that your Markdown links to and that are not in `srcs`. A link to a file that neither attribute lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
+`dx generate` fills the `links` of `markdown_files` with the files in your repository that its Markdown links to and that are not in `srcs`. For a linked file in another package, it adds a public `filegroup` named `markdown_linked_files` to that package. It leaves out folders, files that Git or Bazel ignores, and files in a nested workspace.
+
+In a `markdown_library` that you write yourself, list those files in `links`. A link to a file that neither `srcs` nor `links` lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
 
 A `yaml_library` that lists files directly in a `.github/workflows` folder checks them as GitHub workflows. The folder can be in any directory, such as a project template. Other YAML files, such as an `action.yml`, are checked as plain YAML.

@@ -1,0 +1,4 @@
+filegroup(
+    name = "page",
+    srcs = ["page.txt"],
+)

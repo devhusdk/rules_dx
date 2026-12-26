@@ -30,10 +30,7 @@ def deployment_flags(minimum_os):
     return ["-mmacos-version-min=" + minimum_os]
 
 def target_flags(triple, modules_dir):
-    """Returns the Flang flags that compile for a target with its intrinsic modules.
-
-    Flang looks up an intrinsic module that another module uses a second time, by the path it found, so the working directory is an intrinsic directory too.
-    """
+    """Returns the Flang flags that compile for a target; Flang looks up a nested intrinsic module by the path it found, so "." is an intrinsic directory too."""
     return ["--target=" + triple, "-fintrinsic-modules-path", modules_dir, "-fintrinsic-modules-path", "."]
 
 def _dx_fortran_toolchain_impl(ctx):

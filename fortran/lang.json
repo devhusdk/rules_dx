@@ -26,16 +26,8 @@
 	"tools": ["fortitude"],
 	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
 	"evidence": {
-		"windows_arm64": {
-			"upstream": {
-				"package": "github/miinso/flang-releases",
-				"version": "21.1.8",
-				"platform": ["aarch64-pc-windows", "arm64-pc-windows"]
-			}
-		},
-		"windows_x86_64": {
-			"vendor": "https://github.com/miinso/flang-releases/releases/tag/v21.1.8"
-		}
+		"windows_arm64": { "ours": 20156 },
+		"windows_x86_64": { "ours": 20156 }
 	},
 	"unsupported": {
 		"windows_arm64": "rules_dx builds flang-rt for Linux and macOS only",

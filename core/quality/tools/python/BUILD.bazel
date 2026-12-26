@@ -1,6 +1,6 @@
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "except_on", "only_on", "platform_settings")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//python:defs.bzl", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -418,13 +418,14 @@ python_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["pyproject.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+)

@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//haskell:defs.bzl", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//haskell/tests:coverage_tests.bzl", "haskell_stub_flags_tests")
@@ -32,4 +33,10 @@ haskell_stub_flags_tests(
     name = "stub_flags_test",
     library = ":greeter_upstream",
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

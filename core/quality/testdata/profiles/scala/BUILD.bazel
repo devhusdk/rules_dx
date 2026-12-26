@@ -1,13 +1,11 @@
+load("//core:defs.bzl", "starlark_library")
 load("//scala:defs.bzl", "scala_library")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality:__subpackages__",
-    ],
+    visibility = ["//core/quality:__subpackages__"],
 )
 
 exports_files(["Strict.scala"])
@@ -17,4 +15,10 @@ scala_library(
     srcs = ["Strict.scala"],
     tags = ["manual"],
     warnings_as_errors = False,
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

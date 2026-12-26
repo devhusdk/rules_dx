@@ -1,10 +1,6 @@
+load("//core:defs.bzl", "starlark_library")
 load("//deploy/private:deploy_tests.bzl", "deploy_analysis_test")
 load("//deploy/private:pub.bzl", "pub_deploy")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//deploy:__pkg__"],
-)
 
 filegroup(
     name = "package",
@@ -41,4 +37,10 @@ deploy_analysis_test(
     name = "pub_fixture_analysis",
     artifacts = ["//deploy/tests/fixtures/pub_package:package"],
     subject = "dx_pub_fixture",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

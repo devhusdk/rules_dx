@@ -2024,7 +2024,6 @@ real_source_target(
         "image_providers.bzl",
         "image_quality.bzl",
         "verify_test.bzl",
-        "//deploy/private/native_probe/dx_native_probe:BUILD.bazel",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

@@ -35,8 +35,8 @@ field dx_results=fixture_real_html-real-format-prettier.pb,fixture_real_html-rea
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_html
 subject //core/quality/testdata:fixture_real_java_hinted_subject
-field dx_count=4
-field dx_results=fixture_real_java_hinted-real-format-jvm.pb,fixture_real_java_hinted-real-lint-jvm.pb,fixture_real_java_hinted-real-lint-text.pb,fixture_real_java_hinted-real-typecheck-jvm.pb
+field dx_count=5
+field dx_results=fixture_real_java_hinted-real-format-jvm.pb,fixture_real_java_hinted-real-lint-jvm.pb,fixture_real_java_hinted-real-lint-spotbugs.pb,fixture_real_java_hinted-real-lint-text.pb,fixture_real_java_hinted-real-typecheck-jvm.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_java_hinted
 subject //core/quality/testdata:fixture_real_javascript_subject

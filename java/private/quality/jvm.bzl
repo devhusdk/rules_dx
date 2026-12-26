@@ -8,7 +8,7 @@ load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_cont
 load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 
-visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "google_java_format": {
@@ -33,11 +33,12 @@ TOOLS = {
         "jvm_entry": "edu.umd.cs.findbugs.LaunchAppropriateUI.main",
         "kind": "executable",
         "resources": "jvm_lint",
+        "shard": "spotbugs",
     },
 }
 
 SHARD_SPECS = {
-    "real_jvm_lint": {
+    "real_spotbugs_lint": {
         "extra_attrs": {
             "_android_os": attr.label(
                 default = "@platforms//os:android",
@@ -134,3 +135,5 @@ real_jvm_format_aspect = real_make_aspect(_CFG, "real_jvm_format")
 real_jvm_lint_aspect = real_make_aspect(_CFG, "real_jvm_lint")
 
 real_jvm_typecheck_aspect = real_make_aspect(_CFG, "real_jvm_typecheck")
+
+real_spotbugs_lint_aspect = real_make_aspect(_CFG, "real_spotbugs_lint")

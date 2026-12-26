@@ -1,5 +1,6 @@
 use super::RuleGraph;
 use super::direct_inputs::{Load, UsedRepositoriesError};
+use super::probe::Probe;
 use crate::resolve::classify::FileScope;
 use crate::resolve::entry::expand_files;
 use crate::resolve::{
@@ -50,12 +51,13 @@ pub fn resolve_offline(
     let excludes = exclude::load(tree)?;
     let mut not_loaded = Vec::new();
     let resolved = expand_files(scopes, tree.root(), |files| {
-        let mut graph = RuleGraph::load_main(
-            tree.root(),
-            &OfflineQuery { inner: runner },
+        let probe = Probe {
+            runner: &OfflineQuery { inner: runner },
             startup_options,
-        )?;
-        let (owners, folders) = every_owner(files, &mut graph, excludes.clone())?;
+            workspace: tree.root(),
+        };
+        let mut graph = RuleGraph::load_main(probe.workspace, probe.runner, startup_options)?;
+        let (owners, folders) = every_owner(files, &mut graph, excludes.clone(), &probe)?;
         not_loaded = folders;
         Ok::<_, UsedRepositoriesError>(graph.without_forwarded(owners))
     })?;
@@ -70,6 +72,7 @@ fn every_owner(
     files: &[FileScope],
     graph: &mut RuleGraph,
     excludes: Vec<String>,
+    probe: &Probe<'_>,
 ) -> Result<(Vec<String>, Vec<String>), UsedRepositoriesError> {
     let labels: Vec<String> = files.iter().map(|file| file.label.clone()).collect();
     let scope = ResolvedScope {
@@ -84,7 +87,7 @@ fn every_owner(
     let mut not_loaded = Vec::new();
     if let Some(unloaded) = graph.unloaded.take() {
         let failure = ResolveError::query(&unloaded.expression, unloaded.failure);
-        let partial = Load::of_scope(Some(unloaded.errors), failure.clone(), &scope)?;
+        let partial = Load::of_scope(Some(unloaded.errors), failure.clone(), &scope, probe)?;
         not_loaded = partial.excluded_folders();
         if not_loaded.is_empty() {
             return Err(failure.into());

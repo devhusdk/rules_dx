@@ -84,7 +84,12 @@ impl LoadErrors {
         let download = quoted_after(entry, "no such package '@@", "//")
             .filter(|_| entry.contains("download is disabled"));
         let user = quoted_after(entry, "referenced by '", "'");
-        if let Some(package) = failed_package(entry) {
+        let skipped = quoted_after(entry, "Skipping '", "'")
+            .and_then(Label::parse)
+            .filter(|label| label.repo == Repo::Local);
+        if let (Some(label), Some(_)) = (skipped, download) {
+            self.add_broken(label.package.to_owned(), download);
+        } else if let Some(package) = failed_package(entry) {
             if let ErrorPackage::Main(package) = package {
                 self.add_broken(package, download);
             }

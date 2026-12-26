@@ -91,12 +91,12 @@ pub fn lock_scope<'registry>(
             }
         }
         UsedRepositoriesError::DownloadNeeded { ref excluded, .. } => {
-            let scopes = core::iter::once(DEFAULT_SCOPE.to_owned())
+            let needed = core::iter::once(DEFAULT_SCOPE.to_owned())
                 .chain(excluded.iter().cloned())
                 .collect();
             LockScopeError::Locks {
                 error: Box::new(error.into()),
-                scopes,
+                scopes: needed,
             }
         }
         failure => locks(failure.into()),
@@ -154,14 +154,14 @@ pub fn lock_scope<'registry>(
         .filter(|set| !is_chosen(set) && !unmapped.contains(set))
         .filter(|set| labels_in(&resolved, set).next().is_some())
         .collect();
-    let mut excluded = resolved.excluded.clone();
-    excluded.extend(not_loaded);
-    excluded.retain(|folder| !covered(&resolved.kept, folder));
-    excluded.sort();
-    excluded.dedup();
+    let mut unchecked = resolved.excluded.clone();
+    unchecked.extend(not_loaded);
+    unchecked.retain(|folder| !covered(&resolved.kept, folder));
+    unchecked.sort();
+    unchecked.dedup();
     Ok(LockScope {
         empty_scopes,
-        excluded,
+        excluded: unchecked,
         lockless: targets
             .iter()
             .filter(|target| !locked_scopes.contains(target))

@@ -171,3 +171,62 @@ fn only_an_excluded_folder_the_files_do_not_need_may_fail_to_load() {
         );
     }
 }
+
+#[test]
+fn a_missing_repository_is_blamed_on_an_excluded_folder_only_when_all_else_loads() {
+    let workspace = tempdir("dx-resolve-offline-unnamed-");
+    write(workspace.path(), "app/BUILD.bazel", "").unwrap();
+    write(workspace.path(), "app/a.py", "").unwrap();
+    write(workspace.path(), "old/BUILD.bazel", "# dx:exclude\n").unwrap();
+    write(workspace.path(), "old/sub/BUILD.bazel", "").unwrap();
+    let missing = "no such package '@@rules_x+//': download is disabled";
+    let unnamed = format!("ERROR: {missing}\n");
+    let skipped = format!("ERROR: Skipping '//old/sub:all': {missing}\n");
+    let partial = |stderr: &str| QueryResult {
+        code: Some(KEEP_GOING_PARTIAL),
+        stderr: stderr.as_bytes().to_vec(),
+        ..FakeQuery::graph(&[graph_rule("//app:app", &["//app:a.py"], &[])])
+    };
+    let needs_a_download = |excluded: &[&str]| {
+        Err(UsedRepositoriesError::DownloadNeeded {
+            excluded: strings(excluded),
+            repositories: strings(&["@@rules_x+"]),
+        })
+    };
+    for (excluded, rest, expected) in [
+        (Some(&skipped), None, Ok(strings(&["//old/..."]))),
+        (None, None, needs_a_download(&[])),
+        (
+            Some(&skipped),
+            Some(unnamed.as_str()),
+            needs_a_download(&["//old/..."]),
+        ),
+        (
+            Some(&skipped),
+            Some("ERROR: error loading package 'app': it loads a file of old/sub\n"),
+            needs_a_download(&["//old/..."]),
+        ),
+        (
+            Some(&skipped),
+            Some("ERROR: something else\n"),
+            needs_a_download(&["//old/..."]),
+        ),
+    ] {
+        let healthy = || FakeQuery::graph(&[]);
+        let fake = FakeQuery::new(vec![
+            partial(&unnamed),
+            excluded.map_or_else(healthy, |stderr| partial(stderr)),
+            rest.map_or_else(healthy, partial),
+        ]);
+        let found = resolve_offline(&strings(&["app/a.py"]), &tree(workspace.path()), &fake, &[]);
+        assert_eq!(found.map(|scope| scope.not_loaded), expected, "{rest:?}");
+        if excluded.is_some() {
+            let calls = fake.calls();
+            let (rest_query, _) = calls.last().expect("a query");
+            assert!(
+                rest_query.contains(&"--deleted_packages=old/sub".to_owned()),
+                "{rest_query:?}"
+            );
+        }
+    }
+}

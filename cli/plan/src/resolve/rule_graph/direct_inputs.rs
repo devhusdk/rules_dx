@@ -1,4 +1,5 @@
 use super::offline::OFFLINE_FLAG;
+use super::probe::Probe;
 use super::records::{Edges, Graph, parse_graph, parse_inputs};
 use super::scope::{is_pattern, matches_scope};
 use super::unloaded::LoadErrors;
@@ -96,7 +97,12 @@ pub fn used_repositories(
     let result = ResolveError::run_partial(runner, &argv, workspace, &expression)?;
     let failure = ResolveError::query(&expression, QueryFailure::exited(&result, workspace));
     let errors = (result.code != Some(0i32)).then(|| LoadErrors::read(workspace, &result.stderr));
-    let load = Load::of_scope(errors, failure, scope)?;
+    let probe = Probe {
+        runner,
+        startup_options,
+        workspace,
+    };
+    let load = Load::of_scope(errors, failure, scope, &probe)?;
     let graph = parse_graph(&result.stdout, &expression)?;
     let walk = Walk::over(&graph);
     let mut empty_scopes = Vec::new();
@@ -141,12 +147,16 @@ pub(super) struct Load<'scope> {
 
 impl<'scope> Load<'scope> {
     pub(super) fn of_scope(
-        errors: Option<LoadErrors>,
+        mut errors: Option<LoadErrors>,
         failure: ResolveError,
         scope: &'scope ResolvedScope,
+        probe: &Probe<'_>,
     ) -> Result<Self, UsedRepositoriesError> {
         if errors.as_ref().is_some_and(|found| found.is_unexplained) {
             return Err(UsedRepositoriesError::Query(failure));
+        }
+        if let Some(found) = errors.as_mut() {
+            probe.attribute(found, scope)?;
         }
         let load = Self {
             errors,
@@ -185,7 +195,10 @@ impl<'scope> Load<'scope> {
         if let Some(errors) = &self.errors
             && !errors.scope_downloads.is_empty()
         {
-            return Err(download_needed(&errors.scope_downloads, Vec::new()));
+            return Err(download_needed(
+                &errors.scope_downloads,
+                self.excluded_folders(),
+            ));
         }
         self.check_packages(|package| {
             let is_excluded = covered(&scope.excluded, &build_label(package));

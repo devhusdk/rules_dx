@@ -22,7 +22,6 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 	res := common.GenerateSingleDir(args, cudaKinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  CudaKind,
-		OwnsByName:   true,
 		IsSource:     func(name string) bool { return IsCudaSource(name) && !IsTestSource(name) },
 		IsHeader:     func(name string) bool { return IsCudaHeader(name) && !IsTestSource(name) },
 		IsMainFile:   IsCudaSource,
@@ -30,6 +29,7 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 		NameSuffix:   cudaSuffix,
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
+		Mentions:     func(content []byte) []string { return parsed.get(content).systemPaths() },
 		MainRule:     CudaBinaryKind,
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
 			r := libraryRule(CudaKind, name, sources, headers)

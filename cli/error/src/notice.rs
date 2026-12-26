@@ -39,6 +39,7 @@ notice_codes! {
     ConfigReadersUnchecked = "config_readers_unchecked",
     CoverageEmpty = "coverage_empty",
     CoverageSources = "coverage_sources",
+    DepNotice = "dep_notice",
     DeployDryRun = "deploy_dry_run",
     DeploySbom = "deploy_sbom",
     DeploySize = "deploy_size",

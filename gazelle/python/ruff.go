@@ -35,6 +35,7 @@ func generatedRuffRule(r *rule.Rule) bool {
 }
 
 func configureRuff(c *config.Config, rel string, f *rule.File, _ common.Reporter) {
+	defer common.UnmapKinds(c, f, pythonKinds)()
 	state := *ruffAt(c)
 	if !common.BindsRootConfigs(c) {
 		for _, name := range ruffFiles {

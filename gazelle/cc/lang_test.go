@@ -203,6 +203,16 @@ func TestGenerateRootPackage(t *testing.T) {
 	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"lib.cc": "#include <string>\n"}, "lib.cc")
 }
 
+func createdBeside(t *testing.T, build string, files map[string]string) (created, removed []*rule.Rule) {
+	t.Helper()
+	lang, res := cudaFixture(t, build, nil, files)
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture.Created(t, lang, file, res), res.Empty
+}
+
 func cudaFixture(t *testing.T, build string, archs []string, files map[string]string) (language.Language, language.GenerateResult) {
 	t.Helper()
 	root := t.TempDir()
@@ -278,16 +288,16 @@ func TestCudaBinaryNameClashRefuses(t *testing.T) {
 }
 
 func TestCudaOwnedFilesProduceNothing(t *testing.T) {
-	_, res := cudaFixture(t, "cuda_library(name = \"kernel\", srcs = [\"k.cu\"], hdrs = [\"k.cuh\"], gpu_archs = [\"sm_89\"])\n", nil, map[string]string{"k.cu": "\n", "k.cuh": "\n"})
-	if len(res.Gen) != 0 || len(res.Empty) != 0 {
-		t.Fatalf("result = %+v", res)
+	created, removed := createdBeside(t, "cuda_library(name = \"kernel\", srcs = [\"k.cu\"], hdrs = [\"k.cuh\"], gpu_archs = [\"sm_89\"])\n", map[string]string{"k.cu": "\n", "k.cuh": "\n"})
+	if len(created) != 0 || len(removed) != 0 {
+		t.Fatalf("created %+v, removed %+v", created, removed)
 	}
 }
 
 func TestCudaStaleOwnedTargetIsEmptied(t *testing.T) {
-	_, res := cudaFixture(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], gpu_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", nil, map[string]string{"h.cu": "\n"})
-	if len(res.Gen) != 0 || len(res.Empty) != 1 || res.Empty[0].Name() != "demo_cuda" {
-		t.Fatalf("result = %+v", res)
+	created, removed := createdBeside(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], gpu_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", map[string]string{"h.cu": "\n"})
+	if len(created) != 0 || len(removed) != 1 || removed[0].Name() != "demo_cuda" {
+		t.Fatalf("created %+v, removed %+v", created, removed)
 	}
 }
 

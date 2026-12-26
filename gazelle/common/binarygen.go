@@ -390,6 +390,6 @@ func (spec SingleDirSpec) ownsBinaries(args language.GenerateArgs, kinds map[str
 			}
 			return generated.named(r.Name())
 		}
-		return owns == nil || owns(r)
+		return owns(r)
 	}
 }

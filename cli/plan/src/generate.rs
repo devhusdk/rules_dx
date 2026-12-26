@@ -254,6 +254,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             .saturating_add(manifest.names_taken.len())
             .saturating_add(manifest.missing_mains.len())
             .saturating_add(manifest.lost_deps.len())
+            .saturating_add(manifest.dep_notices.len())
             .saturating_add(manifest.unchecked_files.len())
             .saturating_add(manifest.unused_directives.len()),
     );
@@ -284,6 +285,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
     for (code, items) in [
         (NoticeCode::MissingMain, &manifest.missing_mains),
         (NoticeCode::LostDeps, &manifest.lost_deps),
+        (NoticeCode::DepNotice, &manifest.dep_notices),
     ] {
         for item in items {
             let mut notice = NoticeEvent::info(code, item.message.clone());
@@ -419,7 +421,8 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         }
         if matches!(
             notice.code,
-            NoticeCode::LostDeps
+            NoticeCode::DepNotice
+                | NoticeCode::LostDeps
                 | NoticeCode::MissingMain
                 | NoticeCode::NameTaken
                 | NoticeCode::UnreadableSources
@@ -477,6 +480,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         }
@@ -567,6 +571,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         }
@@ -677,6 +682,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         };
@@ -703,6 +709,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         };
@@ -758,6 +765,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         };
@@ -775,6 +783,7 @@ mod tests {
             names_taken: vec![],
             missing_mains: vec![],
             lost_deps: vec![],
+            dep_notices: vec![],
             unused_directives: vec![],
             unchecked_files: vec![],
         };
@@ -980,14 +989,16 @@ mod tests {
         manifest.ignored_imports.clear();
         let broken = "python_binary \"tool\" in pkg/BUILD.bazel is broken";
         let lost = "python_binary \"old\" is deleted from pkg/BUILD.bazel";
+        let unneeded = "python_library \"lib\" in pkg/BUILD.bazel does not need \":old\"";
         let item = |message: &str| proto::BuildNotice {
             path: "pkg/BUILD.bazel".into(),
             message: message.into(),
         };
         manifest.missing_mains = vec![item(broken)];
         manifest.lost_deps = vec![item(lost)];
+        manifest.dep_notices = vec![item(unneeded)];
         let projected = project(&manifest).unwrap();
-        assert_eq!(text_lines(&projected), [broken, lost]);
+        assert_eq!(text_lines(&projected), [broken, lost, unneeded]);
         let found: Vec<_> = projected
             .notices
             .iter()
@@ -1001,7 +1012,8 @@ mod tests {
             found,
             [
                 (NoticeCode::MissingMain, path, broken),
-                (NoticeCode::LostDeps, path, lost)
+                (NoticeCode::LostDeps, path, lost),
+                (NoticeCode::DepNotice, path, unneeded)
             ]
         );
     }

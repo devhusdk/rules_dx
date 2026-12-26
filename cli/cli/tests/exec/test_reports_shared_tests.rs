@@ -1,5 +1,6 @@
 use super::test_support::{
-    Harness, events_of_kind, json_events, write_bep_artifact, write_manifest_sources,
+    Harness, events_of_kind, json_events, sources_completed, sources_set, write_bep_artifact,
+    write_manifest_sources,
 };
 use quick_junit::{NonSuccessKind, Report, TestCaseStatus};
 use std::fs;
@@ -9,9 +10,6 @@ pub(super) const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8
 pub(super) const MINIMAL_LCOV: &str = "SF:src/a.py\nDA:1,1\nend_of_record\n";
 
 pub(super) const HALF_LCOV: &str = "SF:src/a.py\nDA:1,1\nDA:2,0\nend_of_record\n";
-
-pub(super) const SOURCES_ASPECT: &str =
-    "//core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
 
 pub(super) const PY_SOURCES: &str = "v2 cell linux_x86_64\nprod source src/a.py\n";
 
@@ -47,27 +45,6 @@ pub(super) fn with_sources(harness: Harness, manifest: &str) -> Harness {
         raw_bep: Some(lines),
         ..harness
     }
-}
-
-pub(super) fn sources_completed(label: &str, success: bool, set: &str) -> String {
-    let mut completed = serde_json::json!({"success": success});
-    if success {
-        completed["outputGroup"] =
-            serde_json::json!([{"name": "dx_coverage_sources", "fileSets": [{"id": set}]}]);
-    }
-    serde_json::json!({
-        "id": {"targetCompleted": {"label": label, "aspect": SOURCES_ASPECT}},
-        "completed": completed,
-    })
-    .to_string()
-}
-
-pub(super) fn sources_set(set: &str, uri: &str) -> String {
-    serde_json::json!({
-        "id": {"namedSet": {"id": set}},
-        "namedSetOfFiles": {"files": [{"name": "lib.dx_coverage_sources.txt", "uri": uri}]},
-    })
-    .to_string()
 }
 
 pub(super) fn owning_a(mut harness: Harness) -> Harness {

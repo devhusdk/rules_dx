@@ -201,6 +201,7 @@ pub(crate) struct Flags {
     pub max_prs: Option<u16>,
     pub max_regression: Option<u32>,
     pub min_age: Option<u32>,
+    pub no_coverage_min: bool,
     pub no_generate: bool,
     pub offline: bool,
     pub online: bool,
@@ -915,8 +916,15 @@ composite_group! {
 
 flag_group! {
     CoverageFlag, {
-        #[arg(long, overrides_with = "coverage", help = "Run the tests that take coverage under coverage (whole-repository scope only; not with --apply)")]
+        #[arg(long, overrides_with = "coverage", help = "Run the tests under coverage (whole-repository scope only; not with --apply)")]
         coverage: bool,
+    }
+}
+
+flag_group! {
+    NoCoverageMinFlag, {
+        #[arg(long, overrides_with = "no_coverage_min", help = "Report coverage_min without failing below it (needs --coverage)")]
+        no_coverage_min: bool,
     }
 }
 
@@ -1079,6 +1087,7 @@ command_args! {
         report: ReportFlag,
         here: HereFlag,
         coverage: CoverageFlag,
+        no_coverage_min: NoCoverageMinFlag,
     };
     Clean => 13, NoScopeTail, {
         output: OutputFlag,

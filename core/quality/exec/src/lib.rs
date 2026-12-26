@@ -2,6 +2,7 @@ extern crate alloc;
 
 mod engine;
 mod host;
+mod jacoco;
 mod semanticdb;
 #[cfg(test)]
 mod tests;

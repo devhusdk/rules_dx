@@ -4,7 +4,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | push to `main`, dispatch | One `check (<host>)` job per host runs `dx check //...`. `linux_x86_64` adds `--coverage`. Each Windows host also runs `check (<host>, symlinks off)`. One run per branch is active. The newest waiting run starts when it ends, and replaces an older waiting one. The token of every check job can only read. |
+| `ci.yml` | push to `main`, dispatch | One `check (<host>)` job per host runs `dx check //...`. `linux_x86_64` adds `--coverage`, which runs the tests once, under coverage, in the same build as the checks. Coverage below `coverage_min` does not fail that job: `coverage (linux_x86_64)` waits for the check jobs, reads the coverage report of `linux_x86_64` and fails when the report is missing, unusable or below the minimum. Main does not require it. Each Windows host also runs `check (<host>, symlinks off)`. One run per branch is active. The newest waiting run starts when it ends, and replaces an older waiting one. The token of every job can only read. |
 | `prebuilt.yml` | dispatch on `main` with a `branch` | Builds the prebuilt tools of the branch on every host, publishes them in `devhusdk/rules_dx_prebuilts` and pushes the pins to the branch. `docs/design/tool-prebuilts.md` describes the steps. |
 | `prebuilt-pins.yml` | pull request that changes `cli/prebuilt/prebuilt.json` | Downloads every changed pin without a login and verifies that `prebuilt.yml` on `main` attested it. |
 | `prebuilt-clean.yml` | dispatch on `main`, with `delete` to delete | Lists the old releases in `devhusdk/rules_dx_prebuilts` that nothing ever pinned. |

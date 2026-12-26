@@ -1,5 +1,6 @@
 use crate::env_key;
 use crate::host::Host;
+use crate::jacoco;
 use crate::oci;
 use crate::schema::{
     Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
@@ -877,9 +878,17 @@ impl Engine<'_> {
         tool: &str,
     ) -> Result<(), ExecError> {
         for pair in self.tool_files.get(index).into_iter().flatten() {
-            let _staged = scratch.copy(&pair.0, &pair.1).map_err(|err| {
-                failed(tool, format!("cannot stage tool file {:?}: {err}", pair.0))
-            })?;
+            let (rel, from) = (&pair.0, &pair.1);
+            scratch
+                .copy(rel, from)
+                .and_then(|staged| {
+                    if staged.extension().is_some_and(|ext| ext == "jar") {
+                        jacoco::restore_classes(from, &staged)
+                    } else {
+                        Ok(())
+                    }
+                })
+                .map_err(|err| failed(tool, format!("cannot stage tool file {rel:?}: {err}")))?;
         }
         Ok(())
     }

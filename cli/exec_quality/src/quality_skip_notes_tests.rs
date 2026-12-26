@@ -43,7 +43,8 @@ fn a_tool_dropped_by_two_targets_is_noted_once() {
         &read_output_events(&bep).expect("events"),
         &dx_bep::Foreign::default(),
         dir.path(),
-    );
+    )
+    .expect("notes");
     let line = note.trim_end().to_owned();
     assert_eq!(
         notes,
@@ -92,7 +93,7 @@ fn printed_notes(outputs: &[(&str, &str, &str)]) -> Vec<String> {
         .expect("valid results");
     assert_eq!(collected.problems, Vec::<String>::new());
     note_lines(&unchecked_notes(
-        read_skip_notes(&events, &foreign, dir.path()),
+        read_skip_notes(&events, &foreign, dir.path()).expect("notes"),
         &collected.checked,
     ))
 }
@@ -159,7 +160,7 @@ fn a_foreign_aspect_s_skip_notes_are_left_out() {
     };
     let events = read_output_events(&bep).expect("events");
     assert_eq!(
-        read_skip_notes(&events, &foreign, dir.path()),
+        read_skip_notes(&events, &foreign, dir.path()).expect("notes"),
         SkipNotes::new()
     );
 }

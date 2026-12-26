@@ -364,6 +364,7 @@ where
         files,
         timings,
         coverage,
+        no_coverage_min,
         budget,
         jobs,
         max_regression,
@@ -427,13 +428,18 @@ where
     if coverage && apply {
         return Err(ArgsError::CoverageWithApply);
     }
+    if no_coverage_min && !coverage {
+        return Err(ArgsError::NeedsCoverage {
+            option: "--no-coverage-min".to_owned(),
+        });
+    }
     if let Some(unmet) = reports.iter().find(|candidate| {
         !coverage
             && command == Command::Check
             && matches!(candidate.format.as_str(), "lcov" | "sources")
     }) {
-        return Err(ArgsError::ReportNeedsCoverage {
-            format: unmet.format.clone(),
+        return Err(ArgsError::NeedsCoverage {
+            option: format!("--report={}", unmet.format),
         });
     }
     for scope in &targets {
@@ -806,6 +812,7 @@ where
         files,
         timings,
         coverage,
+        no_coverage_min,
         budget,
         jobs,
         bench_regression: max_regression,

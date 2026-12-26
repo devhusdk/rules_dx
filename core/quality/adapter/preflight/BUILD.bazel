@@ -43,7 +43,10 @@ rust_library(
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
     ],
-    compile_data = ["//sql/private:providers.bzl"],
+    compile_data = [
+        "src/shells.txt",
+        "//sql/private:providers.bzl",
+    ],
     visibility = VIS_QUALITY + [
         "//api_spec/private/codegen:__pkg__",
     ],
@@ -70,6 +73,11 @@ rust_test(
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
+)
+
+exports_files(
+    ["src/shells.txt"],
+    visibility = ["//gazelle/ownership:__pkg__"],
 )
 
 real_source_target(

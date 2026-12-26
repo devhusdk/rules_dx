@@ -49,6 +49,8 @@ var upstreamRules = sync.OnceValue(func() map[upstreamFile]map[string]bool {
 
 var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig"}
 
+var checkedAttrs = []string{"html", "refs", "values"}
+
 type ownerClass int
 
 const (
@@ -61,8 +63,9 @@ const (
 )
 
 const (
-	reasonThirdParty = "third_party"
-	reasonUnreadable = "unreadable"
+	reasonForeignSchema = "foreign_schema"
+	reasonThirdParty    = "third_party"
+	reasonUnreadable    = "unreadable"
 )
 
 type Owner struct {
@@ -113,6 +116,13 @@ func (o *Owners) Where(match func(Owner) bool) map[string]bool {
 		}
 	}
 	return files
+}
+
+func (o *Owners) OnlyUpstream(file string) bool {
+	owners := o.files[file]
+	return len(owners) > 0 && !slices.ContainsFunc(owners, func(owner Owner) bool {
+		return owner.class != thirdPartyRule && owner.class != externalRule
+	})
 }
 
 func (o *Owners) Choose(files []string, kind, conventional string) (string, error) {
@@ -329,6 +339,10 @@ func (f *ownerFinder) writesAttrs(kind string) bool {
 	if !own {
 		info = registeredKinds()[kind]
 	}
+	return fillsAttrs(info)
+}
+
+func fillsAttrs(info rule.KindInfo) bool {
 	return len(info.NonEmptyAttrs) > 0 || len(info.MergeableAttrs) > 0
 }
 
@@ -493,7 +507,13 @@ func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkS
 			owner.target = name
 		}
 	}
-	for _, attr := range ownerAttrs {
+	held := slices.Clone(ownerAttrs)
+	for _, attr := range slices.Sorted(maps.Keys(attrs.keys)) {
+		if symbol.class == ourRule && holdsFiles(attr) && !slices.Contains(held, attr) {
+			held = append(held, attr)
+		}
+	}
+	for _, attr := range held {
 		value, found := attrs.key(attr)
 		if !found {
 			continue
@@ -537,6 +557,35 @@ func (f *ownerFinder) nameUnread(call *build.CallExpr, in starlarkScope) {
 	}
 }
 
+func HeldFiles(args language.GenerateArgs, listing func(kind, name string) bool) map[string]bool {
+	kinds := registeredKinds()
+	defer OriginalKinds(args, kinds)()
+	held := make(map[string]bool)
+	for _, r := range MergedRules(args) {
+		if !fillsAttrs(kinds[r.Kind()]) || listing(r.Kind(), r.Name()) {
+			continue
+		}
+		for _, attr := range r.AttrKeys() {
+			if !holdsFiles(attr) {
+				continue
+			}
+			for _, name := range LocalSources(args.File, r, attr) {
+				held[path.Clean(name)] = true
+			}
+		}
+	}
+	readable := func(o Owner) bool {
+		_, ours := kinds[o.Kind]
+		return ours && args.File != nil && ExistingRule(args.File, o.Kind, o.Name) != nil
+	}
+	maps.Copy(held, FileOwners(args, kinds).Where(func(o Owner) bool { return o.Ours() && !readable(o) }))
+	return held
+}
+
+func holdsFiles(attr string) bool {
+	return slices.Contains(ownerAttrs, attr) || slices.Contains(checkedAttrs, attr) || strings.HasSuffix(attr, "_srcs")
+}
+
 func CoveredBinary(args language.GenerateArgs, kinds map[string]rule.KindInfo, kind, want, src string) bool {
 	return slices.ContainsFunc(FileOwners(args, kinds).Of(src), func(o Owner) bool {
 		if !o.Ours() || o.Kind != kind || o.Name == want {
@@ -554,7 +603,10 @@ type UncheckedFile struct {
 }
 
 func (f UncheckedFile) Message() string {
-	if f.Reason == reasonThirdParty {
+	switch f.Reason {
+	case reasonForeignSchema:
+		return fmt.Sprintf("%s names the schema %s, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package", f.Path, f.Rule)
+	case reasonThirdParty:
 		return fmt.Sprintf("%s is in %s, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx", f.Path, f.Rule)
 	}
 	return fmt.Sprintf("%s: dx cannot read which sources %s builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly", f.Path, f.Rule)
@@ -570,6 +622,10 @@ func TakeUncheckedFiles() []UncheckedFile {
 	return uncheckedFiles.take(func(a, b UncheckedFile) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Rule, b.Rule))
 	})
+}
+
+func NoticeForeignSchema(file, schema string) {
+	uncheckedFiles.add(UncheckedFile{file, reasonForeignSchema, schema})
 }
 
 func (o Owner) unchecked(file string) (UncheckedFile, bool) {

@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 # gazelle:resolve cc erl_nif.h @erl//:erl_nif
 
@@ -7,4 +8,10 @@ cc_library(
     srcs = ["nif.cc"],
     visibility = ["//visibility:public"],
     deps = ["@erl//:erl_nif"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -325,7 +325,9 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 Files under the `templates/` directory of a Helm chart are not checked, because they are not YAML until Helm renders them.
 
-The schema is a file of your repo, named by its path relative to the file. List both in one library target:
+A file that names a schema by a web address gets a warning, because dx downloads no schema.
+
+The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target when they are in the same package:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
@@ -353,7 +355,7 @@ yaml_library(
 
 `dx_tool_config` takes `schemas` for the config file in its `src`, such as a `biome.json` that names a schema.
 
-List every file the schema refers to with `$ref` as well.
+It lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
 
 | Rule | Fix |
 | --- | --- |

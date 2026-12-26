@@ -195,6 +195,7 @@ impl From<IntendedUncheckedFile> for UncheckedFile {
         Self {
             path: item.path,
             reason: match item.reason {
+                IntendedUncheckedReason::ForeignSchema => UncheckedReason::ForeignSchema,
                 IntendedUncheckedReason::ThirdParty => UncheckedReason::ThirdParty,
                 IntendedUncheckedReason::Unreadable => UncheckedReason::Unreadable,
             }
@@ -207,6 +208,7 @@ impl From<IntendedUncheckedFile> for UncheckedFile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum IntendedUncheckedReason {
+    ForeignSchema,
     ThirdParty,
     Unreadable,
 }

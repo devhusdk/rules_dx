@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_tool_config")
+load("@rules_dx//core:defs.bzl", "dx_tool_config", "starlark_library")
 
 # gazelle:resolve python pytest @pypi//pytest
 
@@ -7,4 +7,13 @@ dx_tool_config(
     src = "ruff.toml",
     tool = "ruff",
     visibility = ["//:__subpackages__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )

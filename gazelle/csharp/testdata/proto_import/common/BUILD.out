@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//csharp:proto.bzl", "csharp_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
@@ -13,4 +14,10 @@ csharp_proto_library(
     proto = ":common_proto",
     visibility = ["//visibility:public"],
     deps = ["@nuget//google.protobuf"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

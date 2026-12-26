@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 load("@rules_dx//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
 
 dart_package_metadata(
@@ -31,6 +31,15 @@ dart_test(
         ":greet",
         "@pub_deps//:test",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )
 
 yaml_library(

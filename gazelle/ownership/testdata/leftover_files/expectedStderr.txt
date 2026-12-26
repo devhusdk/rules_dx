@@ -1,0 +1,1 @@
+app/foreign.json names the schema //app/shared:s.json, which is in another package; dx does not check the file. To check it, list it in a target with that label in schemas, and export the schema in its package

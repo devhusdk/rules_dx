@@ -1,6 +1,13 @@
 load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 cc_binary(
     name = "tool",
     srcs = ["tool.cc"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,1 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+
 # gazelle:resolve julia Example @julia_deps//:Example
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["env/Project.toml"],
+    visibility = ["//visibility:public"],
+)

@@ -1,6 +1,7 @@
 load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@protobuf//bazel:java_proto_library.bzl", "java_proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_go//proto:def.bzl", "go_proto_library")
 
@@ -35,4 +36,10 @@ cc_proto_library(
     name = "api_cc_proto",
     visibility = ["//visibility:public"],
     deps = [":api_proto"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
 
 scala_library(
@@ -19,4 +20,10 @@ scala_binary(
     name = "Tasks",
     main_class = "classes.run",
     runtime_deps = [":classes"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

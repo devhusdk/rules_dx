@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
 
 ocaml_module(
@@ -8,4 +9,10 @@ ocaml_module(
         "//api:types_sig",
         "//zimpl:impl",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

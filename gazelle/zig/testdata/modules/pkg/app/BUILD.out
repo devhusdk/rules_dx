@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//zig:defs.bzl", "zig_library")
 
 # A user-owned rule must survive generation unchanged.
@@ -11,4 +12,10 @@ zig_library(
     main = "root.zig",
     visibility = ["//visibility:public"],
     deps = ["//pkg/greet"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

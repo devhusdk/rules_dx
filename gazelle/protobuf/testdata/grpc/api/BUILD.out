@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_go//proto:def.bzl", "go_proto_library")
 
@@ -16,5 +17,11 @@ go_proto_library(
     ],
     importpath = "example.com/gen/api",
     proto = ":api_proto",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

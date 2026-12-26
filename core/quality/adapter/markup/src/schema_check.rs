@@ -46,12 +46,17 @@ pub fn parse_schema_findings(
             if parsed.line == 0 || parsed.column == 0 {
                 return Err(shape(format!("no position for {}", parsed.kind)));
             }
+            let severity = if parsed.kind == "schema-remote" {
+                ToolSeverity::Warning
+            } else {
+                ToolSeverity::Error
+            };
             Ok(finding(
                 TOOL,
                 known(TOOL, files, &parsed.path)?,
                 parsed.kind,
                 parsed.message,
-                ToolSeverity::Error,
+                severity,
                 TextPosition {
                     line: parsed.line,
                     column: parsed.column,
@@ -116,7 +121,7 @@ mod tests {
                     "b/[id].toml",
                     "schema_check",
                     "schema-remote",
-                    ToolSeverity::Error,
+                    ToolSeverity::Warning,
                     TextPosition { line: 1, column: 1 }
                 ),
             ]

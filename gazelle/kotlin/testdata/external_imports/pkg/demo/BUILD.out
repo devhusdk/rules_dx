@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 
 # gazelle:resolve kotlin kotlinx.coroutines //third_party:coroutines
@@ -11,4 +12,10 @@ kotlin_library(
         "//third_party:coroutines",
         "//third_party:kotlin_test",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "shell_library", "starlark_library")
+load("@rules_shell//shell:sh_library.bzl", "sh_library")
+
+sh_library(
+    name = "run",
+    srcs = ["run.sh"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+    visibility = ["//visibility:public"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = ["run.sh"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

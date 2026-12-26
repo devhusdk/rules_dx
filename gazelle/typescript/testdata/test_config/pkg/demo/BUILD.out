@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_library")
 
 # gazelle:dx_ignore_import typescript @testing-library/jest-dom
@@ -22,4 +23,10 @@ typescript_library(
         ":global_setup",
         ":setup",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

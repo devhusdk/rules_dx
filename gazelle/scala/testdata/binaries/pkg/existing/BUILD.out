@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_binary")
 load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
 
@@ -26,5 +27,11 @@ scala_library(
         "Admin.scala",
         "Worker.scala",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

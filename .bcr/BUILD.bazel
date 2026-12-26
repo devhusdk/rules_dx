@@ -1,5 +1,6 @@
 """BCR submission templates."""
 
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -18,4 +19,12 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        "config.yml",
+        "presubmit.yml",
+    ],
 )

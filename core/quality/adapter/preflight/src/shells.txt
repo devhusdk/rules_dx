@@ -1,0 +1,6 @@
+ash
+bash
+dash
+ksh
+mksh
+sh

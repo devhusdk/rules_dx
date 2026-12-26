@@ -1,4 +1,5 @@
 # gazelle:dx_rust_corpus false
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/ide:ide_tool.bzl", "ide_dotnet_tool")
@@ -16,3 +17,8 @@ ide_acquisition_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

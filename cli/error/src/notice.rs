@@ -46,6 +46,7 @@ notice_codes! {
     DiskLow = "disk_low",
     FilesUnchecked = "files_unchecked",
     FindingsTruncated = "findings_truncated",
+    ForeignSchema = "foreign_schema",
     HolderGone = "holder_gone",
     HolderRenewed = "holder_renewed",
     IdeRefreshFailed = "ide_refresh_failed",

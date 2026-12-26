@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 
 # gazelle:resolve python coverage @pypi//coverage
@@ -10,4 +11,10 @@ python_test(
         "@pypi//coverage",
         "@pypi//pytest",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

@@ -1,2 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
 # gazelle:map_kind java_library app_java_library //tools:java.bzl
 # gazelle:alias_kind wrapped_java_library app_java_library
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -1,1 +1,9 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
 # Empty package intentionally has no Rust sources; generation must leave this file unchanged.
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//scala:defs.bzl", "scala_library")
 
 # gazelle:resolve scala org.scalactic @maven//:org_scalactic_scalactic_2_13
@@ -12,4 +13,10 @@ scala_library(
         "@maven//:org_scala_lang_modules_scala_xml_2_13",
         "@maven//:org_scalactic_scalactic_2_13",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

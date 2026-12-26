@@ -1,1 +1,12 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
 # gazelle:resolve ocaml Astring @opam//astring
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

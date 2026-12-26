@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_library")
 
 # gazelle:resolve lua inspect @lua_app_inspect//:inspect
@@ -10,4 +11,10 @@ lua_library(
         "//widgets",
         "@lua_app_inspect//:inspect",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

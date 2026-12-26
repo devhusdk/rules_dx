@@ -1,4 +1,5 @@
 load("@rules_dx//appimage:defs.bzl", "appimage_package")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_binary")
 
 go_binary(
@@ -14,4 +15,10 @@ appimage_package(
     icon = "hello.svg",
     notice = ["NOTICE.txt"],
     version = "1.0",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

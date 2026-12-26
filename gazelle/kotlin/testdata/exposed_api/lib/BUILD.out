@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 
 # gazelle:resolve kotlin com.thirdparty.Multimap //third_party:multimap
@@ -17,4 +18,10 @@ kotlin_library(
         "//third_party:multimap",
         "//third_party:secret",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

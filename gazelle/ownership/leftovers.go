@@ -1,0 +1,221 @@
+package ownership
+
+import (
+	_ "embed"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
+)
+
+type nameList struct {
+	Names    []string `json:"names"`
+	Suffixes []string `json:"suffixes"`
+}
+
+func (l nameList) has(name string) bool {
+	return slices.Contains(l.Names, name) || slices.ContainsFunc(l.Suffixes, func(suffix string) bool {
+		return strings.HasSuffix(name, suffix) && name != suffix
+	})
+}
+
+func isLeftover(class string) func(string) bool { return sourceExtensions.Leftovers[class].has }
+
+//go:embed shells.txt
+var shellsTXT string
+
+var shells = strings.Fields(shellsTXT)
+
+func startsShell(head []byte) bool { return slices.Contains(shells, common.Shebang(head)) }
+
+func isShell(name string) bool { return isLeftover("shell")(name) || !strings.Contains(name, ".") }
+
+const starlarkKind = "starlark_library"
+
+var corpusFamilies = []family{
+	{kind: "html_template_library", target: "html_template_files", defs: "core:defs.bzl", isSource: isHTMLTemplate},
+	{kind: "xml_library", target: "xml_files", defs: "core:defs.bzl", isSource: hasExtension("xml")},
+	{kind: "yaml_library", target: "yaml_files", defs: "core:defs.bzl", isSource: isYAML, schemas: true},
+}
+
+var leftoverFamilies = slices.Concat([]family{
+	{kind: "go_module_library", target: "go_module_files", defs: "core:defs.bzl", isSource: isLeftover("go_module")},
+	{kind: "json_library", target: "json_files", defs: "core:defs.bzl", isSource: isLeftover("json"), schemas: true},
+	{kind: "markdown_library", target: "markdown_files", defs: "core:defs.bzl", isSource: isLeftover("markdown")},
+	{kind: "shell_library", target: "shell_files", defs: "core:defs.bzl", isSource: isShell, isCertain: isLeftover("shell"), sniff: startsShell, besideUpstream: true},
+	{kind: starlarkKind, target: "starlark_files", defs: "core:defs.bzl", isSource: isLeftover("starlark")},
+	{kind: "toml_library", target: "toml_files", defs: "core:defs.bzl", isSource: isLeftover("toml"), schemas: true},
+}, corpusFamilies)
+
+var workspaceFiles = []string{"MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"}
+
+type leftovers struct {
+	args     language.GenerateArgs
+	kinds    map[string]rule.KindInfo
+	rep      common.Reporter
+	families []family
+	nested   bool
+	ignored  *common.IgnoredDirs
+	locks    map[string]bool
+}
+
+func newLeftovers(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *leftovers {
+	l := &leftovers{args: args, kinds: kinds, rep: rep, families: leftoverFamilies, nested: true}
+	if common.CorpusEnabled(args.Config) {
+		l.families, l.nested = corpusFamilies, false
+	}
+	l.ignored = common.Cached(args.Config, "bazelignored", "", func() *common.IgnoredDirs {
+		return common.BazelIgnored(args.Config, languageName, rep.Fail)
+	})
+	l.locks = common.ModuleLocks(args.Config)
+	return l
+}
+
+func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claimant) {
+	if l.args.File == nil && len(l.args.OtherGen) == 0 {
+		return nil, nil
+	}
+	held := common.HeldFiles(l.args, func(kind, name string) bool {
+		return slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.kind == kind && f.target == name })
+	})
+	free := slices.DeleteFunc(l.files(), func(name string) bool { return held[name] || l.leftOut(name) || l.linked(name) })
+	heads := newHeadCache(l.args, l.rep)
+	owners := common.FileOwners(l.args, l.kinds)
+	generated := make(map[string]*rule.Rule)
+	var claimants []common.Claimant
+	for _, f := range l.families {
+		var srcs, open []string
+		for _, name := range free {
+			switch {
+			case !f.matches(name, heads):
+			case f.besideUpstream && owners.OnlyUpstream(name):
+				srcs = append(srcs, name)
+			default:
+				open = append(open, name)
+			}
+		}
+		srcs = append(srcs, common.Placeable(l.args, l.kinds, open)...)
+		if build := l.buildFile(); f.kind == starlarkKind && f.isSource(build) && !held[build] && !l.excluded(build) && !slices.Contains(srcs, build) {
+			srcs = append(srcs, build)
+		}
+		var schemas schemaPlan
+		if f.schemas {
+			schemas = l.planSchemas(f, entries, srcs)
+			srcs = schemas.srcs
+		}
+		r := f.rule(entries, srcs, l.couldWrite)
+		if r == nil {
+			continue
+		}
+		if f.schemas {
+			entries.SetInherited(r, "schemas", nil, schemas.schemas, schemas.owns)
+		}
+		generated[f.target] = r
+		for _, claimant := range f.claims(l.args.Rel, srcs) {
+			claimant.Sole = true
+			claimant.Yield = func() { delete(generated, f.target) }
+			claimants = append(claimants, claimant)
+		}
+	}
+	claimants = common.YieldClaims(l.args, languageName, claimants)
+	var out []*rule.Rule
+	for _, f := range l.families {
+		if r := generated[f.target]; r != nil {
+			out = append(out, r)
+		}
+	}
+	return out, claimants
+}
+
+func (l *leftovers) buildFile() string {
+	if l.args.File != nil {
+		return filepath.Base(l.args.File.Path)
+	}
+	return l.args.Config.ValidBuildFileNames[0]
+}
+
+func (l *leftovers) files() []string {
+	files := slices.DeleteFunc(slices.Clone(l.args.RegularFiles), func(name string) bool { return strings.Contains(name, "/") })
+	if !l.nested {
+		return files
+	}
+	err := common.WalkDir(l.args.Config, l.args.Rel, func(rel string, d fs.DirEntry, err error) error {
+		name := strings.TrimPrefix(strings.TrimPrefix(rel, l.args.Rel), "/")
+		switch {
+		case err != nil:
+			common.NoteSkipped(languageName, rel, err)
+		case d.IsDir() && name != "" && (l.closed(rel) || l.packaged(name) || l.excluded(name) || common.GitIgnored(l.args.Config, rel, true, languageName, l.rep.Fail)):
+			return fs.SkipDir
+		case d.Type().IsRegular() && strings.Contains(name, "/"):
+			files = append(files, name)
+		}
+		return nil
+	})
+	if err != nil {
+		common.NoteSkipped(languageName, l.args.Rel, err)
+	}
+	return files
+}
+
+func (l *leftovers) closed(rel string) bool {
+	base := path.Base(rel)
+	return strings.HasPrefix(base, ".") && base != ".github" || base == "node_modules" || l.ignored.Has(rel) ||
+		slices.ContainsFunc(workspaceFiles, func(name string) bool { return common.Exists(l.args.Config, path.Join(rel, name)) })
+}
+
+func (l *leftovers) anyFolder(name string, match func(folder string) bool) bool {
+	for folder := path.Dir(name); folder != "."; folder = path.Dir(folder) {
+		if match(folder) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *leftovers) packaged(folder string) bool {
+	return common.IsPackage(l.args.Config, path.Join(l.args.Rel, folder))
+}
+
+func (l *leftovers) excluded(name string) bool {
+	return common.Excluded(l.args.Config, path.Join(l.args.Rel, name))
+}
+
+func (l *leftovers) excludedAnywhere(name string) bool {
+	return l.excluded(name) || l.anyFolder(name, l.excluded)
+}
+
+func (l *leftovers) leftOut(name string) bool {
+	rel := path.Join(l.args.Rel, name)
+	return common.LeftAlone(rel) || common.IsLockFile(path.Base(name)) || l.locks[rel] || l.excluded(name) ||
+		common.GitIgnored(l.args.Config, rel, false, languageName, l.rep.Fail)
+}
+
+func (l *leftovers) linked(name string) bool {
+	info, err := os.Lstat(filepath.Join(l.args.Dir, filepath.FromSlash(name)))
+	return err == nil && info.Mode()&fs.ModeSymlink != 0
+}
+
+func (l *leftovers) couldWrite(f family, entry string) bool {
+	name, local := common.LocalSource(l.args.Rel, entry)
+	if !local || !f.isSource(path.Base(name)) || !l.nested && strings.Contains(name, "/") {
+		return false
+	}
+	if l.excludedAnywhere(name) {
+		return true
+	}
+	return !l.leftOut(name) && !l.linked(name) && !l.anyFolder(name, func(folder string) bool {
+		return l.closed(path.Join(l.args.Rel, folder)) || l.linked(folder)
+	})
+}
+
+func (l *leftovers) dropped(f family, entry string) bool {
+	name, _ := common.LocalSource(l.args.Rel, entry)
+	return l.couldWrite(f, entry) && (l.excludedAnywhere(name) || l.anyFolder(name, l.packaged))
+}

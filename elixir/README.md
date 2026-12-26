@@ -140,6 +140,8 @@ the compiler does not.
 - Bazel builds the Elixir PLT from the pinned `elixir` and `logger`
   applications.
 - Each finding is a warning named `dialyzer/<rule>`.
+- The sources of an `elixir_test` are not checked. dx prints a note that names
+  them.
 - Silence one with `@dialyzer {:nowarn_function, name: arity}`.
 
 To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to

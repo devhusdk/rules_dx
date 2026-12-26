@@ -19,7 +19,7 @@ exports_files(
 
 rust_binary(
     name = "bundle",
-    srcs = ["bundle.rs"],
+    srcs = ["src/bin/bundle.rs"],
     deps = [
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
@@ -36,12 +36,9 @@ rust_test(
 
 rust_binary(
     name = "release",
-    srcs = [
-        "release.rs",
-        "release_tests.rs",
-    ],
+    srcs = ["src/bin/release/main.rs"],
     compile_data = ["//cli/prebuilt:prebuilt_registry"],
-    crate_root = "release.rs",
+    crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
         "//cli/digest:dx_digest",
@@ -65,12 +62,9 @@ write_file(
 rust_binary(
     name = "release_of_few_assets",
     testonly = True,
-    srcs = [
-        "release.rs",
-        "release_tests.rs",
-    ],
+    srcs = ["src/bin/release/main.rs"],
     compile_data = [":few_assets_registry"],
-    crate_root = "release.rs",
+    crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath :few_assets_registry)"},
     deps = [
         "//cli/digest:dx_digest",
@@ -81,10 +75,20 @@ rust_binary(
 
 rust_test(
     name = "release_test",
-    crate = ":release",
+    srcs = [
+        "src/bin/release/main.rs",
+        "src/bin/release/tests.rs",
+    ],
+    compile_data = ["//cli/prebuilt:prebuilt_registry"],
+    crate_name = "release",
+    crate_root = "src/bin/release/main.rs",
+    rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
+        "//cli/digest:dx_digest",
+        "//cli/process_core:dx_process_core",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -145,7 +149,7 @@ rust_test(
 
 rust_binary(
     name = "stage",
-    srcs = ["stage.rs"],
+    srcs = ["src/bin/stage.rs"],
     data = [":recipes"],
     env = {"DX_PREBUILT_RECIPES": "$(rlocationpaths :recipes)"},
     tags = ["manual"],
@@ -155,15 +159,12 @@ rust_binary(
 rust_test(
     name = "stage_test",
     crate = ":stage",
-    deps = ["//cli/path_resolve:dx_path_resolve"],
 )
 
 rust_binary(
     name = "pin_check",
     testonly = True,
-    srcs = ["pin_check.rs"],
-    crate_name = "pin_check",
-    crate_root = "pin_check.rs",
+    srcs = ["src/bin/pin_check.rs"],
     deps = [
         "//cli/digest:dx_digest",
         "//cli/path_resolve:dx_path_resolve",

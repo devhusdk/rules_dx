@@ -9,7 +9,7 @@ elixir_app(
     app_env = "[{max_units, 60}]",
     app_module = "Stock.Application",
     app_version = "1.0.0",
-    visibility = APPS,
+    visibility = APPS + ["//elixir/tests:__pkg__"],
     deps = ["//elixir/tests/fixtures/elixir_app/catalog"],
 )
 
@@ -19,6 +19,7 @@ elixir_test(
         "test/ledger_test.exs",
         "test/test_helper.exs",
     ],
+    visibility = ["//elixir/tests:__pkg__"],
     deps = [":stock"],
 )
 

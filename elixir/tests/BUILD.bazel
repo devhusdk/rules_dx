@@ -3,6 +3,7 @@ load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "elixir_wrapper_contract_tests")
+load(":skip_notes_tests.bzl", "elixir_skip_notes_tests")
 load(":toolchain_tests.bzl", "elixir_metadata_tests")
 
 package(default_visibility = ["//visibility:private"])
@@ -29,11 +30,18 @@ test_suite(
     ],
 )
 
+elixir_skip_notes_tests(
+    name = "skip_notes_test",
+    size = "small",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "skip_notes_tests.bzl",
         "toolchain_tests.bzl",
         "defs_tests.bzl",
     ],

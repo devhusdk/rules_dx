@@ -1,0 +1,11 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "one",
+    srcs = ["src/bin/one.rs"],
+)
+
+rust_binary(
+    name = "two",
+    srcs = ["src/bin/two/main.rs"],
+)

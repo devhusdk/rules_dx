@@ -8,6 +8,14 @@ edition = "2024"
 name = "collect_native"
 path = "src/lib.rs"
 
+[[bin]]
+name = "collect_native"
+path = "src/bin/collect_native.rs"
+
+[[bin]]
+name = "apple_post_action_subcommand"
+path = "src/bin/apple_post_action_subcommand.rs"
+
 [dependencies]
 serde_json = "1"
 

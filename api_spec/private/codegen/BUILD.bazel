@@ -1,7 +1,6 @@
 load("@rules_dx//core:defs.bzl", "yaml_library")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//api_spec/private:__pkg__"])
@@ -22,16 +21,24 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "api_spec_preflight",
-    entry = "api_spec_codegen::preflight::run_process",
-    lib = ":codegen",
+    srcs = ["src/bin/api_spec_preflight.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codegen",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "oapi_codegen",
-    entry = "api_spec_codegen::oapi_codegen::run_process",
-    lib = ":codegen",
+    srcs = ["src/bin/oapi_codegen.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codegen",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(

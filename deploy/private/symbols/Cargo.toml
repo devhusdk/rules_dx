@@ -8,6 +8,18 @@ edition = "2024"
 name = "dx_symbols"
 path = "src/lib.rs"
 
+[[bin]]
+name = "symbols_dsym"
+path = "src/bin/symbols_dsym.rs"
+
+[[bin]]
+name = "symbols_pdb"
+path = "src/bin/symbols_pdb.rs"
+
+[[bin]]
+name = "symbols_split"
+path = "src/bin/symbols_split.rs"
+
 [dependencies]
 hex = "0.4"
 object = { version = "0.36", default-features = false, features = [

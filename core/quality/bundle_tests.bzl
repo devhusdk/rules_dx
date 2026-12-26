@@ -5,7 +5,7 @@ load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER")
 load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
 load("//core/quality/testdata:request_args.bzl", "action_requests", "check_unsafe_runs", "config_free")
 load("//core/quality/testdata:unregistered_subject.bzl", "elixir_bytecode", "unregistered_subject")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "output_group_contents", "starlark_test", "target_test")
 load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
 load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER")
@@ -248,14 +248,9 @@ _SHELL_BUNDLE = real_make_bundle_aspect("format", [_SHELL_MEMBER])
 _CC_BUNDLE = real_make_bundle_aspect("format", [_CC_MEMBER])
 _CGO_BUNDLE = real_make_bundle_aspect("lint", [_CC_MEMBER, _GO_MEMBER, _TEXT_MEMBER])
 
-def _group_contents(target, group):
-    """Returns what the target's actions write to the files of one output group."""
-    listed = target[OutputGroupInfo][group].to_list()
-    return [action.content for action in target.actions if any([f in listed for f in action.outputs.to_list()])]
-
 def _unrecognized_impl(expected):
     def check(env, target):
-        asserts.equals(env, expected, _group_contents(target, "dx_unrecognized"))
+        asserts.equals(env, expected, output_group_contents(target, "dx_unrecognized"))
 
     return check
 
@@ -291,8 +286,8 @@ def _cgo_impl(env, target):
     asserts.equals(env, [["go/tests/fixtures/cgo/add.c", "go/tests/fixtures/cgo/add.h", "go/tests/fixtures/cgo/cgo.go"]], _tool_sources(target, "typos"))
     asserts.equals(
         env,
-        ["clang_tidy on go/tests/fixtures/cgo/add.c go/tests/fixtures/cgo/add.h: skipped, the target has no C or C++ compile command\n"],
-        _group_contents(target, "dx_skips"),
+        ["clang_tidy on go/tests/fixtures/cgo/add.c go/tests/fixtures/cgo/add.h: skipped, the target has no C or C++ compile command; put them in a cc_library, which a Go target lists in cdeps, to check them\n"],
+        output_group_contents(target, "dx_skips"),
     )
 
 _cgo_test = target_test(_cgo_impl, extra_target_under_test_aspects = [_CGO_BUNDLE])
@@ -341,7 +336,7 @@ def _unconfigured_impl(sources):
         asserts.equals(
             env,
             ["tsc on " + " ".join(sources) + ": skipped, give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them\n"],
-            _group_contents(target, "dx_skips"),
+            output_group_contents(target, "dx_skips"),
         )
 
     return _impl

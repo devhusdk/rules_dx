@@ -6,7 +6,9 @@ load("//deploy/private:image_providers.bzl", "OciImageQualityInfo")
 
 visibility(["//core/quality/tests"])
 
-_STAGES = [{"tool": "container_structure_test"}, {"tool": "trivy_image_config"}]
+_TRIVY = {"sources": ["app/BUILD.bazel"], "tool": "trivy_image_config"}
+
+_STAGES = [{"sources": ["app/BUILD.bazel"], "tool": "container_structure_test"}, _TRIVY]
 
 _LAYOUT = struct(path = "bazel-out/bin/app/image")
 
@@ -23,8 +25,9 @@ def oci_image_hooks_unit_tests(name):
         name = name,
         mode = "unit",
         checks = [
-            expect_equal("an image without structure tests drops the stage", _structure(_image([])).resolved, [{"tool": "trivy_image_config"}]),
-            expect_equal("a target without an image drops the stage", _structure({}).resolved, [{"tool": "trivy_image_config"}]),
+            expect_equal("an image without structure tests drops the stage", _structure(_image([])).resolved, [_TRIVY]),
+            expect_equal("an image without structure tests gives no note", _structure(_image([])).notes, []),
+            expect_equal("a target without an image drops the stage", _structure({}).resolved, [_TRIVY]),
             expect_equal("structure tests keep the stage", _structure(_image([_TEST])).resolved, None),
             expect_equal("the layout comes before the configs", _structure(_image([_TEST])).options, {"args": [_LAYOUT, _TEST]}),
         ],

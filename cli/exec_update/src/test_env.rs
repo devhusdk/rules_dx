@@ -39,7 +39,7 @@ impl QueryRunner for GraphRules<'_> {
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         let has = |word: &str| argv.iter().any(|arg| arg == word);
         let stdout = if has("dump_repo_mapping") {
-            "{\"dx_workspace\": \"rules_dx++dx+dx_workspace\"}".to_owned()
+            r#"{"dx_crates": "rules_rs++crate+dx_crates", "dx_workspace": "rules_dx++dx+dx_workspace"}"#.to_owned()
         } else if has("--output=streamed_jsonproto") {
             self.rules
                 .iter()

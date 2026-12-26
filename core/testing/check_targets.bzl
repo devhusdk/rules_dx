@@ -1,43 +1,77 @@
 """Tests of the check targets that the public macros of a language declare."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/quality:adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools", "unneeded_tools")
+load("//core/quality:families/text.bzl", _TEXT_TOOLS = "TOOLS")
+load("//core/quality:real_core.bzl", "DxCheckToolsInfo")
 load("//core/quality:sources.bzl", "CAPABILITIES")
-load(":config_subject.bzl", "config_subject", "subject_results")
 load(":defs.bzl", "target_test")
 
 visibility(["//..."])
 
-def _results_impl(env, target):
-    asserts.equals(env, env.ctx.attr.results, sorted([f.basename for f in subject_results(target).to_list()]))
+def _check_tools(env, target):
+    """Checks that the check can run every tool that a policy can select for the sources, and returns the DxCheckToolsInfo."""
+    checked = target[DxCheckToolsInfo]
+    families = {REAL_CLASS_TO_FAMILY[class_id]: True for class_id in checked.classes}
+    asserts.true(env, families, "the checked target has no source that a quality tool knows")
+    asserts.equals(env, [], uncovered_tools(env.ctx.attr.kind, families, checked.runs), "add the member of each tool to the checks of this macro")
+    return checked
 
-_results_test = target_test(_results_impl, attrs = {"results": attr.string_list(doc = "The result files of the check target.")})
+_KIND_ATTR = {"kind": attr.string(doc = "The kind of the check target.", mandatory = True)}
+
+def _results_impl(env, target):
+    checked = _check_tools(env, target)
+    results = [
+        env.ctx.attr.checked + "-real-" + env.ctx.attr.kind + checked.suffixes[family] + ".pb"
+        for family in env.ctx.attr.families
+    ]
+    asserts.equals(env, sorted(results), sorted([f.basename for f in target[OutputGroupInfo].dx_results.to_list()]))
+
+_results_test = target_test(_results_impl, attrs = _KIND_ATTR | {
+    "checked": attr.string(doc = "The name of the target that the check reads.", mandatory = True),
+    "families": attr.string_list(doc = "The families whose tools give results."),
+})
+
+def _tools_impl(env, target):
+    checked = _check_tools(env, target)
+    if env.ctx.attr.only_families:
+        runs = {tool: classes for tool, classes in checked.runs.items() if tool not in _TEXT_TOOLS}
+        asserts.equals(env, [], unneeded_tools(env.ctx.attr.only_families, runs), "these tools run on no source of the families")
+
+_tools_test = target_test(_tools_impl, attrs = _KIND_ATTR | {
+    "only_families": attr.string_list(doc = "Rejects a tool that runs on no source of these families, other than the text tools. Empty accepts every tool."),
+})
 
 def declared_check_kinds(owner):
     """Returns the kinds of check that the owner has a target for."""
     return [kind for kind in sorted(CAPABILITIES) if native.existing_rule(owner + "." + kind) != None]
 
-def check_results_tests(name, families, owner = None, target = None, config = None, **kwargs):
-    """Checks that each check target of the owner runs the tools of these families on the target, under one TEST_CONFIGS entry when config names it, and returns the names of the tests."""
+def check_tools_tests(name, owner, only_families = []):
+    """Checks that each check target of the owner can run every tool a policy can select for its sources, and with only_families no tool of another family except the text tools. Returns the names of the tests."""
+    tests = []
+    for kind in declared_check_kinds(owner):
+        tests.append(name + "_" + kind + "_tools")
+        _tools_test(
+            name = tests[-1],
+            size = "small",
+            kind = kind,
+            only_families = only_families,
+            target_under_test = ":" + owner + "." + kind,
+        )
+    return tests
+
+def check_results_tests(name, families, owner = None, target = None):
+    """Checks that each check target of the owner runs the tools of these families on the target and can run every tool of its sources, and returns the names of the tests."""
     owner = owner or name
     tests = []
     for kind, ran in families.items():
         tests.append(name + "_" + kind + "_results")
-        check = ":" + owner + "." + kind
-        if config:
-            config_subject(
-                name = tests[-1] + "_subject",
-                config = config,
-                tags = ["manual"],
-                target = check,
-                testonly = True,
-                visibility = ["//visibility:private"],
-            )
-            check = ":" + tests[-1] + "_subject"
         _results_test(
             name = tests[-1],
             size = "small",
-            results = sorted([(target or owner) + "-real-" + kind + ("" if family == "core" else "-" + family) + ".pb" for family in ran]),
-            target_under_test = check,
-            **kwargs,
+            checked = target or owner,
+            families = ran,
+            kind = kind,
+            target_under_test = ":" + owner + "." + kind,
         )
     return tests

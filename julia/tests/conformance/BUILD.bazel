@@ -103,7 +103,6 @@ dx_conformance_suite(
     },
     passing_test = ":pass_subject_test",
     quality = {
-        "check_targets": True,
         "clean": ":Greet",
         "format_dirty": ":FormatDirty",
         "format_source": "format_dirty/FormatDirty.jl",
@@ -122,11 +121,10 @@ dx_conformance_suite(
 [
     check_results_tests(
         name = owner,
-        config = "tool_overrides",
         families = {
-            "format": ["julia"],
-            "lint": ["julia"],
-            "typecheck": ["julia"],
+            "format": [],
+            "lint": ["text"],
+            "typecheck": [],
         },
     )
     for owner in [

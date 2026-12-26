@@ -1,10 +1,10 @@
 #[path = "update_consumer.rs"]
 mod update_consumer;
+use super::chosen::choose;
 use super::guard::{ApplyGuard, Rollback};
 use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
-use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::Registry;
+use dx_adopt::dependency_sets::{self, ResolvedTarget};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind, Location};
@@ -119,8 +119,18 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
             return dependency_sets_failed(invocation.output, env.out, env.err, &error);
         }
     };
+    let chosen = match choose(
+        invocation,
+        env.tree,
+        env.query_runner,
+        &registry,
+        &invocation.targets,
+    ) {
+        Ok(chosen) => chosen,
+        Err(failure) => return report_failure(invocation.output, env.out, env.err, &failure),
+    };
     if !invocation.applies() {
-        return update_consumer::execute_configured(invocation, env, &registry, None, verbose);
+        return update_consumer::execute_configured(invocation, env, &chosen, None, verbose);
     }
     let generated = |err: &mut dyn Write| {
         let request = check_request(invocation);
@@ -136,14 +146,14 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         invocation,
         env.workspace,
         env.query_runner,
-        &registry,
+        &chosen.targets,
         &generated,
         env.out,
         env.err,
     );
     match edited {
         Ok(guard) => {
-            update_consumer::execute_configured(invocation, env, &registry, Some(&guard), verbose)
+            update_consumer::execute_configured(invocation, env, &chosen, Some(&guard), verbose)
         }
         Err(code) => code,
     }
@@ -153,20 +163,17 @@ fn edit_or_restore(
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
     generated: Generated<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ApplyGuard, i32> {
-    let guard = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => ApplyGuard::take(workspace, &resolved),
-        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
-    };
+    let guard = ApplyGuard::take(workspace, targets);
     let edited = edit_manifests(
         invocation,
         workspace,
         query_runner,
-        registry,
+        targets,
         generated,
         out,
         err,
@@ -220,7 +227,7 @@ fn edit_manifests(
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
     generated: Generated<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -230,7 +237,7 @@ fn edit_manifests(
             invocation,
             workspace,
             query_runner,
-            registry,
+            targets,
             generated,
             out,
             err,
@@ -242,14 +249,14 @@ fn edit_manifests(
             invocation,
             workspace,
             query_runner,
-            registry,
+            targets,
             &fetch,
             out,
             err,
         )?;
     }
     if !invocation.offline {
-        add_named(invocation, workspace, registry, &fetch, out, err)?;
+        add_named(invocation, workspace, targets, &fetch, out, err)?;
     }
     Ok(())
 }
@@ -285,18 +292,14 @@ fn prune_unused(
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
     generated: Generated<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => resolved,
-        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
-    };
     let pruned = update_unused::find(
         workspace,
-        &resolved,
+        targets,
         query_runner,
         &invocation.bazel_startup_options,
     )
@@ -350,20 +353,16 @@ fn add_missing(
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
     fetch: &dyn Fetch,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => resolved,
-        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
-    };
     report_added(
         invocation,
         update_add_missing::add_missing(
             workspace,
-            &resolved,
+            targets,
             fetch,
             query_runner,
             &invocation.bazel_startup_options,
@@ -376,18 +375,14 @@ fn add_missing(
 fn add_named(
     invocation: &Invocation,
     workspace: &Path,
-    registry: &Registry,
+    targets: &[ResolvedTarget],
     fetch: &dyn Fetch,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => resolved,
-        Err(error) => return Err(dependency_sets_failed(invocation.output, out, err, &error)),
-    };
     report_added(
         invocation,
-        update_add_missing::add_named(workspace, &resolved, fetch),
+        update_add_missing::add_named(workspace, targets, fetch),
         out,
         err,
     )
@@ -828,7 +823,7 @@ mod tests {
         UNUSABLE_MANIFESTS, UV,
     };
     use core::sync::atomic::{AtomicBool, Ordering};
-    use dx_adopt::dependency_sets::{DependencySet, Ecosystem, RepoHub};
+    use dx_adopt::dependency_sets::{DependencySet, Ecosystem, RepoHub, ResolvedSet, Selection};
     use dx_exec_core::common::PhaseEffects;
     use dx_plan::args::parse;
     use dx_plan::resolve::QueryResult;
@@ -837,7 +832,7 @@ mod tests {
     #[cfg(unix)]
     use std::fs::Permissions;
 
-    fn workspace(manifest: &str, source: &str) -> (dx_test_scratch::TempDir, Registry) {
+    fn workspace(manifest: &str, source: &str) -> (dx_test_scratch::TempDir, Vec<ResolvedTarget>) {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         fs::create_dir_all(dir.path().join("web")).unwrap();
         let manifest_path = format!("web/{}", Ecosystem::Npm.manifest_name());
@@ -849,19 +844,25 @@ mod tests {
             "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      left-pad: {specifier: 1.3.0, version: 1.3.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n\nsnapshots:\n\n  left-pad@1.3.0: {}\n\n  react@18.0.0: {}\n",
         )
         .unwrap();
-        let registry = Registry {
-            sets: vec![DependencySet {
-                name: "npm".to_owned(),
-                ecosystem: Ecosystem::Npm,
-                manifests: vec![manifest_path],
-                locks: vec![lock_path],
-                scopes: Vec::new(),
-                repository: None,
-                unread: None,
-                hub: RepoHub::default(),
-            }],
-        };
-        (dir, registry)
+        let targets = whole(&[DependencySet {
+            name: "npm".to_owned(),
+            ecosystem: Ecosystem::Npm,
+            manifests: vec![manifest_path],
+            locks: vec![lock_path],
+            repository: None,
+            unread: None,
+            hub: RepoHub::default(),
+        }]);
+        (dir, targets)
+    }
+
+    fn whole(sets: &[DependencySet]) -> Vec<ResolvedTarget> {
+        sets.iter()
+            .map(|set| ResolvedTarget {
+                request: Selection::Full,
+                set: ResolvedSet::of(set),
+            })
+            .collect()
     }
 
     type Case<'input> = (
@@ -904,7 +905,7 @@ mod tests {
 
     #[test]
     fn a_failed_add_missing_is_a_runtime_error_on_stdout() {
-        let (dir, registry) = workspace(
+        let (dir, targets) = workspace(
             "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n",
             "import pad from 'left-pad';\nimport React from 'react';\n",
         );
@@ -915,7 +916,7 @@ mod tests {
             &json_invocation("--add-missing"),
             dir.path(),
             &NoBazel,
-            &registry,
+            &targets,
             &fetch,
             &mut out,
             &mut err,
@@ -930,9 +931,9 @@ mod tests {
             (false, dx_error::EXIT_FAILURE),
             (true, dx_error::EXIT_INFRA),
         ] {
-            let (dir, registry) = workspace("{", "");
+            let (dir, targets) = workspace("{", "");
             if unreadable {
-                let manifest = dir.path().join(&registry.sets[0].manifests[0]);
+                let manifest = dir.path().join(&targets[0].set.manifests[0]);
                 fs::remove_file(&manifest).unwrap();
                 fs::create_dir_all(&manifest).unwrap();
             }
@@ -941,7 +942,7 @@ mod tests {
                 &json_invocation("--prune"),
                 dir.path(),
                 &NoBazel,
-                &registry,
+                &targets,
                 &|_| Ok(()),
                 &mut out,
                 &mut err,
@@ -1060,7 +1061,7 @@ mod tests {
     #[test]
     fn a_failed_prune_is_a_runtime_error_on_stdout() {
         use std::os::unix::fs::PermissionsExt as _;
-        let (dir, registry) = workspace(
+        let (dir, targets) = workspace(
             "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n",
             "import React from 'react';\n",
         );
@@ -1075,7 +1076,7 @@ mod tests {
             &json_invocation("--prune"),
             dir.path(),
             &UNUSED_PAD,
-            &registry,
+            &targets,
             &|_| Ok(()),
             &mut out,
             &mut err,
@@ -1124,7 +1125,7 @@ mod tests {
                 "version = 4\n",
             );
             let before = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
-            let (dir, mut registry) = workspace(before, "");
+            let (dir, mut targets) = workspace(before, "");
             let rust = dependency_sets::load(&test.workspace)
                 .expect("sets")
                 .expect("cargo set");
@@ -1132,18 +1133,18 @@ mod tests {
                 let copied = fs::read_to_string(test.workspace.join(path)).expect(path);
                 dx_test_scratch::write_file(dir.path(), path, &copied);
             }
-            registry.sets.extend(rust.sets);
+            targets.extend(whole(&rust.sets));
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let done = edit_manifests(
                 &json_invocation(flag),
                 dir.path(),
                 query,
-                &registry,
+                &targets,
                 generated,
                 &mut out,
                 &mut err,
             );
-            let manifest = dir.path().join(&registry.sets[0].manifests[0]);
+            let manifest = dir.path().join(&targets[0].set.manifests[0]);
             let changed = fs::read_to_string(manifest).expect("manifest") != before;
             assert_eq!((done.is_ok(), changed), want, "{name} {flag}");
         }
@@ -1245,7 +1246,7 @@ mod tests {
                 "{{\n  \"name\": \"web\",\n  \"devDependencies\": {{\n    \"react\": \"18.0.0\",\n    \"ui\": \"1.0.0\"\n  }},\n  \"{section}\": {{\n    \"react-dom\": \"18.0.0\"\n  }}\n}}\n"
             );
             let root = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
-            let (dir, mut registry) = workspace("{}", "");
+            let (dir, mut targets) = workspace("{}", "");
             let lock = format!(
                 "lockfileVersion: '9.0'\n{recorded}\nimporters:\n  .:\n    dependencies:\n      left-pad: {{specifier: 1.0.0, version: 1.0.0}}\n      react: {{specifier: 18.0.0, version: 18.0.0}}\n  dom: {{}}\n  web:\n    devDependencies:\n      react: {{specifier: 18.0.0, version: 18.0.0}}\n      ui: {{specifier: 1.0.0, version: 1.0.0}}\npackages:\n  left-pad@1.0.0: {{}}\n  react@18.0.0: {{}}\n  ui@1.0.0:\n    peerDependencies: {{react-dom: '*'}}\nsnapshots:\n  left-pad@1.0.0: {{}}\n  react@18.0.0: {{}}\n  ui@1.0.0: {{}}\n"
             );
@@ -1256,8 +1257,8 @@ mod tests {
                 dx_test_scratch::write_file(dir.path(), path, text);
             }
             dx_test_scratch::write_file(dir.path(), "pnpm-lock.yaml", &lock);
-            registry.sets[0].manifests = manifests.to_vec();
-            registry.sets[0].locks = vec!["pnpm-lock.yaml".to_owned()];
+            targets[0].set.manifests = manifests.to_vec();
+            targets[0].set.locks = vec!["pnpm-lock.yaml".to_owned()];
             let mut rules: Vec<(&str, &[&str])> = vec![
                 ("//:node_modules/left-pad", &[]),
                 ("//:node_modules/react", &[]),
@@ -1273,7 +1274,7 @@ mod tests {
                     hub: "",
                     rules: &rules,
                 },
-                &registry,
+                &targets,
                 &|_| Ok(()),
                 &mut out,
                 &mut err,
@@ -1321,7 +1322,7 @@ mod tests {
             &Content::Bytes(b"[package]\nname = \"x\"\n"),
             "version = 4\n",
         );
-        let (dir, mut registry) = workspace(BEFORE, "");
+        let (dir, mut targets) = workspace(BEFORE, "");
         let rust = dependency_sets::load(&test.workspace)
             .expect("sets")
             .expect("cargo set");
@@ -1329,8 +1330,8 @@ mod tests {
             let copied = fs::read_to_string(test.workspace.join(path)).expect(path);
             dx_test_scratch::write_file(dir.path(), path, &copied);
         }
-        registry.sets.extend(rust.sets);
-        let manifest = dir.path().join(&registry.sets[0].manifests[0]);
+        targets.extend(whole(&rust.sets));
+        let manifest = dir.path().join(&targets[0].set.manifests[0]);
         let args = [
             "update",
             "--output=json",
@@ -1344,7 +1345,7 @@ mod tests {
             &invocation,
             dir.path(),
             &GraphOnce(AtomicBool::new(false)),
-            &registry,
+            &targets,
             &|_| Ok(()),
             &mut out,
             &mut err,

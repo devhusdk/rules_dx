@@ -1,5 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests")
 load("//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite")
 load(":quality.bzl", "php_format_subject")
@@ -101,6 +101,12 @@ php_test(
     for issue in _PHPUNIT_ISSUES
 ]
 
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["php"],
+    owner = "conformance",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -134,7 +140,6 @@ dx_conformance_suite(
     not_applicable = {"cross_test": "php_binary is a script the interpreter runs; it has no object format"},
     passing_test = ":pass_subject_test",
     quality = {
-        "check_targets": True,
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
         "format_source": "src/Conformance/FormatDirty.php",
@@ -154,18 +159,17 @@ dx_conformance_suite(
 [
     check_results_tests(
         name = owner,
-        config = "tool_overrides",
         families = {
-            "format": ["prettier"],
-            "lint": ["php"],
-            "typecheck": typecheck,
+            "format": [],
+            "lint": ["text"],
+            "typecheck": [],
         },
     )
-    for owner, typecheck in {
-        "conformance": ["php"],
-        "hello": ["php"],
-        "pass_subject_test": [],
-    }.items()
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
 ]
 
 real_source_target(

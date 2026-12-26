@@ -4,13 +4,13 @@ load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load(":perl.bzl", _PERL_MEMBER = "MEMBER")
 
-visibility(["//core/quality", "//perl/private"])
+visibility(["//perl/private"])
 
-PERL_MEMBERS = [_PERL_MEMBER, _TEXT_MEMBER]
+_PERL_MEMBERS = [_PERL_MEMBER, _TEXT_MEMBER]
 
-_perl_format_aspect = dx_check_aspect("format", PERL_MEMBERS)
-_perl_lint_aspect = dx_check_aspect("lint", PERL_MEMBERS)
-_perl_typecheck_aspect = dx_check_aspect("typecheck", PERL_MEMBERS)
+_perl_format_aspect = dx_check_aspect("format", _PERL_MEMBERS)
+_perl_lint_aspect = dx_check_aspect("lint", _PERL_MEMBERS)
+_perl_typecheck_aspect = dx_check_aspect("typecheck", _PERL_MEMBERS)
 
 _perl_format_check = dx_check_rule("format", _perl_format_aspect)
 _perl_lint_check = dx_check_rule("lint", _perl_lint_aspect)

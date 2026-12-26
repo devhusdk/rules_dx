@@ -4,13 +4,13 @@ load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load(":ruby.bzl", _RUBY_MEMBER = "MEMBER")
 
-visibility(["//core/quality", "//ruby/private"])
+visibility(["//ruby/private"])
 
-RUBY_MEMBERS = [_RUBY_MEMBER, _TEXT_MEMBER]
+_RUBY_MEMBERS = [_RUBY_MEMBER, _TEXT_MEMBER]
 
-_ruby_format_aspect = dx_check_aspect("format", RUBY_MEMBERS)
-_ruby_lint_aspect = dx_check_aspect("lint", RUBY_MEMBERS)
-_ruby_typecheck_aspect = dx_check_aspect("typecheck", RUBY_MEMBERS)
+_ruby_format_aspect = dx_check_aspect("format", _RUBY_MEMBERS)
+_ruby_lint_aspect = dx_check_aspect("lint", _RUBY_MEMBERS)
+_ruby_typecheck_aspect = dx_check_aspect("typecheck", _RUBY_MEMBERS)
 
 _ruby_format_check = dx_check_rule("format", _ruby_format_aspect)
 _ruby_lint_check = dx_check_rule("lint", _ruby_lint_aspect)

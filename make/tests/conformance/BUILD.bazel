@@ -28,6 +28,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
+    checks_pending = True,
     covered_source = "",
     expected = "",
     failing_case = "",

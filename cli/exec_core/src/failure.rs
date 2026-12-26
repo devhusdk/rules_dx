@@ -66,9 +66,7 @@ impl Failure {
     pub fn dependency_sets(error: &DependencySetsError) -> Self {
         let (code, exit) = match *error {
             DependencySetsError::Read { .. } => (ErrorCode::IoFailed, EXIT_INFRA),
-            DependencySetsError::InvalidPackage { .. }
-            | DependencySetsError::NoOwningSet { .. }
-            | DependencySetsError::UnknownSelector { .. } => {
+            DependencySetsError::InvalidPackage { .. } => {
                 (ErrorCode::InvalidArguments, pre_exec_code())
             }
             DependencySetsError::ConflictingOwnership { .. }

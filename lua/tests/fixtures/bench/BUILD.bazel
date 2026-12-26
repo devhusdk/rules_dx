@@ -21,10 +21,10 @@ lua_test(
 
 check_results_tests(
     name = "sum_bench_checks",
-    config = "tool_overrides",
     families = {
-        "format": ["lua"],
-        "typecheck": ["lua"],
+        "format": [],
+        "lint": ["text"],
+        "typecheck": [],
     },
     owner = "sum_bench",
 )

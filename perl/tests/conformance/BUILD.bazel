@@ -104,7 +104,6 @@ dx_conformance_suite(
     not_applicable = {"cross_test": "perl_binary is a script the interpreter runs; it has no object format"},
     passing_test = ":pass_subject_test",
     quality = {
-        "check_targets": True,
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
         "format_source": "lib/FormatDirty.pm",
@@ -123,10 +122,9 @@ dx_conformance_suite(
 [
     check_results_tests(
         name = owner,
-        config = "tool_overrides",
         families = {
-            "format": ["perl"],
-            "lint": ["perl"],
+            "format": [],
+            "lint": ["text"],
             "typecheck": [],
         },
     )

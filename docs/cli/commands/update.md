@@ -55,10 +55,25 @@ dx update --apply <set:package>
 
 - A set name, such as `crates` or `go`.
 - `set:package`, such as `web:vue`, to limit the run to one package.
-- A label or path, such as `apps/web`, `//apps/web/...` or `//...`.
+- A lock file or manifest, such as `apps/rs/Cargo.lock`, for the set that owns it.
+- A target, such as `//apps/web:server`, for the sets the target uses, wherever their lock files are.
+- Any other file, such as `apps/web/server.ts`, for the sets used by the targets that own the file.
+- A folder, such as `apps/web` or `//apps/web/...`, for the sets used by the targets in it.
+- `//...` for every set.
 - The built-in names `bazel`, `containers`, `github-actions` and `pins`.
 
-With no selector, dx takes every set that your `MODULE.bazel` declares. `MODULE.bazel` is the file in the workspace root that lists the Bazel modules you use. With no set in it, `dx update` exits `2` with `no dependency sets`, or it names the manifests that have no lock and tells you to run `dx generate --apply`. `--outdated` and `--pr` with no selector still run then, and check the built-in names. Unknown names and unowned paths exit `2` and list the valid names.
+With no selector, dx takes every set that your `MODULE.bazel` declares. `MODULE.bazel` is the file in the workspace root that lists the Bazel modules you use. With no set in it, `dx update` exits `2` with `no dependency sets`, or it names the manifests that have no lock and tells you to run `dx generate --apply`. `--outdated` and `--pr` with no selector still run then, and check the built-in names. A selector that is not a set, a file or a target exits `2` and lists the set names. A file that no target owns exits `2` too.
+
+```sh
+dx update //apps/web:server     # check the sets this target uses
+dx update --apply apps/web      # update the sets the targets in this folder use
+dx update --outdated apps/web   # list newer versions in those sets
+```
+
+- dx updates each selected set as a whole, so targets outside the folder you pass can get new versions too.
+- dx prints `not checked:` with the reason when a target or folder uses no set, or when a folder holds the lock file or manifest of a set that none of its targets use. JSON emits an `update_unchecked` notice. The exit code is unchanged. To update such a set, pass its name.
+- dx selects the sets before it edits anything. If Bazel cannot read your BUILD files, the command fails and writes nothing. If a package needs a download first, the error gives the `dx fetch` command to run.
+- dx treats folders with `# dx:exclude`, and toolchains, as [`dx security` does](audit.md#scopes).
 
 ## Check and apply
 
@@ -115,6 +130,7 @@ JSON emits these events:
 
 - `command_started`.
 - One event per set. A `notice` is `update_set_success`, `update_set_current` or `update_set_pinned`. An `error` has a code such as `update_failed`, `update_set_unsupported`, `check_wrote`, `offline_required` or `backend_unavailable`.
+- An `update_unchecked` notice, when dx left out part of what you [selected](#selectors).
 - An `update_failed` error, when `MODULE.bazel.lock` could not be refreshed.
 - An `update_recovery` notice with the commands to run next, when a set failed or is unsupported.
 - `command_finished`.

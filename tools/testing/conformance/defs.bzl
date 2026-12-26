@@ -543,18 +543,16 @@ def dx_family_lint_tests(name, family, clean, lint_dirty, lint_source, lint_rule
             kwargs,
         )
 
-def check_targets_error(quality, tags, pending):
+def check_targets_error(quality, tags):
     """Returns why the suite cannot test the check targets of its fixtures, or an empty string.
 
-    tags maps the key of each fixture to its tags, or to None for one that the package does not declare above the suite. pending says that the language has no check targets yet.
+    tags maps the key of each fixture to its tags, or to None for one that the package does not declare above the suite.
     """
     if tags["clean"] == None:
         return "declare the clean fixture %s in this package, above the suite, which tests its check targets" % quality["clean"]
     for kind in CAPABILITIES:
         if "no-" + kind in tags["clean"]:
             return "remove the tag no-%s from the clean fixture %s; it turns off a check that the suite tests" % (kind, quality["clean"])
-    if pending:
-        return "the clean fixture %s has check targets; remove checks_pending" % quality["clean"] if HAS_CHECKS_TAG in tags["clean"] else ""
     for key, found in tags.items():
         if found == None:
             return "declare the %s fixture %s in this package, above the suite, which tests its check targets" % (key, quality[key])
@@ -568,14 +566,12 @@ def _fixture_tags(fixture):
     found = native.existing_rule(label.name) if label == native.package_relative_label(":" + label.name) else None
     return found["tags"] if found != None else None
 
-def _check_target_tests(name, lang, quality, not_applicable, pending, size, kwargs):
+def _check_target_tests(name, lang, quality, not_applicable, size, kwargs):
     """Adds the error tests of the suite again, over the check targets of its dirty fixtures, and tests that the check targets of the clean one can run every tool of its sources."""
     tags = {key: _fixture_tags(quality[key]) for key in ["clean"] + [kind + "_dirty" for kind in _QUALITY_TESTS] if key in quality}
-    error = check_targets_error(quality, tags, pending)
+    error = check_targets_error(quality, tags)
     if error:
         fail("%s: %s" % (lang, error))
-    if pending:
-        return
     check_tools_tests(name = name, owner = native.package_relative_label(quality["clean"]).name)
     subjects = {}
     for kind in _QUALITY_TESTS:
@@ -663,14 +659,13 @@ def empty_error(empty, runs):
         return "empty is set but empty_test is pending or not applicable"
     return ""
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, build_tools = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", checks_pending = False, size = "small", **kwargs):
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, build_tools = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language.
 
     empty holds the subject, a test target that loads its framework and has no test case, the args to run it with, and the text it prints when that differs from EMPTY_TEXT.
     identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
     tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
     quality holds the clean and dirty fixtures. The error tests also run over the check targets of the dirty ones.
-    checks_pending says that the macros of the language declare no check targets yet.
     build_tools maps each quality tool that a build of the binary, the passing test or an identical target reaches to the reason.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
     """
@@ -715,7 +710,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     prefix = name + "_" if name else ""
     quality_labels = _quality_tests(prefix, lang, quality, not_applicable, size, kwargs)
     if "clean" in quality:
-        _check_target_tests(prefix + "check_target", lang, quality, not_applicable, checks_pending, size, kwargs)
+        _check_target_tests(prefix + "check_target", lang, quality, not_applicable, size, kwargs)
     _coverage_off_subject(
         name = prefix + "pass_subject",
         subject = passing_test,

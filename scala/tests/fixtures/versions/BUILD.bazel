@@ -1,10 +1,12 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core/quality:native_config.bzl", "dx_tool_config")
 load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
 # gazelle:exclude GreeterTest.scala
 # gazelle:exclude Scala2.scala
 # gazelle:exclude Scala3.scala
+# gazelle:exclude Shared.scala
 # gazelle:exclude Source3.scala
 
 package(
@@ -60,6 +62,50 @@ scala_library(
         "manual",
         "no-lint",
     ],
+)
+
+[
+    scala_library(
+        name = "shared_" + major,
+        srcs = ["Shared.scala"],
+        aspect_hints = [":dialect_config"],
+        scala_version = [version for version in SCALA_RELEASES if version.startswith(major)][-1],
+        tags = ["manual"],
+    )
+    for major in [
+        "2",
+        "3",
+    ]
+]
+
+scala_library(
+    name = "braces",
+    srcs = ["Scala3.scala"],
+    aspect_hints = [":braces_config"],
+    scala_version = [version for version in SCALA_RELEASES if version.startswith("3.")][-1],
+    tags = [
+        "manual",
+        "no-lint",
+    ],
+)
+
+[
+    dx_tool_config(
+        name = config + "_config",
+        src = config + ".scalafmt.conf",
+        tool = "scalafmt",
+    )
+    for config in [
+        "braces",
+        "dialect",
+    ]
+]
+
+real_source_target(
+    name = "sources",
+    testonly = True,
+    scala_srcs = ["Scala2.scala"],
+    tags = ["manual"],
 )
 
 real_source_target(

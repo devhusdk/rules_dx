@@ -116,35 +116,43 @@ fn shfmt_and_fantomas_read_one_root_editorconfig_on_check_and_fix() {
 }
 
 #[test]
-fn scalafmt_reads_the_config_with_the_dialect_of_the_target_on_check_and_fix() {
+fn scalafmt_reads_the_dialect_of_the_target_before_the_settings_on_check_and_fix() {
     const REL: &str = "cfg/.scalafmt.conf";
-    const DIALECT: &str = "runner.dialect = scala3\n";
-    let scalafmt = |text| Shard {
-        capability: "format",
-        class: "scala",
-        config: Some((REL, text)),
-        files: &[("a.scala", "object A\n")],
-        id: "scalafmt",
-        ..LINT
-    };
-    for (text, kept) in [
-        ("runner.dialect = scala213\n", "runner.dialect = scala213\n"),
-        ("maxColumn = 90", "maxColumn = 90"),
-        ("{\n  maxColumn = 90\n}\n", "\n  maxColumn = 90\n"),
+    for (config, written) in [
+        (
+            "runner.dialect = scala213\n",
+            "runner.dialect = scala3\nrunner.dialect = scala213\n",
+        ),
+        ("maxColumn = 90", "runner.dialect = scala3\nmaxColumn = 90"),
+        (
+            "\u{feff}maxColumn = 90\n",
+            "\u{feff}runner.dialect = scala3\nmaxColumn = 90\n",
+        ),
+        (
+            "{\n  maxColumn = 90\n}\n",
+            "{runner.dialect = scala3\n\n  maxColumn = 90\n}\n",
+        ),
+        (
+            "# {\n\n// b\r\n{ maxColumn = 90 }\n# after\n",
+            "# {\n\n// b\r\n{runner.dialect = scala3\n maxColumn = 90 }\n# after\n",
+        ),
     ] {
-        let planned = scalafmt(text).planned_with(|_, doc| {
+        let planned = Shard {
+            capability: "format",
+            class: "scala",
+            config: Some((REL, config)),
+            files: &[("a.scala", "object A\n")],
+            id: "scalafmt",
+            ..LINT
+        }
+        .planned_with(|_, doc| {
             doc["tools"]["scalafmt"]["dialect"] = json!("scala3");
         });
         for command in [planned.check(), &planned.fix().command] {
-            assert_eq!(
-                made_file(command, &format!("{SCRATCH}/{REL}")),
-                format!("{kept}\n{DIALECT}")
-            );
+            assert_eq!(made_file(command, &format!("{SCRATCH}/{REL}")), written);
         }
         assert!(!planned.tool_files().contains(&REL));
     }
-    let planned = scalafmt("runner.dialect = scala213\n").planned();
-    assert_eq!(planned.tool_files(), [REL]);
 }
 
 #[test]

@@ -63,7 +63,7 @@ def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
     return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned))
 
 def _scalafmt_hook(target, _ctx, _resolved, _capability, _what, _shared):
-    return real_context(options = {"dialect": target[ScalaDialectInfo].dialect} if ScalaDialectInfo in target else {})
+    return real_context(options = {"dialect": target[ScalaDialectInfo].dialect if ScalaDialectInfo in target else "scala213"})
 
 HOOK_ORDER = ["scalafmt", "scalafix", "scalac"]
 

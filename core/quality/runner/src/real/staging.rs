@@ -262,14 +262,29 @@ pub(super) fn written_config<'tool>(
 }
 
 fn scalafmt_config(bound: &[u8], dialect: &str) -> Vec<u8> {
-    let trimmed = bound.trim_ascii();
-    let settings = trimmed
-        .strip_prefix(b"{")
-        .and_then(|inner| inner.strip_suffix(b"}"))
-        .unwrap_or(bound);
-    let mut out = settings.to_vec();
-    out.extend_from_slice(format!("\nrunner.dialect = {dialect}\n").as_bytes());
-    out
+    let (before, settings) = bound.split_at(first_setting(bound));
+    [
+        before,
+        format!("runner.dialect = {dialect}\n").as_bytes(),
+        settings,
+    ]
+    .concat()
+}
+
+fn first_setting(hocon: &[u8]) -> usize {
+    let mut rest = hocon.strip_prefix("\u{feff}".as_bytes()).unwrap_or(hocon);
+    loop {
+        rest = rest.trim_ascii_start();
+        if !rest.starts_with(b"#") && !rest.starts_with(b"//") {
+            break;
+        }
+        let line = rest
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .unwrap_or(rest.len());
+        rest = rest.split_at(line).1;
+    }
+    hocon.len() - rest.strip_prefix(b"{").unwrap_or(rest).len()
 }
 
 fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {

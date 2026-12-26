@@ -43,6 +43,8 @@ ALLOW_UNSAFE_CODE = "-Aunsafe_code"
 
 _FORWARDED_ATTRS = ["upstream", "target_actual", "wasm_file"]
 
+_TESTED_CRATE_ATTRS = ["crate", "wasm"]
+
 TEST_EXEMPT_LINTS = [
     "clippy::exit",
     "clippy::expect_used",
@@ -93,12 +95,20 @@ def forwarded_info(attrs, provider):
             return forwarded[provider]
     return None
 
+def _tested_crate_info(ctx):
+    """Returns the DxClippyInfo of the crate a test or browser test compiles again, or None."""
+    for name in _TESTED_CRATE_ATTRS:
+        crate = single_target(getattr(ctx.rule.attr, name, None))
+        if type(crate) == "Target" and DxClippyInfo in crate:
+            return crate[DxClippyInfo]
+    return None
+
 def _library_infos(ctx):
     """Returns the DxClippyInfo of each library dependency the aspect reaches, by crate owner, with those of a test's crate."""
     infos = {}
-    crate = single_target(getattr(ctx.rule.attr, "crate", None))
-    if crate != None and DxClippyInfo in crate:
-        infos.update(crate[DxClippyInfo].deps)
+    tested = _tested_crate_info(ctx)
+    if tested != None:
+        infos.update(tested.deps)
     for dep in getattr(ctx.rule.attr, "deps", []):
         if DxClippyInfo in dep and rust_common.crate_info in dep and dep[rust_common.crate_info].type != "proc-macro":
             infos[dep[rust_common.crate_info].owner] = dep[DxClippyInfo]
@@ -107,9 +117,9 @@ def _library_infos(ctx):
 def _declared_sources(ctx):
     """Returns the srcs of the target, then those of a test's crate, whose crate_info may only name links to them."""
     sources = list(getattr(ctx.rule.files, "srcs", []))
-    crate = single_target(getattr(ctx.rule.attr, "crate", None))
-    if crate != None and DxClippyInfo in crate:
-        sources += crate[DxClippyInfo].sources
+    tested = _tested_crate_info(ctx)
+    if tested != None:
+        sources += tested.sources
     return sources
 
 def _reaches_variant(infos):
@@ -194,7 +204,7 @@ def _dx_clippy_aspect_impl(target, ctx):
 
 dx_clippy_aspect = aspect(
     implementation = _dx_clippy_aspect_impl,
-    attr_aspects = ["crate", "deps"] + _FORWARDED_ATTRS,
+    attr_aspects = _TESTED_CRATE_ATTRS + ["deps"] + _FORWARDED_ATTRS,
     propagation_predicate = quality_helper_admits("rust"),
     doc = "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics, which dx lint and the lint tests both read. Each library's Clippy also writes the .rmeta its dependents' Clippy reads, as cargo clippy does, so dx check type-checks a library once.",
     fragments = ["cpp"],

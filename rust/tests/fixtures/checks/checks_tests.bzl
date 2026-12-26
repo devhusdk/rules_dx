@@ -6,6 +6,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "declared_check_
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
+load("//rust/tests:rust_clippy_tests.bzl", "clippy_graph_test", "clippy_unsafe_code_test")
 
 visibility(["//rust/tests/fixtures/checks"])
 
@@ -58,6 +59,12 @@ def rust_checks_tests(name):
         tags = ["manual"],
         deps = deps + ["@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test"],
     )
+    rust_wasm_bindgen_test(
+        name = name + "_web_unsafe",
+        srcs = ["web_unsafe_test.rs"],
+        allow_unsafe_code = True,
+        deps = ["@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test"],
+    )
     rust_wasm_bindgen_test(name = name + "_web_crate", crate = ":" + web, tags = ["manual"])
 
     tests = []
@@ -84,6 +91,21 @@ def rust_checks_tests(name):
         size = "small",
         target_under_test = ":" + name + "_web_unit_test_crate",
     )
+    tests.append(name + "_web_unit_clippy_graph")
+    clippy_graph_test(
+        name = tests[-1],
+        size = "small",
+        clippy_metadata = [":" + library + "_upstream"],
+        target_under_test = ":" + name + "_web_unit_test_crate_upstream",
+    )
+    for owner, allowed in [("_web_unit", False), ("_web_unsafe", True)]:
+        tests.append(name + owner + "_unsafe_code")
+        clippy_unsafe_code_test(
+            name = tests[-1],
+            size = "small",
+            allowed = allowed,
+            target_under_test = ":" + name + owner + "_test_crate_upstream",
+        )
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

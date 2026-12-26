@@ -81,7 +81,7 @@ rules_rust.patch(
         "//patches/rules_rust:env_path_mapping.patch",
         "//patches/rules_rust:ambiguous_lib_names.patch",
         "//patches/rules_rust:wasm_bindgen_path_mapping.patch",
-        "//patches/rules_rust:wasm_bindgen_test_provides.patch",
+        "//patches/rules_rust:wasm_bindgen_test_lints.patch",
         "//patches/rules_rust:registered_toolchains_lazy.patch",
         "//patches/rules_rust:staticlib_user_link_flags.patch",
         "//patches/rules_rust:linkopts_path_mapping.patch",

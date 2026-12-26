@@ -151,16 +151,18 @@ def with_lint_hosts(name, kwargs):
     )
     return kwargs | {"aspect_hints": (kwargs.get("aspect_hints") or []) + [":" + hint]}
 
-def rust_target_lint(name, kwargs):
-    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts; kwargs are those of the target. Both are manual when the target is. An incompatible test skips analysis of its targets. Returns kwargs as with_lint_hosts does."""
-    if native.repo_name() != _HOME_REPO:
-        return kwargs
-    manual = [tag for tag in kwargs.get("tags") or [] if tag == "manual"]
+def rust_lint_tests(name, kwargs, compatible_with = None):
+    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts, unless the target is tagged no-lint; kwargs are those of the target. Both are manual when the target is. An incompatible test skips analysis of its targets. compatible_with limits <name>_lint_test when the target does not carry the target_compatible_with in kwargs."""
+    tags = kwargs.get("tags") or []
+    if native.repo_name() != _HOME_REPO or "no-lint" in tags:
+        return
+    manual = [tag for tag in tags if tag == "manual"]
     lint_test(
         name = name + "_lint_test",
         size = "small",
         host = clippy_host(),
         tags = [CLIPPY_LINT_TAG, _NO_COVERAGE] + manual,
+        target_compatible_with = compatible_with,
         targets = [":" + name],
         visibility = ["//:__subpackages__"],
     )
@@ -175,4 +177,8 @@ def rust_target_lint(name, kwargs):
         targets = cross_lint_targets(cross_name, ":" + name, kwargs.get("target_compatible_with")),
         visibility = ["//:__subpackages__"],
     )
+
+def rust_target_lint(name, kwargs, checked_target = None):
+    """Declares the rust_lint_tests of checked_target, or of name when it is None, and returns the kwargs of name as with_lint_hosts does."""
+    rust_lint_tests(checked_target or name, kwargs)
     return with_lint_hosts(name, kwargs)

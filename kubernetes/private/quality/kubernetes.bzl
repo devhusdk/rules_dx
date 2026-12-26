@@ -85,7 +85,7 @@ def _helm_hook(target, ctx, resolved, _capability, what, shared):
     kubeconform = quality_tool_single_file(ctx.attr._helm_kubeconform, "kubeconform")
     return _chart_context(target, ctx, "helm", [kubeconform], {"path_tools": [("kubeconform", kubeconform)]})
 
-def _kubeconform_hook(target, ctx, resolved, _capability, what, _shared):
+def _kubeconform_hook(_target, ctx, resolved, _capability, what, _shared):
     return real_context() if _has_schemas(ctx, "kubeconform", what) else without(resolved, "kubeconform", _NO_SCHEMAS)
 
 def _trivy_hook(target, ctx, resolved, _capability, _what, shared):

@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "yaml_library")
 load("//dart:defs.bzl", "dart_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -31,6 +32,11 @@ dart_config(
         "//core/quality/tests:__pkg__",
     ],
     deps = ["@dx_dart_deps//:lints"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["dart_cfg/lints_options.yaml"],
 )
 
 module_srcs(

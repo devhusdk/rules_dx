@@ -553,7 +553,9 @@ func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() langua
 		fixture.Step{Remove: slices.Sorted(mapKeys(row.files))})
 	var left []string
 	for _, r := range file.Rules {
-		left = append(left, r.Name())
+		if !slices.Equal(r.AttrStrings("srcs"), []string{"BUILD.bazel"}) {
+			left = append(left, r.Name())
+		}
 	}
 	if len(left) != 0 {
 		t.Errorf("rules left without their sources = %v, want none, in\n%s", left, file.Format())

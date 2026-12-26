@@ -137,7 +137,8 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		return nil, nil
 	}
 	held := common.HeldFiles(l.args, func(kind, name string) bool {
-		return l.configLibraries[name] || slices.ContainsFunc(leftoverFamilies, func(f family) bool { return f.kind == kind && f.target == name })
+		lists := func(f family) bool { return f.kind == kind && f.target == name }
+		return l.configLibraries[name] || slices.ContainsFunc(leftoverFamilies, lists) || slices.ContainsFunc(l.families, lists)
 	})
 	owners := common.FileOwners(l.args, l.kinds)
 	free := slices.DeleteFunc(l.files(), func(name string) bool {

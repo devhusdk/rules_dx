@@ -1,15 +1,41 @@
-"""Libraries that own the config files the shipped packages bind, which consumers load, and the config files a repository writes."""
+"""Libraries that own the config files the shipped packages and the test fixtures bind, and the config files a repository writes."""
 
-load("//core:defs.bzl", "json_library", "starlark_library", "toml_library", "yaml_library")
+load("//core:defs.bzl", "json_library", "starlark_library", "toml_library", "xml_library", "yaml_library")
 load("//core:wrapper.bzl", "dx_declare_checked")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//core/quality/configs:corpora.bzl", "CONFIG_ELIXIR", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_POWERSHELL", "CONFIG_TOML", "CONFIG_YAML", "config_labels")
+load("//core/quality/configs:corpora.bzl", "CONFIG_ELIXIR", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_POWERSHELL", "CONFIG_TOML", "CONFIG_XML", "CONFIG_YAML", "config_labels")
 load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//elixir:defs.bzl", "elixir_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS")
 load("//powershell:defs.bzl", "powershell_source_library")
-load(":shipped_javascript.bzl", "shipped_javascript_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":config_javascript.bzl", "config_javascript_library")
+
+dx_declare_checked(
+    config_javascript_library,
+    name = "fixture_javascript",
+    testonly = True,
+    srcs = ["//core/quality/testdata/eslint_packages:eslint.config.mjs"],
+    aspect_hints = ["//core/quality/configs/eslint:config"],
+    checks = JAVASCRIPT_CHECKS,
+)
+
+json_library(
+    name = "fixture_json",
+    testonly = True,
+    srcs = ["//core/quality/testdata:biome_cfg/biome.json"],
+    aspect_hints = ["//core/quality/testdata:biome_cfg"],
+)
+
+toml_library(
+    name = "fixture_toml",
+    testonly = True,
+    srcs = [
+        "//core/quality/testdata:ruff.toml",
+        "//core/quality/tests/fixtures/consumer_policy:ruff.toml",
+    ],
+)
 
 elixir_library(
     name = "shipped_elixir",
@@ -17,7 +43,7 @@ elixir_library(
 )
 
 dx_declare_checked(
-    shipped_javascript_library,
+    config_javascript_library,
     name = "shipped_javascript",
     srcs = config_labels(CONFIG_JAVASCRIPT),
     aspect_hints = ["//core/quality/configs/eslint:config"],
@@ -37,6 +63,11 @@ powershell_source_library(
 toml_library(
     name = "shipped_toml",
     srcs = config_labels(CONFIG_TOML),
+)
+
+xml_library(
+    name = "shipped_xml",
+    srcs = config_labels(CONFIG_XML),
 )
 
 yaml_library(
@@ -81,6 +112,14 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
-        "shipped_javascript.bzl",
+        "config_javascript.bzl",
+    ],
+)
+
+module_srcs(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "config_javascript.bzl",
     ],
 )

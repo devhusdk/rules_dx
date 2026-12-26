@@ -44,6 +44,12 @@ CONFIG_TOML = [
     "typos/config.toml",
 ]
 
+CONFIG_XML = [
+    "phpcs/config.xml",
+    "pmd/config.xml",
+    "spotbugs/config.xml",
+]
+
 CONFIG_YAML = [
     "ansible_lint/config.yaml",
     "ast_grep/config.yml",

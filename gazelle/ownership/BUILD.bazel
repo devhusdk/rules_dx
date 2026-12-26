@@ -220,5 +220,7 @@ real_source_target(
     toml_srcs = [
         "testdata/leftover_files/app/sub/conf.toml",
         "testdata/corpus_off/sub/conf.toml",
+        "testdata/bound_configs/app/strict.toml",
+        "testdata/bound_configs/app/words.toml",
     ],
 )

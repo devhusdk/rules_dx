@@ -309,6 +309,6 @@ def native_config_analysis_tests(name, **kwargs):
         _owns_nothing_test(
             name = name + "_" + case,
             target_under_test = target,
-            **kwargs
+            **kwargs,
         )
     native.test_suite(name = name, tests = [name + "_" + case for case in _CONFIGS])

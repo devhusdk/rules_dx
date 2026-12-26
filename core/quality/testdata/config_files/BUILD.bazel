@@ -3,7 +3,7 @@
 load("//core:defs.bzl", "json_library", "starlark_library", "toml_library", "xml_library", "yaml_library")
 load("//core:wrapper.bzl", "dx_declare_checked")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//core/quality/configs:corpora.bzl", "CONFIG_ELIXIR", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_POWERSHELL", "CONFIG_TOML", "CONFIG_XML", "CONFIG_YAML", "config_labels")
+load("//core/quality/configs:corpora.bzl", "CONFIG_ELIXIR", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_POWERSHELL", "CONFIG_TOML", "CONFIG_XML", "CONFIG_YAML", "config_labels", "without_owner")
 load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//elixir:defs.bzl", "elixir_library")
 load("//javascript:defs.bzl", "javascript_library")
@@ -62,7 +62,7 @@ powershell_source_library(
 
 toml_library(
     name = "shipped_toml",
-    srcs = config_labels(CONFIG_TOML),
+    srcs = config_labels(without_owner(CONFIG_TOML)),
 )
 
 xml_library(
@@ -72,7 +72,7 @@ xml_library(
 
 yaml_library(
     name = "shipped_yaml",
-    srcs = config_labels(CONFIG_YAML),
+    srcs = config_labels(without_owner(CONFIG_YAML)),
 )
 
 dx_tool_config(
@@ -90,12 +90,90 @@ toml_library(
 
 check_target_result_test(
     name = "words_file_lint_test",
-    contains = [
-        "taplo",
-        "core/quality/testdata/config_files/words.toml",
+    clean = [
+        {
+            "path": "core/quality/testdata/config_files/words.toml",
+            "tool": "taplo",
+        },
     ],
+    config = "workspace",
     target = ":words_file.lint",
 )
+
+[check_target_result_test(
+    name = "shipped_%s_%s_test" % (language, capability),
+    clean = [
+        {
+            "path": "core/quality/configs/" + path,
+            "tool": tool,
+        }
+        for path in without_owner(paths)
+    ],
+    config = config,
+    target = ":shipped_%s.%s" % (language, capability),
+) for language, paths, config, tools in [
+    (
+        "elixir",
+        CONFIG_ELIXIR,
+        "shared",
+        {
+            "format": "mix_format",
+            "lint": "credo",
+        },
+    ),
+    (
+        "javascript",
+        CONFIG_JAVASCRIPT,
+        "workspace",
+        {
+            "format": "biome",
+            "lint": "biome",
+        },
+    ),
+    # Why: only a biome.json in the root lets the Bicep config have comments, and a test has none; dx check covers that file.
+    (
+        "json",
+        [path for path in CONFIG_JSON if not path.startswith("bicep/")],
+        "workspace",
+        {
+            "format": "biome",
+            "lint": "biome",
+        },
+    ),
+    (
+        "powershell",
+        CONFIG_POWERSHELL,
+        "workspace",
+        {
+            "format": "psscriptanalyzer",
+            "lint": "psscriptanalyzer",
+        },
+    ),
+    (
+        "toml",
+        CONFIG_TOML,
+        "workspace",
+        {
+            "format": "taplo",
+            "lint": "taplo",
+        },
+    ),
+    (
+        "xml",
+        CONFIG_XML,
+        "workspace",
+        {"lint": "xml_check"},
+    ),
+    (
+        "yaml",
+        CONFIG_YAML,
+        "workspace",
+        {
+            "format": "yamlfmt",
+            "lint": "yamllint",
+        },
+    ),
+] for capability, tool in tools.items()]
 
 javascript_library(
     name = "extends_base",

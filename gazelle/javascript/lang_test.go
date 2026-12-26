@@ -138,6 +138,26 @@ func TestGenerateListsConfigsThatExtendTheESLintBase(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsTheRootConfigGitIgnores(t *testing.T) {
+	files := map[string]string{
+		".gitignore":        "/eslint.config.mjs\n/own.mjs\n",
+		"eslint.config.mjs": "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
+		"own.mjs":           "export default [];\n",
+	}
+	var names []string
+	for _, r := range fixture.GenerateRoot(t, NewLanguage(), "demo", files).Gen {
+		names = append(names, r.Name())
+	}
+	if !slices.Equal(names, []string{"own"}) {
+		t.Errorf("generated %q in the root, want only own", names)
+	}
+	files["pkg/demo/eslint.config.mjs"] = "import root from \"../../eslint.config.mjs\";\nimport own from \"../../own.mjs\";\nexport default [...root, ...own];\n"
+	result := fixture.Generate(t, NewLanguage(), files, []string{"eslint.config.mjs"})
+	if len(result.Gen) != 1 || !slices.Equal(common.RefRoots(importRefs(result.Imports[0])), []string{"own"}) {
+		t.Errorf("generated %+v, want one library that imports only own", result)
+	}
+}
+
 func TestGenerateFailures(t *testing.T) {
 	cases := []struct {
 		name    string

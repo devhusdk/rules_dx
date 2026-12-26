@@ -2,6 +2,7 @@ package javascript
 
 import (
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -140,10 +141,22 @@ var naming = common.JSNaming{
 
 const syncState = ".cache/dx/"
 
+func importsSyncState(ref common.ImportRef) bool {
+	return ref.Relative && strings.HasPrefix(ref.Root, syncState)
+}
+
+func madeBySync(c *config.Config, file string, rep common.Reporter) bool {
+	if !common.IsFile(c, file) || !common.GitIgnored(c, file, false, languageName, rep.Fail) {
+		return false
+	}
+	content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(file)))
+	return err == nil && slices.ContainsFunc(common.ParseImportRefs(content, path.Dir(file)), importsSyncState)
+}
+
 func generateRules(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
-		if common.HasExt(name, SupportedExts) {
+		if common.HasExt(name, SupportedExts) && !madeBySync(args.Config, path.Join(args.Rel, name), rep) {
 			sources = append(sources, name)
 		}
 	}
@@ -188,9 +201,9 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
 	for i := range plans {
-		// Why: git ignores the base that `dx sync` writes, so no target can provide it.
+		// Why: git ignores the files that `dx sync` writes, so no target can provide them.
 		plans[i].Refs = slices.DeleteFunc(plans[i].Refs, func(ref common.ImportRef) bool {
-			return ref.Relative && strings.HasPrefix(ref.Root, syncState)
+			return importsSyncState(ref) || ref.Relative && madeBySync(args.Config, ref.Root+ref.ModuleExt, rep)
 		})
 	}
 	if rep.Failed() {

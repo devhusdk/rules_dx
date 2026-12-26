@@ -207,3 +207,10 @@ workspace_policy(
         ":typst_lint_family",
     ],
 )
+
+toml_library(
+    name = "word_list_file",
+    testonly = True,
+    srcs = ["word_list.toml"],
+    aspect_hints = [":word_list"],
+)

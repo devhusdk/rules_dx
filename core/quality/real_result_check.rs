@@ -13,7 +13,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let split = args
         .iter()
-        .position(|arg| arg.starts_with(['+', '-', '=', '@']))
+        .position(|arg| arg.starts_with(['+', '-', '=', '@', '%']))
         .unwrap_or(args.len());
     let (names, wants) = args.split_at(split);
     let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(names.len());
@@ -37,6 +37,17 @@ fn main() -> ExitCode {
             match has_diagnostic(&files, text) {
                 Ok(true) => continue,
                 Ok(false) => writeln!(out, "missing diagnostic: {text}").unwrap_or_default(),
+                Err(error) => writeln!(out, "{error}").unwrap_or_default(),
+            }
+            return ExitCode::FAILURE;
+        }
+        if sign == Some('%') {
+            match tools_without_findings(&files, text) {
+                Ok(None) => continue,
+                Ok(Some(tools)) => {
+                    writeln!(out, "want a run without findings: {text}, got: {tools:?}")
+                        .unwrap_or_default();
+                }
                 Err(error) => writeln!(out, "{error}").unwrap_or_default(),
             }
             return ExitCode::FAILURE;
@@ -137,6 +148,39 @@ fn reported_paths(
     }
     let only_wanted = paths.iter().map(String::as_str).eq(wanted);
     Ok((!only_wanted).then_some(paths))
+}
+
+fn tools_without_findings(
+    files: &[(String, Vec<u8>)],
+    want: &str,
+) -> Result<Option<BTreeSet<String>>, String> {
+    let (tool_id, path) = want
+        .split_once(':')
+        .ok_or_else(|| format!("want {want} is not tool:path"))?;
+    let mut tools = BTreeSet::new();
+    for entry in result_files(files) {
+        let result =
+            decode_validated(&entry.1).map_err(|error| format!("decode {}: {error}", entry.0))?;
+        let found: BTreeSet<&str> = result
+            .initial_diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.path == path)
+            .map(|diagnostic| diagnostic.tool_id.as_str())
+            .collect();
+        let changed = result.replacements.iter().any(|edits| edits.path == path);
+        tools.extend(
+            result
+                .stages
+                .iter()
+                .filter(|stage| {
+                    !changed
+                        && !found.contains(stage.tool_id.as_str())
+                        && stage.source_paths.iter().any(|source| source == path)
+                })
+                .map(|stage| stage.tool_id.clone()),
+        );
+    }
+    Ok((!tools.contains(tool_id)).then_some(tools))
 }
 
 fn result_files(files: &[(String, Vec<u8>)]) -> impl Iterator<Item = &(String, Vec<u8>)> {

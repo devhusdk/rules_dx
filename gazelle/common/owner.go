@@ -635,7 +635,7 @@ func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starl
 }
 
 func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
-	if symbol.class == ourRule && slices.Contains(configKinds, symbol.kind) {
+	if in.depth == 0 && symbol.class == ourRule && slices.Contains(configKinds, symbol.kind) {
 		return
 	}
 	owner := f.target

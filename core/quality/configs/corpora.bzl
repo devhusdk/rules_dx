@@ -68,6 +68,20 @@ CONFIG_YAML = [
     "yamllint/config.yaml",
 ]
 
+_LISTED_BY_THEIR_PACKAGE = [
+    "ast_grep/config.yml",
+    "fortitude/config.toml",
+    "pydoclint/config.toml",
+    "rustfmt/config.toml",
+    "selene/config.toml",
+    "stylua/config.toml",
+    "ty/config.toml",
+]
+
+def without_owner(paths):
+    """Returns the tool/file paths that dx generate puts in no target of their own package."""
+    return [path for path in paths if path not in _LISTED_BY_THEIR_PACKAGE]
+
 def config_labels(paths):
     """Maps tool/file paths to //core/quality/configs/<tool>:<file> labels."""
     return ["//core/quality/configs/%s:%s" % tuple(path.split("/", 1)) for path in paths]

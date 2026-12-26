@@ -10,7 +10,7 @@ use dx_exec_core::common::ActionTally;
 use dx_output::{NoticeEvent, OutputMode, write_stderr};
 use dx_plan::args::{Command, Invocation};
 use dx_process::rc::BazelRcPolicy;
-use dx_process::remote_cache::RemoteStatus;
+use dx_process::remote_cache::{Credential, RemoteStatus};
 use dx_process_core::capture::{Captured, run_captured_with_input};
 use serde_json::{Value, json};
 
@@ -100,9 +100,11 @@ pub fn warn_if_off(
         let state = policy.remote.as_ref().ok().and_then(Option::as_ref);
         let key_file = state.and_then(|state| match &state.status {
             RemoteStatus::MissingKey(path) => path.as_ref().map(|file| file.display().to_string()),
-            RemoteStatus::Active(_) | RemoteStatus::HelperFailed(_) | RemoteStatus::TurnedOff => {
-                None
-            }
+            RemoteStatus::RejectedKey(Credential::File(path)) => Some(path.display().to_string()),
+            RemoteStatus::Active(_)
+            | RemoteStatus::HelperFailed(_)
+            | RemoteStatus::RejectedKey(_)
+            | RemoteStatus::TurnedOff => None,
         });
         let event = dx_output::notice_value(&NoticeEvent {
             path: key_file,
@@ -259,6 +261,31 @@ mod tests {
                 .unwrap()
                 .contains("DX_REMOTE_CACHE_KEY")
         );
+    }
+
+    #[test]
+    fn a_rejected_key_warns_once_and_names_where_the_key_is() {
+        let key_file = Path::new("/home/u").join("key");
+        for (credential, path) in [
+            (Credential::Env("DX_REMOTE_CACHE_KEY"), None),
+            (
+                Credential::File(key_file.clone()),
+                Some(key_file.display().to_string()),
+            ),
+        ] {
+            let mut rejected = policy(&[("DX_REMOTE_CACHE_KEY", "k3y")]);
+            if let Ok(Some(state)) = rejected.remote.as_mut() {
+                state.status = RemoteStatus::RejectedKey(credential);
+            }
+            let (text, events) = warn(&rejected, &["build", "--output=json"]);
+            assert_eq!(text.lines().count(), 1, "{text}");
+            assert!(text.contains("rejected the key"), "{text}");
+            let [event] = events.as_slice() else {
+                panic!("one event: {events:?}");
+            };
+            assert_eq!(event["code"], NoticeCode::RemoteCacheOff.name());
+            assert_eq!(event["path"].as_str(), path.as_deref());
+        }
     }
 
     #[test]

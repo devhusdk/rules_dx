@@ -8,6 +8,7 @@ load("//core/quality/testdata:unregistered_subject.bzl", "elixir_bytecode", "unr
 load("//core/testing:defs.bzl", "expect_equal", "output_group_contents", "starlark_test", "target_test")
 load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
 load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER")
+load("//java/private/quality:jvm.bzl", _JVM_MEMBER = "MEMBER")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
@@ -230,6 +231,38 @@ _one_producer_test = analysistest.make(
     _one_producer_impl,
     attrs = {"exec_batched": attr.bool(doc = "The split shards share a toolchain, so one exec action runs them all.")},
     extra_target_under_test_aspects = [_PRODUCER_BUNDLE, real_lint_aspect, real_text_lint_aspect, real_zig_lint_aspect],
+)
+
+_QUALITY_STEPS = ["DxQualityParse", "DxQualityPlan", "DxRealQualityLint"]
+_DEPENDENCY_BUNDLE = real_make_bundle_aspect("lint", [_JVM_MEMBER, _TEXT_MEMBER])
+
+def _dependency_reads_impl(env, target):
+    makers = [f.owner for f in env.ctx.files.dependency]
+    readers = {}
+    for action in target.actions:
+        if action.mnemonic not in _QUALITY_STEPS:
+            continue
+        reads = any([f.owner in makers for f in action.inputs.to_list()])
+        for f in action.outputs.to_list():
+            for shard in env.ctx.attr.shards:
+                if f.basename.startswith("%s-real-lint-%s" % (target.label.name, shard)):
+                    readers.setdefault(shard, {}).setdefault(action.mnemonic, {})[reads] = True
+    wanted = {shard: {"DxQualityParse": [True], "DxQualityPlan": [True], "DxRealQualityLint": [shard in env.ctx.attr.readers]} for shard in env.ctx.attr.shards}
+    asserts.equals(env, wanted, {shard: {step: sorted(steps[step]) for step in sorted(steps)} for shard, steps in sorted(readers.items())}, "which steps of each shard take files of the dependency")
+
+_DEPENDENCY_READS = {
+    "attrs": {
+        "dependency": attr.label(doc = "A dependency of the target under test, which makes the files its dependents read."),
+        "readers": attr.string_list(doc = "The shards whose exec takes files that the dependency makes; the plan and the parse are shared by all shards."),
+        "shards": attr.string_list(doc = "All shards of the bundle that run on the target."),
+    },
+    "extra_target_under_test_aspects": [_DEPENDENCY_BUNDLE],
+}
+_dependency_reads_test = target_test(_dependency_reads_impl, **_DEPENDENCY_READS)
+_built_tool_dependency_reads_test = target_test(
+    _dependency_reads_impl,
+    config_settings = {str(Label("//config:tool_typos")): str(Label("//core/quality/tests:probe_tool"))},
+    **_DEPENDENCY_READS,
 )
 
 _separate_format_test = bundle_rows_test(FORMAT_ROWS, [real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_rust_format_aspect])
@@ -455,6 +488,20 @@ def bundle_analysis_tests(name):
     _bundle_lint_test(name = name + "_bundle_lint", size = "small", target_under_test = target)
     _one_producer_test(name = name + "_one_producer_zig", size = "small", target_under_test = "//zig/tests/fixtures/hello:greet")
     _one_producer_test(name = name + "_one_producer_mixed", size = "small", target_under_test = target, exec_batched = True)
+    dependency_reads = []
+    for case, test, readers in [
+        ("source_tool", _dependency_reads_test, ["jvm"]),
+        ("built_tool", _built_tool_dependency_reads_test, ["jvm", "text"]),
+    ]:
+        dependency_reads.append(name + "_dependency_reads_" + case)
+        test(
+            name = dependency_reads[-1],
+            size = "small",
+            dependency = "//core/quality/tests/testdata/spotbugs_owned:dep",
+            readers = readers,
+            shards = ["jvm", "text"],
+            target_under_test = "//core/quality/tests/testdata/spotbugs_owned:app",
+        )
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     guard_tests = _guard_tests(name + "_guard")
@@ -473,4 +520,4 @@ def bundle_analysis_tests(name):
     for subject in ["several_configs", "several_configs_plain"]:
         several.append(name + "_" + subject)
         _several_configs_test(name = several[-1], size = "small", target_under_test = "//javascript/tests/fixtures/typecheck:" + subject)
-    native.test_suite(name = name, tests = guard_tests + once + several + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_unsafe_biome", name + "_unsafe_clippy", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    native.test_suite(name = name, tests = guard_tests + dependency_reads + once + several + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_unsafe_biome", name + "_unsafe_clippy", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

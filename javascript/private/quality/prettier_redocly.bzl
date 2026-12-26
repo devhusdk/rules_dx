@@ -37,9 +37,13 @@ HOOK_ORDER = ["redocly"]
 
 HOOKS = {"redocly": default_files_hook(["yaml", "yml", "json"])}
 
-MEMBER = real_member(real_config(
+_CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
-))
+)
+
+MEMBER = real_member(_CFG)
+
+PRETTIER_MEMBER = real_member(_CFG, ["real_js_prettier_format"])

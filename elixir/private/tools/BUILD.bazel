@@ -1,3 +1,4 @@
+load("@rules_dx//elixir:defs.bzl", "elixir_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:compile.bzl", "elixir_stdlib")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
@@ -79,3 +80,11 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+elixir_library(
+    name = "elixir_files",
+    srcs = [
+        "credo_driver.exs",
+        "elixir_driver.exs",
+    ],
+)

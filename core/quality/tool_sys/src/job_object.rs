@@ -1,10 +1,16 @@
-use crate::win32::{Access, open, owned_or_last_error, struct_size};
+use crate::win32::{
+    Access, next_process, open, owned_or_last_error, process_id, struct_size, wait,
+};
 use core::ptr::{null, null_mut};
 use core::time::Duration;
 use std::io;
-use std::os::windows::io::{AsRawHandle as _, BorrowedHandle, HandleOrNull, OwnedHandle};
+use std::os::windows::io::{
+    AsHandle as _, AsRawHandle as _, BorrowedHandle, HandleOrNull, OwnedHandle,
+};
 use std::time::Instant;
-use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT};
+use windows_sys::Win32::Foundation::{
+    ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
+};
 use windows_sys::Win32::System::IO::{
     CreateIoCompletionPort, GetQueuedCompletionStatus, OVERLAPPED,
 };
@@ -69,6 +75,68 @@ impl JobObject {
             return Err(io::Error::last_os_error());
         }
         Ok(())
+    }
+
+    // Why: the job counts a process out before its files and mapped images are released. Only the process handle is signaled after that.
+    #[inline]
+    pub fn end(&self, exit_code: u32, deadline: Instant) -> io::Result<()> {
+        let openable = self.check_openable();
+        self.terminate(exit_code)?;
+        self.wait_empty(deadline)?;
+        for (pid, process) in self.members()? {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if !wait(process.as_handle(), Some(left))? {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("process {pid} is still ending at the deadline"),
+                ));
+            }
+        }
+        openable
+    }
+
+    // Why: the walk in `members` skips a process that may not be opened, so `end` would not wait for it. One that is already ending is in no list, so if it may not be opened either, nothing reports it.
+    fn check_openable(&self) -> io::Result<()> {
+        for pid in self.process_ids()? {
+            if let Err(err) = open(pid, Access::Wait)
+                && err.raw_os_error() != Some(ERROR_INVALID_PARAMETER.cast_signed())
+            {
+                return Err(io::Error::new(
+                    err.kind(),
+                    format!("process {pid} of the job cannot be opened to wait for its end: {err}"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn contains(&self, process: &OwnedHandle) -> io::Result<bool> {
+        let mut inside = 0i32;
+        // SAFETY: both handles are live and inside is a writable BOOL.
+        let checked = unsafe {
+            IsProcessInJob(
+                process.as_raw_handle(),
+                self.handle.as_raw_handle(),
+                &raw mut inside,
+            )
+        };
+        if checked == 0i32 {
+            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
+        }
+        Ok(inside != 0i32)
+    }
+
+    // Why: the job's own list leaves out a process that is ending. The process object keeps its job, and stays in the walk, until the process has released everything. Microsoft does not document that; `a_member_that_left_the_list_of_the_job_is_still_found` checks it.
+    pub(crate) fn members(&self) -> io::Result<Vec<(u32, OwnedHandle)>> {
+        let mut members = Vec::new();
+        let mut walked = next_process(None)?;
+        while let Some(process) = walked {
+            walked = next_process(Some(process.as_handle()))?;
+            if self.contains(&process)? {
+                members.push((process_id(process.as_handle())?, process));
+            }
+        }
+        Ok(members)
     }
 
     #[inline]
@@ -253,19 +321,7 @@ impl JobObject {
     #[inline]
     pub fn terminate_member(&self, pid: u32) -> io::Result<()> {
         let process = open(pid, Access::Terminate)?;
-        let mut inside = 0i32;
-        // SAFETY: both handles are live and inside is a writable BOOL.
-        let checked = unsafe {
-            IsProcessInJob(
-                process.as_raw_handle(),
-                self.handle.as_raw_handle(),
-                &raw mut inside,
-            )
-        };
-        if checked == 0i32 {
-            return Err(io::Error::last_os_error()); // LCOV_EXCL_LINE - reason: Win32 call fails only when the OS is out of resources, issue: 8104
-        }
-        if inside == 0i32 {
+        if !self.contains(&process)? {
             return Ok(());
         }
         // SAFETY: process is a live handle with PROCESS_TERMINATE access.

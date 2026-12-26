@@ -5,6 +5,7 @@ load("@rules_android//rules:rules.bzl", "android_binary")
 load("@rules_android//rules/android_application:android_application_rule.bzl", "android_application")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
+load("//android/private/library:sdk_api.bzl", "SDK_TOOLCHAIN_TYPE")
 load("//android/private/platforms:defs.bzl", "api_floor")
 load("//android/private/sdk:repos.bzl", "BUILD_TOOLS", "SDK_PLATFORM")
 load("//cli/launcher:defs.bzl", "RUNTIME_LAUNCHER_ATTRS", "runtime_launcher")
@@ -785,6 +786,7 @@ def _apk_set_impl(ctx):
     out_dir = ctx.actions.declare_directory(ctx.label.name + "_apks")
     apks = ctx.actions.declare_file(ctx.label.name + ".apks")
     bundletool = ctx.attr._bundletool[DefaultInfo].files_to_run
+    aapt2 = ctx.toolchains[SDK_TOOLCHAIN_TYPE].android_sdk_info.aapt2
     java = ctx.attr._java_runtime[java_common.JavaRuntimeInfo]
     ctx.actions.run(
         executable = ctx.executable._dx,
@@ -792,6 +794,7 @@ def _apk_set_impl(ctx):
             "android_ops",
             "apk-set",
             bundletool.executable.path,
+            aapt2.executable.path,
             aabs[0].path,
             specs[0].path,
             ctx.file._keystore.path,
@@ -800,7 +803,7 @@ def _apk_set_impl(ctx):
         ],
         inputs = depset([aabs[0], specs[0], ctx.file._keystore], transitive = [ctx.attr._java_runtime[DefaultInfo].files]),
         outputs = [apks, out_dir],
-        tools = [bundletool],
+        tools = [bundletool, aapt2],
         env = {"JAVA_HOME": java.java_home},
         mnemonic = "DxApkSet",
         resource_set = dx_heavy_resources,
@@ -812,7 +815,7 @@ def _apk_set_impl(ctx):
         OutputGroupInfo(apks = depset([apks])),
     ]
 
-android_apk_set = rule(
+_apk_set = rule(
     implementation = _apk_set_impl,
     doc = "Builds the debug-signed split APKs that one App Bundle installs on one device spec.",
     attrs = {
@@ -823,4 +826,15 @@ android_apk_set = rule(
         "_keystore": attr.label(default = _DEBUG_KEYSTORE, allow_single_file = True, doc = "Public rules_android debug keystore; debug installs only."),
         "_dx": attr.label(default = _DX, executable = True, cfg = "exec", doc = "dx, whose android_ops subcommand builds the APK set."),
     },
+    toolchains = [SDK_TOOLCHAIN_TYPE],
 )
+
+def android_apk_set(name, aab, device_spec, target_compatible_with = [], **kwargs):
+    """Builds the debug-signed split APKs that one App Bundle installs on one device spec."""
+    _apk_set(
+        name = name,
+        aab = aab,
+        device_spec = device_spec,
+        target_compatible_with = target_compatible_with + SDK_COMPATIBLE_WITH,
+        **kwargs,
+    )

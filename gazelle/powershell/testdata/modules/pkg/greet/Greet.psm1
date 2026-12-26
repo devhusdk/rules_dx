@@ -3,6 +3,8 @@
 function Get-Greeting {
     $usage = @"
 Import-Module HereStringDecoy
+$PSScriptRoot
 "@
-    return "hello"
+    Write-Verbose $usage
+    return 'hello'
 }

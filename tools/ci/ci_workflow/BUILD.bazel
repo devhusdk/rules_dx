@@ -6,10 +6,15 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
+exports_files(["off.json"])
+
 rust_library(
     name = "ci_workflow",
     testonly = True,
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/lib.rs",
+        "src/off.rs",
+    ],
     deps = all_crate_deps(normal = True) + ["//tools/testing:dx_testing"],
 )
 

@@ -8,10 +8,10 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `prebuilt.yml` | dispatch on `main` with a `branch` | Builds the prebuilt tools of the branch on every host, publishes them in `devhusdk/rules_dx_prebuilts` and pushes the pins to the branch. `docs/design/tool-prebuilts.md` describes the steps. |
 | `prebuilt-pins.yml` | pull request that changes `cli/prebuilt/prebuilt.json` | Downloads every changed pin without a login and verifies that `prebuilt.yml` on `main` attested it. |
 | `prebuilt-clean.yml` | dispatch on `main`, with `delete` to delete | Lists the old releases in `devhusdk/rules_dx_prebuilts` that nothing ever pinned. |
-| `audit.yml` | 03:17 UTC, dispatch | Issue upkeep, and the daily `dx-update.yml` dispatch. |
+| `audit.yml` | 03:17 UTC, dispatch | Issue upkeep. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Runs a scope on chosen hosts and posts `evidence/<platform>/...` commit statuses. |
 | `lock-refresh.yml` | nightly at 03:17 UTC, dispatch | Runs `dx generate --apply` with a token that can only read, and hands the changed locks to `publish-updates.yml` as a patch for the one pull request on `locks/refresh`. When the locks are current, that pull request is closed. No workflow pushes to `main`; locks change only through pull requests, and `check (linux_x86_64)` fails a pull request whose locks are stale. |
-| `dx-update.yml` | dispatch (from `audit.yml` daily) | Runs `dx update --pr --export` with a token that can only read, and hands a patch for each update to `publish-updates.yml`. |
+| `dx-update.yml` | 04:17 UTC, dispatch | Runs `dx update --pr --export` with a token that can only read, and hands a patch for each update to `publish-updates.yml`. |
 | `release.yml` | dispatch | Builds and uploads a release through `release-cells.yml` and `release-tools.yml`. |
 | `release-consumer.yml` | release published, dispatch | Checks the published archives on every host. |
 | `docs.yml` | push to `main` that touches the docs, the command or error code definitions or a documented crate | Calls `reusable-docs.yml` with `publish: true`, which checks the book and deploys it to Pages. |
@@ -23,6 +23,8 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `reusable-consumer.yml`, `reusable-release.yml`, `reusable-docs.yml` | called by consumers | The [consumer contract](../../docs/github-ci.md). |
 
 `.github/rulesets/main.json` names the check jobs that main requires.
+
+`tools/ci/ci_workflow/off.json` lists what no automatic run covers: a workflow, a host, a step that may fail, or an input that is off. Each entry gives a reason and an open issue. `ci_layout_test` fails when the list and the workflows differ.
 
 To see whether another way of running the check job, such as with coverage, runs the same tests, run it both ways on the same commit. Download the `test-timings-<host>` artifact of each run into its own directory and compare them:
 

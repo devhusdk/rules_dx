@@ -5,6 +5,7 @@ load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test",
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 
+# gazelle:dx_ignore_import ocaml Clean
 # gazelle:exclude user.ml
 
 real_source_target(

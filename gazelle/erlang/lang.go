@@ -598,4 +598,7 @@ func scan(root string, files []string, own headerLookup) (Refs, error) {
 	return out, nil
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterDefaultSources(AppKind, []string{"src/**/*.erl", "src/**/*.hrl", "include/**/*.hrl"}, "beam_files")
+}

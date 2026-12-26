@@ -127,3 +127,19 @@ func TestDepsOfErlangTargetsWithTheirOwnNames(t *testing.T) {
 		}
 	}
 }
+
+func TestDepsOfAnErlangAppWithTheDefaultSources(t *testing.T) {
+	named := func(name string) string { return "erlang_app(\n    name = \"" + name + "\",\n" }
+	for _, tc := range []struct{ name, core, ui, coreFile, uiFile string }{
+		{"the app imports", "    srcs = [\"other/core.erl\"],\n", "", "other/core.erl", "src/ui.erl"},
+		{"the app is imported", "", "    srcs = [\"other/ui.erl\"],\n", "src/core.erl", "other/ui.erl"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := loadErlang + named("core") + tc.core + ")\n\n" + named("ui") + tc.ui
+			fixture.Rerun(t, composedByName()["erlang"], build+")\n", fixture.Step{
+				Write:    map[string]string{tc.coreFile: "-module(core).\n", tc.uiFile: "-module(ui).\nrun() -> core:run().\n"},
+				Resolved: build + "    deps = [\":core\"],\n)\n",
+			})
+		})
+	}
+}

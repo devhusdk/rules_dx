@@ -1,9 +1,11 @@
-load("//apple:defs.bzl", "apple_ios_app", "apple_macos_app")
+load("//apple:defs.bzl", "apple_ios_app", "apple_ios_app_test", "apple_macos_app")
 
 # gazelle:exclude format_dirty.m
 # gazelle:exclude greet.rs
 # gazelle:exclude lint_dirty.m
 # gazelle:exclude main.m
+# gazelle:exclude test_dirty.m
+# gazelle:exclude test_typecheck_dirty.m
 # gazelle:exclude typecheck_dirty.m
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -154,6 +156,48 @@ dx_quality_error_tests(
         "lint_source": "lint_dirty.m",
         "lint_subject": cc_lint_subject,
     },
+)
+
+[
+    apple_ios_app_test(
+        name = "ios_" + dirty,
+        size = "large",
+        srcs = [dirty + ".m"],
+        app = "//apple/tests/fixtures/swift_app:ledger_app",
+        device_type = "iPhone 16",
+        min_os = {"ios": "18.0"},
+        os_version = "18.5",
+        tags = ["manual"],
+    )
+    for dirty in [
+        "test_dirty",
+        "test_typecheck_dirty",
+    ]
+]
+
+dx_quality_error_tests(
+    name = "ios_test",
+    size = "small",
+    lang = "apple",
+    quality = {
+        "format_dirty": ":ios_test_dirty_sources",
+        "format_source": "test_dirty.m",
+        "format_subject": cc_format_subject,
+        "lint_dirty": ":ios_test_dirty_sources",
+        "lint_line": 12,
+        "lint_rule": "readability-else-after-return",
+        "lint_source": "test_dirty.m",
+        "lint_subject": cc_lint_subject,
+    },
+)
+
+dx_typecheck_error_test(
+    name = "ios_test_typecheck_error_test",
+    lang = "apple",
+    line = 10,
+    rule = "",
+    source = "test_typecheck_dirty.m",
+    target = ":ios_test_typecheck_dirty_sources.typecheck",
 )
 
 real_source_target(

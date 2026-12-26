@@ -13,6 +13,8 @@ mod tests {
         "\n",
         r#"{"type":"RULE","rule":{"name":"//b:two_test","attribute":[{"name":"generator_name","stringValue":"two_test"},{"name":"tags","stringListValue":["row:cc"]}]}}"#,
         "\n",
+        r#"{"type":"RULE","rule":{"name":"//b:two_test_sources","attribute":[{"name":"generator_name","stringValue":"two_test"},{"name":"tags","stringListValue":["dx-public-two_test","row:cc"]}]}}"#,
+        "\n",
     );
     const COMPATIBLE: &str = concat!(
         r#"{"type":"RULE","rule":{"name":"//a:one_test","attribute":[{"name":"tags","stringListValue":["block-network","consumer-row:go","row:cc"]}]}}"#,

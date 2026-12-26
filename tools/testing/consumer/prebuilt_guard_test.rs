@@ -36,12 +36,15 @@ cc_library(
 )
 "#;
 
-const GO_RUNNERS_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_bench", "go_fuzz_test")
+const GO_BENCH_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_bench")
 
 go_bench(
     name = "bench",
     srcs = ["parse_test.go"],
 )
+"#;
+
+const GO_FUZZ_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_fuzz_test")
 
 go_fuzz_test(
     name = "fuzz",
@@ -59,6 +62,8 @@ func FuzzParse(f *testing.F) { f.Fuzz(func(t *testing.T, data []byte) {}) }
 "#;
 
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
+
+const RELEASED_TOOLS: &[&str] = &["dx", "gazelle", "launcher", "runtime"];
 
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
 
@@ -246,36 +251,36 @@ pub fn commands_analyse_without_cc(var: &str) {
     let rules = dx_testing::rules_dx_runfiles().unwrap_or_else(|error| panic!("{error}"));
     let key = host().unwrap_or_else(|error| panic!("{error}"));
     let platform = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
-    let gazelle: BTreeMap<String, String> = GAZELLE_TOOLS
-        .iter()
-        .map(|tool| ((*tool).to_owned(), key.clone()))
-        .collect();
-    let pins = stub_pins(&gazelle, &BTreeMap::new(), &[], platform);
-    let case = Case::composed_consumer_at("without_cc", &rules, &composed, &pins);
-    let external = external_dir(&case);
-    let cc_repos = || -> Vec<String> {
-        fetched_repos(&external)
+    let consumer = |name: &str, tools: &[&str]| -> Case {
+        let host: BTreeMap<String, String> = tools
+            .iter()
+            .map(|tool| ((*tool).to_owned(), key.clone()))
+            .collect();
+        let pins = stub_pins(&host, &BTreeMap::new(), &[], platform);
+        Case::composed_consumer_at(name, &rules, &composed, &pins)
+    };
+    let cc_repos = |external: &Path| -> Vec<String> {
+        fetched_repos(external)
             .into_iter()
             .filter(|repo| repo.starts_with(CC_TOOLCHAIN_REPOS))
             .collect()
     };
-    case.write("runners/parse_test.go", GO_RUNNERS_TEST);
-    case.write("runners/BUILD.bazel", GO_RUNNERS_BUILD);
+    let released = consumer("without_cc_released", RELEASED_TOOLS);
+    let released_external = external_dir(&released);
+    released.write("fuzz/parse_test.go", GO_RUNNERS_TEST);
+    released.write("fuzz/BUILD.bazel", GO_FUZZ_BUILD);
     plan_build(
-        &case,
+        &released,
         None,
-        &[
-            "//...",
-            "//runners:bench",
-            "//runners:fuzz",
-            "//runners:fuzz_run",
-        ],
+        &["//...", "//fuzz:fuzz", "//fuzz:fuzz_run"],
     );
     assert_eq!(
-        cc_repos(),
+        cc_repos(&released_external),
         Vec::<String>::new(),
         "a build without C fetches a C++ toolchain"
     );
+    let case = consumer("without_cc", GAZELLE_TOOLS);
+    let external = external_dir(&case);
     let commands = command_roots("@rules_dx", &guard.commands);
     let patterns: Vec<&str> = commands.iter().map(String::as_str).collect();
     plan_build(
@@ -284,10 +289,13 @@ pub fn commands_analyse_without_cc(var: &str) {
         &patterns,
     );
     assert_ne!(
-        cc_repos(),
+        cc_repos(&external),
         Vec::<String>::new(),
         "the dx commands resolved no C++ toolchain"
     );
+    case.write("bench/parse_test.go", GO_RUNNERS_TEST);
+    case.write("bench/BUILD.bazel", GO_BENCH_BUILD);
+    plan_build(&case, None, &["//bench:bench"]);
     case.write("cgo/cgo.go", "package cgo\n\nimport \"C\"\n");
     case.write("cgo/BUILD.bazel", CGO_BUILD);
     case.write(

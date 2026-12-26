@@ -1222,7 +1222,7 @@ func TestLocalCargoImportsRenames(t *testing.T) {
 	}
 }
 
-func TestResolveRenamedProviders(t *testing.T) {
+func TestResolveProviderCrates(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "api/Cargo.toml", "[package]\nname = \"api\"\n[lib]\nname = \"api_core\"\n")
 	fixture.Write(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n")
@@ -1231,10 +1231,10 @@ func TestResolveRenamedProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &rustLang{}
-	if resolveErr := l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); resolveErr != nil {
+	if resolveErr := l.resolveProviderCrates(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); resolveErr != nil {
 		t.Fatal(resolveErr)
 	}
-	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": ""} {
+	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": "plain"} {
 		if got := m.normalDeps[key].crate; got != want {
 			t.Errorf("%s crate = %q, want %q", key, got, want)
 		}

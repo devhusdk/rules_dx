@@ -125,11 +125,11 @@ func providerRelOf(rel, depPath string) string {
 	return providerRel
 }
 
-func (l *rustLang) resolveRenamedProviders(args language.GenerateArgs, m *cargoManifest) error {
+func (l *rustLang) resolveProviderCrates(args language.GenerateArgs, m *cargoManifest) error {
 	for _, depMap := range []map[string]cargoDependency{m.normalDeps, m.devDeps, m.buildDeps} {
 		for _, key := range slices.Sorted(maps.Keys(depMap)) {
 			dep := depMap[key]
-			if dep.external || !dep.renamed || dep.depPath == "" {
+			if dep.external || dep.depPath == "" {
 				continue
 			}
 			providerRel := providerRelOf(args.Rel, dep.depPath)
@@ -214,7 +214,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		l.fail(common.InPackage(args.Rel), "%v", checkErr)
 		return language.GenerateResult{}
 	}
-	if resolveErr := l.resolveRenamedProviders(args, manifest); resolveErr != nil {
+	if resolveErr := l.resolveProviderCrates(args, manifest); resolveErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", resolveErr)
 		return language.GenerateResult{}
 	}

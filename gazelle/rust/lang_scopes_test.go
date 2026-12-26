@@ -707,6 +707,85 @@ func TestUnitTestGetsPathDepsThatItsCrateLacks(t *testing.T) {
 	}
 }
 
+func TestPathDepProviders(t *testing.T) {
+	type provider = struct{ pkg, name string }
+	const engine = "[package]\nname = \"engine\"\n"
+	for name, tc := range map[string]struct {
+		dep, source string
+		files       map[string]string
+		index       []provider
+		want        string
+		failed      bool
+	}{
+		"library with its own name": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "pub fn run() { engine_core::run() }\n",
+			files:  map[string]string{"engine/Cargo.toml": engine + "[lib]\nname = \"engine_core\"\n"},
+			index:  []provider{{"engine", "engine_core"}},
+			want:   `["//engine:engine_core"]`,
+		},
+		"imported library with its own name": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "use engine_core::run;\n",
+			files:  map[string]string{"engine/Cargo.toml": engine + "[lib]\nname = \"engine_core\"\n"},
+			index:  []provider{{"engine", "engine_core"}},
+			want:   `["//engine:engine_core"]`,
+		},
+		"excluded package": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "pub fn run() { engine::run() }\n",
+			files:  map[string]string{"engine/Cargo.toml": engine, "engine/BUILD.bazel": ""},
+			want:   `["//engine"]`,
+		},
+		"folder without a build file": {
+			dep:    `engine = { path = "../engine" }`,
+			source: "pub fn run() { engine::run() }\n",
+			files:  map[string]string{"engine/Cargo.toml": engine},
+			failed: true,
+		},
+		"folder outside the repository": {
+			dep:    `engine = { path = "../../engine" }`,
+			source: "pub fn run() { engine::run() }\n",
+			failed: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
+			fixture.Write(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n[dependencies]\n"+tc.dep+"\n")
+			fixture.Write(t, root, "app/src/lib.rs", tc.source)
+			for file, content := range tc.files {
+				fixture.Write(t, root, file, content)
+			}
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot, cfg.ValidBuildFileNames = root, []string{"BUILD.bazel"}
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "app"), Rel: "app", RegularFiles: []string{"Cargo.toml"}})))
+			i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == libraryKind })
+			if i < 0 {
+				t.Fatalf("no library in %+v, errors = %v", result.Gen, l.errors)
+			}
+			lib := result.Gen[i]
+			l.Resolve(cfg, resolverIndex(l, tc.index...), nil, lib, result.Imports[i], label.New("", "app", lib.Name()))
+			if tc.failed {
+				if len(l.errors) != 1 || l.errors[0].Import != "engine" {
+					t.Errorf("errors = %+v, want one for engine", l.errors)
+				}
+				return
+			}
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			if got := exprString(lib.Attr("deps")); got != tc.want {
+				t.Errorf("deps = %s, want %s", got, tc.want)
+			}
+			if aliases := lib.Attr("aliases"); aliases != nil && strings.Contains(exprString(aliases), "engine") {
+				t.Errorf("aliases = %s, want none for the dependency", exprString(aliases))
+			}
+		})
+	}
+}
+
 func TestGenerateCargoReportsUnreadableFiles(t *testing.T) {
 	const provider = "[package]\nname = \"renamed\"\nversion = \"1.0.0\"\n"
 	const renamed = "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", package = \"renamed\" }\n"

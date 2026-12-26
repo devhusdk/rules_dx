@@ -194,7 +194,7 @@ func noteGate(result *targetImports, name string, dep cargoDependency) {
 }
 
 func noteRename(result *targetImports, name string, dep cargoDependency) {
-	if dep.crate != "" && dep.crate != name {
+	if dep.renamed && dep.crate != "" && dep.crate != name {
 		if result.renames == nil {
 			result.renames = make(map[string]string)
 		}
@@ -315,8 +315,15 @@ func appendMirrorPaths(result *targetImports, scopes ...map[string]cargoDependen
 			if dep.external || dep.depPath == "" {
 				continue
 			}
+			if !dep.renamed && dep.crate != "" {
+				name = dep.crate
+			}
 			if !seen[name] {
 				seen[name] = true
+				if result.mirrorDirs == nil {
+					result.mirrorDirs = make(map[string]string)
+				}
+				result.mirrorDirs[name] = dep.depPath
 				result.mirrorPaths = append(result.mirrorPaths, name)
 				noteRename(result, name, dep)
 				noteGate(result, name, dep)
@@ -852,9 +859,16 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 			continue
 		}
 		if slices.Contains(imports.mirrorPaths, name) {
-			if !slices.Contains(all, name) {
-				l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, fmt.Sprintf("%s has it as a path dependency, but no target provides its crate; add a rust_library in the folder of the dependency, or an exact # gazelle:resolve", path.Join(from.Pkg, cargoManifestFile))))
+			if slices.Contains(all, name) {
+				continue
 			}
+			dir := imports.mirrorDirs[name]
+			if target, found := unindexedProvider(c, from.Pkg, dir); found {
+				addDep(name, target.Rel(from.Repo, from.Pkg).String())
+				noteAlias(name, resolve.FindResult{Label: target})
+				continue
+			}
+			l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, fmt.Sprintf("%s has a path dependency on %q, but no target provides its crate; add a rust_library there, or an exact # gazelle:resolve", path.Join(from.Pkg, cargoManifestFile), dir)))
 			continue
 		}
 		if !imports.declared[name] {
@@ -946,6 +960,14 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
+}
+
+func unindexedProvider(c *config.Config, pkg, dir string) (label.Label, bool) {
+	rel := providerRelOf(pkg, dir)
+	if dir == "" || rel == "" || escapesRepo(rel) || !common.HasBuildFile(c, rel) {
+		return label.NoLabel, false
+	}
+	return label.New("", rel, path.Base(rel)), true
 }
 
 func canonicalLabels(from label.Label, deps []string) []label.Label {

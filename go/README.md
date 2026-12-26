@@ -45,6 +45,12 @@ Use `dx format` or `dx typecheck` for the other checks.
 
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 
+Each Go target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `go_fuzz_test` and `go_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Toolchain
 
 ### Go SDK

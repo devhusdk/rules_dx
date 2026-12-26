@@ -62,6 +62,7 @@ case "${DX_TASK:?}" in
   check)
     export BAZEL_CONFIG="${BAZEL_CONFIG-} ${flags[*]}"
     export DX_PROFILE_DIR="${evidence}/dx-profiles"
+    export DX_RESULTS_DIR="${evidence}/test-results"
     export SCOPE="--output=json ${patterns[*]}"
     tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "${evidence}/evidence.log"
     ;;

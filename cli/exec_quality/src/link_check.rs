@@ -49,12 +49,8 @@ pub(crate) fn read_requests(
     events: &dx_bep::OutputEvents,
     foreign: &dx_bep::Foreign,
     workspace: &Path,
-) -> Vec<(String, Vec<u8>)> {
-    let Ok(account) =
-        common::own_account(events, plan::LINK_REQUEST_OUTPUT_GROUP, workspace, foreign)
-    else {
-        return Vec::new();
-    };
+) -> Result<Vec<(String, Vec<u8>)>, dx_error::DxError> {
+    let account = common::own_account(events, plan::LINK_REQUEST_OUTPUT_GROUP, workspace, foreign)?;
     let mut seen = BTreeSet::new();
     let mut requests = Vec::new();
     for target in account.targets.iter().chain(&account.no_work) {
@@ -65,7 +61,7 @@ pub(crate) fn read_requests(
             }
         }
     }
-    requests
+    Ok(requests)
 }
 
 fn rewrite_entries(doc: &mut Value, key: &str, field: &str, roots: &Roots) {

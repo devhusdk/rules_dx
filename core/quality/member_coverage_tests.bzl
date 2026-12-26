@@ -1,5 +1,6 @@
 """Tests that the members of a language run every tool a policy can select for its sources."""
 
+load("//cc/private/quality:cc.bzl", "C_MEMBER")
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -65,6 +66,15 @@ def _uncovered(family, members):
         if REAL_CLASS_TO_FAMILY[class_id] == family and not any([_runs(member, capability, tool, class_id) for member in members])
     ]
 
+def _unneeded(family, members):
+    """Lists the tools of the members that run on no class of the family."""
+    return sorted([
+        tool
+        for member in members
+        for tool in member.cfg.tools
+        if not any([REAL_CLASS_TO_FAMILY[class_id] == family for classes in REAL_ADAPTERS[tool].values() for class_id in classes])
+    ])
+
 def member_coverage_unit_tests(name):
     starlark_test(
         name = name,
@@ -79,6 +89,16 @@ def member_coverage_unit_tests(name):
                 "the checks of the Go macros run every tool of their sources",
                 _uncovered("go", GO_MEMBERS) + _uncovered("go", GO_AND_C_MEMBERS) + _uncovered("cc", GO_AND_C_MEMBERS),
                 [],
+            ),
+            expect_equal(
+                "the C tools of the Go macros load no tool of another language",
+                _unneeded("cc", [C_MEMBER]),
+                [],
+            ),
+            expect_equal(
+                "a tool that no source of the family needs is reported",
+                _unneeded("cc", [_own("cc")]),
+                sorted([tool for tool in _own("cc").cfg.tools if tool not in C_MEMBER.cfg.tools]),
             ),
             expect_equal(
                 "a list that lacks the member of an optional tool is reported",

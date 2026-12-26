@@ -67,7 +67,7 @@ _coverage_on_test = _coverage_test(True, config_settings = coverage_subject_sett
 
 _coverage_on_test_targets_test = _coverage_test(True, expect_test_assembly = True, config_settings = coverage_subject_settings())
 
-_coverage_off_test = _coverage_test(False)
+_coverage_off_test = _coverage_test(False, config_settings = {"//command_line_option:collect_code_coverage": False})
 
 def dx_dotnet_coverage_tests(name, target, library, source):
     """Asserts a .NET test runs under coverlet only under coverage, instrumenting its own assembly only with instrument_test_targets."""

@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
         type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
-        let cases: [Case<'_>; 10] = [
+        let cases: [Case<'_>; 11] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
@@ -277,6 +277,13 @@ mod tests {
                 ["//a:t", "build_scripts", "", "false"],
             ),
             (&[("DX_TASK", "check")], ["//a:t", "check", "", "false"]),
+            (
+                &[
+                    ("DX_SCOPE", "--coverage --no-coverage-min //..."),
+                    ("DX_TASK", "check"),
+                ],
+                ["--coverage --no-coverage-min //...", "check", "", "false"],
+            ),
             (
                 &[("DX_SCOPE", "//a/b/... //c/..."), ("DX_TASK", "check_list")],
                 ["//a/b/... //c/...", "check_list", "", "false"],
@@ -328,6 +335,7 @@ mod tests {
                     ("//a:b:c", "'//a:b:c'"),
                     ("//a:*b", "'//a:*b'"),
                     ("*", "'*'"),
+                    ("--coverage //...", "'--coverage'"),
                 ],
             ),
             (

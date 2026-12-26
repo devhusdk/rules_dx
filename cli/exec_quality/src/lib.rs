@@ -356,7 +356,7 @@ pub(crate) fn read_skip_notes(
     events: &dx_bep::OutputEvents,
     foreign: &dx_bep::Foreign,
     workspace: &Path,
-) -> SkipNotes {
+) -> Result<SkipNotes, DxError> {
     group_lines(events, SKIP_OUTPUT_GROUP, foreign, workspace)
 }
 
@@ -365,10 +365,8 @@ pub(crate) fn group_lines(
     group: &str,
     foreign: &dx_bep::Foreign,
     workspace: &Path,
-) -> BTreeMap<String, BTreeSet<String>> {
-    let Ok(account) = own_account(events, group, workspace, foreign) else {
-        return BTreeMap::new();
-    };
+) -> Result<BTreeMap<String, BTreeSet<String>>, DxError> {
+    let account = own_account(events, group, workspace, foreign)?;
     let mut notes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for target in account.targets.iter().chain(&account.no_work) {
         for artifact in &target.artifacts {
@@ -382,7 +380,7 @@ pub(crate) fn group_lines(
             }
         }
     }
-    notes
+    Ok(notes)
 }
 
 fn unchecked_note(note: String, checked: &Checked) -> Option<String> {
@@ -1195,10 +1193,18 @@ fn collect_run(
     };
     let group = results_group(request.unsafe_fixes);
     let collected = stream.and_then(|stream| {
-        collect_results(&stream, foreign, group, workspace, &repo_mapping)
-            .map(|done| (stream, done))
+        let mut done = collect_results(&stream, foreign, group, workspace, &repo_mapping)?;
+        done.skip_notes =
+            unchecked_notes(read_skip_notes(&stream, foreign, workspace)?, &done.checked);
+        done.unrecognized = unrecognized::read(&stream, foreign, workspace)?;
+        let link_requests = if request.online {
+            link_check::read_requests(&stream, foreign, workspace)?
+        } else {
+            Vec::new()
+        };
+        Ok((done, link_requests))
     });
-    let (output_events, mut collected) = match collected {
+    let (mut collected, link_requests) = match collected {
         Ok(collected) => collected,
         Err(error) => {
             events.discard();
@@ -1218,20 +1224,10 @@ fn collect_run(
             ));
         }
     };
-    collected.skip_notes = unchecked_notes(
-        read_skip_notes(&output_events, foreign, workspace),
-        &collected.checked,
-    );
-    collected.unrecognized = unrecognized::read(&output_events, foreign, workspace);
     if let Err(exit) = emit_skip_notes(request, env, &note_lines(&collected.skip_notes)) {
         events.discard();
         return Err(exit);
     }
-    let link_requests = if request.online {
-        link_check::read_requests(&output_events, foreign, workspace)
-    } else {
-        Vec::new()
-    };
     events.discard();
     if !link_requests.is_empty() {
         let bazel = QueryBazel {

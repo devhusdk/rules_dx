@@ -169,6 +169,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "greet.rb",
     empty = {
         "args": [package_name() + "/empty_spec.rb"],

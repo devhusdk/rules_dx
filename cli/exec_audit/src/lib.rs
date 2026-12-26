@@ -25,6 +25,7 @@ mod npm_advice;
 mod package_origins;
 
 pub use audit_error::AuditError;
+pub use audit_lock_files::{lock_lines, scope_gaps};
 pub use audit_reports::audit_clean_code;
 pub use audit_secrets::{SecretsScan, excluded_dirs, run_secrets};
 pub use audit_thresholds::{load_license_policy, tier_for_roots};
@@ -40,7 +41,7 @@ use crate::audit_families::FamilyRun;
 use crate::audit_families::audit_family_of;
 use crate::audit_families::audit_request;
 use crate::audit_families::run_families;
-use crate::audit_lock_files::{choose_lock_files, lock_lines, note_gaps};
+use crate::audit_lock_files::{choose_lock_files, note_gaps};
 use crate::audit_locks::AuditTarget;
 use crate::audit_reports::AuditSummary;
 use crate::audit_reports::ReportCtx;

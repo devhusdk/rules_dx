@@ -1,8 +1,8 @@
-use super::{registry, two_uv};
+use super::{registry, resolve, two_uv};
 use crate::dependency_sets::validation::{CARGO_PACKAGE_CHARSET, hub_set};
 use crate::dependency_sets::{
     DependencySetsError, Ecosystem, MODULE_BAZEL, Registry, ResolvedSet, Selection,
-    cargo_fetch_repository, check_backend_settings, resolve,
+    cargo_fetch_repository, check_backend_settings,
 };
 use dx_testing::cli::strings;
 use std::fs;
@@ -109,8 +109,7 @@ fn cargo_sets_may_span_directories() {
         strings(&["a/Cargo.lock"]),
     )
     .expect("valid");
-    assert_eq!(set.manifests.len(), 2);
-    assert_eq!(set.scopes, ["a", "b"]);
+    assert_eq!(set.manifests, ["a/Cargo.toml", "b/Cargo.toml"]);
 }
 
 #[test]

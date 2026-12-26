@@ -21,6 +21,8 @@ pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
 pub const UPSTREAM_RUST_REPO: &str = "rules_rs++toolchains+default_rust_toolchains";
 
+const CRATE_EXTENSION: &str = "rules_rs++crate";
+
 const GO_TOOL_REPO: &str = "dx_go_prebuilt_";
 
 const PREBUILT_HUB: &str = "@dx_prebuilt//:";
@@ -424,9 +426,12 @@ pub fn linter_repos(
 ) -> BTreeMap<String, BTreeSet<String>> {
     let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for repo in fetched {
-        let Some((_, apparent)) = repo.rsplit_once('+') else {
+        let Some((extension, apparent)) = repo.rsplit_once('+') else {
             continue;
         };
+        if extension == CRATE_EXTENSION {
+            continue;
+        }
         let words = format!("_{}_", apparent.replace(['-', '.'], "_"));
         for (tool, label) in linters {
             let served_by_go = label
@@ -454,13 +459,16 @@ pub fn linters(text: &str) -> Result<BTreeMap<String, String>, String> {
 
 #[inline]
 #[must_use]
-pub fn plain_build_problems(found: &BTreeMap<String, BTreeSet<String>>) -> Vec<String> {
+pub fn fetched_linter_problems(
+    command: &str,
+    found: &BTreeMap<String, BTreeSet<String>>,
+) -> Vec<String> {
     found
         .iter()
         .flat_map(|(tool, repos)| {
-            repos.iter().map(move |repo| {
-                format!("`bazel build //...` fetches @@{repo} of the linter {tool}")
-            })
+            repos
+                .iter()
+                .map(move |repo| format!("`{command}` fetches @@{repo} of the linter {tool}"))
         })
         .collect()
 }
@@ -1270,6 +1278,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
                 "rules_dx++dx_tools+dx_tools",
                 "rules_dx++dx_tools+dx_typos_linux_x86_64",
                 "rules_dx++dx_tools+jvm_type_linux",
+                "rules_rs++crate+dx_crates__typos-1.0.0",
                 "rules_rs++toolchains+clippy_linux_x86_64_1_99_1",
                 "typos",
             ]),
@@ -1310,7 +1319,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
             repo_set(&["rules_dx++dx_tools+dx_typos_linux_x86_64"]),
         )]);
         assert_eq!(
-            plain_build_problems(&found),
+            fetched_linter_problems("bazel build //...", &found),
             [
                 "`bazel build //...` fetches @@rules_dx++dx_tools+dx_typos_linux_x86_64 of the linter typos"
             ]

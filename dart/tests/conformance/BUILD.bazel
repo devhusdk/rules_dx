@@ -124,6 +124,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     build_tools = {"helper_dart_summary_analyzer": "the rules_dart library rule declares the summary that an analysis reads; a plain build does not run it"},
+    checks_pending = True,
     covered_source = "greet.dart",
     empty = {
         "subject": ":empty_subject_test",

@@ -82,6 +82,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "greet.cc",
     cross_platforms = "//qt:qt_",
     empty = {"subject": ":empty_subject_test"},

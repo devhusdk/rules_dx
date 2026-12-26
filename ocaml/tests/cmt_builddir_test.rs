@@ -37,6 +37,10 @@ mod tests {
             .args(&trees);
         let run = run_command(&mut command).expect("ocaml runs");
         assert!(run.status.success(), "ocaml failed: {}", run.combined());
-        assert_eq!(run.stdout, "/dx/root\n".repeat(trees.len()), "{trees:?}");
+        assert_eq!(
+            run.stdout.replace('\r', ""),
+            "/dx/root\n".repeat(trees.len()),
+            "{trees:?}"
+        );
     }
 }

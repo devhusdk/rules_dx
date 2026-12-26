@@ -306,7 +306,8 @@ runs, and the conda wrapper scripts see only rules_dx tools on `PATH`.
 
 On Windows x86_64, `ocamlopt` writes assembly that only Microsoft's `ml64.exe`
 reads. It comes with the MSVC toolchain, so accept that licence first.
-`lld-link` does the linking.
+`lld-link` does the linking. OCaml's runtime always uses the DLL C runtime, so
+the programs need it too, also in a build with `static_link_msvcrt`.
 
 ### C stubs
 

@@ -2137,6 +2137,7 @@ dx_pins.archive(
         "test",
     ],
     key = "dune",
+    patches = ["//patches/dune:msvc_fd_io.patch"],
     pins = "//ocaml:pins.json",
 )
 dx_pins.archive(

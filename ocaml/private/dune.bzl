@@ -11,7 +11,7 @@ load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
 load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo")
-load("//ocaml/private/toolchain:ocaml.bzl", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "native_cc_env")
+load("//ocaml/private/toolchain:ocaml.bzl", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
 
@@ -26,6 +26,7 @@ _TOOL_ATTRS = {
     "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
     "_macos": attr.label(default = "@platforms//os:macos"),
     "_msvc_host_tools": attr.label(default = "//ocaml/private/toolchain:msvc_host_tools", cfg = "exec", allow_files = True),
+    "_msvc_runtime": attr.label(default = "//ocaml/private/toolchain:msvc_runtime"),
     "_tree": attr.label(default = "@dx_ocaml_toolchains//:tree", cfg = "exec", allow_files = True),
     "_windows_os": windows_os_attr(),
 }
@@ -81,15 +82,17 @@ def _msvc_env(ctx, cc, features, compiler, tool, applets):
     )
     drivers = cc_drivers(ctx, True)
     assembler = msvc_assembler(ctx.files._msvc_host_tools)
+    objcopy = find_basename(ctx.files._msvc_host_tools, "llvm-objcopy.exe")
     return struct(
         env = msvc_env(
             assembler = _abs(assembler[0].path) if assembler else "",
             linker = _abs(find_basename(cc.all_files.to_list(), "lld-link.exe").path),
+            objcopy = _abs(objcopy.path),
             path = separator.join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
-            lib = _abs_list(link_env.get("LIB", ""), separator),
+            lib = separator.join([_abs_list(link_env.get("LIB", ""), separator), _abs(msvc_runtime_path(ctx.attr._msvc_runtime))]),
             compiler = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [_RESOURCE_DIR, "/imsvc"])),
         ),
-        inputs = depset(ctx.files._tree + drivers + assembler + [ctx.executable._dx], transitive = [cc.all_files, applets.files]),
+        inputs = depset(ctx.files._tree + ctx.files._msvc_runtime + drivers + assembler + [objcopy, ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
     )
 

@@ -1,5 +1,6 @@
 """OCaml toolchains over one installed conda-forge tree."""
 
+load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -100,9 +101,13 @@ def msvc_assembler(files):
     ml64 = [f for f in tools if f.basename == "ml64.exe"]
     return ml64 + [f for f in tools if f.basename.startswith("vcruntime140")]
 
-def msvc_env(assembler, linker, path, lib, compiler = ""):
+def msvc_runtime_path(target):
+    """Returns the directory of msvcrt.lib. OCaml's runtime always links the DLL CRT, whose libraries the C toolchain leaves out of LIB in a static CRT configuration."""
+    return target[DirectoryInfo].path
+
+def msvc_env(assembler, linker, objcopy, path, lib, compiler = ""):
     """Returns the variables that point the ml64, link and cl drivers at the given C tools, and the PATH and LIB of ocamlopt."""
-    env = {"DX_OCAML_MSVC_LINK": linker, "LIB": lib, "PATH": path}
+    env = {"DX_OCAML_MSVC_LINK": linker, "DX_OCAML_MSVC_OBJCOPY": objcopy, "LIB": lib, "PATH": path}
     if assembler:
         env["DX_OCAML_MSVC_ML64"] = assembler
     if compiler:
@@ -161,18 +166,21 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
     windows = target_is_windows(ctx)
     drivers = cc_drivers(ctx, windows)
     if windows:
+        separator = path_list_separator(windows)
         assembler = msvc_assembler(ctx.files.msvc_host_tools)
+        objcopy = find_basename(ctx.files.msvc_host_tools, "llvm-objcopy.exe")
         env = compiler_env | msvc_env(
             assembler = assembler[0].path if assembler else "",
             linker = find_basename(cc.all_files.to_list(), "lld-link.exe").path,
-            path = path_list_separator(windows).join([drivers[0].dirname, ctx.file.compiler.dirname]),
-            lib = link_env.get("LIB", ""),
+            objcopy = objcopy.path,
+            path = separator.join([drivers[0].dirname, ctx.file.compiler.dirname]),
+            lib = separator.join([link_env.get("LIB", ""), msvc_runtime_path(ctx.attr.msvc_runtime)]),
         )
         return {
             "cc_link_env_vars": env,
             "module_compile_env": _compile_env(cc, env),
             "module_compile_opts": mode.native,
-            "native_files": depset(drivers + assembler, transitive = [cc.all_files]),
+            "native_files": depset(drivers + assembler + [objcopy] + ctx.files.msvc_runtime, transitive = [cc.all_files]),
             "target": "sys",
         }
     env = compiler_env | {"DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP": "1"} | native_cc_env(
@@ -240,7 +248,8 @@ dx_ocaml_toolchain = rule(
         "link_stdlib": attr.label(allow_files = True, mandatory = True, doc = "The standard library files an executable link reads."),
         "ocamllex": attr.label(allow_single_file = True, executable = True, cfg = "exec", mandatory = True, doc = "The lexer generator."),
         "native": attr.bool(default = False, doc = "Whether ocamlopt assembles and links with the C toolchain."),
-        "msvc_host_tools": attr.label_list(allow_files = True, cfg = "exec", doc = "The MSVC host tools, whose ml64.exe assembles what ocamlopt writes on Windows."),
+        "msvc_host_tools": attr.label_list(allow_files = True, cfg = "exec", doc = "The MSVC host tools, whose ml64.exe assembles what ocamlopt writes on Windows, and llvm-objcopy.exe."),
+        "msvc_runtime": attr.label(providers = [DirectoryInfo], doc = "The import libraries of the DLL CRT, which OCaml's runtime links on Windows."),
         "runtime_libs": attr.label_list(allow_files = True, default = [], doc = "Shared libraries the compiler loads; every compile action stages them."),
         "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = Label("@platforms//os:macos")),
@@ -276,6 +285,7 @@ def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
             dllibs = [":stublibs"],
             link_stdlib = ":" + emitter + "_link_stdlib",
             msvc_host_tools = [Label("//ocaml/private/toolchain:msvc_host_tools")] if windows and emitter == "sys" else [],
+            msvc_runtime = Label("//ocaml/private/toolchain:msvc_runtime") if windows and emitter == "sys" else None,
             native = emitter == "sys",
             ocamllex = exe_name("bin/ocamllex.opt", windows),
             runtime_libs = [":runtime_libs"],

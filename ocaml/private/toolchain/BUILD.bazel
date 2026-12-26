@@ -47,11 +47,26 @@ real_source_target(
     tags = ["corpus"],
 )
 
-filegroup(name = "no_msvc_host_tools")
+filegroup(name = "no_msvc_files")
+
+filegroup(
+    name = "windows_host_tools",
+    srcs = [
+        "@dx_msvc//:msvc_host_tools",
+        "@llvm//tools:llvm-objcopy",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
 
 alias(
     name = "msvc_host_tools",
-    actual = on_windows("@dx_msvc//:msvc_host_tools", ":no_msvc_host_tools"),
+    actual = on_windows(":windows_host_tools", ":no_msvc_files"),
+)
+
+alias(
+    name = "msvc_runtime",
+    actual = on_windows("@dx_msvc//:msvc_dynamic_libraries", ":no_msvc_files"),
 )
 
 dx_dune_bootstrap(

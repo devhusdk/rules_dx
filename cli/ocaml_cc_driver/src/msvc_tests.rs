@@ -69,6 +69,14 @@ fn clears_only_the_timestamp_of_an_object() {
 }
 
 #[test]
+fn drops_the_section_that_holds_the_path_of_an_object() {
+    assert_eq!(
+        object_edit(Path::new("out/a.obj")),
+        words(&["--remove-section=.debug$S", "out/a.obj"])
+    );
+}
+
+#[test]
 fn the_search_path_is_absolute_and_uses_backslashes() {
     assert_eq!(
         search_path(Path::new("/root"), &[Path::new("a/b"), Path::new("c")]),

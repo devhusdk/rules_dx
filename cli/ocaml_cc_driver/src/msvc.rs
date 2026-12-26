@@ -11,6 +11,8 @@ pub(crate) const COMPILER: &str = "DX_OCAML_MSVC_CL";
 
 const COFF_TIMESTAMP: Range<usize> = 4..8;
 
+const OBJECT_PATH_SECTION: &str = "--remove-section=.debug$S";
+
 const LINK_FLAGS: [&str; 3] = [
     "/Brepro",
     "/NODEFAULTLIB:libcmt.lib",
@@ -22,6 +24,7 @@ pub(crate) enum Tool {
     Assembler,
     Compiler,
     Linker,
+    ObjectEditor,
 }
 
 impl Tool {
@@ -30,13 +33,16 @@ impl Tool {
             Self::Assembler => "DX_OCAML_MSVC_ML64",
             Self::Compiler => COMPILER,
             Self::Linker => "DX_OCAML_MSVC_LINK",
+            Self::ObjectEditor => "DX_OCAML_MSVC_OBJCOPY",
         }
     }
 
     pub(crate) fn missing(self) -> String {
         match self {
             Self::Assembler => "ml64.exe comes with the Visual Studio Build Tools, whose license is not accepted; add dx_licenses.accept(ids = [\"visual-studio-build-tools\"]) to the root MODULE.bazel".to_owned(),
-            Self::Compiler | Self::Linker => format!("{} is not set", self.variable()),
+            Self::Compiler | Self::Linker | Self::ObjectEditor => {
+                format!("{} is not set", self.variable())
+            }
         }
     }
 }
@@ -124,18 +130,26 @@ fn call(tool: Tool, args: Vec<OsString>) -> Result<i32, String> {
         .map_err(|error| format!("cannot run {}: {error}", program.display()))
 }
 
+pub(crate) fn object_edit(object: &Path) -> Vec<OsString> {
+    vec![OBJECT_PATH_SECTION.into(), object.into()]
+}
+
 fn assemble(args: Vec<OsString>) -> Result<i32, String> {
     let planned = assembly(args)?;
     let _bytes =
         fs::copy(&planned.source, &planned.copy).map_err(|error| io(&planned.source, &error))?;
     let code = call(Tool::Assembler, planned.args);
     fs::remove_file(&planned.copy).map_err(|error| io(&planned.copy, &error))?;
-    if code == Ok(0) {
+    if code != Ok(0) {
+        return code;
+    }
+    let edited = call(Tool::ObjectEditor, object_edit(&planned.object));
+    if edited == Ok(0) {
         let object = fs::read(&planned.object).map_err(|error| io(&planned.object, &error))?;
         dx_atomic_fs::write_scratch(&planned.object, &without_timestamp(object)?)
             .map_err(|error| io(&planned.object, &error))?;
     }
-    code
+    edited
 }
 
 pub(crate) fn run(tool: Tool, args: Vec<OsString>) -> Result<i32, String> {
@@ -146,5 +160,6 @@ pub(crate) fn run(tool: Tool, args: Vec<OsString>) -> Result<i32, String> {
             call(tool, flags.into_iter().chain(args).collect())
         }
         Tool::Linker => call(tool, link_args(args)),
+        Tool::ObjectEditor => call(tool, args),
     }
 }

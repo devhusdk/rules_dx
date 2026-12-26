@@ -1,6 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/testing:config_subject.bzl", "config_subject")
-load("//tools/testing/conformance:defs.bzl", "dx_quality_error_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_format_error_test", "dx_lint_error_test")
 load(":checks_tests.bzl", "go_checks_tests")
 
 package(
@@ -10,19 +9,20 @@ package(
 
 go_checks_tests(name = "checks")
 
-dx_quality_error_tests(
-    name = "header_without_cgo",
+dx_format_error_test(
+    name = "header_without_cgo_format_error_test",
     lang = "go",
-    quality = {
-        "format_dirty": ":checks_mixed.format",
-        "format_source": "twice.h",
-        "format_subject": config_subject,
-        "lint_dirty": ":checks_mixed.lint",
-        "lint_line": 1,
-        "lint_rule": "",
-        "lint_source": "twice.h",
-        "lint_subject": config_subject,
-    },
+    source = "twice.h",
+    target = ":checks_mixed.format",
+)
+
+dx_lint_error_test(
+    name = "header_without_cgo_lint_error_test",
+    lang = "go",
+    line = 1,
+    rule = "",
+    source = "twice.h",
+    target = ":checks_mixed.lint",
 )
 
 real_source_target(

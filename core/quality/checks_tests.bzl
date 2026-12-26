@@ -81,10 +81,28 @@ def _results_test(want, groups = _GROUPS, builds_nothing = False, **kwargs):
 
     return target_test(_check, **kwargs)
 
+def _validated_impl(ctx):
+    stamp = ctx.actions.declare_file(ctx.label.name + ".stamp")
+    ctx.actions.write(stamp, "")
+    return [OutputGroupInfo(_validation = depset([stamp]))]
+
+_validated = rule(
+    implementation = _validated_impl,
+    doc = "A target with one validation output.",
+)
+
+def _validations_test(want):
+    def _check(env, target):
+        found = getattr(target[OutputGroupInfo], "_validation", depset()).to_list()
+        asserts.equals(env, want, [file.basename for file in found])
+
+    return target_test(_check)
+
 _OWNER = "checks_analysis_owner"
 _CRATE = "checks_analysis_crate"
 _EMBEDS = "checks_analysis_embeds"
 _TEST = "checks_analysis_test"
+_VALIDATED = "checks_analysis_validated"
 _YAMLFMT = "checks_analysis_yamlfmt"
 
 _LINT_RESULTS = [_OWNER + "-real-lint-rust.pb", _OWNER + "-real-lint-text.pb"]
@@ -97,6 +115,8 @@ _crate_format_test = _results_test([_CRATE + "-real-format-rust.pb"])
 _test_format_test = _results_test([_TEST + "-real-format-rust.pb"])
 _empty_test = _results_test([])
 _split_test = _results_test([_YAMLFMT + "-real-format-ansible.pb", _YAMLFMT + "-real-format-yaml.pb"], config_settings = _SPLIT_SETTINGS)
+_validated_owner_test = _validations_test([_VALIDATED + ".stamp"])
+_validated_check_test = _validations_test([])
 _bundle_skips_test = _results_test([], groups = [], extra_target_under_test_aspects = [_LINT_BUNDLE])
 _bundle_leaves_crate_test = _results_test([], extra_target_under_test_aspects = [_FORMAT_BUNDLE])
 _bundle_leaves_check_test = _results_test(_LINT_RESULTS, extra_target_under_test_aspects = [_LINT_BUNDLE])
@@ -107,6 +127,7 @@ def checks_analysis_tests(name):
     if [name + "_owner", name + "_crate"] != [_OWNER, _CRATE]:
         fail("checks_analysis_tests: the expected result files are those of the name checks_analysis")
     dx_declare_checked(joined_sources, name = _OWNER, checks = _CHECKS, tags = ["manual"], targets = ["//core/quality/testdata:fixture_real_rust"])
+    dx_declare_checked(_validated, name = _VALIDATED, checks = _CHECKS, tags = ["manual"])
     dx_declare_checked(rust_library, name = _CRATE, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
     dx_declare_checked(rust_library, name = _EMBEDS, checks = _CHECKS, srcs = sources, compile_data = ["//core/quality/testdata:real_clean.js"], edition = "2021", tags = ["manual"])
     dx_declare_checked(rust_test, name = _TEST, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
@@ -155,6 +176,8 @@ def checks_analysis_tests(name):
         "owner_typecheck": (_owner_typecheck_test, _OWNER + ".typecheck"),
         "split_format": (_split_test, name + "_split_check"),
         "test_format": (_test_format_test, _TEST + ".format"),
+        "validated_check": (_validated_check_test, _VALIDATED + ".typecheck"),
+        "validated_owner": (_validated_owner_test, _VALIDATED),
     }
     for case, (test, target) in cases.items():
         test(name = name + "_" + case, size = "small", target_under_test = ":" + target)

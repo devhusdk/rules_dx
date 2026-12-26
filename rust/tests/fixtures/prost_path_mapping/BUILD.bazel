@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary")
 load("@rules_rust//rust:toolchain.bzl", "rustfmt_toolchain")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
@@ -68,11 +68,8 @@ prost_rustfmt_libraries_test(
     crate = ":route_proto_rs",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

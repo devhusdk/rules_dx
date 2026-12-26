@@ -19,6 +19,7 @@ go_stdlib_packages(name = "stdlib_packages")
 go_library(
     name = "go",
     srcs = [
+        "adopt.go",
         "doc.go",
         "embed.go",
         "lang.go",

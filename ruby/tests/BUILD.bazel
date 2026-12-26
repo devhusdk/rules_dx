@@ -1,7 +1,7 @@
 load("//core/pins:dx_ruby.bzl", "DATA")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//ruby/private:gems_repo.bzl", "executable_names")
+load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
@@ -109,6 +109,23 @@ ruby_generated_path_env_tests(
 ruby_macos_minimum_tests(
     name = "install_macos_minimum",
     size = "small",
+)
+
+starlark_test(
+    name = "gem_native_extension_test",
+    checks = [
+        expect_equal(
+            "a gem without an extension",
+            has_native_extension("name: plain\nextensions: []\nextra_rdoc_files: []\n"),
+            False,
+        ),
+        expect_equal(
+            "a gem with an extension",
+            has_native_extension("name: json\nextensions:\n- ext/json/ext/parser/extconf.rb\nextra_rdoc_files: []\n"),
+            True,
+        ),
+    ],
+    mode = "load",
 )
 
 ruby_missing_cc_toolchain_tests(

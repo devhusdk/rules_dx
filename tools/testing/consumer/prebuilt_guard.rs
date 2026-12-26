@@ -51,6 +51,7 @@ pub struct BundleTool {
 pub struct GuardConsumer {
     pub commands: Vec<String>,
     pub consumer: Value,
+    pub dx_preset: String,
     pub langs: Vec<String>,
     pub resolvers: Vec<String>,
 }
@@ -354,6 +355,11 @@ pub fn guard_consumer(text: &str) -> Result<GuardConsumer, String> {
             .filter(|consumer| consumer.is_object())
             .cloned()
             .ok_or("guard consumer: no `consumer` object")?,
+        dx_preset: json
+            .get("dx_preset")
+            .and_then(Value::as_str)
+            .ok_or("guard consumer: no `dx_preset` string")?
+            .to_owned(),
         langs,
         resolvers: strings("resolvers")?,
     })
@@ -1078,8 +1084,8 @@ mod tests {
 
     #[test]
     fn guard_consumer_reads_the_generated_table() {
-        let table = r#"{"commands": ["dx:env"], "consumer": {"files": {}}, "langs": ["go"],
-            "resolvers": []}"#;
+        let table = r#"{"commands": ["dx:env"], "consumer": {"files": {}}, "dx_preset": "",
+            "langs": ["go"], "resolvers": []}"#;
         let guard = guard_consumer(table).expect("guard consumer table");
         assert_eq!(guard.commands, ["dx:env"]);
         assert_eq!(guard.langs, ["go"]);

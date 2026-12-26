@@ -35,7 +35,7 @@ These guards check `docs/design/tests.md`.
 
 - `tools/testing/consumer/fixtures.bzl` names the languages of the nested `prebuilt_guard_consumer_test` consumer, from `GO_GUARD_LANGS`, `RUST_GUARD_LANGS` and `JAVA_GUARD_LANGS`.
 - The nested guards pin every registry key of each `//cli/prebuilt:target_tools` tool and write `dx_target_guard`, whose `targets` depend on each tool's hub target through a split transition over every `@rules_dx//tools/platforms:<key>`. They fail when a tool does not select its download for each key.
-- `//tools/testing/consumer:guard_consumer` writes the rules with the check and docs aspects of the consumer's languages. The nested guard loads them from `core/quality/testdata/prebuilt_guard.bzl`. Refresh it with `bazel run //core/quality/testdata:update_prebuilt_guard` when its diff test fails.
+- `//tools/testing/consumer:guard_wrapper` writes the rules with the check and docs aspects of the consumer's languages. The nested guard loads them from `core/quality/testdata/prebuilt_guard.bzl`. Refresh it with `bazel run //core/quality/testdata:update_prebuilt_guard` when its diff test fails.
 - `//tools/testing/consumer:prebuilt_guard` checks the compiled binaries against `tools/testing/consumer/prebuilt_guard_allowlist.txt`.
 - For a consumer of a language in a `repo <canonical repo> <lang>...` allowlist line, the guards drop each binary of that repo, a `rules_dx++dx_pins+rules_*` upstream rule set. An unused line is stale.
 - The guards drop a rules_dx binary whose every rule is a `java_binary` and whose `deps` hold no rules_dx `java_`, `kt_jvm_` or `scala_` rule with `srcs`.

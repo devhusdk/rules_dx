@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config", "markdown_library", "starlark_library", "yaml_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
 _PUBLIC = ["//visibility:public"]
@@ -94,9 +93,21 @@ filegroup(
     visibility = ["//core/quality/tests:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = [
+        "latexindent.yaml",
+        "styles/House/Todo.yml",
+    ],
 )

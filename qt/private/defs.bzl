@@ -1,12 +1,11 @@
 """Qt C++ and QML rules over rules_cc and the pinned Qt code generators."""
 
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
     "//core:wrapper.bzl",
@@ -160,7 +159,7 @@ def _qt_executable_forward_impl(ctx):
     extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native"):
-        toolchain = find_cc_toolchain(ctx, mandatory = False)
+        toolchain = dx_optional_cc_toolchain(ctx)
         compiler = toolchain.compiler if toolchain else ""
         reason = qt_coverage_failure(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
         if reason:

@@ -1,9 +1,12 @@
 use super::Answer;
+use crate::resolve::inert::query_inert;
 use crate::resolve::rule_graph::RuleGraph;
 use crate::resolve::{BazelPackages, QueryResult, QueryRunner, ResolveError};
 use alloc::sync::Arc;
 use core::cell::RefCell;
+use dx_error::Location;
 use dx_testing::cli::{graph_rule as rule, strings};
+use std::fs;
 use std::path::Path;
 
 #[test]
@@ -151,4 +154,47 @@ fn escaped_strings_and_odd_field_types_read_as_bazel_wrote_them() {
     );
     assert_eq!(record.upstream, strings(&["//a:in\"q.txt", "//a:picked"]));
     assert_eq!(record.aspect_only, vec![Arc::<str>::from("//tool:aspect")]);
+}
+
+#[test]
+fn a_module_file_it_cannot_read_or_parse_is_an_error_and_not_another_root() {
+    let scratch = dx_test_scratch::tempdir("dx-resolve-module-");
+    let root = scratch.path();
+    let module = root.join("MODULE.bazel");
+    let answer = Answer {
+        code: Some(0i32),
+        stdout: Vec::new(),
+        argv: RefCell::new(Vec::new()),
+    };
+    let readers: [(&str, &dyn Fn() -> Option<ResolveError>); 3] = [
+        ("main graph", &|| {
+            RuleGraph::load_main(root, &answer, &[]).err()
+        }),
+        ("package graph", &|| {
+            RuleGraph::load_packages(root, &answer, &[], &strings(&["//a:lib"])).err()
+        }),
+        ("inert rules", &|| {
+            query_inert(&strings(&["//a:lib"]), root, &answer, &[]).err()
+        }),
+    ];
+    for (name, read) in readers {
+        assert!(read().is_none(), "{name} without a module file");
+    }
+    let refused = |state: &str| {
+        for (name, read) in readers {
+            let Some(ResolveError::Config(error)) = read() else {
+                panic!("{name}: a {state} module file is no error");
+            };
+            assert_eq!(
+                error.location().map(Location::file),
+                Some("MODULE.bazel"),
+                "{name} {state}: {error}"
+            );
+        }
+    };
+    fs::write(&module, "module(\n").expect("broken");
+    refused("broken");
+    fs::remove_file(&module).expect("remove");
+    fs::create_dir_all(&module).expect("folder");
+    refused("unreadable");
 }

@@ -1,10 +1,10 @@
 # gazelle:ignore
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -13,7 +13,14 @@ load(":failure_tests.bzl", "capnp_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
-capnp_library_tests(name = "capnp_library_tests")
+capnp_library_tests(
+    name = "capnp_library_tests",
+    base = "fixtures/closure/base.capnp",
+    dashed = "fixtures/naming/two-factor.capnp",
+    digit = "fixtures/naming/2fa.capnp",
+    leaf = "fixtures/closure/leaf.capnp",
+    top = "fixtures/closure/top.capnp",
+)
 
 capnproto_cc_library(
     name = "shapes_cc",
@@ -164,19 +171,6 @@ capnp_undeclared_rust_test(
     target_under_test = "//capnproto/tests/fixtures/lost:lost_rs_generated",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "failure_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//:__pkg__"],
-)
-
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
@@ -234,3 +228,19 @@ cc_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "failure_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)

@@ -9,7 +9,7 @@ load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
+load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "WITHOUT_CC_LANGS", "consumer_fixture_tests")
 
 rust_test(
     name = "runner",
@@ -89,7 +89,9 @@ rust_binary(
         ":prebuilt_guard",
         "//cli/adopt:dx_adopt",
         "//cli/families:dx_families",
+        "//cli/generate:dx_shipped_configs",
         "//core/quality/tool_sys:dx_tool_sys",
+        "//tools/bazelrc:dx_preset",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],
@@ -104,22 +106,45 @@ rust_test(
 run_binary(
     name = "guard_consumer",
     testonly = True,
+    srcs = ["@dx_consumer_fixtures//:consumer.json"],
+    outs = ["generated/guard_consumer.json"],
+    args = [
+        "consumer",
+        "$(execpath generated/guard_consumer.json)",
+        "$(execpath @dx_consumer_fixtures//:consumer.json)",
+    ] + GUARD_LANGS,
+    tool = ":guard_consumer_tool",
+)
+
+run_binary(
+    name = "guard_wrapper",
+    testonly = True,
     srcs = [
         ":guard_inputs",
         "@dx_consumer_fixtures//:consumer.json",
     ],
-    outs = [
-        "generated/guard_consumer.json",
-        "generated/prebuilt_guard.bzl",
-    ],
+    outs = ["generated/prebuilt_guard.bzl"],
     args = [
-        "$(execpath generated/guard_consumer.json)",
+        "wrapper",
         "$(execpath generated/prebuilt_guard.bzl)",
         "$(execpath @dx_consumer_fixtures//:consumer.json)",
         "$(execpath :guard_inputs)",
     ] + GUARD_LANGS,
     tool = ":guard_consumer_tool",
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+run_binary(
+    name = "without_cc_consumer",
+    testonly = True,
+    srcs = ["@dx_consumer_fixtures//:consumer.json"],
+    outs = ["generated/without_cc_consumer.json"],
+    args = [
+        "consumer",
+        "$(execpath generated/without_cc_consumer.json)",
+        "$(execpath @dx_consumer_fixtures//:consumer.json)",
+    ] + WITHOUT_CC_LANGS,
+    tool = ":guard_consumer_tool",
 )
 
 rust_test(
@@ -168,6 +193,7 @@ rust_library(
     deps = [
         ":prebuilt_guard",
         ":repo_owners",
+        "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
@@ -280,6 +306,19 @@ nested_bazel_test(
     deps = PREBUILT_GUARD_DEPS,
 )
 
+nested_bazel_test(
+    name = "without_cc_consumer_test",
+    srcs = ["without_cc_consumer_test.rs"],
+    crate_name = "without_cc_consumer_test",
+    crate_root = "without_cc_consumer_test.rs",
+    data = [
+        "generated/without_cc_consumer.json",
+        ":guard_module_srcs",
+    ],
+    env = {"DX_GUARD_CONSUMER": "$(rlocationpath generated/without_cc_consumer.json)"},
+    deps = PREBUILT_GUARD_DEPS,
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
@@ -309,7 +348,7 @@ genquery(
         " ".join(GUARD_FREE_CRATES),
     ),
     opts = ["--notool_deps"],
-    scope = [":prebuilt_guard_closure"],
+    scope = [":prebuilt_guard_closure"] + GUARD_FREE_CRATES,
 )
 
 write_file(

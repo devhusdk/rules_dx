@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_binary")
 
 package(default_visibility = ["//visibility:private"])
@@ -19,8 +19,7 @@ javascript_binary(
     no_copy_to_bin = PROGRAMS,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -21,6 +21,14 @@ func unneededRust(kind, name, deps string) string {
 	return fmt.Sprintf(`%s %q in pkg/demo/BUILD.bazel lists %s in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`, kind, name, deps)
 }
 
+func macroRust(name, deps, library string) string {
+	return fmt.Sprintf(`rust_library %q in pkg/demo/BUILD.bazel lists %s in deps, and none of its sources imports it; dx keeps it, because a macro that %s exports may use it. If nothing uses it, remove it; a "# keep" comment on the line ends this notice`, name, deps, library)
+}
+
+func unreadMacroRust(name, deps, library string) string {
+	return fmt.Sprintf(`rust_library %q in pkg/demo/BUILD.bazel lists %s in deps, and none of its sources imports it; dx keeps it, because %s may export a macro that uses it, and dx cannot read all sources of that library. If nothing uses it, remove it; a "# keep" comment on the line ends this notice`, name, deps, library)
+}
+
 func uncheckedRust(kind, name, cause string) []string {
 	return []string{fmt.Sprintf(`%s %q in pkg/demo/BUILD.bazel: dx did not check its deps: %s`, kind, name, cause)}
 }
@@ -37,6 +45,7 @@ func TestDepsOfARustTargetWithItsOwnName(t *testing.T) {
 		none   = "pub struct App;\n"
 		orphan = "pkg/demo/ui.rs: orphan module `gone` declared in pkg/demo/ui.rs: no pkg/demo/gone.rs or pkg/demo/gone/mod.rs; add the source or remove the declaration"
 		derive = "use proc_macro::TokenStream;\n\n#[proc_macro_derive(Made)]\npub fn made(_: TokenStream) -> TokenStream {\n    TokenStream::new()\n}\n"
+		export = "#[macro_export]\nmacro_rules! make {\n    () => {\n        pub struct Made(pub ::extra::Extra);\n    };\n}\n"
 		unit   = "\n#[cfg(test)]\nmod tests {\n    use extra::Extra;\n\n    #[test]\n    fn t() {\n        let _ = Extra;\n    }\n}\n"
 	)
 	macros := rustTarget("rust_proc_macro", "derive", "    srcs = [\"derive.rs\"],\n")
@@ -89,6 +98,42 @@ func TestDepsOfARustTargetWithItsOwnName(t *testing.T) {
 		{
 			name: "a macro crate behind a library keeps the deps", attrs: ui + "    deps = [\n        \":extra\",\n        \":facade\",\n    ],\n", source: "use facade::Made;\n\n#[derive(Made)]\npub struct App;\n", more: files{"derive.rs": derive, "facade.rs": "pub use derive::Made;\n"},
 			beside: macros + rustTarget("rust_library", "facade", "    srcs = [\"facade.rs\"],\n    deps = [\":derive\"],\n"), want: ui + "    deps = [\n        \":extra\",\n        \":facade\",\n    ],\n",
+		},
+		{
+			name: "a library that exports a macro keeps the deps", attrs: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", source: "shared::make!();\n", more: files{"shared.rs": export}, beside: rustCrate("shared"),
+			want: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", notices: []string{macroRust("ui", ":extra", "//pkg/demo:shared")},
+		},
+		{
+			name: "a library that exports a macro behind a library keeps the deps", attrs: ui + "    deps = [\n        \":extra\",\n        \":facade\",\n    ],\n", source: "facade::make!();\n",
+			more: files{"shared.rs": export, "facade.rs": "pub use shared::make;\n"}, beside: rustCrate("shared") + rustTarget("rust_library", "facade", "    srcs = [\"facade.rs\"],\n    deps = [\":shared\"],\n"),
+			want: ui + "    deps = [\n        \":extra\",\n        \":facade\",\n    ],\n", notices: []string{macroRust("ui", ":extra", "//pkg/demo:shared")},
+		},
+		{
+			name: "an unneeded library that exports a macro keeps nothing", attrs: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", source: none, more: files{"shared.rs": export}, beside: rustCrate("shared"),
+			want: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", dropped: ui, notices: []string{unneededRust("rust_library", "ui", ":extra, :shared")},
+		},
+		{
+			name: "an exported macro that names no crate keeps no dep", attrs: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", source: "shared::url!();\n", more: files{"shared.rs": "#[macro_export]\nmacro_rules! url {\n    () => {};\n}\n"}, beside: rustCrate("shared"),
+			want: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", dropped: ui + "    deps = [\":shared\"],\n", notices: []string{unneededRust("rust_library", "ui", ":extra")},
+		},
+		{
+			name: "a macro that a kept dep exports keeps the deps", attrs: ui + "    deps = [\n        \":core\",\n        \":extra\",\n        \":shared\",\n    ],\n", source: "shared::make!();\n",
+			more: files{"shared.rs": export, "extra.rs": "#[macro_export]\nmacro_rules! more {\n    () => {\n        ::core_api::Core\n    };\n}\n\npub struct Extra;\n"}, beside: rustCrate("shared"),
+			want: ui + "    deps = [\n        \":core\",\n        \":extra\",\n        \":shared\",\n    ],\n", notices: []string{macroRust("ui", ":core", "//pkg/demo:extra"), macroRust("ui", ":extra", "//pkg/demo:shared")},
+		},
+		{
+			name: "a library with a generated source keeps the deps", attrs: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", source: "shared::make!();\n",
+			beside: "\ngenrule(\n    name = \"made\",\n    outs = [\"shared.rs\"],\n    cmd = \"echo > $@\",\n)\n" + rustTarget("rust_library", "shared", "    srcs = [\":made\"],\n"),
+			want:   ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", notices: []string{unreadMacroRust("ui", ":extra", "//pkg/demo:shared")},
+		},
+		{
+			name: "a library with a filegroup as its source keeps the deps", attrs: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", source: "shared::make!();\n", more: files{"shared.rs": export},
+			beside: "\nfilegroup(\n    name = \"files\",\n    srcs = [\"shared.rs\"],\n)\n" + rustTarget("rust_library", "shared", "    srcs = [\":files\"],\n"),
+			want:   ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", notices: []string{unreadMacroRust("ui", ":extra", "//pkg/demo:shared")},
+		},
+		{
+			name: "a library with a macro of its own keeps no dep", attrs: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", source: "pub use shared::S;\n", more: files{"shared.rs": "macro_rules! own {\n    () => {};\n}\nown!();\n\npub struct S;\n"}, beside: rustCrate("shared"),
+			want: ui + "    deps = [\n        \":extra\",\n        \":shared\",\n    ],\n", dropped: ui + "    deps = [\":shared\"],\n", notices: []string{unneededRust("rust_library", "ui", ":extra")},
 		},
 		{
 			name: "a crate under another name keeps the deps", attrs: ui + "    aliases = {\":core\": \"renamed\"},\n" + both, source: "use renamed::Core;\n\npub struct App(pub Core);\n",

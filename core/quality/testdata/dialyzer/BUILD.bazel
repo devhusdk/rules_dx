@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//elixir:defs.bzl", "elixir_app")
 load("//erlang:defs.bzl", "erlang_app")
 
@@ -5,10 +6,7 @@ package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 erlang_app(
@@ -21,4 +19,10 @@ elixir_app(
     name = "elixir_dirty",
     app_name = "dx_elixir_dirty",
     app_version = "1.0.0",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

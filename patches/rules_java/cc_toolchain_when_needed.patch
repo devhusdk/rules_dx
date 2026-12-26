@@ -1,0 +1,56 @@
+Upstream: none (rules_dx only: loads the toolchains the rules ask for from the rules_dx root module, which knows the languages of the workspace)
+Why: Bazel resolves an optional toolchain too, so every Java binary and test fetched the LLVM toolchain, which only a native launcher uses. The rules now ask for the toolchains in `//config:optional_cc.bzl`: the C++ toolchain when a language of the workspace needs C or C++, else none, and then they build as they do without a C++ toolchain. Stays rules_dx only: it loads the list from the root module
+
+diff --git a/java/bazel/rules/bazel_java_binary.bzl b/java/bazel/rules/bazel_java_binary.bzl
+--- a/java/bazel/rules/bazel_java_binary.bzl
++++ b/java/bazel/rules/bazel_java_binary.bzl
+@@ -13,9 +13,9 @@
+ # limitations under the License.
+ """Bazel java_binary rule"""
+ 
++load("@@//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
+ load("@bazel_features//:features.bzl", "bazel_features")
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+-load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+ load("//java/common:java_semantics.bzl", "semantics")
+ load(
+     "//java/common/rules:android_lint.bzl",
+@@ -321,7 +321,7 @@
+         test = test,
+         fragments = ["cpp", "java"],
+         provides = [JavaInfo],
+-        toolchains = [semantics.JAVA_TOOLCHAIN] + use_cc_toolchain(mandatory = False) + (
++        toolchains = [semantics.JAVA_TOOLCHAIN] + OPTIONAL_CC_TOOLCHAINS + (
+             [semantics.JAVA_RUNTIME_TOOLCHAIN] if executable or test else []
+         ) + (
+             [_LAUNCHER_MAKER_TOOLCHAIN] if bazel_features.rules._has_launcher_maker_toolchain else []
+@@ -335,7 +335,7 @@
+             "unstrippeddeployjar": "%{name}_deploy.jar.unstripped",
+         },
+         exec_groups = {
+-            "cpp_link": exec_group(toolchains = use_cc_toolchain(mandatory = False)),
++            "cpp_link": exec_group(toolchains = OPTIONAL_CC_TOOLCHAINS),
+         },
+         subrules = [android_lint_subrule],
+     )
+diff --git a/java/common/rules/impl/java_helper.bzl b/java/common/rules/impl/java_helper.bzl
+--- a/java/common/rules/impl/java_helper.bzl
++++ b/java/common/rules/impl/java_helper.bzl
+@@ -15,7 +15,7 @@
+ """Common util functions for java_* rules implementations"""
+ 
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
++load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("//java/common:java_semantics.bzl", "semantics")
+ load("//java/common/rules:java_helper.bzl", _loading_phase_helper = "helper")
+@@ -200,7 +200,7 @@
+     return jar.path + "," + label
+ 
+ def _get_feature_config(ctx):
+-    cc_toolchain = find_cc_toolchain(ctx, mandatory = False)
++    cc_toolchain = find_cc_toolchain(ctx, mandatory = False) if CC_TOOLCHAIN_TYPE in ctx.toolchains else None
+     if not cc_toolchain:
+         return None
+     feature_config = cc_common.configure_features(

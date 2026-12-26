@@ -320,6 +320,35 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_lock_is_an_error_and_a_broken_one_is_written_again() {
+        let (set, registry, archives) = (set(), registry(), Archives::default());
+        let lock = set.path().join("fixture.lock.json");
+        fs::create_dir_all(&lock).expect("folder");
+        for check in [true, false] {
+            let error = run(&spec(), &args(set.path(), check), &registry, &archives)
+                .expect_err("unreadable lock");
+            assert!(
+                error.to_string().starts_with("fixture.lock.json: "),
+                "{error}"
+            );
+        }
+        assert_eq!(registry.starts.get(), 0);
+        fs::remove_dir(&lock).expect("remove");
+        for broken in [b"{".as_slice(), b"caf\xe9"] {
+            fs::write(&lock, broken).expect("broken");
+            assert_eq!(
+                run(&spec(), &args(set.path(), true), &registry, &archives),
+                Ok(Outcome::Stale)
+            );
+            assert_eq!(
+                run(&spec(), &args(set.path(), false), &registry, &archives),
+                Ok(Outcome::Written)
+            );
+            assert_eq!(text(&lock), text(&dx_testing::env_file("GOLDEN")));
+        }
+    }
+
+    #[test]
     fn check_fails_on_a_changed_state_file() {
         let (set, registry, archives) = (set(), registry(), Archives::default());
         let _outcome =

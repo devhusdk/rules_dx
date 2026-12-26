@@ -12,7 +12,6 @@ MARKUP_CASES = [
         binary = "//javascript/private/quality/bin:prettier",
         source_class = "graphql",
         src = ":real_clean.graphql",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_graphql_format_fail",
@@ -21,7 +20,6 @@ MARKUP_CASES = [
         binary = "//javascript/private/quality/bin:prettier",
         source_class = "graphql",
         src = ":real_dirty.graphql",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_graphql_lint_pass",
@@ -162,7 +160,6 @@ MARKUP_CASES = [
         binary = "//javascript/private/quality/bin:prettier",
         source_class = "html",
         src = ":real_clean.html",
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
     ),
     matrix_case(
         name = "matrix_html_format_fail",
@@ -171,7 +168,6 @@ MARKUP_CASES = [
         binary = "//javascript/private/quality/bin:prettier",
         source_class = "html",
         src = ":real_dirty.html",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_json5_format_pass",
@@ -180,7 +176,6 @@ MARKUP_CASES = [
         binary = "//javascript/private/quality/bin:prettier",
         source_class = "json5",
         src = ":real_clean.json5",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_json5_format_fail",
@@ -189,7 +184,6 @@ MARKUP_CASES = [
         binary = "//javascript/private/quality/bin:prettier",
         source_class = "json5",
         src = ":real_dirty.json5",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_jsonc_format_pass",

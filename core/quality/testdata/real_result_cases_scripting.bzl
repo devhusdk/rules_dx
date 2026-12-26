@@ -1,6 +1,6 @@
 """Real-result cases for Python, Ruby, Perl, PHP, Lua, Julia, Dart, PowerShell, shell and JavaScript tools."""
 
-load(":real_result_case_kinds.bzl", "shipped_dirty_case", "split_case", "typecheck_case")
+load(":real_result_case_kinds.bzl", "EVERY_PLATFORM", "shipped_dirty_case", "split_case", "typecheck_case")
 
 visibility("private")
 
@@ -93,13 +93,13 @@ SCRIPTING_CASES = [
     split_case("perltidy", "format", "perl", "unformatted", "//perl/tests/conformance:format_dirty", "perl/tests/conformance/lib/FormatDirty.pm", "file is not formatted"),
     split_case("rubocop", "format", "ruby", "clean", "//ruby/tests/conformance:conformance", "ruby/tests/conformance/greet.rb", "Layout/"),
     split_case("rubocop", "format", "ruby", "unformatted", "//ruby/tests/conformance:format_dirty", "ruby/tests/conformance/lib/format_dirty.rb", "Layout/"),
-    typecheck_case("jet", "julia", "clean", "//julia/tests/conformance:Greet", ["Greet.jl"], ["Fatal error"]),
-    typecheck_case("jet", "julia", "dirty", "//core/quality/testdata/jet_dirty:buggy", ["buggy.jl", "UndefVarError"], ["Fatal error"]),
+    typecheck_case("jet", "julia", "clean", "//julia/tests/conformance:Greet", ["Greet.jl"], ["Fatal error"]) | EVERY_PLATFORM,
+    typecheck_case("jet", "julia", "dirty", "//core/quality/testdata/jet_dirty:buggy", ["buggy.jl", "UndefVarError"], ["Fatal error"]) | EVERY_PLATFORM,
     typecheck_case("dart", "dart", "clean", "//dart/tests/conformance:conformance", ["greet.dart"], ["Fatal error", "invalid_assignment"]),
     typecheck_case("dart", "dart", "dirty", "//dart/tests/conformance:type_dirty", ["type_dirty.dart", "invalid_assignment"], ["Fatal error"]),
-    typecheck_case("luals", "lua", "clean", "//lua/tests/conformance:conformance", ["greet.lua"], ["Fatal error"]),
-    typecheck_case("luals", "lua", "dirty", "//core/quality/testdata/luals_dirty:mismatch", ["mismatch.lua", "type-mismatch"], ["Fatal error"]) | {"windows_x86_64": True},
-    typecheck_case("luals", "lua", "undocumented", "//core/quality/testdata/luals_dirty:undocumented", ["undocumented.lua", "incomplete-signature-doc", "missing-global-doc"], ["Fatal error"]) | {"windows_x86_64": True},
+    typecheck_case("luals", "lua", "clean", "//lua/tests/conformance:conformance", ["greet.lua"], ["Fatal error"]) | EVERY_PLATFORM,
+    typecheck_case("luals", "lua", "dirty", "//core/quality/testdata/luals_dirty:mismatch", ["mismatch.lua", "type-mismatch"], ["Fatal error"]) | EVERY_PLATFORM,
+    typecheck_case("luals", "lua", "undocumented", "//core/quality/testdata/luals_dirty:undocumented", ["undocumented.lua", "incomplete-signature-doc", "missing-global-doc"], ["Fatal error"]) | EVERY_PLATFORM,
     split_case("psscriptanalyzer", "lint", "powershell", "clean", "//powershell/tests/conformance:conformance", "powershell/tests/conformance/Greet.psm1", "PSAvoidUsingWriteHost"),
     split_case("psscriptanalyzer", "lint", "powershell", "dirty", "//powershell/tests/conformance:lint_dirty", "powershell/tests/conformance/lib/LintDirty.psm1", "PSAvoidUsingWriteHost"),
     split_case("psscriptanalyzer", "format", "powershell", "format_clean", "//powershell/tests/conformance:conformance", "powershell/tests/conformance/Greet.psm1", "file is not formatted"),
@@ -113,4 +113,16 @@ SCRIPTING_CASES = [
     split_case("ruff", "format", "python", "upstream_unformatted", "//python/tests/conformance:upstream_format_dirty", "python/tests/conformance/format_dirty.py", "would be reformatted", config = "default"),
     split_case("shellcheck", "lint", "shell", "path_collision_dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "shellcheck_path_collision"),
     split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment"),
+] + [
+    split_case("prettier", "format", lang, lang + "_unformatted", "//%s/tests/conformance:format_dirty" % lang, "%s/tests/conformance/%s" % (lang, file), "file is not formatted") | EVERY_PLATFORM
+    for lang, file in {"astro": "format_dirty.astro", "vue": "FormatDirty.vue"}.items()
+] + [
+    split_case("tsc", "typecheck", lang, "typecheck_%s_dirty" % lang, "//%s/tests/fixtures/typecheck:%s" % (lang, target), "%s/tests/fixtures/typecheck/%s" % (lang, file), "TS2345", config = config) | EVERY_PLATFORM | {"typecheck_subject": True}
+    for lang, target, file, config in [
+        ("astro", "bad", "bad.astro", "default"),
+        ("javascript", "ts_dep", "use_typed.js", "opt_in"),
+        ("mdx", "bad", "bad.mdx", "default"),
+        ("svelte", "bad", "bad.svelte", "default"),
+        ("vue", "bad", "bad.vue", "default"),
+    ]
 ]

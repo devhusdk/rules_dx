@@ -94,3 +94,11 @@ cuda_library(
     gpu_archs = ["sm_89"],
     tags = ["manual"],
 )
+
+cuda_library(
+    name = "options_file",
+    srcs = ["clean.cu"],
+    copts = ["--options-file=nvcc.opts"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)

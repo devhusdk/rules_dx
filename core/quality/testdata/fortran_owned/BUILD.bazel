@@ -12,6 +12,7 @@ fortran_library(
     name = "dirty",
     srcs = ["dirty.f90"],
     tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 check_target_result_test(

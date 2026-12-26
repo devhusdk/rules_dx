@@ -234,6 +234,8 @@ def _toolchain_platforms():
         "qmllint": [name for name, cell in QT_CELLS.items() if not getattr(cell, "blocker", "")],
     }
 
+_COMPILER_AND_MARKUP_TOOLS = ["dscanner", "flang", "fortitude", "fsc", "ghc", "graphql_eslint", "jet", "ldc", "luals", "markdown_check", "mbake", "ocaml", "prettier", "stylelint", "swiftc", "tsc", "zig", "zig_ast_check"]
+
 _CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "asciidoctor", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
 
 def unrecorded_classes(adapters, records):
@@ -373,8 +375,8 @@ def support_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "D, F#, Fortran, GraphQL, Make and stylesheet tool claims are proven",
-                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in ["dscanner", "fortitude", "fsc", "graphql_eslint", "mbake", "stylelint"]], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
+                "compiler, markup and stylesheet tool claims are proven",
+                unproven_claims([r for r in SUPPORT_RECORDS if r["tool"] in _COMPILER_AND_MARKUP_TOOLS], RUNNER_MATRIX_CASES + [real_result_evidence(c) for c in REAL_RESULT_CASES]),
                 [],
             ),
             expect_equal(

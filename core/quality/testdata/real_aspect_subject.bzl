@@ -332,6 +332,7 @@ real_text_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_text_lint_asp
 REAL_SUBJECT_BY_CLASS = {
     "api_spec": real_js_aspect_subject,
     "asciidoc": real_asciidoc_aspect_subject,
+    "astro": real_js_aspect_subject,
     "avro": _real_aspect_subject,
     "ansible": _real_aspect_subject,
     "bicep": _real_aspect_subject,
@@ -344,6 +345,7 @@ REAL_SUBJECT_BY_CLASS = {
     "lua": _real_aspect_subject,
     "make": _real_aspect_subject,
     "markdown": real_core_aspect_subject,
+    "mdx": real_js_aspect_subject,
     "terraform": _real_aspect_subject,
     "c": real_cc_aspect_subject,
     "csharp": real_dotnet_aspect_subject,
@@ -382,6 +384,7 @@ REAL_SUBJECT_BY_CLASS = {
     "scala": real_scala_aspect_subject,
     "shell": _real_aspect_subject,
     "sql": real_sql_aspect_subject,
+    "svelte": real_js_aspect_subject,
     "swift": _real_aspect_subject,
     "starlark": real_core_aspect_subject,
     "toml": real_text_aspect_subject,
@@ -389,6 +392,7 @@ REAL_SUBJECT_BY_CLASS = {
     "text": real_text_aspect_subject,
     "thrift": _real_aspect_subject,
     "typst": _real_aspect_subject,
+    "vue": real_js_aspect_subject,
     "yaml": real_yaml_aspect_subject,
     "zig": real_zig_aspect_subject,
 }

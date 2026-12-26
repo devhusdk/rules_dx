@@ -1,11 +1,13 @@
 """Real-result cases for C, C++, Objective-C, CUDA, D, Zig, Fortran, CMake, Swift and QML tools."""
 
 load("//core:platform_key.bzl", "platform_constraints")
-load(":real_result_case_kinds.bzl", "gated_lint_case", "split_case")
+load(":real_result_case_kinds.bzl", "EVERY_PLATFORM", "gated_lint_case", "split_case", "typecheck_case")
 
 visibility("private")
 
 _MACOS_ONLY = ["@platforms//os:macos"]
+
+_FLANG_PLATFORMS = {"linux_arm64": True, "macos_arm64": True}
 
 def _gcc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):
     return {
@@ -95,6 +97,8 @@ def _nvcc_case(name, contains, absent):
         "contains": contains,
         "absent": absent,
         "linux_arm64": True,
+        "windows_x86_64": True,
+        "windows_arm64": True,
     }
 
 def _cuda_tidy_case(name, target, contains, absent):
@@ -151,7 +155,7 @@ NATIVE_CASES = [
         "class": "d",
         "contains": ["core/quality/testdata/d_owned/clean.d"],
         "absent": ["undeclared_name", "Fatal error"],
-    },
+    } | EVERY_PLATFORM,
     {
         "name": "real_result_ldc_dirty",
         "target": "//core/quality/testdata/d_owned:dirty",
@@ -161,7 +165,7 @@ NATIVE_CASES = [
         "class": "d",
         "contains": ["core/quality/testdata/d_owned/dirty.d", "undeclared_name"],
         "absent": [],
-    },
+    } | EVERY_PLATFORM,
     {
         "name": "real_result_zig_typecheck_clean",
         "target": "//core/quality/testdata/zig_owned:clean_bin",
@@ -171,7 +175,7 @@ NATIVE_CASES = [
         "class": "zig",
         "contains": ["core/quality/testdata/zig_owned/clean_main.zig"],
         "absent": ["undeclared_name", "Fatal error"],
-    },
+    } | EVERY_PLATFORM,
     {
         "name": "real_result_zig_typecheck_dirty",
         "target": "//core/quality/testdata/zig_owned:dirty_bin",
@@ -181,15 +185,15 @@ NATIVE_CASES = [
         "class": "zig",
         "contains": ["core/quality/testdata/zig_owned/dirty_main.zig", "undeclared_name"],
         "absent": [],
-    },
+    } | EVERY_PLATFORM,
     split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),
     split_case("swift_lint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
     split_case("swiftlint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "identical_operands"),
     split_case("swiftlint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "identical_operands"),
     split_case("cmakelint", "lint", "cmake", "clean", "//cmake/tests/conformance:conformance", "cmake/tests/conformance/clean/CMakeLists.txt", "Do not mix upper and lower case commands"),
     split_case("cmakelint", "lint", "cmake", "dirty", "//cmake/tests/conformance:lint_dirty", "cmake/tests/conformance/lint_dirty/CMakeLists.txt", "Do not mix upper and lower case commands"),
-    split_case("zig_ast_check", "lint", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "unused local constant"),
-    split_case("zig_ast_check", "lint", "zig", "dirty", "//zig/tests/conformance:lint_dirty", "zig/tests/conformance/lint_dirty.zig", "unused local constant"),
+    split_case("zig_ast_check", "lint", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "unused local constant") | EVERY_PLATFORM,
+    split_case("zig_ast_check", "lint", "zig", "dirty", "//zig/tests/conformance:lint_dirty", "zig/tests/conformance/lint_dirty.zig", "unused local constant") | EVERY_PLATFORM,
     split_case("zig_fmt", "format", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "file is not formatted"),
     split_case("zig_fmt", "format", "zig", "unformatted", "//zig/tests/conformance:format_dirty", "zig/tests/conformance/format_dirty.zig", "file is not formatted"),
     split_case("qmlformat", "format", "qml", "clean", "//core/quality/testdata:qml_clean", "core/quality/testdata/Clean.qml", "file is not formatted", config = "tool_overrides"),
@@ -203,6 +207,8 @@ NATIVE_CASES = [
     split_case("swift_format", "format", "swift", "unformatted", "//swift/tests/conformance:format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
     split_case("swift_format", "format", "swift", "upstream_unformatted", "//swift/tests/conformance:upstream_format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
     split_case("swift_lint", "lint", "swift", "upstream_dirty", "//swift/tests/conformance:upstream_lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
-    split_case("swiftc", "typecheck", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "cannot find"),
-    split_case("swiftc", "typecheck", "swift", "dirty", "//swift/tests/conformance:type_dirty", "swift/tests/conformance/TypeDirty.swift", "cannot find"),
+    split_case("swiftc", "typecheck", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "cannot find") | EVERY_PLATFORM,
+    split_case("swiftc", "typecheck", "swift", "dirty", "//swift/tests/conformance:type_dirty", "swift/tests/conformance/TypeDirty.swift", "cannot find") | EVERY_PLATFORM,
+    typecheck_case("flang", "fortran", "clean", "//fortran/tests/conformance:greet", ["fortran/tests/conformance/greet.f90"], ["undeclared_name", "Fatal error"]) | _FLANG_PLATFORMS,
+    typecheck_case("flang", "fortran", "dirty", "//core/quality/testdata/fortran_owned:dirty", ["core/quality/testdata/fortran_owned/dirty.f90", "undeclared_name"], ["Fatal error"]) | _FLANG_PLATFORMS,
 ]

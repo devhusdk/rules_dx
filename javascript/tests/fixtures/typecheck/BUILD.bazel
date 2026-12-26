@@ -125,6 +125,7 @@ javascript_library(
 javascript_library(
     name = "ts_dep",
     srcs = ["use_typed.js"],
+    visibility = ["//core/quality/testdata:__pkg__"],
     deps = [":typed"],
 )
 

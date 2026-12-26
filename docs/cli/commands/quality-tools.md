@@ -89,7 +89,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `clang_format` | Format C, C++, CUDA, Objective-C | |
 | `clang_tidy` | Lint C, C++, CUDA, Objective-C | CUDA: not on macOS or Windows; Objective-C: not on Linux or Windows |
 | `clang_syntax` | Typecheck C, C++, Objective-C with `-fsyntax-only` | Objective-C: not on Linux or Windows |
-| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | `macos_arm64`, `windows_x86_64`, `windows_arm64` |
+| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | `macos_arm64` |
 | `rustfmt` | Format Rust | |
 | `clippy` | Lint Rust | |
 | `rustc` | Typecheck Rust with `--emit=metadata`, without linking test or binary crates | |

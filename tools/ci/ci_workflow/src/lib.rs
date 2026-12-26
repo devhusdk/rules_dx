@@ -3,8 +3,10 @@ use std::sync::OnceLock;
 
 use dx_testing::read_runfiles;
 
+mod expression;
 mod off;
 
+pub use expression::{Outcome, evaluate, string_of, truthy};
 pub use off::{called_workflow, switched_off};
 
 static NULL: Value = Value::Null;

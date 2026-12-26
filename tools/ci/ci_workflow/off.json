@@ -16,7 +16,7 @@
     "off": "input",
     "workflow": ".github/workflows/evidence.yml",
     "input": "android",
-    "reason": "The device scenarios on the emulator have not passed in CI yet.",
+    "reason": "The scenarios pass when a maintainer asks for them, but no scheduled job boots an emulator yet.",
     "issue": 20151
   },
   {
@@ -58,6 +58,13 @@
     "input": "delete",
     "reason": "Without it the run only lists the releases it would delete.",
     "issue": 20534
+  },
+  {
+    "off": "job",
+    "workflow": ".github/workflows/release-consumer.yml",
+    "job": "bcr",
+    "reason": "The repository variable BCR_REGISTRY_FORK is not set. The owner sets it before v0.1.0.",
+    "issue": 20150
   },
   {
     "off": "trigger",

@@ -12,6 +12,7 @@ rust_library(
     name = "ci_workflow",
     testonly = True,
     srcs = [
+        "src/expression.rs",
         "src/lib.rs",
         "src/off.rs",
     ],

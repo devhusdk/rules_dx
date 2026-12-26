@@ -24,7 +24,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 `.github/rulesets/main.json` names the check jobs that main requires.
 
-`tools/ci/ci_workflow/off.json` lists what no automatic run covers: a workflow, a host, a step that may fail, or an input that is off. Each entry gives a reason and an open issue. `ci_layout_test` fails when the list and the workflows differ.
+`tools/ci/ci_workflow/off.json` lists what no automatic run covers: a workflow, a job, a host, a step that may fail, or an input that is off. The test cannot read repository variables, so it counts each one as unset. Each entry gives a reason and an open issue. `ci_layout_test` fails when the list and the workflows differ.
 
 To see whether another way of running the check job, such as with coverage, runs the same tests, run it both ways on the same commit. Download the `test-timings-<host>` artifact of each run into its own directory and compare them:
 

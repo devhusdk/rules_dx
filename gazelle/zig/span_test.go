@@ -245,7 +245,7 @@ func TestModuleWithAnUnreadableSource(t *testing.T) {
 		"lib/root.zig":    "const a = @import(\"sub/a.zig\");\nconst c = @import(\"other/c.zig\");\n",
 		"lib/sub/a.zig":   "",
 		"lib/sub/b.zig":   "",
-		"lib/other/c.zig": "",
+		"lib/other/c.zig": "const c = 1;\n",
 	}
 	for _, tc := range []struct{ name, unreadable, folder, want string }{
 		{"parent", "lib/root.zig", "lib/sub", "zig: lib: read root.zig: "},

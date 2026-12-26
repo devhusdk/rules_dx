@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
 load(":defs_tests.bzl", "schemas_config_test")
@@ -93,6 +94,15 @@ kubernetes_schemas(
     crd_schemas = {"fixtures/uppercase/Widget_v1.json": "example.com"},
     kubernetes_version = "1.32.0",
     tags = ["manual"],
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "typecheck": ["core"],
+    },
+    owner = "app",
 )
 
 real_source_target(

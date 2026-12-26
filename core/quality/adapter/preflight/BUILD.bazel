@@ -39,6 +39,7 @@ rust_library(
         "src/cloudformation_preflight.rs",
         "src/lib.rs",
         "src/regal_preflight.rs",
+        "src/shell_preflight.rs",
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
     ],
@@ -55,6 +56,7 @@ rust_library(
 
 rust_test(
     name = "quality_preflight_test",
+    compile_data = ["//gazelle/common:testdata/shebang_cases.json"],
     crate = ":quality_preflight",
     deps = all_crate_deps(
         normal = True,

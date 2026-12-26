@@ -405,6 +405,23 @@ pub(super) fn write_hubs(harness: &Harness) {
         ("npm-tools", "aspect_rules_js++npm+npm-tools"),
         ("nuget", "+nuget+nuget"),
     ]);
+    for (target, input) in [
+        ("//:demo", "@npm//:react"),
+        ("//cc/private/tools/context:hello", "@cargo//:serde"),
+        (
+            "//examples/adopt-polyglot/frontend:frontend",
+            "@npm-adopt-polyglot//:react",
+        ),
+        (
+            "//javascript/tests/fixtures/adopt_js_ts:app",
+            "@npm-adopt//:react",
+        ),
+        ("//third_party/dotnet:dotnet", "@nuget//:xunit"),
+        ("//third_party/go:go", "@com_github_google_go_cmp//cmp"),
+        ("//third_party/jvm:maven_install", "@maven//:junit_junit"),
+    ] {
+        harness.query.stand_inputs(target, &[input]);
+    }
 }
 
 fn run_on(
@@ -930,14 +947,14 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
 pub(super) fn audit_live_npm_family_locks_are_assessed_against_the_shared_npm_snapshot() {
     for (scope, rel) in [
         (
-            "javascript/tests/fixtures/adopt_js_ts/app",
+            "//javascript/tests/fixtures/adopt_js_ts:app",
             &format!(
                 "javascript/tests/fixtures/adopt_js_ts/{}",
                 Ecosystem::Npm.lockfile()
             ),
         ),
         (
-            "examples/adopt-polyglot/frontend",
+            "//examples/adopt-polyglot/frontend:frontend",
             &format!("examples/adopt-polyglot/{}", Ecosystem::Npm.lockfile()),
         ),
         (
@@ -1354,6 +1371,10 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
 
     let runner_3 = AuditRunner::clean();
     let reported_3 = run_reported(&["license", "//third_party/go:go"], &runner_3, &|harness| {
+        harness.query.stand_inputs(
+            "//third_party/go:go",
+            &["@@gazelle++go_deps+com_example_hello//:hello"],
+        );
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
@@ -1367,6 +1388,10 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
 
     let runner_2 = AuditRunner::clean();
     let reported_2 = run_reported(&["license", "//third_party/go:go"], &runner_2, &|harness| {
+        harness.query.stand_inputs(
+            "//third_party/go:go",
+            &["@@gazelle++go_deps+com_example_hello//:hello"],
+        );
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",

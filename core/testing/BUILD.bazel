@@ -20,6 +20,7 @@ real_source_target(
         "BUILD.bazel",
         "binary_check.bzl",
         "build_text.bzl",
+        "check_targets.bzl",
         "config_subject.bzl",
         "configured_srcs.bzl",
         "coverage_tools_test.bzl",

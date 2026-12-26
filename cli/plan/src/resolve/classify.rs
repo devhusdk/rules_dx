@@ -191,7 +191,7 @@ fn classify(
     Ok(classified)
 }
 
-fn no_owner_error(files: &[FileScope]) -> ResolveError {
+pub(crate) fn no_owner_error(files: &[FileScope]) -> ResolveError {
     use std::collections;
     let mut seen = collections::HashSet::new();
     let mut scopes = Vec::new();

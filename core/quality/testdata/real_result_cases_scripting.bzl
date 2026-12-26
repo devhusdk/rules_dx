@@ -108,6 +108,7 @@ SCRIPTING_CASES = [
     split_case("shellcheck", "lint", "shell", "dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "upstream_dirty", "//tools/coverage/conformance:upstream_lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "upstream_extensionless_dirty", "//tools/coverage/conformance:upstream_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
+    split_case("shellcheck", "lint", "shell", "upstream_library_extensionless_dirty", "//tools/coverage/conformance:upstream_library_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
     split_case("ruff", "lint", "python", "upstream_dirty", "//python/tests/conformance:upstream_lint_dirty", "python/tests/conformance/lint_dirty.py", "F401", config = "default"),
     split_case("ruff", "format", "python", "upstream_unformatted", "//python/tests/conformance:upstream_format_dirty", "python/tests/conformance/format_dirty.py", "would be reformatted", config = "default"),
     split_case("shellcheck", "lint", "shell", "path_collision_dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "shellcheck_path_collision"),

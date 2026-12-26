@@ -1,0 +1,6 @@
+---
+# yaml-language-server: $schema=typecheck_dirty.schema.json
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: 1

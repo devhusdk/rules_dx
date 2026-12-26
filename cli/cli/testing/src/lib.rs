@@ -135,6 +135,7 @@ pub struct ScriptQuery {
     pub outputs: RefCell<Vec<QueryResult>>,
     pub repo_mapping: RefCell<BTreeMap<String, String>>,
     pub rules: RefCell<Vec<u8>>,
+    pub standing_inputs: RefCell<BTreeMap<String, Vec<String>>>,
     pub standing_rules: RefCell<Option<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
     pub test_support_expressions: RefCell<Vec<String>>,
@@ -200,6 +201,15 @@ impl ScriptQuery {
             stderr: Vec::new(),
             stdout: stdout.as_bytes().to_vec(),
         });
+    }
+
+    pub fn stand_inputs(&self, target: &str, inputs: &[&str]) {
+        let labels = inputs.iter().map(|input| (*input).to_owned()).collect();
+        drop(
+            self.standing_inputs
+                .borrow_mut()
+                .insert(target.to_owned(), labels),
+        );
     }
 
     pub fn stand_rules(&self, code: i32, rules: &[String]) {
@@ -369,7 +379,11 @@ impl QueryRunner for ScriptQuery {
                 return Ok(QueryResult {
                     code: Some(0),
                     stderr: Vec::new(),
-                    stdout: cli::graph_stdout(&targets_without_inputs(scopes)).into_bytes(),
+                    stdout: cli::graph_stdout(&standing_targets(
+                        scopes,
+                        &self.standing_inputs.borrow(),
+                    ))
+                    .into_bytes(),
                 });
             }
             return Err(io::Error::other("unscripted query"));
@@ -386,7 +400,7 @@ fn offline_graph_scopes(argv: &[String]) -> Option<&str> {
     argv.last()?.strip_prefix("deps(set(")?.strip_suffix("))")
 }
 
-fn targets_without_inputs(scopes: &str) -> Vec<String> {
+fn standing_targets(scopes: &str, standing: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     scopes
         .split_whitespace()
         .map(|quoted| {
@@ -398,7 +412,13 @@ fn targets_without_inputs(scopes: &str) -> Vec<String> {
                 let name = package.rsplit('/').next().unwrap_or(package);
                 format!("{package}:{name}")
             };
-            graph_rule(&label, &[], &[])
+            let inputs: Vec<&str> = standing
+                .get(&label)
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect();
+            graph_rule(&label, &inputs, &[])
         })
         .collect()
 }
@@ -549,6 +569,7 @@ impl<C: Cli> Harness<C> {
                 output_base,
                 outputs: RefCell::new(Vec::new()),
                 rules: RefCell::new(Vec::new()),
+                standing_inputs: RefCell::new(BTreeMap::new()),
                 standing_rules: RefCell::new(None),
                 repo_mapping: RefCell::new(BTreeMap::new()),
                 standing_sources: RefCell::new(None),

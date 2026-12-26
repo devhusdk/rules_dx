@@ -1,5 +1,5 @@
-use super::{AuditError, QueryBazel, no_dependency_sets, parse_locked_for_configured};
-use crate::audit_locks::{LockPaths, bazel_inputs_for_configured};
+use super::{AuditError, QueryBazel, parse_locked_for_configured};
+use crate::audit_locks::{LockPaths, bazel_inputs_for_configured, no_dependency_sets};
 use core::cell::RefCell;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet};

@@ -75,7 +75,7 @@ pub fn cabal_files(workspace: &Path, projects: &[String]) -> Result<Vec<String>,
                 .into_owned();
             if Path::new(&file)
                 .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("cabal"))
+                .is_some_and(|ext| ext == "cabal")
             {
                 files.push(if dir.is_empty() {
                     file
@@ -174,7 +174,8 @@ mod tests {
         for (path, text) in [
             (project, "packages: .\n"),
             ("zeta.cabal", ""),
-            ("alpha.CABAL", ""),
+            ("alpha.cabal", ""),
+            ("upper.CABAL", ""),
             ("README.md", ""),
             (nested.as_str(), "packages: .\n"),
             ("sub/beta.cabal", ""),
@@ -184,7 +185,7 @@ mod tests {
         let projects = [project.to_owned(), nested];
         assert_eq!(
             cabal_files(root, &projects).expect("listed"),
-            vec!["alpha.CABAL", "sub/beta.cabal", "zeta.cabal"]
+            vec!["alpha.cabal", "sub/beta.cabal", "zeta.cabal"]
         );
         let missing = format!("missing/{project}");
         let error = cabal_files(root, slice::from_ref(&missing)).expect_err("no directory");

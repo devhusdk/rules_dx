@@ -12,6 +12,7 @@ real_source_target(
         "BUILD.bazel",
         "bicep.bzl",
         "bicep_tools.bzl",
+        "checks.bzl",
     ],
     tags = ["corpus"],
 )

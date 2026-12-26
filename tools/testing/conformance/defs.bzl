@@ -74,7 +74,7 @@ _QUALITY_CONFIGS = {
     "sql": "shared",
     "svelte": "shared",
     "swift": "tool_overrides",
-    "terraform": {"format": "shared"},
+    "terraform": {"format": "shared", "typecheck": "shared"},
     "thrift": {"format": "shared"},
     "vue": "shared",
 }
@@ -538,9 +538,20 @@ def dx_family_lint_tests(name, family, clean, lint_dirty, lint_source, lint_rule
             kwargs,
         )
 
+def _check_target_tests(name, lang, quality, not_applicable, size, kwargs):
+    """Adds the error tests of the suite again, over the check targets of its dirty fixtures."""
+    subjects = {}
+    for kind in _QUALITY_TESTS:
+        if kind + "_dirty" in quality:
+            subjects |= {kind + "_dirty": quality[kind + "_dirty"] + "." + kind, kind + "_subject": config_subject}
+    _quality_error_tests(name, lang, quality | subjects, not_applicable, size, kwargs)
+
 def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
     """Adds `<name>_lint_error_test` and `<name>_format_error_test` over more dirty fixtures of one conformance language."""
-    for kind in _quality_kinds(lang, dict(quality, clean = None), {}):
+    _quality_error_tests(name, lang, quality, {}, size, kwargs)
+
+def _quality_error_tests(name, lang, quality, not_applicable, size, kwargs):
+    for kind in _quality_kinds(lang, dict(quality, clean = None), not_applicable):
         _, error = _QUALITY_TESTS[kind]
         _quality_case(
             name + "_" + error,
@@ -552,7 +563,7 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             _lint_text(quality, kind),
             _quality_subject(lang, quality, kind),
             size,
-            _compatible_with(lang, error, {}),
+            _compatible_with(lang, error, not_applicable),
             kwargs,
         )
 
@@ -622,6 +633,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     empty holds the subject, a test target that loads its framework and has no test case, the args to run it with, and the text it prints when that differs from EMPTY_TEXT.
     identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
     tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
+    quality holds the clean and dirty fixtures; check_targets says that the macros of the language declare check targets, so the error tests also run over those of the dirty fixtures.
     build_tools maps each quality tool that a build of the binary, the passing test or an identical target reaches to the reason.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
     """
@@ -665,6 +677,8 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         fail("%s: %s" % (lang, error))
     prefix = name + "_" if name else ""
     quality_labels = _quality_tests(prefix, lang, quality, not_applicable, size, kwargs)
+    if quality.get("check_targets"):
+        _check_target_tests(prefix + "check_target", lang, quality, not_applicable, size, kwargs)
     _coverage_off_subject(
         name = prefix + "pass_subject",
         subject = passing_test,

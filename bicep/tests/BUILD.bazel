@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//bicep:defs.bzl", "bicep_library", "bicep_registry_module")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load(":defs_tests.bzl", "registry_deps_test", "registry_unit_tests", "transitive_context_test")
 load(":registry_cache.bzl", "registry_cache")
@@ -81,6 +82,19 @@ registry_deps_test(
     name = "registry_deps_test",
     size = "small",
     target_under_test = ":registry_app",
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["bicep"],
+        "lint": [
+            "bicep",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "lib",
 )
 
 real_source_target(

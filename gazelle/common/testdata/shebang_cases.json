@@ -1,0 +1,174 @@
+[
+  {
+    "content": "",
+    "program": ""
+  },
+  {
+    "content": "print 1;\n#!/usr/bin/perl\n",
+    "program": ""
+  },
+  {
+    "content": "#!\n",
+    "program": ""
+  },
+  {
+    "content": "#!/usr/bin/perl",
+    "program": "perl"
+  },
+  {
+    "content": "\ufeff#!/usr/bin/perl\n",
+    "program": "perl"
+  },
+  {
+    "content": "#! /usr/local/bin/perl5.40 -w\r\n",
+    "program": "perl5.40"
+  },
+  {
+    "content": "#! /bin/sh\r\n",
+    "program": "sh"
+  },
+  {
+    "content": "#!/bin/zsh\n",
+    "program": "zsh"
+  },
+  {
+    "content": "#!/usr/bin/env perl\r\nprint 1;\n",
+    "program": "perl"
+  },
+  {
+    "content": "#!/usr/bin/env\nnode\n",
+    "program": ""
+  },
+  {
+    "content": "#!/usr/bin/env /opt/bin/bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -S perl -T\n",
+    "program": "perl"
+  },
+  {
+    "content": "#!/usr/bin/env -S bash -eu\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -Sbash -e\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -S/bin/bash -e\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -Snode --no-warnings\n",
+    "program": "node"
+  },
+  {
+    "content": "#!/usr/bin/env -vS bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -iSbash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -S -i bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -S-i bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env --split-string bash -e\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env --split-string=bash -e\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -S\n",
+    "program": ""
+  },
+  {
+    "content": "#!/usr/bin/env -i bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env - bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env --ignore-environment bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -u FOO bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -uFOO bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -iu FOO bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -u bash python3\n",
+    "program": "python3"
+  },
+  {
+    "content": "#!/usr/bin/env -uS python3\n",
+    "program": "python3"
+  },
+  {
+    "content": "#!/usr/bin/env --unset FOO bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env --unset=FOO bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -u\n",
+    "program": ""
+  },
+  {
+    "content": "#!/usr/bin/env -C /srv bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env --chdir=/srv bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -S NO_COLOR=1 node\n",
+    "program": "node"
+  },
+  {
+    "content": "#!/usr/bin/env -SNO_COLOR=1 node\n",
+    "program": "node"
+  },
+  {
+    "content": "#!/usr/bin/env SHELL=/bin/bash python3\n",
+    "program": "python3"
+  },
+  {
+    "content": "#!/usr/bin/env A=1 B=2 bash\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env A=1\n",
+    "program": ""
+  },
+  {
+    "content": "#!/usr/bin/env -S -u FOO -i A=1 bash -e\n",
+    "program": "bash"
+  },
+  {
+    "content": "#!/usr/bin/env -- bash\n",
+    "program": "bash"
+  }
+]

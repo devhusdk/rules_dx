@@ -159,7 +159,8 @@ use quality_plan_types::{
     ZANUDA_REPORT_REL,
 };
 use quality_preflight::{
-    api_spec_preflight, cloudformation_preflight, sqlfluff_preflight, terraform_preflight,
+    api_spec_preflight, cloudformation_preflight, shell_preflight, sqlfluff_preflight,
+    terraform_preflight,
 };
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -1545,6 +1546,9 @@ pub fn preflight(tool_id: &str, rel: &str, name: &str, text: &[u8]) -> Vec<FileF
             .into_iter()
             .collect(),
         "kubeconform" => kubernetes_preflight::check_file(rel, text).problems,
+        "shellcheck" | "shfmt" => shell_preflight::check_script(rel, text)
+            .into_iter()
+            .collect(),
         _ => Vec::new(),
     };
     problems

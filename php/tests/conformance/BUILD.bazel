@@ -104,6 +104,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "src/Conformance/Greet.php",
     empty = {
         "subject": ":empty_subject_test",

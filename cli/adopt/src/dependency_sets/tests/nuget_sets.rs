@@ -1,5 +1,6 @@
+use super::resolve;
 use crate::dependency_sets::validation::{NUGET_PACKAGE_CHARSET, hub_set};
-use crate::dependency_sets::{DependencySet, DependencySetsError, Ecosystem, Registry, resolve};
+use crate::dependency_sets::{DependencySet, DependencySetsError, Ecosystem, Registry};
 use dx_testing::cli::strings;
 
 const NUGET_LOCKS: [&str; 2] = [

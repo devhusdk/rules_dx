@@ -190,6 +190,17 @@ impl<'scope> Load<'scope> {
             .collect()
     }
 
+    fn folders_to_fetch<'entry>(
+        &self,
+        broken: impl Iterator<Item = (&'entry String, &'entry BTreeSet<String>)>,
+    ) -> Vec<String> {
+        self.folders_with(
+            broken
+                .filter(|entry| !entry.1.is_empty())
+                .map(|entry| entry.0),
+        )
+    }
+
     fn check_scopes(&self) -> Result<(), UsedRepositoriesError> {
         let scope = self.scope;
         if let Some(errors) = &self.errors
@@ -197,7 +208,7 @@ impl<'scope> Load<'scope> {
         {
             return Err(download_needed(
                 &errors.scope_downloads,
-                self.excluded_folders(),
+                self.folders_to_fetch(errors.broken.iter()),
             ));
         }
         self.check_packages(|package| {
@@ -226,7 +237,7 @@ impl<'scope> Load<'scope> {
         if !downloads.is_empty() {
             return Err(download_needed(
                 &downloads,
-                self.folders_with(broken.iter().map(|entry| entry.0)),
+                self.folders_to_fetch(broken.iter().copied()),
             ));
         }
         if broken.is_empty() {

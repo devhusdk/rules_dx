@@ -1053,7 +1053,6 @@ mod tests {
                 ecosystem,
                 manifests: vec![manifest.to_owned()],
                 locks: Vec::new(),
-                scopes: Vec::new(),
                 repository: None,
                 unread: None,
                 hub: RepoHub::default(),

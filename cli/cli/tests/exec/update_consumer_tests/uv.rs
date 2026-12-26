@@ -2,6 +2,7 @@ use super::harness::Outcomes;
 use super::harness::UV_MODULE;
 use super::harness::consumer_harness;
 use super::harness::outcomes;
+use super::harness::read_bytes;
 use super::harness::run_consumer;
 use super::harness::run_with;
 use super::harness::set_outcomes;
@@ -10,6 +11,7 @@ use crate::test_support::Harness;
 use crate::test_support::PYPROJECT;
 use crate::test_support::UV_LOCK;
 use crate::test_support::event_kinds;
+use crate::test_support::graph_rule;
 use crate::test_support::json_events;
 use crate::update_live::ScriptRunner;
 use dx_plan::resolve::QueryResult;
@@ -452,28 +454,118 @@ fn consumer_update_reports_its_sets_when_the_refresh_fails() {
     }
 }
 
+const SCOPED_MODULE: &str = "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"web\", pyproject = \"//apps/frontend:pyproject.toml\", lock = \"//apps/frontend:uv.lock\")\nuv.project(hub_name = \"worker\", pyproject = \"//services/worker:pyproject.toml\", lock = \"//services/worker:uv.lock\")\nuse_repo(uv, \"web\", \"worker\")\n";
+
+fn scoped_harness(name: &str) -> Harness {
+    let harness = consumer_harness(name, SCOPED_MODULE, true);
+    harness.write_source("apps/frontend/BUILD.bazel", "");
+    harness.write_source("apps/frontend/main.py", "");
+    harness.write_source("services/worker/BUILD.bazel", "");
+    harness
+}
+
+fn script_mapping(harness: &Harness) {
+    harness
+        .query
+        .script_stdout(r#"{"web": "rules_py++uv+web", "worker": "rules_py++uv+worker"}"#);
+}
+
 #[test]
-fn consumer_scopes_resolve_to_their_owning_sets() {
-    let both = vec![
-        uv_call(true, "apps/frontend"),
-        uv_call(true, "services/worker"),
-    ];
+fn consumer_scopes_select_the_sets_their_targets_use() {
+    let frontend = graph_rule(
+        "//apps/frontend:app",
+        &["//apps/frontend:main.py", "@web//anyio"],
+        &[],
+    );
+    let borrowing = graph_rule("//services/worker:job", &["@web//anyio"], &[]);
+    let plain = graph_rule("//services/worker:docs", &[], &[]);
+    let not_used = "services/worker/uv.lock (set worker-worker)";
     let cases = [
         (
-            "apps/frontend/app/main.py",
-            vec![uv_call(true, "apps/frontend")],
+            "apps/frontend/main.py",
+            Some(frontend),
+            &["apps/frontend"][..],
+            None,
         ),
-        ("//...", both),
         (
             "//services/worker/...",
-            vec![uv_call(true, "services/worker")],
+            Some(borrowing),
+            &["apps/frontend"],
+            Some(not_used),
         ),
+        (
+            "//services/worker:docs",
+            Some(plain),
+            &[],
+            Some("//services/worker:docs"),
+        ),
+        ("worker-worker", None, &["services/worker"], None),
+        ("//...", None, &["apps/frontend", "services/worker"], None),
     ];
-    for (scope, want) in cases {
+    for (scope, rule, dirs, note) in cases {
+        for options in [&[][..], &["--quiet"], &["--output=json"]] {
+            let harness = scoped_harness("scoped");
+            let is_file = harness.workspace.join(scope).is_file();
+            if let Some(ref known) = rule {
+                if is_file {
+                    harness.query.script_graph(std::slice::from_ref(known));
+                }
+                script_mapping(&harness);
+                harness.query.script_graph(std::slice::from_ref(known));
+            }
+            let runner = ScriptRunner::new(&[]);
+            let argv = [&["update", scope], options].concat();
+            let (code, out, err) = run_with(&argv, &runner, &harness);
+            let context = format!("{scope} {options:?}: {out}{err}");
+            assert_eq!(code, 0i32, "{context}");
+            let want: Vec<_> = dirs.iter().map(|dir| uv_call(true, dir)).collect();
+            assert_eq!(*runner.calls.borrow(), want, "{context}");
+            assert!(harness.query.outputs.borrow().is_empty(), "{context}");
+            let noted = if options.contains(&"--output=json") {
+                json_events(&out)
+                    .iter()
+                    .find(|event| event["code"] == "update_unchecked")
+                    .map(|event| event["message"].to_string())
+            } else {
+                out.lines()
+                    .find(|line| line.starts_with("not checked: "))
+                    .map(str::to_owned)
+            };
+            assert_eq!(noted.is_some(), note.is_some(), "{context}");
+            assert!(
+                noted.unwrap_or_default().contains(note.unwrap_or_default()),
+                "{context}"
+            );
+        }
+    }
+}
+
+#[test]
+fn consumer_apply_with_an_unreadable_graph_writes_nothing() {
+    for flags in [&["--apply"][..], &["--apply", "--prune"]] {
+        let harness = scoped_harness("scoped-unreadable");
+        script_mapping(&harness);
+        harness.query.script_failure(
+            7i32,
+            "ERROR: package contains errors: apps/frontend: syntax error at 'x'\n",
+        );
+        let files = [
+            "MODULE.bazel",
+            "apps/frontend/pyproject.toml",
+            "apps/frontend/uv.lock",
+        ];
+        let before = files.map(|file| read_bytes(&harness, file));
         let runner = ScriptRunner::new(&[]);
-        let (code, out, err, _) = run_consumer(&["update", scope], &runner);
-        assert_eq!(code, 0i32, "{scope}: {out}{err}");
-        assert_eq!(*runner.calls.borrow(), want, "{scope}");
+        let argv = [&["update", "//apps/frontend/...", "--output=json"], flags].concat();
+        let (code, out, err) = run_with(&argv, &runner, &harness);
+        assert_ne!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            set_outcomes(&out),
+            outcomes(&[("query_failed", "")]),
+            "{out}{err}"
+        );
+        assert!(runner.calls.borrow().is_empty(), "{out}{err}");
+        assert_eq!(files.map(|file| read_bytes(&harness, file)), before);
     }
 }
 
@@ -486,9 +578,10 @@ fn consumer_unknown_and_unowned_selectors_fail_closed() {
         assert_eq!(code, 2i32, "{selector}: {out}{err}");
         assert_eq!(
             set_outcomes(&out),
-            outcomes(&[("invalid_arguments", "")]),
+            outcomes(&[("invalid_scope", "")]),
             "{selector}"
         );
+        assert!(out.contains("deps-frontend, deps-worker"), "{out}");
         assert!(runner.calls.borrow().is_empty(), "{selector}");
     }
 }

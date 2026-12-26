@@ -1,6 +1,7 @@
 package dart
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -116,6 +117,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		libFiles[f] = true
 	}
 
+	libKind, testKind := LibraryKind, TestKind
+	if spec.Flutter {
+		libKind, testKind = FlutterLibraryKind, FlutterTestKind
+		bin = nil
+	}
+	owners := common.FileOwners(args, kinds)
+	helperLibrary := func(file string) string {
+		names, _ := owners.Names(file, libKind)
+		names = slices.DeleteFunc(names, func(name string) bool { return name == spec.Name })
+		if len(names) == 0 {
+			return ""
+		}
+		return names[0]
+	}
+
 	scan := func(files []string, isLib, isTest bool) (pkgs, extra []string) {
 		seenPkg := map[string]bool{}
 		addPkg := func(name string) {
@@ -176,6 +192,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 					case ships[target]:
 					case !isLib && libFiles[target]:
 						addPkg(spec.Name)
+					case !isLib && helperLibrary(target) != "":
+						addPkg(":" + helperLibrary(target))
 					case !onDisk[target] && genOuts[target]:
 						ships[target] = true
 						extra = append(extra, target)
@@ -200,16 +218,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return pkgs, extra
 	}
 
-	libKind, testKind := LibraryKind, TestKind
-	if spec.Flutter {
-		libKind, testKind = FlutterLibraryKind, FlutterTestKind
-		bin = nil
-	}
 	var entries []*entry
 	var splits map[string]bool
 	covered := false
 	if len(lib) > 0 {
-		owners, srcs := common.FileOwners(args, kinds), lib
+		srcs := lib
 		if _, elsewhere := splitLibraries(owners, lib, libKind, spec.Name); !elsewhere {
 			srcs = owners.Left(lib, libKind, spec.Name)
 		}
@@ -250,7 +263,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		claims = append(claims, claim)
 	}
-	helpers, _ := splitLibraries(common.FileOwners(args, kinds), slices.Concat(bin, test), libKind, spec.Name)
+	helpers, _ := splitLibraries(owners, slices.Concat(bin, test), libKind, spec.Name)
 	owns := func(r *rule.Rule) bool {
 		return r.Kind() != MetadataKind && !(r.Kind() == libKind && (splits[r.Name()] || helpers[r.Name()]))
 	}
@@ -283,14 +296,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
 	}
-	noticeUnreached(left, kinds, entries, slices.Concat(bin, test))
+	noticeUnreached(left, kinds, entries, yielded, slices.Concat(bin, test))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
 }
 
-func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, files []string) {
+func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, yielded map[*entry]bool, files []string) {
 	placed := make(map[string]bool)
+	stranded := make(map[string]string)
 	for _, e := range entries {
 		placed[e.main] = true
+		if yielded[e] {
+			for _, src := range e.srcs {
+				stranded[src] = e.main
+			}
+			continue
+		}
 		for _, src := range e.srcs {
 			placed[src] = true
 		}
@@ -301,7 +321,7 @@ func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			return o.Ours()
 		}
 		return !r.ShouldKeep() && slices.ContainsFunc(entries, func(e *entry) bool {
-			return e.main != "" && e.kind == o.Kind && slices.Contains(common.LocalSources(args.File, r, "main"), e.main)
+			return !yielded[e] && e.main != "" && e.kind == o.Kind && slices.Contains(common.LocalSources(args.File, r, "main"), e.main)
 		})
 	}
 	owners := common.FileOwners(args, kinds)
@@ -309,7 +329,11 @@ func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		if placed[file] || slices.ContainsFunc(owners.Of(file), func(o common.Owner) bool { return !rewritten(o) }) {
 			continue
 		}
-		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: no program, test or library of this package imports it; import it or delete it")
+		cause := "no program, test or library of this package imports it; import it or delete it"
+		if program := stranded[file]; program != "" {
+			cause = fmt.Sprintf("only %s imports it, and that gets no target", program)
+		}
+		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: "+cause)
 	}
 }
 

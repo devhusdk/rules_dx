@@ -21,7 +21,7 @@ _LANGS_VISIBILITY = [
     "@rules_dx//ansible/...",
     "@rules_dx//avro/...",
     "@rules_dx//cc/private/quality",
-    "@rules_dx//config/tests",
+    "@rules_dx//config/...",
     "@rules_dx//core/...",
     "@rules_dx//fortran/private/quality",
     "@rules_dx//gazelle",

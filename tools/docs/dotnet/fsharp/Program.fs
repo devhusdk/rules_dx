@@ -134,7 +134,7 @@ let paramDocs (parent: XElement) =
     [ for element in parent.Elements(XName.Get "param") do
           match element.Attribute(XName.Get "name") with
           | null -> ()
-          | a -> yield a.Value, tidy (render (element.Nodes())) ]
+          | a -> yield (a.Value, tidy (render (element.Nodes()))) ]
 
 type Docs =
     { Summary: string
@@ -168,7 +168,7 @@ let locate (range: FSharp.Compiler.Text.range) (what: string) =
     if String.IsNullOrEmpty range.FileName || range.StartLine <= 0 then
         fail (sprintf "'%s' has no source location" what)
 
-    range.FileName.Replace('\\', '/'), range.StartLine
+    (range.FileName.Replace('\\', '/'), range.StartLine)
 
 let entityKind (e: FSharpEntity) =
     if e.IsFSharpAbbreviation then "abbreviation"
@@ -254,7 +254,7 @@ let parametersOf (v: FSharpMemberOrFunctionOrValue) (docs: Docs) =
     |> Seq.mapi (fun index p ->
         let name = defaultArg p.Name ("arg" + string (index + 1))
         let doc = docs.Params |> List.tryFind (fun (n, _) -> n = name) |> Option.map snd
-        name, formatType p.Type, defaultArg doc "")
+        (name, formatType p.Type, defaultArg doc ""))
     |> List.ofSeq
 
 let returnsOf (v: FSharpMemberOrFunctionOrValue) (docs: Docs) =

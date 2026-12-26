@@ -1,8 +1,10 @@
-use crate::resolve::QueryFailure;
 use crate::resolve::query::quote_set;
+use crate::resolve::{QueryFailure, ResolveError};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::iter;
+use dx_adopt::dependency_sets::DependencySetsError;
+use dx_error::DxError;
 use dx_process::SettinglessVerb;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -123,12 +125,17 @@ struct Record {
     upstream: Vec<String>,
 }
 
-fn main_expression(workspace: &Path) -> &'static str {
-    if dx_adopt::is_rules_dx_root(workspace) {
+pub(crate) fn is_rules_dx_root(workspace: &Path) -> Result<bool, ResolveError> {
+    dx_adopt::is_rules_dx_root(workspace)
+        .map_err(|error| ResolveError::Config(DxError::from(&DependencySetsError::from(error))))
+}
+
+fn main_expression(workspace: &Path) -> Result<&'static str, ResolveError> {
+    Ok(if is_rules_dx_root(workspace)? {
         MAIN_ROOT_EXPRESSION
     } else {
         MAIN_EXPRESSION
-    }
+    })
 }
 
 pub(crate) fn packages_expression(labels: &[String]) -> String {

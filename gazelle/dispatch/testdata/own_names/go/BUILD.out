@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+
+go_library(
+    name = "engine",
+    srcs = [
+        "engine.go",
+        "extra.go",
+    ],
+    importpath = "example.test/own/go",
+)
+
+go_test(
+    name = "slow",
+    srcs = ["engine_test.go"],
+    embed = [":engine"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

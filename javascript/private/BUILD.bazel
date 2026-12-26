@@ -1,7 +1,7 @@
 # gazelle:ignore
 
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -29,20 +29,6 @@ copy_to_bin(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "dev_hub.bzl",
-        "drivers.bzl",
-        "frameworks.bzl",
-        "source_specs.bzl",
-        "web.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
@@ -50,5 +36,18 @@ module_srcs(
         "bench_driver.mjs",
         "fuzz_driver.cjs",
         "vite_tool.mjs",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "dev_hub.bzl",
+        "drivers.bzl",
+        "frameworks.bzl",
+        "source_specs.bzl",
+        "web.bzl",
     ],
 )

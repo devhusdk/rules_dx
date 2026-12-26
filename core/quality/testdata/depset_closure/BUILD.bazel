@@ -1,5 +1,6 @@
 load("//avro:defs.bzl", "avro_library")
 load("//capnproto:defs.bzl", "capnproto_library")
+load("//core:defs.bzl", "starlark_library")
 load("//thrift:defs.bzl", "thrift_library")
 
 package(
@@ -9,10 +10,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 capnproto_library(
@@ -46,4 +44,9 @@ avro_library(
     name = "avro_top",
     srcs = ["top.avdl"],
     deps = [":avro_base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

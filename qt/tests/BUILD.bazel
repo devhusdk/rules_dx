@@ -5,8 +5,8 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_binary", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "on_os", "on_windows", "platform_constraints")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_frameworks", "qt_qml_module", "qt_rust_library")
 load("//qt/private:bundle.bzl", "qt_os_supplied_libraries")
@@ -569,20 +569,6 @@ starlark_test(
     subjects = ["@dx_qt//:linux_x86_64"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "cell_tests.bzl",
-        "rules_tests.bzl",
-        "toolchain_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 qt_cc_test(
     name = "plugin_path_test",
     srcs = ["fixtures/widgets/plugin_path.cc"],
@@ -678,3 +664,20 @@ dx_wrapper_contract_tests(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "cell_tests.bzl",
+        "rules_tests.bzl",
+        "toolchain_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)

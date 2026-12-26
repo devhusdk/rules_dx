@@ -1,3 +1,4 @@
+---
+allowBuilds: {}
 packages:
   - .
-allowBuilds: {}

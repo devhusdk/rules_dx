@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@rules_dx//core:failure_test.bzl", "failure_test")
+load("@rules_dx//core:failure_test.bzl", "failure_tests")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//ruby:defs.bzl", "ruby_test")
 
@@ -13,15 +13,14 @@ ruby_test(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "generated_refused_test": (":generated", "runs made_spec.rb without RSpec"),
-    "listed_refused_test": (":listed", "runs greet_spec.rb without RSpec"),
-    "on_disk_refused_test": (":greet_spec", "runs greet_spec.rb without RSpec; set srcs = [\"greet_spec.rb\"], main = \"@gems//bin:rspec\" and args = [\"$(rootpath greet_spec.rb)\"]"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "generated_refused_test": (":generated", "runs made_spec.rb without RSpec"),
+        "listed_refused_test": (":listed", "runs greet_spec.rb without RSpec"),
+        "on_disk_refused_test": (":greet_spec", "runs greet_spec.rb without RSpec; set srcs = [\"greet_spec.rb\"], main = \"@gems//bin:rspec\" and args = [\"$(rootpath greet_spec.rb)\"]"),
+    },
+)
 
 ruby_test(
     name = "listed",

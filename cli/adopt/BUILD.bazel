@@ -74,7 +74,6 @@ rust_library(
         "src/watch.rs",
     ],
     compile_data = [
-        "//.github:workflows/reusable-release.yml",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -231,7 +230,6 @@ rust_test(
         "src/watch.rs",
     ],
     compile_data = [
-        "//.github:workflows/reusable-release.yml",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",

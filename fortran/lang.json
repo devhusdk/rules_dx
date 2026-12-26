@@ -25,6 +25,18 @@
 	},
 	"tools": ["fortitude"],
 	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+	"evidence": {
+		"windows_arm64": {
+			"upstream": {
+				"package": "github/miinso/flang-releases",
+				"version": "21.1.8",
+				"platform": ["aarch64-pc-windows", "arm64-pc-windows"]
+			}
+		},
+		"windows_x86_64": {
+			"vendor": "https://github.com/miinso/flang-releases/releases/tag/v21.1.8"
+		}
+	},
 	"unsupported": {
 		"windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build",
 		"windows_x86_64": "the flang-releases v21.1.8 Windows x86_64 build ships no flang-21.exe, and flang-rt does not compile with clang-cl"

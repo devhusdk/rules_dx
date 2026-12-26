@@ -1,13 +1,11 @@
+load("//core:defs.bzl", "starlark_library")
 load("//deploy/private:linux_package.bzl", "linux_package_deploy")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//deploy/private:__pkg__",
-    ],
+    visibility = ["//deploy/private:__pkg__"],
 )
 
 genrule(
@@ -37,4 +35,10 @@ linux_package_deploy(
     platforms = ["linux_x86_64"],
     size_budget = "1MB",
     version = "1.2.3",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

@@ -1,4 +1,4 @@
-# gazelle:ignore
+# gazelle:exclude fixtures
 
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")

@@ -1,5 +1,5 @@
 load("@rules_dx//cc/tests:defs_tests.bzl", "cc_external_asan_env_tests", "cc_external_coverage_tests")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load(":fake_cc_toolchain.bzl", "fake_cc_toolchain")
 load(":toolchain_tests.bzl", "external_toolchain_tests")
@@ -82,12 +82,11 @@ cc_external_coverage_tests(
     target = "//cc/tests/fixtures/prebuilt_interop:interop_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "fake_cc_toolchain.bzl",
         "toolchain_tests.bzl",
     ],
-    tags = ["corpus"],
 )

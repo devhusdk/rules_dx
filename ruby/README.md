@@ -37,6 +37,9 @@ compiler on the machine. A `configure` script inside a gem uses that toolchain
 too. On macOS native gems compile with Xcode, and on Windows with the compiler
 that comes with the pinned Ruby.
 
+On Linux the `@gems` hub fetches that toolchain only when a gem has a native
+extension.
+
 On Linux native gems do not see the headers, libraries, `pkg-config` and
 `pg_config` of the machine. A gem that links to a library, such as `pg` to
 `libpq`, needs that library from the build. The `@gems` hub has no setting for
@@ -67,6 +70,8 @@ rb_bundle_install(
     gems = [":my_gem"],
 )
 ```
+
+In a repository without C or C++ files, also set `native_extensions = True`.
 
 `BUNDLE_BUILD__MY_GEM` holds the options for the `extconf.rb` of `my_gem`. The
 gem's own documentation names them.

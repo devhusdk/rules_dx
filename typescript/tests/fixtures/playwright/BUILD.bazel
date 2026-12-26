@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 # gazelle:ignore
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -23,6 +23,15 @@ typescript_playwright_test(
     package_json = "//:package_json",
 )
 
+typescript_playwright_test(
+    name = "unpatched_fs_test",
+    srcs = ["hello.spec.ts"],
+    app = ":server",
+    config = "playwright.config.ts",
+    env = {"JS_BINARY__PATCH_NODE_FS": "0"},
+    package_json = "//:package_json",
+)
+
 check_results_tests(
     name = "hello_checks",
     families = {
@@ -36,9 +45,8 @@ check_results_tests(
     owner = "hello_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

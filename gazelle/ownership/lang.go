@@ -58,6 +58,7 @@ type family struct {
 	topOfCorpus    bool
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
+	config         string
 }
 
 const sniffBytes = 4096
@@ -91,6 +92,7 @@ var sourceExtensions = func() (declared struct {
 	Languages           map[string][]string `json:"languages"`
 	HTMLTemplateEngines []string            `json:"html_template_engines"`
 	Leftovers           map[string]nameList `json:"leftovers"`
+	ListsFindings       []string            `json:"lists_findings"`
 },
 ) {
 	if err := json.Unmarshal(sourceExtensionsJSON, &declared); err != nil {
@@ -346,6 +348,9 @@ func (f family) rule(entries *common.Entries, srcs []string, owns func(f family,
 	if r.Attr("srcs") == nil {
 		return nil
 	}
+	if f.config != "" {
+		r.SetAttr("aspect_hints", []string{":" + f.config})
+	}
 	return r
 }
 
@@ -408,7 +413,7 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 		return language.GenerateResult{}
 	}
 	listed := common.MergeStaleOwned(args, language.GenerateResult{Gen: leftovers, Imports: make([]any, len(leftovers))}, kinds, func(existing *rule.Rule) bool {
-		return generatedBy(left.families, existing)
+		return generatedBy(left.families, existing) || left.configLibraries[existing.Name()]
 	})
 	listed = dropExcluded(args, listed, entries, left.families, left.dropped)
 	return language.GenerateResult{

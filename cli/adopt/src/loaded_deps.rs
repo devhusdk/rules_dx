@@ -40,17 +40,21 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(LockHubs::default());
     };
-    let declared = module_deps(root);
+    let declared = module_deps(root)?;
     let labels = build_file_labels(tree).map_err(refuse_at)?;
     let loaded: BTreeSet<&str> = labels.iter().filter_map(|label| repo_of(label)).collect();
     let modules = included_modules(root, &text)?;
-    let links_npm = modules.iter().any(|module| {
-        module
-            .npm_translate_locks()
-            .unwrap_or_default()
-            .iter()
-            .any(|lock| loaded.contains(lock.name))
-    });
+    let mut notes = Vec::new();
+    let mut links_npm = false;
+    for module in &modules {
+        match module.npm_translate_locks() {
+            Ok(locks) => links_npm |= locks.iter().any(|lock| loaded.contains(lock.name)),
+            Err(error) if !declared.contains(JS_MODULE) => notes.push(format!(
+                "{error}; cannot tell whether {MODULE_FILE} needs bazel_dep {JS_MODULE}"
+            )),
+            Err(_) => {}
+        }
+    }
     let repo_of_module = |name: &'static str| {
         modules
             .iter()
@@ -60,9 +64,8 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     let defined = |repo: &str| modules.iter().any(|module| module.defines_repo(repo));
     let needs_prost = loaded.contains(PROST_REPO) && !defined(PROST_REPO);
     let needs_ts_compiler =
-        loaded.contains(TS_MODULE) && !is_rules_dx_root(root) && !defined(TS_COMPILER);
+        loaded.contains(TS_MODULE) && !is_rules_dx_root(root)? && !defined(TS_COMPILER);
     let mut new = text.clone();
-    let mut notes = Vec::new();
     for &(name, version) in RULES_DX_DEPS {
         let needed = loaded.contains(name)
             || (name == JS_MODULE && links_npm)
@@ -203,6 +206,25 @@ mod tests {
                 version("aspect_rules_js"),
             )
         );
+    }
+
+    #[test]
+    fn a_computed_npm_lock_is_noted_only_when_it_decides_a_bazel_dep() {
+        let npm = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = NAME)\n";
+        let declared = format!("bazel_dep(name = \"{JS_MODULE}\", version = \"1.0.0\")\n");
+        for (module, noted) in [
+            (format!("{MODULE}{npm}"), true),
+            (format!("{MODULE}{declared}{npm}"), false),
+        ] {
+            let hubs = plan(&[("MODULE.bazel", module.as_str())]);
+            assert!(hubs.edit.is_none(), "{module}");
+            assert_eq!(
+                hubs.notes.iter().any(|note| note.contains(JS_MODULE)),
+                noted,
+                "{:?}",
+                hubs.notes
+            );
+        }
     }
 
     fn ts_block() -> String {

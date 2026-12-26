@@ -9,7 +9,7 @@ load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//qt/private/toolchain:pins.bzl", QT_IDENTITIES = "IDENTITIES")
 load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
-load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
+load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "GAPS", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
 
 visibility("private")
 
@@ -31,12 +31,27 @@ def _doc_not_applicable(name):
     entry = DOC_TOOLS.get(name)
     return entry["not_applicable"] if entry else {}
 
-def _dead_code(row):
-    if row["name"] in DEAD_CODE:
-        return DEAD_CODE[row["name"]]
-    if row["section"] == "languages":
-        return []
-    return None
+def column_problems(rows, quality, columns, gaps):
+    """Lists each column that the matrix shows for a row with neither a value nor a reason, and each dead_code tool that no lint or typecheck of the row runs."""
+    problems = []
+    for row in rows:
+        name = row["name"]
+        shown = columns if row["section"] == "languages" else ["dead_code"] if row.get("families", [name]) else []
+        for column in shown:
+            if not columns[column].get(name) and not gaps.get(name, {}).get(column, {}).get("reason"):
+                problems.append("{} needs a {} value or gap(reason)".format(name, column))
+        for tool, rules in columns["dead_code"].get(name, {}).items():
+            on = [
+                family
+                for family in row.get("families", [name])
+                for capability in ["lint", "typecheck"]
+                if tool in quality[family][capability]
+            ]
+            if not on:
+                problems.append("{} names {} for dead_code, which does not run for it".format(name, tool))
+            if not rules:
+                problems.append("{} names no dead_code rule of {}".format(name, tool))
+    return problems
 
 def _release(version):
     return [int(part) for part in version.split(".")]
@@ -129,6 +144,9 @@ def support_matrix_facts_dict():
         for column in ["deps", "doc"]:
             if entry == None or getattr(entry, column) == None:
                 fail("support matrix: language row " + row["name"] + " has no " + column + " entry in LANGUAGES")
+    problems = column_problems(ROWS, quality, {"bench": BENCH, "dead_code": DEAD_CODE, "fuzz": FUZZ}, GAPS)
+    if problems:
+        fail("support matrix: " + "; ".join(problems))
     platform_ids = {platform["id"]: True for platform in PLATFORMS}
     tool_na = tool_not_applicable(SUPPORT_RECORDS)
     declared_tables = (PLATFORM_NOT_APPLICABLE | LIMITED_RULES).items()
@@ -176,11 +194,12 @@ def support_matrix_facts_dict():
         "quality": quality,
         "rows": [
             {
-                "dead_code": _dead_code(row),
+                "dead_code": DEAD_CODE.get(row["name"], {}),
                 "doc": _doc(row["name"]),
                 "doc_not_applicable": _doc_not_applicable(row["name"]),
                 "doc_shard": _doc_shard(row["name"]),
                 "families": row.get("families", [row["name"]]),
+                "gaps": GAPS.get(row["name"], {}),
                 "identity": _identity(row),
                 "name": row["name"],
                 "page": "languages/%s.md" % row["name"] if row["name"] in LANGUAGE_TITLES else None,

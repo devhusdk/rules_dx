@@ -294,11 +294,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	addTests := func(r *rule.Rule, srcs []string) {
-		imports := importsOfTests(srcs)
+		testImports := importsOfTests(srcs)
 		if isMain {
 			srcs = slices.Concat(sources, srcs)
 		}
-		add(r, srcs, imports)
+		add(r, srcs, testImports)
 	}
 	if hasTest {
 		addTests(testRule, testSrcs)

@@ -1,4 +1,5 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
@@ -539,6 +540,7 @@ rust_test(
         "//tools/ci/publish:scripts",
         "//tools/ci/release:scripts",
         "//tools/prebuilt:build.sh",
+        "//tools/prebuilt:landing.sh",
         "//tools/prebuilt:release.sh",
         "//tools/prebuilt:release_repo.sh",
         "//tools/prebuilt:resolve.sh",
@@ -660,9 +662,9 @@ failure_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "check.sh",
         "coverage_check.sh",
         "disk_watch.sh",
@@ -670,10 +672,7 @@ real_source_target(
         "remote_cache_rc.sh",
         "test_timings.sh",
     ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
+    tags = ["no-format"],
 )
 
 python_library(

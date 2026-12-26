@@ -87,8 +87,10 @@ func emptyNames(res language.GenerateResult) []string {
 }
 
 func TestGenerateSkipsSourcesClaimedByOtherKinds(t *testing.T) {
-	file := ocamlFile(t, `ocaml_binary(name = "fuzz_bin", main = "fuzz.ml")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"fuzz.ml", "lib.ml"}})
+	file := ocamlFile(t, `load("@rules_dx//ocaml:defs.bzl", "ocaml_binary")
+
+ocaml_binary(name = "fuzz_bin", main = "fuzz.ml")`)
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"fuzz.ml", "lib.ml"}})
 	if len(res.Gen) != 1 || res.Gen[0].Name() != "lib" {
 		t.Fatalf("gen = %v, want only lib", res.Gen)
 	}
@@ -100,7 +102,7 @@ ocaml_module(name = "made", src = "made.ml")
 ocaml_module(name = "ext", src = "@dep//:ext.ml")
 ocaml_module(name = "sub", src = "sub/x.ml")
 ocaml_module(name = "gone", src = "gone.ml")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
 	if got := emptyNames(res); len(got) != 1 || got[0] != "gone" {
 		t.Fatalf("stale = %v, want [gone]", got)
 	}
@@ -142,7 +144,7 @@ func TestGenerateTests(t *testing.T) {
 
 func TestExecutablesClaimTheirDefaultMain(t *testing.T) {
 	file := ocamlFile(t, `ocaml_binary(name = "tool")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"tool.ml"}})
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"tool.ml"}})
 	if len(res.Gen) != 0 {
 		t.Fatalf("gen = %v, want no module for tool.ml", res.Gen)
 	}
@@ -150,7 +152,7 @@ func TestExecutablesClaimTheirDefaultMain(t *testing.T) {
 
 func TestDeletedDefaultMainIsStale(t *testing.T) {
 	file := ocamlFile(t, `ocaml_test(name = "a_test")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
 	if got := emptyNames(res); len(got) != 1 || got[0] != "a_test" {
 		t.Fatalf("stale = %v, want [a_test]", got)
 	}
@@ -223,7 +225,7 @@ func TestUnknownModuleIsReported(t *testing.T) {
 
 func TestSignatureTargetsAreNeverStale(t *testing.T) {
 	file := ocamlFile(t, `ocaml_signature(name = "types", src = "types.mli")`)
-	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"types.mli"}})
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: file, RegularFiles: []string{"types.mli"}})
 	if got := emptyNames(res); len(got) != 0 {
 		t.Fatalf("stale = %v, want none", got)
 	}

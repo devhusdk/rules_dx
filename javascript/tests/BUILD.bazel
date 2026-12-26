@@ -2,6 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -249,6 +250,19 @@ test_suite(
         "//javascript/tests/fixtures/typecheck:ts_dep_exit_test",
         "//javascript/tests/fixtures/typecheck:ts_dep_stdout_test",
     ],
+)
+
+check_results_tests(
+    name = "jsonc_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "text",
+        ],
+        "typecheck": ["core"],
+    },
+    owner = "with_jsonc",
 )
 
 real_source_target(

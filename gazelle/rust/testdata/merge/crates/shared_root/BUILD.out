@@ -1,7 +1,7 @@
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 
 rust_library(
-    name = "fast",
+    name = "shared_root",
     srcs = ["src/lib.rs"],
     crate_features = ["fast"],
     crate_root = "src/lib.rs",
@@ -17,5 +17,5 @@ rust_library(
 
 rust_test(
     name = "shared_root_test",
-    crate = ":fast",
+    crate = ":shared_root",
 )

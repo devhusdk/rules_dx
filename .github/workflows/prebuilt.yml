@@ -239,9 +239,36 @@ jobs:
           predicate-type: https://github.com/${{ github.repository }}/prebuilt-source/v1
           predicate: '{"branch": ${{ toJSON(inputs.branch) }}, "commit": ${{ toJSON(needs.resolve.outputs.commit) }}}'
 
+  landing:
+    name: landing (the archive inputs of the branch merged into main)
+    needs: [resolve, attest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      inputs: ${{ steps.landing.outputs.inputs }}
+    env:
+      BAZEL_CONFIG: ""
+      BUILDBUDDY_API_KEY: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          local-repo-contents-cache: false
+      - name: Compute the inputs of every archive as they are once the branch is merged
+        id: landing
+        env:
+          BRANCH: ${{ inputs.branch }}
+          COMMIT: ${{ needs.resolve.outputs.commit }}
+        run: bash tools/prebuilt/landing.sh "$RUNNER_TEMP/dx-landing"
+
   publish:
     name: publish
-    needs: [resolve, check, attest]
+    needs: [resolve, check, attest, landing]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: update-app
@@ -309,4 +336,5 @@ jobs:
       - name: Push the pins to the branch
         env:
           BRANCH: ${{ inputs.branch }}
-        run: '"$RUNNER_TEMP/release" pin --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --dir branch --branch "$BRANCH"'
+          INPUTS: ${{ needs.landing.outputs.inputs }}
+        run: '"$RUNNER_TEMP/release" pin --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --dir branch --branch "$BRANCH" --inputs "$INPUTS"'

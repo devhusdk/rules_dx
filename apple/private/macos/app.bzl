@@ -5,6 +5,7 @@ load("@rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_apple//apple:providers.bzl", "AppleBinaryInfo", "AppleBundleInfo")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//apple/private/bundle:checks.bzl", "APPLE_CHECKS")
 load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "app_transition", "cell_providers", "check_cell", "checked_sdk", "display", "flat_resources", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
 load("//apple/private/bundle:validate.bzl", "require_min_os_version")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
@@ -13,7 +14,7 @@ load("//core:platform.bzl", "PLATFORMS_ATTRS", "platform_identity", "platform_la
 load("//core:platform_key.bzl", "arch_name")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
-load("//core:wrapper.bzl", "dx_quality_sources", "dx_with_validations")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources", "dx_with_validations")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//platforms/private:target.bzl", "platforms_kwargs")
@@ -321,8 +322,10 @@ def apple_macos_app(
         target_compatible_with = MACOS_COMPATIBLE_WITH,
         visibility = ["//visibility:private"],
     )
-    _macos_app_check(
+    dx_declare_checked(
+        _macos_app_check,
         name = name,
+        checks = APPLE_CHECKS,
         app = ":" + name + "_bundle",
         frameworks = frameworks,
         hdrs = hdrs,

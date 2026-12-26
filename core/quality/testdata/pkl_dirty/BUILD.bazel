@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "pkl_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -10,12 +10,12 @@ exports_files(
     ],
 )
 
-real_source_target(
+pkl_library(
     name = "mismatch",
-    pkl_srcs = ["mismatch.pkl"],
+    srcs = ["mismatch.pkl"],
 )
 
-real_source_target(
+pkl_library(
     name = "unused",
-    pkl_srcs = ["unused.pkl"],
+    srcs = ["unused.pkl"],
 )

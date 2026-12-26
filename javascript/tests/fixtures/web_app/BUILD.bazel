@@ -1,6 +1,7 @@
 load("//cli/web_server:server.bzl", "javascript_web_server", "javascript_web_server_launcher")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_web_app", "javascript_web_bundle")
 load("//python:defs.bzl", "python_binary")
 load("//rust:defs.bzl", "rust_test")
@@ -23,6 +24,16 @@ javascript_web_app(
     name = "app_bundler",
     bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_bundler",
     html = ":index.html",
+)
+
+check_results_tests(
+    name = "app_checks",
+    families = {
+        "format": [],
+        "lint": ["text"],
+        "typecheck": [],
+    },
+    owner = "app",
 )
 
 javascript_web_server(

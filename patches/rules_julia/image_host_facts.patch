@@ -1,0 +1,14 @@
+Upstream: held (periareon/rules_julia)
+Why: a system image stored the name of the CPU and the number of cores of the host that built it, so two hosts wrote two images for the same CPU target
+--- a/julia/private/sysimage.jl
++++ b/julia/private/sysimage.jl
+@@ -157,4 +157,9 @@
+ @eval Sys begin
+     BINDIR = ""
+     STDLIB = ""
++    CPU_NAME = ""
++    CPU_THREADS = 1
++    EFFECTIVE_CPU_THREADS = 1
++    SC_CLK_TCK = 0
++    PAGESIZE = 0
+ end

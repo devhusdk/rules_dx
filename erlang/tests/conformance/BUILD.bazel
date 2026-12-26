@@ -93,7 +93,10 @@ erlang_app(
     name = "no_lint",
     srcs = ["quality/no_lint.erl"],
     app_version = "1.0.0",
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 erlang_escript_archive(

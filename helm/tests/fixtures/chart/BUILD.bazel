@@ -13,7 +13,6 @@ helm_library(
     namespace = "prod",
     release_name = "demo",
     subcharts = ["charts/dep-1.0.0.tgz"],
-    tags = ["no-lint"],
     values = ["values-prod.yaml"],
 )
 
@@ -25,7 +24,7 @@ helm_library(
         "values.yaml",
     ],
     schemas = ["//core/quality/testdata:schema_check/schema.json"],
-    tags = ["no-lint"],
+    subcharts = ["charts/dep-1.0.0.tgz"],
     visibility = ["//core/quality/tests:__pkg__"],
 )
 
@@ -39,7 +38,6 @@ helm_library(
     namespace = "prod",
     release_name = "my.app",
     subcharts = ["charts/dep-1.0.0.tgz"],
-    tags = ["no-lint"],
     values = ["values-prod.yaml"],
 )
 
@@ -72,9 +70,13 @@ helm_library(
 
 helm_library(
     name = "max_release",
-    srcs = ["Chart.yaml"],
+    srcs = [
+        "Chart.yaml",
+        "templates/cm.yaml",
+        "values.yaml",
+    ],
     release_name = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    tags = ["no-lint"],
+    subcharts = ["charts/dep-1.0.0.tgz"],
 )
 
 helm_library(

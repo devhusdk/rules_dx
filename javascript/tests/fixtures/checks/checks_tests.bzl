@@ -13,7 +13,7 @@ def javascript_checks_tests(name):
     library = name + "_library"
     javascript_library(name = library, srcs = ["greet.js"], tags = ["requires-network"])
     javascript_library(name = name + "_old_os", srcs = ["old_os.js"], min_os = {"macos": "15.0"})
-    javascript_library(name = name + "_no_lint", srcs = ["no_lint.js"], tags = ["no-lint"])
+    javascript_library(name = name + "_no_lint", srcs = ["no_lint.js"], tags = ["negative-fixture", "no-lint"])
     javascript_binary(name = name + "_binary", main = "run.cjs")
     javascript_test(name = name + "_unit", main = "run.cjs", runner = "node")
     javascript_fuzz_test(name = name + "_fuzz", srcs = ["fuzz.cjs"])

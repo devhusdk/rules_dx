@@ -5,4 +5,4 @@ manifests=(dx-sha256sums.txt dx-gazelle-sha256sums.txt dx-jar-sha256sums.txt dx-
 {
   cat "${manifests[@]}"
   sha256sum "${manifests[@]}"
-} > "${RUNNER_TEMP:?}/subjects.txt"
+} >"${RUNNER_TEMP:?}/subjects.txt"

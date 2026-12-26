@@ -13,7 +13,7 @@ _LINUX = only_on([
     "//core/env:linux_x86_64",
 ])
 
-_TAGS = ["manual", "no-lint", "no-typecheck"]
+_TAGS = ["manual", "negative-fixture", "no-lint", "no-typecheck"]
 
 _EXTERNAL = {
     "prefixed": "@cc_parse_headers_external//:prefixed_warning_header",

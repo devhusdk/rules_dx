@@ -30,7 +30,7 @@ def go_checks_tests(name):
         tags = ["manual"],
     )
     go_library(name = name + "_typecheck_dirty", srcs = ["typecheck_dirty.go"], importpath = "rules_dx/go/tests/fixtures/checks/typecheckdirty", tags = ["manual"])
-    go_library(name = name + "_no_lint", srcs = ["greet.go"], importpath = "rules_dx/go/tests/fixtures/checks/nolint", tags = ["no-lint"])
+    go_library(name = name + "_no_lint", srcs = ["greet.go"], importpath = "rules_dx/go/tests/fixtures/checks/nolint", tags = ["negative-fixture", "no-lint"])
     go_library(name = name + "_hinted", srcs = ["greet.go"], aspect_hints = ["//go/tests/fixtures/govet:excludes"], importpath = "rules_dx/go/tests/fixtures/checks/hinted")
     go_binary(name = name + "_binary", srcs = ["main.go"], importpath = "rules_dx/go/tests/fixtures/checks/main", deps = embed)
     go_test(name = name + "_unit", srcs = ["greet_test.go"], embed = embed)

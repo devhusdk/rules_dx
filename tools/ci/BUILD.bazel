@@ -695,7 +695,6 @@ shell_library(
         "remote_cache_rc.sh",
         "test_timings.sh",
     ],
-    tags = ["no-format"],
 )
 
 python_library(

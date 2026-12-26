@@ -25,7 +25,10 @@ cc_library(
     srcs = ["probe.c"],
     hdrs = [":limits_h"],
     copts = ["-DDX_ENABLE_LEGACY_BRANCH"],
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 cc_library(
@@ -42,7 +45,10 @@ cc_library(
         "-DDX_ENABLE_LEGACY_BRANCH",
         "-DDX_ZERO_RESULT=9",
     ],
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 real_source_target(

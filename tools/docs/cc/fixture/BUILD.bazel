@@ -11,7 +11,10 @@ cc_library(
     hdrs = ["include/shapes.h"],
     features = ["parse_headers"],
     includes = ["include"],
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 cc_doc_shard(

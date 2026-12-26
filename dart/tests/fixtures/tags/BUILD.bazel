@@ -16,6 +16,7 @@ dart_library(
     package = ":pubspec-metadata",
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -25,6 +26,7 @@ dart_binary(
     main = "main.dart",
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -33,6 +35,7 @@ dart_test(
     name = "unit",
     main = "main.dart",
     tags = [
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -53,12 +56,12 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //dart/tests/fixtures/tags:tags_subject
-field bin=dx-has-checks,manual,no-lint
-field bin_upstream=dx:no-lint,manual
-field lib=dx-has-checks,manual,no-lint
-field lib_upstream=dx:no-lint,manual
-field unit=dx-has-checks,no-lint
-field unit_upstream=dx:no-lint,manual
+field bin=dx-has-checks,manual,negative-fixture,no-lint
+field bin_upstream=dx:no-lint,manual,negative-fixture
+field lib=dx-has-checks,manual,negative-fixture,no-lint
+field lib_upstream=dx:no-lint,manual,negative-fixture
+field unit=dx-has-checks,negative-fixture,no-lint
+field unit_upstream=dx:no-lint,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],

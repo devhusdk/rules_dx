@@ -1,3 +1,3 @@
-#include <string>
+#include <cstdio>
 
-std::string greet(const std::string &name) { return "hello " + name; }
+int main() { return std::puts("hello") < 0 ? 1 : 0; }

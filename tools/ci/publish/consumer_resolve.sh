@@ -14,10 +14,10 @@ gh release download "${tag}" --repo "${repo}" \
   --pattern dx-sha256sums.txt.sigstore.json \
   --pattern "${ARCHIVE:?}"
 prefix="$(jq -r 'if (.strip_prefix // "") == "" then "" else .strip_prefix + "/" end' source.json)"
-tar -xzOf "${name}.tar.gz" "${prefix}.bazelversion" > .bazelversion
+tar -xzOf "${name}.tar.gz" "${prefix}.bazelversion" >.bazelversion
 test -s .bazelversion
-echo "common --repo_env=DO_NOT_TRACK=1" > .bazelrc
-echo "bazel_dep(name = \"rules_dx\", version = \"${version}\")" > MODULE.bazel
+echo "common --repo_env=DO_NOT_TRACK=1" >.bazelrc
+echo "bazel_dep(name = \"rules_dx\", version = \"${version}\")" >MODULE.bazel
 if curl -fsSL -o /dev/null "https://bcr.bazel.build/modules/rules_dx/${version}/source.json"; then
   registry=bcr
 else
@@ -29,9 +29,9 @@ else
     repository: ["github:" + $repo],
     versions: [$version],
     yanked_versions: {}
-  }' > "${module}/metadata.json"
+  }' >"${module}/metadata.json"
   cp source.json "${module}/${version}/source.json"
-  tar -xzOf "${name}.tar.gz" "${prefix}MODULE.bazel" > "${module}/${version}/MODULE.bazel"
+  tar -xzOf "${name}.tar.gz" "${prefix}MODULE.bazel" >"${module}/${version}/MODULE.bazel"
   test -s "${module}/${version}/MODULE.bazel"
   registry="file://${temp}/registry"
   if [[ ${KEY:?} == windows_* ]]; then
@@ -41,6 +41,6 @@ else
   {
     echo "common --registry=${registry}"
     echo "common --registry=https://bcr.bazel.build/"
-  } >> .bazelrc
+  } >>.bazelrc
 fi
-echo "REGISTRY=${registry}" >> "${GITHUB_ENV:?}"
+echo "REGISTRY=${registry}" >>"${GITHUB_ENV:?}"

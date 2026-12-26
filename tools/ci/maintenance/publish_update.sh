@@ -29,13 +29,13 @@ else
   git push --force-with-lease="refs/heads/${branch}:${old}" origin "${commit}:refs/heads/${branch}"
 fi
 title="$(git show --no-patch --format=%s "${commit}")"
-jq -r '.body' "${record}" > "${body}"
+jq -r '.body' "${record}" >"${body}"
 request=("repos/${repo}/pulls" -f "base=${base}" -f "head=${branch}")
 if [[ -n ${open} ]]; then
   request=(-X PATCH "repos/${repo}/pulls/${open}")
 fi
 number="$(gh api "${request[@]}" -f "title=${title}" -F "body=@${body}" --jq .number)"
 echo "${branch} is pull request #${number}."
-if jq -e '.merge == true' "${record}" > /dev/null; then
-  jq -nc --argjson number "${number}" --arg sha "${sha}" '$ARGS.named' >> "${MERGES:?}"
+if jq -e '.merge == true' "${record}" >/dev/null; then
+  jq -nc --argjson number "${number}" --arg sha "${sha}" '$ARGS.named' >>"${MERGES:?}"
 fi

@@ -11,6 +11,4 @@ bool IsPositive(int value);
 int ClampNegative(int value);
 
 // Double is header-executable: its LCOV DA lives on the header.
-inline int Double(int value) {
-  return value * 2;
-}
+inline int Double(int value) { return value * 2; }

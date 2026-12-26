@@ -21,7 +21,7 @@ def qt_checks_tests(name):
     library = name + "_library"
     deps = [":" + library]
     qt_cc_library(name = library, srcs = ["twice.cc"], hdrs = ["twice.h"])
-    qt_cc_library(name = name + "_no_lint", srcs = ["twice.cc"], hdrs = ["twice.h"], tags = ["no-lint"])
+    qt_cc_library(name = name + "_no_lint", srcs = ["twice.cc"], hdrs = ["twice.h"], tags = ["negative-fixture", "no-lint"])
     qt_qml_module(name = name + "_qml", qml_srcs = ["Page.qml"], uri = "Checks.Page")
     qt_qml_module(name = name + "_mixed", srcs = ["twice.cc"], hdrs = ["twice.h"], qml_srcs = ["Page.qml"], uri = "Checks.Mixed")
     qt_cc_binary(name = name + "_binary", srcs = ["main.cc"], deps = deps)

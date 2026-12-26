@@ -12,12 +12,12 @@ done
 bazel run //tools/ci/fill_pins:fill_pins_bin -- "${tag}" "${manifests[@]}" --pins "${pins}" --repo "${GITHUB_REPOSITORY:?}"
 bazel run //deploy/private/release:source_archive -- "${tag}" "${CANDIDATE_COMMIT:?}" "${source}" --pins "${pins}"
 cd out
-mapfile -t files < files.list
+mapfile -t files <files.list
 for file in files.list "${files[@]}"; do
   case "${file}" in
-    *.sigstore.json | *.spdx.json | *-pdb.zip | *.zip.sha256 | *.tar.gz.sha256) ;;
-    dx-linux-*.tar.gz | dx-macos-*.tar.gz | dx-windows-*.zip) ;;
-    *) cp "${file}" "${source}/" ;;
+  *.sigstore.json | *.spdx.json | *-pdb.zip | *.zip.sha256 | *.tar.gz.sha256) ;;
+  dx-linux-*.tar.gz | dx-macos-*.tar.gz | dx-windows-*.zip) ;;
+  *) cp "${file}" "${source}/" ;;
   esac
 done
 ls -l "${source}"

@@ -16,7 +16,7 @@ def cuda_checks_tests(name):
     cuda_library(name = name + "_old_os", srcs = ["fill.cu"], hdrs = ["fill.h"], gpu_archs = _ARCHS, min_os = {"macos": "15.0"})
     cuda_objects(name = name + "_objects", srcs = ["fill.cu"], hdrs = ["fill.h"], gpu_archs = _ARCHS)
     cuda_binary(name = name + "_binary", srcs = ["fill.cu", "main.cc"], hdrs = ["fill.h"], gpu_archs = _ARCHS)
-    cuda_binary(name = name + "_no_lint", srcs = ["fill.cu", "main.cc"], hdrs = ["fill.h"], gpu_archs = _ARCHS, tags = ["no-lint"])
+    cuda_binary(name = name + "_no_lint", srcs = ["fill.cu", "main.cc"], hdrs = ["fill.h"], gpu_archs = _ARCHS, tags = ["negative-fixture", "no-lint"])
     cuda_test(name = name + "_unit", srcs = ["fill.cu", "main.cc"], hdrs = ["fill.h"], gpu_archs = _ARCHS)
     cuda_test(name = name + "_gpu", srcs = ["fill.cu", "fill_gpu.cu"], hdrs = ["fill.h"], gpu_archs = _ARCHS, min_compute_capability = "8.9", min_driver = "13.0")
 

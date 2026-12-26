@@ -35,7 +35,7 @@ python_library(
     ],
     imports = ["src"],
     tags = [
-        "no-format",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -59,7 +59,7 @@ python_library(
     srcs = ["src/npylib/__init__.py"],
     imports = ["src"],
     tags = [
-        "no-format",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -86,10 +86,6 @@ python_library(
     srcs = ["src/newlib/__init__.py"],
     imports = ["src"],
     min_os = {"ios": "99.0"},
-    tags = [
-        "no-format",
-        "no-lint",
-    ],
 )
 
 python_docs_min_os_test(

@@ -1,8 +1,8 @@
 #include <stdio.h>
 
-int greet(const char *name);
-
-int greet(const char *name) {
-  printf("hello %s\n", name);
+int main(void) {
+  if (puts("hello") < 0) {
+    return 1;
+  }
   return 0;
 }

@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/quality:sources.bzl", "CAPABILITIES")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
+load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 visibility(["//go/tests/fixtures/checks"])
 
@@ -25,6 +26,19 @@ def go_checks_tests(name):
     go_library(name = library, srcs = ["greet.go"], importpath = "rules_dx/go/tests/fixtures/checks", tags = ["requires-network"])
     go_library(name = name + "_old_os", srcs = ["greet.go"], importpath = "rules_dx/go/tests/fixtures/checks/minos", min_os = {"macos": "15.0"})
     go_library(name = name + "_mixed", srcs = ["greet.go", "twice.h"], importpath = "rules_dx/go/tests/fixtures/checks/mixed", tags = ["manual"])
+    go_library(
+        name = name + "_select",
+        srcs = select({"@platforms//os:windows": ["greet.go"], "//conditions:default": ["greet.go"]}),
+        importpath = "rules_dx/go/tests/fixtures/checks/selected",
+        tags = ["manual"],
+    )
+    go_library(
+        name = name + "_select_mixed",
+        srcs = ["greet.go"] + select({"//conditions:default": ["twice.h"]}),
+        importpath = "rules_dx/go/tests/fixtures/checks/selectedmixed",
+        tags = ["manual"],
+    )
+    go_library(name = name + "_typecheck_dirty", srcs = ["typecheck_dirty.go"], importpath = "rules_dx/go/tests/fixtures/checks/typecheckdirty", tags = ["manual"])
     go_library(name = name + "_no_lint", srcs = ["greet.go"], importpath = "rules_dx/go/tests/fixtures/checks/nolint", tags = ["no-lint"])
     go_library(name = name + "_hinted", srcs = ["greet.go"], aspect_hints = ["//go/tests/fixtures/govet:excludes"], importpath = "rules_dx/go/tests/fixtures/checks/hinted")
     go_binary(name = name + "_binary", srcs = ["main.go"], importpath = "rules_dx/go/tests/fixtures/checks/main", deps = embed)
@@ -38,6 +52,8 @@ def go_checks_tests(name):
         (library, library, _GO_SHARDS),
         (name + "_old_os", name + "_old_os_min_os", _GO_SHARDS),
         (name + "_mixed", name + "_mixed", _GO_AND_C_SHARDS),
+        (name + "_select", name + "_select", _GO_SHARDS),
+        (name + "_select_mixed", name + "_select_mixed", _GO_AND_C_SHARDS),
         (name + "_hinted", name + "_hinted", _GO_SHARDS),
         (name + "_binary", name + "_binary", _GO_SHARDS),
         (name + "_unit", name + "_unit", _GO_SHARDS),
@@ -53,6 +69,15 @@ def go_checks_tests(name):
                 results = [target + "-real-" + kind + "-" + family + ".pb" for family in families],
                 target_under_test = ":" + owner + "." + kind,
             )
+    tests.append(name + "_typecheck_error")
+    dx_typecheck_error_test(
+        name = tests[-1],
+        lang = "go",
+        line = 4,
+        rule = "typecheck",
+        source = "typecheck_dirty.go",
+        target = ":" + name + "_typecheck_dirty.typecheck",
+    )
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

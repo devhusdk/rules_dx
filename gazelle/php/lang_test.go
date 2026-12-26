@@ -125,12 +125,16 @@ func generateFailing(t *testing.T, root, locked string) {
 	}
 }
 
-func TestGenerateReportsSourceTreesThatCannotBeRead(t *testing.T) {
-	for _, locked := range []string{"src", "tests", "test"} {
-		t.Run(locked, func(t *testing.T) {
+func TestGenerateSkipsFilesNamedLikeSourceTrees(t *testing.T) {
+	for _, name := range []string{"src", "tests", "test"} {
+		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
-			fixture.WriteAll(t, root, map[string]string{"pkg/" + locked: "not a directory\n"})
-			generateFailing(t, root, locked)
+			fixture.WriteAll(t, root, map[string]string{"pkg/" + name: "#!/bin/sh\n", "pkg/A.php": "<?php\nclass A {}\n"})
+			lang := common.MustAs[*phpLang](NewLanguage())
+			result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", RegularFiles: []string{"A.php", name}})
+			if lang.Failed() || len(result.Gen) != 1 || !reflect.DeepEqual(result.Gen[0].AttrStrings("srcs"), []string{"A.php"}) {
+				t.Errorf("generated %v, errors = %v, want one library of A.php", result.Gen, lang.Errors())
+			}
 		})
 	}
 }

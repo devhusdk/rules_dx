@@ -223,19 +223,19 @@ func TestResolveReportsCPANImportWithHint(t *testing.T) {
 	}
 }
 
-func TestGenerateReportsDirectoriesThatCannotBeRead(t *testing.T) {
+func TestGenerateSkipsFilesNamedLikeSourceTrees(t *testing.T) {
 	cases := map[string]map[string]string{
 		"lib": {"lib": "not a directory\n", "t/a.t": "1;\n"},
 		"t":   {"lib/Foo/Bar.pm": "1;\n", "t": "not a directory\n"},
 	}
-	for blocked, files := range cases {
+	for name, files := range cases {
 		l := common.MustAs[*perlLang](NewLanguage())
 		l.Before(context.Background())
 		root := t.TempDir()
 		fixture.WriteAll(t, root, files)
 		result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root})
-		if len(result.Gen) != 0 || !l.Failed() {
-			t.Errorf("%s: gen = %d failed = %v, want a failure and no rules", blocked, len(result.Gen), l.Failed())
+		if len(result.Gen) != 1 || l.Failed() {
+			t.Errorf("%s: gen = %d errors = %v, want one rule", name, len(result.Gen), l.Errors())
 		}
 	}
 }

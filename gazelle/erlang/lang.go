@@ -177,7 +177,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if err != nil {
 			return fail("%v", err)
 		}
-		listed[dir] = files
+		other := slices.DeleteFunc(slices.Clone(files), isPlaced)
+		listed[dir] = append(common.Placeable(args, kinds, matching(files, isPlaced)), other...)
+		sort.Strings(listed[dir])
 	}
 	erls := matching(listed[SrcDir], IsAppSource)
 	generated := matching(listed[SrcDir], func(s string) bool {

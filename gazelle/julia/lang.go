@@ -59,6 +59,7 @@ func NewLanguage() language.Language {
 		Kinds:          juliaKinds,
 		DefsPackage:    "julia:defs.bzl",
 		ImportAttr:     "srcs",
+		Places:         func(name string) bool { return strings.HasSuffix(name, sourceExt) },
 		IsStdLib:       IsStdLib,
 		External:       "julia",
 		UnresolvedHint: UnresolvedHint,
@@ -184,6 +185,9 @@ func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 	if !slices.Contains(srcs, entry) {
 		return fail("%s has no %s, which the package %s needs as its entry file", ProjectFile, entry, project.Name)
 	}
+	if srcs = common.Placeable(args, kinds, srcs); !slices.Contains(srcs, entry) {
+		return packageRules{owns: Owns}, nil
+	}
 	exts, err := listSources(args, ExtDir)
 	if err != nil {
 		return fail("%v", err)
@@ -192,6 +196,7 @@ func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (pa
 	if err != nil {
 		return fail("%v", err)
 	}
+	exts, tests = common.Placeable(args, kinds, exts), common.Placeable(args, kinds, tests)
 	if !slices.Contains(tests, TestEntry) {
 		tests = nil
 	}

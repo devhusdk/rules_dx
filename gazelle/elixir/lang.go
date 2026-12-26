@@ -103,6 +103,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if err != nil {
 		return fail("%v", err)
 	}
+	lib, tests = common.Placeable(args, kinds, lib), common.Placeable(args, kinds, tests)
 	if len(lib) == 0 && len(tests) == 0 {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
 	}

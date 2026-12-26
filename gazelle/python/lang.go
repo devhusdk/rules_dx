@@ -75,6 +75,7 @@ func newLang() *pythonLang {
 		DefsPackage:    "python:defs.bzl",
 		ImportAttr:     "srcs",
 		IsImportSource: func(name string) bool { return strings.HasSuffix(name, ".py") },
+		Places:         func(name string) bool { return common.HasExt(name, SupportedExts) },
 		IsStdLib:       IsStdLib,
 		Find:           findModule,
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
@@ -428,7 +429,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		binaries[i] = slices.DeleteFunc(binaries[i], func(prog program) bool {
 			existing := common.ExistingRule(args.File, binaryKind, prog.binary)
 			holder, covered := common.OwnMain(args, pythonKinds, existing, prog.src, writes.by(existing))
-			if covered || common.CoveredBinary(args.File, binaryKind, prog.binary, servesMain(prog.src, args.File)) {
+			if covered || common.CoveredBinary(args, pythonKinds, binaryKind, prog.binary, prog.src) {
 				return true
 			}
 			claimants = append(claimants, Claimant{Name: prog.binary, Source: path.Join(args.Rel, prog.src), Kind: binaryKind, Holder: holder, Yield: func() { yielded[prog.src] = true }})
@@ -634,10 +635,6 @@ func ownedSources(file *rule.File) map[string]bool {
 func isPythonKind(kind string) bool {
 	_, ok := pythonKinds[kind]
 	return ok
-}
-
-func servesMain(main string, file *rule.File) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool { return slices.Contains(common.BinaryMain(file, r), main) }
 }
 
 func ownerName(file *rule.File, kind, src string) string {

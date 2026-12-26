@@ -83,6 +83,7 @@ type IntendedManifest struct {
 	MissingMains     []BuildNotice           `json:"missing_mains"`
 	LostDeps         []BuildNotice           `json:"lost_deps"`
 	UnusedDirectives []UnusedDirective       `json:"unused_directives"`
+	UncheckedFiles   []UncheckedFile         `json:"unchecked_files"`
 	Errors           []IntendedError         `json:"errors,omitempty"`
 }
 
@@ -221,6 +222,7 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 		MissingMains:     TakeMissingMains(),
 		LostDeps:         TakeLostDeps(),
 		UnusedDirectives: r.unusedDirectives(),
+		UncheckedFiles:   TakeUncheckedFiles(),
 	}
 	for _, scope := range r.Scopes {
 		manifest.Scopes = append(manifest.Scopes, IntendedScope{
@@ -314,6 +316,7 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 		MissingMains:     []BuildNotice{},
 		LostDeps:         []BuildNotice{},
 		UnusedDirectives: []UnusedDirective{},
+		UncheckedFiles:   []UncheckedFile{},
 	}
 	for _, scope := range r.Scopes {
 		manifest.Scopes = append(manifest.Scopes, IntendedScope{Value: scope.Element})

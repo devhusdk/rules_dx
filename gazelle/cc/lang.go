@@ -97,6 +97,10 @@ func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve
 	return specs
 }
 
+func isPlaced(name string) bool {
+	return IsSource(name) || IsHeader(name) || IsCudaSource(name) || IsCudaHeader(name)
+}
+
 func NewLanguage() language.Language {
 	return &ccLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
@@ -123,6 +127,7 @@ func NewLanguage() language.Language {
 		IsImportSource: isCudaLibraryHeader,
 		IsIndexSource:  isCudaLibraryHeader,
 		IsTestSource:   IsTestSource,
+		Places:         isPlaced,
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}

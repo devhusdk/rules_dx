@@ -49,6 +49,7 @@ func newLang() *goLang {
 		ExtraKinds:     []string{BinaryKind, TestKind, BenchmarkKind},
 		Kinds:          goKinds,
 		DefsPackage:    "go:defs.bzl",
+		Places:         func(name string) bool { return common.HasExt(name, SupportedExts) && !ignoredByGo(name) },
 		IsStdLib:       IsStdLib,
 		External:       "go",
 		UnresolvedHint: "add a go_library with that importpath, require its module directly in " + goManifestFile + ", or an exact # gazelle:resolve mapping",

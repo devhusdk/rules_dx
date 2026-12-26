@@ -325,9 +325,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			if jest.HasCustomRunner(p) {
 				continue
 			}
-			r, err := jest.Rule(p)
-			if err != nil {
-				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+			r, generated := jest.Rule(p, languageName, rep)
+			if !generated {
 				return language.GenerateResult{}
 			}
 			setTSConfig(args.File, r, tsconfig)
@@ -370,7 +369,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
 	if err != nil {
-		common.FailManifest(rep, languageName, err)
+		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
 	if member {

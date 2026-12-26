@@ -113,6 +113,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "greet.js",
     cross_runfile = "node",
     empty = {

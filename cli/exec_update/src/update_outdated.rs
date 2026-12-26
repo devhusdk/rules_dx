@@ -1,3 +1,4 @@
+use super::chosen::choose_beside_builtins;
 use super::dep_edit::configured_kind;
 use super::update_unused::{self, Findings as DepFindings, Missing};
 use alloc::collections::BTreeMap;
@@ -13,9 +14,7 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
 use dx_exec_audit::package_origins;
-use dx_exec_core::common::{
-    Env, check_stdout_write, dependency_sets_failed, emit_built, operational, report_dx_error,
-};
+use dx_exec_core::common::{Env, check_stdout_write, emit_built, operational, report_dx_error};
 use dx_exec_core::failure::{report_failure, report_problems};
 use dx_lockfiles::opam::LOCKED_SUFFIX;
 use dx_module_bazel::{ModuleError, ModuleFile, workspace_label};
@@ -280,6 +279,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     let Env {
         workspace,
         query_runner,
+        tree,
         out,
         err,
         ..
@@ -294,25 +294,16 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         );
     }
     let (builtins, selectors) = split_builtin(&invocation.targets);
-    let only_builtins = !invocation.targets.is_empty() && selectors.is_empty();
-    let resolved = if only_builtins {
-        Vec::new()
-    } else {
-        match dependency_sets::load(workspace) {
-            Ok(Some(registry)) => match dependency_sets::resolve(&registry, &selectors) {
-                Ok(resolved) => resolved,
-                Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
-            },
-            Ok(None) if selectors.is_empty() => Vec::new(),
-            Ok(None) => {
-                let failure = super::update::no_sets(workspace);
-                return report_failure(invocation.output, out, err, &failure);
-            }
-            Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
-        }
+    let chosen = match choose_beside_builtins(invocation, tree, query_runner, &selectors) {
+        Ok(chosen) => chosen,
+        Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };
+    let resolved = &chosen.targets;
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_built(out, command_started("update", COMMAND_MODE)) {
+        return exit;
+    }
+    if let Err(exit) = chosen.emit_gaps(invocation.output, out) {
         return exit;
     }
     let Collected {
@@ -323,13 +314,13 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     } = collect(
         workspace,
         &invocation.bazel_startup_options,
-        &resolved,
+        resolved,
         &builtins,
         false,
         fetch,
     );
     let startup = &invocation.bazel_startup_options;
-    let compared = Compared::read(workspace, &resolved, query_runner, startup);
+    let compared = Compared::read(workspace, resolved, query_runner, startup);
     if let Some(ref error) = compared.unread
         && interrupted().is_some()
     {
@@ -1559,7 +1550,8 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 pub(crate) mod tests {
     use super::*;
     use crate::test_env::{
-        Content, ExitZero, HUBS, LAUNCH_ERRORS, NoBazel, TestEnv, UNUSABLE_MANIFESTS, dispatch,
+        Content, ExitZero, GraphRules, HUBS, LAUNCH_ERRORS, NoBazel, TestEnv, UNUSABLE_MANIFESTS,
+        dispatch,
     };
     use dx_audit::vuln::PackageSource;
     use dx_plan::args;
@@ -3040,6 +3032,44 @@ pub(crate) mod tests {
             &DirFetch(test.temp.clone()),
         );
         (code, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    #[test]
+    fn a_scope_looks_up_only_the_sets_its_targets_use() {
+        let test = TestEnv::new("outdated-scope");
+        test.cargo_set(
+            &Content::Bytes(
+                b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n[dependencies]\nserde = \"1\"\n",
+            ),
+            "[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+        );
+        dx_test_scratch::write_file(
+            &test.temp,
+            "index.crates.io/se/rd/serde",
+            "{\"name\":\"serde\",\"vers\":\"1.0.0\",\"yanked\":false}\n{\"name\":\"serde\",\"vers\":\"2.0.0\",\"yanked\":false}\n",
+        );
+        let graph = GraphRules {
+            hub: "",
+            rules: &[("//app:app", &["@dx_crates//:serde"]), ("//docs:site", &[])],
+        };
+        for (scope, is_used) in [("//app:app", true), ("//docs:site", false)] {
+            let invocation =
+                args::parse(&cli::strings(&["update", "--outdated", scope])).expect("parse");
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let env = Env {
+                query_runner: &graph,
+                ..test.env(&ExitZero, &mut out, &mut err)
+            };
+            let _code = run(&invocation, env, &DirFetch(test.temp.clone()));
+            let stdout = String::from_utf8_lossy(&out);
+            let context = format!("{scope}: {stdout}{}", String::from_utf8_lossy(&err));
+            assert_eq!(stdout.contains("dx_crates:serde"), is_used, "{context}");
+            assert_eq!(
+                stdout.contains("use no lock file of a dependency set: //docs:site"),
+                !is_used,
+                "{context}"
+            );
+        }
     }
 
     #[test]

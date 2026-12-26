@@ -4,11 +4,12 @@ use dx_nested_core::compose::Composed;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, checks_alone_build,
     command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
-    foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos, linter_repos, linters,
-    missing_target_repos, plain_build_problems, problems, real_input, recorded_rules_dx_inputs,
+    fetched_linter_problems, foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos,
+    linter_repos, linters, missing_target_repos, problems, real_input, recorded_rules_dx_inputs,
     release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
     unrecognized_linters, upstream_rust_repos, wrapper_build,
 };
+use repo_owners::RepoOwners;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs;
@@ -18,6 +19,8 @@ use std::path::PathBuf;
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
+
+const QUERY: &[&str] = &["query", "--color=no", "--curses=no", "--output=label"];
 
 const SETTINGS_LANGS: &[&str] = &["go", "python", "rust", "scala"];
 
@@ -84,20 +87,38 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     roots.extend(guard.resolvers.iter().cloned());
     let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
     let (case, rules) = consumer_case(langs[0], &composed, &extra);
-    let eager_alone = eager_repos_in_turn(&case, &lazy, langs[0]);
-    let checks_alone = repos_a_plain_query_of_the_checks_fetches(&case);
     let external = external_dir(&case);
     let registry_linters =
         linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
     let go_targets: Vec<&str> = names.go.split_whitespace().collect();
-    let plain = plain_build_linters(&case, &external, &registry_linters, &go_targets);
-    let listed = case.bazel(&[
-        "query",
-        "--color=no",
-        "--curses=no",
-        "--output=label",
-        "kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)",
-    ]);
+    let linters_in = |repos: &BTreeSet<String>| linter_repos(repos, &registry_linters, &go_targets);
+    plan_checks(&case, &langs[..1], "//:all");
+    let checked = fetched_repos(&external);
+    assert!(
+        !linters_in(&checked).is_empty(),
+        "the checks of //:all fetched no linter"
+    );
+    let mut eager_alone = eager_repos(&checked, &lazy, &langs[..1]);
+    eager_alone.extend(
+        repo_owners(&rules)
+            .owned_by("rust", &checked)
+            .into_iter()
+            .map(|repo| format!("the {} checks fetch @@{repo}, which Rust owns", langs[0])),
+    );
+    expunge(&case);
+    let queried = repos_after_query(&case, &external, "deps(//...)");
+    let mut plain = fetched_linter_problems("bazel query 'deps(//...)'", &linters_in(&queried));
+    expunge(&case);
+    eager_alone.extend(eager_repos_in_turn(&case, &lazy, langs[0]));
+    let checks_alone = repos_a_plain_query_of_the_checks_fetches(&case);
+    plan_build(&case, None, &["//..."]);
+    plain.extend(fetched_linter_problems(
+        "bazel build //...",
+        &linters_in(&fetched_repos(&external)),
+    ));
+    let mut list_args = QUERY.to_vec();
+    list_args.push("kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)");
+    let listed = case.bazel(&list_args);
     assert!(
         listed.status.success(),
         "bazel query: {}",
@@ -149,7 +170,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(unrecognized_linters(
         &run.stdout,
         &registry_linters,
-        &linter_repos(&fetched, &registry_linters, &go_targets),
+        &linters_in(&fetched),
     ));
     problems.extend(eager_repos(&fetched, &lazy, &langs));
     problems.extend(placeholder_inputs(
@@ -279,8 +300,7 @@ fn eager_repos_in_turn(
     ];
     let mut problems = Vec::new();
     for (pattern, langs) in turns {
-        let off = settings_off(langs);
-        plan_build(case, off.as_deref(), pattern);
+        plan_build(case, settings_off(langs).as_deref(), &[pattern]);
         problems.extend(
             eager_repos(&fetched_repos(&external), lazy, langs)
                 .into_iter()
@@ -290,22 +310,59 @@ fn eager_repos_in_turn(
     problems
 }
 
+fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
+    let off = settings_off(langs);
+    let query = format!("attr(tags, \"[\\[ ]dx-check[,\\]]\", {pattern})");
+    let mut args = QUERY.to_vec();
+    args.extend(off.as_deref());
+    args.push(&query);
+    let listed = case.bazel(&args);
+    assert!(
+        listed.status.success(),
+        "bazel query: {}",
+        listed.combined()
+    );
+    let checks: Vec<&str> = listed.stdout.split_whitespace().collect();
+    assert!(!checks.is_empty(), "{pattern} has no check target");
+    plan_build(case, off.as_deref(), &checks);
+}
+
+fn expunge(case: &Case) {
+    let run = case.bazel(&["clean", "--expunge"]);
+    assert!(run.status.success(), "bazel clean: {}", run.combined());
+}
+
+fn repo_owners(rules: &Path) -> RepoOwners {
+    let manifests = dir_entries(rules)
+        .into_iter()
+        .filter_map(|dir| {
+            let manifest = dir.join("lang.json");
+            let lang = dir.file_name()?.to_string_lossy().into_owned();
+            manifest.is_file().then_some((lang, manifest))
+        })
+        .map(|(lang, manifest)| {
+            let value = serde_json::from_str(&dx_testing::read(&manifest))
+                .unwrap_or_else(|error| panic!("{}: {error}", manifest.display()));
+            (lang, value)
+        })
+        .collect();
+    RepoOwners::new(&dx_testing::read(&rules.join("MODULE.bazel")), &manifests)
+        .unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn repos_after_query(case: &Case, external: &Path, query: &str) -> BTreeSet<String> {
+    let mut args = QUERY.to_vec();
+    args.push(query);
+    let run = case.bazel(&args);
+    assert!(run.status.success(), "bazel query: {}", run.combined());
+    fetched_repos(external)
+}
+
 fn repos_a_plain_query_of_the_checks_fetches(case: &Case) -> Vec<String> {
     case.write("dx_checks_alone/BUILD.bazel", &checks_alone_build());
     let external = external_dir(case);
-    let fetched_by = |query: &str| {
-        let run = case.bazel(&[
-            "query",
-            "--color=no",
-            "--curses=no",
-            "--output=label",
-            query,
-        ]);
-        assert!(run.status.success(), "bazel query: {}", run.combined());
-        fetched_repos(&external)
-    };
-    let loaded = fetched_by("//dx_checks_alone:no_sources");
-    let checked = fetched_by("deps(//dx_checks_alone:check)");
+    let loaded = repos_after_query(case, &external, "//dx_checks_alone:no_sources");
+    let checked = repos_after_query(case, &external, "deps(//dx_checks_alone:check)");
     fs::remove_dir_all(case.root().join("dx_checks_alone")).expect("remove dx_checks_alone");
     checked
         .difference(&loaded)
@@ -313,27 +370,13 @@ fn repos_a_plain_query_of_the_checks_fetches(case: &Case) -> Vec<String> {
         .collect()
 }
 
-fn plan_build(case: &Case, flag: Option<&str>, pattern: &str) {
+fn plan_build(case: &Case, flag: Option<&str>, patterns: &[&str]) {
     // Why: analysis fetches every repository of a build, and the stub pins cannot run. A cquery would also analyse the manual targets that a plain build skips.
     let mut args = vec!["build", "--nobuild"];
     args.extend(flag);
-    args.push(pattern);
+    args.extend(patterns);
     let run = case.bazel(&args);
     assert!(run.status.success(), "bazel build: {}", run.combined());
-}
-
-fn plain_build_linters(
-    case: &Case,
-    external: &Path,
-    registry_linters: &BTreeMap<String, String>,
-    go_targets: &[&str],
-) -> Vec<String> {
-    plan_build(case, None, "//...");
-    plain_build_problems(&linter_repos(
-        &fetched_repos(external),
-        registry_linters,
-        go_targets,
-    ))
 }
 
 #[inline]
@@ -355,19 +398,19 @@ fn external_dir(case: &Case) -> PathBuf {
     Path::new(info.stdout.trim()).join("external")
 }
 
-fn external_entries(external: &Path) -> Vec<PathBuf> {
-    fs::read_dir(external)
-        .unwrap_or_else(|error| panic!("{}: {error}", external.display()))
+fn dir_entries(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap_or_else(|error| panic!("{}: {error}", dir.display()))
         .map(|entry| {
             entry
-                .unwrap_or_else(|error| panic!("{}: {error}", external.display()))
+                .unwrap_or_else(|error| panic!("{}: {error}", dir.display()))
                 .path()
         })
         .collect()
 }
 
 fn fetched_repos(external: &Path) -> BTreeSet<String> {
-    external_entries(external)
+    dir_entries(external)
         .into_iter()
         .filter(|path| path.is_dir())
         .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
@@ -474,7 +517,7 @@ pub fn placeholder_inputs(lock: &Path, external: &Path, rules: &Path) -> Vec<Str
 
 fn recorded_inputs(external: &Path) -> String {
     let mut recorded = String::new();
-    for path in external_entries(external) {
+    for path in dir_entries(external) {
         if let Some(file) = marker(&path).filter(|found| found.is_file()) {
             recorded.push_str(&dx_testing::read(&file));
             recorded.push('\n');

@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:source_libraries.bzl", "json_library")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
@@ -40,6 +41,12 @@ kubernetes_library(
     tags = ["manual"],
 )
 
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["kubernetes"],
+    owner = "conformance",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -67,7 +74,6 @@ dx_conformance_suite(
     },
     passing_test = ":conformance",
     quality = {
-        "check_targets": True,
         "clean": ":conformance",
         "lint_dirty": ":lint_dirty",
         "lint_line": 6,

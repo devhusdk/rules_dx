@@ -43,7 +43,6 @@ fn cargo_hubs_become_sets_with_the_workspace_manifest_first() {
     assert_eq!(set.ecosystem, Ecosystem::Cargo);
     assert_eq!(set.manifests, ["b/Cargo.toml", "b/a/Cargo.toml"]);
     assert_eq!(set.locks, ["b/Cargo.lock"]);
-    assert_eq!(set.scopes, ["b", "b/a"]);
     assert_eq!(set.repository.as_deref(), Some("dx_crates"));
     assert_eq!(ResolvedSet::of(set).dir, "b");
 }
@@ -477,7 +476,6 @@ fn maven_installs_with_a_lock_file_become_sets() {
     assert_eq!(set.ecosystem, Ecosystem::Maven);
     assert_eq!(set.manifests, ["third_party/libs.versions.toml"]);
     assert_eq!(set.locks, ["third_party/maven_install.json"]);
-    assert_eq!(set.scopes, ["third_party"]);
     assert_eq!(set.repository.as_deref(), Some("maven"));
 }
 
@@ -529,7 +527,9 @@ fn uv_projects_are_named_by_hub_and_directory() {
     assert_eq!(api.ecosystem, Ecosystem::Uv);
     assert_eq!(api.manifests, ["apps/api/pyproject.toml"]);
     assert_eq!(api.locks, ["apps/api/uv.lock"]);
-    assert_eq!(registry.find("pypi").expect("root").scopes, ["."]);
+    let root = registry.find("pypi").expect("root");
+    assert_eq!(root.manifests, ["pyproject.toml"]);
+    assert_eq!(root.locks, ["uv.lock"]);
 }
 
 #[test]

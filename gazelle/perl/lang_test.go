@@ -85,11 +85,22 @@ func TestRunsAgainAfterProgramsChange(t *testing.T) {
 			steps: []fixture.Step{{Write: files{"run.pl": "print 1;\n", "t/x.t": "1;\n"}, Want: files{"demo.srcs": `["run.pl"]`, "run_bin": ""}}},
 		},
 		{
-			name: "a file that turns into a shell script loses its binary", rel: "bin",
+			name: "a file that turns into a shell script keeps its binary until it goes", rel: "bin",
 			steps: []fixture.Step{
 				{Write: files{"tool": perl}, Want: files{"tool_bin.srcs": `["tool"]`}},
-				{Write: files{"tool": shell}, Want: files{"tool_bin": ""}},
+				{Write: files{"tool": shell}, Want: files{"tool_bin.srcs": `["tool"]`}},
+				{Remove: []string{"tool"}, Want: files{"tool_bin": ""}},
 			},
+		},
+		{
+			name: "a written binary of a shell script stays", rel: "bin",
+			build: binary("tool_bin", "    srcs = [\"tool\"],\n"),
+			steps: []fixture.Step{{Write: files{"tool": shell}, Want: files{"tool_bin.srcs": `["tool"]`}}},
+		},
+		{
+			name: "a written binary of a script without an interpreter line stays", rel: "script",
+			build: binary("tool_bin", "    srcs = [\"tool\"],\n    deps = [\"//lib:demo\"],\n"),
+			steps: []fixture.Step{{Write: files{"tool": "print 1;\n"}, Want: files{"tool_bin.srcs": `["tool"]`, "tool_bin.deps": `["//lib:demo"]`}}},
 		},
 		{
 			name: "a changed binary outlives a file that turns into a shell script", rel: "bin",
@@ -97,18 +108,19 @@ func TestRunsAgainAfterProgramsChange(t *testing.T) {
 			steps: []fixture.Step{{Write: files{"tool": shell}, Want: files{"tool_bin.srcs": `["tool"]`}}},
 		},
 		{
-			name: "another program takes the name of a file that turns into a shell script", rel: "bin",
+			name: "another program takes the name of a program that goes", rel: "bin",
 			steps: []fixture.Step{
 				{Write: files{"app": perl}, Want: files{"app_bin.srcs": `["app"]`}},
-				{Write: files{"app": shell, "app.pl": perl}, Want: files{"app_bin.srcs": `["app.pl"]`}},
+				{Write: files{"app": shell, "app.pl": perl}, Want: files{"app_bin.srcs": `["app"]`}},
+				{Remove: []string{"app"}, Want: files{"app_bin.srcs": `["app.pl"]`}},
 			},
 		},
 		{
-			name: "a renamed binary outlives its program", rel: "demo",
+			name: "a renamed binary stays until its program goes", rel: "demo",
 			steps: []fixture.Step{
 				{Write: files{"serve.pl": perl}, Want: files{"serve_bin.srcs": `["serve.pl"]`}},
 				{Replace: "serve_bin", New: "server", Want: files{"server.srcs": `["serve.pl"]`, "serve_bin": ""}},
-				{Remove: []string{"serve.pl"}, Want: files{"server.srcs": `["serve.pl"]`}},
+				{Remove: []string{"serve.pl"}, Want: files{"server": ""}},
 			},
 		},
 		{

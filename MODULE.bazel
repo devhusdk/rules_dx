@@ -467,6 +467,7 @@ single_version_override(
         "//patches/gazelle:no_exec_go_tools.patch",
         "//patches/gazelle:read_by_label.patch",
         "//patches/gazelle:keep_load_comments.patch",
+        "//patches/gazelle:old_go_mod.patch",
     ],
     version = "0.54.0",
 )

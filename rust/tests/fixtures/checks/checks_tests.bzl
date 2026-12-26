@@ -11,8 +11,16 @@ _SHARDS = {"format": ["rust"], "lint": ["rust", "text"], "typecheck": ["rust"]}
 
 _KINDS = ["format", "lint", "typecheck"]
 
+_NOWHERE = [str(Label("@platforms//:incompatible"))]
+
 def _tagged(owner, tag):
     return [tag in native.existing_rule(owner + "." + kind)["tags"] for kind in _KINDS]
+
+def _lint_tests(target):
+    return [test for test in ["_lint_test", "_cross_lint_test"] if native.existing_rule(target + test) != None]
+
+def _limits(target):
+    return [str(Label(limit)) for limit in native.existing_rule(target)["target_compatible_with"]]
 
 def rust_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""
@@ -32,7 +40,8 @@ def rust_checks_tests(name):
     rust_fuzz_test(name = name + "_fuzz", srcs = ["greet_fuzz.rs"], tags = ["manual"], deps = deps + ["@dx_rust_fixture_crates//libfuzzer-sys"])
     rust_bench(name = name + "_bench", srcs = ["speed_bench.rs"], tags = ["manual"], deps = deps)
     rust_build_script(name = name + "_script", srcs = ["build.rs"], pkg_name = "checks", version = "0.1.0")
-    rust_build_script(name = name + "_manual_script", srcs = ["build.rs"], pkg_name = "checks", tags = ["manual"], version = "0.1.0")
+    rust_build_script(name = name + "_manual_script", srcs = ["build.rs"], pkg_name = "checks", tags = ["manual", "no-lint"], version = "0.1.0")
+    rust_build_script(name = name + "_other_os_script", srcs = ["build.rs"], pkg_name = "checks", target_compatible_with = _NOWHERE, version = "0.1.0")
     rust_wasm_bindgen_binary(name = web, srcs = ["web_main.rs"])
     rust_wasm_bindgen_test(
         name = name + "_web_unit",
@@ -53,7 +62,7 @@ def rust_checks_tests(name):
         (name + "_binary", name + "_binary"),
         (name + "_unit", name + "_unit"),
         (name + "_wasi", name + "_wasi"),
-        (name + "_fuzz_bin", name + "_fuzz_bin"),
+        (name + "_fuzz_bin", name + "_fuzz_bin_crate"),
         (name + "_bench_bin", name + "_bench_bin"),
         (name + "_script", name + "_script_"),
         (web, web),
@@ -66,6 +75,9 @@ def rust_checks_tests(name):
         mode = "load",
         checks = [
             expect_equal("a no-lint library has the other check targets", declared_check_kinds(name + "_no_lint"), ["format", "typecheck"]),
+            expect_equal("a no-lint build script has the other check targets", declared_check_kinds(name + "_manual_script"), ["format", "typecheck"]),
+            expect_equal("a no-lint target has no lint tests", [_lint_tests(name + owner) for owner in ["_no_lint", "_manual_script_"]], [[]] * 2),
+            expect_equal("the checks and the lint test of a build script are limited as it is", [_limits(name + "_other_os_script" + check) for check in ["." + kind for kind in _KINDS] + ["__lint_test"]], [_NOWHERE] * 4),
             expect_equal("a browser test of a crate has every check target", declared_check_kinds(name + "_web_crate"), _KINDS),
             expect_equal("a check target copies the tags of its owner", _tagged(library, "requires-network"), [True] * 3),
             expect_equal("//... checks a build script unless its user made it manual", [_tagged(name + "_script", "dx-manual-owner"), "dx-manual-owner" in native.existing_rule(name + "_manual_script.format")["tags"]], [[False] * 3, True]),

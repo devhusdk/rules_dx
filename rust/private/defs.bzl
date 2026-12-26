@@ -17,13 +17,13 @@ load("//core:no_coverage.bzl", "WASM_COVERAGE_KWARGS")
 load("//core:platform.bzl", "msvc_crt_static_flag")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_with_tag", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
-load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint", "with_lint_hosts")
+load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_lint_tests", "rust_target_lint", "with_lint_hosts")
 load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
 visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
@@ -280,13 +280,15 @@ def rust_build_script(name, crate_name = None, allow_unsafe_code = False, **kwar
     kwargs = rust_allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
     features = list(kwargs.pop("features", []))
     features += [f for f in _NO_COVERAGE_FEATURES if f not in features]
-    rust_target_lint(name + "_", kwargs | {"target_compatible_with": None})
+    compatible_with = kwargs.get("target_compatible_with")
+    rust_lint_tests(name + "_", kwargs, compatible_with = compatible_with)
     kwargs, rustc_flags = dx_warnings_as_errors(with_lint_hosts(name, kwargs), ["-Dwarnings"])
     dx_declare_checked(
         _cargo_build_script,
         name = name,
         checks = RUST_CHECKS,
         checked_target = name + "_",
+        checks_compatible_with = compatible_with,
         crate_name = rust_crate_name(name, crate_name),
         features = features,
         **dx_append_flags(kwargs, "rustc_flags", rustc_flags),
@@ -310,10 +312,10 @@ def _with_linkopts(name, kwargs, testonly = None):
     out["link_deps"] = (out.get("link_deps") or []) + [":" + name + "_linkopts"]
     return out
 
-def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, link = False, extra_forward_kwargs = {}):
-    """Declares one crate through wrap with the lint, crate name, libstdc++ and warning settings every crate macro shares."""
+def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, link = False, extra_forward_kwargs = {}, checked_target = None):
+    """Declares one crate through wrap with the lint, crate name, libstdc++ and warning settings every crate macro shares. checked_target names the target the checks read when that is not name."""
     kwargs = cross_lint_compile_only(rust_allow_unsafe_code(what, name, kwargs, allow_unsafe_code))
-    kwargs = rust_target_lint(name, kwargs)
+    kwargs = rust_target_lint(name, kwargs, checked_target = checked_target)
     wrap(
         name,
         upstream_rule,
@@ -323,7 +325,7 @@ def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name,
         upstream_kwargs = rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = link),
         extra_forward_kwargs = _libstdcxx_forward(kwargs.get("rustc_flags")) | extra_forward_kwargs,
         checks = RUST_CHECKS,
-        **kwargs,
+        **(kwargs | ({"checked_target": checked_target} if checked_target else {})),
     )
 
 def rust_library(
@@ -337,6 +339,10 @@ def rust_library(
     """Minimal wrapper over rust_library. allow_unsafe_code = True lets the crate use unsafe code."""
     _wrap_crate(dx_wrap, "rust_library", _rust_library, _rust_forward, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs))
 
+def _declare_binary(name, *, srcs, crate_name = None, edition = RUST_EDITION, visibility = None, runtime_dlls = None, allow_unsafe_code = False, forward_rule = _rust_forward_binary, checked_target = None, **kwargs):
+    dx_require_srcs("rust_binary", name, srcs)
+    _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {}, checked_target = checked_target)
+
 def rust_binary(
         name,
         *,
@@ -348,8 +354,7 @@ def rust_binary(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
-    dx_require_srcs("rust_binary", name, srcs)
-    _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {})
+    _declare_binary(name, srcs = srcs, crate_name = crate_name, edition = edition, visibility = visibility, runtime_dlls = runtime_dlls, allow_unsafe_code = allow_unsafe_code, **kwargs)
 
 _TEST_HARNESS = Label("//rust/private/tools/test_harness")
 
@@ -498,14 +503,38 @@ _FUZZ_WINDOWS_RUSTC_FLAGS = [
     "-Clink-arg=/SUBSYSTEM:CONSOLE",
 ]
 
-FUZZ_COMPATIBLE_WITH = select({
+_FUZZ_CRATE_COMPATIBLE_WITH = select({
     Label("//core/env:windows_arm64"): unsupported("rust_fuzz"),
     "//conditions:default": [],
-}) + select({
+})
+
+_FUZZ_LINK_COMPATIBLE_WITH = select({
     Label("//core/env:windows_arm64"): [],
     Label("//core/platforms:fuzz_sanitizer_runtime"): [],
     "//conditions:default": unsupported("rust_fuzz_without_asan"),
 })
+
+FUZZ_COMPATIBLE_WITH = _FUZZ_CRATE_COMPATIBLE_WITH + _FUZZ_LINK_COMPATIBLE_WITH
+
+def _rust_forward_fuzz_binary(name, target_compatible_with, tags, visibility, **kwargs):
+    """Declares the fuzz program, which links only with AddressSanitizer, and <name>_crate, which the checks read without linking it and so also without AddressSanitizer."""
+    _rust_forward_binary(
+        name = name,
+        tags = tags,
+        target_compatible_with = target_compatible_with + _FUZZ_LINK_COMPATIBLE_WITH,
+        visibility = visibility,
+        **kwargs,
+    )
+    _rust_forward_binary(
+        name = name + "_crate",
+        tags = dx_with_tag(tags, "manual"),
+        target_compatible_with = target_compatible_with,
+        visibility = ["//visibility:private"],
+        **kwargs,
+    )
+
+def _rust_fuzz_binary(name, **kwargs):
+    _declare_binary(name, forward_rule = _rust_forward_fuzz_binary, checked_target = name + "_crate", **kwargs)
 
 def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, **kwargs):
     """A libFuzzer binary built with sancov and AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
@@ -526,7 +555,7 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
         ),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(_FUZZ_WINDOWS_RUSTC_FLAGS, []) + (rustc_flags or []),
         "rustc_env": dict(rustc_env or {}, RUSTC_BOOTSTRAP = "1"),
-        "target_compatible_with": FUZZ_COMPATIBLE_WITH,
+        "target_compatible_with": _FUZZ_CRATE_COMPATIBLE_WITH,
     }
     fuzz_kwargs = {"runtime_dlls": on_windows([Label("@dx_msvc_asan//:asan_dll_x64")], [])}
-    dx_fuzz_test(name, rust_binary, binary_kwargs, tags = tags, visibility = visibility, fuzz_kwargs = fuzz_kwargs, **kwargs)
+    dx_fuzz_test(name, _rust_fuzz_binary, binary_kwargs, tags = tags, visibility = visibility, fuzz_kwargs = fuzz_kwargs, **kwargs)

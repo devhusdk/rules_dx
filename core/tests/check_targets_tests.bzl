@@ -58,13 +58,14 @@ def _checks(declared):
     """Returns the attributes of the check targets, by target name."""
     return {name: dict(attrs, tags = sorted(attrs["tags"])) for name, attrs in declared.items() if "owner" in attrs}
 
-def _want(owner = "x", target = None, kinds = _KINDS, tags = []):
+def _want(owner = "x", target = None, kinds = _KINDS, tags = [], compatible_with = None):
     """Returns the attributes the check targets of an owner must have."""
     return {
         owner + "." + kind: {
             "owner": owner,
             "tags": sorted(["dx-check", "dx-" + kind, "manual"] + tags),
             "target": ":" + (target or owner),
+            "target_compatible_with": compatible_with,
             "testonly": True,
             "visibility": ["//visibility:private"],
         }
@@ -118,6 +119,8 @@ def check_targets_tests(name):
         ] + [
             expect_equal("the private upstream target gets no owner tag", ["manual"], _tags(_declared(_MACROS["a library"]), "x_upstream")),
             expect_equal("the check targets read the target that holds the sources", _want(target = "x_"), _checks(_declared(_MACROS["a plain rule"], checked_target = "x_"))),
+            expect_equal("the check targets of a binary read the target that holds the sources", _want(target = "x_"), _checks(_declared(_MACROS["a binary"], checked_target = "x_"))),
+            expect_equal("the check targets have the limits that the target with the sources lacks", _want(target = "x_", compatible_with = ["@platforms//:incompatible"]), _checks(_declared(_MACROS["a plain rule"], checked_target = "x_", checks_compatible_with = ["@platforms//:incompatible"]))),
             expect_equal("both targets of a min_os library are owners", (["dx-has-checks", "manual"], ["dx-has-checks"]), (_tags(min_os, "x"), _tags(min_os, "x_min_os"))),
             expect_equal("a fuzz binary leads to its public name", ["dx-has-checks", "dx-public-" + name + "_fuzz", "gpu", "manual"], _tags(fuzz, fuzz_owner)),
             expect_equal("the check targets of the fuzz binaries", _want(owner = fuzz_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_fuzz", "gpu"]) | _want(owner = named_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_named_fuzz", "gpu"]), _checks(fuzz)),

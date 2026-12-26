@@ -1150,8 +1150,8 @@ mod tests {
             pages,
             [
                 "Add-LedgerEntry.html",
+                "Clear-LedgerEntry.html",
                 "Get-LedgerBalance.html",
-                "Remove-LedgerEntry.html",
                 "Test-LedgerBalance.html",
             ],
             "only exported functions get pages"

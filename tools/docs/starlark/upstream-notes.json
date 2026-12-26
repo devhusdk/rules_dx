@@ -66,6 +66,9 @@
 		},
 		"//kotlin:defs.bzl": {
 			"kt_android_library": "kotlin_library"
+		},
+		"//rust:defs.bzl": {
+			"rust_test_suite": "rust_test"
 		}
 	},
 	"overrides": {

@@ -1,0 +1,1 @@
+suite/suite_a_test.rs is in rust_test_suite "suite", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx

@@ -504,6 +504,28 @@ mod tests {
     }
 
     #[test]
+    fn release_deployments_name_each_load_error() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-deploy-load-errors-");
+        let plain = "Loading: 1 package\nERROR: package contains errors: bad\nERROR: Evaluation of query failed\n";
+        for stderr in [plain.to_owned(), FakeQuery::coloured(plain)] {
+            let query = FakeQuery::new(vec![crate::resolve::QueryResult {
+                code: Some(KEEP_GOING_PARTIAL),
+                stdout: b"//deploy:a\n".to_vec(),
+                stderr: stderr.into_bytes(),
+            }]);
+            let found = release_deployments("//...", scratch.path(), &query, &[]).expect("partial");
+            assert_eq!(found.labels, strings(&["//deploy:a"]));
+            assert_eq!(
+                found.load_errors,
+                strings(&[
+                    "ERROR: package contains errors: bad",
+                    "ERROR: Evaluation of query failed",
+                ])
+            );
+        }
+    }
+
+    #[test]
     fn deploy_observation_carries_the_sbom_field() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-deploy-sbom-");
         let workspace = scratch.path().to_path_buf();
@@ -519,6 +541,7 @@ mod tests {
     }
 }
 use dx_adopt::SourceTree;
+use dx_tool_sys::text::plain_stderr;
 use std::path::Path;
 
 use super::classify::classify_run_scopes;
@@ -864,7 +887,7 @@ pub fn release_deployments(
     let mut load_errors = Vec::new();
     if result.code == Some(KEEP_GOING_PARTIAL) {
         load_errors.extend(
-            String::from_utf8_lossy(&result.stderr)
+            plain_stderr(&result.stderr)
                 .lines()
                 .filter(|line| line.starts_with("ERROR: "))
                 .map(str::to_owned),

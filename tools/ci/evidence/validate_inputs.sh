@@ -30,7 +30,14 @@ done
 [[ -n "${scope}" ]] || reject "scope must name at least one target pattern"
 
 task="${DX_TASK-}"
-one_of task "${task}" test build coverage build_scripts check
+one_of task "${task}" test build coverage build_scripts check check_list
+if [[ "${task}" == check_list ]]; then
+  for pattern in ${scope}; do
+    [[ "${pattern}" == //*/... && "${pattern}" != *:* || "${scope}" == //... ]] \
+      || reject "check_list records whole directories, not '${pattern}'; write patterns such as //pkg/..., or //... alone"
+  done
+  [[ -z "${DX_FLAGS-}" ]] || reject "check_list takes no flags, got '${DX_FLAGS}'"
+fi
 
 [[ "${DX_PLATFORMS-}" =~ ${json_names} ]] \
   || reject "platforms must be a non-empty JSON array of platform names, got '${DX_PLATFORMS-}'"

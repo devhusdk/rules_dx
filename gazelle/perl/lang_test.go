@@ -135,6 +135,17 @@ func TestRunsAgainAfterProgramsChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a deleted binary names the deps that no program has", rel: "demo",
+			build: binary("server", "    srcs = [\"srv.pl\"],\n    deps = [\"//lib:cfg\"],\n"),
+			steps: []fixture.Step{
+				{Write: files{"srv.pl": perl}, Want: files{"server.deps": `["//lib:cfg"]`, "srv_bin": ""}},
+				{
+					Write: files{"web.pl": perl}, Remove: []string{"srv.pl"}, Want: files{"server": "", "web_bin.srcs": `["web.pl"]`},
+					Lost: []string{"perl_binary \"server\" is deleted from demo/BUILD.bazel, and no program generated there has its deps //lib:cfg; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
 			name: "a binary for a script in another folder stays", rel: "demo",
 			build: binary("tool_bin", "    srcs = [\"bin/tool\"],\n"),
 			steps: []fixture.Step{{Write: files{"bin/tool": perl}, Want: files{"tool_bin.srcs": `["bin/tool"]`}}},

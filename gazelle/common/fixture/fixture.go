@@ -96,7 +96,9 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 		after := args
 		after.OtherGen, after.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
 		common.NoticeMissingMains(after)
+		noticeLostDeps := common.DeletedPrograms(after)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		noticeLostDeps()
 		return file
 	}
 	merged := run(build)
@@ -193,6 +195,7 @@ type Step struct {
 	Replace, New string
 	Want         map[string]string
 	Broken       []string
+	Lost         []string
 }
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
@@ -241,13 +244,20 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 			}
 		}
 		common.TakeMissingMains()
+		common.TakeLostDeps()
 		merged = Merge(t, newLanguage, args, build)
-		var broken []string
-		for _, notice := range common.TakeMissingMains() {
-			broken = append(broken, notice.Message)
-		}
-		if !slices.Equal(broken, step.Broken) {
-			t.Errorf("step %d: broken targets = %q, want %q", i, broken, step.Broken)
+		for _, check := range []struct {
+			name    string
+			notices []common.BuildNotice
+			want    []string
+		}{{"broken targets", common.TakeMissingMains(), step.Broken}, {"lost deps", common.TakeLostDeps(), step.Lost}} {
+			var got []string
+			for _, notice := range check.notices {
+				got = append(got, notice.Message)
+			}
+			if !slices.Equal(got, check.want) {
+				t.Errorf("step %d: %s = %q, want %q", i, check.name, got, check.want)
+			}
 		}
 		build = string(merged.Format())
 		got := map[string]string{}

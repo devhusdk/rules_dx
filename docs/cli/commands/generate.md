@@ -85,7 +85,9 @@ Each ignored import prints `Ignored import '<import>' in <path> [<language>]: ..
 
 Each binary that gets no target because its name is taken prints one line: `<source> gets no <kind> "<name>": ...`. The line names the other target and says what to rename. `and is in no other target` means that nothing builds the source until you do.
 
-Each binary that generate keeps although its main file is gone prints one line: `<kind> "<name>" in <path> is broken: main file <file> does not exist; fix or delete the target`. When all of several `srcs` are gone, the line lists them. The target does not build until you point it at a file that exists or delete it.
+Each binary that generate keeps although its main file is gone prints one line: `<kind> "<name>" in <path> is broken: main file <file> does not exist; fix or delete the target`. When all of several `srcs` are gone, the line lists them. For a `julia_binary` whose `srcs` list a deleted file that the program still includes, the line says `<source> includes <file>, which does not exist`. The target does not build until you point it at a file that exists or delete it.
+
+Each binary that generate deletes prints one line when its `deps` would be lost: `<kind> "<name>" is deleted from <path>, and no program generated there has its deps <deps>; add them to the new target if it needs them`. It lists only the `deps` that no generated program in the package has, itself or through a target in the package. A library that generate adds to every program of the package, and the `deps` of that library, do not count as lost.
 
 dx creates no `BUILD` file in a directory whose files a target in a parent package lists. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
 
@@ -98,7 +100,8 @@ With `--output json`:
 - Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - Each directory without a `BUILD` file because a parent package lists its files emits an `info` notice `ancestor_owned` with `path`. `message` names the target.
 - Each binary that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
-- Each binary that generate keeps although its main file is gone emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
+- Each binary that generate keeps although its main file, or a file that its Julia program includes, is gone emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
+- Each deleted binary whose `deps` no generated program has emits an `info` notice `lost_deps` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each [unused directive](#unused-directives) emits an `info` notice `unused_directive` with `path`. `message` holds the line number and the text of the line.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `path` of the `BUILD` file and the `directive` to add. `message` holds the same text.
@@ -413,8 +416,8 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.
 - Rust: with or without a `Cargo.toml`, each `src/bin/<name>.rs` and `src/bin/<name>/main.rs` gets a `rust_binary` named `<name>`. In a package without `Cargo.toml` whose library has that name, the binary is `<name>_bin`. Unit tests in the source get a `rust_test` named `<name>_bin_test`. A binary you wrote for the file keeps its name and attributes. Put a module that several binaries share in a folder, such as `src/bin/shared/mod.rs`, or list the file in `# gazelle:exclude` so it gets no binary.
 - Rust: in a package without `Cargo.toml`, each `*_test.rs` directly in the package gets a `rust_test` named after the file. It gets none when another source declares it as a module, when another rule or macro call in the BUILD file names it, or when a `rust_test_suite` globs it into `srcs`. A `tests/` directory without a BUILD file belongs to its parent package. When the parent has `# gazelle:ignore`, generate prints a notice that names the test files. An existing `rust_test` for the file keeps its name and attributes, and Gazelle updates its `srcs` and `deps`. A written dependency that the source uses only by path, as in `tar::Archive`, stays when its name matches. When no name matches, generate stops and names the dependency, unless the path starts at a name the crate itself declares or a `# gazelle:resolve` directive already maps the dependency.
-- Perl: each `.pl` file gets a `perl_binary` named `<file>_bin`. So does a file without an extension in a `bin` or `script` directory when its first line names `perl`, as in `#!/usr/bin/env perl`. A `perl_binary`, `perl_test`, `perl_bench` or `perl_library` you wrote that lists the file stops generate from adding one. When the main file no longer exists, Gazelle removes the `perl_binary`, also when its `visibility` is public. It keeps the target when you added something else, such as `args`, a comment or `# keep`, even if other files in `srcs` still exist. A kept target is broken, and generate prints a line that names it: point it at another file or delete it yourself. To get no binary for a file, add `# gazelle:exclude <file>`.
-- Python: each program gets its own `python_binary` that depends on the library of the file. A program is a file named `main.py` or `__main__.py`, a file that compares `__name__` in a top-level `if`, or a file that calls `main()` at the top level. The binary is named `<file>_bin`. In a directory without an `__init__.py`, a library you renamed gives its name to the binary: the program of a library `server` gets `server_bin`. In a directory with an `__init__.py`, the binary of `main.py` is `<directory>_bin`. A test, a `conftest.py` and an `__init__.py` get no binary. A file with a relative import runs only with `python -m`, so it gets none either, unless it is `main.py`. When the main file no longer exists, Gazelle removes the `python_binary`, also when its `visibility` is public. It keeps the target when you added something else, such as `args`, a comment or `# keep`, even if other files in `srcs` still exist. A kept target is broken, and generate prints a line that names it: point it at another file or delete it yourself. A binary you wrote for the file, or one with other `deps`, stays as it is and stops generate from adding a second one.
+- Perl: each `.pl` file gets a `perl_binary` named `<file>_bin`. So does a file without an extension in a `bin` or `script` directory when its first line names `perl`, as in `#!/usr/bin/env perl`. A `perl_binary`, `perl_test`, `perl_bench` or `perl_library` you wrote that lists the file stops generate from adding one. When the main file no longer exists, Gazelle removes the `perl_binary`, also when its `visibility` is public. It keeps the target when you added something else, such as `args`, a comment or `# keep`, even if other files in `srcs` still exist. A kept target is broken, and generate prints a line that names it: point it at another file or delete it yourself. `deps` you added do not keep it. Generate then prints a line with the `deps` that no generated program in the package has, so you can add them to the new target. To get no binary for a file, add `# gazelle:exclude <file>`.
+- Python: each program gets its own `python_binary` that depends on the library of the file. A program is a file named `main.py` or `__main__.py`, a file that compares `__name__` in a top-level `if`, or a file that calls `main()` at the top level. The binary is named `<file>_bin`. In a directory without an `__init__.py`, a library you renamed gives its name to the binary: the program of a library `server` gets `server_bin`. In a directory with an `__init__.py`, the binary of `main.py` is `<directory>_bin`. A test, a `conftest.py` and an `__init__.py` get no binary. A file with a relative import runs only with `python -m`, so it gets none either, unless it is `main.py`. When the main file no longer exists, Gazelle removes the `python_binary`, also when its `visibility` is public. It keeps the target when you added something else, such as `args`, a comment or `# keep`, even if other files in `srcs` still exist. A kept target is broken, and generate prints a line that names it: point it at another file or delete it yourself. `deps` you added do not keep it. Generate then prints a line with the `deps` that no generated program in the package has, so you can add them to the new target. A binary you wrote for the file, or one with other `deps`, stays as it is and stops generate from adding a second one.
 - JavaScript and TypeScript: each program gets a binary named `<file>_bin`. A program is a file named `main`, such as `main.js` or `main.ts`, a file that starts with `#!/usr/bin/env node`, or a file that `bin` in the nearest `package.json` names. For a `.ts` file, `bin` can also name the `.js` file beside it that the compiler writes. A path into another output folder, such as `dist/cli.js`, matches no source, so start that program with `#!/usr/bin/env node`. A test, a `.tsx` file and a file without an extension get no binary. A TypeScript program that is not named `main`, or that another file in the directory imports, also gets a `typescript_library`, and the binary runs it through `library`. Gazelle removes a `javascript_binary` or `typescript_binary` only when its main file no longer exists, so delete the binary by hand when the file stops being a program. It keeps the binary even then if you added an attribute such as `args`, or if `srcs` is a `glob`, and prints a line that names the missing file. A binary you wrote for the file, or one that you changed to run another file, stays as it is and stops generate from adding a second one. A `.ts` file in the `srcs` of a `typescript_binary` you wrote gets no `typescript_library`. A binary with its own `tsconfig`, `extends`, `transpiler` or `declaration` keeps the file in `srcs`.
 - `android_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.
 
@@ -452,3 +455,34 @@ A file that you list in a rule of the same kind under a name of your own stays t
 To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself.
 
 For a template with another name, such as `base.jinja`, write the `html_template_library` yourself under a name of your own.
+
+### Rules you write yourself
+
+`dx generate` does not write these rules. Add one when you want dx to check files that no other target lists:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "markdown_library", "shell_library")
+
+markdown_library(
+    name = "docs",
+    srcs = ["README.md"],
+    links = ["LICENSE"],
+)
+
+shell_library(
+    name = "scripts",
+    srcs = ["install.sh"],
+)
+```
+
+| Rule | Files |
+| --- | --- |
+| `go_module_library` | `go.mod` |
+| `markdown_library` | `*.md` |
+| `shell_library` | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash` |
+| `starlark_library` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
+| `text_library` | `*.txt` |
+
+In `links`, list the files that your Markdown links to and that are not in `srcs`. A link to a file that neither attribute lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
+
+A `yaml_library` that lists files directly in the `.github/workflows` folder of your repository checks them as GitHub workflows. Other YAML files, such as an `action.yml`, are checked as plain YAML.

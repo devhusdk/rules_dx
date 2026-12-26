@@ -16,6 +16,13 @@ exports_files(
     ],
 )
 
+exports_files(
+    [
+        "dirty.bzl",
+    ],
+    visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
+)
+
 steady_families(name = "policy")
 
 real_source_target(

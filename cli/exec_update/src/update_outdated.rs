@@ -1250,9 +1250,13 @@ fn run_builtins(
         }
     }
     if let Some(ref only) = builtins.pins {
-        let listed = pins::listed(workspace);
         let paths: Vec<String> = if only.is_empty() {
-            listed
+            let listed = pins::listed(workspace);
+            for error in &listed.errors {
+                let file = error.location().map_or(".", Location::file);
+                found.fail(pins::SET, file, error);
+            }
+            listed.paths
         } else {
             only.clone()
         };
@@ -2754,12 +2758,19 @@ pub(crate) mod tests {
 
     #[test]
     fn a_builtin_file_it_cannot_read_is_a_lookup_error_and_an_absent_one_is_not() {
-        let selectors = ["github-actions", "bazel:.bazelversion", "containers"].map(str::to_owned);
+        let selectors = [
+            "github-actions",
+            "bazel:.bazelversion",
+            "containers",
+            "pins",
+        ]
+        .map(str::to_owned);
         let workflow = ".github/workflows/ci.yml";
         let cases = [
             (None, None),
             (Some(workflow), Some(("github-actions", workflow))),
             (Some(".bazelversion"), Some(("bazel", ".bazelversion"))),
+            (Some("php/lang.json"), Some((pins::SET, "php/lang.json"))),
         ];
         for (broken, want) in cases {
             let scratch = dx_test_scratch::tempdir("dx-builtin-unreadable-");
@@ -2786,6 +2797,54 @@ pub(crate) mod tests {
                 found.errors
             );
         }
+    }
+
+    fn pins_errors_and_skips(root: &Path) -> (Vec<String>, Vec<String>) {
+        let (builtins, _) = split_builtin(&[pins::SET.to_owned()]);
+        let mirror = DirFetch(root.join("mirror"));
+        let found = collect(root, &[], &[], &builtins, false, &mirror).found;
+        let errors = found.errors.into_iter().map(|error| error.package);
+        let skips = found.unknown.into_iter().map(|skip| skip.package);
+        (errors.collect(), skips.collect())
+    }
+
+    fn write_ruby_pins(root: &Path) {
+        let pins = r#"{"archives": {"lib": {"urls": []}}}"#;
+        dx_test_scratch::write_file(root, "ruby/pins.json", pins);
+        dx_test_scratch::write_file(root, "ruby/lang.json", r#"{"pins": ["pins.json"]}"#);
+    }
+
+    #[test]
+    fn a_bad_lang_json_is_reported_and_the_pins_of_the_others_are_still_looked_up() {
+        let scratch = dx_test_scratch::tempdir("dx-pins-one-bad-");
+        let root = scratch.path();
+        write_ruby_pins(root);
+        dx_test_scratch::write_file(root, "php/lang.json", "{");
+        dx_test_scratch::write_file(root, "perl/lang.json/child", "");
+        assert_eq!(
+            pins_errors_and_skips(root),
+            (
+                vec!["perl/lang.json".to_owned(), "php/lang.json".to_owned()],
+                vec!["ruby/pins.json#lib".to_owned()]
+            )
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_it_cannot_enter_does_not_fail_the_pins_lookup() {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+        dx_test_scratch::obey_permissions();
+        let scratch = dx_test_scratch::tempdir("dx-pins-shut-");
+        let root = scratch.path();
+        write_ruby_pins(root);
+        symlink("loop", root.join("loop")).expect("loop");
+        let shut = root.join("shut");
+        fs::create_dir_all(&shut).expect("folder");
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).expect("deny");
+        let seen = pins_errors_and_skips(root);
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o700)).expect("allow");
+        assert_eq!(seen, (vec![], vec!["ruby/pins.json#lib".to_owned()]));
     }
 
     #[test]

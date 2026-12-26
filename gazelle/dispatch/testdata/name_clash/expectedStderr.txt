@@ -4,6 +4,7 @@ csharp/taken/Tool.cs gets no csharp_binary "Tool_bin" and is in no other target:
 dart/bin/tool.dart gets no dart_binary "tool" and is in no other target: existing filegroup "tool" in dart/BUILD.bazel has that name; rename or delete it to get the target
 go/taken/main.go gets no go_binary "taken" and is in no other target: existing filegroup "taken" in go/taken/BUILD.bazel has that name; rename or delete it to get the target
 java/taken/Tool.java gets no java_binary "Tool_bin": existing filegroup "Tool_bin" in java/taken/BUILD.bazel has that name; rename or delete it to get the target
+javascript/compiled/main.ts gets no typescript_binary "main_bin": existing javascript_binary "main_bin" in javascript/compiled/BUILD.bazel has that name; rename or delete it to get the target
 javascript/other_main/app.js gets no javascript_binary "app_bin": existing javascript_binary "app_bin" in javascript/other_main/BUILD.bazel has that name; rename or delete it to get the target
 javascript/planned/main.js gets no javascript_binary "main_bin": generated javascript_library "main_bin" (main_bin.js) has that name; rename one of the files
 javascript/taken/main.js gets no javascript_binary "main_bin": existing filegroup "main_bin" in javascript/taken/BUILD.bazel has that name; rename or delete it to get the target

@@ -830,6 +830,32 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a binary keeps a deleted file that its program still includes", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "include(\"table.jl\")\n", "table.jl": "table() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","table.jl","tool.jl"]`}},
+				{Remove: []string{"table.jl"}, Broken: []string{"julia_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: pkg/demo/rows.jl includes pkg/demo/table.jl, which does not exist; fix or delete the target"}, Want: files{"tool_bin.srcs": `["rows.jl","table.jl","tool.jl"]`}},
+				{Write: files{"rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`}},
+			},
+		},
+		{
+			name: "a binary without the missing file its program includes is not broken", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "isfile(\"local.jl\") && include(\"local.jl\")\n(@main)(args) = 0\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+			},
+		},
+		{
+			name: "a deleted julia binary names the deps that no other program has", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\"serve.jl\"],\n    deps = [\"//lib:Cfg\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"serve.jl": "(@main)(args) = 0\n"}, Want: files{"server.deps": `["//lib:Cfg"]`}},
+				{
+					Write: files{"other.jl": "(@main)(args) = 0\n"}, Remove: []string{"serve.jl"}, Want: files{"server": "", "other_bin": "julia_binary"},
+					Lost: []string{"julia_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:Cfg; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
 			name: "a source marked with keep stays in the binary", lang: "julia",
 			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\n        \"extra.jl\",  # keep\n        \"tool.jl\",\n    ],\n    main = \"tool.jl\",\n)\n",
 			steps: []fixture.Step{
@@ -980,6 +1006,48 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
 				{Replace: `main = "tool.py"`, New: "main = \"tool.py\",\n    visibility = [\"//visibility:public\"]", Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "written deps of a deleted binary are named once", lang: "python",
+			build: "python_binary(\n    name = \"server\",\n    main = \"srv.py\",\n    deps = [\"//lib:cfg\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"srv.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"server.deps": `["//lib:cfg"]`}},
+				{
+					Write: files{"web.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Remove: []string{"srv.py"},
+					Want: files{"server": "", "web_bin.main": `"web.py"`},
+					Lost: []string{"python_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:cfg; add them to the new target if it needs them"},
+				},
+				{Want: files{"server": "", "web_bin.main": `"web.py"`}},
+			},
+		},
+		{
+			name: "a main file that TypeScript compiles is there", lang: "javascript",
+			build: "typescript_library(\n    name = \"app\",\n    srcs = [\"app.ts\", \"job.mts\", \"old.cts\", \"view.tsx\"],\n)\n\n" +
+				"javascript_binary(\n    name = \"app_bin\",\n    data = [\":app\"],\n    main = \"app.js\",\n)\n\n" +
+				"javascript_binary(\n    name = \"job_bin\",\n    data = [\":app\"],\n    main = \"job.mjs\",\n)\n\n" +
+				"javascript_binary(\n    name = \"old_bin\",\n    args = [\"--port=1\"],\n    data = [\":app\"],\n    main = \"old.cjs\",\n)\n\n" +
+				"javascript_binary(\n    name = \"view_bin\",\n    args = [\"--port=1\"],\n    data = [\":app\"],\n    main = \"view.js\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"app.ts": "", "job.mts": "", "old.cts": "", "view.tsx": ""},
+					Want:  files{"app_bin.main": `"app.js"`, "job_bin.main": `"job.mjs"`, "old_bin.main": `"old.cjs"`, "view_bin.main": `"view.js"`},
+				},
+				{
+					Remove: []string{"view.tsx"}, Want: files{"app_bin.main": `"app.js"`, "view_bin.main": `"view.js"`},
+					Broken: []string{"javascript_binary \"view_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/view.js does not exist; fix or delete the target"},
+				},
+			},
+		},
+		{
+			name: "only written deps of a program beside its library are named", lang: "d",
+			steps: []fixture.Step{
+				{Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "void main() {}\n"}, Want: files{"run.deps": `[":demo"]`}},
+				{Replace: `deps = [":demo"]`, New: `deps = [":demo", "//lib:cfg"]`, Want: files{"run.deps": `[":demo","//lib:cfg"]`}},
+				{
+					Remove: []string{"run.d"}, Want: files{"demo": "d_library", "run": ""},
+					Lost: []string{"d_binary \"run\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:cfg; add them to the new target if it needs them"},
+				},
 			},
 		},
 		{

@@ -65,13 +65,13 @@ def lang_data_tests(name):
                 {"py": {"platforms": ["linux_x86_64"], "rule_files": ["@r//:py.bzl"], "title": "Py"}},
             ),
             expect_equal(
-                "core_families_keep_classes_defaults_and_file_extensions",
+                "core_families_keep_classes_defaults_and_file_marks",
                 core_families({"quality": [
-                    _ROW | {"aspects": {"lint": ["real_lint_aspect"]}, "file_extensions": [".yml"]},
+                    _ROW | {"aspects": {"lint": ["real_lint_aspect"]}, "file_extensions": [".yml"], "file_names": ["y"]},
                     {"bzl": "b", "classes": ["toml"], "defaults": {"lint": ["taplo"]}, "family": "toml"},
                     {"aspects": {"lint": ["real_lint_aspect"]}, "bzl": "b", "file_names": ["x"]},
                 ]}),
-                {"toml": {"classes": ["toml"], "defaults": {"lint": ["taplo"]}}, "x": {"classes": ["x"], "file_extensions": [".yml"]}},
+                {"toml": {"classes": ["toml"], "defaults": {"lint": ["taplo"]}}, "x": {"classes": ["x"], "file_extensions": [".yml"], "file_names": ["y"]}},
             ),
             expect_equal("a_core_family", _rows_error(_ROW), ""),
             expect_equal("a_core_family_without_classes", _rows_error({"bzl": "b", "family": "x"}), "core_aspects family x needs classes"),

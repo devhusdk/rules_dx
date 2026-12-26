@@ -48,6 +48,9 @@ A wrong digest fails the fetch.
   When the file is gone, generate deletes the `perl_binary`. If you changed
   the target, for example with `args`, it stays, and generate prints a line
   that tells you to fix or delete it.
+  `deps` you added do not keep the target. Generate then prints a line with
+  the `deps` that no generated program in the package has, so you can add them
+  to the new target.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
 - Helper libraries under `t/lib` are not generated.

@@ -280,11 +280,11 @@ func programFiles(file *rule.File, r *rule.Rule) []string {
 	return ExprSources(file, main)
 }
 
-func (e *Entries) goneMains(r *rule.Rule) []string {
+func (e *Entries) goneMains(r *rule.Rule, made func(name string) bool) []string {
 	files := programFiles(e.args.File, r)
 	for i, file := range files {
 		name, local := LocalSource(e.args.Rel, file)
-		if !local || !e.Gone(name) || compiledHere(e.args, name) {
+		if !local || !e.Gone(name) || made(name) {
 			return nil
 		}
 		files[i] = name
@@ -294,7 +294,8 @@ func (e *Entries) goneMains(r *rule.Rule) []string {
 
 func LostProgram(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
 	entries := NewEntries(args, kinds)
-	return func(r *rule.Rule) bool { return len(entries.goneMains(r)) > 0 && !entries.writtenByHand(r) }
+	compiled := func(name string) bool { return compiledHere(args, name) }
+	return func(r *rule.Rule) bool { return len(entries.goneMains(r, compiled)) > 0 && !entries.writtenByHand(r) }
 }
 
 func (e *Entries) writtenByHand(r *rule.Rule) bool {

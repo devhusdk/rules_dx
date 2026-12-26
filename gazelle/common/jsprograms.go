@@ -31,8 +31,6 @@ func (b *packageBins) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-var compiledExts = map[string]string{".ts": ".js", ".mts": ".mjs", ".cts": ".cjs"}
-
 func inPackageBin(c *config.Config, file string) (bool, error) {
 	owner := OwningPackageJSON(c, path.Dir(file))
 	if owner == "" {
@@ -42,11 +40,7 @@ func inPackageBin(c *config.Config, file string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	names := []string{file}
-	ext := path.Ext(file)
-	if compiled := strings.TrimSuffix(file, ext) + compiledExts[ext]; compiledExts[ext] != "" {
-		names = append(names, compiled)
-	}
+	names := append(compiledNames(file), file)
 	return slices.ContainsFunc(pkg.Bin, func(bin string) bool {
 		return bin != "" && slices.Contains(names, path.Join(path.Dir(owner), bin))
 	}), nil
@@ -63,14 +57,10 @@ func (n JSNaming) isProgram(args language.GenerateArgs, src string, content []by
 }
 
 func compiledHere(args language.GenerateArgs, name string) bool {
-	ext := path.Ext(name)
-	stem := strings.TrimSuffix(name, ext)
-	for source, compiled := range compiledExts {
-		if compiled == ext && sourceOnDisk(args.Dir, stem+source) {
-			return true
-		}
-	}
-	return (ext == ".js" || ext == ".jsx") && sourceOnDisk(args.Dir, stem+".tsx")
+	stem := strings.TrimSuffix(name, path.Ext(name))
+	return slices.ContainsFunc(JSModuleExts, func(ext string) bool {
+		return slices.Contains(compiledNames(stem+ext), name) && sourceOnDisk(args.Dir, stem+ext)
+	})
 }
 
 func JSBinaryHolder(args language.GenerateArgs, kind, binary, src string, manages func(*rule.Rule) bool) (holder *rule.Rule, covered bool) {

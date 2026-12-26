@@ -43,7 +43,7 @@ func listedByPackage(args language.GenerateArgs) (bool, error) {
 	return false, nil
 }
 
-func packagePrograms(args language.GenerateArgs) ([]common.Program, error) {
+func packagePrograms(args language.GenerateArgs, kinds map[string]rule.KindInfo) ([]common.Program, error) {
 	sources := make(map[string]source)
 	read := func(src string) (source, error) {
 		if parsed, ok := sources[src]; ok {
@@ -71,7 +71,7 @@ func packagePrograms(args language.GenerateArgs) ([]common.Program, error) {
 			return nil, err
 		}
 		p := common.Program{Source: src, Binary: common.BinaryName(target)}
-		if err = addSource(&p, args, src, read); err != nil {
+		if err = addSource(&p, args, kinds, src, read); err != nil {
 			return nil, err
 		}
 		slices.Sort(p.Srcs)
@@ -86,7 +86,7 @@ func packagePrograms(args language.GenerateArgs) ([]common.Program, error) {
 	return programs, nil
 }
 
-func addSource(p *common.Program, args language.GenerateArgs, src string, read func(src string) (source, error)) error {
+func addSource(p *common.Program, args language.GenerateArgs, kinds map[string]rule.KindInfo, src string, read func(src string) (source, error)) error {
 	parsed, err := read(src)
 	if err != nil {
 		return err
@@ -101,14 +101,27 @@ func addSource(p *common.Program, args language.GenerateArgs, src string, read f
 			return nil
 		case strings.Contains(file, "/") || !common.IsFile(args.Config, path.Join(args.Rel, file)):
 			p.Blocked = fmt.Sprintf("%s includes %q, which is not a file in the same folder; write the %s by hand", src, included.file, BinaryKind)
+			noticeMissingInclude(args, kinds, *p, src, file)
 			return nil
 		default:
-			if err = addSource(p, args, file, read); err != nil || p.Blocked != "" {
+			if err = addSource(p, args, kinds, file, read); err != nil || p.Blocked != "" {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func noticeMissingInclude(args language.GenerateArgs, kinds map[string]rule.KindInfo, p common.Program, src, file string) {
+	if args.File == nil || !common.NewEntries(args, kinds).Gone(file) {
+		return
+	}
+	for _, r := range args.File.Rules {
+		srcs := common.LocalSources(args.File, r, "srcs")
+		if r.Kind() == BinaryKind && slices.Contains(srcs, p.Source) && slices.Contains(srcs, file) {
+			common.NoticeBroken(args.File, r, fmt.Sprintf("%s includes %s, which does not exist", path.Join(args.Rel, src), path.Join(args.Rel, file)))
+		}
+	}
 }
 
 func planPrograms(args language.GenerateArgs, kinds map[string]rule.KindInfo, programs []common.Program) []common.PlannedRule {

@@ -1,8 +1,9 @@
 use dx_error::stdio::counted;
 use dx_process_core::capture::git_ignores_none;
 use generation_result::proto::{
-    AncestorOwned, Edit, FileResult, Fix, GenerationError, GenerationManifest, IgnoredImport,
-    MissingMain, Mode, Modification, NameTaken, Scope, UnusedDirective, WriteOutcome, file_result,
+    AncestorOwned, BuildNotice, Edit, FileResult, Fix, GenerationError, GenerationManifest,
+    IgnoredImport, Mode, Modification, NameTaken, Scope, UnusedDirective, WriteOutcome,
+    file_result,
 };
 use serde::Deserialize;
 use serde::de::Error;
@@ -124,7 +125,9 @@ struct IntendedPayload {
     #[serde(default)]
     ignored_imports: Vec<IntendedIgnored>,
     #[serde(default)]
-    missing_mains: Vec<IntendedMissingMain>,
+    lost_deps: Vec<IntendedBuildNotice>,
+    #[serde(default)]
+    missing_mains: Vec<IntendedBuildNotice>,
     mode: String,
     #[serde(default)]
     names_taken: Vec<IntendedNameTaken>,
@@ -137,9 +140,19 @@ struct IntendedPayload {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct IntendedMissingMain {
+struct IntendedBuildNotice {
     message: String,
     path: String,
+}
+
+impl From<IntendedBuildNotice> for BuildNotice {
+    #[inline]
+    fn from(item: IntendedBuildNotice) -> Self {
+        Self {
+            path: item.path,
+            message: item.message,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -394,14 +407,8 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         })
         .collect();
 
-    let missing_mains = payload
-        .missing_mains
-        .into_iter()
-        .map(|item| MissingMain {
-            path: item.path,
-            message: item.message,
-        })
-        .collect();
+    let missing_mains = payload.missing_mains.into_iter().map(Into::into).collect();
+    let lost_deps = payload.lost_deps.into_iter().map(Into::into).collect();
 
     let unused_directives = payload
         .unused_directives
@@ -455,6 +462,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         ancestor_owned,
         names_taken,
         missing_mains,
+        lost_deps,
         unused_directives,
     };
     generation_result::validate(&manifest).map_err(FinalizeError::Invalid)?;

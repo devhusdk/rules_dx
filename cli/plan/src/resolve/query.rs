@@ -211,7 +211,14 @@ mod tests {
         let referenced = "ERROR: /o/external/hub/BUILD.bazel:2:6: no such package '@@crate//': java.io.IOException: Failed to download repository @@crate: download is disabled. and referenced by '@@hub//:tool'\nERROR: Evaluation of query failed\n";
         let loaded = "ERROR: /o/external/bazel_tools/tools/build_defs/repo/http.bzl:203:45: An error occurred during the fetch of repository 'rules_pkg+':\nError in download_and_extract: java.io.IOException: Failed to download repository @@rules_pkg+: download is disabled.\nERROR: no such package '@@rules_pkg+//pkg': java.io.IOException: Failed to download repository @@rules_pkg+: download is disabled.\n";
         let both = format!("{referenced}{loaded}");
-        let cases: [(&str, &str, &[&str], &[&str]); 3] = [
+        let coloured = FakeQuery::coloured(&both);
+        let cases: [(&str, &str, &[&str], &[&str]); 4] = [
+            (
+                "coloured",
+                &coloured,
+                &["--target_pattern_file=", "--repo=@@rules_pkg+"],
+                &[],
+            ),
             (
                 "user",
                 referenced,

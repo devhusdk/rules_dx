@@ -878,6 +878,9 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	result := language.GenerateResult{}
 	if hasLib {
 		MarkFixtureTestonly(args, lib.rule)
+		if spec.Binaries != nil {
+			MarkProgramLibrary(lib.rule)
+		}
 		result.Gen = append(result.Gen, lib.rule)
 		result.Imports = append(result.Imports, spec.Wrap(lib.imports))
 	}

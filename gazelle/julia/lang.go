@@ -123,7 +123,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if err != nil {
 		return fail(err)
 	}
-	programs, err := packagePrograms(args)
+	programs, err := packagePrograms(args, kinds)
 	if err != nil {
 		return fail(err)
 	}

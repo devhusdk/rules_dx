@@ -123,8 +123,8 @@ func adoption(args language.GenerateArgs, owners *common.Owners) common.Adoption
 				out.Partial = out.Partial || computedLoad.Match(file.Content)
 				out.Mentioned = append(out.Mentioned, mentionedFiles(args.Rel, file.Name, file.Content)...)
 				for _, d := range directives {
-					if strings.HasPrefix(d.URI, packageScheme) {
-						name, _, _ := strings.Cut(strings.TrimPrefix(d.URI, packageScheme), "/")
+					if rest, ok := strings.CutPrefix(d.URI, packageScheme); ok {
+						name, _, _ := strings.Cut(rest, "/")
 						refs = append(refs, common.ImportRef{Spec: d.URI, Root: name})
 						continue
 					}

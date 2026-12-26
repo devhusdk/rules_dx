@@ -13,7 +13,7 @@ load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
 load("//ocaml/private/rules:providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
-load(":defs.bzl", "OCAML_COMPATIBLE_WITH")
+load(":kwargs.bzl", "OCAML_NATIVE_COMPATIBLE_WITH")
 
 visibility("public")
 
@@ -293,13 +293,13 @@ _dx_dune_library = rule(
 )
 
 def dx_dune_bootstrap(name, **kwargs):
-    """Builds the dune executable; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_bootstrap(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))
+    """Builds the dune executable; the cells with native code are always appended to target_compatible_with."""
+    _dx_dune_bootstrap(name = name, **dx_language_kwargs(kwargs, OCAML_NATIVE_COMPATIBLE_WITH))
 
 def dx_dune_build(name, **kwargs):
-    """Builds one dune workspace executable; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_build(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))
+    """Builds one dune workspace executable; the cells with native code are always appended to target_compatible_with."""
+    _dx_dune_build(name = name, **dx_language_kwargs(kwargs, OCAML_NATIVE_COMPATIBLE_WITH))
 
 def ocaml_dune_library(name, **kwargs):
-    """Builds a dune library package; the OCaml cells are always appended to target_compatible_with."""
-    _dx_dune_library(name = name, **dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH))
+    """Builds a dune library package; the cells with native code are always appended to target_compatible_with."""
+    _dx_dune_library(name = name, **dx_language_kwargs(kwargs, OCAML_NATIVE_COMPATIBLE_WITH))

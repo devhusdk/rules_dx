@@ -88,7 +88,7 @@ fn the_eslint_packages_stay_as_long_as_eslint_is_on() {
     dx_atomic_fs::replace_pointer(&store, &packages, kind).expect("link");
     assert_eq!(sync(), SyncReport::default());
     assert!(packages.is_dir());
-    add_tag(&dir, "");
+    add_tag(&dir, "dx.tools(language = \"javascript\", lint = [])");
     let _last = sync();
     assert!(!root.join(".cache/dx/config/eslint").exists());
     assert!(store.join("kept.txt").is_file());

@@ -1,12 +1,11 @@
 """CloudFormation template ownership for dx lint."""
 
-load("//core:wrapper.bzl", "dx_source_library")
+load("//cloudformation/private/quality:checks.bzl", "CLOUDFORMATION_CHECKS")
+load("//core:wrapper.bzl", "dx_declare_checked")
+load(":library.bzl", _cloudformation_library = "cloudformation_library")
 
 visibility(["//cloudformation"])
 
-cloudformation_library = dx_source_library(
-    "cloudformation",
-    ["yaml", "yml", "json", "template"],
-    "CloudFormation template",
-    schemas = True,
-)
+def cloudformation_library(name, **kwargs):
+    """Owns the CloudFormation template files of one package for dx quality."""
+    dx_declare_checked(_cloudformation_library, name = name, checks = CLOUDFORMATION_CHECKS, **kwargs)

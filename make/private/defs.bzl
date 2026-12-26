@@ -1,11 +1,11 @@
 """Make source ownership for dx quality."""
 
-load("//core/quality:sources.bzl", "named_source_library")
+load("//core:wrapper.bzl", "dx_declare_checked")
+load("//make/private/quality:checks.bzl", "MAKE_CHECKS")
+load(":library.bzl", _make_library = "make_library")
 
 visibility(["//make"])
 
-make_library = named_source_library(
-    "make",
-    doc = "Owns the Makefiles of one package for dx lint (checkmake) and dx format (mbake).",
-    srcs_doc = "Makefiles of this package: Makefile, makefile, GNUmakefile or *.mk.",
-)
+def make_library(name, **kwargs):
+    """Owns the Makefiles of one package for dx lint (checkmake) and dx format (mbake)."""
+    dx_declare_checked(_make_library, name = name, checks = MAKE_CHECKS, **kwargs)

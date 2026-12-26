@@ -1,6 +1,7 @@
 """Cases where the real aspect and runner run on a fixture and the result file is checked."""
 
 load(":real_result_cases_beam.bzl", "BEAM_CASES")
+load(":real_result_cases_check_targets.bzl", "CHECK_TARGET_CASES")
 load(":real_result_cases_config.bzl", "CONFIG_CASES")
 load(":real_result_cases_dependencies.bzl", "DEPENDENCY_CASES")
 load(":real_result_cases_docs.bzl", "DOCS_CASES")
@@ -35,7 +36,8 @@ def real_result_cases(name):
     """Instantiates every real-result case and a test_suite named name over them."""
     if not REAL_RESULT_CASES:
         fail("REAL_RESULT_CASES is empty")
-    for case in REAL_RESULT_CASES:
+    cases = REAL_RESULT_CASES + CHECK_TARGET_CASES
+    for case in cases:
         real_result_test(
             name = case["name"],
             target = case["target"],
@@ -51,4 +53,4 @@ def real_result_cases(name):
             windows_x86_64 = case.get("windows_x86_64", False),
             windows_arm64 = case.get("windows_arm64", False),
         )
-    native.test_suite(name = name, tests = [":" + case["name"] for case in REAL_RESULT_CASES])
+    native.test_suite(name = name, tests = [":" + case["name"] for case in cases])

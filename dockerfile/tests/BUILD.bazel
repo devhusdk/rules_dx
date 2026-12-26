@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
 
@@ -26,6 +27,19 @@ failure_test(
     expected_failure_substring = "'Dockerfile-dev' is not a Dockerfile name; accepted names: Dockerfile, Containerfile, Dockerfile.*, Containerfile.*, *.Dockerfile, *.dockerfile, *.Containerfile, *.containerfile",
     tags = ["row:dockerfile"],
     target = ":bad_name",
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [
+            "dockerfile",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "app",
 )
 
 real_source_target(

@@ -8,6 +8,10 @@ pub mod severity;
 mod severity_gen {
     include!(env!("DX_SEVERITY_GEN"));
 }
+pub mod suppression_guard;
+mod suppression_guard_gen {
+    include!(env!("DX_SUPPRESSION_GUARD_GEN"));
+}
 pub mod zig_guard;
 
 use line_index::LineIndex;

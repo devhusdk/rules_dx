@@ -1,12 +1,13 @@
 """Quality tool rows for the swift family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "markers", "own_guard", "row", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "swiftc",
+        suppressions = NO_MARKERS,
         adapters = {"typecheck": ["swift"]},
         support = [
             row(
@@ -20,6 +21,7 @@ TOOLS = [
     ),
     tool(
         id = "swift_format",
+        suppressions = unguarded(["swift-format-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["swift"]},
         config = config(suffixes = [".swift-format", ".json"], ships_config = True),
         support = [
@@ -35,6 +37,7 @@ TOOLS = [
     ),
     tool(
         id = "swift_lint",
+        suppressions = markers(["swift-format-ignore"], [".swift"]),
         adapters = {"lint": ["swift"]},
         config = config(suffixes = [".swift-format", ".json"], ships_config = True),
         support = [
@@ -49,6 +52,7 @@ TOOLS = [
     ),
     tool(
         id = "swiftlint",
+        suppressions = own_guard("blanket_disable_command"),
         adapters = {"lint": ["swift"]},
         concerns = {"lint": "likely_bugs"},
         config = config(suffixes = [".yml"], ships_config = True),

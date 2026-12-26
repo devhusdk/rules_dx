@@ -94,11 +94,16 @@ func NoticeMissingMains(args language.GenerateArgs) {
 }
 
 func NoticeBroken(file *rule.File, r *rule.Rule, reason string) {
+	noticeMain(file, r, "is broken: "+reason+"; fix or delete the target")
+}
+
+func NoticeStays(file *rule.File, r *rule.Rule, reason string) {
+	noticeMain(file, r, "stays: "+reason+"; delete the target if nothing needs it")
+}
+
+func noticeMain(file *rule.File, r *rule.Rule, text string) {
 	buildFile := fileBuildPath(file)
-	missingMains.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
-		"%s %q in %s is broken: %s; fix or delete the target",
-		r.Kind(), r.Name(), buildFile, reason,
-	)})
+	missingMains.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf("%s %q in %s %s", r.Kind(), r.Name(), buildFile, text)})
 }
 
 const programLibraryKey = "dx_program_library"

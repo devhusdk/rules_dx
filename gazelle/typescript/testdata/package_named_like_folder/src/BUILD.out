@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_binary")
+
+typescript_binary(
+    name = "main_bin",
+    srcs = ["main.ts"],
+    main = "main.ts",
+    deps = ["//:node_modules/react"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

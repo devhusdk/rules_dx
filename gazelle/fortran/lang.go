@@ -1,6 +1,7 @@
 package fortran
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
 
@@ -79,7 +80,7 @@ func readDirectory(args language.GenerateArgs, rep common.Reporter) *directory {
 		}
 		facts := d.facts(content)
 		for _, ref := range facts.includes {
-			d.included[filepath.Clean(ref.name)] = true
+			d.included[path.Clean(ref.name)] = true
 		}
 		d.uses[name] = facts.uses
 		d.helpers[name] = IsTestSource(name) && len(facts.modules) > 0 && !facts.program
@@ -124,7 +125,7 @@ func (d *directory) setHeaders(r *rule.Rule, contents map[string][]byte) error {
 	for src, content := range contents {
 		refs[src] = slices.DeleteFunc(names(d.facts(content).includes), entries.Gone)
 	}
-	return entries.SetFileRefs(r, "hdrs", nil, refs)
+	return entries.SetFileRefs(r, "hdrs", nil, refs, nil)
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {

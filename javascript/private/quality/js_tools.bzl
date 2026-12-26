@@ -1,12 +1,13 @@
 """Quality tool rows for the js family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "biome",
+        suppressions = markers(["biome-ignore"], [".cjs", ".css", ".cts", ".js", ".json", ".jsonc", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]),
         adapters = {
             "format": ["javascript", "json", "jsonc", "jsx", "typescript", "tsx"],
             "lint": ["javascript", "json", "jsonc", "jsx", "typescript", "tsx"],
@@ -19,8 +20,6 @@ TOOLS = [
             root_key = "root",
             stage_native = True,
             ships_config = True,
-            suppressions = ["biome-ignore"],
-            suppression_extensions = [".cjs", ".css", ".cts", ".js", ".json", ".jsonc", ".jsx", ".mjs", ".mts", ".ts", ".tsx"],
             references = ["json:extends"],
             rule_keys = ["linter.rules"],
         ),
@@ -75,6 +74,7 @@ TOOLS = [
     ),
     tool(
         id = "eslint",
+        suppressions = markers(["eslint-disable"], [".astro", ".cjs", ".cts", ".js", ".jsx", ".mdx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"]),
         adapters = {"lint": ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"]},
         config = config(
             suffixes = [".js", ".mjs", ".cjs"],
@@ -94,8 +94,6 @@ TOOLS = [
             init_order = 2,
             family = "js",
             ships_config = True,
-            suppressions = ["eslint-disable"],
-            suppression_extensions = [".astro", ".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".svelte", ".ts", ".tsx", ".vue"],
         ),
         severity = severity(default = "warning", categories = {"security/": "error"}),
         support = [
@@ -139,6 +137,7 @@ TOOLS = [
     ),
     tool(
         id = "remark",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["mdx"]},
         config = config(suffixes = [".json"], ships_config = True, binds_base = False),
         support = [
@@ -152,6 +151,7 @@ TOOLS = [
     ),
     tool(
         id = "stylelint",
+        suppressions = markers(["stylelint-disable"], [".css", ".less", ".scss"]),
         adapters = {"lint": ["css", "less", "scss"]},
         config = config(
             suffixes = [".json"],
@@ -160,8 +160,6 @@ TOOLS = [
             init_order = 4,
             extensions = [".css"],
             ships_config = True,
-            suppressions = ["stylelint-disable"],
-            suppression_extensions = [".css", ".less", ".scss"],
         ),
         severity = severity(default = "warning"),
         support = [
@@ -175,6 +173,7 @@ TOOLS = [
     ),
     tool(
         id = "tsc",
+        suppressions = own_guard("@typescript-eslint/ban-ts-comment"),
         adapters = {
             "typecheck": ["astro", "javascript", "jsx", "mdx", "svelte", "tsx", "typescript", "vue"],
         },

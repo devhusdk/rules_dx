@@ -106,6 +106,7 @@ type targetImports struct {
 	production    []string
 	test          []string
 	mirrorPaths   []string
+	mirrorDirs    map[string]string
 	pathRefs      []string
 	pathRefsTest  []string
 	shadowedRefs  []string

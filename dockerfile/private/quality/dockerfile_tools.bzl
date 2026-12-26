@@ -1,12 +1,13 @@
 """Quality tool rows for the dockerfile family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "hadolint",
+        suppressions = own_guard("guard/reasonless_ignore"),
         adapters = {"lint": ["dockerfile"]},
         config = config(suffixes = [".yaml", ".yml"], ships_config = True),
         severity = severity(default = "warning", categories = {

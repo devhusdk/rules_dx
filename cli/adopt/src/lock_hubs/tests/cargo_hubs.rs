@@ -1,23 +1,184 @@
-use super::{blocks, expand, hub_block, plan, planned};
+use super::{MODULE, blocks, expand, hub_block, new_text, plan, planned};
+use crate::lock_hubs::lookup::hub_of;
 use crate::lock_hubs::tags::{string, tag};
-use crate::lock_hubs::{MODULE_FILE, plan_lock_hubs};
+use crate::lock_hubs::{LockHubs, MODULE_FILE, in_dir, plan_lock_hubs};
 use crate::version::repo_text;
-use dx_module_bazel::{Arg, ModuleFile};
+use dx_module_bazel::{Arg, ModuleFile, NewTag};
 use dx_platforms::RUST_TRIPLES;
 use dx_test_scratch::{tempdir, write};
+use std::path::Path;
+
+const PACKAGE: &str = "[package]\nname = \"app\"\n";
+const WORKSPACE: &str = "[workspace]\nmembers = []\n";
+
+fn from_cargo(name: &str, package: &str) -> NewTag {
+    tag(
+        "from_cargo",
+        vec![
+            ("name", string(name)),
+            (
+                "cargo_lock",
+                string(&format!("{package}:{}", expand("<cargo:lock>"))),
+            ),
+            (
+                "cargo_toml",
+                string(&format!("{package}:{}", expand("<cargo:manifest>"))),
+            ),
+            ("incompatible_no_root_alias_targets", Arg::Bool(true)),
+            ("incompatible_no_root_crate_data", Arg::Bool(true)),
+            (
+                "platform_triples",
+                Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
+            ),
+        ],
+    )
+}
+
+fn plan_in(root: &Path, module: &str, crates: &[(&str, &str)]) -> LockHubs {
+    write(root, MODULE_FILE, module).unwrap();
+    for &(folder, manifest) in crates {
+        write(root, &in_dir(folder, expand("<cargo:lock>")), "").unwrap();
+        write(root, &in_dir(folder, expand("<cargo:manifest>")), manifest).unwrap();
+    }
+    plan_lock_hubs(&crate::SourceTree::changing(root)).expect("plan")
+}
 
 #[test]
-fn an_extra_cargo_lock_is_reported_not_wired() {
-    let hubs = plan(&[
-        (expand("tools/<cargo:lock>"), ""),
-        (expand("tools/<cargo:manifest>"), ""),
-    ]);
-    assert_eq!(hubs.edit, None);
+fn every_cargo_lock_gets_a_hub_of_its_own() {
+    let dir = tempdir("lock_hubs_cargo_folders");
+    let hubs = plan_in(
+        dir.path(),
+        MODULE,
+        &[
+            ("", "[workspace]\nexclude = [\"bindings\"]\n"),
+            ("bindings/node", PACKAGE),
+            ("bindings/python", PACKAGE),
+            ("tools", WORKSPACE),
+        ],
+    );
+    assert_eq!(hubs.notes, Vec::<String>::new());
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "cargo",
+            vec![
+                from_cargo("crates", "//"),
+                from_cargo("crates_bindings_node", "//bindings/node"),
+                from_cargo("crates_bindings_python", "//bindings/python"),
+                from_cargo("crates_tools", "//tools"),
+            ],
+            &[
+                "crates",
+                "crates_bindings_node",
+                "crates_bindings_python",
+                "crates_tools",
+            ],
+        )]
+    );
+    assert_eq!(
+        plan_in(dir.path(), new_text(&hubs), &[]),
+        LockHubs::default()
+    );
+}
+
+#[test]
+fn a_cargo_folder_hub_takes_a_free_name() {
+    let dir = tempdir("lock_hubs_cargo_names");
+    let cargo = hub_of("cargo").expect("hub");
+    let module = format!(
+        "{MODULE}bazel_dep(name = \"crates_web\", version = \"1.0.0\")\ncargo = use_extension(\"{}\", \"cargo\")\ncargo.from_cargo(name = \"crates_a_b\", cargo_lock = \"//old:{}\")\n",
+        cargo.extension,
+        expand("<cargo:lock>"),
+    );
+    let hubs = plan_in(
+        dir.path(),
+        &module,
+        &[
+            ("a/b", PACKAGE),
+            ("a_b", PACKAGE),
+            ("old", PACKAGE),
+            ("web", PACKAGE),
+        ],
+    );
+    assert_eq!(hubs.notes, Vec::<String>::new());
+    let file = ModuleFile::parse(new_text(&hubs)).expect("module");
+    let locks: Vec<(&str, Option<String>)> = file
+        .cargo_hubs()
+        .expect("hubs")
+        .iter()
+        .map(|hub| (hub.name, hub.cargo_lock.map(str::to_owned)))
+        .collect();
+    let label = |package: &str| Some(format!("//{package}:{}", expand("<cargo:lock>")));
+    assert_eq!(
+        locks,
+        [
+            ("crates_a_b", label("old")),
+            ("crates_a_b_2", label("a/b")),
+            ("crates_a_b_3", label("a_b")),
+            ("crates_web_2", label("web")),
+        ]
+    );
+}
+
+#[test]
+fn a_cargo_lock_that_cargo_does_not_read_gets_a_note() {
+    let dir = tempdir("lock_hubs_cargo_member");
+    let hubs = plan_in(
+        dir.path(),
+        MODULE,
+        &[
+            ("rs", "[workspace]\nmembers = [\"app\"]\n"),
+            ("rs/app", PACKAGE),
+        ],
+    );
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "cargo",
+            vec![from_cargo("crates_rs", "//rs")],
+            &["crates_rs"],
+        )]
+    );
     assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
     assert!(
-        hubs.notes[0].contains(expand("tools/<cargo:lock>")),
+        hubs.notes[0].contains(expand("rs/app/<cargo:lock>"))
+            && hubs.notes[0].contains(expand("rs/<cargo:manifest>")),
         "{:?}",
         hubs.notes
+    );
+}
+
+#[test]
+fn a_broken_cargo_folder_does_not_stop_the_others() {
+    let dir = tempdir("lock_hubs_cargo_broken");
+    let hubs = plan_in(
+        dir.path(),
+        MODULE,
+        &[("broken", "[package\n"), ("tools", PACKAGE)],
+    );
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "cargo",
+            vec![from_cargo("crates_tools", "//tools")],
+            &["crates_tools"],
+        )]
+    );
+    assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
+    assert!(
+        hubs.notes[0].contains(expand("broken/<cargo:lock>")),
+        "{:?}",
+        hubs.notes
+    );
+}
+
+#[test]
+fn a_vendored_crate_gets_no_hub() {
+    let dir = tempdir("lock_hubs_cargo_vendored");
+    write(dir.path(), "vendor/itoa/.cargo-checksum.json", "{}").unwrap();
+    assert_eq!(
+        plan_in(dir.path(), MODULE, &[("vendor/itoa", PACKAGE)]),
+        LockHubs::default()
     );
 }
 
@@ -70,21 +231,14 @@ fn cargo_lock_gets_a_crates_hub_on_the_workspace_manifest() {
         (expand("app/<cargo:manifest>"), ""),
     ]);
     let blocks = planned(&hubs);
-    let from_cargo = tag(
-        "from_cargo",
-        vec![
-            ("name", string("crates")),
-            ("cargo_lock", string(expand("//:<cargo:lock>"))),
-            ("cargo_toml", string(expand("//:<cargo:manifest>"))),
-            ("incompatible_no_root_alias_targets", Arg::Bool(true)),
-            ("incompatible_no_root_crate_data", Arg::Bool(true)),
-            (
-                "platform_triples",
-                Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
-            ),
-        ],
+    assert_eq!(
+        blocks,
+        [hub_block(
+            "cargo",
+            vec![from_cargo("crates", "//")],
+            &["crates"]
+        )]
     );
-    assert_eq!(blocks, [hub_block("cargo", vec![from_cargo], &["crates"])]);
     assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
 }
 

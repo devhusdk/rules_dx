@@ -6,7 +6,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::Instant;
 
 use dx_module_bazel::local_rules_dx;
@@ -28,6 +28,18 @@ pub struct Repo {
     pub url: String,
     pub commit: String,
     pub languages: Vec<String>,
+    #[serde(default)]
+    pub expect_findings: Option<String>,
+    #[serde(default)]
+    pub user_steps: Vec<UserStep>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UserStep {
+    pub path: String,
+    pub line: String,
+    pub reason: String,
 }
 
 impl Repo {
@@ -45,6 +57,7 @@ pub enum Step {
     Init,
     Generate,
     Check,
+    Build,
     Test,
 }
 
@@ -55,6 +68,7 @@ impl Step {
             Self::Init => "init",
             Self::Generate => "generate",
             Self::Check => "check",
+            Self::Build => "build",
             Self::Test => "test",
         }
     }
@@ -69,6 +83,8 @@ pub struct StepResult {
     pub warm_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub errors: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -84,6 +100,8 @@ pub struct RepoResult {
     pub commit: String,
     pub languages: Vec<String>,
     pub passed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expect_findings: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_failing_step: Option<Step>,
     pub steps: Vec<StepResult>,
@@ -115,15 +133,60 @@ pub struct Runner {
     pub step_timeout: Duration,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Deserialize)]
 struct Event {
-    #[serde(default, rename = "event")]
-    kind: String,
+    #[serde(rename = "event")]
+    name: String,
     #[serde(default)]
     severity: String,
     code: Option<String>,
     tool: Option<String>,
     message: Option<String>,
+    kind: Option<String>,
+    path: Option<String>,
+    fix: Option<Fix>,
+    target: Option<String>,
+    category: Option<String>,
+    effect: Option<String>,
+    reason: Option<String>,
+    exit_code: Option<i32>,
+    results_complete: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct Fix {
+    path: String,
+    directive: String,
+}
+
+impl Event {
+    fn is_failure(&self) -> bool {
+        matches!(self.name.as_str(), "error" | "build_failure")
+    }
+
+    fn text(&self) -> String {
+        let source = [&self.code, &self.tool]
+            .into_iter()
+            .flatten()
+            .next()
+            .unwrap_or(&self.name);
+        let detail = self.message.as_ref().or(self.category.as_ref());
+        let detail = detail.map_or("no message", String::as_str);
+        if self.name == "build_failure" {
+            let target = self.target.as_deref().unwrap_or("an unknown target");
+            return format!("build_failure: {target}: {detail}");
+        }
+        format!("{source}: {detail}")
+    }
+}
+
+enum Rule<'own> {
+    ExitCode,
+    Events,
+    Findings {
+        own: &'own BTreeSet<String>,
+        expected: bool,
+    },
 }
 
 struct Log {
@@ -180,6 +243,14 @@ pub fn parse_list(text: &str) -> Result<Vec<Repo>, String> {
             .find(|language| !known.contains(language.as_str()))
         {
             return Err(format!("{url}: rules_dx has no language {language}"));
+        }
+        if repo
+            .expect_findings
+            .iter()
+            .chain(repo.user_steps.iter().map(|step| &step.reason))
+            .any(|reason| reason.trim().is_empty())
+        {
+            return Err(format!("{url}: an exception has no reason"));
         }
     }
     Ok(repos)
@@ -260,21 +331,44 @@ impl Report {
         text.extend(self.languages.iter().map(|(language, result)| {
             format!("| {language} | {} of {} |\n", result.passed, result.repos)
         }));
+        for repo in &self.repos {
+            for step in &repo.steps {
+                text.extend(step.errors.iter().map(|(kind, messages)| {
+                    let lines = messages
+                        .iter()
+                        .map(|message| format!("    {}", one_line(message)))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    format!(
+                        "\n## {}: {} {kind} from {}\n\n{lines}\n",
+                        repo.name,
+                        messages.len(),
+                        step.step.name(),
+                    )
+                }));
+            }
+        }
         text
     }
 }
 
 fn outcome(repo: &RepoResult) -> String {
     let Some(failed) = repo.steps.iter().find(|step| !step.passed) else {
-        return "passes".to_owned();
+        return repo.expect_findings.as_ref().map_or_else(
+            || "passes".to_owned(),
+            |reason| format!("passes with expected findings: {}", cell(reason)),
+        );
     };
     let failure = failed.failure.as_deref().unwrap_or("no message");
-    let cell = failure
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace('|', "\\|");
-    format!("`{}` fails: {cell}", failed.step.name())
+    format!("`{}` fails: {}", failed.step.name(), cell(failure))
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn cell(text: &str) -> String {
+    one_line(text).replace('|', "\\|")
 }
 
 fn seconds(millis: u64) -> String {
@@ -336,27 +430,38 @@ impl Runner {
                 workspace,
                 Step::Init,
                 &["init", "--apply", "--no-generate"],
+                &Rule::ExitCode,
             )?);
         }
         let fetched = if passed(&steps) {
             self.use_checkout(workspace)?;
-            steps.push(self.dx(
-                repo,
-                workspace,
-                Step::Generate,
-                &["generate", "--apply", "--output=json"],
-            )?);
+            steps.push(self.generate(repo, workspace)?);
             if passed(&steps) {
-                for (step, args) in [
+                let own = self.own_files(workspace)?;
+                let findings = Rule::Findings {
+                    own: &own,
+                    expected: repo.expect_findings.is_some(),
+                };
+                for (step, args, rule) in [
                     (
                         Step::Check,
-                        ["check", "--apply", "--output=json"].as_slice(),
+                        ["check", "--apply", "--output=json", "--max-findings=0"].as_slice(),
+                        &findings,
                     ),
-                    (Step::Test, ["test", "--output=json"].as_slice()),
+                    (
+                        Step::Build,
+                        ["build", "--output=json"].as_slice(),
+                        &Rule::Events,
+                    ),
+                    (
+                        Step::Test,
+                        ["test", "--output=json"].as_slice(),
+                        &Rule::Events,
+                    ),
                 ] {
-                    let cold = self.dx(repo, workspace, step, args)?;
+                    let cold = self.dx(repo, workspace, step, args, rule)?;
                     steps.push(if cold.passed {
-                        let warm = self.dx(repo, workspace, step, args)?;
+                        let warm = self.dx(repo, workspace, step, args, rule)?;
                         StepResult {
                             passed: warm.passed,
                             warm_ms: Some(warm.cold_ms),
@@ -383,6 +488,7 @@ impl Runner {
             commit: repo.commit.clone(),
             languages: repo.languages.clone(),
             passed: passed(&steps),
+            expect_findings: repo.expect_findings.clone(),
             first_failing_step: steps.iter().find(|step| !step.passed).map(|step| step.step),
             steps,
             fetched,
@@ -415,7 +521,81 @@ impl Runner {
                 let _configured: &mut Command = command.args(args);
                 command
             }),
+            &Rule::ExitCode,
         )
+    }
+
+    fn generate(&self, repo: &Repo, workspace: &Workspace) -> Result<StepResult, String> {
+        let run = || {
+            self.dx(
+                repo,
+                workspace,
+                Step::Generate,
+                &["generate", "--apply", "--output=json"],
+                &Rule::Events,
+            )
+        };
+        let mut result = run()?;
+        let mut events = self.events(repo, Step::Generate)?;
+        if !repo.user_steps.is_empty() {
+            let asked = |step: &&UserStep| {
+                events
+                    .iter()
+                    .filter(|event| event.is_failure())
+                    .filter_map(|event| event.fix.as_ref())
+                    .any(|fix| fix.path == step.path && fix.directive == step.line)
+            };
+            if let Some(step) = repo.user_steps.iter().find(|step| !asked(step)) {
+                let mut failure = format!(
+                    "dx does not ask for the user step \"{}\" in {}",
+                    step.line, step.path
+                );
+                if let Some(other) = result.failure {
+                    failure = format!("{failure}; {other}");
+                }
+                result.passed = false;
+                result.failure = Some(failure);
+            } else {
+                for step in &repo.user_steps {
+                    add_line(&workspace.repo().join(&step.path), &step.line)?;
+                }
+                let first_ms = result.cold_ms;
+                result = run()?;
+                result.cold_ms = result.cold_ms.saturating_add(first_ms);
+                events = self.events(repo, Step::Generate)?;
+            }
+        }
+        if !result.passed {
+            for event in events.iter().filter(|event| event.is_failure()) {
+                let kind = event.kind.as_ref().or(event.code.as_ref());
+                result
+                    .errors
+                    .entry(kind.unwrap_or(&event.name).clone())
+                    .or_default()
+                    .push(event.text());
+            }
+        }
+        Ok(result)
+    }
+
+    fn events(&self, repo: &Repo, step: Step) -> Result<Vec<Event>, String> {
+        let stdout = read(&self.log(repo, step).stdout)?;
+        Ok(parse_events(&stdout).filter_map(Result::ok).collect())
+    }
+
+    fn own_files(&self, workspace: &Workspace) -> Result<BTreeSet<String>, String> {
+        let list = |args: &[&str]| -> Result<BTreeSet<String>, String> {
+            let output = run_checked(self.command("git", workspace).args(args), DEFAULT_TIMEOUT)
+                .map_err(|error| format!("cannot list the files of the repository: {error}"))?;
+            Ok(output
+                .stdout_text()
+                .split_terminator('\0')
+                .map(str::to_owned)
+                .collect())
+        };
+        let committed = list(&["ls-tree", "-r", "--name-only", "-z", "HEAD"])?;
+        let written = list(&["diff", "--name-only", "--no-renames", "-z", "HEAD"])?;
+        Ok(committed.difference(&written).cloned().collect())
     }
 
     fn dx(
@@ -424,10 +604,19 @@ impl Runner {
         workspace: &Workspace,
         step: Step,
         args: &[&str],
+        rule: &Rule<'_>,
     ) -> Result<StepResult, String> {
         let mut command = self.command(&self.dx, workspace);
         let _configured: &mut Command = command.args(args);
-        self.step(repo, step, [command])
+        self.step(repo, step, [command], rule)
+    }
+
+    fn log(&self, repo: &Repo, step: Step) -> Log {
+        let dir = self.out.join("logs").join(repo.name());
+        Log {
+            stderr: dir.join(format!("{}.stderr", step.name())),
+            stdout: dir.join(format!("{}.stdout", step.name())),
+        }
     }
 
     fn step<const N: usize>(
@@ -435,19 +624,16 @@ impl Runner {
         repo: &Repo,
         step: Step,
         commands: [Command; N],
+        rule: &Rule<'_>,
     ) -> Result<StepResult, String> {
-        let dir = self.out.join("logs").join(repo.name());
-        create_dir(&dir)?;
-        let log = Log {
-            stderr: dir.join(format!("{}.stderr", step.name())),
-            stdout: dir.join(format!("{}.stdout", step.name())),
-        };
+        create_dir(&self.out.join("logs").join(repo.name()))?;
+        let log = self.log(repo, step);
         write(&log.stderr, b"")?;
         write(&log.stdout, b"")?;
         let start = Instant::now();
         let mut failure = None;
         for mut command in commands {
-            failure = self.run_logged(&mut command, &log)?;
+            failure = self.run_logged(&mut command, &log, rule)?;
             if failure.is_some() {
                 break;
             }
@@ -458,10 +644,16 @@ impl Runner {
             cold_ms: elapsed(start),
             warm_ms: None,
             failure,
+            errors: BTreeMap::new(),
         })
     }
 
-    fn run_logged(&self, command: &mut Command, log: &Log) -> Result<Option<String>, String> {
+    fn run_logged(
+        &self,
+        command: &mut Command,
+        log: &Log,
+        rule: &Rule<'_>,
+    ) -> Result<Option<String>, String> {
         let program = command.get_program().display().to_string();
         let _configured: &mut Command = command
             .stdin(Stdio::null())
@@ -474,14 +666,15 @@ impl Runner {
         let status = tree.wait_within(self.step_timeout);
         tree.kill();
         match status {
-            Some(status) if status.success() => Ok(None),
-            Some(status) => Ok(Some(failure(
-                &read(&log.stdout)?,
-                &read(&log.stderr)?,
-                &status
-                    .code()
-                    .map_or_else(|| status.to_string(), |code| format!("exit code {code}")),
-            ))),
+            Some(status) => {
+                let stdout = read(&log.stdout)?;
+                let expected = matches!(rule, Rule::Findings { expected: true, .. });
+                if status.success() || expected {
+                    Ok(fault(rule, status, &stdout))
+                } else {
+                    Ok(Some(failure(&stdout, &read(&log.stderr)?, status)))
+                }
+            }
             None => Ok(Some(format!(
                 "timed out after {}",
                 format_duration(&self.step_timeout)
@@ -531,23 +724,112 @@ fn elapsed(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-fn failure(stdout: &str, stderr: &str, status: &str) -> String {
-    let events: Vec<Event> = stdout
+fn parse_events(stdout: &str) -> impl Iterator<Item = serde_json::Result<Event>> {
+    stdout
         .lines()
-        .filter_map(|line| serde_json::from_str(line).ok())
-        .collect();
+        .filter(|line| !line.trim().is_empty())
+        .map(serde_json::from_str)
+}
+
+fn broken(events: &[Event], status: ExitStatus) -> Option<String> {
+    if let Some(event) = events.iter().find(|event| event.is_failure()) {
+        return Some(event.text());
+    }
+    let Some(finished) = events
+        .last()
+        .filter(|event| event.name == "command_finished")
+    else {
+        return Some(format!("the events end before command_finished ({status})"));
+    };
+    if finished.exit_code != status.code() {
+        return Some(format!("command_finished does not match the {status}"));
+    }
+    if events
+        .iter()
+        .any(|event| event.results_complete == Some(false))
+    {
+        return Some("the results are incomplete".to_owned());
+    }
+    if let Some(cut) = events
+        .iter()
+        .find(|event| event.code.as_deref() == Some("findings_truncated"))
+    {
+        return Some(cut.text());
+    }
+    None
+}
+
+fn fault(rule: &Rule<'_>, status: ExitStatus, stdout: &str) -> Option<String> {
+    if matches!(rule, Rule::ExitCode) {
+        return None;
+    }
+    let events = match parse_events(stdout).collect::<serde_json::Result<Vec<_>>>() {
+        Ok(events) => events,
+        Err(error) => return Some(format!("an event is unreadable ({status}): {error}")),
+    };
+    if let Some(broken) = broken(&events, status) {
+        return Some(broken);
+    }
+    let Rule::Findings { own, expected } = rule else {
+        return None;
+    };
+    if events
+        .iter()
+        .filter(|event| matches!(event.name.as_str(), "phase_finished" | "command_finished"))
+        .any(|event| event.results_complete != Some(true))
+    {
+        return Some("the results do not say that they are complete".to_owned());
+    }
+    if let Some(refused) = events
+        .iter()
+        .find(|event| event.effect.as_deref() == Some("refused"))
+    {
+        return Some(format!(
+            "dx did not write a fix to {}: {}",
+            refused.path.as_deref().unwrap_or("a file"),
+            refused.reason.as_deref().unwrap_or("no reason")
+        ));
+    }
+    let findings = || events.iter().filter(|event| event.name == "diagnostic");
+    if let Some(finding) = findings().find(|finding| {
+        finding
+            .path
+            .as_ref()
+            .map_or_else(|| !status.success(), |path| !own.contains(path))
+    }) {
+        let path = finding.path.as_deref().unwrap_or("no file");
+        return Some(format!(
+            "a finding is not in the repository's own files ({path}): {}",
+            finding.text()
+        ));
+    }
+    if status.success() {
+        return expected.then(|| "the check has no findings; remove expect_findings".to_owned());
+    }
+    expected_findings(&events, status)
+}
+
+fn expected_findings(events: &[Event], status: ExitStatus) -> Option<String> {
+    if status.code() != Some(1i32) {
+        return Some(format!("findings do not explain the {status}"));
+    }
+    let found = events.iter().any(|event| {
+        event.name == "diagnostic" && matches!(event.severity.as_str(), "warning" | "error")
+    });
+    (!found).then(|| "the check fails without a finding".to_owned())
+}
+
+fn failure(stdout: &str, stderr: &str, status: ExitStatus) -> String {
+    let events: Vec<Event> = parse_events(stdout).filter_map(Result::ok).collect();
     events
         .iter()
-        .find(|event| event.kind == "error")
+        .find(|event| event.is_failure())
         .or_else(|| {
             events
                 .iter()
-                .find(|event| event.kind == "diagnostic" && event.severity == "error")
+                .find(|event| event.name == "diagnostic" && event.severity == "error")
         })
-        .and_then(|event| {
-            let source = event.code.as_ref().or(event.tool.as_ref())?;
-            Some(format!("{source}: {}", event.message.as_ref()?))
-        })
+        .map(Event::text)
         .or_else(|| {
             let (cause, _hint) = stderr.rsplit_once("\nnext: ").unwrap_or((stderr, ""));
             cause
@@ -556,7 +838,11 @@ fn failure(stdout: &str, stderr: &str, status: &str) -> String {
                 .or_else(|| cause.lines().rfind(|line| !line.trim().is_empty()))
                 .map(str::to_owned)
         })
-        .unwrap_or_else(|| status.to_owned())
+        .unwrap_or_else(|| {
+            status
+                .code()
+                .map_or_else(|| status.to_string(), |code| format!("exit code {code}"))
+        })
 }
 
 #[inline]
@@ -605,6 +891,15 @@ fn read(path: &Path) -> Result<String, String> {
     fs::read(path)
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .map_err(|error| format!("read {}: {error}", path.display()))
+}
+
+fn add_line(path: &Path, line: &str) -> Result<(), String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("read {}: {error}", path.display())),
+    };
+    write(path, format!("{line}\n\n{text}").as_bytes())
 }
 
 fn append(path: &Path) -> Result<File, String> {

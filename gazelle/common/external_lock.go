@@ -44,6 +44,19 @@ type lockRegistryEntry struct {
 	Imports   string `json:"imports"`
 	Extension string `json:"extension"`
 	Tag       string `json:"tag"`
+	Resolver  string `json:"resolver"`
+}
+
+func (e lockRegistryEntry) declareLock() string {
+	create := ""
+	if e.Resolver == "" {
+		create = "create " + e.Lock + ", "
+	}
+	return fmt.Sprintf("%sdeclare %s in MODULE.bazel with a %s tag of %s, and run dx generate --apply", create, e.Lock, e.Tag, e.Extension)
+}
+
+func DeclareLock(ecosystem string) string {
+	return registryEntry(ecosystem).declareLock()
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {

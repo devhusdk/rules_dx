@@ -43,6 +43,7 @@ pub(super) fn lock_registry_entries(
                     "hub": hub["hub"],
                     "imports": hub["imports"],
                     "state": hub["state"],
+                    "resolver": hub["resolver"],
                     "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
                     "toolchain_inputs": hub.get("toolchain_inputs").cloned().unwrap_or_else(|| serde_json::json!([])),
                 }),

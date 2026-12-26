@@ -21,6 +21,7 @@ import (
 
 const (
 	languageName = "ocaml"
+	ecosystem    = "opam"
 	ModuleKind   = "ocaml_module"
 	TestKind     = "ocaml_test"
 	sourceExt    = ".ml"
@@ -63,7 +64,7 @@ func NewLanguage() language.Language {
 		Places:         func(name string) bool { return common.HasExt(name, []string{sourceExt, interfaceExt}) },
 		IsStdLib:       IsStdLib,
 		WellKnown:      toolchainLibraries,
-		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Cmdliner @opam//cmdliner",
+		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it; for a package from " + common.ManifestName(ecosystem) + ", " + common.DeclareLock(ecosystem) + "; dx does not find modules in that lock yet, so also add the mapping, for example # gazelle:resolve ocaml Cmdliner @" + common.HubName(ecosystem) + "//cmdliner",
 		Generate:       generateRules,
 	})}
 }

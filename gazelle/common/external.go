@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -562,6 +563,26 @@ func ExternalElsewhere(c *config.Config, language, ecosystem, name string) strin
 		return fmt.Sprintf("%s provides it; add \"# gazelle:%s\" to BUILD.bazel", src.Path, directive)
 	}
 	return ""
+}
+
+func noLockHint(c *config.Config, language, ecosystem, manifest, name string) string {
+	idx := inheritedExternal(c)
+	if idx == nil || idx.directed[ecosystem] || ExternalElsewhere(c, language, ecosystem, name) != "" {
+		return ""
+	}
+	order, problem := sourcesFor(c, ecosystem)
+	if problem != "" || len(slices.Concat(append(order.others, order.defaultHub)...)) > 0 {
+		return ""
+	}
+	entry := registryEntry(registryName(ecosystem))
+	return fmt.Sprintf("no %s is in scope; for a package from %s, %s", entry.Lock, cmp.Or(manifest, entry.Manifest), entry.declareLock())
+}
+
+func registryName(ecosystem string) string {
+	if tag := externalParsers[ecosystem].Tag; tag != nil {
+		return tag.Ecosystem
+	}
+	return ecosystem
 }
 
 var errNoSuchFile = errors.New("no such file")

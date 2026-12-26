@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -691,4 +692,71 @@ func wantErrorEntry(t *testing.T, name, want string, contains bool) {
 		}
 	}
 	t.Errorf("errors = %#v, want a %s entry matching %q", got, name, want)
+}
+
+func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
+	type lockHint struct {
+		ecosystem, manifest string
+		create, unread      bool
+	}
+	hints := map[string]lockHint{
+		"ansible":    {ecosystem: "ansible"},
+		"csharp":     {ecosystem: "nuget"},
+		"d":          {ecosystem: "dub"},
+		"dart":       {ecosystem: "pub"},
+		"elixir":     {ecosystem: "hex"},
+		"erlang":     {ecosystem: "hex", manifest: common.RebarConfig},
+		"fortran":    {ecosystem: "fpm"},
+		"fsharp":     {ecosystem: "nuget"},
+		"go":         {ecosystem: "go", create: true},
+		"haskell":    {ecosystem: "cabal", unread: true},
+		"java":       {ecosystem: "maven"},
+		"javascript": {ecosystem: "npm", create: true},
+		"julia":      {ecosystem: "julia", create: true},
+		"kotlin":     {ecosystem: "maven"},
+		"lua":        {ecosystem: "luarocks"},
+		"ocaml":      {ecosystem: "opam", unread: true},
+		"perl":       {ecosystem: "cpan"},
+		"php":        {ecosystem: "composer"},
+		"python":     {ecosystem: "uv", create: true},
+		"ruby":       {ecosystem: "ruby"},
+		"scala":      {ecosystem: "maven"},
+		"swift":      {ecosystem: "swiftpm"},
+		"typescript": {ecosystem: "npm", create: true},
+		"zig":        {ecosystem: "zig"},
+	}
+	for name, newLang := range composedByName() {
+		t.Run(name, func(t *testing.T) {
+			lang := newLang()
+			hint, listed := hints[name]
+			if looksUp := slices.Contains(lang.KnownDirectives(), common.ExternalDirective); looksUp != (listed && !hint.unread) {
+				t.Fatalf("looks up locks: %v, but the table has %+v", looksUp, hint)
+			}
+			if !listed {
+				return
+			}
+			lm := lifecycle(t, lang)
+			lm.Before(context.Background())
+			c := fixture.ResolverConfig(t, nil)
+			c.RepoRoot = t.TempDir()
+			lang.Configure(c, "app", nil)
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+			index.Finish()
+			lang.Resolve(c, index, nil, rule.NewRule(conformanceRows[name].kind, "app"), common.WrapImportSet([]string{"missing"}), label.New("", "app", "app"))
+			lm.AfterResolvingDeps(context.Background())
+			got := strings.Join(common.Messages(common.Errors.Take()), "\n")
+			lock := common.LockName(hint.ecosystem)
+			for text, want := range map[string]bool{
+				"for a package from " + cmp.Or(hint.manifest, common.ManifestName(hint.ecosystem)) + ", ": true,
+				"declare " + lock + " in MODULE.bazel":                                                    true,
+				"create " + lock + ", ":                                                                   hint.create,
+				"run dx generate --apply":                                                                 true,
+				"dx does not find modules in that lock yet, so also add":                                  hint.unread,
+			} {
+				if strings.Contains(got, text) != want {
+					t.Errorf("message has %q: %v, want %v\n%s", text, !want, want, got)
+				}
+			}
+		})
+	}
 }

@@ -78,6 +78,7 @@ def _results_test(want, groups = _GROUPS, builds_nothing = False, **kwargs):
 
 _OWNER = "checks_analysis_owner"
 _CRATE = "checks_analysis_crate"
+_EMBEDS = "checks_analysis_embeds"
 _TEST = "checks_analysis_test"
 _YAMLFMT = "checks_analysis_yamlfmt"
 
@@ -86,6 +87,7 @@ _LINT_RESULTS = [_OWNER + "-real-lint-rust.pb", _OWNER + "-real-lint-text.pb"]
 _owner_format_test = _results_test([_OWNER + "-real-format-rust.pb"])
 _owner_lint_test = _results_test(_LINT_RESULTS, builds_nothing = True)
 _owner_typecheck_test = _results_test([_OWNER + "-real-typecheck-rust.pb"])
+_embeds_lint_test = _results_test([_EMBEDS + "-real-lint-rust.pb", _EMBEDS + "-real-lint-text.pb"])
 _crate_format_test = _results_test([_CRATE + "-real-format-rust.pb"])
 _test_format_test = _results_test([_TEST + "-real-format-rust.pb"])
 _empty_test = _results_test([])
@@ -101,6 +103,7 @@ def checks_analysis_tests(name):
         fail("checks_analysis_tests: the expected result files are those of the name checks_analysis")
     dx_declare_checked(real_source_target, name = _OWNER, checks = _CHECKS, rust_srcs = sources, tags = ["manual"])
     dx_declare_checked(rust_library, name = _CRATE, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
+    dx_declare_checked(rust_library, name = _EMBEDS, checks = _CHECKS, srcs = sources, compile_data = ["//core/quality/testdata:real_clean.js"], edition = "2021", tags = ["manual"])
     dx_declare_checked(rust_test, name = _TEST, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
     rust_test(name = name + "_raw", crate = ":" + _CRATE, edition = "2021", tags = ["manual"])
     for case, target in {
@@ -132,6 +135,7 @@ def checks_analysis_tests(name):
         "bundle_leaves_crate": (_bundle_leaves_crate_test, name + "_raw"),
         "bundle_skips_owner": (_bundle_skips_test, _OWNER),
         "crate_format": (_crate_format_test, _CRATE + ".format"),
+        "embeds_lint": (_embeds_lint_test, _EMBEDS + ".lint"),
         "empty_kind": (_empty_test, name + "_empty_check"),
         "owner_format": (_owner_format_test, _OWNER + ".format"),
         "owner_lint": (_owner_lint_test, _OWNER + ".lint"),

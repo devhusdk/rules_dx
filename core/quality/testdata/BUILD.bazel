@@ -91,6 +91,7 @@ exports_files(
         "biome_cfg/biome.json",
         "biome_narrow/biome.json",
         "biome_profiles/biome.json",
+        "real_clean.js",
         "runner_matrix_tests.bzl",
         "ruff.toml",
         "stylelint_cfg/profile.stylelintrc.json",
@@ -366,7 +367,12 @@ attribute_shapes(
 
 attribute_shapes(
     name = "fixture_unrecognized_js_data",
+    additional_compiler_inputs = ["real_clean.js"],
+    assets = ["real_clean.jsx"],
+    compile_data = ["real_clean.ts"],
     data = ["real_dirty.js"],
+    embedsrcs = ["real_clean.tsx"],
+    resources = ["real_clean.js"],
     tags = ["manual"],
 )
 

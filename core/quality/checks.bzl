@@ -1,8 +1,9 @@
 """Rules that run the quality checks of one target, for the languages to declare next to it."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:real_core.bzl", "real_make_bundle_aspect", "real_merged_output_groups")
 
-visibility(["//android/...", "//ansible/...", "//avro/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//flatbuffers/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//thrift/...", "//zig/..."])
+visibility(["//core/...", "//deploy/...", "//tools/coverage/..."] + ["//" + lang + "/..." for lang in LANGS])
 
 def dx_check_aspect(kind, members):
     """Builds the aspect that runs one kind of check with the tools of the members, and fails for a tool they lack."""

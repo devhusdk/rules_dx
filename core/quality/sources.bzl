@@ -132,11 +132,13 @@ def _attribute_targets(value):
         targets += [t for t in (item if type(item) == "list" else [item]) if type(t) == "Target"]
     return targets
 
+_CARRIED_ATTR_SUFFIXES = ("assets", "data", "embedsrcs", "inputs", "resources")
+
 def own_source_files(rule):
-    """Returns the main-repository source files that a rule's public attributes other than data list by label, leaving out those that another target in them passes on."""
+    """Returns the main-repository source files that a rule's public attributes list by label, leaving out those that another target in them passes on and those in attributes such as compile_data, whose files the rule only carries along."""
     found = []
     for name in dir(rule.files):
-        if name.startswith("_") or name == "data":
+        if name.startswith("_") or name.endswith(_CARRIED_ATTR_SUFFIXES):
             continue
         for dep in _attribute_targets(getattr(rule.attr, name)):
             path = dep.label.package + "/" + dep.label.name if dep.label.package else dep.label.name

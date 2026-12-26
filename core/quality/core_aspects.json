@@ -426,6 +426,11 @@
         ".bash",
         ".sh"
       ],
+      "aspect_rule_kinds": [
+        "sh_binary",
+        "sh_test",
+        "shell_library"
+      ],
       "aspects": {
         "format": [
           "real_shell_format_aspect"

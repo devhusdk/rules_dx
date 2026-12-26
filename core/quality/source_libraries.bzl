@@ -56,7 +56,7 @@ shell_library = named_source_library(
 starlark_library = named_source_library(
     "starlark",
     doc = "Owns the BUILD and Starlark files of one package for dx quality.",
-    srcs_doc = "BUILD, *.bazel, *.bzl and *.star files of this package.",
+    srcs_doc = "BUILD, WORKSPACE, *.bazel, *.bzl and *.star files of this package.",
 )
 text_library = dx_source_library("text", _extensions("text"), "Text")
 toml_library = dx_source_library("toml", ["toml"], "TOML", schemas = True)

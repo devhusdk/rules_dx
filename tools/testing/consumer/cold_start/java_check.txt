@@ -56,6 +56,7 @@ rules_dx++dx_tools+dx_container_structure_test_linux_x86_64
 rules_dx++dx_tools+dx_keep_sorted_linux_x86_64
 rules_dx++dx_tools+dx_lychee_linux_x86_64
 rules_dx++dx_tools+dx_shellcheck_linux_x86_64
+rules_dx++dx_tools+dx_shfmt_linux_x86_64
 rules_dx++dx_tools+dx_tombi_linux_x86_64
 rules_dx++dx_tools+dx_tools
 rules_dx++dx_tools+dx_trivy_linux_x86_64

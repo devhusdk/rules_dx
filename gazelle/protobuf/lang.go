@@ -187,7 +187,11 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 			return l.bindingImports(c, r, f)
 		}
 	}
-	return l.SingleLang.Imports(c, r, f)
+	specs := l.SingleLang.Imports(c, r, f)
+	if len(specs) > 0 {
+		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyLibrary, protoLabel(c, f.Pkg, r.Name()))})
+	}
+	return specs
 }
 
 func (l *protoLang) source(c *config.Config, pkg, src string) File {
@@ -206,7 +210,6 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	defer common.KeepComputed(r, from)
 	spec := l.ResolveSpecFor(c, r, from)
 	proto := common.MustAs[*rule.Rule](r.PrivateAttr(protoKey))
-	protoSpec := l.ResolveSpecFor(c, proto, from)
 	deps := map[string]bool{}
 	for _, dep := range base {
 		deps[dep] = true
@@ -215,15 +218,21 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		if strings.HasPrefix(name, "google/protobuf/") {
 			continue
 		}
-		owner, chosen := common.ChosenProvider(c, ix, proto, label.New(from.Repo, from.Pkg, proto.Name()), protoSpec, name)
+		owner, chosen := common.ChosenProvider(c, ix, proto, label.New(from.Repo, from.Pkg, proto.Name()), languageName, name)
 		if !chosen {
 			continue
+		}
+		if owner = common.CanonicalLabel(from, owner.String()); owner.Repo == "" {
+			owner.Repo = c.RepoName
 		}
 		own := bindingKey(key, owner.String())
 		found := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: own}, languageName)
 		switch len(found) {
 		case 0:
-			spec.FailUnresolved(from, name, hint)
+			library := resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyLibrary, owner.String())}
+			if len(ix.FindRulesByImportWithConfig(c, library, languageName)) > 0 {
+				spec.FailUnresolved(from, name, hint)
+			}
 		case 1:
 			if found[0].Label != from {
 				deps[found[0].Label.Rel(from.Repo, from.Pkg).String()] = true

@@ -208,6 +208,7 @@ const (
 	keyGo      = "go"
 	keyGoProto = "go_proto"
 	keyCSProto = "cs_proto"
+	keyLibrary = "proto_library"
 	keyPython  = "python"
 	keyJava    = "java"
 	keyCC      = "cc"

@@ -18,7 +18,10 @@ import (
 
 const computedKey = "dx_computed_attrs"
 
-const dependedKey = "dx_depended_labels"
+const (
+	dependedKey = "dx_depended_labels"
+	settledKey  = "dx_settled_imports"
+)
 
 var globs sync.Map
 

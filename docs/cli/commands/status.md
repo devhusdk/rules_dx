@@ -48,7 +48,7 @@ None. A scope is a usage error.
 | `init` | Files `dx init` writes that are missing or out of date. |
 | `ide` | After `.cache/dx/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
-| `remote_cache` | The [remote cache](../../remote-cache.md) URL of your `.bazelrc`, where the key came from (never the key), whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing, the cache is off, or the host does not answer. |
+| `remote_cache` | The [remote cache](../../remote-cache.md) URL of your `.bazelrc`, where the key came from (never the key), whether the cache accepts the key, whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing or rejected, the cache is off, or the host does not answer. |
 | `git` | `warn` when there is no `git` on `PATH`. Not on Windows, where dx brings its own Git. |
 | `proxy` | The proxy dx downloads through and the variable that names it, never its password. `error` when the value is not a proxy URL. `warn` when only `ALL_PROXY` or `HTTP_PROXY` is set, because Bazel reads `HTTPS_PROXY`. See [Corporate proxy and custom CA](../../proxy-and-ca.md). |
 | `ca` | The certificates dx trusts: those of the operating system, or the file in `SSL_CERT_FILE`. `error` when dx cannot read that file or it holds no certificate. |

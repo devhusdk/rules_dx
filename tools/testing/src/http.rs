@@ -69,6 +69,33 @@ fn read_headers(reader: &mut impl BufRead) -> IoResult<Vec<(String, String)>> {
     }
 }
 
+pub const GRPC_ACCEPTS: &str = "200 OK\r\nContent-Type: application/grpc";
+pub const GRPC_REJECTS: &str = "200 OK\r\nContent-Type: application/grpc\r\ngrpc-status: 16";
+
+#[inline]
+pub fn grpc_cache<F>(head: F) -> IoResult<(u16, RequestLog)>
+where
+    F: Fn(&Request) -> &'static str + Send + Sync + 'static,
+{
+    let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&log);
+    let port = accept(move |connection| {
+        let mut reader = BufReader::new(connection);
+        let Ok(request) = Request::read(&mut reader) else {
+            return;
+        };
+        let answer = format!(
+            "HTTP/1.1 {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            head(&request)
+        );
+        if let Ok(mut entries) = seen.lock() {
+            entries.push(request.target);
+        }
+        drop(reader.into_inner().write_all(answer.as_bytes()));
+    })?;
+    Ok((port, log))
+}
+
 fn answer(connection: TcpStream, respond: &dyn Fn(Request) -> Option<Reply>) {
     let mut reader = BufReader::new(connection);
     let Ok(request) = Request::read(&mut reader) else {
@@ -181,17 +208,25 @@ fn listen<F>(respond: F) -> IoResult<String>
 where
     F: Fn(Request) -> Option<Reply> + Send + Sync + 'static,
 {
+    let port = accept(move |stream| answer(stream, &respond))?;
+    Ok(format!("http://127.0.0.1:{port}"))
+}
+
+fn accept<F>(serve_one: F) -> IoResult<u16>
+where
+    F: Fn(TcpStream) + Send + Sync + 'static,
+{
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
-    let respond_all = Arc::new(respond);
+    let serve_all = Arc::new(serve_one);
     let _unused = thread::spawn(move || {
         for accepted in listener.incoming() {
             let Ok(stream) = accepted else { continue };
-            let respond_here = Arc::clone(&respond_all);
-            let _unused = thread::spawn(move || answer(stream, &*respond_here));
+            let serve_here = Arc::clone(&serve_all);
+            let _unused = thread::spawn(move || serve_here(stream));
         }
     });
-    Ok(format!("http://127.0.0.1:{port}"))
+    Ok(port)
 }
 
 #[derive(Debug)]

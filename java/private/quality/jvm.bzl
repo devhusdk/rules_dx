@@ -8,7 +8,7 @@ load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_cont
 load("//java/private/quality:jvm_check.bzl", "JavacCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 
-visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "google_java_format": {

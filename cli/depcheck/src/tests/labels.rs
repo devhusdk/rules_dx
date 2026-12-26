@@ -1,19 +1,26 @@
-use crate::{DepcheckError, HubLabels};
+use crate::{DeclaredDep, DepcheckError, HubLabels, declared};
 use alloc::collections::BTreeMap;
-use dx_ecosystems::Ecosystem;
+use dx_ecosystems::{Ecosystem, Language};
 use dx_path::label::Label;
 use dx_test_scratch::write_file;
+use serde_json::Value;
+use std::fs;
 use std::path::Path;
 
 type Row = (&'static str, Option<&'static str>);
 
-fn labels(ecosystem: Ecosystem, lock: &str, go: &BTreeMap<&str, &str>) -> HubLabels {
+fn labels(
+    ecosystem: Ecosystem,
+    lock: &str,
+    declared: &[DeclaredDep],
+    go: &BTreeMap<&str, &str>,
+) -> HubLabels {
     let path = dx_testing::resolve_runfiles(lock);
     let workspace = path
         .ancestors()
         .nth(Path::new(lock).components().count())
         .expect("workspace");
-    HubLabels::read(ecosystem, workspace, lock, go).expect(lock)
+    HubLabels::read(ecosystem, workspace, lock, declared, go).expect(lock)
 }
 
 #[test]
@@ -66,8 +73,10 @@ fn a_hub_label_names_its_locked_package() {
             Ecosystem::Cargo,
             "rust/tests/fixtures/hello/Cargo.lock",
             &[
-                ("@hub//serde", Some("serde")),
-                ("@hub//serde:serde", Some("serde")),
+                ("@hub//wasm-bindgen", Some("wasm-bindgen")),
+                ("@hub//wasm-bindgen:wasm-bindgen", Some("wasm-bindgen")),
+                ("@hub//:wasm-bindgen", Some("wasm-bindgen")),
+                ("@hub//wasm-bindgen-macro", None),
                 ("@hub//serde_json-1.0.157", Some("serde_json")),
                 ("@hub//syn-2.0.119:syn", Some("syn")),
                 ("@hub//serde-0.0.1", None),
@@ -208,12 +217,17 @@ fn a_hub_label_names_its_locked_package() {
                     "//deploy/private/sbom_demo:node_modules/is-odd/dir",
                     Some("is-odd"),
                 ),
+                ("//deploy/private/sbom_demo:node_modules/pad", Some("pad")),
                 (
-                    "//deploy/private/sbom_demo:node_modules/pad",
+                    "//deploy/private/sbom_demo:node_modules/left-pad",
                     Some("left-pad"),
                 ),
                 (
                     "//deploy/private/sbom_demo:.aspect_rules_js/node_modules/left-pad@1.3.0",
+                    Some("pad"),
+                ),
+                (
+                    "//deploy/private/sbom_demo:.aspect_rules_js/node_modules/left-pad@0.0.1",
                     Some("left-pad"),
                 ),
                 (
@@ -332,11 +346,223 @@ fn a_hub_label_names_its_locked_package() {
         ),
     ];
     for &(ecosystem, lock, rows) in cases {
-        let table = labels(ecosystem, lock, &go);
+        let table = labels(ecosystem, lock, &[], &go);
         for &(text, package) in rows {
             let label = Label::parse(text).expect(text);
             assert_eq!(table.package(&label), package, "{ecosystem:?} {text}");
         }
+    }
+}
+
+#[test]
+fn a_crate_label_names_the_package_that_its_alias_builds() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    write_file(
+        dir.path(),
+        "Cargo.lock",
+        concat!(
+            "version = 4\n",
+            "[[package]]\nname = \"app\"\nversion = \"0.1.0\"\n",
+            "dependencies = [\"bar\", \"direct\", \"other\", \"ripgrep\", \"Upper\"]\n",
+            "[[package]]\nname = \"bar\"\nversion = \"1.0.0\"\n",
+            "source = \"sparse+https://index.example/\"\ndependencies = [\"foo\"]\n",
+            "[[package]]\nname = \"direct\"\nversion = \"1.0.0\"\nsource = \"sparse+https://index.example/\"\n",
+            "[[package]]\nname = \"foo\"\nversion = \"2.0.0\"\nsource = \"sparse+https://index.example/\"\n",
+            "[[package]]\nname = \"other\"\nversion = \"1.0.0\"\nsource = \"sparse+https://index.example/\"\n",
+            "[[package]]\nname = \"ripgrep\"\nversion = \"14.0.0\"\nsource = \"sparse+https://index.example/\"\n",
+            "[[package]]\nname = \"Upper\"\nversion = \"1.0.0\"\nsource = \"sparse+https://index.example/\"\n",
+        ),
+    );
+    write_file(
+        dir.path(),
+        "a/Cargo.toml",
+        concat!(
+            "[dependencies]\n",
+            "direct = \"1\"\n",
+            "foo = { package = \"bar\", version = \"1\" }\n",
+            "split = { package = \"bar\", version = \"1\" }\n",
+            "unlocked = { package = \"absent\", version = \"1\" }\n",
+            "upper = { package = \"Upper\", version = \"1\" }\n",
+        ),
+    );
+    write_file(
+        dir.path(),
+        "b/Cargo.toml",
+        concat!(
+            "[dependencies]\n",
+            "direct = { package = \"bar\", version = \"1\" }\n",
+            "ripgrep = \"14\"\n",
+            "split = { package = \"other\", version = \"1\" }\n",
+        ),
+    );
+    let deps: Vec<DeclaredDep> = ["a/Cargo.toml", "b/Cargo.toml"]
+        .into_iter()
+        .flat_map(|manifest| declared(Language::Rust, &dir.path().join(manifest)).expect(manifest))
+        .collect();
+    let table = HubLabels::read(
+        Ecosystem::Cargo,
+        dir.path(),
+        "Cargo.lock",
+        &deps,
+        &BTreeMap::new(),
+    )
+    .expect("labels");
+    let rows: &[Row] = &[
+        ("@hub//bar", Some("bar")),
+        ("@hub//foo", Some("bar")),
+        ("@hub//:foo", Some("bar")),
+        ("@hub//foo-2.0.0", Some("foo")),
+        ("@hub//direct", Some("direct")),
+        ("@hub//split", None),
+        ("@hub//unlocked", None),
+        ("@hub//upper", Some("Upper")),
+        ("@hub//ripgrep__rg", Some("ripgrep")),
+        ("@hub//:ripgrep__rg", Some("ripgrep")),
+        ("@hub//ripgrep-14.0.0__rg", Some("ripgrep")),
+        ("@hub//absent__rg", None),
+    ];
+    for &(text, package) in rows {
+        let label = Label::parse(text).expect(text);
+        assert_eq!(table.package(&label), package, "{text}");
+    }
+}
+
+fn attribute<'rule>(rule: &'rule Value, name: &str) -> Option<&'rule Value> {
+    rule["attribute"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|attribute| attribute["name"] == name)
+}
+
+fn strings<'rule>(rule: &'rule Value, name: &str) -> impl Iterator<Item = &'rule str> {
+    attribute(rule, name)
+        .and_then(|found| found["stringListValue"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
+fn string<'rule>(rule: &'rule Value, name: &str) -> Option<&'rule str> {
+    attribute(rule, name)?["stringValue"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+}
+
+fn built_package(rules: &BTreeMap<String, Value>, label: &str) -> Option<String> {
+    let rule = rules.get(label)?;
+    let next = match rule["ruleClass"].as_str()? {
+        "java_plugin" => strings(rule, "deps").next(),
+        "npm_link_package_store" if string(rule, "package").is_none() => string(rule, "src"),
+        _ => string(rule, "actual"),
+    };
+    if let Some(built) = next {
+        return built_package(rules, built);
+    }
+    let package = strings(rule, "tags")
+        .find_map(|tag| tag.strip_prefix("crate-name=").map(str::to_owned))
+        .or_else(|| string(rule, "package").map(str::to_owned))
+        .or_else(|| {
+            let mut parts = string(rule, "maven_coordinates")?.split(':');
+            let group = parts.next()?;
+            let group = group.strip_prefix("original_").unwrap_or(group);
+            Some(format!("{group}:{}", parts.next()?))
+        });
+    assert!(package.is_some(), "{label} names no package: {rule}");
+    package
+}
+
+#[test]
+fn every_target_of_a_generated_hub_names_the_package_it_builds() {
+    let crates = declared(
+        Language::Rust,
+        &dx_testing::resolve_runfiles("rust/private/quality/tools/Cargo.toml"),
+    )
+    .expect("manifest");
+    for (ecosystem, lock, hub, targets, deps) in [
+        (
+            Ecosystem::Cargo,
+            "rust/private/quality/tools/Cargo.lock",
+            "dx_quality_crates//",
+            "cli/depcheck/cargo_hub_targets",
+            crates.as_slice(),
+        ),
+        (
+            Ecosystem::Maven,
+            "java/private/deps/maven_install.json",
+            "maven//",
+            "cli/depcheck/maven_hub_targets",
+            &[],
+        ),
+        (
+            Ecosystem::Npm,
+            "javascript/tests/fixtures/node_app/pnpm-lock.yaml",
+            "//javascript/tests/fixtures/node_app:",
+            "cli/depcheck/npm_hub_targets",
+            &[],
+        ),
+    ] {
+        let table = labels(ecosystem, lock, deps, &BTreeMap::new());
+        let text = fs::read_to_string(dx_testing::resolve_runfiles(targets)).expect(targets);
+        let rules: BTreeMap<String, Value> = text
+            .lines()
+            .map(|line| {
+                let mut target: Value = serde_json::from_str(line).expect(line);
+                let rule = target["rule"].take();
+                (rule["name"].as_str().expect(line).to_owned(), rule)
+            })
+            .collect();
+        let built: Vec<(&str, String)> = rules
+            .keys()
+            .filter(|label| {
+                label.split_once("//").is_some_and(|(repository, _)| {
+                    let name_at = repository.rfind(['@', '+']).map_or(0, |at| at + 1);
+                    label[name_at..].starts_with(hub)
+                })
+            })
+            .filter_map(|label| Some((label.as_str(), built_package(&rules, label)?)))
+            .collect();
+        assert!(!built.is_empty(), "{targets} has no target of {hub}");
+        let wrong: Vec<_> = built
+            .iter()
+            .filter_map(|(target, package)| {
+                let label = Label::parse(target).expect(target);
+                let named = table.package(&label);
+                (named != Some(package.as_str())).then_some((target, package, named))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{ecosystem:?}: {wrong:#?}");
+    }
+}
+
+#[test]
+fn a_shortened_store_entry_names_a_package_only_when_one_fits() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    write_file(
+        dir.path(),
+        "pnpm-lock.yaml",
+        "lockfileVersion: '9.0'\npackages:\n  '@scope/plugin-one@1.0.0': {}\n  '@scope/plugin-one-more@1.0.0': {}\n",
+    );
+    let table = HubLabels::read(
+        Ecosystem::Npm,
+        dir.path(),
+        "pnpm-lock.yaml",
+        &[],
+        &BTreeMap::new(),
+    )
+    .expect("labels");
+    for (entry, package) in [
+        ("@scope+plugin-one-mo_123", Some("@scope/plugin-one-more")),
+        (
+            "@scope+plugin-one-mo_123/pkg",
+            Some("@scope/plugin-one-more"),
+        ),
+        ("@scope+plugin-one_123", None),
+        ("@scope+other_123", None),
+    ] {
+        let text = format!("//:.aspect_rules_js/node_modules/{entry}");
+        let label = Label::parse(&text).expect("label");
+        assert_eq!(table.package(&label), package, "{text}");
     }
 }
 
@@ -352,6 +578,7 @@ fn an_importer_beside_the_lock_links_into_its_own_package() {
         Ecosystem::Npm,
         dir.path(),
         "web/pnpm-lock.yaml",
+        &[],
         &BTreeMap::new(),
     )
     .expect("labels");
@@ -374,13 +601,13 @@ fn a_lock_that_cannot_be_read_is_an_error_and_not_an_empty_table() {
         (Ecosystem::Nuget, r#"{"packages": []}"#),
     ] {
         write_file(dir.path(), "lock", text);
-        let read = HubLabels::read(ecosystem, dir.path(), "lock", &BTreeMap::new());
+        let read = HubLabels::read(ecosystem, dir.path(), "lock", &[], &BTreeMap::new());
         assert!(
             matches!(read, Err(DepcheckError::LockParse(_))),
             "{ecosystem:?} {text}: {read:?}"
         );
     }
-    let absent = HubLabels::read(Ecosystem::Zig, dir.path(), "absent", &BTreeMap::new());
+    let absent = HubLabels::read(Ecosystem::Zig, dir.path(), "absent", &[], &BTreeMap::new());
     assert!(
         matches!(absent, Err(DepcheckError::LockIo(_))),
         "{absent:?}"

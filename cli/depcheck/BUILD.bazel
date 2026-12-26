@@ -92,6 +92,38 @@ binary_exit_test(
     output = "manifest missing: absent/Cargo.toml",
 )
 
+_HUB_TARGET_OPTS = [
+    "--output=streamed_jsonproto",
+    "--noproto:locations",
+    "--proto:output_rule_attrs=actual,deps,maven_coordinates,package,src,tags",
+]
+
+genquery(
+    name = "cargo_hub_targets",
+    expression = "kind('^(alias|rust_.*) rule$', deps(@dx_quality_crates//:_workspace_deps, 4) + deps(@dx_quality_crates//deadnix__deadnix, 3) + deps(@dx_quality_crates//toml, 3) + deps(@dx_quality_crates//toml07, 3))",
+    opts = _HUB_TARGET_OPTS,
+    scope = [
+        "@dx_quality_crates//:_workspace_deps",
+        "@dx_quality_crates//deadnix__deadnix",
+        "@dx_quality_crates//toml",
+        "@dx_quality_crates//toml07",
+    ],
+)
+
+genquery(
+    name = "maven_hub_targets",
+    expression = "kind('^(alias|java_plugin|jvm_import) rule$', siblings(@maven//:junit_junit))",
+    opts = _HUB_TARGET_OPTS,
+    scope = ["@maven//:junit_junit"],
+)
+
+genquery(
+    name = "npm_hub_targets",
+    expression = "kind('^(alias|npm_.*) rule$', siblings(//javascript/tests/fixtures/node_app:node_modules/semver))",
+    opts = _HUB_TARGET_OPTS,
+    scope = ["//javascript/tests/fixtures/node_app:node_modules/semver"],
+)
+
 rust_test(
     name = "depcheck_test",
     srcs = [
@@ -148,6 +180,9 @@ rust_test(
     coverage_lib = ":depcheck_lib",
     crate_name = "dx_depcheck",
     data = [
+        ":cargo_hub_targets",
+        ":maven_hub_targets",
+        ":npm_hub_targets",
         "//ansible/tests:fixtures/collections/ansible.lock.json",
         "//bicep/private/tools/lock:testdata/golden.lock.json",
         "//cli/depcheck/testdata:manifests",
@@ -160,6 +195,7 @@ rust_test(
         "//go/private/deps:go.mod",
         "//haskell/private/tools/hlint:cabal.lock.json",
         "//java/private/deps:maven_install.json",
+        "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
         "//julia/private/tools:Manifest.bazel.json",
         "//lua/tests/luarocks:luarocks.lock.json",
         "//ocaml/tests/fixtures/ocaml_app:opam.lock.json",
@@ -168,6 +204,8 @@ rust_test(
         "//powershell/private/deps:powershell.lock.json",
         "//python/tests/fixtures/hello:uv.lock",
         "//ruby/private/deps:ruby.lock.json",
+        "//rust/private/quality/tools:Cargo.lock",
+        "//rust/private/quality/tools:Cargo.toml",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//swift/tests/fixtures/swift_app:swiftpm.lock.json",
         "//zig/tests/fixtures/zig_deps:zig.lock.json",

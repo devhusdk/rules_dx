@@ -74,7 +74,9 @@ Scala target, and prints a note that names them. To check them, move them to a
 
 `scalafmt` runs the shipped config. To change it, put your own `.scalafmt.conf`
 at the workspace root. The dialect is your `runner.dialect`; if you set none, it
-follows the Scala version and the option `-Xsource:3` of the target. See the
+follows the Scala version and the option `-Xsource:3` of the target. The copy
+that `dx config override scalafmt` makes sets `scala213`, so for Scala 3 change it
+there to `scala3`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 `scalafix` cannot read syntax that only Scala 3 has, such as `enum`, so

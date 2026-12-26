@@ -5,9 +5,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_and_config_errors_have_distinct_exit_codes() {
+    fn scalafmt_alone_reads_the_shipped_config_and_exits_apart_for_parse_and_config_errors() {
         let scalafmt = env_file("SCALAFMT");
-        let good = path_text(&env_file("GOOD_CONFIG"));
+        let shipped = path_text(&env_file("SHIPPED_CONFIG"));
         let bad = path_text(&env_file("BAD_CONFIG"));
         let scratch = dx_test_scratch::tempdir("dx-scalafmt-errors-");
         let work = scratch.path();
@@ -22,9 +22,22 @@ mod tests {
             "package fixtures.scalafmt\n\nobject Sample {\n  def greet = 1\n}\n",
         );
 
+        let clean = run(
+            &scalafmt,
+            &["--config", &shipped, "--list", &path_text(&fine)],
+            &[],
+        )
+        .expect("run scalafmt");
+        assert!(
+            clean.status.code() == Some(0i32),
+            "the shipped config exited {:?}, expected 0\n{}",
+            clean.status.code(),
+            clean.stderr
+        );
+
         let parse = run(
             &scalafmt,
-            &["--config", &good, "--list", &path_text(&broken)],
+            &["--config", &shipped, "--list", &path_text(&broken)],
             &[],
         )
         .expect("run scalafmt");

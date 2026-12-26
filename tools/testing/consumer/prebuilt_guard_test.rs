@@ -280,10 +280,7 @@ fn eager_repos_in_turn(
     let mut problems = Vec::new();
     for (pattern, langs) in turns {
         let off = settings_off(langs);
-        let mut flags = vec!["--output=label"];
-        flags.extend(off.as_deref());
-        let run = case.bazel(&cquery_args(&flags, pattern));
-        assert!(run.status.success(), "bazel cquery: {}", run.combined());
+        plan_build(case, off.as_deref(), pattern);
         problems.extend(
             eager_repos(&fetched_repos(&external), lazy, langs)
                 .into_iter()
@@ -316,15 +313,22 @@ fn repos_a_plain_query_of_the_checks_fetches(case: &Case) -> Vec<String> {
         .collect()
 }
 
+fn plan_build(case: &Case, flag: Option<&str>, pattern: &str) {
+    // Why: analysis fetches every repository of a build, and the stub pins cannot run. A cquery would also analyse the manual targets that a plain build skips.
+    let mut args = vec!["build", "--nobuild"];
+    args.extend(flag);
+    args.push(pattern);
+    let run = case.bazel(&args);
+    assert!(run.status.success(), "bazel build: {}", run.combined());
+}
+
 fn plain_build_linters(
     case: &Case,
     external: &Path,
     registry_linters: &BTreeMap<String, String>,
     go_targets: &[&str],
 ) -> Vec<String> {
-    // Why: analysis fetches every repository of a build, and the stub pins cannot run.
-    let run = case.bazel(&["build", "--nobuild", "//..."]);
-    assert!(run.status.success(), "bazel build: {}", run.combined());
+    plan_build(case, None, "//...");
     plain_build_problems(&linter_repos(
         &fetched_repos(external),
         registry_linters,

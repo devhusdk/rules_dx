@@ -1,6 +1,7 @@
 package scala
 
 import (
+	"fmt"
 	"context"
 	"path/filepath"
 	"strings"
@@ -310,6 +311,28 @@ func TestResolveImportsInScalaPackage(t *testing.T) {
 			checkResolved(t, deps, errs, "", tc.err)
 		})
 	}
+}
+
+func TestAWrittenLibraryWithARelativeImport(t *testing.T) {
+	const build = `load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "core",
+    srcs = ["Core.scala"],
+)
+
+scala_library(
+    name = "ui",
+    srcs = ["App.scala"],
+%s)
+`
+	fixture.Rerun(t, NewLanguage, fmt.Sprintf(build, ""), fixture.Step{
+		Write: map[string]string{
+			"Core.scala": "package com.acme.core\n\nclass Core\n",
+			"App.scala":  "package com.acme\npackage ui\n\nimport core.Core\n\nclass App(core: Core)\n",
+		},
+		Resolved: fmt.Sprintf(build, "    deps = [\":core\"],\n"),
+	})
 }
 
 func TestResolveSourceSets(t *testing.T) {

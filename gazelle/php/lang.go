@@ -107,22 +107,19 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
 		Language: languageName,
 		Sources: func() ([]string, []string, error) {
-			srcs, err := librarySources(args, tree, autoload, handwrittenSources(args))
+			srcs, err := librarySources(args, tree, autoload, handwrittenSources(args, kinds))
 			if err != nil {
 				return nil, nil, err
 			}
 			tests, err := testSources(args, tree)
-			return srcs, tests, err
+			return srcs, common.FileOwners(args, kinds).WithoutUnnamed(tests, TestKind), err
 		},
 		Libraries: func(libName string, srcs []string) []common.PlannedRule {
-			splits, rest := librarySplits(args, libName, srcs)
-			if len(rest) > 0 {
-				splits = append(splits, librarySplit{name: libName, srcs: rest})
-			}
+			splits := common.LibrarySplits(args, kinds, LibraryKind, libName, srcs)
 			libraries := make([]common.PlannedRule, 0, len(splits))
 			for _, split := range splits {
-				library := common.PlanSources(LibraryKind, split.name, args.Rel, split.srcs, parseImports)
-				library.Reads = slices.Concat(split.srcs, autoload[split.name])
+				library := common.PlanSources(LibraryKind, split.Name, args.Rel, split.Srcs, parseImports)
+				library.Reads = slices.Concat(split.Srcs, autoload[split.Name])
 				libraries = append(libraries, library)
 			}
 			return libraries
@@ -131,60 +128,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return common.PlanTest(TestKind, src, TestTargetName, parseTestImports)
 		},
 	})
-}
-
-type librarySplit struct {
-	name string
-	srcs []string
-}
-
-func librarySplits(args language.GenerateArgs, libName string, candidates []string) ([]librarySplit, []string) {
-	if args.File == nil {
-		return nil, candidates
-	}
-	free := make(map[string]bool, len(candidates))
-	for _, src := range candidates {
-		free[src] = true
-	}
-	var splits []librarySplit
-	for _, r := range args.File.Rules {
-		if r.Kind() != LibraryKind || r.Name() == libName {
-			continue
-		}
-		listed := common.LocalSources(args.File, r, "srcs")
-		if len(listed) == 0 {
-			continue
-		}
-		srcs := make([]string, 0, len(listed))
-		seen := make(map[string]bool, len(listed))
-		taken := true
-		for _, src := range listed {
-			src = path.Clean(src)
-			if !free[src] {
-				taken = false
-				break
-			}
-			if !seen[src] {
-				seen[src] = true
-				srcs = append(srcs, src)
-			}
-		}
-		if !taken {
-			continue
-		}
-		for _, src := range srcs {
-			delete(free, src)
-		}
-		sort.Strings(srcs)
-		splits = append(splits, librarySplit{name: r.Name(), srcs: srcs})
-	}
-	rest := make([]string, 0, len(free))
-	for _, src := range candidates {
-		if free[src] {
-			rest = append(rest, src)
-		}
-	}
-	return splits, rest
 }
 
 func autoloadFiles(args language.GenerateArgs) map[string][]string {
@@ -202,20 +145,10 @@ func autoloadFiles(args language.GenerateArgs) map[string][]string {
 	return out
 }
 
-func handwrittenSources(args language.GenerateArgs) map[string]bool {
-	out := make(map[string]bool)
-	if args.File == nil {
-		return out
-	}
-	for _, r := range args.File.Rules {
-		if r.Kind() == LibraryKind || r.Kind() == TestKind {
-			continue
-		}
-		for _, src := range common.LocalSources(args.File, r, "srcs") {
-			out[path.Clean(src)] = true
-		}
-	}
-	return out
+func handwrittenSources(args language.GenerateArgs, kinds map[string]rule.KindInfo) map[string]bool {
+	return common.FileOwners(args, kinds).Where(func(o common.Owner) bool {
+		return o.Ours() && o.Attr == "srcs" && strings.HasPrefix(o.Kind, "php_") && o.Kind != LibraryKind && o.Kind != TestKind
+	})
 }
 
 func parseImports(content []byte) []string {

@@ -111,6 +111,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	sort.Strings(modules)
 	sort.Strings(tests)
+	owners := common.FileOwners(args, kinds)
+	unkept := owners.WithoutKept(args.File)
+	modules = slices.DeleteFunc(modules, func(src string) bool {
+		names, unnamed := owners.Names(src, LibraryKind)
+		left, _ := unkept.Names(src, LibraryKind)
+		return len(left) == 0 && (unnamed || len(names) > 0)
+	})
+	tests = owners.WithoutUnnamed(tests, TestKind)
 	if len(modules) == 0 && len(tests) == 0 {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(args, kinds))
 	}
@@ -118,21 +126,22 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	name := ""
 	var libSrcs, libImports []string
 	if len(modules) > 0 {
+		var err error
+		conventional, nameErr := common.PackageTargetName(args)
+		if name, err = unkept.Choose(modules, LibraryKind, conventional); err == nil && name == "" {
+			name, err = conventional, nameErr
+		}
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)
+			return language.GenerateResult{}
+		}
+		modules = unkept.Left(modules, LibraryKind, name)
 		own := make(map[string]bool, len(modules))
 		for _, src := range modules {
 			own[ModuleName(src)] = true
 		}
 		var ok bool
 		if libSrcs, libImports, ok = scanLibrary(args, modules, present, own, rep); !ok {
-			return language.GenerateResult{}
-		}
-		var err error
-		conventional, nameErr := common.PackageTargetName(args)
-		if name, err = common.FileOwners(args, kinds).Choose(modules, LibraryKind, conventional); err == nil && name == "" {
-			name, err = conventional, nameErr
-		}
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)
 			return language.GenerateResult{}
 		}
 		claimants = append(claimants, common.Claimant{Name: name, Source: args.Rel, Kind: LibraryKind})

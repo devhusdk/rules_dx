@@ -179,12 +179,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		testSrcs = append(append([]string{}, sources...), testSources...)
 		testImports = mergeSorted(imports, testImports)
 	}
-	plansRule := !isMain || !hasKind(args.File, BinaryKind)
+	plansRule, ruleSrcs := true, sources
+	if isMain {
+		ruleSrcs, plansRule = binarySources(common.FileOwners(args, goKinds), sources, name)
+		clear(seen)
+		imports = newImports(ruleSrcs)
+	}
 	var claimants []Claimant
 	if plansRule {
 		claimant := Claimant{Name: name, Source: args.Rel, Kind: kind}
 		if isMain {
-			claimant.Source = path.Join(args.Rel, sources[0])
+			claimant.Source = path.Join(args.Rel, slices.Concat(ruleSrcs, sources)[0])
 			claimant.Sole = !hasTest && !hasBench
 			claimant.Yield = func() { plansRule = false }
 		}
@@ -218,7 +223,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				r.SetAttr("importpath", importpath)
 			}
 		}
-		add(r, sources, imports)
+		add(r, ruleSrcs, imports)
 		if !isMain && r.Attr("importpath") == nil && args.File != nil {
 			if old, matchErr := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); matchErr == nil && old != nil && old.Attr("importpath") != nil {
 				r.SetAttr("importpath", old.Attr("importpath"))
@@ -241,6 +246,15 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args, result, rep)
+}
+
+func binarySources(owners *common.Owners, sources []string, conventional string) (srcs []string, plans bool) {
+	left := owners.Left(sources, BinaryKind, conventional)
+	holds := slices.ContainsFunc(left, func(src string) bool {
+		names, _ := owners.Names(src, BinaryKind)
+		return len(names) > 0
+	})
+	return left, holds || len(left) == len(sources)
 }
 
 func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {

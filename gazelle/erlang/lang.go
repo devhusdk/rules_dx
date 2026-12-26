@@ -1,6 +1,7 @@
 package erlang
 
 import (
+	"fmt"
 	"maps"
 	"path"
 	"path/filepath"
@@ -210,18 +211,24 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if nifName == name {
 		name += appSuffix
 	}
-	if existing := existingApp(args.File, meta.Name, erls); existing != nil {
-		name = existing.Name()
-	}
-	if nifName == name {
+	owners := common.FileOwners(args, kinds)
+	names := owners.AppTargets(args.File, AppKind, meta.Name, name, erls, appName)
+	if slices.Contains(names, nifName) {
 		return fail("the NIF name %q collides with the erlang_app target; rename that target and set its app_name", nifName)
 	}
-	claimants := []common.Claimant{{Name: name, Source: args.Rel, Kind: AppKind}}
+	var claimants []common.Claimant
+	for _, app := range names {
+		claimants = append(claimants, common.Claimant{Name: app, Source: args.Rel, Kind: AppKind})
+	}
 	if nifName != "" {
 		claimants = append(claimants, common.Claimant{Name: nifName, Source: args.Rel, Kind: NifKind})
 	}
-	tests, left := eunitSources(args, testName, listed[TestDir])
+	tests, left := eunitSources(args, owners, testName, listed[TestDir])
+	testedApp := ""
 	if len(tests) > 0 {
+		if testedApp, err = appUnderTest(args.File, testName, name, names); err != nil {
+			return fail("%v", err)
+		}
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
 	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
@@ -296,30 +303,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	sort.Strings(extraApps)
 
 	var result language.GenerateResult
-	r := rule.NewRule(AppKind, name)
-	r.SetAttr("srcs", erls)
-	if len(hdrs) > 0 {
-		r.SetAttr("hdrs", hdrs)
-	}
-	if name != meta.Name {
-		r.SetAttr("app_name", meta.Name)
-	}
-	if meta.Version != "" {
-		r.SetAttr("app_version", meta.Version)
-	}
-	if meta.Description != "" {
-		r.SetAttr("app_description", meta.Description)
-	}
-	if meta.Module != "" {
-		r.SetAttr("app_module", meta.Module)
-	}
-	if len(extraApps) > 0 {
-		r.SetAttr("extra_apps", extraApps)
-	}
-	if nifName != "" {
-		r.SetAttr("nifs", []string{":" + nifName})
-	}
-	common.MarkFixtureTestonly(args, r)
 	if nifName != "" {
 		n := rule.NewRule(NifKind, nifName)
 		n.SetAttr("srcs", nifSrcs)
@@ -329,10 +312,36 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, n)
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
-	result.Gen = append(result.Gen, r)
-	result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
+	for _, app := range names {
+		r := rule.NewRule(AppKind, app)
+		r.SetAttr("srcs", erls)
+		if len(hdrs) > 0 {
+			r.SetAttr("hdrs", hdrs)
+		}
+		if app != meta.Name {
+			r.SetAttr("app_name", meta.Name)
+		}
+		if meta.Version != "" {
+			r.SetAttr("app_version", meta.Version)
+		}
+		if meta.Description != "" {
+			r.SetAttr("app_description", meta.Description)
+		}
+		if meta.Module != "" {
+			r.SetAttr("app_module", meta.Module)
+		}
+		if len(extraApps) > 0 {
+			r.SetAttr("extra_apps", extraApps)
+		}
+		if nifName != "" {
+			r.SetAttr("nifs", []string{":" + nifName})
+		}
+		common.MarkFixtureTestonly(args, r)
+		result.Gen = append(result.Gen, r)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
+	}
 	if len(tests) > 0 {
-		test := eunitRule(testName, name, tests)
+		test := eunitRule(testName, testedApp, tests)
 		if existing := common.ExistingRule(args.File, TestKind, testName); existing != nil && existing.Attr("deps") != nil {
 			test.SetPrivateAttr(writtenDepsKey, written)
 		}
@@ -342,21 +351,19 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return mergeStale(args, result, kinds)
 }
 
-func existingApp(file *rule.File, app string, srcs []string) *rule.Rule {
-	if file == nil {
-		return nil
-	}
-	var sameSources *rule.Rule
-	for _, r := range file.Rules {
-		switch {
-		case r.Kind() != AppKind:
-		case appName(r) == app:
-			return r
-		case slices.Equal(r.AttrStrings("srcs"), srcs):
-			sameSources = r
+func appUnderTest(file *rule.File, test, conventional string, apps []string) (string, error) {
+	if existing := common.ExistingRule(file, TestKind, test); existing != nil {
+		if app := strings.TrimPrefix(existing.AttrString("app"), ":"); slices.Contains(apps, app) {
+			return app, nil
 		}
 	}
-	return sameSources
+	switch {
+	case slices.Contains(apps, conventional):
+		return conventional, nil
+	case len(apps) == 1:
+		return apps[0], nil
+	}
+	return "", fmt.Errorf("%s %q can test %s, and none is named %s; set its app, or give one that name", TestKind, test, strings.Join(apps, ", "), conventional)
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo) language.GenerateResult {
@@ -413,16 +420,11 @@ func writtenTests(file *rule.File) []*rule.Rule {
 	return written
 }
 
-func eunitSources(args language.GenerateArgs, name string, files []string) (srcs, left []string) {
-	own := make(map[string]bool)
-	for _, r := range existingTests(args.File) {
-		for _, src := range common.LocalSources(args.File, r, "srcs") {
-			own[src] = own[src] || r.Name() == name
-		}
-	}
+func eunitSources(args language.GenerateArgs, owners *common.Owners, name string, files []string) (srcs, left []string) {
 	stays := staysListed(args.Rel, common.ExistingRule(args.File, TestKind, name))
 	for _, file := range files {
-		mine, listed := own[file]
+		names, unnamed := owners.Names(file, TestKind)
+		mine, listed := slices.Contains(names, name), unnamed || len(names) > 0
 		switch {
 		case mine && IsTestHeader(file) && !stays(file):
 			left = append(left, file)

@@ -285,7 +285,9 @@ func TestGenerateKeepsLibrariesWithLabelSources(t *testing.T) {
 }
 
 func TestGenerateSkipsSourcesOfHandwrittenRules(t *testing.T) {
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`php_bench(name = "sum_bench", srcs = ["SumBench.php"])`))
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(`load("@rules_dx//php:defs.bzl", "php_bench")
+
+php_bench(name = "sum_bench", srcs = ["SumBench.php"])`))
 	if err != nil {
 		t.Fatal(err)
 	}

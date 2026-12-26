@@ -115,6 +115,71 @@ func (o *Owners) Where(match func(Owner) bool) map[string]bool {
 	return files
 }
 
+func (o *Owners) Names(file, kind string) (names []string, unnamed bool) {
+	for _, owner := range o.files[file] {
+		switch {
+		case !owner.Ours() || owner.Kind != kind:
+		case owner.Name == "":
+			unnamed = true
+		case !slices.Contains(names, owner.Name):
+			names = append(names, owner.Name)
+		}
+	}
+	return names, unnamed
+}
+
+func (o *Owners) Left(files []string, kind, conventional string) []string {
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
+		names, unnamed := o.Names(file, kind)
+		return !slices.Contains(names, conventional) && (unnamed || len(names) > 0)
+	})
+}
+
+func (o *Owners) WithoutUnnamed(files []string, kind string) []string {
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
+		names, unnamed := o.Names(file, kind)
+		return unnamed && len(names) == 0
+	})
+}
+
+func (o *Owners) AppTargets(file *rule.File, kind, app, conventional string, srcs []string, appName func(*rule.Rule) string) []string {
+	var named, holders []string
+	if file != nil {
+		for _, r := range file.Rules {
+			if r.Kind() != kind {
+				continue
+			}
+			if appName(r) == app {
+				named = append(named, r.Name())
+			}
+			if !slices.ContainsFunc(srcs, func(src string) bool {
+				names, _ := o.Names(src, kind)
+				return !slices.Contains(names, r.Name())
+			}) {
+				holders = append(holders, r.Name())
+			}
+		}
+	}
+	switch {
+	case len(named) > 0:
+		return named
+	case len(srcs) > 0 && len(holders) > 0:
+		return holders
+	}
+	return []string{conventional}
+}
+
+func (o *Owners) WithoutKept(file *rule.File) *Owners {
+	left := &Owners{files: make(map[string][]Owner, len(o.files)), unread: o.unread}
+	for name, owners := range o.files {
+		left.files[name] = slices.DeleteFunc(slices.Clone(owners), func(owner Owner) bool {
+			r := ExistingRule(file, owner.Kind, owner.Name)
+			return r != nil && r.ShouldKeep()
+		})
+	}
+	return left
+}
+
 func (o *Owners) Choose(files []string, kind, conventional string) (string, error) {
 	return o.choose(files, kind, conventional, func(owner Owner) (string, bool) {
 		return owner.Name, owner.Ours() && owner.Kind == kind
@@ -358,7 +423,10 @@ func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
 	}
 	if in.top {
 		f.written, f.scope, f.target = call, in, Owner{Kind: name}
-		f.target.Name, _ = f.dict(call, in).keys["name"].single()
+		f.target.target, _ = f.dict(call, in).keys["name"].single()
+		if slices.Contains(f.args.File.File.Stmt, build.Expr(call)) {
+			f.target.Name = f.target.target
+		}
 		if symbol.class == ourRule && !f.renamed(name, symbol.kind) {
 			f.target.Kind = symbol.kind
 		}
@@ -485,7 +553,7 @@ func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starl
 
 func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
 	owner := f.target
-	owner.class, owner.macro, owner.rule, owner.target = symbol.class, in.depth > 0, symbol.kind, owner.Name
+	owner.class, owner.macro, owner.rule = symbol.class, in.depth > 0, symbol.kind
 	attrs := f.dict(call, in)
 	if owner.macro {
 		owner.Kind = symbol.kind
@@ -523,7 +591,7 @@ func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 
 func (f *ownerFinder) nameUnread(call *build.CallExpr, in starlarkScope) {
 	owner := f.target
-	owner.class, owner.target = unreadableCall, owner.Name
+	owner.class = unreadableCall
 	args := f.dict(call, in)
 	for key, value := range args.keys {
 		if !slices.Contains([]string{"data", "deps", "name"}, key) {

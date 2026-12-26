@@ -254,14 +254,30 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	keepsLibrary := make(map[string]bool)
 	runs, yielded, dropped := make(map[string]bool), make(map[string]bool), make(map[string]bool)
 	holders := make(map[string]*rule.Rule)
+	owners := common.FileOwners(args, typescriptKinds)
 	for _, p := range plans {
+		kind := libraryKind
+		if p.Test {
+			kind = testKind
+		}
+		libraries, unnamed := owners.Names(p.Src, kind)
+		if unnamed && len(libraries) == 0 {
+			dropped[p.Src] = true
+			continue
+		}
 		if p.Test || IsDeclaration(p.Src) {
 			continue
 		}
 		binary, own := common.BinaryName(p.Name), manages(args.File, p)
 		// Why: two targets of one package cannot both compile the file.
-		if listedBy(left.File, p.Src, binaryKind, func(r *rule.Rule) bool { return !p.Entry || r.Name() != binary || !own(r) }) {
-			keepsLibrary[p.Src] = listedBy(args.File, p.Src, libraryKind, func(*rule.Rule) bool { return true })
+		if slices.ContainsFunc(owners.Of(p.Src), func(o common.Owner) bool {
+			if !o.Ours() || o.Kind != binaryKind || o.Attr != "srcs" {
+				return false
+			}
+			r := common.ExistingRule(left.File, binaryKind, o.Name)
+			return o.Name == "" || r != nil && (!p.Entry || o.Name != binary || !own(r))
+		}) {
+			keepsLibrary[p.Src] = len(libraries) > 0
 			continue
 		}
 		keepsLibrary[p.Src] = true
@@ -401,12 +417,6 @@ func dropCompileSettings(file *rule.File, bin *rule.Rule) {
 		existing.DelAttr("tsconfig")
 		existing.DelAttr("declaration")
 	}
-}
-
-func listedBy(file *rule.File, src, kind string, counts func(*rule.Rule) bool) bool {
-	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == kind && counts(r) && slices.Contains(common.LocalSources(file, r, "srcs"), src)
-	})
 }
 
 func setTSConfig(file *rule.File, r *rule.Rule, tsconfig string) {

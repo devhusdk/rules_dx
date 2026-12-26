@@ -10,6 +10,7 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "julia",
     srcs = [
+        "adopt.go",
         "doc.go",
         "lang.go",
         "naming.go",

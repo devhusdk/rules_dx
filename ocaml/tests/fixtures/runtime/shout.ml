@@ -1,1 +1,1 @@
-let loud s = String.uppercase_ascii s
+let loud = String.uppercase_ascii

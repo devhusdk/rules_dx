@@ -142,6 +142,11 @@ pub struct Runner {
 }
 
 #[derive(Deserialize)]
+struct Skipped {
+    labels: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct Event {
     #[serde(rename = "event")]
     name: String,
@@ -161,7 +166,7 @@ struct Event {
     phase: Option<String>,
     correlation: Option<String>,
     #[serde(default)]
-    labels: Vec<String>,
+    skipped: Vec<Skipped>,
     exit_code: Option<i32>,
     results_complete: Option<bool>,
 }
@@ -612,7 +617,8 @@ impl Runner {
             .events(repo, Step::Build)?
             .into_iter()
             .filter(|event| event.code.as_deref() == Some("targets_skipped"))
-            .flat_map(|event| event.labels)
+            .flat_map(|event| event.skipped)
+            .flat_map(|group| group.labels)
             .collect();
         Ok(listed
             .lines()

@@ -85,7 +85,8 @@ you set `declaration = False`.
 `typescript_test` runs `jest` by default, with the packages of
 `//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
 `package_json` to use those of another package. To run the
-file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
+file with Node instead, set `runner = "node"` and a `main`. `dx generate` does
+that for a test file that imports `node:test`. On Windows, Jest
 coverage uses the v8 provider. Coverage reports name the `.ts` sources, not the
 compiled `.js` files; a `transpiler` other than `tsc` must write source maps
 for that.

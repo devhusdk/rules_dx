@@ -1,7 +1,8 @@
 let samples = 10
 
-let escape s =
-  let b = Buffer.create (String.length s) in
+let quoted s =
+  let b = Buffer.create (String.length s + 2) in
+  Buffer.add_char b '"';
   String.iter
     (function
       | '"' -> Buffer.add_string b "\\\""
@@ -9,6 +10,7 @@ let escape s =
       | c -> Buffer.add_char b c
     )
     s;
+  Buffer.add_char b '"';
   Buffer.contents b
 
 let measure iterations f =
@@ -35,7 +37,7 @@ let run ?(iterations = 1000) jobs =
       (fun (name, f) ->
         let mean, stddev = stats (measure iterations f) in
         Printf.printf "%s: %.17g ns/iter\n%!" name mean;
-        Printf.sprintf "{\"name\":\"%s\",\"unit\":\"ns/iter\",\"mean\":%.17g,\"stddev\":%.17g,\"iterations\":%d}" (escape name) mean stddev (iterations * samples)
+        Printf.sprintf "{\"name\":%s,\"unit\":\"ns/iter\",\"mean\":%.17g,\"stddev\":%.17g,\"iterations\":%d}" (quoted name) mean stddev (iterations * samples)
       )
       jobs
   in

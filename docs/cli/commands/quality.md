@@ -224,6 +224,8 @@ buf is `DX_BUF_BIN` when set, an absolute path, else `@dx_tools//:buf`.
 dx lint --online //docs/...
 ```
 
+In AsciiDoc and reStructuredText files only full URLs, such as `https://` and `file://` links, are checked. A relative link to a missing file is not reported.
+
 ## Extra lint checks
 
 `dx lint` also reports a few problems in the repo itself, with `dx` as the tool:

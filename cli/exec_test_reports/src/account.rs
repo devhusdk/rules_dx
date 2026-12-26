@@ -107,9 +107,19 @@ impl std::fmt::Debug for TestReportsRequest<'_> {
 pub(super) struct Evidence {
     pub(super) count: usize,
     pub(super) first: String,
+    pub(super) follow_on: usize,
 }
 
 impl Evidence {
+    pub(super) const fn all_follow_on(&self) -> bool {
+        self.count == self.follow_on
+    }
+
+    pub(super) fn record_follow_on(&mut self, problem: String) {
+        self.follow_on += 1;
+        self.record(problem);
+    }
+
     pub(super) fn record(&mut self, problem: String) {
         self.count += 1;
         if self.first.is_empty() {
@@ -431,7 +441,11 @@ pub(super) fn account_stream(
     reported: &mut Vec<TestOutcome>,
 ) {
     for gap in &events.gaps {
-        evidence.record(gap.describe());
+        if gap.is_follow_on() {
+            evidence.record_follow_on(gap.describe());
+        } else {
+            evidence.record(gap.describe());
+        }
         if gap.kind != "testResult" {
             continue;
         }
@@ -460,11 +474,16 @@ pub(super) fn account_stream(
             continue;
         }
         let status = summary.overall_status.as_deref();
-        evidence.record(format!(
+        let problem = format!(
             "no test result was reported for {} (summary {})",
             summary.label,
             status.unwrap_or("unknown")
-        ));
+        );
+        if status == Some("FAILED_TO_BUILD") {
+            evidence.record_follow_on(problem);
+        } else {
+            evidence.record(problem);
+        }
         reported.push(TestOutcome {
             target: summary.label.clone(),
             configuration: summary.configuration.clone(),
@@ -485,7 +504,7 @@ pub(super) fn account_stream(
         if summarized || has_result {
             continue;
         }
-        evidence.record(format!("{} failed to build", target.label));
+        evidence.record_follow_on(format!("{} failed to build", target.label));
         reported.push(TestOutcome {
             target: target.label.clone(),
             configuration: target.configuration.clone(),

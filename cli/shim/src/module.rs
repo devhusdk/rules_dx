@@ -4,6 +4,8 @@ use std::path::Path;
 
 use dx_module_bazel::{Call, ModuleFile, Value, include_rel, load_with_includes};
 
+use dx_error::code::ErrorCode;
+
 use crate::protocol::{LaunchError, Route, SHIM_VERSION, version_is_valid};
 use crate::spec::SPEC_FILE;
 
@@ -45,7 +47,7 @@ pub(crate) fn route(module: &Path) -> Result<Route, LaunchError> {
         });
     };
     pick(&files).ok_or_else(|| {
-        LaunchError::failure(format!(
+        LaunchError::of(ErrorCode::InvalidConfig, format!(
             "{} has no bazel_dep for rules_dx; add bazel_dep(name = \"{RULES_DX}\", version = \"{SHIM_VERSION}\") to it, then run dx again",
             module.display()
         ))

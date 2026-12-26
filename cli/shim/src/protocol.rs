@@ -4,9 +4,13 @@ use std::env::consts::{ARCH, OS};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use dx_error::code::ErrorCode;
 use dx_families::DX;
 use dx_host_env::{Arch, home_for, home_var, host_arch};
 use dx_os_sys::host::sysctl_flag;
+use dx_output::{
+    Excerpt, FailureFacts, FinishedCounts, OutputError, command_finished, failure_event,
+};
 use dx_path::host::Os;
 
 use crate::module;
@@ -41,6 +45,9 @@ pub(crate) enum Route {
 pub struct LaunchError {
     pub code: i32,
     pub message: String,
+    pub excerpt: Option<Excerpt>,
+    pub kind: ErrorCode,
+    pub status: Option<i32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,9 +62,19 @@ impl LaunchError {
     where
         S: Into<String>,
     {
+        Self::of(ErrorCode::IoFailed, message)
+    }
+
+    pub(crate) fn of<S>(kind: ErrorCode, message: S) -> Self
+    where
+        S: Into<String>,
+    {
         Self {
             code: EXIT_FAILURE,
+            excerpt: None,
+            kind,
             message: message.into(),
+            status: None,
         }
     }
 
@@ -67,8 +84,31 @@ impl LaunchError {
     {
         Self {
             code: EXIT_USAGE,
-            message: message.into(),
+            ..Self::of(ErrorCode::InvalidArguments, message)
         }
+    }
+
+    pub(crate) fn events(&self) -> Result<[serde_json::Value; 2], OutputError> {
+        let next = matches!(
+            self.kind,
+            ErrorCode::BazelFailed | ErrorCode::BazelSignalled | ErrorCode::LaunchFailed
+        )
+        .then(|| self.kind.step());
+        let facts = FailureFacts {
+            cause: self.kind.cause().name(),
+            excerpt: self.excerpt.as_ref(),
+            location: None,
+            next,
+            status: self.status,
+        };
+        let finished = FinishedCounts {
+            results_complete: Some(false),
+            ..FinishedCounts::default()
+        };
+        Ok([
+            failure_event(self.kind, &self.message, Some("launch"), &facts)?,
+            command_finished(self.code, &finished),
+        ])
     }
 }
 
@@ -134,9 +174,12 @@ pub fn platform(os: &str, arch: &str) -> Option<Platform> {
 }
 
 pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> LaunchError {
-    LaunchError::failure(format!(
-        "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run {DX} -- ..."
-    ))
+    LaunchError::of(
+        ErrorCode::UnsupportedPlatform,
+        format!(
+            "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run {DX} -- ..."
+        ),
+    )
 }
 
 #[inline]

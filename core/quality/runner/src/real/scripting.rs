@@ -348,14 +348,13 @@ fn tapioca_rbi_gem(rel: &str) -> Option<(&str, &str)> {
     name.split_once('@')
 }
 
-/// Splits the install directory of a gem, `<name>-<version>[-<platform>]` or `<name>-<git revision>`, into its name and its version or revision.
 fn locked_gem(dir: &str) -> (&str, &str) {
-    let mut end = dir.len();
-    while let Some((name, version)) = dir[..end].rsplit_once('-') {
+    let mut rest = dir;
+    while let Some((name, version)) = rest.rsplit_once('-') {
         if is_gem_version(version) && !name.ends_with("-darwin") {
             return (name, version);
         }
-        end = name.len();
+        rest = name;
     }
     dir.rsplit_once('-').unwrap_or((dir, ""))
 }
@@ -369,7 +368,6 @@ fn is_gem_version(text: &str) -> bool {
     })
 }
 
-/// Tapioca names the RBI of a git gem `<gem>@<version>-<revision>.rbi`, and Bundler installs it below a shortened revision.
 fn describes(rbi_version: &str, locked: &str) -> bool {
     rbi_version == locked
         || rbi_version

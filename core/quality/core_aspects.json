@@ -773,6 +773,20 @@
       "family": "rst",
       "classes": [
         "rst"
+      ],
+      "defaults": {
+        "format": [
+          "docstrfmt"
+        ],
+        "lint": [
+          "lychee",
+          "typos",
+          "vale"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".rst"
       ]
     },
     {

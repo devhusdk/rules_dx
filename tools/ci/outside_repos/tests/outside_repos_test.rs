@@ -308,7 +308,7 @@ esac
     #[test]
     fn a_build_without_a_target_fails() {
         let skipped = |labels: &[&str]| {
-            json!({"event": "notice", "code": "targets_skipped", "message": "skipped", "labels": labels})
+            json!({"event": "notice", "code": "targets_skipped", "message": "skipped", "skipped": [{"labels": labels}]})
                 .to_string()
         };
         for (targets, notice, want) in [

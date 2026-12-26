@@ -45,6 +45,7 @@ d_library(
 
 check_target_result_test(
     name = "ldc_check_target_test",
+    config = "default",
     contains = [
         "core/quality/testdata/d_owned/dirty.d",
         "undeclared_name",

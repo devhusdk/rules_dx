@@ -34,6 +34,7 @@ struct TestXml {
 #[derive(Default)]
 pub(super) struct Collected {
     pub(super) empty_coverage: usize,
+    pub(super) follow_on: bool,
     pub(super) gap: Option<String>,
     pub(super) lcov_documents: Vec<String>,
     pub(super) no_collector: Vec<(String, String)>,
@@ -210,6 +211,7 @@ pub(super) fn collect_test_xml(
     Collected {
         suites: grouped.into_iter().collect(),
         reported,
+        follow_on: evidence.all_follow_on(),
         gap,
         ..Collected::default()
     }
@@ -318,6 +320,7 @@ pub(super) fn collect_lcov(
     );
     Collected {
         empty_coverage,
+        follow_on: evidence.all_follow_on(),
         gap,
         lcov_documents,
         no_collector,

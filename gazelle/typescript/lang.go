@@ -26,6 +26,7 @@ const (
 	configName   = "tsconfig"
 	tsconfigFile = "tsconfig.json"
 	packageName  = "pkg"
+	nodeTypes    = "@types/node"
 )
 
 var typescriptKinds = map[string]rule.KindInfo{
@@ -188,6 +189,7 @@ var naming = common.JSNaming{
 	TargetName:  TargetName,
 	IsTest:      IsTestFile,
 	IsEntry:     IsEntryFile,
+	NodeTypes:   nodeTypes,
 	CanRun: func(src string) bool {
 		return isSupported(src) && !IsTestFile(src) && !strings.HasSuffix(src, ".tsx")
 	},
@@ -322,17 +324,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
 	}
-	jest := common.NewJestTests(args, testKind)
+	tests := common.NewJSTests(args, naming)
 	var libraries []string
 	for _, p := range plans {
 		if dropped[p.Src] {
 			continue
 		}
 		if p.Test {
-			if p.Held || jest.HasCustomRunner(p) {
+			if p.Held || tests.HasCustomRunner(p) {
 				continue
 			}
-			r, generated := jest.Rule(p, languageName, rep)
+			r, generated := tests.Rule(p, rep)
 			if !generated {
 				return language.GenerateResult{}
 			}
@@ -547,7 +549,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 		case libraryKind:
 			return naming.Generates(args, r)
 		case testKind:
-			return r.AttrString("runner") == "" && naming.Generates(args, r)
+			return naming.LostTest(args, r)
 		case binaryKind:
 			return lost(r)
 		}

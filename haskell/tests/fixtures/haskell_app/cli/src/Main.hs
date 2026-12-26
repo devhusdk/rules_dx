@@ -1,9 +1,8 @@
 module Main (main) where
 
+import Cli (run)
 import System.Exit (ExitCode (ExitFailure, ExitSuccess), exitWith)
 import System.IO (hPutStr, stderr)
-
-import Cli (run)
 
 main :: IO ()
 main = do

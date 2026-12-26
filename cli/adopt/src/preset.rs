@@ -495,7 +495,11 @@ mod tests {
     fn collision_and_symlinked_rc_add_no_import() {
         let scratch = tempdir("dx-preset-collide-");
         let root = scratch.path();
-        fs::write(root.join(".bazelrc"), "build --verbose_failures\n").expect("rc");
+        fs::write(
+            root.join(".bazelrc"),
+            "test --test_verbose_timeout_warnings\n",
+        )
+        .expect("rc");
         let (first_wrote, first_notes) = apply(root);
         assert_eq!(first_wrote, [GITIGNORE.to_owned()]);
         assert!(
@@ -504,7 +508,7 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(root.join(".bazelrc")).expect("read"),
-            "build --verbose_failures\n"
+            "test --test_verbose_timeout_warnings\n"
         );
         #[cfg(unix)]
         {

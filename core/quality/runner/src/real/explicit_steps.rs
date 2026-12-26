@@ -1098,15 +1098,16 @@ fn zanuda(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explic
             .map(str::to_owned)
             .collect()
     };
-    let known = shipped(super::ZANUDA_SHIPPED);
+    let shipped_lints = shipped(super::ZANUDA_SHIPPED);
     let enabled = match input.tool.bound_config() {
         Some(bytes) => shipped(&text(TOOL, "config", bytes)?),
-        None => known.clone(),
+        None => shipped_lints.clone(),
     };
-    let disabled: Vec<&str> = known
+    let disabled: Vec<&str> = shipped_lints
         .iter()
-        .filter(|lint| !enabled.contains(lint))
         .map(String::as_str)
+        .chain(super::ZANUDA_OPT_IN.iter().copied())
+        .filter(|lint| !enabled.iter().any(|kept| kept == lint))
         .collect();
     let mut lines = Vec::with_capacity(files.len());
     for workspace in files {

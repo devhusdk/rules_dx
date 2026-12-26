@@ -4,6 +4,8 @@ use std::path::Path;
 use dx_atomic_fs::path_io::read_if_exists;
 use serde::Deserialize;
 
+use dx_error::code::ErrorCode;
+
 use crate::protocol::{EnvGet, LaunchError, utf8_env};
 
 const ENV: &str = "DX_SHA256";
@@ -50,10 +52,13 @@ pub(crate) fn from_lock(
         return Ok(None);
     };
     let broken = |cause: String| {
-        LaunchError::failure(format!(
-            "{}: {cause}; restore it from version control, or delete it and run `bazel mod deps`",
-            path.display()
-        ))
+        LaunchError::of(
+            ErrorCode::InvalidConfig,
+            format!(
+                "{}: {cause}; restore it from version control, or delete it and run `bazel mod deps`",
+                path.display()
+            ),
+        )
     };
     let lock: Lock = serde_json::from_slice(&text).map_err(|error| broken(error.to_string()))?;
     let Some(value) = lock

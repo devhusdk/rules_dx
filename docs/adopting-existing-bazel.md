@@ -28,10 +28,10 @@ package at a time.
 
 4. Use the Bazel that rules_dx needs. `.bazelversion` names the Bazel that
    Bazelisk runs. If your repo has that file, write the version from the
-   `bazel` line of `dx status` to it:
+   `bazel` line of `dx status --all` to it:
 
    ```sh
-   dx status
+   dx status --all
    ```
 
    If it has none, `dx init --apply` in the next step writes it. Do not run

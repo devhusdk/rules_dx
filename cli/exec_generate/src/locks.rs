@@ -165,7 +165,7 @@ pub(super) fn lock_sets(
         if launcher.is_some() {
             set_env.extend(lock_tools::launcher_env(workspace));
         }
-        match env.runner.run(&argv, env.workspace, &set_env) {
+        match env.runner.run_quietly(&argv, env.workspace, &set_env) {
             Ok(status) if status.code == Some(0i32) => wiring.wrote(),
             Ok(status) => wiring.failed(
                 env.err,

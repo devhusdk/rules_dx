@@ -126,6 +126,7 @@ ocaml_module(
     name = "no_annot",
     src = "shout.ml",
     opts = ["-no-bin-annot"],
+    tags = ["manual"],
     visibility = ["//ocaml/tests:__pkg__"],
 )
 
@@ -134,6 +135,7 @@ ocaml_module(
     src = "greet.ml",
     opts = ["-no-bin-annot"],
     sig = "greet.mli",
+    tags = ["manual"],
     visibility = ["//ocaml/tests:__pkg__"],
     deps = [":shout"],
 )
@@ -149,6 +151,7 @@ ocaml_module(
     src = "greet.ml",
     opts = ["-no-bin-annot"],
     sig = ":annot_sig",
+    tags = ["manual"],
     visibility = ["//ocaml/tests:__pkg__"],
     deps = [":shout"],
 )

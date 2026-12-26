@@ -1,4 +1,4 @@
-let reverse l = List.rev l
+let reverse = List.rev
 
 let () =
   Crowbar.add_test

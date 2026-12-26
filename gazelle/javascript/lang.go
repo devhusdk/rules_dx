@@ -243,14 +243,14 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		return language.GenerateResult{}
 	}
 
-	jest := common.NewJestTests(args, testKind)
+	tests := common.NewJSTests(args, naming)
 	var libraries []string
 	for _, p := range plans {
 		if p.Test {
-			if p.Held || jest.HasCustomRunner(p) {
+			if p.Held || tests.HasCustomRunner(p) {
 				continue
 			}
-			r, generated := jest.Rule(p, languageName, rep)
+			r, generated := tests.Rule(p, rep)
 			if !generated {
 				return language.GenerateResult{}
 			}
@@ -321,7 +321,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 		case libraryKind:
 			return naming.Generates(args, r)
 		case testKind:
-			return r.AttrString("runner") == "" && naming.Generates(args, r)
+			return naming.LostTest(args, r)
 		case binaryKind:
 			return lost(r)
 		}

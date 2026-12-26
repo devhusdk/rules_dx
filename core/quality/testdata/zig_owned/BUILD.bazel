@@ -31,6 +31,7 @@ zig_binary(
 
 check_target_result_test(
     name = "zig_check_target_test",
+    config = "default",
     contains = [
         "core/quality/testdata/zig_owned/dirty_main.zig",
         "undeclared_name",

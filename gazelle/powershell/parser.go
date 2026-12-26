@@ -19,6 +19,8 @@ var (
 	moduleIdentRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\-]*$`)
 	requiresRE    = regexp.MustCompile(`(?i)^#requires\b`)
 	variablePath  = regexp.MustCompile(`\s\$(?:[\w:]+|\{[\w:]+\})[/\\][\w.*$]`)
+	loadsVariable = regexp.MustCompile(`^\s*[.&]\s*(?:[$(]|"[^"\r\n]*\$)`)
+	scriptText    = regexp.MustCompile(`(?i)\[scriptblock\]::create|\binvokescript\b`)
 	joinPathRE    = regexp.MustCompile(`(?i)^\(\s*join-path\s+(?:-path\s+)?(?:\$psscriptroot|\$\{psscriptroot\})\s+(?:-childpath\s+)?(?:'([^']*)'|"([^"]*)"|([^\s'"()]+))\s*\)`)
 )
 
@@ -48,6 +50,7 @@ type token struct {
 type Script struct {
 	Imports  []string
 	Siblings []string
+	Computed bool
 }
 
 func ParseImports(content []byte, manifest bool) []string {
@@ -57,20 +60,28 @@ func ParseImports(content []byte, manifest bool) []string {
 func ParseScript(content []byte, manifest bool) Script {
 	imports := make(map[string]bool)
 	siblings := make(map[string]bool)
+	computed := false
 	tree := treesitter.Parse(grammar(), maskVariablePaths(content))
 	defer tree.Release()
 	if tree.Root != nil {
 		add := func(names []string) {
 			for _, name := range names {
-				imports[name] = true
+				if name == "" {
+					computed = true
+				} else {
+					imports[name] = true
+				}
 			}
 		}
 		tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 			switch tree.Type(n) {
 			case "command":
 				collectCommand(tree, n, add)
-				if file := siblingScript(treesitter.Text(n, content)); file != "" {
+				text := treesitter.Text(n, content)
+				if file := siblingScript(text); file != "" {
 					siblings[file] = true
+				} else if loadsVariable.MatchString(text) {
+					computed = true
 				}
 			case "comment":
 				collectRequires(tree, content, n, add)
@@ -82,7 +93,7 @@ func ParseScript(content []byte, manifest bool) Script {
 			return true
 		})
 	}
-	return Script{Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings))}
+	return Script{Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings)), Computed: computed || scriptText.Match(content)}
 }
 
 func maskVariablePaths(content []byte) []byte {
@@ -169,13 +180,22 @@ func entryValue(tree *treesitter.Tree, n *treesitter.Node) []token {
 func collectCommand(tree *treesitter.Tree, n *treesitter.Node, add func([]string)) {
 	names := children(tree, n, "command_name")
 	elems := children(tree, n, "command_elements")
-	if len(names) == 0 || len(elems) == 0 {
+	if len(names) == 0 {
 		return
 	}
-	args := commandTokens(tree, elems[0])
+	var args []token
+	if len(elems) > 0 {
+		args = commandTokens(tree, elems[0])
+	}
 	switch strings.ToLower(strings.TrimSpace(tree.Text(names[0]))) {
 	case "import-module", "ipmo":
-		add(importModuleNames(args))
+		modules := importModuleNames(args)
+		if len(modules) == 0 {
+			modules = []string{""}
+		}
+		add(modules)
+	case "invoke-expression", "iex":
+		add([]string{""})
 	case "using":
 		if len(args) >= 2 && args[0].kind == 'b' && strings.EqualFold(args[0].text, "module") {
 			add(moduleNames(args[1]))
@@ -443,9 +463,6 @@ func moduleNames(t token) []string {
 			}
 		}
 		return names
-	}
-	if name == "" {
-		return nil
 	}
 	return []string{name}
 }

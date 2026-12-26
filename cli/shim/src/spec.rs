@@ -8,6 +8,8 @@ use dx_process::slot_pool::worktree_lane;
 use dx_worktree::pool::lease_for_dir;
 use serde::{Deserialize, Serialize};
 
+use dx_error::code::ErrorCode;
+
 use crate::protocol::LaunchError;
 
 pub const SPEC_FILE: &str = "dx/launch/shim.json";
@@ -60,7 +62,10 @@ impl Spec {
             LaunchError::failure(format!("cannot read {}: {error}", path.display()))
         })?;
         serde_json::from_str(&text).map_err(|error| {
-            LaunchError::failure(format!("cannot parse {}: {error}", path.display()))
+            LaunchError::of(
+                ErrorCode::InvalidConfig,
+                format!("cannot parse {}: {error}", path.display()),
+            )
         })
     }
 

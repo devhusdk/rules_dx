@@ -11,9 +11,14 @@ elixir_app(
 )
 
 elixir_test(
-    name = "legacy_test",
+    name = "a_test",
+    srcs = ["test/a_test.exs"],
+    deps = [":legacy_app"],
+)
+
+elixir_test(
+    name = "b_test",
     srcs = [
-        "test/a_test.exs",
         "test/b_test.exs",
         "test/test_helper.exs",
     ],

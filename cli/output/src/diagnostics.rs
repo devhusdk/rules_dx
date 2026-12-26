@@ -157,6 +157,9 @@ pub fn first_diagnostic_line(bytes: &[u8], limit: usize, fallback: &str) -> Stri
     }
 }
 
+pub const EXCERPT_BYTES: usize = 4096;
+pub const EXCERPT_LINES: usize = 20;
+
 #[must_use]
 #[inline]
 pub fn diagnostic_excerpt(bytes: &[u8], max_lines: usize, max_bytes: usize) -> Option<Excerpt> {

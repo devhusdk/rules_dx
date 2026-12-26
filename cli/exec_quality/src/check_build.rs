@@ -42,6 +42,8 @@ pub(crate) struct Notified {
     pub(crate) bound_configs: bool,
     pub(crate) skipped: BTreeSet<(String, String)>,
     pub(crate) unchecked: bool,
+    pub(crate) unplaced: bool,
+    pub(crate) unplaced_fails: bool,
     pub(crate) unread: BTreeSet<String>,
     pub(crate) unrecognized: BTreeSet<String>,
 }
@@ -86,6 +88,12 @@ pub struct UmbrellaChecks {
 }
 
 impl UmbrellaChecks {
+    #[inline]
+    #[must_use]
+    pub const fn has_unplaced_files(&self) -> bool {
+        self.notified.unplaced_fails
+    }
+
     #[inline]
     #[must_use]
     pub fn holds_stopped(&self, command: Command) -> bool {

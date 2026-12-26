@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
+load("@rules_dx//mdx:defs.bzl", "mdx_library")
+
+mdx_library(
+    name = "main",
+    srcs = ["main.mdx"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:node_modules/astro",
+        "//:node_modules/dayjs",
+        "//src/components:Button",
+        "//src/components:Table",
+        "//src/lib:count",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["main.css"],
+    visibility = ["//visibility:public"],
+)

@@ -1,11 +1,10 @@
 use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
-use super::paths::{
-    Excludes, dir_label, in_dir, npm_hub_name, root_label, root_match, skipped_dir,
-};
+use super::paths::{Excludes, dir_label, hub_name, in_dir, root_label, root_match, skipped_dir};
 use super::tags::{string, tag};
 use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
+use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::includes::module_include;
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
@@ -77,51 +76,57 @@ impl Planner<'_> {
     }
 
     fn cargo(&mut self) -> Result<(), AdoptError> {
-        self.report_extra_cargo_locks()?;
-        if !self.exists(lock_of("cargo")?) || !self.exists(manifest_of("cargo")?) {
+        let (cargo, lock_name) = (hub_of("cargo")?, lock_of("cargo")?);
+        let manifest = manifest_of("cargo")?;
+        let dirs = self.lock_dirs(lock_name, manifest)?;
+        if dirs.is_empty() {
             return Ok(());
         }
-        let cargo = hub_of("cargo")?;
-        let lock = root_label(lock_of("cargo")?);
-        let mut covered = false;
+        let mut wired: Vec<String> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
         for file in self.files {
             let Ok(hubs) = file.cargo_hubs() else {
                 self.notes.push(format!(
-                    "a crate.from_cargo has computed arguments; {} not wired",
-                    lock_of("cargo")?
+                    "a crate.from_cargo has computed arguments; {lock_name} not wired"
                 ));
                 return Ok(());
             };
-            for hub in hubs {
-                covered |= hub.cargo_lock == Some(lock.as_str());
-                if hub.name == cargo.hub && hub.cargo_lock != Some(lock.as_str()) {
-                    self.notes.push(format!(
-                        "crate.from_cargo \"{}\" reads another lock; {} not wired",
-                        hub.name,
-                        lock_of("cargo")?
-                    ));
-                    return Ok(());
-                }
-            }
+            names.extend(hubs.iter().map(|hub| hub.name.to_owned()));
+            wired.extend(
+                hubs.iter()
+                    .filter_map(|hub| dx_module_bazel::label_path(hub.cargo_lock?).ok()),
+            );
         }
-        if covered {
+        let mut tags = Vec::new();
+        let mut hubs: Vec<String> = Vec::new();
+        for dir in dirs {
+            let lock = in_dir(&dir, lock_name);
+            if wired.contains(&lock) || !self.takes_cargo_lock(&dir, &lock, &names)? {
+                continue;
+            }
+            let hub = self.free_hub_name(&cargo.hub, &dir, &names);
+            tags.push(tag(
+                "from_cargo",
+                vec![
+                    ("name", string(&hub)),
+                    ("cargo_lock", string(&dir_label(&dir, lock_name))),
+                    ("cargo_toml", string(&dir_label(&dir, manifest))),
+                    ("incompatible_no_root_alias_targets", Arg::Bool(true)),
+                    ("incompatible_no_root_crate_data", Arg::Bool(true)),
+                    (
+                        "platform_triples",
+                        Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
+                    ),
+                ],
+            ));
+            names.push(hub.clone());
+            hubs.push(hub);
+        }
+        if tags.is_empty() {
             return Ok(());
         }
-        let tags = vec![tag(
-            "from_cargo",
-            vec![
-                ("name", string(&cargo.hub)),
-                ("cargo_lock", string(&lock)),
-                ("cargo_toml", string(&root_label(manifest_of("cargo")?))),
-                ("incompatible_no_root_alias_targets", Arg::Bool(true)),
-                ("incompatible_no_root_crate_data", Arg::Bool(true)),
-                (
-                    "platform_triples",
-                    Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
-                ),
-            ],
-        )];
-        self.add(cargo, &tags, &[cargo.hub.as_str()])
+        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
+        self.add(cargo, &tags, &hub_names)
     }
 
     fn declares_pnpm_builds(&self, manifest: &str) -> Result<bool, AdoptError> {
@@ -137,6 +142,13 @@ impl Planner<'_> {
 
     fn exists(&self, rel: &str) -> bool {
         self.root.join(rel).is_file()
+    }
+
+    fn free_hub_name(&self, hub: &str, dir: &str, names: &[String]) -> String {
+        hub_name(hub, dir, &|name| {
+            names.iter().any(|used| used == name)
+                || !dir.is_empty() && self.files.iter().any(|file| file.defines_repo(name))
+        })
     }
 
     fn go(&mut self) -> Result<(), AdoptError> {
@@ -296,18 +308,16 @@ impl Planner<'_> {
         if dirs.is_empty() {
             return Ok(());
         }
-        let mut existing: Vec<&str> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
         for file in self.files {
             let locks = file.npm_translate_locks().map_err(refuse)?;
-            existing.extend(locks.iter().map(|lock| lock.name));
+            names.extend(locks.iter().map(|lock| lock.name.to_owned()));
         }
         let mut tags = Vec::new();
         let mut hubs: Vec<String> = Vec::new();
         for dir in dirs {
             let lock = dir_label(&dir, lock_of("npm")?);
-            let hub = npm_hub_name(npm, &dir, &|name| {
-                existing.contains(&name) || hubs.iter().any(|planned| planned == name)
-            });
+            let hub = self.free_hub_name(&npm.hub, &dir, &names);
             let mut attributes = vec![("name", string(&hub)), ("pnpm_lock", string(&lock))];
             let npmrc = in_dir(&dir, NPMRC);
             if self.exists(&npmrc) {
@@ -319,6 +329,7 @@ impl Planner<'_> {
                 }
             }
             tags.push(tag("npm_translate_lock", attributes));
+            names.push(hub.clone());
             hubs.push(hub);
         }
         if tags.is_empty() {
@@ -380,26 +391,6 @@ impl Planner<'_> {
         self.add(pubs, &tags, &[pubs.hub.as_str()])
     }
 
-    fn report_extra_cargo_locks(&mut self) -> Result<(), AdoptError> {
-        let mut named: Vec<&str> = Vec::new();
-        for file in self.files {
-            let Ok(hubs) = file.cargo_hubs() else {
-                return Ok(());
-            };
-            named.extend(hubs.iter().filter_map(|hub| hub.cargo_lock));
-        }
-        for dir in self.lock_dirs(lock_of("cargo")?, manifest_of("cargo")?)? {
-            let label = dir_label(&dir, lock_of("cargo")?);
-            if !dir.is_empty() && !named.contains(&label.as_str()) {
-                self.notes.push(format!(
-                    "{dir}/{} is not wired; add a crate.from_cargo for it",
-                    lock_of("cargo")?
-                ));
-            }
-        }
-        Ok(())
-    }
-
     fn report_missing_locks(&mut self) {
         let mut labels: Vec<String> = Vec::new();
         for file in self.files {
@@ -458,6 +449,40 @@ impl Planner<'_> {
                 && !dir.split('/').any(skipped_dir)
                 && !listing.in_nested_module(&rel));
         Ok(is_listed && self.exists(&rel) && !excludes.covers(dir)?)
+    }
+
+    fn takes_cargo_lock(
+        &mut self,
+        dir: &str,
+        lock: &str,
+        names: &[String],
+    ) -> Result<bool, AdoptError> {
+        if dir.is_empty() {
+            let hub = &hub_of("cargo")?.hub;
+            if names.contains(hub) {
+                self.notes.push(format!(
+                    "crate.from_cargo \"{hub}\" reads another lock; {lock} not wired"
+                ));
+                return Ok(false);
+            }
+            return Ok(true);
+        }
+        if is_vendored(self.root, dir) {
+            return Ok(false);
+        }
+        match cargo_workspace_above(self.root, dir) {
+            Ok(None) => Ok(true),
+            Ok(Some(workspace)) => {
+                self.notes.push(format!(
+                    "{lock} not wired: Cargo does not read it, because the workspace of {workspace} covers its folder. Delete {lock}, or add the folder to `exclude` in {workspace}"
+                ));
+                Ok(false)
+            }
+            Err(error) => {
+                self.notes.push(format!("{error}; {lock} not wired"));
+                Ok(false)
+            }
+        }
     }
 
     fn uv(&mut self) -> Result<(), AdoptError> {

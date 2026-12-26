@@ -228,3 +228,20 @@ fn the_shipped_tables_parse() {
     assert!(parse_language_rows(LANGUAGES).is_ok_and(|rows| !rows.is_empty()));
     assert!(serde_json::from_str::<Vec<String>>(LOCK_FILES).is_ok_and(|names| !names.is_empty()));
 }
+
+#[test]
+fn a_file_name_says_whether_a_generated_target_can_hold_it() {
+    for (name, wanted) in [
+        ("BUILD.bazel", true),
+        ("a.toml", true),
+        ("a.yaml", true),
+        ("page.html", true),
+        ("page.html.j2", true),
+        ("nginx.conf.j2", false),
+        ("LICENSE", false),
+        ("lib.rs", false),
+        ("photo.png", false),
+    ] {
+        assert_eq!(is_generated_source_name(name), wanted, "{name}");
+    }
+}

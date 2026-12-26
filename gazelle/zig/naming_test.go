@@ -9,7 +9,7 @@ func TestSourceClassification(t *testing.T) {
 	if !IsTestSource("greet_test.zig") || IsTestSource("greet.zig") {
 		t.Error("test source classification is wrong")
 	}
-	if !IsBuildScript("build.zig") || IsBuildScript("builder.zig") {
+	if !IsBuildScript("build.zig") || !IsBuildScript("sub/build.zig") || IsBuildScript("builder.zig") {
 		t.Error("build script classification is wrong")
 	}
 }
@@ -24,6 +24,7 @@ func TestOrderRootFirst(t *testing.T) {
 		{"greet", []string{"a.zig", "root.zig"}, "root.zig,a.zig"},
 		{"greet", []string{"a.zig", "lib.zig"}, "lib.zig,a.zig"},
 		{"greet", []string{"only.zig"}, "only.zig"},
+		{"greet", []string{"greet/a.zig", "only.zig"}, "only.zig,greet/a.zig"},
 	}
 	for _, tc := range cases {
 		got, err := OrderRootFirst(tc.name, tc.sources)
@@ -34,9 +35,10 @@ func TestOrderRootFirst(t *testing.T) {
 			t.Errorf("OrderRootFirst(%s, %v) = %v, want %s", tc.name, tc.sources, got, tc.want)
 		}
 	}
-	_, err := OrderRootFirst("greet", []string{"a.zig", "b.zig"})
-	if err == nil || !strings.Contains(err.Error(), "greet.zig, root.zig, lib.zig") {
-		t.Errorf("err = %v, want the root candidates named", err)
+	for _, sources := range [][]string{{"a.zig", "b.zig"}, {"sub/greet.zig"}} {
+		if _, err := OrderRootFirst("greet", sources); err == nil || !strings.Contains(err.Error(), "greet.zig, root.zig, lib.zig") {
+			t.Errorf("OrderRootFirst(%v): err = %v, want the root candidates named", sources, err)
+		}
 	}
 }
 

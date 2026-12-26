@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_library")
+
+zig_library(
+    name = "clap",
+    srcs = [
+        "clap/args.zig",
+        "clap/parsers/default.zig",
+        "clap/streaming.zig",
+    ],
+    main = "clap.zig",
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["clap/parsers/README.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

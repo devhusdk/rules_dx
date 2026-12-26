@@ -1,3 +1,4 @@
+---
 - hosts: db
   tasks:
-    - ansible.builtin.ping:
+    - ansible.builtin.ping: {}

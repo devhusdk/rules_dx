@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:cc.bzl", "real_cc_lint_aspect")
 load("//core/testing:defs.bzl", "starlark_test")
+load("//erlang:defs.bzl", "erlang_app")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
@@ -78,6 +79,16 @@ def erlc_warnings_flag_off_test(name, target, expected = False):
 
 def erlc_input_test(name, target, file, present):
     action_input_test(name, target, "ERLC", file, present)
+
+def erlang_undeclared_dep_test(name, srcs, file):
+    """Checks that an app whose `srcs` include file, without a dep on it, does not receive it as an input."""
+    erlang_app(
+        name = name + "_app",
+        srcs = srcs,
+        app_version = "1.0.0",
+        tags = ["manual"],
+    )
+    erlc_input_test(name, name + "_app_upstream_beam_files", file, False)
 
 def nif_header_test(name, target, file, present):
     _header_test(name = name, size = "small", target_under_test = target, file = file, present = present, target_compatible_with = LINUX_X86_64)

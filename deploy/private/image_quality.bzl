@@ -5,6 +5,8 @@ load(":image_providers.bzl", "OciImageQualityInfo")
 
 visibility("private")
 
+OCI_IMAGE = "oci_image"
+
 def _oci_image_quality_impl(ctx):
     who = "oci_image_quality " + str(ctx.label) + ": "
     layouts = ctx.attr.image[DefaultInfo].files.to_list()
@@ -12,7 +14,7 @@ def _oci_image_quality_impl(ctx):
         fail(who + "image must be an OCI layout directory, got " + str(ctx.attr.image.label))
     if len(ctx.files.build_files) == 0:
         fail(who + "build_files must name the BUILD file of the package")
-    direct_sources = {"oci_image": depset(ctx.files.build_files)}
+    direct_sources = {OCI_IMAGE: depset(ctx.files.build_files)}
     check_direct_sources(direct_sources, str(ctx.label))
     return [
         DefaultInfo(),

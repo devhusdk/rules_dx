@@ -4,6 +4,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 load(":aspect.bzl", "rust_docs_shard_files")
 
+# gazelle:exclude fixture
+
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 rust_docs_shard_files(

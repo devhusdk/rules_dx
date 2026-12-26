@@ -1,10 +1,10 @@
 # gazelle:ignore
 
 load("//cc:defs.bzl", "cc_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
@@ -14,7 +14,16 @@ load(":failure_tests.bzl", "thrift_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
-thrift_library_tests(name = "thrift_library_tests")
+thrift_library_tests(
+    name = "thrift_library_tests",
+    base = "fixtures/closure/base.thrift",
+    camel = "fixtures/naming/SharedTypes.thrift",
+    common = "fixtures/naming/common.thrift",
+    dotted = "fixtures/naming/v1.2.thrift",
+    leaf = "fixtures/closure/leaf.thrift",
+    nested_common = "fixtures/naming/nested/common.thrift",
+    top = "fixtures/closure/top.thrift",
+)
 
 thrift_cc_library(
     name = "shapes_cc",
@@ -143,19 +152,6 @@ thrift_undeclared_rust_test(
     target_under_test = "//thrift/tests/fixtures/lost:lost_rs_generated",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "failure_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//:__pkg__"],
-)
-
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
@@ -234,3 +230,19 @@ java_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "failure_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)

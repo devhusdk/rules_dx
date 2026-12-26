@@ -14,6 +14,8 @@ load(":libc_tests.bzl", "libc_select_tests")
 load(":platform_store_tests.bzl", "platform_store_tests")
 load(":runfiles_tests.bzl", "js_runfiles_probe")
 
+# gazelle:exclude fixtures
+
 package(default_visibility = ["//visibility:private"])
 
 javascript_wrapper_contract_tests(name = "wrapper_contract_tests")

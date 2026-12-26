@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -8,10 +8,14 @@ exports_files([
     "uv.lock",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    tags = ["corpus"],
-    toml_srcs = ["pyproject.toml"],
+module_srcs(name = "module_srcs")
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
 )
 
-module_srcs(name = "module_srcs")
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

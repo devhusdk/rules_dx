@@ -104,7 +104,9 @@ dart_config(
 
 Then set `aspect_hints = [":analysis_options"]` on your targets. Format
 ignores `deps`. The analyzer checks `analysis_options.yaml` too, so an
-include it cannot load or an unknown lint is an error.
+include it cannot load or an unknown lint is an error. `dx generate` lists the
+file in a `yaml_library`, whose checks read it as YAML. If you do not use
+`dx generate`, list it yourself.
 
 ### Shipped config
 

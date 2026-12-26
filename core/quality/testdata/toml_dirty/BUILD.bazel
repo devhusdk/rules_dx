@@ -1,13 +1,10 @@
-load("//core:defs.bzl", "toml_library")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 toml_library(
@@ -20,4 +17,25 @@ toml_library(
     name = "broken",
     srcs = ["broken.toml"],
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "broken.toml",
+        "unformatted.toml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

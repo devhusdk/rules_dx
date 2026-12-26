@@ -450,15 +450,6 @@ fn setup_flags_set_only_rules_dx_settings() {
 }
 
 #[test]
-fn cc_toolchains_follow_the_named_languages() {
-    assert!(!cc_toolchains_off(["python", "cc"]));
-    assert!(!cc_toolchains_off(["rust"]));
-    assert!(cc_toolchains_off(["go", "java", "python", "core"]));
-    assert!(!cc_toolchains_off(["core", "json", "markdown"]));
-    assert!(!cc_toolchains_off([]));
-}
-
-#[test]
 fn build_settings_follow_the_named_languages() {
     assert_eq!(build_settings_off(["python", "rust"]), ["go", "scala"]);
     assert_eq!(
@@ -651,4 +642,9 @@ fn parse_manifests(texts: &[&str]) -> Result<Vec<Manifest>, serde_json::Error> {
 
 fn parse_quality(texts: &[&str]) -> Result<Vec<QualityFiles>, serde_json::Error> {
     Ok(merge_quality(parse_manifests(texts)?))
+}
+
+#[test]
+fn the_shipped_language_table_parses() {
+    assert!(shipped_table().is_some_and(|table| !table.languages.is_empty()));
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -21,6 +22,7 @@ import (
 
 const (
 	languageName = "ocaml"
+	ecosystem    = "opam"
 	ModuleKind   = "ocaml_module"
 	TestKind     = "ocaml_test"
 	sourceExt    = ".ml"
@@ -28,6 +30,7 @@ const (
 
 	signatureKind = "ocaml_signature"
 	testSuffix    = "_test"
+	clashSuffix   = "_ocaml"
 	writtenKey    = "ocaml_written"
 )
 
@@ -43,7 +46,7 @@ func kindInfo(source string) rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{source},
 		NonEmptyAttrs:  map[string]bool{source: true},
-		MergeableAttrs: map[string]bool{"sig": true, source: true},
+		MergeableAttrs: map[string]bool{stubAttr: true, "sig": true, source: true},
 		ResolveAttrs:   map[string]bool{"deps": true},
 	}
 }
@@ -63,7 +66,8 @@ func NewLanguage() language.Language {
 		Places:         func(name string) bool { return common.HasExt(name, []string{sourceExt, interfaceExt}) },
 		IsStdLib:       IsStdLib,
 		WellKnown:      toolchainLibraries,
-		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Cmdliner @opam//cmdliner",
+		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Cmdliner @" + common.HubName(ecosystem) + "//cmdliner",
+		UnreadLock:     ecosystem,
 		Generate:       generateRules,
 	})}
 }
@@ -157,7 +161,7 @@ func chooseProviders(found []resolve.FindResult, module string, from label.Label
 	if len(listed) > 0 {
 		return listed
 	}
-	subject, tests := strings.CutSuffix(from.Name, testSuffix)
+	subject, tests := strings.CutSuffix(strings.TrimSuffix(from.Name, clashSuffix), testSuffix)
 	if compilers && (len(found) != 1 || !tests || ModuleName(subject) != module) {
 		return nil
 	}
@@ -218,19 +222,25 @@ func preludeOf(file *rule.File, r *rule.Rule) Prelude {
 	return prelude
 }
 
-func moduleRefs(args language.GenerateArgs, impl string, sig bool, prelude Prelude) ([]common.ImportRef, string, error) {
+type moduleSource struct {
+	refs      []common.ImportRef
+	externals []string
+}
+
+func readModule(args language.GenerateArgs, impl string, sig bool, prelude Prelude) (moduleSource, string, error) {
 	content, err := common.ReadOptional(filepath.Join(args.Dir, impl))
 	if err != nil {
-		return nil, impl, err
+		return moduleSource{}, impl, err
 	}
-	refs := ParseImplementation(content, prelude)
+	module := moduleSource{refs: ParseImplementation(content, prelude), externals: Externals(content)}
 	if !sig {
-		return refs, "", nil
+		return module, "", nil
 	}
 	if content, err = common.ReadOptional(filepath.Join(args.Dir, impl+"i")); err != nil {
-		return nil, impl + "i", err
+		return moduleSource{}, impl + "i", err
 	}
-	return mergeRefs(refs, ParseInterface(content, prelude)), "", nil
+	module.refs = mergeRefs(module.refs, ParseInterface(content, prelude))
+	return module, "", nil
 }
 
 func mergeRefs(a, b []common.ImportRef) []common.ImportRef {
@@ -246,14 +256,24 @@ func mergeRefs(a, b []common.ImportRef) []common.ImportRef {
 
 func isTestSource(file string) bool { return strings.HasSuffix(file, testSuffix+sourceExt) }
 
-func targetNames(owners *common.Owners, file string) []string {
-	conventional := []string{strings.TrimSuffix(file, sourceExt)}
+func freeName(args language.GenerateArgs, owners *common.Owners, file string) string {
+	stem := strings.TrimSuffix(file, sourceExt)
+	if names, _ := owners.Names(file, TestKind); slices.Contains(names, stem+clashSuffix) {
+		return stem + clashSuffix
+	}
+	if slices.ContainsFunc(args.OtherGen, func(r *rule.Rule) bool { return r.Name() == stem }) {
+		return stem + clashSuffix
+	}
+	return stem
+}
+
+func targetNames(args language.GenerateArgs, owners *common.Owners, file string) []string {
 	if isTestSource(file) {
-		return conventional
+		return []string{freeName(args, owners, file)}
 	}
 	names, unnamed := owners.Names(file, ModuleKind)
-	if len(names) == 0 && !unnamed && !owners.Unread(ModuleKind, conventional[0]) {
-		return conventional
+	if len(names) == 0 && !unnamed && !owners.Unread(ModuleKind, strings.TrimSuffix(file, sourceExt)) {
+		return []string{freeName(args, owners, file)}
 	}
 	return names
 }
@@ -262,6 +282,10 @@ func generatedRule(args language.GenerateArgs, file, name string) *rule.Rule {
 	if !isTestSource(file) {
 		r := rule.NewRule(ModuleKind, name)
 		r.SetAttr("src", file)
+		stem := strings.TrimSuffix(file, sourceExt)
+		if name == stem+clashSuffix && common.ExistingRule(args.File, ModuleKind, name) == nil {
+			r.SetAttr("module_name", stem)
+		}
 		return r
 	}
 	r := rule.NewRule(TestKind, name)
@@ -283,10 +307,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	sort.Strings(impls)
+	stubs := sync.OnceValue(func() stubLibraries { return readStubLibraries(args, rep) })
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	for _, f := range impls {
-		for _, name := range targetNames(owners, f) {
+		for _, name := range targetNames(args, owners, f) {
 			r := generatedRule(args, f, name)
 			if sig := f + "i"; present[sig] {
 				r.SetAttr("sig", sig)
@@ -303,17 +328,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				prelude = preludeOf(args.File, old)
 			}
 			result.Gen = append(result.Gen, r)
-			refs, file, err := moduleRefs(args, f, present[f+"i"], prelude)
+			module, file, err := readModule(args, f, present[f+"i"], prelude)
 			if err != nil {
 				common.FailRead(rep.Fail, languageName, args.Rel, file, err)
 			}
-			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
+			linkStubs(args, r, module.externals, stubs)
+			result.Imports = append(result.Imports, common.WrapRefImportSet(module.refs))
 			claimants = append(claimants, common.Claimant{Name: name, Source: path.Join(args.Rel, f), Kind: r.Kind()})
 		}
 	}
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "ocaml: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
+	}
+	for _, r := range result.Gen {
+		if r.Kind() == ModuleKind {
+			common.MarkFixtureTestonly(args, r)
+		}
 	}
 	outs := common.RuleOutputs(existingRules(args)...)
 	owns := func(r *rule.Rule) bool {
@@ -350,7 +381,8 @@ func enters(args language.GenerateArgs, r *rule.Rule, file string) bool {
 
 func regenerates(kind, name, file string) bool {
 	if isTestSource(file) {
-		return kind == TestKind && name == strings.TrimSuffix(file, sourceExt)
+		stem := strings.TrimSuffix(file, sourceExt)
+		return kind == TestKind && (name == stem || name == stem+clashSuffix)
 	}
 	return kind == ModuleKind
 }

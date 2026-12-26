@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_proc_macro", "rust_test")
+load("//core:defs.bzl", "starlark_library")
 
 package(
     default_testonly = True,
@@ -7,10 +8,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//rust/tests:__pkg__",
-    ],
+    visibility = ["//rust/tests:__pkg__"],
 )
 
 rust_library(
@@ -74,4 +72,9 @@ rust_test(
     crate = ":user",
     edition = "2024",
     tags = ["no_clippy"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

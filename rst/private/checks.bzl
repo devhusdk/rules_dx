@@ -3,10 +3,11 @@
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/core.bzl", "DOCSTRFMT_MEMBER", "LYCHEE_MEMBER", "VALE_MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
+load(":library.bzl", "RST")
 
 visibility("private")
 
-_RST_SPECS = [("rst",)]
+_RST_SPECS = [(RST,)]
 
 _RST_MEMBERS = [DOCSTRFMT_MEMBER, LYCHEE_MEMBER, _TEXT_MEMBER, VALE_MEMBER]
 

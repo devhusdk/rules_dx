@@ -246,3 +246,32 @@ func TestSignatureLabels(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateNamesAroundOtherLanguages(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, taken, build, target, module string
+	}{
+		{"free", "greet.ml", "other", ``, "greet", ""},
+		{"module", "greet.ml", "greet", ``, "greet_ocaml", "greet"},
+		{"module again", "greet.ml", "greet", `ocaml_module(name = "greet_ocaml", src = "greet.ml", module_name = "greet")`, "greet_ocaml", ""},
+		{"module after the other target went", "greet.ml", "other", `ocaml_module(name = "greet_ocaml", src = "greet.ml", module_name = "greet")`, "greet_ocaml", ""},
+		{"test", "greet_test.ml", "greet_test", ``, "greet_test_ocaml", ""},
+		{"test again", "greet_test.ml", "greet_test", `ocaml_test(name = "greet_test_ocaml", main = "greet_test.ml")`, "greet_test_ocaml", ""},
+		{"test after the other target went", "greet_test.ml", "other", `ocaml_test(name = "greet_test_ocaml", main = "greet_test.ml")`, "greet_test_ocaml", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := NewLanguage()
+			res := lang.GenerateRules(language.GenerateArgs{
+				Config: repoConfig(t.TempDir()), Rel: "pkg", File: ocamlFile(t, tc.build), RegularFiles: []string{tc.file},
+				OtherGen: []*rule.Rule{rule.NewRule("cc_library", tc.taken)},
+			})
+			fixture.WantRefusals(t, lang, nil)
+			if len(res.Gen) != 1 || len(res.Empty) != 0 {
+				t.Fatalf("gen = %v, stale = %v, want one rule and none stale", res.Gen, emptyNames(res))
+			}
+			if got := res.Gen[0]; got.Name() != tc.target || got.AttrString("module_name") != tc.module {
+				t.Errorf("rule = %s with module_name %q, want %s with %q", got.Name(), got.AttrString("module_name"), tc.target, tc.module)
+			}
+		})
+	}
+}

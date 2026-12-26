@@ -17,15 +17,16 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
     matrix_case(
         name = "matrix_jsx_lint_pass",
@@ -185,15 +186,16 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
     matrix_case(
         name = "matrix_typescript_biome_shipped_dirty",
@@ -207,15 +209,16 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
     matrix_case(
         name = "matrix_typescript_eslint_shipped_clean",
@@ -273,15 +276,16 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
     matrix_case(
         name = "matrix_typescript_eslint_only_typed_fail",
@@ -325,14 +329,15 @@ TS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_profiles/biome.json",
+            ":biome_profiles/profile.json",
             "//core/quality/configs/biome:config.json",
         ],
         toolfile_rels = [
-            "",
+            "core/quality/testdata/biome_profiles/biome.json",
             "core/quality/testdata/biome_profiles/.dx/config/biome/config.json",
         ],
         config_tools = ["biome"],
-        config_files = [":biome_profiles/biome.json"],
+        config_files = [":biome_profiles/profile.json"],
+        config_rels = ["core/quality/testdata/biome_profiles/biome.json"],
     ),
 ]

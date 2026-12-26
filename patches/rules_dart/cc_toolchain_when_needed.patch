@@ -1,0 +1,35 @@
+Upstream: none (rules_dx only: loads the toolchains the rules ask for from the rules_dx root module, which knows the languages of the workspace)
+Why: Bazel resolves an optional toolchain too, so every Dart binary and test fetched the LLVM toolchain, which only links the native code of a package. The rules now ask for the toolchains in `//config:optional_cc.bzl`: the C++ toolchain when a language of the workspace needs C or C++, else none, and then they build as they do without a C++ toolchain. Stays rules_dx only: it loads the list from the root module
+
+diff --git a/dart/private/program_assets.bzl b/dart/private/program_assets.bzl
+--- a/dart/private/program_assets.bzl
++++ b/dart/private/program_assets.bzl
+@@ -38,8 +38,9 @@
+ (`@rules_dart//dart/program_assets`) reads, and which the README documents.
+ """
+ 
++load("@@//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
+ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+-load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
++load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain")
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("//dart:providers.bzl", "DartCodeAssetInfo", "DartInfo", "DartProgramAssetsInfo", "DartRecordedUsesInfo")
+ load(
+@@ -343,7 +344,7 @@
+ # What an unlinked program's assets need in `toolchains`: the C++ toolchain
+ # links a package's `linked_code_assets`, and is needed only by a program with
+ # one.
+-UNLINKED_PROGRAM_ASSETS_TOOLCHAINS = use_cc_toolchain(mandatory = False)
++UNLINKED_PROGRAM_ASSETS_TOOLCHAINS = OPTIONAL_CC_TOOLCHAINS
+ 
+ # What a rule calling `dart_program_assets_actions` declares in `toolchains`.
+ PROGRAM_ASSETS_TOOLCHAINS = COPY_TO_DIRECTORY_TOOLCHAINS + UNLINKED_PROGRAM_ASSETS_TOOLCHAINS
+@@ -515,7 +516,7 @@
+       The program's `DartCodeAssetInfo` for it.
+     """
+     what = "%s: package `%s` links native code into each program (`%s`)" % (ctx.label, pkg.package_name, linked.asset_id)
+-    cc_toolchain = find_cc_toolchain(ctx, mandatory = False)
++    cc_toolchain = find_cc_toolchain(ctx, mandatory = False) if CC_TOOLCHAIN_TYPE in ctx.toolchains else None
+     if cc_toolchain == None:
+         fail(what + ", and no C++ toolchain is registered for the target platform.")
+     link_format, library_name = _link_format(ctx)

@@ -1,5 +1,5 @@
 # gazelle:ignore
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//flatbuffers:defs.bzl", "flatbuffers_library", "flatbuffers_rust_library")
 
 package(default_visibility = ["//flatbuffers/tests:__subpackages__"])
@@ -14,10 +14,8 @@ flatbuffers_rust_library(
     library = ":v1",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
 )

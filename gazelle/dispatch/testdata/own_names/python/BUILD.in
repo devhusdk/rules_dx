@@ -1,0 +1,14 @@
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "models",
+    srcs = ["model.py"],
+    imports = ["."],
+)
+
+python_binary(
+    name = "serve",
+    srcs = ["app.py"],
+    imports = ["."],
+    main = "app.py",
+)

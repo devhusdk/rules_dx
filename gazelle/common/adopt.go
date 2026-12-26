@@ -28,7 +28,7 @@ const (
 )
 
 var uncompiledAttrs = []string{
-	"applicable_licenses", "compatible_with", "data", "exec_compatible_with", "exec_properties", "exports", "features", "licenses",
+	"applicable_licenses", "compatible_with", "compile_data", "coverage_lib", "data", "exec_compatible_with", "exec_properties", "exports", "features", "licenses",
 	"package_metadata", "restricted_to", "runtime_deps", "target_compatible_with", "toolchains",
 }
 
@@ -45,8 +45,9 @@ type SourceImports struct {
 }
 
 type Adoption struct {
-	Kinds map[string]rule.KindInfo
-	Read  func(r *rule.Rule, files []SourceFile) SourceImports
+	Kinds  map[string]rule.KindInfo
+	Judged []string
+	Read   func(r *rule.Rule, files []SourceFile) SourceImports
 }
 
 type adoptedRule struct {
@@ -74,6 +75,11 @@ func (l *SingleLang) Adopt(adoption Adoption) { l.adoptions = append(l.adoptions
 
 func (d *discardReporter) Adopt(Adoption) {}
 
+func (l *SingleLang) AdoptInto(args language.GenerateArgs, result language.GenerateResult, adoption Adoption) language.GenerateResult {
+	l.adoptions = []Adoption{adoption}
+	return l.adoptWritten(args, result)
+}
+
 func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	if args.File == nil || len(l.adoptions) == 0 {
 		return result
@@ -91,10 +97,13 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		if i < 0 || taken[old] || old.ShouldKeep() {
 			continue
 		}
-		owns := func(o Owner) bool { return o.Ours() && o.Kind == old.Kind() && o.Name == old.Name() }
+		tested, sibling := SiblingName(args.Config, args.Rel, old.AttrString(crateAttr))
+		owns := func(o Owner) bool {
+			return o.Ours() && (o.Kind == old.Kind() && o.Name == old.Name() || sibling && o.Name == tested)
+		}
 		listed := slices.Sorted(maps.Keys(owners.Where(owns)))
 		state := adoptedRule{file: args.File, dir: args.Dir, partial: slices.ContainsFunc(owners.beyond, owns) ||
-			slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Name == old.Name() })}
+			slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Name == old.Name() || sibling && o.Name == tested })}
 		var files []SourceFile
 		for _, name := range listed {
 			if !sourceOnDisk(args.Dir, name) {
@@ -121,8 +130,8 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		}
 		read := l.adoptions[i].Read(r, files)
 		state.mentioned, state.linked = read.Mentioned, read.Linked
-		state.partial = state.partial || read.Partial || slices.ContainsFunc(old.AttrKeys(), func(attr string) bool {
-			return !l.judges(old.Kind(), attr) && mayNameSource(args, old.Attr(attr))
+		state.partial = state.partial || read.Partial || KeptAttr(old, depsAttr(l.spec.Kinds[old.Kind()])) || slices.ContainsFunc(old.AttrKeys(), func(attr string) bool {
+			return !l.judges(old.Kind(), attr) && !slices.Contains(l.adoptions[i].Judged, attr) && mayNameSource(args, old.Attr(attr))
 		})
 		r.SetPrivateAttr(adoptedKey, state)
 		adopted = append(adopted, r)
@@ -142,17 +151,12 @@ func (l *SingleLang) dropBeforeResolving(args language.GenerateArgs, result lang
 		resolveRule = l.Resolve
 	}
 	first := len(result.Gen) - count
-	kinds := make([]string, count)
-	for i, r := range result.Gen[first:] {
-		kinds[i] = r.Kind()
-	}
-	BeforeResolving(args.Config, func(ix *resolve.RuleIndex) {
-		graph := buildGraphOf(args.Config)
+	run := resolveAll(args, result.Gen[first:], result.Imports[first:], resolveRule)
+	graph := buildGraphOf(args.Config)
+	graph.drops = append(graph.drops, func(ix *resolve.RuleIndex) {
 		graph.dropping = true
 		defer func() { graph.dropping = false }()
-		for i, r := range result.Gen[first:] {
-			resolveRule(args.Config, ix, nil, withKind(r, kinds[i]), result.Imports[first+i], label.New(args.Config.RepoName, args.Rel, r.Name()))
-		}
+		run(ix)
 	})
 }
 
@@ -304,6 +308,11 @@ func (l *SingleLang) reachable(adopted adoptedRule, pkg string) func(dep label.L
 	}
 }
 
+func NoticeUnchecked(file *rule.File, r *rule.Rule, cause string) {
+	buildFile := fileBuildPath(file)
+	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf("%s %q in %s: dx did not check its deps: %s", r.Kind(), r.Name(), buildFile, cause)})
+}
+
 func noticeUnplaced(err GenerationError) {
 	depNotices.add(BuildNotice{Path: err.Fix.File, Message: err.Message})
 }
@@ -327,7 +336,7 @@ func listedDeps(r *rule.Rule, file *rule.File, spec ResolveSpec) []string {
 	return listed
 }
 
-func unneededDeps(graph *buildGraph, old build.Expr, adopted adoptedRule, from label.Label, spec ResolveSpec, needed []string) []string {
+func unneededDeps(graph *buildGraph, old build.Expr, adopted adoptedRule, from label.Label, spec ResolveSpec, listed, needed []string) []string {
 	if _, unread := ReadItems(adopted.file, old); adopted.partial || len(unread) > 0 || spec.Reachable == nil {
 		return nil
 	}
@@ -347,7 +356,54 @@ func unneededDeps(graph *buildGraph, old build.Expr, adopted adoptedRule, from l
 			}
 		}
 	}
+	if len(unneeded) > 0 && len(spec.MacroKinds) > 0 && slices.ContainsFunc(graph.reachable(graph.actuals(from, slices.Concat(listed, needed))), func(target label.Label) bool {
+		return slices.Contains(spec.MacroKinds, graph.kinds[target])
+	}) {
+		return nil
+	}
 	return unneeded
+}
+
+func keepForMacros(graph *buildGraph, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, listed, needed, unneeded []string) []string {
+	if len(unneeded) == 0 || spec.MacroUses == nil {
+		return unneeded
+	}
+	used := slices.DeleteFunc(slices.Concat(listed, needed), func(dep string) bool { return slices.Contains(unneeded, dep) })
+	notice := func(deps []string, cause string) {
+		buildFile := fileBuildPath(adopted.file)
+		depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+			"%s %q in %s lists %s in %s, and none of its sources imports it; dx keeps it, because %s. If nothing uses it, remove it; a \"# keep\" comment on the line ends this notice",
+			r.Kind(), r.Name(), buildFile, strings.Join(deps, ", "), spec.Attr, cause,
+		)})
+	}
+	for {
+		libraries := graph.reachable(graph.actuals(from, used))
+		found := false
+		for _, library := range libraries {
+			kept := slices.DeleteFunc(slices.Clone(unneeded), func(dep string) bool {
+				return !spec.MacroUses(library, graph.actual(CanonicalLabel(from, dep))).Named
+			})
+			if len(kept) > 0 {
+				found = true
+				notice(kept, fmt.Sprintf("a macro that %s exports may use it", library))
+				used = append(used, kept...)
+				unneeded = slices.DeleteFunc(slices.Clone(unneeded), func(dep string) bool { return slices.Contains(kept, dep) })
+			}
+		}
+		if len(unneeded) == 0 {
+			return nil
+		}
+		if found {
+			continue
+		}
+		for _, library := range libraries {
+			if spec.MacroUses(library, nil).Unread {
+				notice(unneeded, fmt.Sprintf("%s may export a macro that uses it, and dx cannot read all sources of that library", library))
+				return nil
+			}
+		}
+		return unneeded
+	}
 }
 
 func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, imported importedDeps) {
@@ -357,8 +413,9 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 	needed := withoutListedPackages(from, imported.deps, imported.locked, listed)
 	var unneeded []string
 	if imported.placed {
-		unneeded = unneededDeps(graph, old, adopted, from, spec, needed)
+		unneeded = unneededDeps(graph, old, adopted, from, spec, listed, needed)
 	}
+	unneeded = keepForMacros(graph, r, adopted, from, spec, listed, needed, unneeded)
 	if graph.dropping {
 		graph.remove(from, unneeded)
 		return

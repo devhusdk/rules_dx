@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use dx_testing_action_replay::{
-        Outputs, Surroundings, different, keep_pair, list, replay, same_output, short_base,
+        Outputs, Surroundings, different, flag, keep_pair, list, replay, same_output, short_base,
         staged_outputs, text,
     };
     use serde_json::Value;
@@ -41,7 +41,7 @@ mod tests {
     }
 
     fn relocated(manifest: &Value) -> bool {
-        manifest["relocated"].as_bool().unwrap_or_default()
+        flag(&manifest["relocated"])
     }
 
     fn part_of(manifest: &Value, key: &str, part: usize) -> Vec<Value> {

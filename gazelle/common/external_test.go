@@ -1047,3 +1047,36 @@ func TestUnresolvedHintKeepsTheLocksInUse(t *testing.T) {
 		t.Errorf("errors = %v, want one with %q", l.errors, want)
 	}
 }
+
+func TestUnresolvedHintNamesTheLockWhenNoneIsInScope(t *testing.T) {
+	const noLock = "no maven_install.json is in scope"
+	const elsewhere = `third_party/maven_install.json provides it; add "# gazelle:dx_external maven third_party/maven_install.json maven" to BUILD.bazel`
+	lock := `{"packages": {"com.google.guava:guava": ["com.google.common.collect"]}}`
+	for _, tc := range []struct {
+		name, lockAt, directives, imp, want, absent string
+	}{
+		{"no lock", "", "", "org.joda.time.DateTime", noLock, "provides it"},
+		{"lock without the package", "maven_install.json", "", "org.joda.time.DateTime", "unresolved import", noLock},
+		{"lock of another directory", "third_party/maven_install.json", "", "org.joda.time.DateTime", noLock, "provides it"},
+		{"lock of another directory with the package", "third_party/maven_install.json", "", "com.google.common.collect.Lists", elsewhere, noLock},
+		{"locks turned off", "", "# gazelle:dx_external maven off\n", "org.joda.time.DateTime", "unresolved import", noLock},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if tc.lockAt != "" {
+				dotFile(t, root, tc.lockAt, lock)
+			}
+			l := newExternalDotLang()
+			l.Before(context.Background())
+			cfg := resolveConfig(t, root, "")
+			l.Configure(cfg, "", nil)
+			l.Configure(cfg.Clone(), "third_party", nil)
+			app := cfg.Clone()
+			l.Configure(app, "app", directiveFile(t, "app", tc.directives))
+			l.Resolve(app, resolverIndex(l), nil, rule.NewRule(dotKind, "app"), WrapImportSet([]string{tc.imp}), label.New("", "app", "app"))
+			if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, tc.want) || strings.Contains(l.errors[0].Message, tc.absent) {
+				t.Errorf("errors = %v, want one with %q and without %q", l.errors, tc.want, tc.absent)
+			}
+		})
+	}
+}

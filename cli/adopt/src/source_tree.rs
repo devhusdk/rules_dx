@@ -3,13 +3,11 @@ use crate::dependency_sets::{self, DependencySetsError, Registry};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
-use dx_atomic_fs::path_io::PathIoError;
+use dx_atomic_fs::path_io::{PathIoError, read_file_if_exists};
 use dx_generate::{ShippedConfigs, SyncError, SyncReport};
 use dx_module_bazel::IgnoredDirs;
 use dx_path::state;
 use dx_process_core::capture::{self, outside_repository};
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -185,18 +183,10 @@ impl SourceTree {
             .iter()
             .filter(|rel| matches!(rel.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")))
             .filter_map(|rel| {
-                let text = match fs::read(self.root.join(rel)) {
-                    Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
-                    Err(error)
-                        if matches!(
-                            error.kind(),
-                            io::ErrorKind::NotFound | io::ErrorKind::IsADirectory
-                        ) =>
-                    {
-                        return None;
-                    }
-                    Err(error) => Err(error.to_string()),
-                };
+                let text = read_file_if_exists(&self.root.join(rel))
+                    .transpose()?
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                    .map_err(|error| error.to_string());
                 Some(BuildFile {
                     rel: rel.clone(),
                     text,
@@ -240,7 +230,7 @@ impl SourceTree {
                 .chain(paths(&listed.untracked).filter(written))
                 .collect()
         } else {
-            let mut files = dx_tree_digest::walk(&self.root, false, &[]);
+            let mut files = dx_tree_digest::walk(&self.root, false, &[])?;
             files.retain(written);
             files
         };
@@ -311,6 +301,7 @@ pub(crate) fn empty_configs() -> Vec<(&'static str, &'static str)> {
 mod tests {
     use super::*;
     use dx_test_scratch::{tempdir, write};
+    use std::fs;
     use std::thread;
 
     #[test]
@@ -472,6 +463,35 @@ mod tests {
             paths(&git.untracked).collect::<Vec<_>>(),
             ["new.py", "sub/n\u{e9}w.py"]
         );
+    }
+
+    #[test]
+    fn a_folder_or_a_deleted_file_named_build_is_no_build_file() {
+        let dir = tempdir("dx-source-tree-build-folder-");
+        let root = dir.path();
+        dx_test_git::init_main(root, root);
+        for rel in ["app/BUILD.bazel", "folder/BUILD", "gone/BUILD"] {
+            write(root, rel, "").unwrap();
+        }
+        let _added = dx_test_git::git_ok(root, root, &["add", "."]);
+        for rel in ["folder/BUILD", "gone/BUILD"] {
+            fs::remove_file(root.join(rel)).unwrap();
+        }
+        fs::create_dir_all(root.join("folder/BUILD")).unwrap();
+        let tree = SourceTree::changing(root);
+        assert_eq!(
+            tree.listing().unwrap().files,
+            ["app/BUILD.bazel", "folder/BUILD", "gone/BUILD"]
+        );
+        let builds = tree.build_files().unwrap();
+        let read: Vec<(&str, Result<&str, &str>)> = builds
+            .iter()
+            .map(|build| {
+                let text = build.text.as_deref().map_err(String::as_str);
+                (build.rel.as_str(), text)
+            })
+            .collect();
+        assert_eq!(read, [("app/BUILD.bazel", Ok(""))]);
     }
 
     #[test]

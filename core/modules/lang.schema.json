@@ -55,6 +55,7 @@
               "ecosystem": {"type": "string", "minLength": 1},
               "manifest": {"type": "string", "minLength": 1},
               "lock": {"type": ["string", "null"], "minLength": 1},
+              "declares": {"type": "string", "minLength": 1},
               "state": {"type": ["string", "null"], "minLength": 1},
               "sources": {"$ref": "#/$defs/strings"},
               "toolchain_inputs": {"$ref": "#/$defs/strings"},
@@ -89,15 +90,28 @@
         "windows_x86_64": {"type": "string", "minLength": 1}
       }
     },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "linux_arm64": {"$ref": "#/$defs/evidence"},
+        "linux_x86_64": {"$ref": "#/$defs/evidence"},
+        "macos_arm64": {"$ref": "#/$defs/evidence"},
+        "windows_arm64": {"$ref": "#/$defs/evidence"},
+        "windows_x86_64": {"$ref": "#/$defs/evidence"}
+      }
+    },
     "limits": {
       "type": "object",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
         "required": ["title", "reason"],
+        "dependentRequired": {"evidence": ["platforms"], "platforms": ["evidence"]},
         "properties": {
           "title": {"type": "string", "minLength": 1},
           "platforms": {"$ref": "#/$defs/strings"},
+          "evidence": {"$ref": "#/$defs/evidence"},
           "reason": {"type": "string", "minLength": 1}
         }
       }
@@ -226,6 +240,31 @@
         "format": {"$ref": "#/$defs/strings"},
         "lint": {"$ref": "#/$defs/strings"},
         "typecheck": {"$ref": "#/$defs/strings"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "ours": {"type": "integer", "minimum": 1},
+        "upstream": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["package", "version", "platform"],
+          "properties": {
+            "package": {"type": "string", "pattern": "^(pypi/[^/]+|github/[^/]+/[^/]+)$"},
+            "version": {"type": "string", "pattern": "^[0-9]+([.][0-9]+)*$"},
+            "platform": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"type": "string", "pattern": "^[a-z0-9_.-]+$"}
+            }
+          }
+        },
+        "vendor": {"type": "string", "pattern": "^https://[^ ]+$"}
       }
     },
     "strings": {

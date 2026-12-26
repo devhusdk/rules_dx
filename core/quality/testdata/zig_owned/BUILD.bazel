@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality/testdata:check_target_results.bzl", "check_target_result_test")
 load("//zig:defs.bzl", "zig_binary")
 
@@ -12,7 +13,6 @@ package(
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/testdata:__pkg__",
     ],
@@ -36,4 +36,9 @@ check_target_result_test(
         "undeclared_name",
     ],
     target = ":dirty_bin.typecheck",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

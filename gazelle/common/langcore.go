@@ -697,10 +697,12 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	if len(sources) > 0 || len(headers) > 0 || len(binaries) > 0 {
 		tests := generatedTestNames(args.File, spec.Tests)
-		claimed := owners.Where(func(o Owner) bool {
+		elsewhere := func(o Owner) bool {
 			_, managed := kinds[o.Kind]
 			switch {
-			case !o.Ours() || !managed:
+			case !o.Ours():
+				return false
+			case !managed:
 				return true
 			case o.Attr == "main" && !spec.binaryKind(o.Kind):
 				return false
@@ -710,10 +712,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				return !binaries.named(o.Name)
 			}
 			return spec.OwnsByName && o.Name != libName()
-		})
-		maps.DeleteFunc(binaries, func(src string, _ ExistingBinary) bool { return claimed[src] })
-		sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
-		headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
+		}
+		claimed := func(file string) bool {
+			return !owners.placeable(file) || slices.ContainsFunc(owners.Of(file), elsewhere)
+		}
+		maps.DeleteFunc(binaries, func(src string, _ ExistingBinary) bool { return claimed(src) })
+		sources = slices.DeleteFunc(sources, claimed)
+		headers = slices.DeleteFunc(headers, claimed)
 	}
 	sort.Strings(sources)
 	sort.Strings(headers)

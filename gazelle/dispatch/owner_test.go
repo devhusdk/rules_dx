@@ -60,6 +60,55 @@ func TestFilesInRulesOfOthersStayUnchecked(t *testing.T) {
 	}
 }
 
+func TestAFileOfOursStaysWhenAnotherProjectListsIt(t *testing.T) {
+	const ours = "kotlin_library(\n    name = \"demo\",\n    srcs = [\n        \"A.kt\",\n        \"B.kt\",\n    ],\n)\n"
+	sources := map[string]string{"A.kt": "package demo\n\nclass A\n", "B.kt": "package demo\n\nclass B\n"}
+	for _, tc := range []struct{ name, load, other string }{
+		{"a rule dx does not know", "load(\"@rules_pkg//pkg:zip.bzl\", \"pkg_zip\")\n", "pkg_zip(\n    name = \"other\",\n    srcs = [\"A.kt\"],\n)\n"},
+		{"a library of another project", "load(\"@rules_kotlin//kotlin:jvm.bzl\", \"kt_jvm_library\")\n", "kt_jvm_library(\n    name = \"other\",\n    srcs = [\"A.kt\"],\n)\n"},
+	} {
+		for _, build := range []string{ours + "\n" + tc.other, tc.other + "\n" + ours} {
+			t.Run(tc.name, func(t *testing.T) {
+				want := map[string]string{"demo.srcs": `["A.kt","B.kt"]`, "other.srcs": `["A.kt"]`}
+				fixture.Rerun(t, composedByName()["kotlin"], "load(\"@rules_dx//kotlin:defs.bzl\", \"kotlin_library\")\n"+tc.load+"\n"+build,
+					fixture.Step{Write: sources, Want: want}, fixture.Step{Want: want})
+			})
+		}
+	}
+}
+
+func TestACrateInSeveralLibrariesOfOthersIsRefused(t *testing.T) {
+	lang := composedByName()["rust"]()
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"pkg/demo/Cargo.toml":  "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+		"pkg/demo/src/lib.rs":  "pub fn a() {}\n",
+		"pkg/demo/src/main.rs": "fn main() {\n    demo::a();\n}\n",
+	}, []string{"Cargo.toml"})
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("load(\"@rules_rust//rust:defs.bzl\", \"rust_library\")\n\nrust_library(\n    name = \"one\",\n    srcs = [\"src/lib.rs\"],\n)\n\nrust_library(\n    name = \"two\",\n    srcs = [\"src/lib.rs\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	args.Subdirs = []string{"src"}
+	lang.GenerateRules(args)
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "src/lib.rs is in rust_library targets one, two, and none is named demo_lib; keep it in one, or give one that name")
+}
+
+func TestAnImportOfACrateInSeveralLibrariesOfOthersIsRefused(t *testing.T) {
+	library := func(name string) string {
+		return "\nrust_library(\n    name = \"" + name + "\",\n    srcs = [\"src/lib.rs\"],\n    crate_name = \"demo\",\n)\n"
+	}
+	unchecked := func(name string) common.UncheckedFile {
+		return common.UncheckedFile{Path: "pkg/demo/src/lib.rs", Reason: "third_party", Rule: `rust_library "` + name + `"`}
+	}
+	fixture.Rerun(t, composedByName()["rust"], "load(\"@rules_rust//rust:defs.bzl\", \"rust_library\")\n"+library("one")+library("two"), fixture.Step{
+		Write:     map[string]string{"src/lib.rs": "pub fn a() {}\n", "src/main.rs": "fn main() {\n    demo::a();\n}\n"},
+		Want:      map[string]string{"demo_bin": "rust_binary", "demo_bin.deps": ""},
+		Refused:   []string{`rust: //pkg/demo:demo_bin: ambiguous import "demo" resolves to [//pkg/demo:one, //pkg/demo:two]; add "# gazelle:resolve rust demo <label>" to pkg/demo/BUILD.bazel`},
+		Unchecked: []common.UncheckedFile{unchecked("one"), unchecked("two")},
+	})
+}
+
 func TestAFileAnotherLanguagePlacesIsChecked(t *testing.T) {
 	args := fixture.Args(t, "pkg", map[string]string{"pkg/a.go": "package a\n"}, []string{"a.go"})
 	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ngo_library(\n    name = \"x\",\n    srcs = [\"a.go\"],\n)\n"))

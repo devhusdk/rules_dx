@@ -296,7 +296,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             (
                 NoticeCode::ThirdPartyFile,
                 format!(
-                    "{} is in {}, a rule of another project; dx does not check it",
+                    "{} is in {}, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx",
                     file.path, file.rule
                 ),
             )
@@ -304,7 +304,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             (
                 NoticeCode::UnreadableSources,
                 format!(
-                    "{}: dx cannot read which sources {} builds",
+                    "{}: dx cannot read which sources {} builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly",
                     file.path, file.rule
                 ),
             )
@@ -443,7 +443,7 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
     }
     if third_party > 0 {
         lines.push(format!(
-            "Not checked: {} in rules of other projects",
+            "Not checked: {} in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files",
             counted(third_party, "file", "files")
         ));
     }
@@ -1027,12 +1027,12 @@ mod tests {
         })
         .to_vec();
         let projected = project(&manifest).unwrap();
-        let unreadable = "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds";
+        let unreadable = "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly";
         assert_eq!(
             text_lines(&projected),
             [
                 unreadable,
-                "Not checked: 2 files in rules of other projects"
+                "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files"
             ]
         );
         let found: Vec<_> = projected
@@ -1055,12 +1055,12 @@ mod tests {
                 (
                     third,
                     "pkg/b.go",
-                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it"
+                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
                 ),
                 (
                     third,
                     "pkg/c.go",
-                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it"
+                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
                 ),
             ]
         );

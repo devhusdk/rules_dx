@@ -70,8 +70,10 @@ type Owner struct {
 	Name string
 	Attr string
 
-	class ownerClass
-	macro bool
+	class  ownerClass
+	macro  bool
+	rule   string
+	target string
 }
 
 func (o Owner) Ours() bool { return o.class == ourRule && !o.macro }
@@ -114,27 +116,66 @@ func (o *Owners) Where(match func(Owner) bool) map[string]bool {
 }
 
 func (o *Owners) Choose(files []string, kind, conventional string) (string, error) {
-	var names []string
+	return o.choose(files, kind, conventional, func(owner Owner) (string, bool) {
+		return owner.Name, owner.Ours() && owner.Kind == kind
+	})
+}
+
+func (o *Owners) Dependency(file, conventional string, kinds ...string) (string, error) {
+	for _, match := range []func(Owner) bool{
+		func(owner Owner) bool { return owner.class != externalRule && slices.Contains(kinds, owner.rule) },
+		func(owner Owner) bool { return owner.class == unreadableCall },
+	} {
+		name, err := o.choose([]string{file}, kinds[0], conventional, func(owner Owner) (string, bool) {
+			return owner.target, owner.target != "" && match(owner)
+		})
+		if name != "" || err != nil {
+			return name, err
+		}
+	}
+	var labels []string
+	for _, owner := range o.files[file] {
+		labels = append(labels, owner.label())
+	}
+	slices.Sort(labels)
+	return "", fmt.Errorf("%s is in %s, and no other target can depend on that; add a %s that lists it", file, strings.Join(slices.Compact(labels), ", "), kinds[0])
+}
+
+func (o *Owners) choose(files []string, kind, conventional string, match func(Owner) (string, bool)) (string, error) {
+	var names, tied []string
 	for _, file := range files {
-		var tied []string
 		for _, owner := range o.files[file] {
-			if owner.Ours() && owner.Kind == kind && !slices.Contains(tied, owner.Name) {
-				tied = append(tied, owner.Name)
+			name, ok := match(owner)
+			if !ok {
+				continue
+			}
+			names = append(names, name)
+			if !slices.Contains(tied, file) {
+				tied = append(tied, file)
 			}
 		}
-		if slices.Contains(tied, conventional) {
-			return conventional, nil
-		}
-		if len(tied) > 1 {
-			slices.Sort(tied)
-			return "", fmt.Errorf("%s is in %s targets %s, and none is named %s; keep it in one, or give one that name", file, kind, strings.Join(tied, ", "), conventional)
-		}
-		names = append(names, tied...)
 	}
-	if len(names) == 0 {
+	slices.Sort(names)
+	names = slices.Compact(names)
+	switch {
+	case len(names) == 0:
 		return "", nil
+	case slices.Contains(names, conventional):
+		return conventional, nil
+	case len(names) == 1:
+		return names[0], nil
 	}
-	return names[0], nil
+	verb, them := "is", "it"
+	if len(tied) > 1 {
+		verb, them = "are", "them"
+	}
+	return "", fmt.Errorf("%s %s in %s targets %s, and none is named %s; keep %s in one, or give one that name", strings.Join(tied, ", "), verb, kind, strings.Join(names, ", "), conventional, them)
+}
+
+func (o *Owners) placeable(file string) bool {
+	owners := o.files[file]
+	return slices.ContainsFunc(owners, Owner.Ours) ||
+		!slices.ContainsFunc(owners, func(owner Owner) bool { return owner.class != externalRule })
 }
 
 type ownerFinder struct {
@@ -444,11 +485,14 @@ func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starl
 
 func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
 	owner := f.target
-	owner.class, owner.macro = symbol.class, in.depth > 0
+	owner.class, owner.macro, owner.rule, owner.target = symbol.class, in.depth > 0, symbol.kind, owner.Name
+	attrs := f.dict(call, in)
 	if owner.macro {
 		owner.Kind = symbol.kind
+		if name, read := attrs.keys["name"].single(); read {
+			owner.target = name
+		}
 	}
-	attrs := f.dict(call, in)
 	for _, attr := range ownerAttrs {
 		value, found := attrs.key(attr)
 		if !found {
@@ -479,7 +523,7 @@ func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 
 func (f *ownerFinder) nameUnread(call *build.CallExpr, in starlarkScope) {
 	owner := f.target
-	owner.class = unreadableCall
+	owner.class, owner.target = unreadableCall, owner.Name
 	args := f.dict(call, in)
 	for key, value := range args.keys {
 		if !slices.Contains([]string{"data", "deps", "name"}, key) {
@@ -511,9 +555,9 @@ type UncheckedFile struct {
 
 func (f UncheckedFile) Message() string {
 	if f.Reason == reasonThirdParty {
-		return fmt.Sprintf("%s is in %s, a rule of another project; dx does not check it", f.Path, f.Rule)
+		return fmt.Sprintf("%s is in %s, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx", f.Path, f.Rule)
 	}
-	return fmt.Sprintf("%s: dx cannot read which sources %s builds", f.Path, f.Rule)
+	return fmt.Sprintf("%s: dx cannot read which sources %s builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly", f.Path, f.Rule)
 }
 
 var (
@@ -549,15 +593,14 @@ func Placeable(args language.GenerateArgs, kinds map[string]rule.KindInfo, files
 		if slices.ContainsFunc(found, func(o Owner) bool { return o.class == ourRule }) {
 			return true
 		}
-		taken := false
+		placeable := owners.placeable(file)
 		for _, owner := range found {
-			if unchecked, ok := owner.unchecked(path.Join(args.Rel, file)); ok {
+			if unchecked, ok := owner.unchecked(path.Join(args.Rel, file)); ok && (placeable || owner.class != externalRule) {
 				queue, _ := skippedFiles.LoadOrStore(args.Rel, &noticeQueue[UncheckedFile]{})
 				MustAs[*noticeQueue[UncheckedFile]](queue).add(unchecked)
 			}
-			taken = taken || owner.class != externalRule
 		}
-		return taken
+		return !placeable
 	})
 }
 

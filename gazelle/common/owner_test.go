@@ -100,6 +100,9 @@ go_files(name = "y", srcs = ["a.go"])
 app(name = "x", files = ["a.go"])`, left: []string{"b.go"}, unchecked: hidden},
 		{name: "unknown rule of another project", build: `load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
 pkg_zip(name = "x", srcs = ["a.go"])`, left: both, unchecked: taken("pkg/a.go", reasonThirdParty, `pkg_zip "x"`)},
+		{name: "an unknown rule and a rule of another project", build: theirs + `load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+pkg_zip(name = "z", srcs = ["a.go"])
+go_library(name = "x", srcs = ["a.go"])`, left: []string{"b.go"}, unchecked: foreign},
 		{name: "constant", build: theirs + `SRCS = ["a.go"]
 go_library(name = "x", srcs = SRCS)`, left: []string{"b.go"}, unchecked: foreign},
 		{name: "glob", build: theirs + `go_library(name = "x", srcs = glob(["*.go"], exclude = ["b.go"]))`, left: []string{"b.go"}, unchecked: foreign},
@@ -154,6 +157,10 @@ func TestOwnersChoose(t *testing.T) {
 go_library(name = "pkg", srcs = ["a.go"])`, want: "pkg"},
 		{name: "a tie without it", build: `go_library(name = "y", srcs = ["a.go"])
 go_library(name = "x", srcs = ["a.go"])`, message: "a.go is in go_library targets x, y, and none is named pkg; keep it in one, or give one that name"},
+		{name: "files in several targets", build: `go_library(name = "y", srcs = ["a.go"])
+go_library(name = "x", srcs = ["b.go"])`, message: "a.go, b.go are in go_library targets x, y, and none is named pkg; keep them in one, or give one that name"},
+		{name: "files in several targets with the conventional name", build: `go_library(name = "x", srcs = ["a.go"])
+go_library(name = "pkg", srcs = ["b.go"])`, want: "pkg"},
 	} {
 		got, err := FileOwners(ownerArgs(t, load+tc.build+"\n", nil), ownedKinds).Choose([]string{"a.go", "b.go"}, "go_library", "pkg")
 		message := ""
@@ -163,5 +170,44 @@ go_library(name = "x", srcs = ["a.go"])`, message: "a.go is in go_library target
 		if got != tc.want || message != tc.message {
 			t.Errorf("%s: got %q, %q, want %q, %q", tc.name, got, message, tc.want, tc.message)
 		}
+	}
+}
+
+func TestOwnersDependency(t *testing.T) {
+	const (
+		zip    = "load(\"@rules_pkg//pkg:zip.bzl\", \"pkg_zip\")\npkg_zip(name = \"zip\", srcs = [\"a.go\"])\n"
+		theirs = "load(\"@rules_go//go:def.bzl\", \"go_library\", \"go_test\", go_lib = \"go_library\")\n"
+		macro  = "load(\":defs.bzl\", \"app\")\n"
+	)
+	for _, tc := range []struct{ name, build, defs, want, message string }{
+		{name: "a rule that is no library comes first", build: zip + theirs + `go_library(name = "x", srcs = ["a.go"])`, want: "x"},
+		{name: "a test comes first", build: theirs + `go_test(name = "t", srcs = ["a.go"])
+go_library(name = "x", srcs = ["a.go"])`, want: "x"},
+		{name: "a library loaded by another name", build: theirs + `go_test(name = "t", srcs = ["a.go"])
+go_lib(name = "x", srcs = ["a.go"])`, want: "x"},
+		{name: "a library in a macro has its own name", build: macro + `app(name = "x")`, defs: "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ndef app(name):\n    go_library(name = name + \"_lib\", srcs = [\"a.go\"])\n", want: "x_lib"},
+		{name: "a call dx cannot read", build: zip + macro + `app(name = "x", files = ["a.go"])`, want: "x"},
+		{name: "a library before a call dx cannot read", build: theirs + macro + `app(name = "y", files = ["a.go"])
+go_library(name = "x", srcs = ["a.go"])`, want: "x"},
+		{name: "the conventional name wins a tie", build: theirs + `go_library(name = "x", srcs = ["a.go"])
+go_library(name = "pkg", srcs = ["a.go"])`, want: "pkg"},
+		{name: "a tie", build: zip + theirs + `go_library(name = "y", srcs = ["a.go"])
+go_library(name = "x", srcs = ["a.go"])`, message: "a.go is in go_library targets x, y, and none is named pkg; keep it in one, or give one that name"},
+		{name: "no library", build: theirs + `go_test(name = "t", srcs = ["a.go"])`, message: `a.go is in go_test "t", and no other target can depend on that; add a go_library that lists it`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{}
+			if tc.defs != "" {
+				files["defs.bzl"] = tc.defs
+			}
+			got, err := FileOwners(ownerArgs(t, tc.build+"\n", files), ownedKinds).Dependency("a.go", "pkg", "go_library")
+			message := ""
+			if err != nil {
+				message = err.Error()
+			}
+			if got != tc.want || message != tc.message {
+				t.Errorf("got %q, %q, want %q, %q", got, message, tc.want, tc.message)
+			}
+		})
 	}
 }

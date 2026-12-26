@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_library", "php_test")
 
 php_library(
@@ -8,9 +9,17 @@ php_library(
 php_library(
     name = "views",
     srcs = ["View.php"],
+    deps = [":models"],
 )
 
 php_test(
     name = "suite",
     srcs = ["ViewTest.php"],
+    deps = [":views"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

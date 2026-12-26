@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: prebuilt-${{ inputs.branch }}
+  group: prebuilt-branch-${{ inputs.branch }}
   cancel-in-progress: false
 env:
   BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}

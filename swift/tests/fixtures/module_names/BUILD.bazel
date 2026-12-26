@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//cc:defs.bzl", "cc_library")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//swift:defs.bzl", "swift_binary", "swift_interop_hint", "swift_library", "swift_library_group", "swift_test")
@@ -306,60 +306,21 @@ swift_library(
 
 _BOTH = "the Swift module _9_lives_kit is defined by @@//swift/tests/fixtures/module_names/other:9-lives.kit and @@//swift/tests/fixtures/module_names:9-lives.kit; set a different module_name on one of them"
 
-failure_test(
-    name = "library_clash_test",
-    expected_failure_substring = _BOTH,
-    target = ":house",
-)
-
-failure_test(
-    name = "binary_clash_test",
-    expected_failure_substring = _BOTH,
-    target = ":clashing_binary",
-)
-
-failure_test(
-    name = "test_clash_test",
-    expected_failure_substring = _BOTH,
-    target = ":clashing_test",
-)
-
-failure_test(
-    name = "private_dep_clash_test",
-    expected_failure_substring = _BOTH,
-    target = ":hidden_clash",
-)
-
 _SWIFT_AND_C = "the Swift module _9_lives_kit is defined by @@//swift/tests/fixtures/module_names:9-lives.kit and @@//swift/tests/fixtures/module_names:c_lives; set"
 
-failure_test(
-    name = "private_c_module_clash_test",
-    expected_failure_substring = _SWIFT_AND_C,
-    target = ":hidden_c_clash",
-)
-
-failure_test(
-    name = "c_module_clash_test",
-    expected_failure_substring = _SWIFT_AND_C,
-    target = ":c_clash",
-)
-
-failure_test(
-    name = "c_part_clash_test",
-    expected_failure_substring = "the Swift module grouped is defined by @@//swift/tests/fixtures/module_names:grouped and @@//swift/tests/fixtures/module_names:other_grouped_c; set",
-    target = ":c_part_clash",
-)
-
-failure_test(
-    name = "two_c_parts_clash_test",
-    expected_failure_substring = "the Swift module torn is defined by @@//swift/tests/fixtures/module_names:left_c and @@//swift/tests/fixtures/module_names:right_c and @@//swift/tests/fixtures/module_names:torn; set",
-    target = ":torn",
-)
-
-failure_test(
-    name = "own_name_clash_test",
-    expected_failure_substring = "the Swift module cellar is defined by @@//swift/tests/fixtures/module_names/other:cellar and @@//swift/tests/fixtures/module_names:cellar; set",
-    target = ":cellar",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "library_clash_test": (":house", _BOTH),
+        "binary_clash_test": (":clashing_binary", _BOTH),
+        "test_clash_test": (":clashing_test", _BOTH),
+        "private_dep_clash_test": (":hidden_clash", _BOTH),
+        "private_c_module_clash_test": (":hidden_c_clash", _SWIFT_AND_C),
+        "c_module_clash_test": (":c_clash", _SWIFT_AND_C),
+        "c_part_clash_test": (":c_part_clash", "the Swift module grouped is defined by @@//swift/tests/fixtures/module_names:grouped and @@//swift/tests/fixtures/module_names:other_grouped_c; set"),
+        "two_c_parts_clash_test": (":torn", "the Swift module torn is defined by @@//swift/tests/fixtures/module_names:left_c and @@//swift/tests/fixtures/module_names:right_c and @@//swift/tests/fixtures/module_names:torn; set"),
+        "own_name_clash_test": (":cellar", "the Swift module cellar is defined by @@//swift/tests/fixtures/module_names/other:cellar and @@//swift/tests/fixtures/module_names:cellar; set"),
+    },
 )
 
 real_source_target(

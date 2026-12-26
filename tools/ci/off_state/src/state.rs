@@ -14,10 +14,16 @@ const MINUTES_PER_WEEK: u32 = 7 * 24 * 60;
 
 const PUSH_LIMIT: TimeDelta = TimeDelta::days(7);
 
+pub(crate) type Users = BTreeMap<u64, BTreeSet<String>>;
+
 fn get(github: &GitHub, path: &str) -> Result<Value, String> {
     let url = github.repo_url(path).map_err(|error| error.to_string())?;
+    get_url(github, &url)
+}
+
+pub(crate) fn get_url(github: &GitHub, url: &str) -> Result<Value, String> {
     let response = github
-        .send(Method::Get, &url, None)
+        .send(Method::Get, url, None)
         .map_err(|error| error.to_string())?;
     if response.status != 200 {
         return Err(format!("HTTP {} from {url}", response.status));
@@ -25,7 +31,11 @@ fn get(github: &GitHub, path: &str) -> Result<Value, String> {
     serde_json::from_slice(&response.body).map_err(|error| format!("{url}: {error}"))
 }
 
-fn text<'reply>(reply: &'reply Value, key: &str, path: &str) -> Result<&'reply str, String> {
+pub(crate) fn text<'reply>(
+    reply: &'reply Value,
+    key: &str,
+    path: &str,
+) -> Result<&'reply str, String> {
     reply
         .get(key)
         .and_then(Value::as_str)
@@ -164,12 +174,8 @@ fn is_green(
     Ok(created >= since)
 }
 
-fn closed_issues(
-    github: &GitHub,
-    listed: &[Value],
-    pending: &[u64],
-) -> Result<Vec<String>, String> {
-    let mut named: BTreeMap<u64, BTreeSet<String>> = BTreeMap::new();
+fn issues(listed: &[Value], pending: &[u64]) -> Result<Users, String> {
+    let mut named = Users::new();
     for entry in listed {
         let issue = entry
             .get("issue")
@@ -182,6 +188,10 @@ fn closed_issues(
         let user = "a pending conformance test".to_owned();
         let _: bool = named.entry(issue).or_default().insert(user);
     }
+    Ok(named)
+}
+
+pub(crate) fn closed_issues(github: &GitHub, named: Users) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     for (issue, users) in named {
         let path = format!("/issues/{issue}");
@@ -251,7 +261,7 @@ pub(crate) fn problems(
         .cloned()
         .collect();
     problems.extend(ci_workflow::mismatches(&on_github, &found));
-    problems.extend(closed_issues(github, listed, pending)?);
+    problems.extend(closed_issues(github, issues(listed, pending)?)?);
     Ok(problems)
 }
 

@@ -3,6 +3,7 @@ package python
 import (
 	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -33,12 +34,15 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 					continue
 				}
 				names = append(names, file.Name)
-				found, err := importRefs(ParseModule(file.Content).Imports, packageOf(file.Name, pkgDotted))
+				module, pkg := ParseModule(file.Content), packageOf(file.Name, pkgDotted)
+				found, err := importRefs(module.Imports, pkg)
+				mentioned, mentionErr := importRefs(module.Mentioned, pkg)
+				out.Partial = out.Partial || mentionErr != nil
 				if err != nil {
 					out.Partial = true
 					continue
 				}
-				for _, ref := range found {
+				for _, ref := range slices.Concat(found, mentioned) {
 					out.Mentioned = append(out.Mentioned, ref.Spec)
 				}
 				if strings.HasSuffix(file.Name, ".py") && !inLibrary(file.Name) {

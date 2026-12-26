@@ -302,7 +302,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	}
 	args.RegularFiles = l.placeable(args)
 	rep.adoptions = nil
-	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
+	result := dropKept(args.File, generate(args, l.spec.Kinds, packageReporter{SingleLang: rep, before: len(rep.errors)}))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
 	rememberDepended(args, l.spec.Kinds, result.Gen)
@@ -331,6 +331,13 @@ func (l *SingleLang) placeable(args language.GenerateArgs) []string {
 		return places(name) && !slices.Contains(left, name)
 	})
 }
+
+type packageReporter struct {
+	*SingleLang
+	before int
+}
+
+func (p packageReporter) Failed() bool { return len(p.errors) > p.before }
 
 type discardReporter struct{ failed bool }
 

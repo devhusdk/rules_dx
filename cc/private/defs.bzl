@@ -1,17 +1,17 @@
 """Minimal C, C++ and Objective-C wrappers."""
 
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_dx//core:platform_key.bzl", "on_os")
 load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
+load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE")
 load("//core:cc_driver.bzl", "on_cl")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
@@ -29,7 +29,11 @@ _DX_CC_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_CC = dx_language_spec(what = "cc_*", quality_specs = CC_SOURCE_SPECS, allow_files = True, wasm = True)
+def _validate_cc_language(ctx):
+    if MISSING_CC_LANGUAGE and not ctx.label.repo_name:
+        fail(str(ctx.label) + ": " + MISSING_CC_LANGUAGE)
+
+_CC = dx_language_spec(what = "cc_*", quality_specs = CC_SOURCE_SPECS, allow_files = True, validate = _validate_cc_language, wasm = True)
 
 _cc_library_forward = dx_library_forward_rule(
     _CC,
@@ -127,7 +131,7 @@ def _cc_coverage_probe_impl(ctx):
 cc_coverage_probe = rule(implementation = _cc_coverage_probe_impl, doc = "Reports whether LLVM coverage maps are enabled in the test configuration.")
 
 def _cc_test_coverage(ctx, upstream):
-    toolchain = find_cc_toolchain(ctx, mandatory = False)
+    toolchain = dx_optional_cc_toolchain(ctx)
     reason = cc_coverage_unsupported(toolchain.compiler if toolchain else "")
     if reason:
         fail(reason)

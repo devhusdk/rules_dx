@@ -8,6 +8,8 @@ load("//tools/testing/hermetic:compilers.bzl", "compiler_fixture", "starter_sour
 load("//tools/testing/hermetic:defs.bzl", "MSVC_C_PRODUCER")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_CLI_TEST")
 
+# gazelle:exclude consumers/cc_fixture
+
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 exports_files(

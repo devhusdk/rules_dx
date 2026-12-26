@@ -1,5 +1,5 @@
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 go_library(
     name = "greet",
@@ -25,8 +25,7 @@ go_test(
     embed = [":greet"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

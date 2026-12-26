@@ -55,6 +55,10 @@ fn urls_name_the_configured_repository() {
         github.repo_url("/pulls").expect("url"),
         "https://api.github.com/repos/owner/repo/pulls"
     );
+    assert_eq!(
+        github.url_of("other/tool", "/releases"),
+        "https://api.github.com/repos/other/tool/releases"
+    );
     assert_eq!(github.graphql_endpoint(), "https://api.github.com/graphql");
 }
 

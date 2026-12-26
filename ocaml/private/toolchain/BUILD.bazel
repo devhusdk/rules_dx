@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//core:cells.bzl", "cell_settings")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -44,6 +45,28 @@ real_source_target(
         "opam.bzl",
     ],
     tags = ["corpus"],
+)
+
+filegroup(name = "no_msvc_files")
+
+filegroup(
+    name = "windows_host_tools",
+    srcs = [
+        "@dx_msvc//:msvc_host_tools",
+        "@llvm//tools:llvm-objcopy",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+alias(
+    name = "msvc_host_tools",
+    actual = on_windows(":windows_host_tools", ":no_msvc_files"),
+)
+
+alias(
+    name = "msvc_runtime",
+    actual = on_windows("@dx_msvc//:msvc_dynamic_libraries", ":no_msvc_files"),
 )
 
 dx_dune_bootstrap(

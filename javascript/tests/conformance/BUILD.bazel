@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", upstream_js_binary = "js_binary", upstream_js_library = "js_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 # gazelle:ignore
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
@@ -164,10 +164,7 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

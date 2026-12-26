@@ -1,12 +1,13 @@
 """The check rules of cmake_library."""
 
+load("//cmake/private:library.bzl", "CMAKE")
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load(":cmake.bzl", _CMAKE_MEMBER = "MEMBER")
 
 visibility(["//cmake/private"])
 
-_CMAKE_SPECS = [("cmake",)]
+_CMAKE_SPECS = [(CMAKE,)]
 
 _CMAKE_MEMBERS = [_CMAKE_MEMBER, _TEXT_MEMBER]
 

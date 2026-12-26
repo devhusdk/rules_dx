@@ -8,6 +8,17 @@
 	"lockfiles": [],
 	"tools": [],
 	"platforms": ["linux_arm64", "linux_x86_64"],
+	"evidence": {
+		"macos_arm64": {
+			"vendor": "https://docs.appimage.org/introduction/concepts.html"
+		},
+		"windows_arm64": {
+			"vendor": "https://docs.appimage.org/introduction/concepts.html"
+		},
+		"windows_x86_64": {
+			"vendor": "https://docs.appimage.org/introduction/concepts.html"
+		}
+	},
 	"unsupported": {
 		"macos_arm64": "AppImage is a Linux format",
 		"windows_arm64": "AppImage is a Linux format",

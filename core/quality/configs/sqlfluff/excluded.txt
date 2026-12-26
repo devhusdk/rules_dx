@@ -1,0 +1,24 @@
+AL06: project input, it does nothing until the project sets a shortest or longest alias length
+CP01: formatter conflict, sqlfluff format sets the case of keywords
+CP02: formatter conflict, sqlfluff format sets the case of identifiers
+CP03: formatter conflict, sqlfluff format sets the case of function names
+CP04: formatter conflict, sqlfluff format sets the case of literals
+CP05: formatter conflict, sqlfluff format sets the case of data types
+CV09: project input, it does nothing until the project lists blocked words
+CV13: project input, only a project that ends each query in a bare SELECT * FROM its last CTE can use it, it rejects a correct final ORDER BY or COUNT(*), and disable_noqa leaves no opt-out
+JJ01: formatter conflict, sqlfluff format pads Jinja tags
+LT01: formatter conflict, sqlfluff format owns layout
+LT02: formatter conflict, sqlfluff format owns layout
+LT03: formatter conflict, sqlfluff format owns layout
+LT04: formatter conflict, sqlfluff format owns layout
+LT05: formatter conflict, sqlfluff format owns layout
+LT06: formatter conflict, sqlfluff format owns layout
+LT07: formatter conflict, sqlfluff format owns layout
+LT08: formatter conflict, sqlfluff format owns layout
+LT09: formatter conflict, sqlfluff format owns layout
+LT10: formatter conflict, sqlfluff format owns layout
+LT11: formatter conflict, sqlfluff format owns layout
+LT12: formatter conflict, sqlfluff format owns layout
+LT13: formatter conflict, sqlfluff format owns layout
+LT14: formatter conflict, sqlfluff format owns layout
+LT15: formatter conflict, sqlfluff format owns layout

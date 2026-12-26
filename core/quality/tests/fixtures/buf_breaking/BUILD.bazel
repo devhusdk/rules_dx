@@ -1,11 +1,10 @@
+load("//core:defs.bzl", "starlark_library")
+
 package(default_visibility = ["//core/quality:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality:__pkg__",
-    ],
+    visibility = ["//core/quality:__pkg__"],
 )
 
 exports_files(["base.binpb"])
@@ -16,4 +15,10 @@ filegroup(
         "BUILD.bazel",
         "base.binpb",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

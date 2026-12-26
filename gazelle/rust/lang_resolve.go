@@ -879,7 +879,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	for constraint, set := range platformDeps {
 		maps.DeleteFunc(set, inList)
 		if len(set) > 0 {
-			platform[constraint] = slices.Sorted(maps.Keys(set))
+			platform[selectKeys(c, constraint)] = slices.Sorted(maps.Keys(set))
 		}
 	}
 	android := slices.Sorted(maps.Keys(androidDeps))

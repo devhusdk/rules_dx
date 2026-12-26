@@ -1,0 +1,83 @@
+Upstream: ocaml/dune#18460
+Why: clang-cl rejects the undeclared POSIX names read, write, open and close, which the C stubs use on Windows; md5_stubs.c needs it too, a file the main branch of dune no longer has
+diff --git a/src/dune_pkg/md5_stubs.c b/src/dune_pkg/md5_stubs.c
+--- a/src/dune_pkg/md5_stubs.c
++++ b/src/dune_pkg/md5_stubs.c
+@@ -8,6 +8,10 @@
+ #include <caml/unixsupport.h>
+ #include <errno.h>
+ #include <caml/md5.h>
++#ifdef _WIN32
++#include <io.h>
++#define read _read
++#endif
+ 
+ /* yanked from:
+  * https://github.com/janestreet/core/blob/master/core/src/md5_stubs.c
+diff --git a/src/dune_trace/dune_trace_stubs.c b/src/dune_trace/dune_trace_stubs.c
+--- a/src/dune_trace/dune_trace_stubs.c
++++ b/src/dune_trace/dune_trace_stubs.c
+@@ -9,6 +9,7 @@
+ #ifdef _MSC_VER
+ #include <io.h>
+ typedef SSIZE_T	ssize_t;
++#define write _write
+ #else
+ #include <unistd.h>
+ #endif
+diff --git a/src/ocaml-blake3-mini/blake3_stubs.c b/src/ocaml-blake3-mini/blake3_stubs.c
+--- a/src/ocaml-blake3-mini/blake3_stubs.c
++++ b/src/ocaml-blake3-mini/blake3_stubs.c
+@@ -7,6 +7,10 @@
+ #include <sys/stat.h>
+ #include <unistd.h>
+ #endif
++#ifdef _WIN32
++#include <io.h>
++#define read _read
++#endif
+ 
+ #include <caml/alloc.h>
+ #include <caml/bigarray.h>
+diff --git a/vendor/sha/sha1_stubs.c b/vendor/sha/sha1_stubs.c
+--- a/vendor/sha/sha1_stubs.c
++++ b/vendor/sha/sha1_stubs.c
+@@ -21,6 +21,10 @@
+ #include <BaseTsd.h>
+ typedef SSIZE_T ssize_t;
+ #define alloca _alloca
++#include <io.h>
++#define open _open
++#define read _read
++#define close _close
+ #else
+ #include <unistd.h>
+ #endif
+diff --git a/vendor/sha/sha256_stubs.c b/vendor/sha/sha256_stubs.c
+--- a/vendor/sha/sha256_stubs.c
++++ b/vendor/sha/sha256_stubs.c
+@@ -21,6 +21,10 @@
+ #include <BaseTsd.h>
+ typedef SSIZE_T ssize_t;
+ #define alloca _alloca
++#include <io.h>
++#define open _open
++#define read _read
++#define close _close
+ #else
+ #include <unistd.h>
+ #endif
+diff --git a/vendor/sha/sha512_stubs.c b/vendor/sha/sha512_stubs.c
+--- a/vendor/sha/sha512_stubs.c
++++ b/vendor/sha/sha512_stubs.c
+@@ -21,6 +21,10 @@
+ #include <BaseTsd.h>
+ typedef SSIZE_T ssize_t;
+ #define alloca _alloca
++#include <io.h>
++#define open _open
++#define read _read
++#define close _close
+ #else
+ #include <unistd.h>
+ #endif

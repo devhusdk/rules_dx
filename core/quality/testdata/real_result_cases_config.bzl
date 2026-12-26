@@ -71,7 +71,7 @@ CONFIG_CASES = [
         "capability": "lint",
         "class": "sql",
         "contains": ["clean.sql"],
-        "absent": ["Fatal error", "AM04"],
+        "absent": ["Fatal error", "AM04", "CV13"],
         "linux_arm64": True,
         "macos_arm64": True,
         "windows_x86_64": True,

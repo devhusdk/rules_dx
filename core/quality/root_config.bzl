@@ -1,6 +1,6 @@
 """The root config file that dx writes for a tool, and the shipped base that it extends."""
 
-visibility(["//core/quality/..."])
+visibility(["//core/quality/...", "//javascript/private/quality"])
 
 BASES_DIR = ".cache/dx/config"
 

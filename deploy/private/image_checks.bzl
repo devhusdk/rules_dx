@@ -4,11 +4,11 @@ load("//core:wrapper.bzl", "dx_declare_checked")
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/oci_image.bzl", _OCI_IMAGE_MEMBER = "MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
-load(":image_quality.bzl", _oci_image_quality = "oci_image_quality")
+load(":image_quality.bzl", "OCI_IMAGE", _oci_image_quality = "oci_image_quality")
 
 visibility("private")
 
-_OCI_IMAGE_SPECS = [("oci_image",)]
+_OCI_IMAGE_SPECS = [(OCI_IMAGE,)]
 
 _OCI_IMAGE_MEMBERS = [_OCI_IMAGE_MEMBER, _TEXT_MEMBER]
 

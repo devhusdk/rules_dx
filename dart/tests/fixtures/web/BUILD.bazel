@@ -1,6 +1,6 @@
 # gazelle:ignore
 
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//dart:defs.bzl", "dart_binary")
 load("@rules_dx//javascript:defs.bzl", "javascript_test")
@@ -51,11 +51,8 @@ dx_direct_sources_test(
     target_under_test = ":hello_wasm",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

@@ -1,6 +1,10 @@
 """Path layout classifier mirroring ansible-lint 26.10.1 DEFAULT_KINDS."""
 
-visibility(["//ansible/tests"])
+visibility(["//ansible/private/quality", "//ansible/tests"])
+
+ANSIBLE = "ansible"
+
+YAML = "yaml"
 
 ANSIBLE_KINDS = [
     "playbook",
@@ -122,5 +126,5 @@ def ansible_layout_kind(short_path):
 def ansible_layout_class(short_path, forced):
     """Returns 'ansible' for Ansible layout paths or forced playbooks, else 'yaml'."""
     if forced or ansible_layout_kind(short_path) in ANSIBLE_KINDS:
-        return "ansible"
-    return "yaml"
+        return ANSIBLE
+    return YAML

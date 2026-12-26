@@ -3326,7 +3326,13 @@ pub(crate) mod tests {
                     ("luarocks.lock.json", "{\"packages\": []}"),
                     ("a-1-1.rockspec", "package = \"a\"\n"),
                 ],
-                broken: &[("luarocks.lock.json", "{\n  \"packages\": [\n")],
+                broken: &[
+                    ("luarocks.lock.json", "{\n  \"packages\": [\n"),
+                    (
+                        "a-1-1.rockspec",
+                        "<<<<<<< HEAD\npackage = \"a\"\n=======\npackage = \"b\"\n>>>>>>> branch\n",
+                    ),
+                ],
             }),
             Ecosystem::Maven => Some(BrokenCase {
                 module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:libs.versions.toml\")\n",

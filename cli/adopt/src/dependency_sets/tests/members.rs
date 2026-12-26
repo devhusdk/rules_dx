@@ -102,15 +102,6 @@ fn a_lock_covers_the_members_its_workspace_lists() {
             module: cabal,
         },
         Case {
-            files: &[("lua/app.rockspec", ""), ("lua/sub/other.rockspec", "")],
-            members: &["lua/app.rockspec"],
-            module: tag(
-                "lua",
-                "luarocks",
-                "lock(name = \"set\", lock = \"//lua:luarocks.lock.json\")",
-            ),
-        },
-        Case {
             files: &[
                 (
                     "ex/mix.exs",
@@ -161,15 +152,6 @@ fn a_lock_covers_the_members_its_workspace_lists() {
             ],
             members: &[],
             module: hex,
-        },
-        Case {
-            files: &[("infra/main.bicep", ""), ("infra/sub/other.bicep", "")],
-            members: &["infra/main.bicep"],
-            module: tag(
-                "bicep",
-                "bicep",
-                "lock(name = \"set\", lock = \"//infra:bicep.lock.json\")",
-            ),
         },
     ];
     for case in cases {

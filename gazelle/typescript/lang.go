@@ -96,7 +96,7 @@ func newLang() *typescriptLang {
 		},
 		PathIdentity:        true,
 		IsStdLib:            common.IsNodeBuiltin,
-		Find:                common.JSFind(languageName),
+		Find:                findImport,
 		ConfigureExt:        common.ConfigureTSPathsExt,
 		MissingExternalHint: common.NpmMissingHint,
 		UnresolvedHint:      "add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index)",
@@ -106,17 +106,24 @@ func newLang() *typescriptLang {
 }
 
 func (l *typescriptLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	pkg := ""
+	if f != nil {
+		pkg = f.Pkg
+	}
 	specs := l.SingleLang.Imports(c, r, f)
+	if r.Kind() == binaryKind {
+		for _, src := range common.LocalSources(f, r, "srcs") {
+			if isSupported(src) {
+				specs = append(specs, resolve.ImportSpec{Lang: binaryKind, Imp: common.ModuleIdentity(pkg, ModuleName(src))})
+			}
+		}
+	}
 	if r.Kind() != libraryKind {
 		return specs
 	}
 	seen := make(map[string]bool, len(specs))
 	for _, spec := range specs {
 		seen[spec.Imp] = true
-	}
-	pkg := ""
-	if f != nil {
-		pkg = f.Pkg
 	}
 	for _, src := range plainDeclarations(r) {
 		imp := common.ModuleIdentity(pkg, ModuleName(src))
@@ -127,6 +134,17 @@ func (l *typescriptLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) [
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: imp})
 	}
 	return specs
+}
+
+func findImport(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
+	found := common.FindJSImport(c, ix, languageName, ref.Root, ref.Relative)
+	if found.HasOverride || len(found.Matches) > 0 {
+		return found
+	}
+	if binaries := common.FindJSImportAs(c, ix, binaryKind, languageName, ref.Root, ref.Relative).Matches; len(binaries) > 0 {
+		found.Hint = "the file is in the srcs of " + binaryKind + " " + common.JoinMatches(binaries) + ", which nothing can import; move the imported code to a " + libraryKind
+	}
+	return found
 }
 
 func plainDeclarations(r *rule.Rule) []string {
@@ -342,6 +360,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			common.CarryAttr(args.File, r, "declaration_srcs")
 		}
 		setTSConfig(args.File, r, tsconfig)
+		if runs[p.Src] {
+			common.MarkProgramLibrary(r)
+		}
 		libraries = append(libraries, ":"+p.Name)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))

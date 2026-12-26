@@ -24,6 +24,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		shTest   = "sh_test(\n    name = \"smoke\",\n    srcs = [\"smoke.sh\"],\n)\n"
 		library  = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"] + select({\n        \"//os:windows\": [\"//x:win.txt\"],\n        \"//conditions:default\": [],\n    }),\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n)\n"
 	)
+	unresolved := func(target, file, hint string) string {
+		return "typescript: //pkg/demo:" + target + ": unresolved import \"pkg/demo/" + file + "\"; " + hint +
+			"add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index); " +
+			"or add \"# gazelle:dx_ignore_import typescript pkg/demo/" + file + "\" to pkg/demo/BUILD.bazel"
+	}
+	compiledByBinary := func(target, file, binary string) string {
+		return unresolved(target, file, "the file is in the srcs of typescript_binary //pkg/demo:"+binary+", which nothing can import; move the imported code to a typescript_library; ")
+	}
 	variants := "rust_library(\n    name = \"demo_slow\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"],\n    crate_features = [\"slow\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
 		"rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
 		"rust_test(\n    name = \"demo_test\",\n    crate = \":demo\",\n)\n\n" +
@@ -700,10 +708,11 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`}},
 				{
-					Write: files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
-					Want:  files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`},
+					Write:   files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
+					Want:    files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`},
+					Refused: []string{compiledByBinary("use", "main", "main_bin")},
 				},
-				{Replace: "tsconfig = \"//x:tsconfig\"", New: "transpiler = \"tsc\"", Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.transpiler": `"tsc"`}},
+				{Replace: "tsconfig = \"//x:tsconfig\"", New: "transpiler = \"tsc\"", Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.transpiler": `"tsc"`}, Refused: []string{compiledByBinary("use", "main", "main_bin")}},
 			},
 		},
 		{
@@ -738,15 +747,27 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "serve.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "serve_bin": ""}},
 				{Write: files{"serve.ts": "export const s = 1;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": ""}},
-				{Write: files{"use.ts": "import { s } from \"./serve\";\nexport const t = s;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "use": "typescript_library"}},
-				{Remove: []string{"serve.ts"}, Want: files{"server": "", "use": "typescript_library"}},
+				{Write: files{"use.ts": "import { s } from \"./serve\";\nexport const t = s;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "use": "typescript_library"}, Refused: []string{compiledByBinary("use", "serve", "server")}},
+				{Remove: []string{"serve.ts"}, Want: files{"server": "", "use": "typescript_library"}, Refused: []string{unresolved("use", "serve", "")}},
+			},
+		},
+		{
+			name: "a file that a binary compiles beside its program cannot be imported", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"main.ts\", \"util.ts\"],\n    main = \"main.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "../../package.json": `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`, "main.ts": "import { a } from \"./util\";\nconsole.log(a);\n", "util.ts": "export const a = 1;\n"}, Want: files{"util": ""}},
+				{Write: files{"util_test.ts": "import { a } from \"./util\";\na;\n"}, Want: files{"util": ""}, Refused: []string{compiledByBinary("util_test", "util", "server")}},
+				{
+					Replace: "srcs = [\n        \"main.ts\",\n        \"util.ts\",\n    ],", New: "srcs = [\"main.ts\"],\n    deps = [\":util\"],",
+					Want: files{"util": "typescript_library", "server.srcs": `["main.ts"]`, "server.deps": `[":util"]`},
+				},
 			},
 		},
 		{
 			name: "an imported program that a binary compiles gets no library", lang: "typescript",
 			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"main.ts\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n", "use.ts": "import { a } from \"./main\";\nexport const b = a;\n"}, Want: files{"server.srcs": `["main.ts"]`, "main": "", "main_bin": "", "use": "typescript_library"}},
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n", "use.ts": "import { a } from \"./main\";\nexport const b = a;\n"}, Want: files{"server.srcs": `["main.ts"]`, "main": "", "main_bin": "", "use": "typescript_library"}, Refused: []string{compiledByBinary("use", "main", "server")}},
 			},
 		},
 		{
@@ -754,6 +775,30 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"serve.ts\"],\n)\n\ntypescript_library(\n    name = \"serve\",\n    srcs = [\"serve.ts\"],\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "serve.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve.srcs": `["serve.ts"]`, "serve_bin": ""}},
+			},
+		},
+		{
+			name: "written data of a deleted binary is named", lang: "javascript",
+			build: "javascript_binary(\n    name = \"server\",\n    data = [\":tool\", \"//lib:cfg\", \"//lib:log\"],\n    main = \"tool.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"server.data": `[":tool","//lib:cfg","//lib:log"]`}},
+				{
+					Write: files{"web.js": "#!/usr/bin/env node\n"}, Remove: []string{"tool.js"},
+					Want: files{"server": "", "web_bin.main": `"web.js"`},
+					Lost: []string{"javascript_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its data //lib:cfg, //lib:log; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
+			name: "deps that the library of a new program has are not lost", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"tool.ts\"],\n    deps = [\"//lib:cfg\", \"//lib:log\"],\n)\n\ntypescript_library(\n    name = \"web\",\n    srcs = [\"web.ts\"],\n    deps = [\n        \"//lib:cfg\",  # keep\n    ],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "web.ts": "export {};\n"}, Want: files{"server.deps": `["//lib:cfg","//lib:log"]`}},
+				{
+					Write: files{"web.ts": "#!/usr/bin/env node\n"}, Remove: []string{"tool.ts"},
+					Want: files{"server": "", "web_bin.library": `":web"`, "web.deps": `["//lib:cfg",#keep]`},
+					Lost: []string{"typescript_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:log; add them to the new target if it needs them"},
+				},
 			},
 		},
 		{

@@ -380,12 +380,16 @@ func ExportedFiles(file *rule.File) map[string]bool {
 }
 
 func FormatMatches(matches []resolve.FindResult) string {
+	return "[" + JoinMatches(matches) + "]"
+}
+
+func JoinMatches(matches []resolve.FindResult) string {
 	labels := make([]string, 0, len(matches))
 	for _, match := range matches {
 		labels = append(labels, match.Label.String())
 	}
 	sort.Strings(labels)
-	return fmt.Sprintf("[%s]", strings.Join(labels, ", "))
+	return strings.Join(labels, ", ")
 }
 
 type SingleFileSpec struct {
@@ -1287,6 +1291,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	for _, ref := range refs {
 		name := ref.Root
 		var matches []resolve.FindResult
+		found := ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
 			if lk.HasOverride {
@@ -1300,7 +1305,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 				continue
 			}
-			matches = lk.Matches
+			matches, found = lk.Matches, lk.Hint
 		} else {
 			var done bool
 			matches, done = lookupOwn(c, ix, spec, ref, from, add)
@@ -1354,6 +1359,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 					continue
 				}
 			}
+			hint = cmp.Or(found, hint)
 			if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
 				hint = spec.MissingExternalHint(from.Pkg, name)
 			}

@@ -346,16 +346,19 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 	ResolveSingle(c, ix, r, raw, from, spec)
 }
 
+func depsAttr(info rule.KindInfo) string {
+	if len(info.ResolveAttrs) == 1 {
+		for attr := range info.ResolveAttrs {
+			return attr
+		}
+	}
+	return "deps"
+}
+
 func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.Label) ResolveSpec {
 	want := l.spec.LibraryKind
 	if slices.Contains(l.spec.ExtraKinds, r.Kind()) {
 		want = r.Kind()
-	}
-	attr := "deps"
-	if info, ok := l.spec.Kinds[want]; ok && len(info.ResolveAttrs) == 1 {
-		for a := range info.ResolveAttrs {
-			attr = a
-		}
 	}
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
@@ -368,7 +371,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	return ResolveSpec{
 		LanguageName:        l.spec.LanguageName,
 		WantKind:            want,
-		Attr:                attr,
+		Attr:                depsAttr(l.spec.Kinds[want]),
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Fallback:            l.spec.Fallback,

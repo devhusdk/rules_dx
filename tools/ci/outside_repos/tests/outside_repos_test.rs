@@ -10,7 +10,8 @@ mod tests {
     const LIST: &str = include_str!("../repos.json");
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
-    const BAZEL: &str = r#"[ "$1" = info ] || exit 0
+    const BAZEL: &str = r#"if [ "$1" = query ]; then echo //:greeter; echo //:other; fi
+[ "$1" = info ] || exit 0
 mkdir -p "$HOME/base/external/rules_a" "$HOME/base/external/rules_b" "$HOME/cache/content_addressable/sha256/1"
 : > "$HOME/base/external/@rules_a.marker"
 printf 12345 > "$HOME/cache/content_addressable/sha256/1/file"
@@ -20,7 +21,8 @@ echo "repository_cache: $HOME/cache"
 "#;
 
     const FINISHED: &str = r#"{"event":"command_finished","exit_code":0,"results_complete":true}"#;
-    const FINDING: &str = r#"{"event":"diagnostic","severity":"warning","tool":"ruff","message":"unused import","path":"greeter.py"}"#;
+    const FINDING: &str = r#"{"event":"diagnostic","severity":"warning","tool":"ruff","message":"unused import","path":"greeter.py","correlation":"check/lint"}"#;
+    const LINT: &str = r#"{"event":"phase_finished","phase":"lint","correlation":"check/lint","exit_code":1,"results_complete":true}"#;
     const RED: &str = r#"{"event":"command_finished","exit_code":1,"results_complete":true}"#;
 
     struct Fixture {
@@ -78,6 +80,7 @@ esac
                 runner_environment: Some("github-hosted".into()),
                 scratch: None,
                 step_timeout: outside_repos::STEP_TIMEOUT,
+                repo_timeout: outside_repos::REPO_TIMEOUT,
             },
             _scratch: scratch,
         }
@@ -153,10 +156,11 @@ esac
 
     #[test]
     fn expected_findings_in_the_own_files_pass() {
-        let mut fixture = fixture("outside-known", &only("check", &[FINDING, RED], 1));
+        let mut fixture = fixture("outside-known", &only("check", &[FINDING, LINT, RED], 1));
         fixture.repo.expect_findings = Some("ruff | finds an import".to_owned());
         let report = report_of(&fixture);
         assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
+        assert_eq!(step_of(&report, "baseline"), step("baseline"));
         assert_eq!(step_of(&report, "check"), rerun_step("check"));
         let summary = dx_testing::read(&fixture.runner.out.join("report.md"));
         assert!(summary.contains("finds an import"), "{summary}");
@@ -184,7 +188,38 @@ esac
         let homeless =
             r#"{"event":"diagnostic","severity":"error","tool":"bazel","message":"restarted"}"#;
         let note = r#"{"event":"diagnostic","severity":"info","tool":"ruff","message":"note","path":"greeter.py"}"#;
+        let wiring =
+            r#"{"event":"notice","code":"wiring_failed","message":"cannot edit MODULE.bazel"}"#;
+        let phase = |name: &str| {
+            json!({
+                "event": "phase_finished",
+                "phase": name,
+                "correlation": format!("check/{name}"),
+                "exit_code": 1,
+                "results_complete": true,
+            })
+            .to_string()
+        };
+        let (generate, rerun, typecheck) = (
+            phase("generate"),
+            phase("rerun/generate"),
+            phase("typecheck"),
+        );
+        let generated = r#"{"event":"diagnostic","severity":"warning","tool":"ruff","message":"bad","path":"greeter.py","correlation":"check/generate"}"#;
         for (lines, exit, want) in [
+            (vec![wiring, FINDING, LINT, RED], 1, "cannot edit MODULE"),
+            (vec![generated, &generate, RED], 1, "phase generate fails"),
+            (
+                vec![FINDING, LINT, &rerun, RED],
+                1,
+                "phase rerun/generate fails",
+            ),
+            (
+                vec![FINDING, LINT, &typecheck, RED],
+                1,
+                "phase typecheck fails",
+            ),
+            (vec![FINDING, RED], 1, "none of its phases"),
             (vec![FINDING, error, RED], 1, "bazel_failed: no route"),
             (vec![FINDING, broken, RED], 1, "//:lib: action_failed"),
             (vec![FINDING, truncated, RED], 1, "9 left out"),
@@ -201,7 +236,7 @@ esac
             (vec![FINDING, written, RED], 1, "(MODULE.bazel)"),
             (vec![FINDING, changed, RED], 1, "(setup.cfg)"),
             (vec![FINDING, homeless, RED], 1, "(no file)"),
-            (vec![note, RED], 1, "without a finding"),
+            (vec![note, LINT, RED], 1, "phase lint fails"),
             (vec![FINISHED], 0, "remove expect_findings"),
         ] {
             let mut fixture = fixture(
@@ -209,10 +244,143 @@ esac
                 &format!(
                     "[ \"$1\" != generate ] || echo '[flake8]' > setup.cfg\n{}",
                     only("check", &lines, exit)
+                        .replace("= check ]", "= check ] && [ \"$2\" = --apply ]")
                 ),
             );
             fixture.repo.expect_findings = Some("ruff".to_owned());
             assert_fails(&report_of(&fixture), "check", want);
+        }
+    }
+
+    #[test]
+    fn a_finding_in_a_file_that_check_rewrote_must_be_older_than_the_rewrite() {
+        let reported = [FINDING, LINT, RED].join("\n");
+        for (baseline, want) in [
+            (
+                FINISHED.to_owned(),
+                Some("(greeter.py): ruff: unused import"),
+            ),
+            (
+                reported.replace("unused import", "long line"),
+                Some("(greeter.py): ruff: unused import"),
+            ),
+            (reported.clone(), None),
+        ] {
+            let red = i32::from(baseline != FINISHED);
+            let mut fixture = fixture(
+                "outside-rewrite",
+                &format!(
+                    "if [ \"$1$2\" = check--apply ]; then echo 'print(1)' > greeter.py; fi\nif [ \"$1\" = check ] && [ \"$2\" != --apply ]; then\ncat <<'EOF'\n{baseline}\nEOF\nexit {red}\nfi\n{}",
+                    only("check", &[&reported], 1)
+                ),
+            );
+            fixture.repo.expect_findings = Some("ruff".to_owned());
+            let report = report_of(&fixture);
+            match want {
+                Some(want) => assert_fails(&report, "check", want),
+                None => assert_eq!(report["repos"][0]["passed"], json!(true), "{report}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_broken_baseline_fails() {
+        let error = r#"{"event":"error","code":"bazel_failed","message":"no route"}"#;
+        for (lines, exit, want) in [
+            (vec![error, RED], 1, "no route"),
+            (
+                vec![r#"{"event":"command_finished","exit_code":1}"#],
+                1,
+                "complete",
+            ),
+            (
+                vec![r#"{"event":"command_finished","exit_code":9,"results_complete":true}"#],
+                9,
+                "9",
+            ),
+        ] {
+            let mut fixture = fixture("outside-baseline", &only("check", &lines, exit));
+            fixture.repo.expect_findings = Some("ruff".to_owned());
+            assert_fails(&report_of(&fixture), "baseline", want);
+        }
+    }
+
+    #[test]
+    fn a_build_without_a_target_fails() {
+        let skipped = |labels: &[&str]| {
+            json!({"event": "notice", "code": "targets_skipped", "message": "skipped", "labels": labels})
+                .to_string()
+        };
+        for (targets, notice, want) in [
+            ("exit 0", None, Some("no target to build")),
+            (
+                "echo //:a; echo //:b; exit 0",
+                Some(skipped(&["//:a", "//:b"])),
+                Some("no target to build"),
+            ),
+            (
+                "echo 'no such package' >&2; exit 7",
+                None,
+                Some("cannot list the targets"),
+            ),
+            (
+                "echo //:a; echo //:b; exit 0",
+                Some(skipped(&["//:a"])),
+                None,
+            ),
+        ] {
+            let lines: Vec<&str> = notice.as_deref().into_iter().chain([FINISHED]).collect();
+            let fixture = fixture("outside-empty", &only("build", &lines, 0));
+            shell_script(
+                &fixture.runner.dx.with_file_name("bazel"),
+                &format!("if [ \"$1\" = query ]; then {targets}; fi\n{BAZEL}"),
+            );
+            let report = report_of(&fixture);
+            match want {
+                Some(want) => assert_fails(&report, "build", want),
+                None => assert_eq!(report["repos"][0]["passed"], json!(true), "{report}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_repository_has_one_time_limit_for_all_steps() {
+        let mut fixture = fixture(
+            "outside-budget",
+            "[ \"$1\" != generate ] || exec sleep 600\n",
+        );
+        fixture.runner.repo_timeout = Duration::from_secs(5);
+        assert_fails(
+            &report_of(&fixture),
+            "generate",
+            "used up the 5s that the repository has",
+        );
+    }
+
+    #[test]
+    fn the_report_holds_the_steps_so_far() {
+        let fixture = fixture(
+            "outside-partial",
+            "for name in json md; do cp \"${0%/*}/../out/report.$name\" \"${0%/*}/../$1.$name\"; done\n",
+        );
+        let _report = report_of(&fixture);
+        let work = fixture.runner.out.with_file_name("");
+        for (during, last, count) in [
+            ("init", "clone", 1),
+            ("check", "check", 4),
+            ("test", "test", 6),
+        ] {
+            let partial = read_json(&work.join(format!("{during}.json"))).expect(during);
+            let repo = &partial["repos"][0];
+            let steps = repo["steps"].as_array().expect("steps");
+            assert_eq!(steps.len(), count, "{during}: {partial}");
+            assert_eq!(steps[count - 1]["step"], json!(last));
+            assert_eq!([&repo["finished"], &repo["passed"]], [false, false]);
+            let summary = dx_testing::read(&work.join(format!("{during}.md")));
+            assert!(
+                summary.contains(&format!("stopped after `{last}`")),
+                "{summary}"
+            );
         }
     }
 
@@ -284,6 +452,7 @@ esac
             );
             let report = report_of(&fixture);
             assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
+            assert_eq!(step_of(&report, "user_steps"), step("user_steps"));
             assert_eq!(step_of(&report, "generate"), step("generate"));
             let build = dx_testing::read(&fixture.runner.out.join("logs/greeter/test.stderr"));
             assert_eq!(build.contains("exports_files"), !existing.is_empty());
@@ -309,7 +478,32 @@ esac
             let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
             let fixture = with_user_step("outside-stale-step", &only("generate", &lines, exit));
             let report = report_of(&fixture);
-            assert_fails(&report, "generate", "dx does not ask for the user step");
+            assert_fails(&report, "user_steps", "dx does not ask for the user step");
+        }
+    }
+
+    #[test]
+    fn the_first_generate_may_only_fail_for_the_user_steps() {
+        let asked = unresolved("BUILD.bazel", DIRECTIVE);
+        let other = r#"{"event":"error","code":"bazel_failed","message":"no route"}"#;
+        let wiring = r#"{"event":"notice","code":"wiring_failed","message":"cannot edit"}"#;
+        for (lines, end, want) in [
+            (vec![&*asked, other, RED], "exit 1", "no route"),
+            (vec![&*asked, wiring, RED], "exit 1", "cannot edit"),
+            (vec![&*asked], "exit 1", "before command_finished"),
+            (vec![&*asked], "exec sleep 600", "timed out"),
+        ] {
+            let mut fixture = with_user_step(
+                "outside-first",
+                &format!(
+                    "if [ \"$1\" = generate ] && ! grep -qxF '{DIRECTIVE}' BUILD.bazel 2>/dev/null; then\ncat <<'EOF'\n{}\nEOF\n{end}\nfi\n",
+                    lines.join("\n")
+                ),
+            );
+            fixture.runner.step_timeout = Duration::from_secs(5);
+            let report = report_of(&fixture);
+            assert_fails(&report, "user_steps", want);
+            assert_eq!(step_of(&report, "generate"), step("generate"));
         }
     }
 
@@ -319,12 +513,12 @@ esac
         let second = unresolved("app/BUILD.bazel", "# gazelle:dx_ignore_import python slow");
         let other = r#"{"event":"error","code":"generation_failed","message":"no | manifest"}"#;
         let body = only("generate", &[&first, &second, other, RED], 1);
-        for fixture in [
-            fixture("outside-kinds", &body),
-            with_user_step("outside-kinds-step", &body),
+        for (fixture, name) in [
+            (fixture("outside-kinds", &body), "generate"),
+            (with_user_step("outside-kinds-step", &body), "user_steps"),
         ] {
             let report = report_of(&fixture);
-            let errors = step_of(&report, "generate")["errors"].clone();
+            let errors = step_of(&report, name)["errors"].clone();
             let count = |kind: &str| errors[kind].as_array().map(Vec::len);
             assert_eq!(count("unresolved_import"), Some(2), "{errors}");
             assert_eq!(
@@ -350,6 +544,7 @@ esac
                     "url": fixture.repo.url,
                     "commit": fixture.repo.commit,
                     "languages": ["python"],
+                    "finished": true,
                     "passed": true,
                     "steps": [
                         step("clone"),
@@ -515,7 +710,7 @@ esac
     fn a_late_failure_keeps_the_earlier_results() {
         let fixture = fixture(
             "outside-late",
-            r#"[ "$1" != init ] || ! grep -q '"name": "greeter"' "${0%/*}/../out/report.json" || rm MODULE.bazel
+            r#"[ "$1" != init ] || ! grep -q '"finished": true' "${0%/*}/../out/report.json" || rm MODULE.bazel
 "#,
         );
         let error = fixture
@@ -524,10 +719,13 @@ esac
             .expect_err("the second repo stops the runner");
         assert!(error.contains("MODULE.bazel"), "{error}");
         let report = read_json(&fixture.runner.out.join("report.json")).expect("report.json");
-        assert_eq!(report["repos"].as_array().map(Vec::len), Some(1));
-        assert_eq!(report["repos"][0]["passed"], json!(true));
+        assert_eq!(report["repos"].as_array().map(Vec::len), Some(2));
+        for (index, want) in [true, false].into_iter().enumerate() {
+            let repo = &report["repos"][index];
+            assert_eq!([&repo["finished"], &repo["passed"]], [want, want]);
+        }
         let summary = dx_testing::read(&fixture.runner.out.join("report.md"));
-        assert!(summary.contains("| python | 1 of 1 |"), "{summary}");
+        assert!(summary.contains("| python | 1 of 2 |"), "{summary}");
     }
 
     #[test]

@@ -6,7 +6,7 @@ ocaml_module(
     name = "dx_bench",
     testonly = True,
     src = "dx_bench.ml",
-    visibility = ["//:__subpackages__"],
+    visibility = ["//visibility:public"],
     deps = ["@dx_ocaml_toolchains//:unix"],
 )
 

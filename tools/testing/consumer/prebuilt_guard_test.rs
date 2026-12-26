@@ -264,7 +264,12 @@ pub fn commands_analyse_without_cc(var: &str) {
     plan_build(
         &case,
         None,
-        &["//...", "//runners:bench", "//runners:fuzz", "//runners:fuzz_run"],
+        &[
+            "//...",
+            "//runners:bench",
+            "//runners:fuzz",
+            "//runners:fuzz_run",
+        ],
     );
     assert_eq!(
         cc_repos(),
@@ -273,7 +278,11 @@ pub fn commands_analyse_without_cc(var: &str) {
     );
     let commands = command_roots("@rules_dx", &guard.commands);
     let patterns: Vec<&str> = commands.iter().map(String::as_str).collect();
-    plan_build(&case, None, &patterns);
+    plan_build(
+        &case,
+        Some("--skip_incompatible_explicit_targets"),
+        &patterns,
+    );
     assert_ne!(
         cc_repos(),
         Vec::<String>::new(),
@@ -281,7 +290,10 @@ pub fn commands_analyse_without_cc(var: &str) {
     );
     case.write("cgo/cgo.go", "package cgo\n\nimport \"C\"\n");
     case.write("cgo/BUILD.bazel", CGO_BUILD);
-    case.write("first/first.c", "int first(void);\nint first(void) { return 1; }\n");
+    case.write(
+        "first/first.c",
+        "int first(void);\nint first(void) { return 1; }\n",
+    );
     case.write("first/BUILD.bazel", FIRST_CC_BUILD);
     for target in ["//cgo:cgo", "//first:first"] {
         let stale = case.bazel(&["build", "--nobuild", target]);

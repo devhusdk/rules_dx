@@ -93,6 +93,8 @@ dx creates no `BUILD` file in a directory whose files a target in a parent packa
 
 dx creates no target for a file that only a rule of another project lists, such as `go_library` from `@rules_go`. One line gives the count: `Not checked: <count> files in rules of other projects. To check a file, ...`. Use `--output json` to see each file and its target. To let dx check the file, list it in a target loaded from `@rules_dx`. Or delete the other project's target and run `dx generate --apply`.
 
+When several of your targets build the same file, dx keeps them all. If a new target must use one of them, dx takes the one with the name it would write itself. When none has that name, it stops and prints `<file> is in <kind> targets <names>, and none is named <name>`. Keep the file in one target, or give one that name.
+
 When dx cannot read which files a target builds, it prints `<path>: dx cannot read which sources <kind> "<name>" builds. Write them as ...`. The path is a source that the target names, or the `BUILD` file when dx knows no source. dx creates no target for such a source. To let dx read the target, write its sources as a list, a constant, a `glob` or a `select`. If the target is a macro dx cannot read, call its rule directly.
 
 A `# gazelle:resolve` or `resolve_regexp` line that no longer does anything prints ``<path>:<line>: `<line text>` does nothing; delete the line``. An `exclude` or `ignore` line prints ``<path>:<line>: `<line text>` does nothing in this checkout``. See [Unused directives](#unused-directives).
@@ -388,7 +390,7 @@ Gazelle does not find these. Add the dependency to `deps` yourself and mark it w
 
 When you delete every source of a generated rule, Gazelle removes the rule. A rule you changed stays: one with a comment, or with an attribute or value Gazelle would not write.
 
-Gazelle sets these attributes only when the rule lacks them. Set one yourself to keep your value. Gazelle never removes them. A rule marked `# keep` owns the sources in its `srcs`; Gazelle generates no rule for them.
+Gazelle sets these attributes only when the rule lacks them. Set one yourself to keep your value. Gazelle never removes them. A rule marked `# keep` owns the sources in its `srcs`; Gazelle generates no rule for them. A `genrule`, a `filegroup` or `exports_files` does not own the files it lists, so they get a target too.
 
 When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds only the dependencies it lacks. Gazelle reads a constant only when the same BUILD file assigns it once. For any other constant or call it adds nothing and prints the dependencies to check.
 

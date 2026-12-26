@@ -1,15 +1,17 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pin_tests.bzl", "prebuilt_pin_tests")
-load(":recipe.bzl", "prebuilt_recipes")
+load(":recipe.bzl", "ARCHIVE_BUILDS", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
 
 exports_files(
     [
         "build.sh",
+        "landing.sh",
         "release.sh",
         "release_repo.sh",
         "resolve.sh",
@@ -128,6 +130,28 @@ rust_test(
     ],
 )
 
+write_file(
+    name = "archive_inputs",
+    out = "archive_inputs.json",
+    content = [
+        json.encode({archive: build.key for archive, build in ARCHIVE_BUILDS.items()}),
+        "",
+    ],
+)
+
+rust_test(
+    name = "landing_test",
+    srcs = ["landing_test.rs"],
+    data = ["landing.sh"],
+    env = {"DX_LANDING": "$(rootpath landing.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 rust_test(
     name = "resolve_test",
     srcs = ["resolve_test.rs"],
@@ -212,18 +236,16 @@ real_source_target(
     tags = ["corpus"],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "build.sh",
+        "landing.sh",
         "release.sh",
         "release_repo.sh",
         "resolve.sh",
     ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
+    tags = ["no-format"],
 )
 
 module_srcs(name = "module_srcs")

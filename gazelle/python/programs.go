@@ -1,6 +1,7 @@
 package python
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ const packageEntry = "main.py"
 type program struct {
 	src, binary, library string
 	runs                 bool
+	tied                 error
 }
 
 type packagePrograms struct {
@@ -89,7 +91,7 @@ func (w packagePrograms) by(r *rule.Rule) func(src string) bool {
 		if !p.runs || p.binary != r.Name() || len(deps) != 1 {
 			return false
 		}
-		library, local := strings.CutPrefix(deps[0], ":")
+		library, local := common.SiblingName(w.args.Config, w.args.Rel, deps[0])
 		return local && w.libraryOf(src, library)
 	}
 }
@@ -98,9 +100,9 @@ func (w packagePrograms) libraryOf(src, library string) bool {
 	if w.files[src].library == library {
 		return true
 	}
-	if i := slices.IndexFunc(w.args.File.Rules, func(r *rule.Rule) bool { return r.Name() == library }); i >= 0 {
-		r := w.args.File.Rules[i]
-		return r.Kind() == libraryKind && slices.Contains(common.LocalSources(w.args.File, r, "srcs"), src)
+	if slices.ContainsFunc(w.args.File.Rules, func(r *rule.Rule) bool { return r.Name() == library }) {
+		names, _ := common.FileOwners(w.args, pythonKinds).Names(src, libraryKind)
+		return slices.Contains(names, library)
 	}
 	for _, p := range w.files {
 		if p.library == library {
@@ -108,4 +110,21 @@ func (w packagePrograms) libraryOf(src, library string) bool {
 		}
 	}
 	return true
+}
+
+func (w packagePrograms) libraryFor(owners *common.Owners, src string, names []string, conventional string) (string, error) {
+	if w.args.File != nil {
+		for _, r := range w.args.File.Rules {
+			if r.Kind() != binaryKind || !slices.Contains(common.BinaryMain(w.args.File, r), src) {
+				continue
+			}
+			for _, dep := range r.AttrStrings("deps") {
+				if library, local := common.SiblingName(w.args.Config, w.args.Rel, dep); local && slices.Contains(names, library) {
+					return library, nil
+				}
+			}
+		}
+	}
+	library, err := owners.Choose([]string{src}, libraryKind, conventional)
+	return cmp.Or(library, names[0]), err
 }

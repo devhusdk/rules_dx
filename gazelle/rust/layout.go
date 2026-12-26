@@ -74,7 +74,6 @@ type BinaryTarget struct {
 	Crate string
 	Test  string
 	Root  string
-	Found bool
 }
 
 type CrateShape struct {
@@ -127,7 +126,7 @@ func ShapeCrate(roots CrateRoots) (*CrateShape, error) {
 		if target == shape.LibTarget {
 			target = common.BinaryName(target)
 		}
-		shape.Binaries = append(shape.Binaries, BinaryTarget{Name: target, Crate: found.crate(), Test: common.UnitTestName(common.BinaryName(found.name)), Root: root, Found: true})
+		shape.Binaries = append(shape.Binaries, BinaryTarget{Name: target, Crate: found.crate(), Test: common.UnitTestName(common.BinaryName(found.name)), Root: root})
 	}
 	for _, root := range roots.TestRoots {
 		stem, normalizeErr := common.Normalize(strings.TrimSuffix(path.Base(root), ".rs"))

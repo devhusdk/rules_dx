@@ -247,6 +247,7 @@ py_binary(
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools",
+    interpreter_options = ["-Xutf8"],
     main = "ansible_lint_main.py",
     target_compatible_with = except_on([
         ":macos_x86_64",
@@ -292,6 +293,25 @@ python_test(
     deps = ["@dx_quality_pypi//pytest"],
 )
 
+py_binary(
+    name = "ansible_lint_on_windows",
+    testonly = True,
+    srcs = [
+        "ansible_lint_main.py",
+        "ansible_lint_on_windows.py",
+        "ansible_windows.py",
+        "tool_bootstrap.py",
+    ],
+    dep_group = "dx-python-tools",
+    interpreter_options = ["-Xutf8"],
+    main = "ansible_lint_on_windows.py",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "@dx_quality_pypi//ansible_core",
+        "@dx_quality_pypi//ansible_lint",
+    ],
+)
+
 python_library(
     name = "ansible_lint_runner",
     testonly = True,
@@ -321,6 +341,19 @@ python_library(
         "ansible_lint_run_test",
     ]
 ]
+
+python_test(
+    name = "ansible_lint_run_on_windows_test",
+    srcs = ["ansible_lint_run_test.py"],
+    data = [":ansible_lint_on_windows"],
+    dep_group = "dx-python-tools-test",
+    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":ansible_lint_runner",
+        "@dx_quality_pypi//pytest",
+    ],
+)
 
 py_binary(
     name = "ford_dump",

@@ -1,9 +1,20 @@
 """Tests that run the built ansible-lint tool on playbooks."""
 
+import os
 import pathlib
+import tempfile
 
 import pytest
-from ansible_lint_runner import PLAYBOOK, TASKS, VIOLATIONS_FOUND, lint, run_lint
+from ansible_lint_runner import (
+    PLAYBOOK,
+    TASKS,
+    VIOLATIONS_FOUND,
+    lint,
+    read_findings,
+    run_in,
+    run_lint,
+    write_files,
+)
 
 VAULT = """$ANSIBLE_VAULT;1.1;AES256
 63663964333362343066633137633261653463366463376535653862316235373264623662663063
@@ -168,11 +179,13 @@ class TestAnsibleLintRun:
   hosts: all
   roles:
     - role: local
+    - role: other
     - role: shared
 """
         assert lint(
             {
-                "ansible.cfg": "[defaults]\nroles_path = shared_roles\n",
+                "ansible.cfg": "[defaults]\nroles_path = other_roles:shared_roles\n",
+                "other_roles/other/tasks/main.yml": role,
                 "roles/local/tasks/main.yml": role,
                 "shared_roles/shared/tasks/main.yml": role,
                 "site.yml": playbook,
@@ -192,3 +205,85 @@ class TestAnsibleLintRun:
             ["-c", "lint.yml"],
         )
         assert [finding[:2] for finding in findings] == [("args[module]", "site.yml")]
+
+    def test_a_syntax_error_is_reported_on_its_file(self) -> None:
+        """What `ansible-playbook` rejects is a finding on the file it names."""
+        broken = "---\n- name: Report\n  no_such_action_or_module:\n"
+        code, findings = lint(
+            {
+                "all.yml": (
+                    "---\n- name: Import\n  ansible.builtin.import_playbook: web.yml\n"
+                ),
+                "roles/wéb/tasks/main.yml": broken,
+                "site.yml": TASKS.format(tasks="    - name: Report\n      vars: 1"),
+                "web.yml": "---\n- name: Web\n  hosts: all\n  roles:\n    - wéb\n",
+            },
+            targets=["site.yml", "all.yml", "roles/wéb"],
+        )
+        assert code == VIOLATIONS_FOUND
+        assert sorted(finding[:2] for finding in findings) == [
+            ("role-name", "roles/wéb"),
+            ("syntax-check[specific]", "site.yml"),
+            ("syntax-check[unknown-module]", "roles/wéb/tasks/main.yml"),
+        ]
+
+    def test_collections_of_two_roots_are_used(self) -> None:
+        """Modules and roles are found in every directory of the collections path."""
+        own_playbook = "b/ansible_collections/second/tools/playbooks/site.yml"
+        module = """from ansible.module_utils.basic import AnsibleModule
+from ansible_collections.second.tools.plugins.module_utils.spec import SPEC
+
+
+def main():
+    AnsibleModule(argument_spec=SPEC).exit_json()
+
+
+if __name__ == "__main__":
+    main()
+"""
+        role = (
+            "---\n- name: Report readiness\n  ansible.builtin.debug:\n    msg: ready\n"
+        )
+        playbook = """---
+- name: Report
+  hosts: all
+  roles:
+    - role: first.tools.web
+  tasks:
+    - name: Use a module
+      second.tools.count:
+        size: 1
+"""
+        files = {
+            "a/ansible_collections/first/tools/roles/web/tasks/main.yml": role,
+            "b/ansible_collections/second/tools/plugins/modules/count.py": module,
+            "b/ansible_collections/second/tools/plugins/module_utils/spec.py": (
+                'SPEC = {"count": {"type": "int"}}\n'
+            ),
+            own_playbook: TASKS.format(
+                tasks="    - name: Use a module\n      count:\n        count: 1"
+            ),
+            "lint.yml": "skip_list: [fqcn]\n",
+            "site.yml": playbook,
+        }
+        with tempfile.TemporaryDirectory() as root:
+            write_files(root, files)
+            roots = [str(pathlib.Path(root, name).resolve()) for name in ("a", "b")]
+            flags = ["--dx-collections-path", os.pathsep.join(roots), "-c", "lint.yml"]
+            run = run_in(root, flags, ["site.yml", own_playbook])
+        _code, findings = read_findings(run)
+        assert [finding[:2] for finding in findings] == [("args[module]", "site.yml")]
+
+    def test_a_fix_keeps_the_line_endings(self) -> None:
+        """A fixed file has the wanted keys order and LF line endings."""
+        task = """    - ansible.builtin.debug:
+        msg: "réady"
+      name: Report readiness"""
+        fixed = """    - name: Report readiness
+      ansible.builtin.debug:
+        msg: "réady\""""
+        with tempfile.TemporaryDirectory() as root:
+            write_files(root, {"site.yml": TASKS.format(tasks=task)})
+            run = run_in(root, ["--fix=yaml,key-order,jinja"])
+            text = pathlib.Path(root, "site.yml").read_bytes().decode()
+        assert text == TASKS.format(tasks=fixed), run.stderr

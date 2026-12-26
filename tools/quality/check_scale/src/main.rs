@@ -24,7 +24,15 @@ fn main() -> Result<(), String> {
             &caller.join(report),
             setup(targets, mix, heap_mb, &[]).ok_or(USAGE)?,
         )?,
-        ["--record", report, targets, mix, heap_mb, "--", options @ ..] => record(
+        [
+            "--record",
+            report,
+            targets,
+            mix,
+            heap_mb,
+            "--",
+            options @ ..,
+        ] => record(
             &caller.join(report),
             setup(targets, mix, heap_mb, options).ok_or(USAGE)?,
         )?,

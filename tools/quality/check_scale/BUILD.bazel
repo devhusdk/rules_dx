@@ -18,7 +18,6 @@ rust_binary(
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
-        "//cli/families:dx_families",
         "//cli/host_env:dx_host_env",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/plan:dx_plan",
@@ -39,7 +38,6 @@ rust_test(
     deps = [
         "//cli/bep/testing:dx_bep_testing",
         "//cli/test_git:dx_test_git",
-        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )

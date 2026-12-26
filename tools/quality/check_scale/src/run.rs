@@ -1,17 +1,20 @@
+use core::time::Duration;
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_adopt::SourceTree;
 use dx_plan::plan::quality::{QUALITY_COMMANDS, plan_shared_build};
 use dx_plan::plan::{Consumer, Selection};
-use dx_plan::resolve::ResolvedScope;
-use dx_process::Scope;
+use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources, exclude_inert};
+use dx_process::{Scope, WORKFLOW_STARTUP_OPTS};
 use dx_process_core::{capture, lifecycle};
 
 use crate::generate::write_workspace;
 use crate::report::{Report, Setup};
+
+const QUERY_TIMEOUT: Duration = Duration::from_secs(3600);
 
 pub(crate) struct Runner {
     pub bazel: PathBuf,
@@ -40,41 +43,28 @@ impl Runner {
         let bep = root.join("build.bep");
         let commit = commit(&self.rules_dx)?;
         write_workspace(&workspace, &self.rules_dx, setup.targets, setup.mix)?;
+        dx_plan::plan::set_pattern_dir(root);
+        let startup = [
+            format!("--host_jvm_args=-Xmx{}m", setup.heap_mb),
+            format!("--output_base={}", output_base.display()),
+        ];
         let mut options = setup.bazel_options.clone();
         options.push(format!(
             "--memory_profile={}",
             root.join("memory").display()
         ));
-        let mut argv = plan(&workspace, &output_base, &bep, &options)?;
-        argv.insert(0, format!("--host_jvm_args=-Xmx{}m", setup.heap_mb));
-        let startup = argv
+        let built = self
+            .plan(&workspace, &startup, &bep, &options)
+            .and_then(|argv| self.bazel(&argv, &workspace));
+        let shutdown = WORKFLOW_STARTUP_OPTS
             .iter()
-            .take_while(|option| option.starts_with("--"))
-            .count();
-        let bazel = |args: &[String]| {
-            let mut command = Command::new(&self.bazel);
-            let _configured: &mut Command = command.args(args).current_dir(&workspace);
-            command
-        };
-        let built = lifecycle::run_command_streamed(&bazel(&argv))
-            .map_err(|error| format!("bazel cannot start: {error}"));
-        argv.truncate(startup);
-        argv.push("shutdown".to_owned());
-        let stopped = lifecycle::run_command_streamed(&bazel(&argv))
-            .map_err(|error| format!("bazel cannot stop: {error}"));
-        match built?.code() {
-            Some(0) => {}
-            Some(code) => {
-                return Err(format!(
-                    "bazel exited with {code}, so the numbers would be incomplete"
-                ));
-            }
-            None => return Err("bazel was stopped by a signal".to_owned()),
-        }
-        if stopped?.code() != Some(0) {
-            return Err("bazel shutdown failed".to_owned());
-        }
-        let events = File::open(&bep).map_err(|error| format!("cannot read the events: {error}"))?;
+            .map(|&option| option.to_owned())
+            .chain(startup)
+            .chain(["shutdown".to_owned()]);
+        let stopped = self.bazel(&shutdown.collect::<Vec<_>>(), &workspace);
+        built.and(stopped)?;
+        let events =
+            File::open(&bep).map_err(|error| format!("cannot read the events: {error}"))?;
         let metrics = dx_bep::collect_run_metrics(BufReader::new(events));
         let totals = metrics.totals.ok_or("Bazel reported no metrics")?;
         Ok(Report {
@@ -89,6 +79,77 @@ impl Runner {
                 .peak_heap_bytes
                 .ok_or("Bazel reported no peak heap")?,
             wall_ms: totals.wall_ms.ok_or("Bazel reported no wall time")?,
+        })
+    }
+
+    fn bazel(&self, args: &[String], workspace: &Path) -> Result<(), String> {
+        let ended = lifecycle::run_command_streamed(
+            Command::new(&self.bazel).args(args).current_dir(workspace),
+        )
+        .map_err(|error| format!("bazel cannot start: {error}"))?;
+        match ended.code() {
+            Some(0) => Ok(()),
+            Some(code) => Err(format!(
+                "bazel exited with {code}, so the numbers would be incomplete"
+            )),
+            None => Err("bazel was stopped by a signal".to_owned()),
+        }
+    }
+
+    fn plan(
+        &self,
+        workspace: &Path,
+        startup: &[String],
+        bep: &Path,
+        bazel_options: &[String],
+    ) -> Result<Vec<String>, String> {
+        let targets = vec!["//...".to_owned()];
+        let widened = ScopedSources::default()
+            .widen(&targets, workspace, self, startup)
+            .map_err(|error| error.to_string())?;
+        let mut marks =
+            dx_adopt::consumer_quality_marks(&SourceTree::settled(workspace), &widened.scopes)
+                .map_err(|error| error.to_string())?
+                .found;
+        marks.extend(widened.rule_kind_marks());
+        let resolved = ResolvedScope {
+            excluded: Vec::new(),
+            kept: Vec::new(),
+            scope: Scope::Labels(targets.clone()),
+            targets,
+        };
+        let mut argv = plan_shared_build(
+            &QUALITY_COMMANDS,
+            &exclude_inert(resolved, &widened.inert),
+            bazel_options,
+            bep.to_str()
+                .ok_or("the scratch directory needs a UTF-8 path")?,
+            startup,
+            Selection {
+                consumer: Some(Consumer { extensions: &marks }),
+                ..Selection::default()
+            },
+        )
+        .map_err(|error| error.to_string())?
+        .argv;
+        let _bazel = argv.remove(0);
+        Ok(argv)
+    }
+}
+
+impl QueryRunner for Runner {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let ran = capture::run_captured(
+            Command::new(&self.bazel)
+                .args(argv.iter().skip(1))
+                .current_dir(cwd),
+            QUERY_TIMEOUT,
+        )
+        .map_err(io::Error::other)?;
+        Ok(QueryResult {
+            code: ran.code,
+            stderr: ran.stderr,
+            stdout: ran.stdout,
         })
     }
 }
@@ -108,40 +169,6 @@ fn commit(rules_dx: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&described).trim().to_owned())
 }
 
-fn plan(
-    workspace: &Path,
-    output_base: &Path,
-    bep: &Path,
-    bazel_options: &[String],
-) -> Result<Vec<String>, String> {
-    let targets = vec!["//...".to_owned()];
-    let mut marks = dx_adopt::consumer_quality_marks(&SourceTree::settled(workspace), &targets)
-        .map_err(|error| error.to_string())?
-        .found;
-    marks.extend(dx_families::rule_kind_marks());
-    let resolved = ResolvedScope {
-        excluded: Vec::new(),
-        kept: Vec::new(),
-        scope: Scope::Labels(targets.clone()),
-        targets,
-    };
-    let mut argv = plan_shared_build(
-        &QUALITY_COMMANDS,
-        &resolved,
-        bazel_options,
-        bep.to_str().ok_or("the scratch directory needs a UTF-8 path")?,
-        &[format!("--output_base={}", output_base.display())],
-        Selection {
-            consumer: Some(Consumer { extensions: &marks }),
-            ..Selection::default()
-        },
-    )
-    .map_err(|error| error.to_string())?
-    .argv;
-    let _bazel = argv.remove(0);
-    Ok(argv)
-}
-
 #[cfg(test)]
 mod tests {
     use super::Runner;
@@ -157,6 +184,7 @@ for arg in "$@"; do
   case "$arg" in
     --output_base=*) base=${arg#*=} ;;
     --build_event_binary_file=*) bep=${arg#*=} ;;
+    query) cat "$dir/rules"; exit 0 ;;
     shutdown) exit 0 ;;
   esac
 done
@@ -165,6 +193,10 @@ mkdir -p "$base/external/rules_a" "$base/external/rules_b"
 : > "$base/external/@rules_a.marker"
 cat "$dir/events" > "$bep"
 exit "$(cat "$dir/code")"
+"#;
+
+    const RULES: &str = r#"{"type":"RULE","rule":{"name":"//a:a","ruleClass":"go_library","attribute":[{"name":"tags","type":"STRING_LIST","stringListValue":["dx-has-checks","no-format","no-typecheck"]}]}}
+{"type":"RULE","rule":{"name":"//a:a.lint","ruleClass":"check","attribute":[{"name":"tags","type":"STRING_LIST","stringListValue":["dx-check","dx-lint","manual"]},{"name":"owner","type":"STRING","stringValue":"a"},{"name":"target","type":"LABEL","stringValue":"//a:a_upstream"}]}}
 "#;
 
     const METRICS: &str = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":"12"},"targetMetrics":{"targetsConfigured":"34"},"memoryMetrics":{"peakPostGcHeapSize":"56"},"timingMetrics":{"wallTimeInMs":"78"}},"lastMessage":true}"#;
@@ -198,6 +230,7 @@ exit "$(cat "$dir/code")"
         let tools = work.join("bin");
         shell_script(&tools.join("bazel"), BAZEL);
         write(&tools.join("code"), code);
+        write(&tools.join("rules"), RULES);
         fs::write(
             tools.join("events"),
             dx_bep_testing::encode_stream(events).expect("events"),
@@ -239,11 +272,20 @@ exit "$(cat "$dir/code")"
             })
         );
         assert_eq!(outcome.left, 0);
-        let [build, shutdown] = outcome.calls.as_slice() else {
+        let [query, build, shutdown] = outcome.calls.as_slice() else {
             panic!("{:?}", outcome.calls);
         };
         let (startup, options) = build.split_once(" build ").expect("a build");
         assert!(startup.contains("--host_jvm_args=-Xmx4096m"), "{startup}");
+        let heap_and_base = startup
+            .find("--host_jvm_args=")
+            .and_then(|start| startup.get(start..))
+            .expect("the heap");
+        assert!(heap_and_base.contains(" --output_base="), "{startup}");
+        assert!(
+            query.contains(&format!("{heap_and_base} query ")),
+            "{query}"
+        );
         assert_eq!(shutdown, &format!("{startup} shutdown"));
         for wanted in ["--aspects=", "--nobuild", "--memory_profile=", "//..."] {
             assert!(options.contains(wanted), "{wanted}: {options}");

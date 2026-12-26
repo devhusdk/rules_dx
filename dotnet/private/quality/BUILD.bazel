@@ -8,12 +8,6 @@ package(default_visibility = [
     "//fsharp:__subpackages__",
 ])
 
-exports_files([
-    "dotnet.bzl",
-    "fsc.bzl",
-    "roslyn.bzl",
-])
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [

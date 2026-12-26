@@ -16,8 +16,6 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 exports_files(
     [
-        "cc_windows_facts_test.rs",
-        "rebuilt_identical.bzl",
         "web_app_logo.png",
         "web_app_site_client.test.js",
     ],
@@ -632,11 +630,6 @@ exports_files(
         "runfiles_present_test.rs",
     ],
     visibility = ["//visibility:public"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = VIS_TOOLS_CLI_TEST,
 )
 
 real_source_target(

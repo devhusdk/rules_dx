@@ -6,7 +6,6 @@ load(":mode.bzl", "zig_release_fast")
 package(default_visibility = ["//zig:__subpackages__"])
 
 exports_files([
-    "defs.bzl",
     "test_runner.zig",
 ])
 

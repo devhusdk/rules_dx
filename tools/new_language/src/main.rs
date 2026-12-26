@@ -49,10 +49,7 @@ fn files(name: &str, title: &str) -> Vec<(String, String)> {
         ),
         ("lang.json".to_owned(), manifest(name, title)),
         ("pins.json".to_owned(), "{\n  \"tools\": {}\n}\n".to_owned()),
-        (
-            "private/BUILD.bazel".to_owned(),
-            format!("{public}\nexports_files([\"defs.bzl\"])\n"),
-        ),
+        ("private/BUILD.bazel".to_owned(), public.to_owned()),
         (
             "private/defs.bzl".to_owned(),
             format!("\"\"\"{title} rule internals.\"\"\"\n"),

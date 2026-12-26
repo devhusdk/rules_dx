@@ -5,12 +5,6 @@ package(default_visibility = ["//julia:__subpackages__"])
 
 exports_files([
     "defs.bzl",
-    "julia_src.BUILD.bazel",
-    "libllvm.BUILD.bazel",
-    "libunwind.BUILD.bazel",
-    "libuv.BUILD.bazel",
-    "utf8proc.BUILD.bazel",
-    "zstd.BUILD.bazel",
 ])
 
 real_source_target(

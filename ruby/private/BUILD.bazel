@@ -11,8 +11,6 @@ exports_files([
     "rules_dx_coverage_paths.rb",
     "rules_dx_no_tests.rb",
     "rules_dx_strict_warnings.rb",
-    "defs.bzl",
-    "sorbet.BUILD.bazel",
 ])
 
 real_source_target(

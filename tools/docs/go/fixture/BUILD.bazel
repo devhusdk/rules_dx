@@ -9,15 +9,6 @@ package(
     default_visibility = VIS_TOOLS,
 )
 
-exports_files(
-    [
-        "money.go",
-        "money_changed.go",
-        "windows.go",
-    ],
-    visibility = VIS_TOOLS,
-)
-
 go_library(
     name = "money",
     srcs = [

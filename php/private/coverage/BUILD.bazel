@@ -35,13 +35,6 @@ rust_library(
     ],
 )
 
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
 rust_test(
     name = "dx_php_coverage_test",
     crate = ":dx_php_coverage",

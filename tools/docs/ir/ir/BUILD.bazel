@@ -71,9 +71,7 @@ rust_test(
 
 exports_files(
     [
-        "Cargo.toml",
         "src/lib.rs",
-        "src/tool.rs",
     ],
     visibility = VIS_TOOLS,
 )

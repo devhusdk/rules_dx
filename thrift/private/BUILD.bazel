@@ -3,11 +3,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//thrift:__subpackages__"])
 
-exports_files([
-    "compiler.BUILD.bazel",
-    "defs.bzl",
-])
-
 exports_files(
     ["library.bzl"],
     visibility = ["//tools/api:__pkg__"],

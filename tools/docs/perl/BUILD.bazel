@@ -6,7 +6,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
         "pod_dump.pl",
     ],
     visibility = VIS_TOOLS,

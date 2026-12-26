@@ -4,11 +4,6 @@ load(":defs.bzl", "capnproto_std_stage")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 
-exports_files([
-    "defs.bzl",
-    "root.BUILD.bazel",
-])
-
 exports_files(
     ["library.bzl"],
     visibility = ["//tools/api:__pkg__"],

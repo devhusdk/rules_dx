@@ -5,10 +5,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "js.bzl",
     "package.json",
     "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
 ])
 
 npm_link_all_packages(name = "node_modules")

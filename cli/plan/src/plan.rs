@@ -58,7 +58,7 @@ pub(crate) const DOWNLOAD_ALL_FLAG: &str = "--remote_download_outputs=all";
 
 pub(crate) const DOWNLOAD_MINIMAL_FLAG: &str = "--remote_download_outputs=minimal";
 
-pub(crate) const DOWNLOAD_TOPLEVEL_FLAG: &str = "--remote_download_outputs=toplevel";
+pub(crate) use dx_process::DOWNLOAD_TOPLEVEL_FLAG;
 
 pub(crate) const KEEP_GOING_FLAG: &str = "--keep_going";
 

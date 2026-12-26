@@ -14,7 +14,6 @@ use crate::test_support::event_kinds;
 use crate::test_support::graph_rule;
 use crate::test_support::json_events;
 use crate::update_live::ScriptRunner;
-use dx_plan::resolve::QueryResult;
 use dx_process::root_lock;
 use std::fs;
 use std::path::Path;
@@ -83,11 +82,8 @@ fn consumer_without_pinned_uv_is_unavailable_and_never_clean() {
 fn script_resolution(harness: &Harness, base: &Path, rel: &str) {
     let file = base.join(rel);
     dx_testing::write(&file, b"");
-    harness.query.outputs.borrow_mut().push(QueryResult {
-        code: Some(0i32),
-        stderr: Vec::new(),
-        stdout: format!("{rel}\n").into_bytes(),
-    });
+    harness.query.script_stdout(&format!("{rel}\n"));
+    harness.query.script_stdout("");
     harness.query.script_info(&base.to_string_lossy());
 }
 
@@ -102,13 +98,22 @@ fn consumer_unset_uv_resolves_through_bazel_once_for_every_set() {
     let (code, out, err) = run_with(&["update"], &runner, &harness);
     assert_eq!(code, 0i32, "{out}{err}");
     let calls = harness.query.calls.borrow();
-    assert_eq!(calls.len(), 2, "one cquery per tool: {calls:?}");
-    assert!(calls[0].contains(&"@dx_tools//:uv".to_owned()), "{calls:?}");
-    assert!(
-        !calls[0]
-            .iter()
-            .any(|arg| arg.contains("repository_disable"))
+    let verbs: Vec<bool> = calls
+        .iter()
+        .map(|argv| argv.contains(&"build".to_owned()))
+        .collect();
+    assert_eq!(
+        verbs,
+        [false, true, false, true],
+        "one cquery and one build per tool: {calls:?}"
     );
+    for call in &calls[..2] {
+        assert!(call.contains(&"@dx_tools//:uv".to_owned()), "{call:?}");
+        assert!(
+            !call.iter().any(|arg| arg.contains("repository_disable")),
+            "{call:?}"
+        );
+    }
     let launched = runner.calls.borrow();
     assert_eq!(launched.len(), 2, "{launched:?}");
     let uv = base.path().join("external").join("x").join("uv");

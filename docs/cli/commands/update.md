@@ -475,7 +475,7 @@ JSON emits `command_started`, then one `add_declared` notice for an insert or on
 dx tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --var DX_GITLEAKS_BIN --print
 ```
 
-Use `dx tool_resolve` to get the path of a tool that rules_dx pins, for example to set `DX_UV_BIN`. It runs `bazel cquery --output=files` for the label and writes the absolute artifact path to a variable. An `external/` path is read under `bazel info output_base`. Any other path is a built output, read under `bazel info execution_root`, so build the label first.
+Use `dx tool_resolve` to get the path of a tool that rules_dx pins, for example to set `DX_UV_BIN`. It asks Bazel where the tool is, builds the label so the file is on disk, and writes the absolute path to a variable.
 
 | Flag | What it does |
 | --- | --- |
@@ -485,6 +485,6 @@ Use `dx tool_resolve` to get the path of a tool that rules_dx pins, for example 
 | `--workspace <dir>` | Directory for the inner Bazel commands. Default `BUILD_WORKSPACE_DIRECTORY`, else the current directory. |
 | `--env-file <path>` | File that receives `VAR=path`. Default `GITHUB_ENV`. |
 | `--print` | Prints `VAR=path` instead of writing a file. |
-| `-- <args>` | Passed to the inner cquery. |
+| `-- <args>` | Passed to the inner `bazel cquery` and `bazel build`. |
 
 A failure prints `tool_resolve_failed: <reason>` and exports nothing. It exits `0` on success, `1` on a failure, and `2` when it cannot read the flags.

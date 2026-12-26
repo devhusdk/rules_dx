@@ -240,7 +240,7 @@ A yanked version is one its author withdrew from the registry.
 `dx security` scans the workspace for passwords, keys and tokens with the pinned Gitleaks, `@rules_dx//core/quality/artifacts:gitleaks`.
 
 - Set `DX_GITLEAKS_BIN` to an absolute path to run another copy. A relative path is rejected and `PATH` is never searched.
-- Without it, dx resolves the label through Bazel. If no artifact is found, the run exits `1` with `secrets auditor unavailable`.
+- Without it, dx downloads the tool through Bazel. If that fails, the run exits `1` with `secrets auditor unavailable`.
 - Without a `.gitleaks.toml`, the scan uses the default Gitleaks rules.
 - A `.gitleaks.toml` in the workspace root must set `useDefault = true` under `[extend]`. Allowlists go in `[[allowlists]]`; an `[allowlist]` table is refused. Every `[[allowlists]]` entry needs a non-empty `description`. The file is reported as a warning.
 - A `.gitleaksignore` file has no effect.

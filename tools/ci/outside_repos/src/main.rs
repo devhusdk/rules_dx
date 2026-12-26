@@ -4,7 +4,7 @@ use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use outside_repos::{Runner, STEP_TIMEOUT};
+use outside_repos::{REPO_TIMEOUT, Runner, STEP_TIMEOUT};
 
 const USAGE: &str = "usage: outside_repos_bin --list FILE --dx FILE --rules-dx DIR --out DIR [--scratch DIR] [--only NAME]...";
 
@@ -52,6 +52,7 @@ fn run() -> Result<bool, String> {
         runner_environment: env::var_os("RUNNER_ENVIRONMENT"),
         scratch: scratch.as_deref().map(absolute).transpose()?,
         step_timeout: STEP_TIMEOUT,
+        repo_timeout: REPO_TIMEOUT,
     };
     Ok(runner.run(&repos)?.passed())
 }

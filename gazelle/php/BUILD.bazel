@@ -9,6 +9,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 go_library(
     name = "php",
     srcs = [
+        "composer.go",
         "doc.go",
         "lang.go",
         "naming.go",
@@ -24,6 +25,7 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/php",
         "@gazelle//config",

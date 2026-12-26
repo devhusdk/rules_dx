@@ -1,7 +1,7 @@
 # gazelle:ignore
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test", "codegen_shared_schema_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_conform_test", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
@@ -126,17 +126,16 @@ flatbuffers_rust_library(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "conform_foreign_root_test": (":foreign_root_conform_conform", "is not owned by"),
-    "conform_multi_baseline_test": (":multi_baseline_conform_conform", "root is required because"),
-    "external_library_test": (":external_fbs", "is in another Bazel repository"),
-    "rust_hyphen_root_test": (":hyphen_rs_generated", "which is not a Rust identifier"),
-    "rust_missing_crate_dep_test": (":shapes_rs_nodep_generated", "has no flatbuffers_rust_library in deps"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "conform_foreign_root_test": (":foreign_root_conform_conform", "is not owned by"),
+        "conform_multi_baseline_test": (":multi_baseline_conform_conform", "root is required because"),
+        "external_library_test": (":external_fbs", "is in another Bazel repository"),
+        "rust_hyphen_root_test": (":hyphen_rs_generated", "which is not a Rust identifier"),
+        "rust_missing_crate_dep_test": (":shapes_rs_nodep_generated", "has no flatbuffers_rust_library in deps"),
+    },
+)
 
 codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",

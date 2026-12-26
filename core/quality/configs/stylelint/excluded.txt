@@ -1,0 +1,9 @@
+*.less at-rule-prelude-no-invalid: project input, a Less prelude can hold values that only the compiler knows
+*.less function-no-unknown: project input, a Less function can come from the project
+*.less media-query-no-invalid: project input, a Less query can hold values that only the compiler knows
+*.less value-no-invalid: project input, a Less value can hold expressions that only the compiler resolves
+*.scss at-rule-no-unknown: contradicting pair, scss/at-rule-no-unknown replaces it
+*.scss at-rule-prelude-no-invalid: project input, a Sass prelude can hold values that only the compiler knows
+*.scss function-no-unknown: project input, a Sass function can come from the project
+*.scss media-query-no-invalid: project input, a Sass query can hold values that only the compiler knows
+*.scss value-no-invalid: project input, a Sass value can hold expressions that only the compiler resolves

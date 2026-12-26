@@ -11,12 +11,20 @@ import (
 
 var errComputedIgnore = errors.New("ignore_directories needs one list of string literals")
 
-var moduleLockAttrs = []string{"lock", "lock_file", "lockfile", "pnpm_lock", "cargo_lock"}
+func moduleLockAttrs() map[string]bool {
+	attrs := map[string]bool{cargoLockAttr: true, npmLockTag.Lock: true}
+	for _, parser := range externalParsers {
+		if tag := parser.Tag; tag != nil && parser.Discover == LockName(tag.Ecosystem) {
+			attrs[tag.Lock] = true
+		}
+	}
+	return attrs
+}
 
 func LeftAlone(slash string) bool {
 	return strings.HasPrefix(slash, "paket.") && strings.HasSuffix(slash, ".bzl") ||
 		strings.HasSuffix(slash, ".lock") ||
-		strings.Contains(slash, ".local.")
+		strings.Contains(path.Base(slash), ".local.")
 }
 
 func ModuleLocks(c *config.Config) map[string]bool {
@@ -25,8 +33,9 @@ func ModuleLocks(c *config.Config) map[string]bool {
 		if !Exists(c, "MODULE.bazel") {
 			return locks
 		}
+		attrs := moduleLockAttrs()
 		for _, tag := range ModuleTags(c.RepoRoot) {
-			for _, attr := range moduleLockAttrs {
+			for attr := range attrs {
 				value, read := tag.String(attr)
 				if file, local := tag.LocalFile(value); read == TagStringRead && local {
 					locks[path.Clean(file)] = true

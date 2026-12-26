@@ -296,6 +296,43 @@ func TestLeftoversComeFromSourceFoldersOnly(t *testing.T) {
 	}
 }
 
+func TestTheBuildFileIsListedLikeOtherFiles(t *testing.T) {
+	for _, tc := range []struct {
+		name, ignore string
+		linked       bool
+		want         []string
+	}{
+		{"plain", "", false, []string{"BUILD.bazel", "defs.bzl"}},
+		{"ignored by git", "BUILD.bazel\n", false, []string{"defs.bzl"}},
+		{"link", "", true, []string{"defs.bzl"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{".gitignore": tc.ignore, "pkg/defs.bzl": "", "shared/BUILD.bazel": ""}
+			if !tc.linked {
+				files["pkg/BUILD.bazel"] = ""
+			}
+			args := fixture.Args(t, "pkg", files, []string{"BUILD.bazel", "defs.bzl"})
+			if tc.linked {
+				linktest.Link(t, filepath.Join("..", "shared", "BUILD.bazel"), filepath.Join(args.Dir, "BUILD.bazel"))
+			}
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			var got []string
+			for _, r := range fixture.GenerateAndFinish(NewLanguage(), args).Gen {
+				if r.Name() == "starlark_files" {
+					got = r.AttrStrings("srcs")
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("starlark_files lists %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGenerateRefusesAListedSourceThatIsNotAFile(t *testing.T) {
 	const directory, missing = "charts", "missing"
 	for _, tc := range []struct {

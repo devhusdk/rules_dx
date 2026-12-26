@@ -102,7 +102,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 			}
 		}
 		srcs = append(srcs, common.Placeable(l.args, l.kinds, open)...)
-		if build := l.buildFile(); f.kind == starlarkKind && f.isSource(build) && !held[build] && !l.excluded(build) && !slices.Contains(srcs, build) {
+		if build := l.buildFile(); f.kind == starlarkKind && f.isSource(build) && !held[build] && !l.leftOut(build) && !l.linked(build) && !slices.Contains(srcs, build) {
 			srcs = append(srcs, build)
 		}
 		var schemas schemaPlan

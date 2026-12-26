@@ -46,9 +46,31 @@ maven.install(name = "a", lock_file = "//jvm:app.lock.json")
 maven.install(name = "b", lock_file = "@other//:other.json")
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "npm", pnpm_lock = "//:deps.yaml", data = ["//:package.json"])
+crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.from_cargo(name = "crates", cargo_lock = "//rust:crates.toml", cargo_toml = "//rust:Cargo.toml")
+julia = use_extension("@rules_julia//julia/pkg:extensions.bzl", "pkg")
+julia.install(name = "julia", lockfile = "//julia:packages.toml")
+uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(hub_name = "pypi", lock = "//python:pins.toml")
+go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//go:go.mod")
 `})
 	got := slices.Sorted(maps.Keys(ModuleLocks(&config.Config{RepoRoot: root, Exts: map[string]any{}})))
-	if want := []string{"deps.yaml", "jvm/app.lock.json"}; !slices.Equal(got, want) {
+	if want := []string{"deps.yaml", "julia/packages.toml", "jvm/app.lock.json", "python/pins.toml", "rust/crates.toml"}; !slices.Equal(got, want) {
 		t.Errorf("locks = %q, want %q", got, want)
+	}
+}
+
+func TestLeftAloneReadsTheFileName(t *testing.T) {
+	for file, want := range map[string]bool{
+		"settings.local.json":     true,
+		"app/settings.local.json": true,
+		"my.local.d/conf.json":    false,
+		"app/my.local.d/a.toml":   false,
+		"app/uv.lock":             true,
+	} {
+		if got := LeftAlone(file); got != want {
+			t.Errorf("LeftAlone(%q) = %v, want %v", file, got, want)
+		}
 	}
 }

@@ -20,7 +20,13 @@ port_program_keeps_its_profile_name() ->
     {1, 64, _} = dx_cpp_a:probe(),
     Dir = os:getenv("TEST_TMPDIR"),
     Port = open_port({spawn_executable, os:getenv("DX_CPP_PORT")}, [exit_status, {cd, Dir}]),
-    ?assertEqual(0, receive {Port, {exit_status, Status}} -> Status end),
+    ?assertEqual(
+        0,
+        receive
+            {Port, {exit_status, Status}} -> Status
+        after bazel_timeout() * 1000 -> timeout
+        end
+    ),
     ?assertEqual([], filelib:wildcard("*.profraw", Dir)).
 
 a_peer_node_writes_a_profile_for_each_nif_test_() ->
@@ -33,8 +39,10 @@ peer_node_writes_a_profile_for_each_nif() ->
     Pid = peer:call(Peer, os, getpid, [], infinity),
     ok = peer:stop(Peer),
     case os:getenv("LLVM_PROFILE_FILE") of
-        [_ | _] = Profile -> wait_for_profiles(2, "*-" ++ Pid ++ "-*.profraw", filename:dirname(Profile));
-        _ -> ok
+        [_ | _] = Profile ->
+            wait_for_profiles(2, "*-" ++ Pid ++ "-*.profraw", filename:dirname(Profile));
+        _ ->
+            ok
     end.
 
 %% Why: peer:stop/1 returns before the node has exited and written its profiles.

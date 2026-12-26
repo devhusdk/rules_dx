@@ -495,7 +495,7 @@ STRUCTURED_CASES = [
         source_class = "erlang",
         generated = {
             "matrix/elvis_profile_strict/clean.erl": "-module(clean).\n-behaviour(gen_server).\n-export([run/1, wait/0]).\n-export([init/1, handle_call/3, handle_cast/2]).\n\nrun(Fun) ->\n    try Fun() of\n        Result -> {ok, Result}\n    catch\n        error:Reason -> {error, Reason}\n    end.\n\nwait() ->\n    receive\n        Message -> Message\n    after 1000 -> timeout\n    end.\n\ninit(Names) -> {ok, #{names => Names}}.\n\nhandle_call(names, _From, #{names := Names} = State) -> {reply, Names, State}.\n\nhandle_cast(clear, State) -> {noreply, State#{names := []}}.\n",
-            "matrix/elvis_profile_strict/dirty.erl": "-module(dirty).\n-export([show/1, pair/1]).\n\nshow(X) -> io:format(\"~p~n\", [X]).\n\npair(X) -> {X, <<\"a\">>}.\n",
+            "matrix/elvis_profile_strict/dirty.erl": "-module(dirty).\n-export([show/1, pair/1]).\n\nshow(X) -> erlang:display(X).\n\npair(X) -> {X, <<\"a\">>}.\n",
             "matrix/elvis_profile_strict/guards.erl": "-module(guards).\n-export([run/1, stop/0, wait/0]).\n\nrun(Fun) ->\n    _Result = (catch Fun()),\n    _Result.\n\nstop() -> throw(stop).\n\nwait() ->\n    receive\n        Message -> Message\n    end.\n",
         },
         config = "//core/quality/configs/elvis:config.config",

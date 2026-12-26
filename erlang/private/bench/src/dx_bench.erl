@@ -10,18 +10,25 @@ run(Jobs) ->
 run(Jobs, Options) ->
     {ok, _} = application:ensure_all_started(erlperf),
     Defaults = #{report => full, samples => 3, sample_duration => 200, warmup => 1},
-    Results = [result(Name, Fun, maps:merge(Defaults, Options)) || {Name, Fun} <- lists:sort(maps:to_list(Jobs))],
+    Results = [
+        result(Name, Fun, maps:merge(Defaults, Options))
+     || {Name, Fun} <- lists:sort(maps:to_list(Jobs))
+    ],
     write(Results),
     Results.
 
 result(Name, Fun, #{sample_duration := Duration} = Options) ->
-    [#{result := #{average := Average, stddev := Stddev}}] = erlperf:benchmark([#{runner => Fun}], Options, undefined),
+    [#{result := #{average := Average, stddev := Stddev}}] = erlperf:benchmark(
+        [#{runner => Fun}], Options, undefined
+    ),
     Scale = 1000 / Duration,
-    #{name => unicode:characters_to_binary(io_lib:format("~tp", [Name])),
-      unit => <<"ops/s">>,
-      mean => Average * Scale,
-      stddev => Stddev * Scale,
-      iterations => maps:get(samples, Options)}.
+    #{
+        name => unicode:characters_to_binary(io_lib:format("~tp", [Name])),
+        unit => <<"ops/s">>,
+        mean => Average * Scale,
+        stddev => Stddev * Scale,
+        iterations => maps:get(samples, Options)
+    }.
 
 write(Results) ->
     case os:getenv("TEST_UNDECLARED_OUTPUTS_DIR") of

@@ -251,18 +251,26 @@ rebuilt_identical_test(
     check_results_tests(
         name = owner + "_checks",
         families = {
-            "format": [],
-            "lint": [],
+            "format": format,
+            "lint": lint,
             "typecheck": [],
         },
         owner = owner,
         target = target,
     )
-    for owner, target in [
-        ("greet_app", "greet_app"),
-        ("old_os", "old_os_min_os"),
-        ("pass_subject_test", "pass_subject_test"),
-        ("source_escript", "source_escript"),
+    for owner, target, format, lint in [
+        ("greet_app", "greet_app", [], []),
+        ("old_os", "old_os_min_os", [], []),
+        ("pass_subject_test", "pass_subject_test", [], []),
+        (
+            "source_escript",
+            "source_escript",
+            ["erlang"],
+            [
+                "erlang",
+                "text",
+            ],
+        ),
     ]
 ]
 

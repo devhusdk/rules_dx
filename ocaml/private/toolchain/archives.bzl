@@ -1,7 +1,6 @@
 """The repository rule that installs the pinned conda-forge OCaml packages of one cell."""
 
 load("//core:fetch.bzl", "fetch_pinned")
-load(":ocaml.bzl", "archive_ext")
 
 visibility(["//ocaml/tests"])
 
@@ -10,7 +9,6 @@ VERSION_FILE = "DX_OCAML_VERSION"
 WINDOWS_ROOT = "Library"
 
 _DIST_BUILD = """load("@rules_dx//ocaml/private/toolchain:ocaml.bzl", "dx_ocaml_dist")
-load("@rules_dx//ocaml/private/rules:import.bzl", "ocaml_import")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -22,55 +20,6 @@ dx_ocaml_dist(
     licenses = {licenses},
     version_file = "{version_file}",
     windows = {windows},
-)
-
-ocaml_import(
-    name = "unix",
-    afiles = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libunixnat{archive_ext}",
-            "lib/ocaml/unix/unix{archive_ext}",
-        ],
-        "//conditions:default": [],
-    }}),
-    archive = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": "lib/ocaml/unix/unix.cmxa",
-        "//conditions:default": "lib/ocaml/unix/unix.cma",
-    }}),
-    sigs = glob(["lib/ocaml/unix/*.cmi", "lib/ocaml/unix/*.cmx"]),
-)
-
-ocaml_import(
-    name = "str",
-    afiles = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libcamlstrnat{archive_ext}",
-            "lib/ocaml/str/str{archive_ext}",
-        ],
-        "//conditions:default": [],
-    }}),
-    archive = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": "lib/ocaml/str/str.cmxa",
-        "//conditions:default": "lib/ocaml/str/str.cma",
-    }}),
-    sigs = glob(["lib/ocaml/str/*.cmi", "lib/ocaml/str/*.cmx"]),
-)
-
-ocaml_import(
-    name = "threads",
-    afiles = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libthreadsnat{archive_ext}",
-            "lib/ocaml/threads/threads{archive_ext}",
-        ],
-        "//conditions:default": [],
-    }}),
-    archive = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": "lib/ocaml/threads/threads.cmxa",
-        "//conditions:default": "lib/ocaml/threads/threads.cma",
-    }}),
-    sigs = glob(["lib/ocaml/threads/*.cmi", "lib/ocaml/threads/*.cmx"]),
-    deps = [":unix"],
 )
 """
 
@@ -156,7 +105,6 @@ def _dist_impl(rctx):
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _DIST_BUILD.format(
-        archive_ext = archive_ext(rctx.attr.windows),
         emitters = repr(rctx.attr.emitters),
         licenses = repr([p.license_file for p in packages]),
         version_file = VERSION_FILE,

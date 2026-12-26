@@ -52,6 +52,7 @@ FUNCTIONAL_CASES = [
         "absent": ["unused variable", "Fatal error"],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -65,6 +66,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -78,6 +80,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -129,6 +132,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {

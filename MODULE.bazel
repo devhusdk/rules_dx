@@ -3111,6 +3111,7 @@ use_repo(
     "dx_ocaml_toolchains__linux_arm64",
     "dx_ocaml_toolchains__linux_x86_64",
     "dx_ocaml_toolchains__macos_arm64",
+    "dx_ocaml_toolchains__windows_arm64",
     "dx_ocaml_toolchains__windows_x86_64",
     "dx_ocaml_tools_duniverse",
 )

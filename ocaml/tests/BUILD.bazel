@@ -13,6 +13,7 @@ load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
+load(":gate_tests.bzl", "ocaml_gate_tests")
 load(":quality_tests.bzl", "ocaml_tools_tests")
 load(":skip_notes_tests.bzl", "ocaml_skip_notes_tests")
 load(":toolchain_tests.bzl", "ocaml_metadata_tests")
@@ -30,6 +31,8 @@ ocaml_metadata_tests(
     name = "metadata",
     size = "small",
 )
+
+ocaml_gate_tests(name = "gate_tests")
 
 test_suite(
     name = "fixture_tests",
@@ -202,6 +205,11 @@ config_setting(
     constraint_values = platform_constraints("windows_x86_64"),
 )
 
+config_setting(
+    name = "windows_arm64_exec",
+    constraint_values = platform_constraints("windows_arm64"),
+)
+
 alias(
     name = "ocamlc",
     testonly = True,
@@ -209,6 +217,7 @@ alias(
         ":linux_arm64_exec": "@dx_ocaml_toolchains__linux_arm64//:bin/ocamlc.opt",
         ":linux_x86_64_exec": "@dx_ocaml_toolchains__linux_x86_64//:bin/ocamlc.opt",
         ":macos_arm64_exec": "@dx_ocaml_toolchains__macos_arm64//:bin/ocamlc.opt",
+        ":windows_arm64_exec": "@dx_ocaml_toolchains__windows_arm64//:bin/ocamlc.exe",
         ":windows_x86_64_exec": "@dx_ocaml_toolchains__windows_x86_64//:bin/ocamlc.opt.exe",
         "//conditions:default": ":ocamlc_unsupported",
     }),
@@ -267,6 +276,7 @@ real_source_target(
         "skip_notes_tests.bzl",
         "toolchain_tests.bzl",
         "defs_tests.bzl",
+        "gate_tests.bzl",
         "quality_tests.bzl",
     ],
     tags = ["corpus"],

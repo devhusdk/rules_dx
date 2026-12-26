@@ -34,7 +34,6 @@ func NewLanguage() language.Language {
 		UnresolvedHint: unresolvedHint,
 		Exts:           SupportedExts,
 		TestSuffixes:   []string{"Test"},
-		OwnsByName:     true,
 		PackageIDs:     true,
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,

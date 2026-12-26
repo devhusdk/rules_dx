@@ -18,7 +18,7 @@ use dx_cli_testing::intended_modify;
 use dx_cli_testing::intended_witness;
 use dx_cli_testing::json_events;
 use dx_cli_testing::stderr_file;
-use dx_plan::plan::GENERATE_ENV_INTENDED;
+use dx_plan::plan::{GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED};
 use dx_process::ChildStatus;
 use dx_process::Runner;
 use serde_json::Value;
@@ -102,6 +102,24 @@ fn intended_paths(harness: &Harness) -> Vec<String> {
             value.clone()
         })
         .collect()
+}
+
+#[test]
+fn only_an_applied_check_drops_unneeded_deps() {
+    for (args, drops) in [
+        (&["check"][..], 0usize),
+        (&["check", "--apply"][..], 1usize),
+    ] {
+        let harness = Harness::umbrella_clean("umbrella-drop-deps");
+        let (_, out, err) = harness.run(args);
+        assert_ne!(intended_paths(&harness).len(), 0usize, "{out}{err}");
+        let seen = harness.seen_env.borrow();
+        let dropped = seen
+            .iter()
+            .filter(|vars| vars.iter().any(|pair| pair.0 == GENERATE_ENV_DROP_DEPS))
+            .count();
+        assert_eq!(dropped, drops, "{args:?}: {seen:?}");
+    }
 }
 
 #[test]

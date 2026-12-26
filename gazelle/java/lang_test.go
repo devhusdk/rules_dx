@@ -117,15 +117,17 @@ func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 	suite.SetAttr("srcs", []string{"DemoTest.java"})
 	suite.Insert(existing)
 	existing.Sync()
-	result := NewLanguage().GenerateRules(language.GenerateArgs{
+	lang := NewLanguage()
+	result := lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"Demo.java", "DemoTest.java"},
 		File:         existing,
 	})
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != LibraryKind {
-		t.Fatalf("generated %d rules, want only the library", len(result.Gen))
+	created := fixture.Created(t, lang, existing, result)
+	if len(created) != 1 || created[0].Kind() != LibraryKind {
+		t.Fatalf("generated %d rules, want only the library", len(created))
 	}
 	if len(result.Empty) != 0 {
 		t.Errorf("swept %d rules, want the handwritten suite kept", len(result.Empty))
@@ -151,17 +153,19 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	bin.SetAttr("srcs", []string{"Main.java"})
 	bin.Insert(existing)
 	existing.Sync()
-	result := NewLanguage().GenerateRules(language.GenerateArgs{
+	lang := NewLanguage()
+	result := lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"Demo.java", "Main.java"},
 		File:         existing,
 	})
-	if len(result.Gen) != 1 || result.Gen[0].Kind() != LibraryKind {
-		t.Fatalf("generated %d rules, want only the library", len(result.Gen))
+	created := fixture.Created(t, lang, existing, result)
+	if len(created) != 1 || created[0].Kind() != LibraryKind {
+		t.Fatalf("generated %d rules, want only the library", len(created))
 	}
-	if got := result.Gen[0].AttrStrings("srcs"); strings.Join(got, ",") != "Demo.java" {
+	if got := created[0].AttrStrings("srcs"); strings.Join(got, ",") != "Demo.java" {
 		t.Errorf("srcs = %v, want only Demo.java", got)
 	}
 	if len(result.Empty) != 0 {

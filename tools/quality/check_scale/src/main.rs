@@ -13,7 +13,7 @@ use generate::{Mix, TARGETS_PER_PACKAGE};
 use report::{Report, Setup, compare};
 use run::Runner;
 
-const USAGE: &str = "usage: check_scale --record REPORT TARGETS go|mixed HEAP_MB [-- BAZEL_OPTION...] | --compare BEFORE AFTER. It measures the checkout it is run from, in a scratch directory next to REPORT. TARGETS is even. Compare only reports of one machine.";
+const USAGE: &str = "usage: check_scale --record REPORT TARGETS go|mixed HEAP_MB [-- BAZEL_OPTION...] | --compare BEFORE AFTER. It measures the checkout it is run from, in a scratch directory next to REPORT: a cold build, a build without a change, and a build after an edit of a file without dependents and of the file with the most. TARGETS is even. Compare only reports of one machine.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();

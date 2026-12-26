@@ -40,9 +40,9 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 ## Overlap
 
-- Each concern has one owner per family.
-- Each file type has one formatter. A linter that formats is that formatter.
-- CI enforces both rules.
+- Two tools overlap when both write the same files for the same concern. A formatter always writes. A linter writes when it has fixes.
+- A family never selects two tools that overlap. Linters that only check never overlap.
+- CI enforces this.
 
 ## Fixes
 

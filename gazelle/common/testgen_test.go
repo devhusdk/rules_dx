@@ -20,6 +20,8 @@ func (r *recordingRep) Fail(_ PackageRef, format string, args ...any) {
 	r.errs = append(r.errs, fmt.Sprintf(format, args...))
 }
 
+func (r *recordingRep) Adopt(Adoption) {}
+
 func (r *recordingRep) Failed() bool { return len(r.errs) > 0 }
 
 const (

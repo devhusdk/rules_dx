@@ -99,6 +99,7 @@ type Owners struct {
 	embeds map[string][]Owner
 	crates map[string][]Owner
 	unread []Owner
+	beyond []Owner
 }
 
 func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Owners {
@@ -655,7 +656,11 @@ func (f *ownerFinder) claimEmbeds(attrs starlarkValue, owner Owner) {
 func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
 	for _, item := range value.items {
 		name, local := LocalSource(f.args.Rel, item)
-		if name = path.Clean(name); !local || name == "." || slices.Contains(f.owners.files[name], owner) {
+		if name = path.Clean(name); !local || name == "." {
+			f.owners.beyond = append(f.owners.beyond, owner)
+			continue
+		}
+		if slices.Contains(f.owners.files[name], owner) {
 			continue
 		}
 		f.owners.files[name] = append(f.owners.files[name], owner)

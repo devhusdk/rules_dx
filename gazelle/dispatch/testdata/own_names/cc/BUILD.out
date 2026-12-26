@@ -1,0 +1,14 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "shapes",
+    srcs = ["circle.cc"],
+    hdrs = ["circle.h"],
+)
+
+cc_library(
+    name = "drawing",
+    srcs = ["draw.cc"],
+    hdrs = ["draw.h"],
+    deps = [":shapes"],
+)

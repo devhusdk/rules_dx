@@ -1,6 +1,7 @@
 package python
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -102,12 +103,16 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 			root = ""
 		}
 	}
-	var specs []resolve.ImportSpec
+	var specs, provided []resolve.ImportSpec
 	for _, src := range common.LocalSources(f, r, "srcs") {
-		if !strings.HasSuffix(src, ".py") || IsTestFile(src) {
+		if IsTestFile(src) {
 			continue
 		}
 		p := path.Join(pkg, src)
+		stub := strings.HasSuffix(src, ".pyi")
+		if !stub && !strings.HasSuffix(src, ".py") {
+			continue
+		}
 		if IsConftest(src) && !inPythonPackage(c, path.Dir(p)) {
 			specs = append(specs, conftestSpec(path.Dir(p)))
 		}
@@ -117,6 +122,12 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 				continue
 			}
 		}
+		if stub {
+			module := strings.ReplaceAll(strings.TrimSuffix(p, ".pyi"), "/", ".")
+			specs = append(specs, stubSpec(module))
+			provided = append(provided, resolve.ImportSpec{Lang: languageName, Imp: module})
+			continue
+		}
 		module := strings.ReplaceAll(strings.TrimSuffix(p, ".py"), "/", ".")
 		if module == "__init__" || module == conftestImport {
 			continue
@@ -124,16 +135,28 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		module = strings.TrimSuffix(module, ".__init__")
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
-	return l.Indexed(r, f, specs)
+	l.Indexed(r, f, slices.Concat(specs, provided))
+	return specs
 }
 
 func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.OwnPackageFirst = true
+	external := spec.External
+	locked := func(ref common.ImportRef) bool {
+		if external == nil || ref.Relative {
+			return false
+		}
+		labels, _ := external(ref.Root)
+		return len(labels) > 0
+	}
 	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
 		found := findModule(c, ix, ref)
 		if importsConftest(ref) && !found.HasOverride && len(found.Matches) == 0 {
 			found.Matches = nearestConftest(c, ix, r, from)
+		}
+		if !found.HasOverride && len(found.Matches) == 0 && !locked(ref) {
+			found.Matches = findStub(c, ix, ref)
 		}
 		return found
 	}
@@ -151,6 +174,23 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		}
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+}
+
+func stubSpec(module string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: "stub:" + module}
+}
+
+func findStub(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) []resolve.FindResult {
+	for name := cmp.Or(ref.Spec, ref.Root); ; {
+		if matches := ix.FindRulesByImportWithConfig(c, stubSpec(name), languageName); len(matches) > 0 {
+			return matches
+		}
+		i := strings.LastIndexByte(name, '.')
+		if i < 0 {
+			return nil
+		}
+		name = name[:i]
+	}
 }
 
 func onlyImpliesCoverage(raw any) bool {

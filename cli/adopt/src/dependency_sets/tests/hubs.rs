@@ -1,6 +1,6 @@
 use super::{NPM_EXT, UV_EXT, discovered, found, two_uv};
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
-use crate::dependency_sets::validation::validate_package;
+use crate::dependency_sets::validation::{hub_set, validate_package};
 use crate::dependency_sets::{
     DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK,
     check_backend_settings, check_files, discover, discover_with_dirs, load, missing_opam_lock,
@@ -563,6 +563,27 @@ fn opam_sets_name_the_files_beside_their_lock_whatever_the_lock_holds() {
             "{case}"
         );
         assert_eq!(check_opam_layout(&ResolvedSet::of(set)), Ok(()), "{case}");
+    }
+}
+
+#[test]
+fn an_opam_manifest_ends_in_lower_case_opam_after_a_name() {
+    for (file, valid) in [
+        ("app.opam", true),
+        ("app.OPAM", false),
+        (".opam", false),
+        ("app.opam.locked", false),
+    ] {
+        let manifest = format!("ocaml/app/{file}");
+        let set = hub_set("app_opam", Ecosystem::Opam, vec![manifest.clone()], vec![]);
+        match set {
+            Ok(set) => assert!(valid, "{file}: {set:?}"),
+            Err(DependencySetsError::InvalidManifest { path, .. }) => {
+                assert!(!valid, "{file}");
+                assert_eq!(path, manifest);
+            }
+            Err(error) => panic!("{file}: {error}"),
+        }
     }
 }
 

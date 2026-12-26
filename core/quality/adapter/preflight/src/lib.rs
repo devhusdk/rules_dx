@@ -1,3 +1,5 @@
+extern crate alloc;
+
 pub mod api_spec_preflight;
 pub mod buf_preflight;
 pub mod cloudformation_preflight;

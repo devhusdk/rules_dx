@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -23,6 +22,7 @@ type TSPaths struct {
 	hasBase bool
 	exact   map[string][]string
 	wild    []tsPattern
+	missing []string
 }
 
 type tsPattern struct {
@@ -69,6 +69,7 @@ type tsRawOptions struct {
 	hasPaths bool
 	paths    map[string][]string
 	pathsDir string
+	missing  []string
 }
 
 func (o *tsRawOptions) merge(from tsRawOptions) {
@@ -76,8 +77,9 @@ func (o *tsRawOptions) merge(from tsRawOptions) {
 		o.hasBase, o.base, o.baseDir = true, from.base, from.baseDir
 	}
 	if from.hasPaths {
-		o.hasPaths, o.paths, o.pathsDir = true, from.paths, from.pathsDir
+		o.hasPaths, o.paths, o.pathsDir, o.missing = true, from.paths, from.pathsDir, nil
 	}
+	o.missing = append(o.missing, from.missing...)
 }
 
 func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
@@ -160,7 +162,7 @@ func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOp
 	var out tsRawOptions
 	for _, ext := range doc.extends {
 		if generated, ok, ignoreErr := ungeneratedConfig(c, dir, ext); ignoreErr != nil {
-			return tsRawOptions{}, ignoreErr
+			return tsRawOptions{}, fmt.Errorf("%s: extends %q: %v", relDisplay(repoRoot, file), ext, ignoreErr)
 		} else if ok {
 			out.merge(generated)
 			continue
@@ -194,30 +196,33 @@ func ungeneratedConfig(c *config.Config, dir, ext string) (tsRawOptions, bool, e
 	if !ok {
 		return tsRawOptions{}, false, nil
 	}
-	if _, exists := existingConfigFile(base); exists {
-		return tsRawOptions{}, false, nil
+	if _, exists, err := existingConfigFile(base); err != nil || exists {
+		return tsRawOptions{}, false, err
 	}
 	file := strings.TrimSuffix(base, ".json") + ".json"
+	ignored, err := gitIgnoredConfig(c, file)
+	if err != nil || !ignored {
+		return tsRawOptions{}, false, err
+	}
+	out := tsRawOptions{missing: []string{relDisplay(c.RepoRoot, file)}}
+	configDir, name := filepath.Split(file)
+	if filepath.Base(configDir) == ".svelte-kit" && name == "tsconfig.json" {
+		out.hasPaths, out.pathsDir = true, configDir
+		out.paths = map[string][]string{"$lib": {"../src/lib"}, "$lib/*": {"../src/lib/*"}}
+	}
+	return out, true, nil
+}
+
+func gitIgnoredConfig(c *config.Config, file string) (bool, error) {
 	rel, ok := workspaceRel(c.RepoRoot, file)
 	if !ok {
-		return tsRawOptions{}, false, nil
+		return false, nil
 	}
 	var refused error
 	ignored := GitIgnored(c, rel, false, "tsconfig", func(_ PackageRef, format string, args ...any) {
 		refused = fmt.Errorf(format, args...)
 	})
-	if refused != nil || !ignored {
-		return tsRawOptions{}, false, refused
-	}
-	configDir, name := filepath.Split(file)
-	if filepath.Base(configDir) != ".svelte-kit" || name != "tsconfig.json" {
-		return tsRawOptions{}, true, nil
-	}
-	return tsRawOptions{
-		hasPaths: true,
-		paths:    map[string][]string{"$lib": {"../src/lib"}, "$lib/*": {"../src/lib/*"}},
-		pathsDir: configDir,
-	}, true, nil
+	return ignored, refused
 }
 
 func resolveExtends(repoRoot, dir, ext string) (string, bool, error) {
@@ -225,15 +230,15 @@ func resolveExtends(repoRoot, dir, ext string) (string, bool, error) {
 		return "", false, errors.New("empty extends entry")
 	}
 	if base, ok := pathExtendsBase(dir, ext); ok {
-		if file, fileOK := existingConfigFile(base); fileOK {
-			return file, true, nil
+		if file, fileOK, err := existingConfigFile(base); err != nil || fileOK {
+			return file, fileOK, err
 		}
 		return "", false, fmt.Errorf("extends %q: file not found", ext)
 	}
 	root := filepath.Clean(repoRoot)
 	for d := dir; ; d = filepath.Dir(d) {
-		if file, ok := existingConfigFile(filepath.Join(d, "node_modules", filepath.FromSlash(ext))); ok {
-			return file, true, nil
+		if file, ok, err := existingConfigFile(filepath.Join(d, "node_modules", filepath.FromSlash(ext))); err != nil || ok {
+			return file, ok, err
 		}
 		if d == root || filepath.Dir(d) == d || !strings.HasPrefix(d, root) {
 			break
@@ -254,21 +259,21 @@ func pathExtendsBase(dir, ext string) (string, bool) {
 
 func rooted(p string) bool { return filepath.IsAbs(p) || strings.HasPrefix(p, "/") }
 
-func existingConfigFile(base string) (string, bool) {
-	isFile := func(p string) bool {
-		info, err := os.Stat(p)
-		return err == nil && !info.IsDir()
+func existingConfigFile(base string) (string, bool, error) {
+	candidates := []string{base}
+	if !strings.HasSuffix(base, ".json") {
+		candidates = append(candidates, base+".json")
 	}
-	if isFile(base) {
-		return base, true
+	for _, file := range append(candidates, filepath.Join(base, "tsconfig.json")) {
+		exists, dir, err := statKind(file)
+		if err != nil {
+			return "", false, fmt.Errorf("could not read %s: %w", filepath.Base(file), pathCause(err))
+		}
+		if exists && !dir {
+			return file, true, nil
+		}
 	}
-	if !strings.HasSuffix(base, ".json") && isFile(base+".json") {
-		return base + ".json", true
-	}
-	if info, err := os.Stat(base); err == nil && info.IsDir() && isFile(filepath.Join(base, "tsconfig.json")) {
-		return filepath.Join(base, "tsconfig.json"), true
-	}
-	return "", false
+	return "", false, nil
 }
 
 func relDisplay(repoRoot, file string) string {
@@ -298,7 +303,7 @@ func resolveTSPath(repoRoot, dir, leafDir, p string) (string, bool) {
 }
 
 func buildTSPaths(repoRoot, leafDir string, raw tsRawOptions, display string) *TSPaths {
-	out := &TSPaths{Config: strings.TrimPrefix(display, "//"), exact: map[string][]string{}}
+	out := &TSPaths{Config: strings.TrimPrefix(display, "//"), exact: map[string][]string{}, missing: raw.missing}
 	pathsDir := raw.pathsDir
 	if raw.hasBase {
 		if base, ok := resolveTSPath(repoRoot, raw.baseDir, leafDir, raw.base); ok {
@@ -379,6 +384,13 @@ func (t *TSPaths) Candidates(spec string) []string {
 		out = append(out, r)
 	}
 	return out
+}
+
+func (t *TSPaths) missingHint() string {
+	if t == nil || len(t.missing) == 0 {
+		return ""
+	}
+	return "generate " + strings.Join(t.missing, " and ") + ", which is missing and can define this import; "
 }
 
 func UnmarshalJSONC(data []byte, v any) error {

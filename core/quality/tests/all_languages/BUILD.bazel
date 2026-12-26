@@ -67,6 +67,7 @@ consumer_policy_tests(
             "expected_dx_results": [
                 "calc-real-lint-fortran.pb",
                 "calc-real-lint-text.pb",
+                "calc-real-typecheck-fortran.pb",
             ],
             "config": "default",
             "subject": "//fortran/tests/fixtures/calc:calc",

@@ -1,4 +1,5 @@
 load("@dx_crates//ci_off_state:data.bzl", "all_crate_deps")
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -6,24 +7,30 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
+LANG_JSON = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES]
+
 rust_binary(
     name = "off_state_bin",
     testonly = True,
     srcs = [
+        "src/evidence.rs",
         "src/main.rs",
         "src/state.rs",
     ],
     args = [
         "$(rootpath //tools/testing/conformance:pending_issues)",
         "$(rootpath //tools/ci/ci_workflow:off.json)",
+        "$(rootpath //platforms:platforms.json)",
         "$(rootpaths //.github:workflows)",
-    ],
+        "--",
+    ] + ["$(rootpath {})".format(label) for label in LANG_JSON],
     crate_root = "src/main.rs",
     data = [
         "//.github:workflows",
+        "//platforms:platforms.json",
         "//tools/ci/ci_workflow:off.json",
         "//tools/testing/conformance:pending_issues",
-    ],
+    ] + LANG_JSON,
     deps = all_crate_deps(normal = True) + [
         "//cli/http:dx_http",
         "//tools/ci/ci_workflow",
@@ -33,6 +40,8 @@ rust_binary(
 rust_test(
     name = "off_state_test",
     srcs = [
+        "src/evidence.rs",
+        "src/evidence_tests.rs",
         "src/main.rs",
         "src/state.rs",
         "src/state_tests.rs",

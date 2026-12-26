@@ -24,8 +24,12 @@
 	},
 	"tools": ["ansible_lint", "yamlfmt"],
 	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+	"evidence": {
+		"windows_arm64": { "ours": 20529 },
+		"windows_x86_64": { "ours": 20529 }
+	},
 	"unsupported": {
-		"windows_arm64": "cryptography, which ansible-core needs, ships no Windows arm64 wheel",
+		"windows_arm64": "the locked cryptography, which ansible-core needs, has no Windows arm64 wheel; newer releases do",
 		"windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
 	},
 	"pins": [],

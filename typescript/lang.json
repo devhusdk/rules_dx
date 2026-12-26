@@ -23,6 +23,7 @@
 		"typescript_playwright": {
 			"title": "typescript_playwright_test",
 			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+			"evidence": { "ours": 20529 },
 			"reason": "rules_dx has no Chromium pin for this platform"
 		}
 	},

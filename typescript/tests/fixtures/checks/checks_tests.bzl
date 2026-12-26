@@ -7,7 +7,7 @@ load("//typescript:defs.bzl", "typescript_bench", "typescript_binary", "typescri
 
 visibility(["//typescript/tests/fixtures/checks"])
 
-_SHARDS = {"format": ["biome"], "lint": ["biome", "text"], "typecheck": ["js"]}
+_SHARDS = {"format": ["biome"], "lint": ["biome", "eslint", "text"], "typecheck": ["js"]}
 
 def typescript_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""

@@ -33,7 +33,7 @@ const effectiveRules = (extension) => {
 		{
 			cwd: process.env.TEST_TMPDIR,
 			encoding: "utf8",
-			env: { ...process.env, DX_ESLINT_TYPED: "1" },
+			env: { ...process.env, DX_ESLINT_TSCONFIG: "tsconfig.json" },
 		},
 	);
 	if (result.status !== 0) {

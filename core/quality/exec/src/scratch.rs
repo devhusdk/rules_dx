@@ -45,6 +45,11 @@ impl Scratch {
         })
     }
 
+    #[inline]
+    pub fn link(&self, rel: &str, folder: &Path) -> io::Result<()> {
+        dx_os_sys_core::fs::link_dir(&std::path::absolute(folder)?, &self.place(rel)?)
+    }
+
     fn place(&self, rel: &str) -> io::Result<PathBuf> {
         let absolute = self.resolve(Path::new(rel))?;
         self.refuse_links(&absolute, rel)?;

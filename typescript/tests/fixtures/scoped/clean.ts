@@ -1,1 +1,1 @@
-export const clean: number = 2;
+export const clean = 2;

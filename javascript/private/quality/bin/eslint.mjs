@@ -1,6 +1,14 @@
 import * as nodeModule from "node:module";
-import { realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import fs from "node:fs";
+import {
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+	sep,
+} from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = nodeModule.createRequire(import.meta.url);
@@ -21,8 +29,41 @@ const managed = (specifier) =>
 
 const { DX_CONFIG_PACKAGE: link, DX_CONFIG_PACKAGE_PATH: linkPath } =
 	process.env;
+const { realpathSync } = fs;
 const linkedRoot = link?.slice(0, -linkPath.length);
 const workspace = realpathSync(process.cwd());
+
+const behindStagedLink = (path) => {
+	const file = resolve(path instanceof URL ? fileURLToPath(path) : `${path}`);
+	const inside = relative(workspace, file);
+	if (isAbsolute(inside)) {
+		return path;
+	}
+	const parts = inside.split(sep);
+	let at = workspace;
+	for (const [index, part] of parts.entries()) {
+		if (part === "..") {
+			return path;
+		}
+		at = join(at, part);
+		if (fs.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) {
+			const target = resolve(dirname(at), fs.readlinkSync(at));
+			return join(target, ...parts.slice(index + 1));
+		}
+	}
+	return path;
+};
+
+const fromStagedLink =
+	(realpath) =>
+	(path, ...options) =>
+		realpath(behindStagedLink(path), ...options);
+
+// Why: the rules_js guard only checks a path that starts in the exec root. An npm package in the scratch is a link into the exec root, so without this step its real path leads out of the sandbox, to packages that are no input.
+fs.realpathSync = Object.assign(fromStagedLink(realpathSync), {
+	native: fromStagedLink(realpathSync.native),
+});
+nodeModule.syncBuiltinESMExports();
 
 const workspacePath = (url) => {
 	if (!url?.startsWith("file:")) {

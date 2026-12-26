@@ -1,10 +1,8 @@
-@eslint-react/jsx-no-useless-fragment: Biome allows an empty fragment and a fragment around one element
 @typescript-eslint/adjacent-overload-signatures: Biome skips functions and accessors that are split up
 @typescript-eslint/ban-ts-comment: Biome reports only @ts-ignore, not a @ts-expect-error without a description
 @typescript-eslint/no-deprecated: Biome reports only imports of deprecated names, not their use
 @typescript-eslint/no-empty-object-type: Biome allows an empty interface that extends another
 @typescript-eslint/no-extraneous-class: Biome allows a class without members
-@typescript-eslint/no-invalid-void-type: Biome allows a void type argument
 @typescript-eslint/no-mixed-enums: Biome does not know the type of a computed member
 @typescript-eslint/no-this-alias: Biome allows an alias that a nested function uses
 @typescript-eslint/no-unnecessary-condition: Biome does not know most types

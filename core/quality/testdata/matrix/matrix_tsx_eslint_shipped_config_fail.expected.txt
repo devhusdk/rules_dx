@@ -4,10 +4,8 @@ stages 1
 stage eslint classes=tsx sources=core/quality/testdata/eslint_profile/c.tsx
 completed_rounds 1
 convergence STABLE
-initial 2
-initial WARNING eslint @typescript-eslint/explicit-function-return-type core/quality/testdata/eslint_profile/c.tsx 41 58 fixable=false "Missing return type on function."
-initial WARNING eslint @typescript-eslint/explicit-module-boundary-types core/quality/testdata/eslint_profile/c.tsx 41 58 fixable=false "Missing return type on function."
-terminal 2
-terminal WARNING eslint @typescript-eslint/explicit-function-return-type core/quality/testdata/eslint_profile/c.tsx 41 58 fixable=false "Missing return type on function."
-terminal WARNING eslint @typescript-eslint/explicit-module-boundary-types core/quality/testdata/eslint_profile/c.tsx 41 58 fixable=false "Missing return type on function."
+initial 1
+initial WARNING eslint react-hooks/set-state-in-render core/quality/testdata/eslint_profile/c.tsx 115 123 fixable=false "Error: Cannot call setState during render\n\nCalling setState during render may trigger an infinite loop.\n* To reset state when other state/props change, store the previous value in state and update conditionally: https://react.dev/reference/react/useState#storing-information-from-previous-renders\n* To derive data from other state/props, compute the derived data during render without using state.\n\ncore/quality/testdata/eslint_profile/c.tsx:5:3\n  3 | export function useThing(): number {\n  4 |   const [value, setValue] = useState(0);\n> 5 |   setValue(1);\n    |   ^^^^^^^^ Found setState() in render\n  6 |   return value;\n  7 | }\n  8 |"
+terminal 1
+terminal WARNING eslint react-hooks/set-state-in-render core/quality/testdata/eslint_profile/c.tsx 115 123 fixable=false "Error: Cannot call setState during render\n\nCalling setState during render may trigger an infinite loop.\n* To reset state when other state/props change, store the previous value in state and update conditionally: https://react.dev/reference/react/useState#storing-information-from-previous-renders\n* To derive data from other state/props, compute the derived data during render without using state.\n\ncore/quality/testdata/eslint_profile/c.tsx:5:3\n  3 | export function useThing(): number {\n  4 |   const [value, setValue] = useState(0);\n> 5 |   setValue(1);\n    |   ^^^^^^^^ Found setState() in render\n  6 |   return value;\n  7 | }\n  8 |"
 replacements 0

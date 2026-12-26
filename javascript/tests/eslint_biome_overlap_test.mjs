@@ -30,7 +30,7 @@ const run = (command, args, cwd) => {
 	const result = spawnSync(command, args, {
 		cwd,
 		encoding: "utf8",
-		env: { ...process.env, DX_ESLINT_TYPED: "1" },
+		env: { ...process.env, DX_ESLINT_TSCONFIG: "tsconfig.json" },
 	});
 	if (result.status !== 0) {
 		throw new Error(`${command} failed: ${result.error ?? result.stderr}`);

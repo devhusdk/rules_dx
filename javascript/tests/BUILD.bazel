@@ -1,6 +1,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -133,6 +134,22 @@ javascript_test(
     ],
     main = "eslint_excluded_test.mjs",
     runner = "node",
+)
+
+javascript_test(
+    name = "eslint_npm_links_test",
+    data = [
+        ":shipped_eslint_config",
+        "//javascript/private/quality/bin:eslint_mjs",
+        "//javascript/private/quality/bin:eslint_packages",
+    ],
+    main = "eslint_npm_links_test.mjs",
+    runner = "node",
+    # Why: Bazel has no sandbox on Windows, so no file link leads out of one.
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
 )
 
 javascript_test(

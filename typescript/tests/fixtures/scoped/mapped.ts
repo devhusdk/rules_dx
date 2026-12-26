@@ -1,1 +1,1 @@
-export const mapped: number = 1;
+export const mapped = 1;

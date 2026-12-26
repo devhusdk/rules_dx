@@ -10,6 +10,7 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "jvm.bzl",
         "jvm_check.bzl",
         "jvm_info.bzl",

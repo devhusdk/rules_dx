@@ -12,6 +12,7 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "kotlin.bzl",
         "kotlinc_check.bzl",
     ],

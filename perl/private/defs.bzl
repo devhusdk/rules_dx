@@ -9,6 +9,7 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
 load("//perl/private:source_specs.bzl", "PERL_PROGRAM_SPECS", "PERL_SOURCE_SPECS")
+load("//perl/private/quality:checks.bzl", "PERL_CHECKS")
 
 visibility(["//core/quality/testdata", "//perl", "//perl/tests"])
 
@@ -85,21 +86,21 @@ _perl_forward_test = dx_executable_forward_rule(
 def perl_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over perl_library."""
     kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
-    dx_wrap(name, _perl_library, _perl_library_forward, srcs or [], visibility = visibility, **kwargs)
+    dx_wrap(name, _perl_library, _perl_library_forward, srcs or [], checks = PERL_CHECKS, visibility = visibility, **kwargs)
 
 def perl_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over perl_binary. main is name.pl, else the single src."""
     main = dx_infer_main("perl_binary", name, main, srcs, dx_main_candidates(name, ".pl"))
     kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
-    dx_wrap_binary(name, _perl_binary, _perl_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _perl_binary, _perl_binary_forward, srcs, checks = PERL_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def perl_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over perl_test. main is name.pl, else the single src."""
     main = dx_infer_main("perl_test", name, main, srcs, dx_main_candidates(name, ".pl"))
     kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
-    dx_wrap_test(name, _perl_test, _perl_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _perl_test, _perl_forward_test, srcs, checks = PERL_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _perl_benchmark_lib = dx_private_dep_rule(
     Label("//perl/private:bench"),

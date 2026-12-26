@@ -8,7 +8,7 @@ Some languages run `ast_grep` by default; [Default tools](https://devhusdk.githu
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "typescript", lint = ["+ast_grep"])
+dx.tools(language = "java", lint = ["+ast_grep"])
 ```
 
 Then run the check:

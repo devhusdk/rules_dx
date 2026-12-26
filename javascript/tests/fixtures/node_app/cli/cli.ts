@@ -46,7 +46,7 @@ export function run(
 	const args = [...argv];
 	let file = envFile ?? defaultFile;
 	if (args[0] === "--file") {
-		const [, given] = args;
+		const given = args.at(1);
 		if (given === undefined) {
 			io.err(USAGE);
 			return 2;
@@ -100,7 +100,7 @@ export function run(
 		} else if (command === "next") {
 			io.out(nextVersion(entry, args[1] as Bump));
 		} else {
-			const range = args[1] as string;
+			const [, range] = args;
 			const version = satisfying(entry, range);
 			if (version === undefined) {
 				io.err(`registry: no version of ${entry.name} satisfies ${range}`);

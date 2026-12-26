@@ -1,1 +1,1 @@
-export const port: number = 8080;
+export const port = 8080;

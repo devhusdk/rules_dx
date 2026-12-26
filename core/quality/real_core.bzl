@@ -492,10 +492,13 @@ def _classpath_list(lists, classpath):
     ])
 
 def _staged_line(f):
-    rel = native_config_scratch_rel(f.short_path)
-    if rel == None:
+    """Stages a file where Bazel has it below the bin directory, so relative paths between staged files stay right. The npm store stays out: a staged package links to it."""
+    path = f.short_path
+    if "/.aspect_rules_js/" in path:
         return None
-    return rel + "\t" + f.path
+    if path.startswith("../"):
+        path = "external/" + path[3:]
+    return path + "\t" + f.path
 
 def real_exec_line(f):
     """A resolve line naming a staged file by its exec path on both sides, for use with strip_roots."""

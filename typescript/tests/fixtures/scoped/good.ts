@@ -1,1 +1,1 @@
-export const good: number = 1;
+export const good = 1;

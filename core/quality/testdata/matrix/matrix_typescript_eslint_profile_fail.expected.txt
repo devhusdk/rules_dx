@@ -4,10 +4,8 @@ stages 1
 stage eslint classes=typescript sources=core/quality/testdata/eslint_profile/a.ts
 completed_rounds 1
 convergence STABLE
-initial 2
-initial WARNING eslint @typescript-eslint/explicit-function-return-type core/quality/testdata/eslint_profile/a.ts 7 20 fixable=false "Missing return type on function."
-initial WARNING eslint @typescript-eslint/explicit-module-boundary-types core/quality/testdata/eslint_profile/a.ts 7 20 fixable=false "Missing return type on function."
-terminal 2
-terminal WARNING eslint @typescript-eslint/explicit-function-return-type core/quality/testdata/eslint_profile/a.ts 7 20 fixable=false "Missing return type on function."
-terminal WARNING eslint @typescript-eslint/explicit-module-boundary-types core/quality/testdata/eslint_profile/a.ts 7 20 fixable=false "Missing return type on function."
+initial 1
+initial WARNING eslint @typescript-eslint/no-dynamic-delete core/quality/testdata/eslint_profile/a.ts 84 87 fixable=false "Do not delete dynamically computed property keys."
+terminal 1
+terminal WARNING eslint @typescript-eslint/no-dynamic-delete core/quality/testdata/eslint_profile/a.ts 84 87 fixable=false "Do not delete dynamically computed property keys."
 replacements 0

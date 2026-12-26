@@ -879,16 +879,18 @@ impl Engine<'_> {
     ) -> Result<(), ExecError> {
         for pair in self.tool_files.get(index).into_iter().flatten() {
             let (rel, from) = (&pair.0, &pair.1);
-            scratch
-                .copy(rel, from)
-                .and_then(|staged| {
+            let staged = if is_package(rel, from) {
+                scratch.link(rel, &self.exec_root.join(from))
+            } else {
+                scratch.copy(rel, from).and_then(|staged| {
                     if staged.extension().is_some_and(|ext| ext == "jar") {
                         jacoco::restore_classes(from, &staged)
                     } else {
                         Ok(())
                     }
                 })
-                .map_err(|err| failed(tool, format!("cannot stage tool file {rel:?}: {err}")))?;
+            };
+            staged.map_err(|err| failed(tool, format!("cannot stage tool file {rel:?}: {err}")))?;
         }
         Ok(())
     }
@@ -1113,10 +1115,19 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
     })
 }
 
+// Why: Node finds the dependencies of a package beside the real folder of the package, which a copy does not have.
+fn is_package(rel: &str, path: &Path) -> bool {
+    rel.split('/').any(|part| part == "node_modules") && path.is_dir()
+}
+
 fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
+        if is_package(rel, path) {
+            out.push((rel.clone(), path.to_path_buf()));
+            continue;
+        }
         let files = dx_tool_sys::tree::files_as(rel, path).map_err(|err| {
             failed(
                 &stage.tool,

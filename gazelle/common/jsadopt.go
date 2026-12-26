@@ -60,7 +60,7 @@ func (n JSNaming) ReadWritten(args language.GenerateArgs, files []SourceFile, co
 }
 
 func mentionedPaths(c *config.Config, dir, text string) (names []string, open bool) {
-	mention := func(file string) { names = append(names, ModuleNames(aliasIdentity(file))...) }
+	mention := func(file string) { names = append(names, ModuleNames(aliasRef(file, JSModuleExts).root)...) }
 	for _, quoted := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune("\"'`\n", r) }) {
 		for _, word := range append(strings.FieldsFunc(quoted, func(r rune) bool { return strings.ContainsRune(" \t\r(){}<>[],;=|", r) }), quoted) {
 			if !strings.HasPrefix(word, "./") && !strings.HasPrefix(word, "../") && word != "." && word != ".." {

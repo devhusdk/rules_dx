@@ -3,6 +3,7 @@
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//go/private/quality:checks.bzl", "GO_AND_C_MEMBERS", "GO_MEMBERS")
 load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_MEMBER = "MEMBER")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
@@ -72,6 +73,11 @@ def member_coverage_unit_tests(name):
             expect_equal(
                 "the members of each language run every tool of its sources",
                 [gap for family, members in _MEMBERS.items() for gap in _uncovered(family, members)],
+                [],
+            ),
+            expect_equal(
+                "the checks of the Go macros run every tool of their sources",
+                _uncovered("go", GO_MEMBERS) + _uncovered("go", GO_AND_C_MEMBERS) + _uncovered("cc", GO_AND_C_MEMBERS),
                 [],
             ),
             expect_equal(

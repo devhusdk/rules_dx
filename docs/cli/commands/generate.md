@@ -251,7 +251,7 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - When you delete a file, dx removes it from the `srcs` of a library or test. An entry marked `# keep` stays.
 - A dependency that no source imports is reported, not removed: `<kind> "<name>" in <path> lists <deps> in deps, and none of its sources imports it; ...`. [`dx check --apply`](check.md) removes it. To keep it, for example because the program needs it only at run time, put `# keep` on its line.
 - dx reports a dependency only when it can tell what that target provides. A package from a lock file is never reported.
-- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`. JavaScript, TypeScript, Ansible, Dart, Elixir, Erlang, Julia, Lua, OCaml, Perl and PHP also report none when a source picks what it loads at run time, such as `require(name)`.
+- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files. The same holds when another attribute that dx does not read may name a source, such as `textual_hdrs`. JavaScript, TypeScript, Ansible, Dart, Elixir, Erlang, Julia, Lua, OCaml, Perl, PHP and PowerShell also report none when a source picks what it loads at run time, such as `require(name)`.
 - Rust: a macro can use a crate that no source names. When a target uses a `rust_proc_macro` of your repository, dx reports none of its dependencies. When it uses a `rust_library` of your repository with `#[macro_export]` and the sources of that library name a dependency, dx reports that dependency, but `dx check --apply` keeps it. The same holds for every dependency that no source imports when dx cannot read all sources of a `rust_library` that the target uses, for example when a target generates them. dx does not look for macros in crates from a lock file.
 - An import that another attribute gives to the compiler is not added to `deps`: `implementation_deps` in C and C++, `associates` in Kotlin, `private_deps` in Swift, `exports` and `narrowed_deps` in Haskell. `runtime_deps` and `data` never count. An `alias` of a target counts as that target.
 - dx never adds a dependency that closes a cycle. It prints `<target> needs <dep>, but <dep> already depends on <target>, so dx did not add it: ...`. Put the sources of both in one target, or move what both need to a third. This also holds for targets that dx named.
@@ -265,9 +265,8 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - Lua and PHP: dx updates the libraries and tests you wrote. It leaves `lua_binary` and `php_binary` as you wrote them.
 - Dart: a file outside `lib/` that your library, program or test imports and that no library lists joins its `srcs`. A file in `lib/` becomes a dependency.
 - OCaml: dx updates the `ocaml_module` and `ocaml_test` targets you wrote. A new `.ml` file always gets a target of its own, because each target has one file. dx sets `sig` when you add the `.mli` file and removes it when you delete that file. It leaves `ocaml_binary` and `ocaml_bench` as you wrote them.
+- PowerShell: when one library you wrote lists the modules of the folder, a new module joins it. With more than one, a new module goes to the library with the name dx would choose. A script that a module dot-sources joins the library of that module. If another library lists the script, dx prints a line that names the dependency to add. A module also counts as used when a source has the name of a command it defines.
 - To stop dx from changing a target at all, put `# keep` above it.
-
-In PowerShell, dx does not do this. [Generated targets by language](#generated-targets-by-language) says what it does with a target you wrote there.
 
 ## Your own generated files
 

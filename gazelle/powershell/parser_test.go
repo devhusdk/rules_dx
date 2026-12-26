@@ -110,3 +110,32 @@ func TestParseScriptSiblings(t *testing.T) {
 		})
 	}
 }
+
+func TestParseScriptComputed(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      bool
+	}{
+		{"named module", "Import-Module Greet -Force -Prefix $prefix\n", false},
+		{"module path", "Import-Module (Join-Path $PSScriptRoot 'Greet.psm1')\n", false},
+		{"helper", ". $PSScriptRoot/Private.ps1\n", false},
+		{"program", "& git status\n& { $x }\n", false},
+		{"variable module", "Import-Module $module\n", true},
+		{"one of several modules", "Import-Module Greet, $module\n", true},
+		{"module name with a variable", "Import-Module \"Greet$suffix\"\n", true},
+		{"splat", "Import-Module @options\n", true},
+		{"piped module", "Get-Module -ListAvailable | Import-Module\n", true},
+		{"variable script", ". $helper\n", true},
+		{"variable path", ". \"$root/$name.ps1\"\n", true},
+		{"call of a variable", "& $command\n", true},
+		{"each file", "Get-ChildItem *.ps1 | ForEach-Object { . $_.FullName }\n", true},
+		{"text as code", "Invoke-Expression 'Get-Greeting'\n", true},
+		{"script block from text", "[scriptblock]::Create($text)\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ParseScript([]byte(tc.src), false).Computed; got != tc.want {
+				t.Errorf("Computed = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

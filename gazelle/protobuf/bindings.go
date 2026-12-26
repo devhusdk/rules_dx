@@ -178,6 +178,26 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 
 var goGRPCCompilers = []string{"@rules_go//proto:go_proto", "@rules_go//proto:go_grpc_v2"}
 
+var goGRPCImports = []string{"google.golang.org/grpc", "google.golang.org/grpc/codes", "google.golang.org/grpc/status"}
+
+func goGRPCDeps(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) []string {
+	if r.Attr("compilers") == nil {
+		return nil
+	}
+	var deps []string
+	for _, imp := range goGRPCImports {
+		if own, found := common.ChosenProvider(c, ix, r, from, keyGo, imp); found {
+			deps = append(deps, own.Rel(from.Repo, from.Pkg).String())
+			continue
+		}
+		external, _ := common.ExternalLabels(c, keyGo, imp)
+		for _, dep := range external {
+			deps = append(deps, dep.String())
+		}
+	}
+	return deps
+}
+
 func pascalPackage(pkg string) string {
 	parts := strings.Split(pkg, ".")
 	for i, part := range parts {

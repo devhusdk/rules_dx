@@ -3,7 +3,7 @@ load("//core:defs.bzl", "starlark_library")
 
 # gazelle:ignore
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -24,6 +24,18 @@ javascript_library(
 javascript_library(
     name = "format_dirty",
     srcs = ["format_dirty.js"],
+    tags = ["manual"],
+)
+
+javascript_library(
+    name = "tools_dirty",
+    srcs = ["tools_dirty.js"],
+    tags = ["manual"],
+)
+
+javascript_library(
+    name = "type_dirty",
+    srcs = ["type_dirty.js"],
     tags = ["manual"],
 )
 
@@ -162,6 +174,33 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+dx_lint_error_test(
+    name = "check_target_ast_grep_error_test",
+    lang = "javascript",
+    line = 1,
+    rule = "eslint_suppression",
+    source = "tools_dirty.js",
+    target = ":tools_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_eslint_error_test",
+    lang = "javascript",
+    line = 3,
+    rule = "no-script-url",
+    source = "tools_dirty.js",
+    target = ":tools_dirty.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_tsc_error_test",
+    lang = "javascript",
+    line = 3,
+    rule = "TS7006",
+    source = "type_dirty.js",
+    target = ":type_dirty.typecheck",
 )
 
 starlark_library(

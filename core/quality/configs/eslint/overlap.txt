@@ -9,7 +9,7 @@
 @typescript-eslint/no-this-alias: Biome allows an alias that a nested function uses
 @typescript-eslint/no-unnecessary-condition: Biome does not know most types
 @typescript-eslint/no-unnecessary-template-expression: Biome does not know that a variable is a string
-@typescript-eslint/no-use-before-define: Biome allows a function or class that is used before its definition
+@typescript-eslint/no-use-before-define: Biome misses a class that is extended before its definition
 @typescript-eslint/only-throw-error: Biome does not know the type of a thrown variable
 @typescript-eslint/prefer-find: Biome misses a filter whose first item is read
 @typescript-eslint/prefer-function-type: Biome misses construct signatures and ones that return this
@@ -17,13 +17,11 @@
 @typescript-eslint/require-array-sort-compare: Biome misses a sort of an array of numbers
 @typescript-eslint/require-await: Biome allows an async arrow function that returns an expression
 @typescript-eslint/unified-signatures: Biome misses overloads of plain functions
-init-declarations: Biome reports only variables that are never assigned
 no-delete-var: Biome reports only deleted properties
 no-eval: Biome misses eval as a property of the global object
 no-irregular-whitespace: Biome skips comments, templates, regular expressions and JSX text
 no-labels: Biome allows a label on a loop
-no-param-reassign: Biome allows an assignment to a property of a parameter
 no-script-url: Biome checks only JSX attributes, not strings
 no-this-before-super: Biome misses this and super in the arguments of the super call
-no-use-before-define: Biome allows a function or class that is used before its definition
+no-use-before-define: Biome misses a class that is extended before its definition
 require-await: Biome allows an async arrow function that returns an expression

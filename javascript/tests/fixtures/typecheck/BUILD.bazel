@@ -14,11 +14,13 @@ package(
 javascript_library(
     name = "default_config",
     srcs = ["implicit_any.js"],
+    tags = ["manual"],
 )
 
 javascript_library(
     name = "nested/default_config",
     srcs = ["implicit_any.js"],
+    tags = ["manual"],
 )
 
 js_library(
@@ -119,17 +121,20 @@ typescript_library(
 javascript_library(
     name = "npm_import",
     srcs = ["npm_import.js"],
+    tags = ["manual"],
     deps = ["//:node_modules/vue"],
 )
 
 javascript_library(
     name = "shipped_base",
     srcs = ["shipped_base.mjs"],
+    tags = ["manual"],
 )
 
 javascript_library(
     name = "ts_dep",
     srcs = ["use_typed.js"],
+    tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
     deps = [":typed"],
 )
@@ -149,6 +154,7 @@ js_library(
 javascript_library(
     name = "unchecked_dep",
     srcs = ["use_implicit_any.js"],
+    tags = ["manual"],
     deps = [":unchecked"],
 )
 
@@ -276,13 +282,13 @@ typescript_library(
     tsc_stdout_test(
         name = "%s_stdout_test" % case,
         diagnostics = {
-            "default_config": """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
+            "default_config": """implicit_any.js(2,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
 """,
-            "npm_import": """npm_import.js(4,14): error TS2322: Type 'number' is not assignable to type 'string'.
+            "npm_import": """npm_import.js(5,14): error TS2322: Type 'number' is not assignable to type 'string'.
 """,
-            "shipped_base": """shipped_base.mjs(2,21): error TS2307: Cannot find module './nowhere.mjs' or its corresponding type declarations.
+            "shipped_base": """shipped_base.mjs(3,21): error TS2307: Cannot find module './nowhere.mjs' or its corresponding type declarations.
 """,
-            "ts_dep": """use_typed.js(3,29): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
+            "ts_dep": """use_typed.js(4,29): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
 """,
         }.get(case, ""),
         expected = "%s.stdout.expected" % case,
@@ -339,10 +345,15 @@ diff_test(
 
 tsc_stdout_test(
     name = "nested_default_config_stdout_test",
-    diagnostics = """implicit_any.js(1,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
+    diagnostics = """implicit_any.js(2,26): error TS7006: Parameter 'value' implicitly has an 'any' type.
 """,
     expected = None,
     report = ":nested_default_config_stdout_report",
+)
+
+javascript_library(
+    name = "unannotated",
+    srcs = ["unannotated.js"],
 )
 
 javascript_library(
@@ -371,6 +382,7 @@ js_library(
         "clean_ts_dep_and_config",
         "extending_file_config",
         "extending_target_config",
+        "unannotated",
     ]
     for kind in [
         "stdout",
@@ -390,6 +402,7 @@ js_library(
         "clean_ts_dep_and_config",
         "extending_file_config",
         "extending_target_config",
+        "unannotated",
     ]
     for kind in [
         "stdout",

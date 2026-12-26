@@ -1,3 +1,4 @@
+// @ts-check
 import { parse } from "./typed.js";
 
 /** @returns {import("preact").JSX.Element} */

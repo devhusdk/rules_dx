@@ -27,7 +27,10 @@ javascript_library(
     name = "app",
     srcs = ["app.js"],
     aspect_hints = [":eslint"],
-    tags = ["corpus"],
+    tags = [
+        "corpus",
+        "manual",
+    ],
 )
 
 starlark_library(

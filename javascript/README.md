@@ -33,20 +33,31 @@ with Jest.
 
 ## Quality
 
-`biome` formats and lints JavaScript. It reads `biome.json` at the workspace
-root. JavaScript has no typecheck tool by default.
+| Check | Tools |
+| --- | --- |
+| Format | `biome` |
+| Lint | `ast_grep`, `biome`, `eslint`, `typos` |
+| Typecheck | `tsc` |
+
+`biome` reads `biome.json` at the workspace root, and `eslint` reads
+`eslint.config.mjs` there. `ast_grep` reports comments that turn off a check,
+see [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
 
 ```sh
 dx format --apply
 dx lint
+dx typecheck
 ```
 
-To lint with `eslint` too, add it in `MODULE.bazel`. dx binds an
-`eslint.config.mjs` at the workspace root:
+`tsc` checks the types of a file that starts with `// @ts-check`. To check
+every file, set `"checkJs": true` in a `tsconfig.json` and add it to `srcs`. In
+other files `tsc` reports only syntax errors.
+
+To turn a tool off, remove it in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(language = "javascript", lint = ["+eslint"])
+dx.tools(language = "javascript", lint = ["-eslint"])
 ```
 
 ### Checks

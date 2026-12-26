@@ -12,5 +12,6 @@ __pycache__/
 /user.bazelrc
 # dx:begin
 /ruff.toml
+/eslint.config.mjs
 /biome.json
 # dx:end

@@ -23,19 +23,26 @@ ocaml_fuzz_test(
         "200",
     ],
     main = "reverse_fuzz.ml",
+    tags = [
+        "dx-fuzz",
+        "gpu",
+    ],
     deps = ["@ocaml_fuzz//crowbar"],
 )
 
 dx_runner_attr_test(
     name = "reverse_fuzz_test_run_attrs",
-    expected = {"args": [
-        "crowbar",
-        "$(rootpath :reverse_fuzz_test)",
-        "--program-args",
-        "-r",
-        "200",
-        "--end-program-args",
-    ]},
+    expected = {
+        "args": [
+            "crowbar",
+            "$(rootpath :reverse_fuzz_test)",
+            "--program-args",
+            "-r",
+            "200",
+            "--end-program-args",
+        ],
+        "tags": ["gpu"],
+    },
     runner = "reverse_fuzz_test_run",
 )
 

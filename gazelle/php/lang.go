@@ -93,36 +93,33 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 			}
 		}
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	rep.Adopt(adoption(args))
 	if common.OwnedByAncestor(args.Config, args.Rel, treeDirs...) {
 		return language.GenerateResult{}
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	autoload := autoloadFiles(args)
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
-		Language: languageName,
+		Language:    languageName,
+		LibraryKind: LibraryKind,
 		Sources: func() ([]string, []string, error) {
 			srcs, err := librarySources(args, tree, autoload, handwrittenSources(args, kinds))
 			if err != nil {
 				return nil, nil, err
 			}
 			tests, err := testSources(args, tree)
-			return srcs, common.FileOwners(args, kinds).WithoutHidden(tests, TestKind, TestTargetName), err
+			return srcs, tests, err
 		},
-		Libraries: func(libName string, srcs []string) []common.PlannedRule {
-			splits := common.LibrarySplits(args, kinds, LibraryKind, libName, srcs)
-			libraries := make([]common.PlannedRule, 0, len(splits))
-			for _, split := range splits {
-				library := common.PlanSources(LibraryKind, split.Name, args.Rel, split.Srcs, parseImports)
-				library.Reads = slices.Concat(split.Srcs, autoload[split.Name])
-				libraries = append(libraries, library)
-			}
-			return libraries
+		Library: func(libName string, srcs []string) common.PlannedRule {
+			library := common.PlanSources(LibraryKind, libName, args.Rel, srcs, parseImports)
+			library.Reads = slices.Concat(srcs, autoload[libName])
+			return library
 		},
 		Test: func(src string) (common.PlannedRule, error) {
 			return common.PlanTest(TestKind, src, TestTargetName, parseTestImports)
@@ -157,7 +154,11 @@ func parseImports(content []byte) []string {
 }
 
 func parseTestImports(content []byte) []string {
-	return slices.DeleteFunc(parseImports(content), func(name string) bool { return strings.HasPrefix(name, `PHPUnit\`) })
+	return withoutPHPUnit(parseImports(content))
+}
+
+func withoutPHPUnit(names []string) []string {
+	return slices.DeleteFunc(names, func(name string) bool { return strings.HasPrefix(name, `PHPUnit\`) })
 }
 
 func librarySources(args language.GenerateArgs, tree common.SourceTree, autoload map[string][]string, handwritten map[string]bool) ([]string, error) {

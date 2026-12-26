@@ -9,6 +9,7 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "perl",
     srcs = [
+        "adopt.go",
         "doc.go",
         "lang.go",
         "naming.go",

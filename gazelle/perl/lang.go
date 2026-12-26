@@ -56,18 +56,20 @@ func (l *perlLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: ModuleName(pkg, src)})
 		}
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	rep.Adopt(adoption(args))
 	if common.OwnedByAncestor(args.Config, args.Rel, libDir, testDir) {
 		return language.GenerateResult{}
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
 		Language:    languageName,
+		LibraryKind: LibraryKind,
 		ProgramKind: BinaryKind,
 		Sources: func() ([]string, []string, error) {
 			srcs, err := moduleSources(args, tree)
@@ -75,14 +77,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return nil, nil, err
 			}
 			tests, err := testSources(tree)
-			return srcs, common.FileOwners(args, kinds).WithoutHidden(tests, TestKind, TestTargetName), err
+			return srcs, tests, err
 		},
-		Libraries: func(libName string, srcs []string) []common.PlannedRule {
-			srcs = common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName)
-			if len(srcs) == 0 {
-				return nil
-			}
-			return []common.PlannedRule{common.PlanSources(LibraryKind, libName, args.Rel, srcs, ParseImports)}
+		Library: func(libName string, srcs []string) common.PlannedRule {
+			return common.PlanSources(LibraryKind, libName, args.Rel, srcs, ParseImports)
 		},
 		Test: func(src string) (common.PlannedRule, error) {
 			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)

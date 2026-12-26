@@ -114,7 +114,6 @@ go_library(
         "remedy.go",
         "shebang.go",
         "singlelang.go",
-        "splits.go",
         "stale.go",
         "starlarkvalue.go",
         "testgen.go",

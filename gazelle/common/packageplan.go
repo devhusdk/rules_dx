@@ -8,13 +8,12 @@ import (
 )
 
 type PlannedRule struct {
-	Rule        *rule.Rule
-	Source      string
-	Handwritten bool
-	Holder      *rule.Rule
-	Blocked     string
-	Reads       []string
-	Parse       func(content []byte) []string
+	Rule    *rule.Rule
+	Source  string
+	Holder  *rule.Rule
+	Blocked string
+	Reads   []string
+	Parse   func(content []byte) []string
 }
 
 func PlanSources(kind, name, source string, srcs []string, parse func(content []byte) []string) PlannedRule {
@@ -33,9 +32,10 @@ func PlanTest(kind, src string, targetName func(src string) (string, error), par
 
 type PackagePlan struct {
 	Language    string
+	LibraryKind string
 	ProgramKind string
 	Sources     func() (srcs, tests []string, err error)
-	Libraries   func(libName string, srcs []string) []PlannedRule
+	Library     func(libName string, srcs []string) PlannedRule
 	Test        func(src string) (PlannedRule, error)
 	Programs    func() ([]PlannedRule, error)
 }
@@ -73,19 +73,23 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if err != nil {
 		return fail(err)
 	}
-	planned := plan.Libraries(libName, srcs)
+	owners := FileOwners(args, kinds)
+	var planned []PlannedRule
+	if left := owners.Left(srcs, plan.LibraryKind, libName); len(left) > 0 {
+		planned = append(planned, plan.Library(libName, left))
+	}
 	for _, src := range tests {
 		test, testErr := plan.Test(src)
 		if testErr != nil {
 			return fail(testErr)
 		}
-		planned = append(planned, test)
+		if !owners.adopts(src, test.Rule) {
+			planned = append(planned, test)
+		}
 	}
 	var claimants []Claimant
 	for _, p := range planned {
-		if !p.Handwritten {
-			claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
-		}
+		claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
 	}
 	claims, unclaimed := ProgramClaims(programs)
 	claimants = append(claimants, claims...)

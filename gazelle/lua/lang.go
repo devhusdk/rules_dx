@@ -63,7 +63,7 @@ func (l *luaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolv
 			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: name})
 		}
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 const benchKind = "lua_bench"
@@ -99,37 +99,30 @@ func claimedByBinary(owners *common.Owners, f *rule.File, files []string) map[st
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	handwritten := handwrittenTests(args.File, args.RegularFiles)
-	owners := common.FileOwners(args, kinds)
+	rep.Adopt(adoption(args))
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
-		Language: languageName,
+		Language:    languageName,
+		LibraryKind: LibraryKind,
 		Sources: func() ([]string, []string, error) {
-			srcs, tests := packageSources(args, owners)
-			return srcs, owners.WithoutHidden(tests, TestKind, TestTargetName), nil
+			srcs, tests := packageSources(args, common.FileOwners(args, kinds))
+			return srcs, tests, nil
 		},
-		Libraries: func(libName string, srcs []string) []common.PlannedRule {
-			var planned []common.PlannedRule
-			for _, split := range common.LibrarySplits(args, kinds, LibraryKind, libName, srcs) {
-				planned = append(planned, common.PlanSources(LibraryKind, split.Name, args.Rel, split.Srcs, ParseImports))
-			}
-			for _, src := range args.RegularFiles {
-				if existing := handwritten[src]; len(existing) > 1 && isSupported(src) && IsTestSource(src) {
-					for _, r := range existing[1:] {
-						planned = append(planned, handwrittenTest(r, src))
-					}
-				}
-			}
-			return planned
+		Library: func(libName string, srcs []string) common.PlannedRule {
+			return common.PlanSources(LibraryKind, libName, args.Rel, srcs, ParseImports)
 		},
 		Test: func(src string) (common.PlannedRule, error) {
-			if existing := handwritten[src]; len(existing) > 0 {
-				return handwrittenTest(existing[0], src), nil
-			}
 			test, err := common.PlanTest(TestKind, src, TestTargetName, ParseImports)
 			if err != nil {
 				return common.PlannedRule{}, err
 			}
 			test.Rule.SetAttr("main", src)
+			if written := common.ExistingRule(args.File, TestKind, test.Rule.Name()); written != nil {
+				for _, attr := range []string{"main", "srcs"} {
+					if written.Attr(attr) == nil {
+						test.Rule.DelAttr(attr)
+					}
+				}
+			}
 			return test, nil
 		},
 	})
@@ -152,32 +145,6 @@ func packageSources(args language.GenerateArgs, owners *common.Owners) (srcs, te
 	sort.Strings(srcs)
 	sort.Strings(tests)
 	return srcs, tests
-}
-
-func handwrittenTest(existing *rule.Rule, src string) common.PlannedRule {
-	r := rule.NewRule(TestKind, existing.Name())
-	if existing.Attr("main") != nil {
-		r.SetAttr("main", src)
-	}
-	if listed := existing.AttrStrings("srcs"); len(listed) > 0 {
-		r.SetAttr("srcs", listed)
-	}
-	return common.PlannedRule{Rule: r, Handwritten: true, Reads: []string{src}, Parse: ParseImports}
-}
-
-func handwrittenTests(f *rule.File, files []string) map[string][]*rule.Rule {
-	byMain := make(map[string][]*rule.Rule)
-	if f == nil {
-		return byMain
-	}
-	for _, r := range f.Rules {
-		if r.Kind() != TestKind {
-			continue
-		}
-		main := mainOf(f, r, files)
-		byMain[main] = append(byMain[main], r)
-	}
-	return byMain
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

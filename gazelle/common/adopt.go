@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -47,6 +48,7 @@ type SourceImports struct {
 type Adoption struct {
 	Kinds  map[string]rule.KindInfo
 	Judged []string
+	Also   func(r *rule.Rule) []string
 	Read   func(r *rule.Rule, files []SourceFile) SourceImports
 }
 
@@ -64,7 +66,7 @@ type writtenExpr struct{ written build.Expr }
 
 func (w writtenExpr) BzlExpr() build.Expr { return w.written }
 
-func (w writtenExpr) Merge(old build.Expr) build.Expr { return old }
+func (w writtenExpr) Merge(build.Expr) build.Expr { return w.written }
 
 func adoptionOf(r *rule.Rule) (adoptedRule, bool) {
 	adopted, ok := r.PrivateAttr(adoptedKey).(adoptedRule)
@@ -85,7 +87,7 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 			taken[old] = true
 		}
 	}
-	owners := FileOwners(args, l.spec.Kinds)
+	owners, entries := FileOwners(args, l.spec.Kinds), NewEntries(args, l.spec.Kinds)
 	var adopted []*rule.Rule
 	for _, old := range args.File.Rules {
 		i := slices.IndexFunc(l.adoptions, func(a Adoption) bool { _, ok := a.Kinds[old.Kind()]; return ok })
@@ -94,10 +96,17 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		}
 		owns := func(o Owner) bool { return o.Ours() && o.Kind == old.Kind() && o.Name == old.Name() }
 		listed := slices.Sorted(maps.Keys(owners.Where(owns)))
+		if also := l.adoptions[i].Also; also != nil {
+			listed = slices.Compact(slices.Sorted(slices.Values(append(listed, also(old)...))))
+		}
 		state := adoptedRule{file: args.File, dir: args.Dir, partial: slices.ContainsFunc(owners.beyond, owns) ||
 			slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Name == old.Name() })}
+		written, dropped := entries.withoutGone(old)
 		var files []SourceFile
 		for _, name := range listed {
+			if dropped[name] {
+				continue
+			}
 			if !sourceOnDisk(args.Dir, name) {
 				state.partial = true
 				continue
@@ -117,7 +126,7 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		r := rule.NewRule(old.Kind(), old.Name())
 		for _, attr := range old.AttrKeys() {
 			if attr != "name" {
-				r.SetAttr(attr, writtenExpr{old.Attr(attr)})
+				r.SetAttr(attr, writtenExpr{cmp.Or(written[attr], old.Attr(attr))})
 			}
 		}
 		read := l.adoptions[i].Read(r, files)
@@ -135,6 +144,36 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		l.dropBeforeResolving(args, result, len(adopted))
 	}
 	return result
+}
+
+func (e *Entries) withoutGone(r *rule.Rule) (written map[string]build.Expr, dropped map[string]bool) {
+	written, dropped = make(map[string]build.Expr), make(map[string]bool)
+	if isProgram(e.kinds, r) {
+		return written, dropped
+	}
+	mains := LocalSources(e.args.File, r, "main")
+	for _, attr := range r.AttrKeys() {
+		if !e.kinds[r.Kind()].MergeableAttrs[attr] || !holdsFiles(attr) || KeptAttr(r, attr) {
+			continue
+		}
+		var gone []string
+		left := dropItems(r.Attr(attr), func(item build.Expr) bool {
+			entry, literal := item.(*build.StringExpr)
+			if !literal || rule.ShouldKeep(item) || !e.Gone(entry.Value) || slices.Contains(mains, entry.Value) {
+				return false
+			}
+			gone = append(gone, entry.Value)
+			return true
+		})
+		if left == nil || len(gone) == 0 {
+			continue
+		}
+		written[attr] = left
+		for _, name := range gone {
+			dropped[name] = true
+		}
+	}
+	return written, dropped
 }
 
 func (l *SingleLang) dropBeforeResolving(args language.GenerateArgs, result language.GenerateResult, count int) {
@@ -182,6 +221,28 @@ func mayNameSource(args language.GenerateArgs, expr build.Expr) bool {
 			return true
 		}) ||
 		slices.ContainsFunc(Addends(expr), func(part build.Expr) bool { _, dict := part.(*build.DictExpr); return dict })
+}
+
+func ReadNames(files []SourceFile, parse func(file SourceFile) (declares, imports []string, known bool)) SourceImports {
+	var out SourceImports
+	own, imported := make(map[string]bool), make(map[string]bool)
+	for _, file := range files {
+		declares, imports, known := parse(file)
+		if !known {
+			out.Partial = true
+			continue
+		}
+		for _, name := range declares {
+			own[name] = true
+		}
+		for _, name := range imports {
+			imported[name] = true
+		}
+		out.Mentioned = slices.Concat(out.Mentioned, declares, imports)
+	}
+	maps.DeleteFunc(imported, func(name string, _ bool) bool { return own[name] })
+	out.Imports = WrapImportSet(slices.Sorted(maps.Keys(imported)))
+	return out
 }
 
 func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]rule.KindInfo) Adoption {

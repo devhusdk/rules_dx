@@ -5,6 +5,7 @@ use super::guard::{ApplyGuard, Rollback};
 use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, ResolvedTarget};
+use dx_adopt::{SourceTree, UnlockedManifest};
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind, Location};
@@ -112,7 +113,7 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
     let registry = match dependency_sets::load(env.workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => {
-            let failure = no_sets(env.workspace);
+            let failure = no_sets(env.tree);
             return report_failure(invocation.output, env.out, env.err, &failure);
         }
         Err(error) => {
@@ -268,9 +269,13 @@ fn report_restored(err: &mut dyn Write, rollback: &Rollback) {
     }
 }
 
-pub(super) fn no_sets(workspace: &Path) -> Failure {
-    let unlocked = match dx_adopt::unlocked_manifests(workspace) {
-        Ok(unlocked) => unlocked,
+pub(super) fn no_sets(tree: &SourceTree) -> Failure {
+    let unlocked: Vec<String> = match dx_adopt::unlocked_manifests(tree) {
+        Ok(unlocked) => unlocked
+            .manifests
+            .iter()
+            .map(UnlockedManifest::path)
+            .collect(),
         Err(error) => {
             let message = format!("lock hubs not read: {error}");
             return Failure {

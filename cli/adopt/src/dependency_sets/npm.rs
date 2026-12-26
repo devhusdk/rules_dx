@@ -62,6 +62,10 @@ pub(super) fn check_npm_layout(
     }
 }
 
+pub(crate) fn shares_pnpm_lock(workspace: &Path, dir: &str) -> Result<bool, DependencySetsError> {
+    Ok(nearest_parent_pnpm_workspace(workspace, dir)?.is_some_and(|parent| !parent.is_root_only()))
+}
+
 fn nearest_parent_pnpm_workspace(
     workspace: &Path,
     set_dir: &str,

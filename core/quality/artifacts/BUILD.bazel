@@ -61,6 +61,12 @@ alias(
     visibility = ["//visibility:public"],
 )
 
+alias(
+    name = "uv",
+    actual = "@dx_tools//:uv",
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = glob([

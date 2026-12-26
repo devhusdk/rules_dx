@@ -99,7 +99,7 @@ pub(crate) fn in_dir(dir: &str, name: &str) -> String {
     }
 }
 
-pub(super) fn hub_name(hub: &str, dir: &str, is_taken: &dyn Fn(&str) -> bool) -> String {
+pub(crate) fn hub_name(hub: &str, dir: &str, is_taken: &dyn Fn(&str) -> bool) -> String {
     let base = if dir.is_empty() {
         hub.to_owned()
     } else {
@@ -141,7 +141,7 @@ pub(crate) fn skipped_dir(name: &str) -> bool {
         || name.starts_with("bazel-")
         || matches!(
             name,
-            "node_modules" | "target" | "testdata" | "fixtures" | "fixture" | "examples"
+            "node_modules" | "target" | "testdata" | "fixtures" | "fixture"
         )
 }
 

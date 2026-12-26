@@ -1,8 +1,9 @@
 use crate::lock_hubs::lookup::hub_of;
 use crate::lock_hubs::{
-    LockHubs, MODULE_FILE, lock_of, manifest_of, plan_lock_hubs, plan_pnpm_settings,
-    unlocked_manifests,
+    LockHubs, MODULE_FILE, Unlocked, UnlockedManifest, lock_of, manifest_of, plan_lock_hubs,
+    plan_pnpm_settings, unlocked_manifests,
 };
+use crate::source_tree::SourceTree;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, RepoImport, Value};
 use dx_test_scratch::{tempdir, write};
 
@@ -171,7 +172,7 @@ pub(super) fn plan(files: &[(&str, &str)]) -> LockHubs {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan")
+    plan_lock_hubs(&SourceTree::changing(dir.path())).expect("plan")
 }
 
 pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
@@ -187,14 +188,23 @@ pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    plan_pnpm_settings(&crate::SourceTree::changing(dir.path())).expect("plan")
+    plan_pnpm_settings(&SourceTree::changing(dir.path())).expect("plan")
 }
 
-pub(super) fn unlocked(files: &[(&str, &str)]) -> Vec<&'static str> {
+pub(super) fn unlocked(files: &[(&str, &str)]) -> Vec<String> {
     let dir = tempdir("unlocked");
     for entry in files {
         let (rel, text) = (&entry.0, &entry.1);
         write(dir.path(), rel, text).unwrap();
     }
-    unlocked_manifests(dir.path()).expect("hub")
+    paths(&unlocked_manifests(&SourceTree::changing(dir.path())).expect("hub"))
+}
+
+pub(super) fn paths(unlocked: &Unlocked) -> Vec<String> {
+    assert_eq!(unlocked.notes, Vec::<String>::new());
+    unlocked
+        .manifests
+        .iter()
+        .map(UnlockedManifest::path)
+        .collect()
 }

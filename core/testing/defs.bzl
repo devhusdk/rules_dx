@@ -1,6 +1,6 @@
 """Project-owned Starlark testing facade."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -470,6 +470,24 @@ def target_test(check, **kwargs):
         return analysistest.end(env)
 
     return analysistest.make(impl, **kwargs)
+
+def output_group_contents(target, group):
+    """Returns what the target's actions write to the files of one output group."""
+    listed = getattr(target[OutputGroupInfo], group, depset()).to_list()
+    return [action.content for action in target.actions if any([f in listed for f in action.outputs.to_list()])]
+
+def skip_notes_test(aspect, flags = {}):
+    """Makes an analysis test that a quality aspect, with each label flag set to its given label, writes exactly these skip notes for the target under test."""
+
+    def check(env, target):
+        asserts.equals(env, env.ctx.attr.notes, output_group_contents(target, "dx_skips"))
+
+    return target_test(
+        check,
+        attrs = {"notes": attr.string_list(doc = "The notes, one per aspect shard.")},
+        config_settings = {str(Label(flag)): str(Label(value)) for flag, value in flags.items()},
+        extra_target_under_test_aspects = [aspect],
+    )
 
 def actions_test(check, **kwargs):
     """Makes an analysis test that runs check(env, actions) against the actions of the target under test."""

@@ -88,7 +88,7 @@ _PROGRAM_KINDS = ["js_binary", "js_test"]
 
 def _tsc_hook(target, ctx, resolved, _capability, _what, _shared):
     if TscInfo not in target:
-        return without(resolved, "tsc", "list them in a js_library or ts_project to type-check them" if ctx.rule.kind in _PROGRAM_KINDS else "")
+        return without(resolved, "tsc", "list them in a js_library or ts_project to type-check them" if ctx.rule.kind in _PROGRAM_KINDS else "the target has no js_library or ts_project to type-check")
     info = target[TscInfo]
     if info.skipped:
         return without(resolved, "tsc", info.skipped)

@@ -130,10 +130,9 @@ check_target_result_test(
             "lint": "biome",
         },
     ),
-    # Why: only a biome.json in the root lets the Bicep config have comments, and a test has none; dx check covers that file.
     (
         "json",
-        [path for path in CONFIG_JSON if not path.startswith("bicep/")],
+        CONFIG_JSON,
         "workspace",
         {
             "format": "biome",

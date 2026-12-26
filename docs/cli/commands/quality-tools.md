@@ -172,9 +172,9 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 | Tool | Checks | Not on |
 | --- | --- | --- |
-| `ruff` | Format and lint Python and Jupyter | |
+| `ruff` | Format and lint Python and Jupyter. Skips notebooks in another language | |
 | `pydoclint` | Lint Python | |
-| `ty` | Typecheck Python and Jupyter | |
+| `ty` | Typecheck Python and Jupyter. Skips notebooks in another language, and accepts any import in a notebook | |
 | `rubocop` | Format and lint Ruby | |
 | `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
 | `phpcs` | Lint PHP | |

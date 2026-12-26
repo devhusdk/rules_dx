@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
 asciidoc_library(
@@ -30,6 +31,16 @@ failure_test(
     name = "bad_extension_fails",
     expected_failure_substring = "misplaced here",
     target = ":bad_extension",
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [],
+        "typecheck": [],
+    },
+    owner = "docs",
 )
 
 real_source_target(

@@ -9,14 +9,14 @@ load("//core/testing:config_subject.bzl", "config_results")
 
 visibility("private")
 
-def check_args(contains, absent, diagnostics = []):
+def check_args(contains, absent, diagnostics = [], reported = []):
     """Returns real_result_check args; quoted because Bazel shell-tokenizes args."""
     return [shell.quote("+" + s) for s in contains] + [shell.quote("-" + s) for s in absent] + [
         shell.quote("=%s:%s:%d" % (d["tool"], d["path"], d["start_byte"]))
         for d in diagnostics
-    ]
+    ] + [shell.quote("@%s:%s" % (r["tool"], r["path"])) for r in reported]
 
-def real_result_test(name, target, file_class, config, contains = [], absent = [], diagnostics = [], typecheck_subject = False, target_compatible_with = None, **flags):
+def real_result_test(name, target, file_class, config, contains = [], absent = [], diagnostics = [], reported = [], typecheck_subject = False, target_compatible_with = None, **flags):
     """Declares a test that greps the real aspect result of target under config."""
     if file_class not in REAL_SUBJECT_BY_CLASS:
         fail("%s: unknown file class %s" % (name, file_class))
@@ -32,7 +32,7 @@ def real_result_test(name, target, file_class, config, contains = [], absent = [
     native_test(
         name = name,
         src = "//core/quality:real_result_check",
-        args = ["$(rootpaths :" + name + "_results)"] + check_args(contains, absent, diagnostics),
+        args = ["$(rootpaths :" + name + "_results)"] + check_args(contains, absent, diagnostics, reported),
         data = [":" + name + "_results"],
         size = "small",
         tags = ["no-coverage"],

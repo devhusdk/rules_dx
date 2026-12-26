@@ -1,6 +1,8 @@
 """FlatBuffers schema ownership for dx quality."""
 
+load("//core:wrapper.bzl", "dx_declare_checked")
 load("//core/testing:providers.bzl", "display_label")
+load("//flatbuffers/private/quality:checks.bzl", "FLATBUFFERS_CHECKS")
 load(":library.bzl", _flatbuffers_library = "flatbuffers_library")
 load(":providers.bzl", "FlatBuffersInfo")
 
@@ -8,7 +10,7 @@ visibility(["//flatbuffers", "//flatbuffers/tests"])
 
 def flatbuffers_library(name, **kwargs):
     """Owns FlatBuffers schemas for dx lint. Includes resolve only from deps or the including file's directory."""
-    _flatbuffers_library(name = name, **kwargs)
+    dx_declare_checked(_flatbuffers_library, name = name, checks = FLATBUFFERS_CHECKS, **kwargs)
 
 def resolve_root(rule_kind, label, library_target, root_file):
     """Returns the entry in direct_imports of the root schema of a flatbuffers_library."""

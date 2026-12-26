@@ -289,6 +289,10 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
         "path": "pkg/BUILD.bazel",
         "message": "python_binary \"old\" is deleted from pkg/BUILD.bazel",
     }]);
+    intended["dep_notices"] = serde_json::json!([{
+        "path": "pkg/BUILD.bazel",
+        "message": "python_library \"lib\" in pkg/BUILD.bazel does not need \":old\"",
+    }]);
     intended["unchecked_files"] = serde_json::json!([
         {"path": "pkg/BUILD.bazel", "reason": "unreadable", "rule": "python_library \"c\""},
         {"path": "pkg/d.py", "reason": "third_party", "rule": "py_library \"d\""},
@@ -321,6 +325,7 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
             "name_taken",
             "missing_main",
             "lost_deps",
+            "dep_notice",
             "unreadable_sources",
             "third_party_file",
             "unused_directive"

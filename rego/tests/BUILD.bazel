@@ -169,6 +169,7 @@ rego_library(
         "fixtures/policy/app/app.rego",
         ":generated_rego",
     ],
+    deps = [":lib"],
 )
 
 dx_direct_sources_test(

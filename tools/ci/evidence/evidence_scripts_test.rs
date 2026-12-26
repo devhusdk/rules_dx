@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
         type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
-        let cases: [Case<'_>; 13] = [
+        let cases: [Case<'_>; 15] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
@@ -299,6 +299,14 @@ mod tests {
             (
                 &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_50000")],
                 ["//...", "check_scale_50000", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_go")],
+                ["//...", "check_scale_go", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_mixed")],
+                ["//...", "check_scale_mixed", "", "false"],
             ),
         ];
         for (inputs, [scope, name, flags, relocate]) in cases {
@@ -455,7 +463,7 @@ mod tests {
                 "'linux_x86_64 windows_arm64'",
             ),
         ] {
-            for task in ["check_scale_10000", "check_scale_50000"] {
+            for task in ["check_scale_10000", "check_scale_mixed"] {
                 assert_rejected(
                     &[("DX_SCOPE", "//..."), ("DX_TASK", task), (name, value)],
                     says,
@@ -562,10 +570,12 @@ mod tests {
     }
 
     #[test]
-    fn a_check_scale_report_is_recorded_for_the_size_in_the_task_name() {
-        for (name, size) in [
-            ("check_scale_10000", "10000"),
-            ("check_scale_50000", "50000"),
+    fn a_check_scale_report_is_recorded_for_the_setup_in_the_task_name() {
+        for (name, setup) in [
+            ("check_scale_10000", "10000 go 8192 -- --nobuild"),
+            ("check_scale_50000", "50000 go 8192 -- --nobuild"),
+            ("check_scale_go", "200 go 8192"),
+            ("check_scale_mixed", "200 mixed 8192"),
         ] {
             let harness = Harness::new("bazel", RECORDS);
             dx_testing::assert_success(&task(
@@ -575,7 +585,7 @@ mod tests {
             let calls = harness.calls();
             assert_eq!(calls.len(), 1, "{calls:?}");
             assert!(
-                calls[0].ends_with(&format!("/check-scale.json {size} go 8192 -- --nobuild")),
+                calls[0].ends_with(&format!("/check-scale.json {setup}")),
                 "{calls:?}"
             );
             assert!(!calls[0].contains("/evidence/"), "{calls:?}");

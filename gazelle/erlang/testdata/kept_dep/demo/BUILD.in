@@ -1,0 +1,9 @@
+load("@rules_dx//erlang:defs.bzl", "erlang_test")
+
+erlang_test(
+    name = "demo_test",
+    size = "small",
+    srcs = ["test/demo_tests.erl"],
+    app = ":demo",
+    deps = ["//a_lib"],
+)

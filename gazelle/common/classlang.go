@@ -17,7 +17,6 @@ type ClassLangSpec struct {
 	Exts           []string
 	TestSuffixes   []string
 	ClassIDs       bool
-	OwnsByName     bool
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
 	IsStdLib       func(name string) bool
@@ -31,6 +30,8 @@ type ClassLangSpec struct {
 	Binaries       *BinarySpec
 	Friends        bool
 	SharedNames    bool
+	Peers          []string
+	CompileDeps    []string
 	FileClass      func(stem string) string
 }
 
@@ -81,6 +82,8 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
 		SharedNames:    s.SharedNames,
+		Peers:          s.Peers,
+		CompileDeps:    s.CompileDeps,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
@@ -95,7 +98,6 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				OrderSrcs:    s.OrderSrcs,
 				MakeRule:     s.MakeRule,
 				Android:      s.Android,
-				OwnsByName:   s.OwnsByName,
 				Wrap:         WrapImportSet,
 				Tests:        tests,
 				Binaries:     binaries,

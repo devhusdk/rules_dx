@@ -5,6 +5,8 @@ load("//scala:defs.bzl", "scala_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
+# gazelle:resolve_regexp scala ^scala\.tools\.nsc\. @rules_scala//scala/private/toolchain_deps:scala_compile_classpath
+
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 scala_library(

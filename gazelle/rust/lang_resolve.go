@@ -3,6 +3,7 @@ package rust
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -193,7 +194,7 @@ func noteGate(result *targetImports, name string, dep cargoDependency) {
 }
 
 func noteRename(result *targetImports, name string, dep cargoDependency) {
-	if dep.crate != "" && dep.crate != name {
+	if dep.renamed && dep.crate != "" && dep.crate != name {
 		if result.renames == nil {
 			result.renames = make(map[string]string)
 		}
@@ -311,15 +312,33 @@ func appendMirrorPaths(result *targetImports, scopes ...map[string]cargoDependen
 	}
 	for _, scope := range scopes {
 		for name, dep := range scope {
-			if !dep.external && dep.depPath != "" && !seen[name] {
+			if dep.external || dep.depPath == "" {
+				continue
+			}
+			if !dep.renamed && dep.crate != "" {
+				name = dep.crate
+			}
+			if !seen[name] {
 				seen[name] = true
+				if result.mirrorDirs == nil {
+					result.mirrorDirs = make(map[string]string)
+				}
+				result.mirrorDirs[name] = dep.depPath
 				result.mirrorPaths = append(result.mirrorPaths, name)
 				noteRename(result, name, dep)
+				noteGate(result, name, dep)
+			} else if dep.platformConstraint() == "" {
 				noteGate(result, name, dep)
 			}
 		}
 	}
 	sort.Strings(result.mirrorPaths)
+}
+
+func (imports *targetImports) dropMirrorPathsOf(tested targetImports) {
+	imports.mirrorPaths = slices.DeleteFunc(imports.mirrorPaths, func(name string) bool {
+		return slices.Contains(tested.mirrorPaths, name) && imports.gated[name] == tested.gated[name] && imports.gateTarget[name] == tested.gateTarget[name]
+	})
 }
 
 func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports targetImports) targetImports {
@@ -445,21 +464,24 @@ func isLockVersion(s string) bool {
 }
 
 type cargoDeps struct {
-	from     label.Label
-	file     *rule.File
-	computed bool
-	owned    hubCrates
-	replaced []string
-	dropCall bool
+	from       label.Label
+	file       *rule.File
+	computed   bool
+	owned      hubCrates
+	replaced   []string
+	dropCall   bool
+	cratesOnly bool
 }
 
 func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used, libNames map[string]bool, owned hubCrates, exact bool) cargoDeps {
 	external := hasExternal(manifest.normalDeps) || (includeDev && hasExternal(manifest.devDeps))
 	picked, _, _ := externalDepsUsed(manifest, includeDev, used, libNames)
-	deps := crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: len(picked) == 0, exact: exact, owned: owned}
+	call := cargoCall("all_crate_deps", includeDev)
+	call.cratesOnly = hasPathDep(manifest.normalDeps) || (includeDev && hasPathDep(manifest.devDeps))
+	deps := crateDepsCall{call: call, external: external, unused: len(picked) == 0, exact: exact, owned: owned}
 	r.SetAttr("deps", deps)
 	setAliasesForRenamedOrPathDeps(r, manifest, cargoCall("aliases", includeDev))
-	return cargoDeps{owned: owned, dropCall: deps.dropsHandCall()}
+	return cargoDeps{owned: owned, dropCall: deps.dropsHandCall(), cratesOnly: call.cratesOnly}
 }
 
 func externalDepsUsed(manifest *cargoManifest, includeDev bool, used, libNames map[string]bool) (picked map[string]cargoDependency, all, targeted bool) {
@@ -509,6 +531,7 @@ func setScriptAttrs(r *rule.Rule, manifest *cargoManifest, owned hubCrates) {
 	if hasExternal(manifest.buildDeps) {
 		call := cargoBuildCall()
 		call.name = "all_crate_deps"
+		call.cratesOnly = hasPathDep(manifest.buildDeps)
 		r.SetAttr("deps", crateDepsCall{call: call, external: true, owned: owned})
 	}
 	setAliasesForRenamedOrPathDeps(r, manifest, cargoBuildCall())
@@ -564,6 +587,15 @@ func unimportedLibNames(deps map[string]cargoDependency, used map[string]bool) m
 func hasExternal(deps map[string]cargoDependency) bool {
 	for _, dep := range deps {
 		if dep.external {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPathDep(deps map[string]cargoDependency) bool {
+	for _, dep := range deps {
+		if !dep.external {
 			return true
 		}
 	}
@@ -826,6 +858,19 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 		if addListed(name, neverTaken) || keepWritten(name) {
 			continue
 		}
+		if slices.Contains(imports.mirrorPaths, name) {
+			if slices.Contains(all, name) {
+				continue
+			}
+			dir := imports.mirrorDirs[name]
+			if target, found := unindexedProvider(c, from.Pkg, dir); found {
+				addDep(name, target.Rel(from.Repo, from.Pkg).String())
+				noteAlias(name, resolve.FindResult{Label: target})
+				continue
+			}
+			l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, fmt.Sprintf("%s has a path dependency on %q, but no target provides its crate; add a rust_library there, or an exact # gazelle:resolve", path.Join(from.Pkg, cargoManifestFile), dir)))
+			continue
+		}
 		if !imports.declared[name] {
 			unknown = append(unknown, name)
 		}
@@ -915,6 +960,14 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
+}
+
+func unindexedProvider(c *config.Config, pkg, dir string) (label.Label, bool) {
+	rel := providerRelOf(pkg, dir)
+	if dir == "" || rel == "" || escapesRepo(rel) || !common.HasBuildFile(c, rel) {
+		return label.NoLabel, false
+	}
+	return label.New("", rel, path.Base(rel)), true
 }
 
 func canonicalLabels(from label.Label, deps []string) []label.Label {

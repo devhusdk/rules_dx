@@ -1,18 +1,17 @@
 """Quality tool rows for the ruby family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "config", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "rubocop",
+        suppressions = markers(["rubocop:disable"], [".rake", ".rb"]),
         adapters = {"format": ["ruby"], "lint": ["ruby"]},
         config = config(
             suffixes = [".yml", ".yaml"],
             ships_config = True,
-            suppressions = ["rubocop:disable"],
-            suppression_extensions = [".rake", ".rb"],
         ),
         severity = severity(default = "warning", categories = {"Security/": "error"}),
         support = [
@@ -33,6 +32,7 @@ TOOLS = [
     ),
     tool(
         id = "sorbet",
+        suppressions = own_guard("Sorbet/StrictSigil"),
         adapters = {"typecheck": ["ruby"]},
         support = [
             row(

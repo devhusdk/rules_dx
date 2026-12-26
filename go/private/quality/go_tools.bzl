@@ -1,12 +1,13 @@
 """Quality tool rows for the go family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "errcheck",
+        suppressions = own_guard("lintdirective"),
         adapters = {"lint": ["go"]},
         concerns = {"lint": "unchecked_errors"},
         config = config(suffixes = [".txt"], ships_config = True),
@@ -23,6 +24,7 @@ TOOLS = [
     ),
     tool(
         id = "gofumpt",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["go"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -37,6 +39,7 @@ TOOLS = [
     ),
     tool(
         id = "gotype",
+        suppressions = NO_MARKERS,
         adapters = {"typecheck": ["go"]},
         severity = severity(default = "error"),
         support = [
@@ -51,6 +54,7 @@ TOOLS = [
     ),
     tool(
         id = "govet",
+        suppressions = own_guard("lintdirective"),
         adapters = {"lint": ["go"]},
         concerns = {"lint": "vet"},
         config = config(suffixes = [".json"], ships_config = True),
@@ -67,6 +71,7 @@ TOOLS = [
     ),
     tool(
         id = "modfmt",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["go_module"]},
         support = [
             row(
@@ -80,6 +85,7 @@ TOOLS = [
     ),
     tool(
         id = "staticcheck",
+        suppressions = own_guard("lintdirective"),
         adapters = {"lint": ["go"]},
         config = config(suffixes = [".conf"], files = ["staticcheck.conf"], ships_config = True, stage_native = True),
         severity = severity(categories = {

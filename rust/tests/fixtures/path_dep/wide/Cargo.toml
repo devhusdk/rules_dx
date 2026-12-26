@@ -1,0 +1,6 @@
+[package]
+license = "Apache-2.0"
+name = "wide"
+version = "0.0.0"
+edition = "2024"
+workspace = "../../hello"

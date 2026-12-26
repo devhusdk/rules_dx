@@ -17,4 +17,13 @@ name = "hello"
 path = "src/main.rs"
 
 [workspace]
-members = [".", "../native_call", "../fuzz", "../bench", "../crate_kinds"]
+members = [
+  ".",
+  "../native_call",
+  "../fuzz",
+  "../bench",
+  "../crate_kinds",
+  "../path_dep/app",
+  "../path_dep/narrow",
+  "../path_dep/wide",
+]

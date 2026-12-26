@@ -1,12 +1,13 @@
 """Quality tool rows for the beam family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "credo",
+        suppressions = markers(["credo:disable"], [".ex", ".exs"]),
         adapters = {"lint": ["elixir"]},
         config = config(suffixes = [".exs"], ships_config = True),
         severity = severity(default = "warning"),
@@ -21,6 +22,7 @@ TOOLS = [
     ),
     tool(
         id = "dialyzer",
+        suppressions = markers(["-dialyzer(", "@dialyzer"], [".erl", ".ex", ".exs", ".hrl"]),
         adapters = {"typecheck": ["erlang", "elixir"]},
         severity = severity(default = "error"),
         support = [
@@ -42,6 +44,7 @@ TOOLS = [
     ),
     tool(
         id = "elvis",
+        suppressions = markers(["-elvis("], [".erl", ".hrl"]),
         adapters = {"lint": ["erlang"]},
         config = config(suffixes = ["elvis.config", ".config"], ships_config = True),
         severity = severity(default = "warning"),
@@ -56,6 +59,7 @@ TOOLS = [
     ),
     tool(
         id = "elixirc",
+        suppressions = markers(["@compile {:nowarn"], [".ex", ".exs"]),
         adapters = {"typecheck": ["elixir"]},
         concerns = {"typecheck": "unused_code"},
         severity = severity(default = "warning"),
@@ -71,6 +75,7 @@ TOOLS = [
     ),
     tool(
         id = "erlc",
+        suppressions = markers(["-compile(nowarn", "-compile([nowarn", "-compile({nowarn"], [".erl", ".hrl"]),
         adapters = {"typecheck": ["erlang"]},
         concerns = {"typecheck": "unused_code"},
         severity = severity(default = "warning"),
@@ -86,6 +91,7 @@ TOOLS = [
     ),
     tool(
         id = "erlfmt",
+        suppressions = unguarded(["erlfmt-ignore"], LAYOUT_ONLY),
         adapters = {"format": ["erlang"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -99,6 +105,7 @@ TOOLS = [
     ),
     tool(
         id = "mix_format",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["elixir"]},
         config = config(
             suffixes = [".exs"],

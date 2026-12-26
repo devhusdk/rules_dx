@@ -32,7 +32,13 @@ exec "$FAKE_PROBE" $FAKE_PROBE_ARGS
 "#;
 const QUERY_WORDS: &[&str] = &["build", "pkg/a.py"];
 const GATED_BAZEL: &str = r#"#!/bin/sh
-case " $* " in *" build "*|*" run "*) ;; *) exit 0 ;; esac
+case " $* " in
+  *" build "*|*" run "*) ;;
+  *"--proto:output_rule_attrs=owner,tags,target,tests,"*)
+    echo '{"type":"RULE","rule":{"name":"//:starlark_files","ruleClass":"starlark_library","attribute":[{"name":"srcs","type":"LABEL_LIST","stringListValue":["//:BUILD.bazel","//:MODULE.bazel","//pkg:BUILD.bazel"]}]}}'
+    exit 0 ;;
+  *) exit 0 ;;
+esac
 echo "start $$" >> "$FAKE_BAZEL_LOG"
 exec "$FAKE_PROBE" --gate="$FAKE_GATE" --hold --exit-code="${FAKE_EXIT:-0}"
 "#;

@@ -666,6 +666,7 @@ type SingleDirSpec struct {
 	Binaries     *BinarySpec
 	Parsed       map[string]ParsedSource
 	Friends      bool
+	Stale        func(r *rule.Rule) bool
 }
 
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
@@ -816,7 +817,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			byName := owns
 			owns = func(r *rule.Rule) bool { return testOwns(r) && byName(r) }
 		}
-		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.ownsBinaries(args, kinds, dirLibrary{}, binaries, owns)))
+		return MergeStaleOwned(args, language.GenerateResult{}, kinds, withoutNestedSources(args, spec.Stale, spec.ownsBinaries(args, kinds, dirLibrary{}, binaries, owns)))
 	}
 	hasLib := len(sources) > 0 || len(headers) > 0
 	var lib dirLibrary
@@ -854,7 +855,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return entries.brokenLibrary(r, spec.LibraryKind, lib.name) || inner(r)
 		}
 	}
-	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, lib, binaries, owns))
+	owns = withoutNestedSources(args, spec.Stale, spec.ownsBinaries(args, kinds, lib, binaries, owns))
 	remaining := WithoutStale(args, kinds, func(r *rule.Rule) bool {
 		return !binaries.named(r.Name()) && owns(r)
 	})
@@ -867,7 +868,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			r, holder = spec.makeClassBinary(args, remaining, entries, lib, main, named)
 		} else {
 			r, holder, err = spec.makeBinary(args, remaining, lib, main, binaries, named)
-			names = spec.unresolvedImports(args, main.parsed.Imports, nil)
+			names = spec.unresolvedImports(args, spec.Binaries.imports(main.src, main.parsed), nil)
 		}
 		if err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, main.src, err)
@@ -1012,8 +1013,11 @@ func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, lib
 	return left
 }
 
-func withoutNestedSources(args language.GenerateArgs, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
+func withoutNestedSources(args language.GenerateArgs, stale, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
+		if stale != nil && stale(r) {
+			return true
+		}
 		for _, src := range ruleSources(args.File, r) {
 			name, local := LocalSource(args.Rel, src)
 			if local && strings.Contains(name, "/") && sourceOnDisk(args.Dir, name) {
@@ -1077,9 +1081,11 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 		return dirLibrary{}, false
 	}
 	var mains []mainSource
-	owned := owners.Where(func(o Owner) bool {
-		return o.Ours() && o.Kind == spec.MainRule && (o.Attr == "srcs" || o.Attr == "main")
-	})
+	owned := func(file string) bool {
+		return slices.ContainsFunc(owners.Of(file), func(o Owner) bool {
+			return o.Ours() && o.Kind == spec.MainRule && (o.Attr == "main" || o.Attr == "srcs" && !spec.Binaries.drops(o.Name, file))
+		})
+	}
 	skipped := make(map[string]bool)
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
@@ -1096,7 +1102,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 		}
 		parsed := spec.parseFile(file, content)
 		if parsed.Main {
-			if owned[file] && binaries[file].Rule == nil {
+			if owned(file) && binaries[file].Rule == nil {
 				skipped[file] = true
 				continue
 			}
@@ -1202,7 +1208,6 @@ type ResolveSpec struct {
 	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
-	Fallback            []string
 	Peers               []string
 	Implicit            []string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
@@ -1348,7 +1353,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		var matches []resolve.FindResult
 		var peers [][]resolve.FindResult
-		found := ""
+		found, asset := "", ref.Relative && ref.Ext != ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
 			if lk.HasOverride {
@@ -1363,7 +1368,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			if !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
 				continue
 			}
-			matches, found = lk.Matches, lk.Hint
+			matches, found, asset = lk.Matches, lk.Hint, asset || lk.Asset
 		} else {
 			own, done := lookupOwn(c, ix, spec, ref, from, add)
 			if done {
@@ -1371,18 +1376,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			}
 			matches, peers = own.first, own.peers
 		}
-		if len(matches) == 0 && ref.Relative && len(spec.Fallback) > 0 {
-			fb, mapped := findFallback(c, ix, spec.Fallback, name, from)
-			if mapped {
-				add(fb.Override)
-				continue
-			}
-			matches = fb.Matches
-			if len(matches) == 0 && fb.SelfMatch {
-				continue
-			}
-		}
-		if len(matches) == 0 && ref.Relative && ref.Ext != "" {
+		if len(matches) == 0 && asset {
 			placed = false
 			spec.MarkUsed(name)
 			continue
@@ -1598,13 +1592,9 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		add(override)
 		return ownMatches{}, true
 	}
-	ownIndex := !ref.Relative || !slices.Contains(JSModuleExts, ref.ModuleExt)
 	keys := []string{name}
 	if spec.Lookups != nil {
 		keys = spec.Lookups(from.Pkg, name)
-	}
-	if !ownIndex {
-		return ownMatches{}, false
 	}
 	indexed := func(lang, imp string) []resolve.FindResult {
 		return ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: imp}, lang)
@@ -1677,37 +1667,6 @@ func unwrapRefs(raw any, spec ResolveSpec) ([]ImportRef, bool) {
 		refs = append(refs, ImportRef{Spec: name, Root: name})
 	}
 	return refs, true
-}
-
-type fallbackLookup struct {
-	Override  label.Label
-	Matches   []resolve.FindResult
-	SelfMatch bool
-}
-
-func findFallback(c *config.Config, ix *resolve.RuleIndex, langs []string, name string, from label.Label) (fallbackLookup, bool) {
-	var out fallbackLookup
-	seen := make(map[label.Label]bool)
-	for _, lang := range langs {
-		found := FindJSImport(c, ix, lang, name, true)
-		if found.HasOverride {
-			return fallbackLookup{Override: found.Override}, true
-		}
-		for _, m := range found.Matches {
-			if m.Label == from {
-				out.SelfMatch = true
-				continue
-			}
-			if !seen[m.Label] {
-				seen[m.Label] = true
-				out.Matches = append(out.Matches, m)
-			}
-		}
-	}
-	if len(out.Matches) > 0 {
-		out.SelfMatch = false
-	}
-	return out, false
 }
 
 func formatLabels(labels []label.Label) string {

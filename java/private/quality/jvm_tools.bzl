@@ -1,12 +1,13 @@
 """Quality tool rows for the jvm family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "markers", "own_guard", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "detekt",
+        suppressions = own_guard("ForbiddenSuppress"),
         adapters = {"lint": ["kotlin"]},
         config = config(suffixes = [".yml", ".yaml"], ships_config = True),
         severity = severity(default = "warning"),
@@ -21,6 +22,7 @@ TOOLS = [
     ),
     tool(
         id = "google_java_format",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["java"]},
         support = [
             row(
@@ -33,6 +35,7 @@ TOOLS = [
     ),
     tool(
         id = "javac",
+        suppressions = markers(["@SuppressWarnings"], [".java"]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["java"]},
         support = [
@@ -47,6 +50,7 @@ TOOLS = [
     ),
     tool(
         id = "kotlinc",
+        suppressions = markers(["@Suppress", "@file:Suppress"], [".kt", ".kts"]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["kotlin"]},
         support = [
@@ -61,6 +65,7 @@ TOOLS = [
     ),
     tool(
         id = "ktfmt",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["kotlin"]},
         config = config(kind = "none", ships_config = True),
         support = [
@@ -74,6 +79,7 @@ TOOLS = [
     ),
     tool(
         id = "pmd",
+        suppressions = markers(["NOPMD"], [".java"]),
         adapters = {"lint": ["java"]},
         config = config(suffixes = [".xml"], ships_config = True),
         severity = severity(
@@ -94,6 +100,7 @@ TOOLS = [
     ),
     tool(
         id = "scalac",
+        suppressions = markers(["@nowarn"], [".sc", ".scala"]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["scala"]},
         support = [
@@ -108,6 +115,7 @@ TOOLS = [
     ),
     tool(
         id = "scalafix",
+        suppressions = markers(["scalafix:off", "scalafix:ok"], [".sc", ".scala"]),
         adapters = {"lint": ["scala"]},
         config = config(suffixes = [".conf"], ships_config = True),
         support = [
@@ -122,6 +130,7 @@ TOOLS = [
     ),
     tool(
         id = "scalafmt",
+        suppressions = unguarded(["format: off"], LAYOUT_ONLY),
         adapters = {"format": ["scala"]},
         config = config(suffixes = [".conf"], files = [".scalafmt.conf"], ships_config = True),
         support = [
@@ -135,6 +144,7 @@ TOOLS = [
     ),
     tool(
         id = "spotbugs",
+        suppressions = markers(["@SuppressFBWarnings"], [".java"]),
         adapters = {"lint": ["java"]},
         concerns = {"lint": "bytecode"},
         config = config(suffixes = [".xml"], ships_config = True),

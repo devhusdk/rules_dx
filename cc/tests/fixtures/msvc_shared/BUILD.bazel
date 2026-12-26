@@ -1,8 +1,8 @@
 load("@rules_cc//cc:defs.bzl", "cc_shared_library")
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//cc/tests:action_tests.bzl", "cc_msvc_action_tests")
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "only_on")
-load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(
     default_testonly = True,
@@ -120,9 +120,8 @@ cc_msvc_action_tests(
     link_target = ":shared_test_upstream",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

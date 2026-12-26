@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//cuda:defs.bzl", "cuda_library")
 load("//cc/tests:cuda_sdk_version.bzl", "cuda_sdk_version_test")
 load("//cc/tests:resource_dir.bzl", "cuda_tidy_headers_test")
@@ -12,7 +13,6 @@ package(default_visibility = [
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/fixtures/consumer_policy:__pkg__",
     ],
@@ -126,4 +126,10 @@ cuda_library(
     copts = ["--options-file=nvcc.opts"],
     gpu_archs = ["sm_89"],
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

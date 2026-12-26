@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":selection.bzl", "hub_selection_tests")
@@ -7,15 +7,13 @@ package(default_visibility = VIS_QUALITY)
 
 hub_selection_tests(name = "hub_selection")
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "repos.bzl",
         "selection.bzl",
     ],
-    tags = ["corpus"],
-    visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],
 )
-
-module_srcs(name = "module_srcs")

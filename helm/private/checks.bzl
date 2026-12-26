@@ -5,10 +5,11 @@ load("//core/quality:families/core.bzl", "SCHEMA_CHECK_MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load("//core/quality:families/web.bzl", "PRETTIER_MEMBER")
 load("//kubernetes/private/quality:kubernetes.bzl", _KUBERNETES_MEMBER = "MEMBER")
+load(":library.bzl", "HELM")
 
 visibility("private")
 
-_HELM_SPECS = [("helm",)]
+_HELM_SPECS = [(HELM,)]
 
 _HELM_MEMBERS = [_KUBERNETES_MEMBER, PRETTIER_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER]
 

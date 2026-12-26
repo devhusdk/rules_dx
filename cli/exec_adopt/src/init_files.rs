@@ -733,7 +733,7 @@ mod tests {
             }
             let expected = file.ownership().header(&file.path, None).expect(&file.path);
             assert_eq!(
-                file.content.lines().next(),
+                file.content.lines().find(|line| *line != "---"),
                 Some(expected.as_str()),
                 "{}",
                 file.path
@@ -781,7 +781,6 @@ mod tests {
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 0i32, "{err}");
         let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci");
-        assert!(ci.starts_with("# dx: yours, except the rules_dx pin\n"));
 
         let other = dx_test_scratch::tempdir("dx-init-headers-hand-");
         let root_2 = other.path();
@@ -789,8 +788,9 @@ mod tests {
         fs::write(root_2.join(".editorconfig"), "root = true\n").expect("editorconfig");
         fs::write(root_2.join(".gitignore"), "target/\n").expect("gitignore");
         fs::create_dir_all(root_2.join(".github/workflows")).expect("workflows");
-        let mut hand = ci.lines().skip(1).collect::<Vec<_>>().join("\n");
-        hand.push('\n');
+        let header = "# dx: yours, except the rules_dx pin\n";
+        let hand = ci.replacen(header, "", 1);
+        assert_ne!(hand, ci);
         fs::write(root_2.join(".github/workflows/ci.yml"), &hand).expect("ci");
         let (code_2, _out_2, err_2) = run(&invocation(&["init", "--apply"]), root_2);
         assert_eq!(code_2, 0i32, "{err_2}");

@@ -114,6 +114,11 @@ go_library(name = "x", srcs = SRCS)`, left: []string{"b.go"}, unchecked: foreign
 		{name: "macro around our rule", build: macro + `app(name = "x", files = ["a.go"])`, files: map[string]string{
 			"defs.bzl": "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ndef app(name, files):\n    go_library(name = name, srcs = files)\n",
 		}, left: []string{"b.go"}},
+		{name: "a config rule", build: `load("@rules_dx//core:defs.bzl", "dx_tool_config")
+dx_tool_config(name = "x", src = "a.go", tool = "ruff")`, left: both},
+		{name: "macro around a config rule", build: macro + `app(name = "x", file = "a.go")`, files: map[string]string{
+			"defs.bzl": "load(\"@rules_dx//core:defs.bzl\", \"dx_tool_config\")\n\ndef app(name, file):\n    dx_tool_config(name = name, src = file, tool = \"ruff\")\n",
+		}, left: []string{"b.go"}},
 		{name: "macro around a rule of another project", build: macro + `app(name = "x", files = ["a.go"])`, files: map[string]string{
 			"defs.bzl": "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ndef app(name, files):\n    go_library(name = name + \"_lib\", srcs = files)\n",
 		}, left: []string{"b.go"}, unchecked: foreign},

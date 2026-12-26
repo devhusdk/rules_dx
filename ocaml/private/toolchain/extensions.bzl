@@ -40,6 +40,7 @@ def _ocaml_impl(mctx):
             emitters = cell.emitters,
             packages = json.encode(cell.packages),
             version = OCAML_VERSION,
+            windows = name.startswith("windows_"),
         )
     hub_repo(name = HUB_NAME, files = {"BUILD.bazel": hub_build()})
     dx_ocaml_duniverse(

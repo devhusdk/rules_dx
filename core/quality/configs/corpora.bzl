@@ -2,6 +2,11 @@
 
 visibility(["//core/..."])
 
+CONFIG_ELIXIR = [
+    "credo/config.exs",
+    "mix_format/config.exs",
+]
+
 CONFIG_JAVASCRIPT = ["eslint/config.mjs"]
 
 CONFIG_JSON = [
@@ -20,6 +25,8 @@ CONFIG_JSON = [
     "tsconfig/config.json",
 ]
 
+CONFIG_POWERSHELL = ["psscriptanalyzer/config.psd1"]
+
 CONFIG_TOML = [
     "fortitude/config.toml",
     "pydoclint/config.toml",
@@ -35,6 +42,12 @@ CONFIG_TOML = [
     "stylua/config.toml",
     "ty/config.toml",
     "typos/config.toml",
+]
+
+CONFIG_XML = [
+    "phpcs/config.xml",
+    "pmd/config.xml",
+    "spotbugs/config.xml",
 ]
 
 CONFIG_YAML = [
@@ -54,6 +67,20 @@ CONFIG_YAML = [
     "yamlfmt/config.yaml",
     "yamllint/config.yaml",
 ]
+
+_LISTED_BY_THEIR_PACKAGE = [
+    "ast_grep/config.yml",
+    "fortitude/config.toml",
+    "pydoclint/config.toml",
+    "rustfmt/config.toml",
+    "selene/config.toml",
+    "stylua/config.toml",
+    "ty/config.toml",
+]
+
+def without_owner(paths):
+    """Returns the tool/file paths that dx generate puts in no target of their own package."""
+    return [path for path in paths if path not in _LISTED_BY_THEIR_PACKAGE]
 
 def config_labels(paths):
     """Maps tool/file paths to //core/quality/configs/<tool>:<file> labels."""

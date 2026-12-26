@@ -1,3 +1,4 @@
+---
 extends:
   - spec
-telemetry: off
+telemetry: "off"

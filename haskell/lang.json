@@ -33,6 +33,9 @@
 	},
 	"tools": ["hlint", "ormolu", "weeder"],
 	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+	"evidence": {
+		"windows_arm64": { "vendor": "https://downloads.haskell.org/~ghc/9.12.5/" }
+	},
 	"unsupported": {
 		"windows_arm64": "GHC 9.12.5 ships no Windows arm64 bindist"
 	},

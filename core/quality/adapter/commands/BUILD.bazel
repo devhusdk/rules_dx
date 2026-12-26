@@ -24,6 +24,7 @@ rust_library(
         "src/launch.rs",
         "src/lib.rs",
     ],
+    visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
         "//core/quality/exec:quality_exec_schema",

@@ -15,6 +15,8 @@ const (
 	TestKind    = "php_test"
 	srcDir      = "src"
 	testSuffix  = "Test.php"
+
+	supportSuffix = "_test_support"
 )
 
 var testDirs = []string{"tests", "test"}

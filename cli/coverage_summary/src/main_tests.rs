@@ -68,7 +68,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
 fn an_empty_runner_temp_renders_unknown_and_not_run() {
     let scratch = dx_test_scratch::tempdir("coverage-summary-empty");
     let cli = cli(scratch.path(), "");
-    let body = render(&inputs(&cli));
+    let body = render(&inputs(&cli).expect("inputs"));
     assert!(body.contains("Gate exit: unknown "), "{body}");
     assert!(body.contains("\u{2014} FAIL\n"), "{body}");
     assert!(!body.contains("```"), "{body}");
@@ -88,8 +88,24 @@ fn a_non_utf8_input_is_read_lossily_not_dropped() {
     let scratch = dx_test_scratch::tempdir("coverage-summary-lossy");
     let temp = scratch.path();
     fs::write(temp.join("dx_coverage.rc"), b"0\n\xff").expect("rc");
-    let body = render(&inputs(&cli(temp, "")));
+    let body = render(&inputs(&cli(temp, "")).expect("inputs"));
     assert!(!body.contains("Gate exit: unknown"), "{body}");
+}
+
+#[test]
+fn an_input_that_cannot_be_read_is_an_error_that_names_it() {
+    for name in [
+        "dx_coverage.rc",
+        "dx_changed_lines.txt",
+        "dx-reports/coverage/coverage.ndjson",
+        "dx-reports/test/profile-test.json",
+    ] {
+        let scratch = dx_test_scratch::tempdir("coverage-summary-unreadable");
+        let path: PathBuf = scratch.path().join(name).components().collect();
+        fs::create_dir_all(&path).expect("directory in the place of the file");
+        let err = write(&cli(scratch.path(), "")).expect_err(name).to_string();
+        assert!(err.contains(&path.display().to_string()), "{err}");
+    }
 }
 
 #[test]

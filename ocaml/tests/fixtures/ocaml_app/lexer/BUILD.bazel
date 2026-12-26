@@ -1,5 +1,5 @@
 load("@rules_dx//ocaml:defs.bzl", "ocaml_lex", "ocaml_module", "ocaml_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_compile_stages_runtime_libs_test")
 
 _PUBLIC = ["//visibility:public"]
@@ -34,8 +34,7 @@ ocaml_test(
     deps = [":tokens"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

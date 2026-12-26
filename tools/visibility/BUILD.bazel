@@ -1,4 +1,4 @@
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -72,20 +72,16 @@ filegroup(
     tags = ["manual"],
 )
 
-[
-    failure_test(
-        name = name + "_fails",
-        expected_failure_substring = "is not visible from",
-        target = target,
-    )
-    for name, target in {
-        "cli_reaches_tools": "//cli/roots:cli_reaches_tools_probe",
-        "cli_reaches_tools_file": "//cli/roots:cli_reaches_tools_file_probe",
-        "cli_reaches_dx_commands": "//cli/roots:cli_reaches_dx_commands_probe",
-        "dx_reaches_tools": "//dx:dx_reaches_tools_probe",
-        "tools_reaches_dx": ":tools_reaches_dx_probe",
-    }.items()
-]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "cli_reaches_tools_fails": ("//cli/roots:cli_reaches_tools_probe", "is not visible from"),
+        "cli_reaches_tools_file_fails": ("//cli/roots:cli_reaches_tools_file_probe", "is not visible from"),
+        "cli_reaches_dx_commands_fails": ("//cli/roots:cli_reaches_dx_commands_probe", "is not visible from"),
+        "dx_reaches_tools_fails": ("//dx:dx_reaches_tools_probe", "is not visible from"),
+        "tools_reaches_dx_fails": (":tools_reaches_dx_probe", "is not visible from"),
+    },
+)
 
 real_source_target(
     name = "corpus_sources",

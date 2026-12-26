@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
@@ -44,4 +45,9 @@ go_library(
     srcs = ["blank.go"],
     aspect_hints = [":excludes"],
     importpath = "rules_dx/go/tests/fixtures/errcheck/blank",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

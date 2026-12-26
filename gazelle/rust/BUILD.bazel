@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//rust:defs.bzl", "rust_test")
@@ -30,6 +31,15 @@ write_file(
     content = [json.encode(UNSHIPPED_PACKAGES)],
 )
 
+write_file(
+    name = "platform_names",
+    out = "platform_names.json",
+    content = [json.encode({
+        row["rust"]: name
+        for name, row in PLATFORMS.items()
+    })],
+)
+
 go_library(
     name = "rust",
     srcs = [
@@ -50,7 +60,10 @@ go_library(
         "parser.go",
         "tsnode.go",
     ],
-    embedsrcs = ["unshipped_packages.json"],
+    embedsrcs = [
+        "platform_names.json",
+        "unshipped_packages.json",
+    ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/rust",
     visibility = [
         "//gazelle/dispatch:__pkg__",

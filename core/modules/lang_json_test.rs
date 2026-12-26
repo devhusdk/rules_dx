@@ -354,6 +354,47 @@ mod tests {
             dx_platforms::SUPPORTED_PLATFORMS,
             "lang.schema.json unsupported keys"
         );
+        assert_eq!(
+            platform_names(&properties["evidence"]["properties"]),
+            dx_platforms::SUPPORTED_PLATFORMS,
+            "lang.schema.json evidence keys"
+        );
+    }
+
+    #[test]
+    fn every_platform_reason_has_evidence() {
+        let root = dx_testing::rules_dx_source().unwrap();
+        let mut problems = Vec::new();
+        for dir in language_dirs(&root)
+            .into_iter()
+            .chain(NON_LANGUAGE.map(PathBuf::from))
+        {
+            let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
+            let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
+            let name = dir.display();
+            let sorted =
+                |value: &Value| -> BTreeSet<String> { platform_names(value).into_iter().collect() };
+            let reasons = sorted(&manifest["unsupported"]);
+            let evidence = sorted(&manifest["evidence"]);
+            for platform in reasons.difference(&evidence) {
+                problems.push(format!(
+                    "{name}: the reason for {platform} in unsupported needs evidence"
+                ));
+            }
+            for platform in evidence.difference(&reasons) {
+                problems.push(format!(
+                    "{name}: {platform} has evidence but no reason in unsupported"
+                ));
+            }
+            for (row, limit) in manifest["limits"].as_object().into_iter().flatten() {
+                if limit["platforms"].is_array() != limit["evidence"].is_object() {
+                    problems.push(format!(
+                        "{name}: {row} needs both platforms and evidence, or neither"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
     #[test]

@@ -730,6 +730,8 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 	lostDeps.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_binary \"old\" is deleted"})
 	TakeDepNotices()
 	depNotices.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_library \"lib\" does not need \":old\""})
+	TakeSkippedFiles()
+	NoticeSkippedFile("a/pkg/helper.dot", "is in no target")
 	TakeUncheckedFiles()
 	uncheckedFiles.add(UncheckedFile{Path: "a/pkg/main.dot", Reason: reasonThirdParty, Rule: "dot_binary \"theirs\""})
 	if err := rec.Emit(ignores); err != nil {

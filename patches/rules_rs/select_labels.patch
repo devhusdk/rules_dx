@@ -1,0 +1,16 @@
+Upstream: held (hermeticbuild/rules_rs)
+Why: `all_crate_deps` calls `select()` in the user's package, so the platform keys it takes from the crate hub have to be canonical labels; an apparent `@rules_rs` or `@rules_rust` label fails there when the user's module has no `bazel_dep` on rules_rs
+--- a/rs/private/select_utils.bzl
++++ b/rs/private/select_utils.bzl
+@@ -1,7 +1,9 @@
+ def platform_label(triple, use_legacy_rules_rust_platforms):
++    # The crate hub passes these to a select() in the user's package, whose
++    # module may not see rules_rs or rules_rust, so the labels are canonical.
+     if use_legacy_rules_rust_platforms:
+-        return "@rules_rust//rust/platform:" + triple.replace("-musl", "-gnu").replace("-gnullvm", "-msvc")
+-    return "@rules_rs//rs/platforms/config:" + triple
++        return str(Label("@rules_rust//rust/platform:" + triple.replace("-musl", "-gnu").replace("-gnullvm", "-msvc")))
++    return str(Label("//rs/platforms/config:" + triple))
+ 
+ def compute_select(non_platform_items, platform_items):
+     if not platform_items:

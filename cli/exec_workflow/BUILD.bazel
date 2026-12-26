@@ -1,4 +1,5 @@
 load("@dx_crates//dx_exec_workflow:data.bzl", "all_crate_deps")
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -48,7 +49,7 @@ rust_test(
         "src/test_support.rs",
     ],
     compile_data = [
-        "src/testdata/bazel_build_metrics.json",
+        "src/testdata/bazel_build_metrics.jsonl",
         "src/testdata/bazel_profile.json",
     ],
     coverage_lib = ":dx_exec_workflow",
@@ -88,3 +89,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["src/testdata/bazel_profile.json"],
+)

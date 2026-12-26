@@ -225,6 +225,34 @@ func TestBeforeClearsErrorsAndIgnores(t *testing.T) {
 	}
 }
 
+func TestAFailureStopsOnlyThePackageItWasFoundIn(t *testing.T) {
+	spec := dotSpec()
+	spec.Generate = func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+		if args.Rel == "bad" {
+			rep.Fail(InPackage("elsewhere"), "dot: boom")
+		}
+		if rep.Failed() {
+			return language.GenerateResult{}
+		}
+		return language.GenerateResult{Gen: []*rule.Rule{rule.NewRule(dotKind, "made")}, Imports: []any{nil}}
+	}
+	l := NewSingleLang(spec)
+	l.Before(context.Background())
+	for _, tc := range []struct {
+		rel  string
+		want int
+	}{{"bad", 0}, {"good", 1}} {
+		cfg := config.New()
+		cfg.RepoRoot = t.TempDir()
+		if got := l.GenerateRules(language.GenerateArgs{Config: cfg, Rel: tc.rel}); len(got.Gen) != tc.want {
+			t.Errorf("%s: generated %d rules, want %d", tc.rel, len(got.Gen), tc.want)
+		}
+	}
+	if len(l.errors) != 1 || l.errors[0].Generating != InPackage("bad") {
+		t.Errorf("errors = %+v, want the one found in bad", l.errors)
+	}
+}
+
 func TestLanguageMetadata(t *testing.T) {
 	l := newDotLang()
 	if _, ok := l.Kinds()[dotKind]; l.Name() != dotLanguage || !ok || l.CheckFlags(flag.NewFlagSet("test", flag.ContinueOnError), config.New()) != nil {

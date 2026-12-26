@@ -387,6 +387,8 @@ For `javascript`, `typescript`, `vue`, `svelte`, `astro` and `mdx`, a bare impor
 
 A `.vue`, `.svelte`, `.astro` or `.mdx` file can import a component of any of these four languages with its extension, and any JavaScript or TypeScript module.
 
+A config that `extends` names must exist, unless Git ignores its path because a tool generates it. While `.svelte-kit/tsconfig.json` is not generated yet, `$lib` means `src/lib`, the default of SvelteKit. When another alias comes from a config that is not generated yet, the error names the config to generate.
+
 ## Third-party imports
 
 An import resolves in this order:
@@ -582,4 +584,4 @@ text_library(
 
 In the `links` of a `markdown_library`, list the files that your Markdown links to and that are not in `srcs`. A link to a file that neither attribute lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
 
-A `yaml_library` that lists files directly in the `.github/workflows` folder of your repository checks them as GitHub workflows. Other YAML files, such as an `action.yml`, are checked as plain YAML.
+A `yaml_library` that lists files directly in a `.github/workflows` folder checks them as GitHub workflows. The folder can be in any directory, such as a project template. Other YAML files, such as an `action.yml`, are checked as plain YAML.

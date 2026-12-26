@@ -323,7 +323,7 @@ PINS_DATA_INPUTS = [
     "//core/msys2:pins.json",
     "//core/patchelf:pins.json",
     "//core/portable_git:pins.json",
-    "//core/quality/artifacts:lock.json",
+    "//core/quality/artifacts:tools.lock.json",
     "//core/quality/artifacts:pins.json",
     "//core/seven_zip:pins.json",
     "//cuda:pins.json",
@@ -535,3 +535,11 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "lang.schema.json",
+        "lock.schema.json",
+    ],
+)

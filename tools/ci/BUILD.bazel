@@ -1,5 +1,5 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "shell_library")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
@@ -21,9 +21,22 @@ exports_files(
 filegroup(
     name = "actionlint_fixtures",
     srcs = [
+        "actionlint_fixtures/.github/workflows/reusable.yml",
+        ":broken_files",
+    ],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
         "actionlint_fixtures/.github/actions/broken/action.yml",
         "actionlint_fixtures/.github/workflows/invalid.yml",
-        "actionlint_fixtures/.github/workflows/reusable.yml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
     ],
 )
 
@@ -57,6 +70,7 @@ rust_test(
     ],
     deps = [
         "//tools/ci/ci_workflow",
+        "//tools/ci/input_validation",
         "@dx_crates//serde_json",
     ],
 )
@@ -348,7 +362,8 @@ rust_test(
         "//.github:workflows",
         "//core/quality/configs/yamlfmt:config.yaml",
         "//core/quality/tools/python:check_jsonschema",
-        "//examples:docs-ci/caller.yml",
+        "//examples:consumer-ci/.github/workflows/ci.yml",
+        "//examples:docs-ci/.github/workflows/docs.yml",
         "@com_github_rhysd_actionlint//cmd/actionlint",
         "@dx_tools//:shellcheck",
         "@dx_tools//:yamlfmt",
@@ -525,6 +540,8 @@ rust_test(
         "//core/quality/configs/tflint:config.hcl",
         "//core/quality/configs/vale:config.ini",
         "//core/quality/configs/vale:styles/Dx/Markers.yml",
+        "//core/quality/configs/zizmor:config.txt",
+        "//core/quality/configs/zizmor:excluded.txt",
         "//core/quality/testdata:styles/Dx/Markers.yml",
         "//core/quality/testdata:vale_test.ini",
     ],
@@ -756,4 +773,17 @@ python_binary(
     imports = ["."],
     main = "snapshot.py",
     deps = [":snapshot"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "root_flags.json",
+        "tool_policy.json",
+    ],
+)
+
+yaml_library(
+    name = "yaml_sources",
+    srcs = ["actionlint_fixtures/.github/workflows/reusable.yml"],
 )

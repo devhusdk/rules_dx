@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//apple/private/ios:simulator.bzl", "declared_simulator", "simulator_declared_flag")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -60,4 +61,9 @@ real_source_target(
         "extensions.bzl",
     ],
     tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
 )

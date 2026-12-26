@@ -1,4 +1,5 @@
 load("//cc:defs.bzl", "cc_library")
+load("//core:defs.bzl", "starlark_library")
 load("//d:defs.bzl", "d_binary")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
@@ -27,4 +28,9 @@ dx_hello_output_test(
     binary = ":cc_interop",
     expected = "5",
     target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

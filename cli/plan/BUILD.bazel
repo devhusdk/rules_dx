@@ -231,10 +231,12 @@ rust_test(
     data = [
         "//core/quality/testdata:output_group_files",
         "//tools/testing/process_probe",
+        "//tools/testing/stub_tool",
     ],
     env = {
         "DX_OUTPUT_GROUP_FILES": "$(rlocationpath //core/quality/testdata:output_group_files)",
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     visibility = VIS_QUALITY_CLI,
     deps = all_crate_deps(

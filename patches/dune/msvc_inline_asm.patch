@@ -1,0 +1,23 @@
+Upstream: held (ocaml/dune)
+Why: ocamlopt passes -std:c11 to clang-cl, which then has no asm keyword; __asm__ works with every standard
+diff --git a/vendor/sha/bitfn.h b/vendor/sha/bitfn.h
+--- a/vendor/sha/bitfn.h
++++ b/vendor/sha/bitfn.h
+@@ -47,7 +47,7 @@
+ #if (defined(__i386__) || defined(__x86_64__)) && !defined(NO_INLINE_ASM)
+ static inline unsigned int swap32(unsigned int a)
+ {
+-	asm ("bswap %0" : "=r" (a) : "0" (a));
++	__asm__ ("bswap %0" : "=r" (a) : "0" (a));
+ 	return a;
+ }
+ #else
+@@ -60,7 +60,7 @@
+ #if defined(__x86_64__) && !defined(NO_INLINE_ASM)
+ static inline uint64_t swap64(uint64_t a)
+ {
+-	asm ("bswap %0" : "=r" (a) : "0" (a));
++	__asm__ ("bswap %0" : "=r" (a) : "0" (a));
+ 	return a;
+ }
+ #else

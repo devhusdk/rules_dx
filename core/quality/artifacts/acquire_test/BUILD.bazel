@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "shell_library", "starlark_library")
 load("//python:defs.bzl", "python_test")
 load("//tools/testing:nested_sources.bzl", "nested_sources")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
@@ -55,12 +55,15 @@ nested_bazel_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "repos.bzl",
     ],
-    tags = ["corpus"],
-    visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = ["fixtures/taplo-x86_64"],
 )

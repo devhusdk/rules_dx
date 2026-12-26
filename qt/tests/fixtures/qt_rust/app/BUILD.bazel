@@ -1,8 +1,8 @@
 load("@rules_dx//core:platform_key.bzl", "on_os")
 load("@rules_dx//deploy:defs.bzl", "qt_consumer_archive")
 load("@rules_dx//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_test")
+load("//core:defs.bzl", "shell_library", "starlark_library")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -73,9 +73,12 @@ qt_consumer_archive(
     resources = [":runtime"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    shell_srcs = ["ledger_symbols_test.sh"],
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+shell_library(
+    name = "shell_files",
+    srcs = ["ledger_symbols_test.sh"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

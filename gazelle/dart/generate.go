@@ -206,17 +206,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(srcs, leftForLibrary(owners, gen, spec.Name)), imports: refs})
 	}
 	handNamed := handNamedMains(args)
-	var binSrcs, testSrcs []string
-	for _, f := range bin {
-		if path.Dir(f) != "bin" {
-			binSrcs = append(binSrcs, f)
-		}
-	}
-	for _, f := range test {
-		if !isTestFile(f) {
-			testSrcs = append(testSrcs, f)
-		}
-	}
 	for _, f := range bin {
 		if path.Dir(f) != "bin" {
 			continue
@@ -228,9 +217,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if handNamed[f] || owners.Unread(BinaryKind, name) {
 			continue
 		}
-		files := append([]string{f}, binSrcs...)
-		refs, gen := scan(files, false, false)
-		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: common.UnionStrings(binSrcs, gen), imports: refs})
+		refs, reached := scan([]string{f}, false, false)
+		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: reached, imports: refs})
 	}
 	for _, f := range test {
 		if !isTestFile(f) {
@@ -240,9 +228,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if handNamed[f] || owners.Unread(testKind, name) {
 			continue
 		}
-		files := append([]string{f}, testSrcs...)
-		refs, gen := scan(files, false, true)
-		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: common.UnionStrings(testSrcs, gen), imports: refs})
+		refs, reached := scan([]string{f}, false, true)
+		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: reached, imports: refs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -293,7 +280,34 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, wrapRefs(e.imports))
 	}
+	noticeUnreached(left, kinds, entries, slices.Concat(bin, test))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
+}
+
+func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, files []string) {
+	placed := make(map[string]bool)
+	for _, e := range entries {
+		placed[e.main] = true
+		for _, src := range e.srcs {
+			placed[src] = true
+		}
+	}
+	rewritten := func(o common.Owner) bool {
+		r := common.ExistingRule(args.File, o.Kind, o.Name)
+		if r == nil {
+			return o.Ours()
+		}
+		return !r.ShouldKeep() && slices.ContainsFunc(entries, func(e *entry) bool {
+			return e.main != "" && e.kind == o.Kind && slices.Contains(common.LocalSources(args.File, r, "main"), e.main)
+		})
+	}
+	owners := common.FileOwners(args, kinds)
+	for _, file := range files {
+		if placed[file] || slices.ContainsFunc(owners.Of(file), func(o common.Owner) bool { return !rewritten(o) }) {
+			continue
+		}
+		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: no program, test or library of this package imports it; import it or delete it")
+	}
 }
 
 func newMetadata(name string) *rule.Rule {

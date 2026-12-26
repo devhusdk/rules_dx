@@ -265,7 +265,9 @@ impl Resolver for Hex {
         let read = |name: &str| fs::read_to_string(scratch.set().join(name)).ok();
         let mix = &self.mix;
         let packages = if let Some(text) = read(mix) {
-            mix_packages(&text).map_err(|error| Error::new(format!("{mix}: {error}")))?
+            mix_entries(&text)
+                .and_then(|entries| mix_packages(&entries))
+                .map_err(|error| Error::new(format!("{mix}: {error}")))?
         } else if let Some(text) = read(REBAR_LOCK) {
             rebar_packages(&text).map_err(|error| Error::new(format!("{REBAR_LOCK}: {error}")))?
         } else {
@@ -285,6 +287,13 @@ impl Resolver for Hex {
     }
 }
 
+#[inline]
+#[must_use]
+pub fn unsupported_mix_entry(mix_lock: &str) -> Option<String> {
+    let entries = mix_entries(mix_lock).ok()?;
+    mix_packages(&entries).err().map(|error| error.to_string())
+}
+
 const fn is_word(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'@' | b'-' | b'+')
 }
@@ -301,12 +310,18 @@ fn mix_dependency(dep: &Term) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn mix_packages(text: &str) -> Result<Vec<Package>, Error> {
-    let Term::Map(entries) = parse_elixir(text)? else {
-        return Err(Error::new("the lock must hold one map"));
-    };
+fn mix_entries(text: &str) -> Result<Vec<(Term, Term)>, Error> {
+    match parse_elixir(text)? {
+        Term::Map(entries) => Ok(entries),
+        Term::Atom(_) | Term::List(_) | Term::Text(_) | Term::Tuple(_) => {
+            Err(Error::new("the lock must hold one map"))
+        }
+    }
+}
+
+fn mix_packages(entries: &[(Term, Term)]) -> Result<Vec<Package>, Error> {
     let mut packages = Vec::new();
-    for pair in &entries {
+    for pair in entries {
         let (key, entry) = (&pair.0, &pair.1);
         let name = key.text().unwrap_or_default();
         let items = entry.items().unwrap_or_default();

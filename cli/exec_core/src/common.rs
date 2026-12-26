@@ -975,9 +975,15 @@ pub fn bazel_exit_event(
         _ => stderr_tail::last_bazel_error(),
     };
     let next = code_step(code);
+    let message = match code {
+        ErrorCode::NoToolchain => {
+            bazel_hint::name_toolchain(message, &stderr_tail::last_bazel_stderr())
+        }
+        _ => message.to_owned(),
+    };
     dx_output::failure_event(
         code,
-        message,
+        &message,
         Some(phase),
         &dx_output::FailureFacts {
             cause: code.cause().name(),

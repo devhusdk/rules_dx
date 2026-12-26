@@ -507,7 +507,7 @@ fn an_unreadable_page_is_reported_with_its_path() {
     assert_eq!(
         route_report(&rendered(dir)),
         format!(
-            "cannot read {}: stream did not contain valid UTF-8",
+            "cannot read {}: stream did not contain valid UTF-8; save it as UTF-8",
             dir.join("page.html").display()
         )
     );

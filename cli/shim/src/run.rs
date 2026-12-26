@@ -74,9 +74,11 @@ pub(crate) fn resolve_on(
         Route::Module { version } => {
             let platform = supported(&version, host)?;
             let asset = protocol::asset_name(platform);
-            let Some(sha256) = protocol::find_module_file(cwd)
-                .and_then(|module| pin::from_lock(&module, &version, &asset))
-            else {
+            let pinned = match protocol::find_module_file(cwd) {
+                Some(module) => pin::from_lock(&module, &version, &asset)?,
+                None => None,
+            };
+            let Some(sha256) = pinned else {
                 return Ok(Launch::Bazel { own: false });
             };
             (version, VersionSource::ModuleBazel, platform, sha256)

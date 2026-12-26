@@ -13,8 +13,7 @@ def hub_build(platforms):
     """Returns the hub BUILD file selecting one Chromium per platform."""
     platforms = sorted(platforms)
     no_match = ("typescript_playwright_test has no pinned Chromium for this platform; " +
-                "supported: " + ", ".join(platforms) +
-                ". Windows is not supported.")
+                "supported: " + ", ".join(platforms))
     lines = [render_config_settings({platform: platform_constraints(platform) for platform in platforms}, visibility = ["//visibility:public"])]
     for target, source in (("browsers", "browsers"), ("closure", "closure"), ("marker", "marker")):
         actual = render_select([(":" + platform, "@%s//:%s" % (repository_name(platform), source)) for platform in platforms], no_match_error = no_match)

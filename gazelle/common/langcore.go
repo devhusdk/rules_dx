@@ -1201,12 +1201,15 @@ type ResolveSpec struct {
 	Reachable           func(dep label.Label) bool
 	SharedNames         bool
 	MacroKinds          []string
+	MacroUses           func(library label.Label, deps []label.Label) MacroUse
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
 	FailUnresolved      func(from label.Label, name string, hint string)
 	FailAmbiguous       func(from label.Label, name string, matches string)
 }
+
+type MacroUse struct{ Named, Unread bool }
 
 type ambiguousImport struct {
 	ref     ImportRef

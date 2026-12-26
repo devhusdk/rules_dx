@@ -1,7 +1,7 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bundle.bzl", "dx_bundle_tool")
@@ -86,7 +86,10 @@ write_file(
     name = "go_hub_targets",
     out = "go_hub_targets.txt",
     content = sorted(GO_TOOLS) + [""],
-    visibility = ["//tools/testing/consumer:__pkg__"],
+    visibility = [
+        "//tools/ci:__pkg__",
+        "//tools/testing/consumer:__pkg__",
+    ],
 )
 
 write_file(
@@ -146,21 +149,17 @@ dx_unavailable(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "unavailable_fails_test",
-    expected_failure_substring = "no prebuilt binary for linux riscv64",
-    target = ":unavailable",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "unavailable_fails_test": (":unavailable", "no prebuilt binary for linux riscv64"),
+        "repeated_asset_test": (":repeated_asset", "dx_prebuilt.asset may appear only once for dx on linux x86_64; found"),
+    },
 )
 
 repeated_asset(
     name = "repeated_asset",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "repeated_asset_test",
-    expected_failure_substring = "dx_prebuilt.asset may appear only once for dx on linux x86_64; found",
-    target = ":repeated_asset",
 )
 
 real_source_target(

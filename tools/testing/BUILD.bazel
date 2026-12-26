@@ -270,6 +270,7 @@ rust_test(
     data = [
         "//cc/tests:module_srcs",
         "//core/quality/testdata:module_srcs",
+        "//core/quality/testdata/config_files:module_srcs",
         "//core/quality/tests/testdata/scalafix_aux:module_srcs",
         "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
         "//core/tests:module_srcs",
@@ -504,6 +505,20 @@ rust_test(
     name = "determinism_check_test",
     compile_data = ["//tools/testing/exec_log:fixtures"],
     crate = ":determinism_check",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+rust_binary(
+    name = "no_build_paths_check",
+    testonly = True,
+    srcs = ["src/bin/no_build_paths_check.rs"],
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = ["//tools/testing/base:dx_testing_base"],
+)
+
+rust_test(
+    name = "no_build_paths_check_test",
+    crate = ":no_build_paths_check",
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 

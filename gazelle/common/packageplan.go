@@ -32,10 +32,9 @@ func PlanTest(kind, src string, targetName func(src string) (string, error), par
 
 type PackagePlan struct {
 	Language    string
-	LibraryKind string
 	ProgramKind string
 	Sources     func() (srcs, tests []string, err error)
-	Library     func(libName string, srcs []string) PlannedRule
+	Libraries   func(libName string, srcs []string) []PlannedRule
 	Test        func(src string) (PlannedRule, error)
 	Programs    func() ([]PlannedRule, error)
 }
@@ -74,10 +73,7 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		return fail(err)
 	}
 	owners := FileOwners(args, kinds)
-	var planned []PlannedRule
-	if left := owners.Left(srcs, plan.LibraryKind, libName); len(left) > 0 {
-		planned = append(planned, plan.Library(libName, left))
-	}
+	planned := plan.Libraries(libName, srcs)
 	for _, src := range tests {
 		test, testErr := plan.Test(src)
 		if testErr != nil {

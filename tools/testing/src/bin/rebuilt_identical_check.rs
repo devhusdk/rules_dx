@@ -432,7 +432,7 @@ mod tests {
             "mnemonic": "Make",
             "first": {"outputs": [[FIRST, false]]},
             "second": {"outputs": [[SECOND, false]]},
-            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "outputs": [[FIRST, false]]},
+            "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
         });
         let mut manifest = json!({"builds": [build]});
         manifest["staged"] = json!(scratch.path());

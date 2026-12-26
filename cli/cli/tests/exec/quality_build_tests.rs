@@ -1,3 +1,4 @@
+use super::quality_platforms_tests::platform_options;
 use super::test_support::*;
 
 fn aspects_of(argv: &[String]) -> Vec<String> {
@@ -289,42 +290,9 @@ fn lint_apply_is_not_refused_for_build_output() {
     );
 }
 
-fn tagged_rule(name: &str, tags: &[&str], attributes: &[(&str, &str)]) -> String {
-    let mut attribute = vec![serde_json::json!({"name": "tags", "stringListValue": tags})];
-    attribute.extend(
-        attributes
-            .iter()
-            .map(|(field, value)| serde_json::json!({"name": field, "stringValue": value})),
-    );
-    serde_json::json!({
-        "type": "RULE",
-        "rule": {"name": name, "ruleClass": "rust_library", "attribute": attribute},
-    })
-    .to_string()
-}
-
 fn checks_harness(name: &str) -> Harness {
     let mut harness = clean_harness(name);
-    let check = |owner: &str, tags: &[&str]| {
-        let tags: Vec<&str> = ["dx-check", "dx-lint"]
-            .iter()
-            .chain(tags)
-            .copied()
-            .collect();
-        tagged_rule(
-            &format!("//p:{owner}.lint"),
-            &tags,
-            &[("owner", owner), ("target", &format!("//p:{owner}"))],
-        )
-    };
-    let rules = [
-        tagged_rule("//p:x", &["dx-has-checks"], &[]),
-        check("x", &[]),
-        tagged_rule("//p:hand", &["dx-has-checks", "manual"], &[]),
-        check("hand", &["dx-manual-owner"]),
-        tagged_rule("//p:quiet", &["dx-has-checks", "no-lint"], &[]),
-    ];
-    *harness.query.rules.borrow_mut() = rules.join("\n").into_bytes();
+    *harness.query.rules.borrow_mut() = check_target_rules(&["lint"]);
     let result = harness.valid_result(vec![Harness::diagnostic("unused", false)], vec![]);
     drop(harness.results.insert("//p:x.lint".to_owned(), result));
     harness
@@ -332,32 +300,49 @@ fn checks_harness(name: &str) -> Harness {
 
 #[test]
 fn check_targets_are_built_and_reported_under_their_owner() {
-    let harness = checks_harness("check-targets");
-    let (_, out, err) = harness.run(&["lint", "--output=json"]);
-    let builds = harness.build_argv.borrow();
-    assert_eq!(builds.len(), 1, "{builds:?}");
-    assert!(builds[0].contains(&"//p:x.lint".to_owned()), "{builds:?}");
-    assert!(
-        !builds[0].contains(&"//p:hand.lint".to_owned()),
-        "{builds:?}"
-    );
-    assert!(!out.contains("//p:x.lint"), "{out}{err}");
-    let events = json_events(&out);
-    let findings = events_of_kind(&events, "diagnostic");
-    assert_eq!(findings.len(), 1, "{out}{err}");
-    assert!(findings[0].to_string().contains("//p:x"), "{out}");
-    let left_out: Vec<&serde_json::Value> = events
-        .iter()
-        .filter(|event| event["code"] == "targets_skipped")
-        .map(|event| &event["labels"])
-        .collect();
-    assert_eq!(
-        left_out,
-        [
-            &serde_json::json!(["//p:hand"]),
-            &serde_json::json!(["//p:quiet"])
-        ]
-    );
+    for (name, hosts) in [
+        ("check-targets", &[][..]),
+        ("check-targets-hosts", &["windows_x86_64", "linux_arm64"]),
+    ] {
+        let harness = checks_harness(name);
+        let flag = format!("--hosts={}", hosts.join(","));
+        let mut words = vec!["lint", "--output=json"];
+        if !hosts.is_empty() {
+            words.push(&flag);
+        }
+        let (_, out, err) = harness.run(&words);
+        let builds = harness.build_argv.borrow();
+        assert_eq!(builds.len(), hosts.len().max(1), "{builds:?}");
+        for (build, host) in builds.iter().zip(hosts) {
+            let platforms = platform_options(build);
+            assert!(
+                matches!(platforms.as_slice(), [only] if only.ends_with(host)),
+                "{host}: {build:?}"
+            );
+        }
+        for build in builds.iter() {
+            assert!(build.contains(&"//p:x.lint".to_owned()), "{build:?}");
+            assert!(!build.contains(&"//p:hand.lint".to_owned()), "{build:?}");
+        }
+        assert!(!out.contains("//p:x.lint"), "{out}{err}");
+        let events = json_events(&out);
+        let findings = events_of_kind(&events, "diagnostic");
+        assert_eq!(findings.len(), 1, "{out}{err}");
+        assert!(findings[0].to_string().contains("//p:x"), "{out}");
+        let left_out: Vec<&serde_json::Value> = events
+            .iter()
+            .filter(|event| event["code"] == "targets_skipped")
+            .map(|event| &event["labels"])
+            .collect();
+        assert_eq!(
+            left_out,
+            [
+                &serde_json::json!(["//p:hand"]),
+                &serde_json::json!(["//p:quiet"])
+            ],
+            "{name}"
+        );
+    }
 }
 
 #[test]

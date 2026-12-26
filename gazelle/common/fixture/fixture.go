@@ -122,7 +122,7 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 		}
 		args.File = file
 		lang := newLanguage()
-		result := lang.GenerateRules(args)
+		result := GenerateAndFinish(lang, args)
 		if got := Refusals(t, lang); len(got) != 0 {
 			t.Fatalf("refusals = %#v, want none", got)
 		}

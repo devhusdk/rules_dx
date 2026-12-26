@@ -5,7 +5,7 @@ mod tests;
 use crate::AdoptError;
 use crate::includes::module_include;
 use crate::module_pin;
-use crate::module_pin::{ModuleEdit, read_error, read_if_exists};
+use crate::module_pin::{ModuleEdit, list_error, read_if_exists};
 use alloc::collections::BTreeSet;
 use core::cmp::Reverse;
 use core::fmt::Display;
@@ -436,10 +436,10 @@ fn file_edit(root: &Path, path: String, want: &str) -> Result<Option<ModuleEdit>
 }
 
 fn stale_files(root: &Path, wanted: &BTreeSet<String>) -> Result<Vec<String>, AdoptError> {
-    let Some(listed) = if_exists(fs::read_dir(root.join(DIR))).map_err(read_error(DIR))? else {
+    let Some(listed) = if_exists(fs::read_dir(root.join(DIR))).map_err(list_error(DIR))? else {
         return Ok(Vec::new());
     };
-    let entries: Vec<fs::DirEntry> = listed.collect::<Result<_, _>>().map_err(read_error(DIR))?;
+    let entries: Vec<fs::DirEntry> = listed.collect::<Result<_, _>>().map_err(list_error(DIR))?;
     let mut stale: Vec<String> = entries
         .into_iter()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))

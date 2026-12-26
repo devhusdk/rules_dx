@@ -123,6 +123,87 @@ fn only_an_absent_file_reads_as_none() {
 }
 
 #[test]
+fn a_folder_in_the_place_of_a_file_counts_as_no_file() {
+    let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let at = |name: &str| dir.path().join(name);
+    write_scratch(&at("latin1"), b"caf\xe9").expect("write latin1");
+    create_dir_all(&at("dir")).expect("create dir");
+    for (name, want) in [
+        ("latin1", Some(b"caf\xe9".to_vec())),
+        ("missing", None),
+        ("latin1/below", None),
+        ("dir", None),
+    ] {
+        assert_eq!(read_file_if_exists(&at(name)).expect(name), want, "{name}");
+    }
+    if deny_read(&at("latin1")) {
+        let error = read_file_if_exists(&at("latin1")).expect_err("denied");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+}
+
+#[test]
+fn a_read_error_says_what_to_do_when_the_reader_can_fix_it() {
+    let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let latin1 = dir.path().join("latin1");
+    write_scratch(&latin1, b"caf\xe9").expect("write latin1");
+    for (kind, action) in [
+        (
+            io::ErrorKind::PermissionDenied,
+            "; give your user permission to read it",
+        ),
+        (
+            io::ErrorKind::IsADirectory,
+            "; rename or remove the folder with this name",
+        ),
+        (io::ErrorKind::InvalidData, "; save it as UTF-8"),
+        (io::ErrorKind::NotFound, ""),
+        (io::ErrorKind::Interrupted, ""),
+    ] {
+        let bare = io::Error::from(kind);
+        assert_eq!(read_reason(&latin1, &bare), format!("{bare}{action}"));
+        let explained = io::Error::new(kind, "resolve the conflict first");
+        assert_eq!(
+            read_reason(&latin1, &explained),
+            "resolve the conflict first"
+        );
+        assert_eq!(list_reason(&explained), "resolve the conflict first");
+    }
+    let shown = read_to_string(&latin1).expect_err("latin1").to_string();
+    assert!(shown.ends_with("; save it as UTF-8"), "{shown}");
+}
+
+#[test]
+fn a_folder_is_named_as_the_cause_only_when_a_file_was_wanted() {
+    let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+    for error in [
+        read(dir.path()).expect_err("a folder"),
+        PathIoError::Read {
+            path: dir.path().to_owned(),
+            source: io::ErrorKind::PermissionDenied.into(),
+        },
+    ] {
+        let shown = error.to_string();
+        assert!(
+            shown.ends_with("; rename or remove the folder with this name"),
+            "{shown}"
+        );
+    }
+    let unlisted = PathIoError::List {
+        path: dir.path().to_owned(),
+        source: io::ErrorKind::PermissionDenied.into(),
+    };
+    assert_eq!(
+        unlisted.to_string(),
+        format!(
+            "cannot list {}: {denied}; give your user permission to read it",
+            dir.path().display()
+        )
+    );
+}
+
+#[test]
 fn write_then_read_round_trips_and_lists_sorted() {
     let dir = dx_test_scratch::tempdir("dx-atomic-fs-");
     write_scratch(&dir.path().join("b"), b"two").expect("write b");

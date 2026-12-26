@@ -2,6 +2,7 @@ package common
 
 import (
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -13,6 +14,8 @@ import (
 )
 
 var jsLoaders = []string{"import", "require", "require.resolve", "import.meta.resolve"}
+
+var jsFolderLoader = regexp.MustCompile(`(?s)\b(require|import\.meta)\b.*\.(context|webpackContext|glob|globEager)$`)
 
 func InSiblingLibrary(args language.GenerateArgs, owners *Owners, r *rule.Rule, attr, libraryKind string) func(file string) bool {
 	var siblings []string
@@ -27,7 +30,7 @@ func InSiblingLibrary(args language.GenerateArgs, owners *Owners, r *rule.Rule, 
 	}
 }
 
-func (n JSNaming) ReadWritten(args language.GenerateArgs, files []SourceFile, skip func(file string, refs []ImportRef) bool) SourceImports {
+func (n JSNaming) ReadWritten(args language.GenerateArgs, files []SourceFile, compiled func(file string, refs []ImportRef) []ImportRef) SourceImports {
 	var out SourceImports
 	var refs []ImportRef
 	own := make(map[string]bool)
@@ -38,7 +41,9 @@ func (n JSNaming) ReadWritten(args language.GenerateArgs, files []SourceFile, sk
 			out.Partial = true
 			continue
 		}
-		own[ModuleIdentity(args.Rel, n.ModuleName(file.Name))] = true
+		module := ModuleIdentity(args.Rel, n.ModuleName(file.Name))
+		own[module] = true
+		out.Mentioned = append(out.Mentioned, ModuleNames(module)...)
 		found := ParseSourceImportRefs(file.Name, file.Content, path.Dir(name))
 		for _, ref := range found {
 			out.Mentioned = append(out.Mentioned, ModuleNames(ref.Root)...)
@@ -46,9 +51,7 @@ func (n JSNaming) ReadWritten(args language.GenerateArgs, files []SourceFile, sk
 		mentioned, open := mentionedPaths(args.Config, path.Dir(name), string(file.Content))
 		out.Mentioned = append(out.Mentioned, mentioned...)
 		out.Partial = out.Partial || open || loadsComputed(file.Content)
-		if !skip(file.Name, found) {
-			refs = append(refs, found...)
-		}
+		refs = append(refs, compiled(file.Name, found)...)
 	}
 	out.Imports = WrapRefImportSet(JSImportRefs(slices.DeleteFunc(refs, func(ref ImportRef) bool {
 		return ref.Relative && slices.ContainsFunc(ModuleNames(ref.Root), func(name string) bool { return own[name] })
@@ -92,6 +95,10 @@ func loadsComputed(src []byte) bool {
 	treesitter.Walk(tree.Root, func(n *treesitter.Node) bool {
 		callee := "function"
 		switch n.Type(lang) {
+		case "string", "template_string":
+			text := treesitter.Text(n, src)
+			computed = computed || strings.Contains(text, "*") && strings.Contains(text, "/") && !strings.ContainsAny(text, " \t\n")
+			return !computed
 		case "call_expression":
 		case "new_expression":
 			callee = "constructor"
@@ -103,6 +110,7 @@ func loadsComputed(src []byte) bool {
 			return !computed
 		}
 		name := treesitter.Text(fn, src)
+		computed = computed || jsFolderLoader.MatchString(name)
 		if slices.Contains(jsLoaders, name) || name == "URL" && strings.Contains(treesitter.Text(args, src), "import.meta.url") {
 			first := firstNamed(args, lang)
 			computed = computed || first != nil && !literalText(first, lang)

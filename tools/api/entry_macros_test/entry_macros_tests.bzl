@@ -1,6 +1,6 @@
 """Checks where the public macros of every language put min_os, platforms, deprecation and target_compatible_with."""
 
-load("//android:defs.bzl", "android_resources")
+load("//android:defs.bzl", "android_apk_set", "android_resources")
 load("//ansible:defs.bzl", "ansible_library")
 load("//api_spec:defs.bzl", "api_spec_library")
 load("//appimage:defs.bzl", "appimage_package")
@@ -90,6 +90,7 @@ def _wraps(macro, **kwargs):
     return struct(kwargs = kwargs, macro = macro, takes = False, wraps = True)
 
 ENTRY_MACROS = {
+    "android_apk_set": _refuses(android_apk_set, aab = ":a", device_spec = "a.json"),
     "android_resources": _refuses(android_resources, custom_package = "a", manifest = "AndroidManifest.xml", resource_files = ["res/values/a.xml"]),
     "ansible_library": _wraps(ansible_library, srcs = [":a.yaml"], playbooks = [":a.yaml"]),
     "api_spec_library": _wraps(api_spec_library, srcs = [":a.yaml"], refs = [":b.yaml"]),

@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//cc:defs.bzl", "cc_binary", "cc_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
@@ -105,20 +105,19 @@ duplicate_hub(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = target + "_test",
-    expected_failure_substring = substring,
-    target = target,
-) for target, substring in {
-    "duplicate_hub": 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")',
-    "foreign_tag": 'fixture.pick is only for owner; found struct(name = "mine", values = [])',
-    "lcov_merger_env": "env sets LCOV_MERGER",
-    "repeated_hub": 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")',
-    "repeated_name": 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])',
-    "repeated_tag": 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])',
-    "thin_demo_missing_executable": "upstream target has no executable",
-    "thin_demo_missing_provider": "upstream target has no QualitySourcesInfo",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "duplicate_hub_test": (":duplicate_hub", 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")'),
+        "foreign_tag_test": (":foreign_tag", 'fixture.pick is only for owner; found struct(name = "mine", values = [])'),
+        "lcov_merger_env_test": (":lcov_merger_env", "env sets LCOV_MERGER"),
+        "repeated_hub_test": (":repeated_hub", 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")'),
+        "repeated_name_test": (":repeated_name", 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])'),
+        "repeated_tag_test": (":repeated_tag", 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])'),
+        "thin_demo_missing_executable_test": (":thin_demo_missing_executable", "upstream target has no executable"),
+        "thin_demo_missing_provider_test": (":thin_demo_missing_provider", "upstream target has no QualitySourcesInfo"),
+    },
+)
 
 repeated_hub(
     name = "repeated_hub",

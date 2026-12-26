@@ -94,6 +94,8 @@ def _checks():
         expect_equal("every unaccepted target names the license", unaccepted_hub.count("error = " + json.encode(UNACCEPTED)), unaccepted_hub.count("cc_toolchain_unavailable(\n") + unaccepted_hub.count("msvc_unaccepted_directory(\n")),
         expect_true("unaccepted hub forwards no directory", "alias(" not in unaccepted_hub),
         expect_contains("unaccepted hub ships no runtime", unaccepted_hub, 'name = "vcruntime_arm64",\n    srcs = [],'),
+        expect_contains("accepted hub forwards the host tools", accepted_hub, 'name = "msvc_host_tools",\n    srcs = ["@@' + _VC + '//:msvc_host_tools"],'),
+        expect_contains("unaccepted hub ships no host tools", unaccepted_hub, 'name = "msvc_host_tools",\n    srcs = [],'),
         expect_true("unaccepted hub builds no toolchain", "msvc_cc_toolchain(" not in unaccepted_hub),
         expect_true("unaccepted hub names no payload repository", "msvc_runtime" not in unaccepted_hub and "windows_sdk" not in unaccepted_hub),
         expect_true("unaccepted hub declares no runtime", "native_runtime(" not in unaccepted_hub),

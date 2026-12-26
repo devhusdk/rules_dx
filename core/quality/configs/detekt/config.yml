@@ -4,6 +4,7 @@ build:
   maxIssues: 0
   weights: {}
 comments:
+  # project input: the license header is the project's own
   AbsentOrWrongFileLicense:
     active: false
     licenseTemplateFile: license.template

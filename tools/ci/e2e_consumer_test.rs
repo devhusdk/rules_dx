@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use consumer_network::prebuilt_guard_test::placeholder_inputs;
+    use dx_diff::{FilePatch, PatchKind, render_patch};
     use dx_nested::{Case, bazel_in, compose, shared_case};
     use dx_testing::Run;
     use dx_testing::cli::{events_of_kind, finished_event, json_events};
@@ -182,10 +183,11 @@ lua_library(
             if fresh {
                 if prebuilt.is_empty() {
                     consumer.generate("");
-                    assert_eq!(
-                        consumer.changed_kept_files(),
-                        Vec::<String>::new(),
-                        "dx generate changed files git keeps"
+                    let changed = consumer.changed_kept_files();
+                    assert!(
+                        changed.is_empty(),
+                        "dx generate changed files git keeps:\n{}",
+                        changed.join("\n")
                     );
                 }
                 for workspace in prebuilt {
@@ -258,9 +260,11 @@ lua_library(
                 }
                 match self.kept.get(&rel) {
                     Some(text) if text.as_bytes() == bytes => {}
-                    Some(_) => changed.push(format!("changed {rel}")),
+                    Some(text) => {
+                        changed.push(format!("changed {rel}\n{}", shown_diff(&rel, text, &bytes)));
+                    }
                     None if self.ignores(&rel) => {}
-                    None => changed.push(format!("added {rel}")),
+                    None => changed.push(format!("added {rel}\n{}", shown_diff(&rel, "", &bytes))),
                 }
             }
             for rel in self.kept.keys() {
@@ -270,6 +274,18 @@ lua_library(
             }
             changed
         }
+    }
+
+    fn shown_diff(rel: &str, before: &str, after: &[u8]) -> String {
+        let [original, candidate] =
+            [before, &String::from_utf8_lossy(after)].map(|text| text.replace('\r', "\\r"));
+        render_patch(&[FilePatch {
+            path: rel,
+            kind: PatchKind::Modify,
+            original: &original,
+            candidate: &candidate,
+        }])
+        .unwrap_or_else(|error| error.to_string())
     }
 
     fn upload_flag(case: &Case) -> Option<&'static str> {
@@ -315,13 +331,13 @@ lua_library(
         let real = fs::canonicalize(path).expect("resolve the prebuilt tool");
         let url = file_url(&dx_path::without_verbatim(&real));
         format!(
-            "{extension}.asset(name = \"{name}\", os = \"{OS}\", cpu = \"{ARCH}\", url = \"{url}\", sha256 = \"{sha256}\")\n"
+            "{extension}.asset(\n    name = \"{name}\",\n    cpu = \"{ARCH}\",\n    os = \"{OS}\",\n    sha256 = \"{sha256}\",\n    url = \"{url}\",\n)\n"
         )
     }
 
     fn dx_asset() -> String {
         format!(
-            "dx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\n{}",
+            "\ndx_prebuilt = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_prebuilt\")\n{}",
             asset_tag("dx_prebuilt", "dx", &dx_testing::dx_binary()),
         )
     }
@@ -330,7 +346,7 @@ lua_library(
         let gazelle = dx_testing::env_text("DX_E2E_GAZELLE");
         let gazelle = dx_testing::rlocation(gazelle.trim()).expect("DX_E2E_GAZELLE");
         format!(
-            "{}dx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
+            "{}\ndx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
             dx_asset(),
             asset_tag("dx_gazelle", "gazelle", &gazelle),
         )

@@ -128,7 +128,7 @@ fn writes_the_include_and_the_patches_once() {
     assert_eq!(plan.edits[0].new, "* -text linguist-generated=true\n");
     assert_eq!(
         plan.edits[1].new,
-        "# Managed by dx generate; it rewrites this directory.\n\nexports_files([\"foo.fix.patch\"])\n"
+        "# Managed by dx generate; it rewrites this directory.\n# gazelle:ignore\n\nexports_files([\"foo.fix.patch\"])\n"
     );
     assert_eq!(plan.edits[2].new, FOO.patches[0].text);
     assert_eq!(applied(dir.path(), &plan), paths(&plan));
@@ -426,12 +426,15 @@ fn the_include_is_dev_only_when_the_rules_dx_dependency_is() {
     };
     let dev_include = |text: &str| {
         text.replace(
-            "rules_dx.MODULE.bazel\")",
-            "rules_dx.MODULE.bazel\", dev_dependency = True)",
+            "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")",
+            "include(\n    \"//third_party/rules_dx:rules_dx.MODULE.bazel\",\n    dev_dependency = True,\n)",
         )
     };
     let rule_set = dev_include(&dev(INCLUDING));
+    let rule_set_crlf = rule_set.replace('\n', "\r\n");
     for (module, want) in [
+        (dev(CONSUMER).replace('\n', "\r\n"), rule_set_crlf.as_str()),
+        (dev(INCLUDING).replace('\n', "\r\n"), rule_set_crlf.as_str()),
         (dev(CONSUMER), rule_set.as_str()),
         (dev(INCLUDING), rule_set.as_str()),
         (dev_include(INCLUDING), INCLUDING),

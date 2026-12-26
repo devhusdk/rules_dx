@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "shell_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -74,14 +75,11 @@ module_srcs(
     ] + glob(["*.bzl"]),
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "pinned_driver.sh",
         "runfiles_only_driver.sh",
     ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
+    tags = ["no-format"],
 )

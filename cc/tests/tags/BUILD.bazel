@@ -55,13 +55,13 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //cc/tests/tags:tags_subject
-field bin=manual,no-lint
-field bin_auto=no-lint
+field bin=dx-has-checks,manual,no-lint
+field bin_auto=dx-has-checks,no-lint
 field bin_auto_upstream=dx:no-lint,manual
 field bin_upstream=dx:no-lint,manual
-field lib=manual,no-lint
+field lib=dx-has-checks,manual,no-lint
 field lib_upstream=dx:no-lint,manual
-field unit=no-lint
+field unit=dx-has-checks,no-lint
 field unit_upstream=dx:no-lint,manual
 """,
     mode = "analysis",

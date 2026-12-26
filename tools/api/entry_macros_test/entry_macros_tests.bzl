@@ -37,6 +37,7 @@ load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "o
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
 load("//php:defs.bzl", "php_bench", "php_binary", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_bench", "python_binary", "python_fuzz_test", "python_library", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library", "qt_rust_library")
@@ -216,6 +217,7 @@ ENTRY_MACROS = {
     "powershell_binary": _takes(powershell_binary, srcs = ["a.ps1"]),
     "powershell_library": _takes(powershell_library, srcs = ["a.psm1"]),
     "powershell_test": _takes(powershell_test, srcs = ["a.Tests.ps1"]),
+    "protobuf_library": _refuses(protobuf_library, srcs = ["a.proto"]),
     "python_bench": _takes(python_bench, srcs = ["a.py"]),
     "python_binary": _takes(python_binary, srcs = ["a.py"], main = "a.py"),
     "python_fuzz_test": _takes(python_fuzz_test, on = "_bin", srcs = ["a.py"], main = "a.py"),
@@ -301,8 +303,8 @@ def _check_shared(name, targets):
     )
 
 def _check_wrapped(name, row, targets):
-    """Checks that a macro of _wraps declares only its target, with the kind of its name and every attribute."""
-    kinds = {target: rule["kind"] for target, rule in targets.items()}
+    """Checks that a macro of _wraps declares only its target, with the kind of its name and every attribute, next to its check targets."""
+    kinds = {target: rule["kind"] for target, rule in targets.items() if "dx-check" not in rule["tags"]}
     return expect_equal(
         name + ": the macro declares one target of its own kind with every attribute",
         {"attrs": {attr: _plain(targets[name].get(attr)) for attr in row.kwargs}, "kinds": kinds},

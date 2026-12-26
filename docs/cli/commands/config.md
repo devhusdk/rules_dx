@@ -222,7 +222,7 @@ Write this line in the `BUILD.bazel` file of the folder:
 # dx:exclude
 ```
 
-dx then leaves out every target in that folder and below it. `dx security` and `dx license` still check the package lists there that `MODULE.bazel` uses. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
+dx then leaves out every target in that folder and below it. `dx security` and `dx license` still check the package lists there that `MODULE.bazel` uses, and check the whole folder when you [pass it as a scope](audit.md#scopes). The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
 
 ## security.toml
 

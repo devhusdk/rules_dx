@@ -1,6 +1,7 @@
 use super::{
     RunMode, SetDetail, record_backend_error, record_named, runner_status, unavailable_message,
 };
+use crate::chosen::Chosen;
 use crate::guard::{self, ApplyGuard, FileGuard};
 use crate::julia_targets::julia_closure;
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
@@ -10,8 +11,7 @@ use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Se
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
-    Env, check_stdout_write, dependency_sets_failed, emit_built, network_env, offline_summary,
-    windows_env,
+    Env, check_stdout_write, emit_built, network_env, offline_summary, windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
@@ -50,7 +50,7 @@ struct Refused {
 pub(super) fn execute_configured(
     invocation: &Invocation,
     env: Env<'_>,
-    registry: &dependency_sets::Registry,
+    chosen: &Chosen,
     guard: Option<&ApplyGuard>,
     verbose: bool,
 ) -> i32 {
@@ -63,14 +63,7 @@ pub(super) fn execute_configured(
         err,
         ..
     } = env;
-    let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
-        Ok(resolved) => resolved,
-        Err(error) => {
-            let code = dependency_sets_failed(invocation.output, out, err, &error);
-            return abandon(err, guard, workspace, code);
-        }
-    };
-    let summary = offline_summary(display_summary(&resolved, mode), invocation.offline);
+    let resolved = &chosen.targets;
     if invocation.output == dx_output::OutputMode::Json {
         if let Err(exit) = emit_built(
             out,
@@ -78,7 +71,15 @@ pub(super) fn execute_configured(
         ) {
             return abandon(err, guard, workspace, exit);
         }
-    } else if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{summary}")) {
+    } else if verbose && !resolved.is_empty() {
+        let summary = offline_summary(display_summary(resolved, mode), invocation.offline);
+        for line in core::iter::once(&summary).chain(&chosen.lock_lines) {
+            if let Err(exit) = check_stdout_write(writeln!(out, "{line}")) {
+                return abandon(err, guard, workspace, exit);
+            }
+        }
+    }
+    if let Err(exit) = chosen.emit_gaps(invocation.output, out) {
         return abandon(err, guard, workspace, exit);
     }
     let mut outcomes = Outcomes::default();
@@ -88,7 +89,7 @@ pub(super) fn execute_configured(
         startup: &invocation.bazel_startup_options,
     };
     let mut tools = UvTools::new(runner, &bazel, workspace, invocation.offline);
-    for target in &resolved {
+    for target in resolved {
         run_configured_target(
             &mut outcomes,
             target,
@@ -171,24 +172,17 @@ fn roll_back_failed(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Pat
 }
 
 fn settle_shared(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Path) {
-    let changed = guard.shared_changed(workspace);
     let failed: Vec<&str> = guard
         .sharing()
         .filter(|name| outcomes.failed(name))
         .collect();
-    if changed.is_empty() || failed.is_empty() {
-        return;
-    }
-    let summary = if failed.len() == guard.sharing().count() {
-        guard.restore_shared(workspace).summary()
-    } else {
-        Some(format!(
-            "{} (keeps this run's edits for the updated sets; check it with `git diff`)",
-            changed.join(", ")
-        ))
-    };
-    if let Some(text) = summary {
-        for name in failed {
+    let whole = (failed.len() == guard.sharing().count())
+        .then(|| guard.restore_shared(workspace).summary());
+    for name in failed {
+        let note = whole
+            .clone()
+            .unwrap_or_else(|| guard.restore_installs(workspace, name));
+        if let Some(text) = note {
             outcomes.note(name, &text);
         }
     }
@@ -494,9 +488,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         | dependency_sets::DependencySetsError::InvalidManifest { .. }
         | dependency_sets::DependencySetsError::DuplicateName { .. }
         | dependency_sets::DependencySetsError::ConflictingOwnership { .. }
-        | dependency_sets::DependencySetsError::UnknownSelector { .. }
         | dependency_sets::DependencySetsError::InvalidPackage { .. }
-        | dependency_sets::DependencySetsError::NoOwningSet { .. }
         | dependency_sets::DependencySetsError::MissingFile { .. }
         | dependency_sets::DependencySetsError::OutsideWorkspace { .. }
         | dependency_sets::DependencySetsError::StaleLock { .. }

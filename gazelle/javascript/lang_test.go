@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
@@ -531,6 +532,28 @@ func binaries(file *rule.File) map[string]*rule.Rule {
 	return found
 }
 
+func TestUpdatesABinaryThatNamesItsLibraryByTheFullLabel(t *testing.T) {
+	for _, main := range []string{"tool.js", ":tool.js", "//pkg/demo:tool.js"} {
+		found := binaries(regenerate(t, map[string]string{"tool.js": "#!/usr/bin/env node\nconsole.log(1);\n"}, `javascript_library(
+    name = "tool",
+    srcs = ["tool.js"],
+)
+
+javascript_binary(
+    name = "tool_bin",
+    data = ["//pkg/demo:tool"],
+    main = "`+main+`",
+)
+`))
+		if len(found) != 1 || found["tool_bin"] == nil {
+			t.Fatalf("main %q: binaries = %v, want only tool_bin", main, found)
+		}
+		if got := found["tool_bin"].AttrString("main"); got != "tool.js" {
+			t.Errorf("main %q: tool_bin main = %q, want tool.js", main, got)
+		}
+	}
+}
+
 func TestMergeStaleCleansBinary(t *testing.T) {
 	sources := map[string]string{"greet.js": "export const x = 1;\n", "main.js": "import { x } from \"./greet\";\n"}
 	readme := binaries(regenerate(t, sources, `javascript_binary(
@@ -987,6 +1010,35 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 			fixture.WantErrors(t, l.Errors(), tc.want...)
 			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
 				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
+	}
+}
+
+func TestLockThatCannotBeReadIsNotAbsent(t *testing.T) {
+	const lock = "pnpm-lock.yaml"
+	for name, place := range map[string]func(t *testing.T, path string){
+		"dangling link":  func(t *testing.T, path string) { linktest.Link(t, "missing", path) },
+		"link to itself": func(t *testing.T, path string) { linktest.Link(t, lock, path) },
+		"folder": func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			place(t, filepath.Join(root, lock))
+			cfg := config.New()
+			cfg.RepoRoot = root
+			configured := newLang()
+			configured.Configure(cfg, "", nil)
+			fixture.WantErrors(t, configured.Errors(), "("+lock+")")
+			generated := newLang()
+			result := generated.GenerateRules(language.GenerateArgs{Config: cfg, Dir: root})
+			fixture.WantErrors(t, generated.Errors(), "("+lock+")")
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %v beside a lock that cannot be read", result.Gen)
 			}
 		})
 	}

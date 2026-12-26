@@ -56,10 +56,7 @@ func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (
 	if args.File == nil || args.Config == nil {
 		return func() {}
 	}
-	original := make(map[string]string)
-	for _, kind := range slices.Backward(slices.Sorted(maps.Keys(kinds))) {
-		original[mappedKind(args.Config.KindMap, kind)] = kind
-	}
+	original := writtenKinds(args.Config, kinds)
 	written := args.File.Rules
 	args.File.Rules = slices.Clone(written)
 	for i, r := range written {
@@ -67,7 +64,11 @@ func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (
 		if !aliased {
 			wrapped = r.Kind()
 		}
-		if kind, ok := original[wrapped]; ok && kind != r.Kind() {
+		kind, ok := original[wrapped]
+		if foreign, taken := foreignKind(args.Config, args.File, r.Kind()); ok && taken {
+			kind = foreign
+		}
+		if ok && kind != r.Kind() {
 			unmapped := *r
 			unmapped.SetKind(kind)
 			args.File.Rules[i] = &unmapped
@@ -348,15 +349,6 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 	})
 }
 
-func CoveredBinary(file *rule.File, kind, want string, covers func(*rule.Rule) bool) bool {
-	if file == nil {
-		return false
-	}
-	return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == kind && r.Name() != want && covers(r)
-	})
-}
-
 func ExportedFiles(file *rule.File) map[string]bool {
 	files := make(map[string]bool)
 	if file == nil {
@@ -559,18 +551,19 @@ type ManifestError struct {
 }
 
 func (e *ManifestError) Error() string {
-	return "cannot read the manifest: " + e.Err.Error() + " (" + e.Path + ")"
+	return fmt.Sprintf("cannot read the manifest: %v; make this file readable or correct it, then run Gazelle again (%s)", pathCause(e.Err), e.Path)
 }
 
 func (e *ManifestError) Unwrap() error { return e.Err }
 
-func FailManifest(rep Reporter, languageName string, err error) {
+func (e *ManifestError) Package() PackageRef { return InPackage(packageDir(e.Path)) }
+
+func FailManifest(rep Reporter, err error) {
 	pkg := UnknownPackage
 	if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
-		dir, _ := path.Split(manifest.Path)
-		pkg = InPackage(strings.TrimSuffix(dir, "/"))
+		pkg = manifest.Package()
 	}
-	rep.Fail(pkg, "%s: %v", languageName, err)
+	rep.Fail(pkg, "%v", err)
 }
 
 func ReadManifest(repoRoot, rel string, parse func(content []byte) error) error {
@@ -698,23 +691,35 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		}
 		return name
 	})
+	owners := FileOwners(args, kinds)
 	binaries := make(generatedBinaries)
 	if spec.Binaries != nil {
 		binaries = spec.generatedBinaries(args, kinds)
 	}
 	if len(sources) > 0 || len(headers) > 0 || len(binaries) > 0 {
-		claimed := handwrittenSources(args.File, kinds, spec.binaryKind, func(kind, name string) bool {
-			if spec.binaryKind(kind) {
-				return binaries.named(name)
+		tests := generatedTestNames(args.File, spec.Tests)
+		elsewhere := func(o Owner) bool {
+			_, managed := kinds[o.Kind]
+			switch {
+			case !o.Ours():
+				return false
+			case !managed:
+				return true
+			case o.Attr == "main" && !spec.binaryKind(o.Kind):
+				return false
+			case spec.Tests != nil && spec.Tests.generatedKind(o.Kind) && !tests[o.Name]:
+				return true
+			case spec.binaryKind(o.Kind):
+				return !binaries.named(o.Name)
 			}
-			return !spec.OwnsByName || name == libName()
-		})
-		for src := range handwrittenTestSources(args.File, spec.Tests) {
-			claimed[src] = true
+			return spec.OwnsByName && o.Name != libName()
 		}
-		maps.DeleteFunc(binaries, func(src string, _ ExistingBinary) bool { return claimed[src] })
-		sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
-		headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
+		claimed := func(file string) bool {
+			return !owners.placeable(file) || slices.ContainsFunc(owners.Of(file), elsewhere)
+		}
+		maps.DeleteFunc(binaries, func(src string, _ ExistingBinary) bool { return claimed(src) })
+		sources = slices.DeleteFunc(sources, claimed)
+		headers = slices.DeleteFunc(headers, claimed)
 	}
 	sort.Strings(sources)
 	sort.Strings(headers)
@@ -746,7 +751,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	var lib dirLibrary
 	if hasLib {
 		var ok bool
-		lib, ok = generateDirLibrary(args, spec, sources, headers, binaries, rep)
+		lib, ok = generateDirLibrary(args, spec, owners, sources, headers, binaries, rep)
 		if !ok {
 			return language.GenerateResult{}
 		}
@@ -755,7 +760,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	owned := make(map[string]bool)
 	var named []*rule.Rule
 	if spec.Tests != nil {
-		owned = testOwners(args.File, args.OtherGen, spec.Tests, tests)
+		owned = testOwners(args, owners, spec.Tests, tests)
 		for _, src := range tests {
 			if name, err := spec.Tests.Name(src); err == nil && !owned[src] {
 				named = append(named, rule.NewRule(spec.Tests.Kind, name))
@@ -970,63 +975,6 @@ type dirLibrary struct {
 	launchable map[string]bool
 }
 
-func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, binary func(kind string) bool, regenerated func(kind, name string) bool) map[string]bool {
-	named := make(map[string]bool)
-	if file == nil || file.File == nil {
-		return named
-	}
-	build.Walk(file.File, func(x build.Expr, _ []build.Expr) {
-		call, ok := x.(*build.CallExpr)
-		if !ok {
-			return
-		}
-		attrs := []string{"srcs", "hdrs", "moc_hdrs", "main"}
-		if fn, fnOK := call.X.(*build.Ident); fnOK {
-			if _, owned := kinds[fn.Name]; owned {
-				if regenerated(fn.Name, ruleName(call)) {
-					return
-				}
-				if !binary(fn.Name) {
-					attrs = []string{"srcs", "hdrs", "moc_hdrs"}
-				}
-			} else if fn.Name == "filegroup" {
-				return
-			}
-		}
-		for _, arg := range call.List {
-			assign, assignOK := arg.(*build.AssignExpr)
-			if !assignOK {
-				continue
-			}
-			key, assignOK := assign.LHS.(*build.Ident)
-			if !assignOK || !slices.Contains(attrs, key.Name) {
-				continue
-			}
-			for _, src := range ExprSources(file, assign.RHS) {
-				if name, local := LocalSource(file.Pkg, src); local {
-					named[name] = true
-				}
-			}
-		}
-	})
-	return named
-}
-
-func ruleName(call *build.CallExpr) string {
-	for _, arg := range call.List {
-		assign, ok := arg.(*build.AssignExpr)
-		if !ok {
-			continue
-		}
-		if key, keyOK := assign.LHS.(*build.Ident); keyOK && key.Name == "name" {
-			if s, sOK := assign.RHS.(*build.StringExpr); sOK {
-				return s.Value
-			}
-		}
-	}
-	return ""
-}
-
 func exportedFiles(file *rule.File) map[string]bool {
 	exported := make(map[string]bool)
 	if file == nil {
@@ -1047,54 +995,6 @@ func exportedFiles(file *rule.File) map[string]bool {
 	return exported
 }
 
-func mainOwners(file *rule.File, kind string) map[string]bool {
-	owned := exportedFiles(file)
-	if file == nil || kind == "" {
-		return owned
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != kind {
-			continue
-		}
-		for _, src := range LocalSources(file, r, "srcs") {
-			owned[src] = true
-		}
-		if main := r.AttrString("main"); main != "" {
-			owned[strings.TrimPrefix(main, ":")] = true
-		}
-	}
-	return owned
-}
-
-func ExistingLibraryName(file *rule.File, kind string, sources []string) (string, bool) {
-	if file == nil {
-		return "", false
-	}
-	have := make(map[string]bool, len(sources))
-	for _, src := range sources {
-		have[src] = true
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != kind {
-			continue
-		}
-		named := false
-		for _, src := range ExprSources(file, r.Attr("srcs")) {
-			name, _ := LocalSource(file.Pkg, src)
-			if have[path.Clean(name)] {
-				named = true
-			} else if name == src {
-				named = false
-				break
-			}
-		}
-		if named {
-			return r.Name(), true
-		}
-	}
-	return "", false
-}
-
 func dirLibraryName(args language.GenerateArgs, spec SingleDirSpec) (string, error) {
 	if args.Rel != "" {
 		name, err := spec.DirName(args.Rel)
@@ -1108,14 +1008,16 @@ func dirLibraryName(args language.GenerateArgs, spec SingleDirSpec) (string, err
 	return name + spec.NameSuffix, err
 }
 
-func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources, headers []string, binaries generatedBinaries, rep Reporter) (dirLibrary, bool) {
+func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *Owners, sources, headers []string, binaries generatedBinaries, rep Reporter) (dirLibrary, bool) {
 	name, err := dirLibraryName(args, spec)
 	if err != nil {
 		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 		return dirLibrary{}, false
 	}
 	var mains []mainSource
-	owned := mainOwners(args.File, spec.MainRule)
+	owned := owners.Where(func(o Owner) bool {
+		return o.Ours() && o.Kind == spec.MainRule && (o.Attr == "srcs" || o.Attr == "main")
+	})
 	skipped := make(map[string]bool)
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)

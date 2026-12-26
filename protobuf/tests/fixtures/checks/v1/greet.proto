@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package protobuf.tests.fixtures.checks.v1;
+
+// Greeting is a message addressed to one reader.
+message Greeting {
+  // text is the greeting body.
+  string text = 1;
+}

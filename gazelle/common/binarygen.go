@@ -1,6 +1,7 @@
 package common
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -103,14 +104,11 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 	if args.File == nil || spec.Binaries == nil || spec.Binaries.MainClass {
 		return found
 	}
-	owners := make(map[string]int)
+	owners := FileOwners(args, kinds)
 	entries := NewEntries(args, kinds)
 	for _, r := range args.File.Rules {
 		if !spec.binaryKind(r.Kind()) {
 			continue
-		}
-		for _, src := range LocalSources(args.File, r, spec.Binaries.sourceAttr()) {
-			owners[src]++
 		}
 		src, shaped := spec.Binaries.source(args.File, r)
 		if !shaped || r.ShouldKeep() || !spec.IsSource(src) {
@@ -123,11 +121,11 @@ func (spec SingleDirSpec) generatedBinaries(args language.GenerateArgs, kinds ma
 			found[src] = ExistingBinary{Rule: r, Edited: edited}
 		}
 	}
-	for src, count := range owners {
-		if count > 1 {
-			delete(found, src)
-		}
-	}
+	maps.DeleteFunc(found, func(src string, existing ExistingBinary) bool {
+		return slices.ContainsFunc(owners.Of(src), func(o Owner) bool {
+			return o.Ours() && spec.binaryKind(o.Kind) && o.Attr == spec.Binaries.sourceAttr() && o.Name != existing.Rule.Name()
+		})
+	})
 	return found
 }
 

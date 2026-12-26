@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//qt:defs.bzl", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
-load(":quality.bzl", "qt_format_subject", "qt_lint_subject")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests")
+load(":quality.bzl", "qt_check_subject", "qt_format_subject", "qt_lint_subject")
 
 # gazelle:exclude greet.cc
 # gazelle:exclude greet.h
@@ -116,6 +116,21 @@ dx_conformance_suite(
         "binary": ":runfiles_hello",
         "data": "data.txt",
         "expected": "hello runfiles",
+    },
+)
+
+dx_quality_error_tests(
+    name = "qt_platform_check",
+    lang = "qt",
+    quality = {
+        "format_dirty": ":format_dirty.format",
+        "format_source": "FormatDirty.qml",
+        "format_subject": qt_check_subject,
+        "lint_dirty": ":lint_dirty.lint",
+        "lint_line": 4,
+        "lint_rule": "unqualified",
+        "lint_source": "LintDirty.qml",
+        "lint_subject": qt_check_subject,
     },
 )
 

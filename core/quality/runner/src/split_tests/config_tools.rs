@@ -4,7 +4,7 @@ use super::fixtures::{
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, StdoutTo};
-use quality_result::proto::QualityResult;
+use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::fs;
 use std::path::Path;
@@ -299,7 +299,7 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
 }
 
 #[test]
-fn shell_tools_read_a_file_without_an_extension_only_when_its_shebang_names_a_shell() {
+fn shell_tools_name_a_file_without_an_extension_unless_its_shebang_names_a_shell() {
     for (id, capability) in [("shellcheck", "lint"), ("shfmt", "format")] {
         let shell = Tool {
             class: "shell",
@@ -333,7 +333,22 @@ fn shell_tools_read_a_file_without_an_extension_only_when_its_shebang_names_a_sh
         none.convergence = Convergence::Stable;
         none.rounds = 1;
         let result = parsed(&binary, &none).unwrap();
-        assert!(result.initial_diagnostics.is_empty(), "{id}: {result:?}");
+        let named: Vec<_> = result
+            .initial_diagnostics
+            .iter()
+            .map(|found| {
+                (
+                    found.path.as_str(),
+                    found.rule_id.as_str(),
+                    found.severity(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            [("bin/elf", "not-a-shell-script", Severity::Info)],
+            "{id}: {result:?}"
+        );
     }
 }
 

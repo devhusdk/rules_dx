@@ -64,6 +64,7 @@ type SingleLangSpec struct {
 	PathIdentity        bool
 	IsImportSource      func(name string) bool
 	IsTestSource        func(name string) bool
+	Places              func(name string) bool
 	IsStdLib            func(name string) bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
@@ -133,8 +134,8 @@ func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 	l.ignores = append(l.ignores, declared...)
 	c.Exts[l.spec.LanguageName] = &IgnoreConfig{Ignores: MergeIgnores(InheritedIgnores(c, l.spec.LanguageName), declared)}
 	if l.spec.External != "" {
-		for _, msg := range ConfigureExternal(c, rel, f) {
-			l.fail(InPackage(rel), "%s", msg)
+		for _, failure := range ConfigureExternal(c, rel, f) {
+			l.fail(failure.Package, "%s", failure.Message)
 		}
 	}
 	if l.spec.ConfigureExt != nil {
@@ -287,6 +288,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 			return language.GenerateResult{}
 		}
 	}
+	args.RegularFiles = l.placeable(args)
 	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
@@ -300,6 +302,20 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 		}
 	}
 	return result
+}
+
+func (l *SingleLang) placeable(args language.GenerateArgs) []string {
+	places := l.spec.Places
+	if places == nil {
+		places = func(name string) bool {
+			return l.spec.IsImportSource != nil && l.spec.IsImportSource(name) || l.spec.IsTestSource != nil && l.spec.IsTestSource(name)
+		}
+	}
+	placed := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !places(name) })
+	left := Placeable(args, l.spec.Kinds, placed)
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
+		return places(name) && !slices.Contains(left, name)
+	})
 }
 
 type discardReporter struct{ failed bool }

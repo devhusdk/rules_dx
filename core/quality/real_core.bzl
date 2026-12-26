@@ -13,7 +13,7 @@ load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupporte
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "lists_findings", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
 
-visibility(["//android/...", "//ansible/...", "//avro/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//flatbuffers/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//thrift/...", "//zig/...", "@dx_quality//..."])
+visibility(["//android/...", "//ansible/...", "//avro/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//flatbuffers/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//thrift/...", "//zig/...", "@dx_quality//..."])
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
@@ -1319,6 +1319,19 @@ def _plain_stages(target, ctx, capability):
     paths = {class_id: sorted(found.keys()) for class_id, found in sources.items()}
     return (resolve_pipeline(sorted(paths.keys()), paths, capability, ctx.attr._policy[QualityPolicyInfo].selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS), paths)
 
+DxCheckToolsInfo = provider(
+    doc = "What a check target checks, whatever tools the policy selects.",
+    fields = {
+        "classes": "sorted class ids of the sources of the checked target",
+        "runs": "tool to the classes that the check can run it on",
+        "suffixes": "shard to the suffix of its result file",
+    },
+)
+
+def real_run_classes(capability, members):
+    """Maps each tool that the members run for the capability to the classes they run it on together."""
+    return _run_classes(_bundle_shards(capability, members))
+
 def _run_classes(pairs):
     """Maps each tool of the shards to the classes they run it on together."""
     classes = {}
@@ -1335,15 +1348,15 @@ def _claimed_paths(recognizers, target, ctx):
     return {f.short_path: True for sources in known for f in sources.files} if known else None
 
 def _require_tools(run_classes, recognizers, target, ctx, capability, what):
-    """Fails when the policy selects a tool for a source of the target and no member of its check runs the tool on the class of that source. A tool config that the checked target hints is none of its sources."""
+    """Fails when the policy selects a tool for a source of the target and no member of its check runs the tool on the class of that source, and returns the classes of the sources. A tool config that the checked target hints is none of its sources."""
     if DxNativeConfigInfo in target:
-        return
+        return []
     if QualitySourcesInfo in target and target.label.repo_name == "":
-        (stages, direct_files, _) = _shared_stages(target, capability)
-        paths = {class_id: [f.short_path for f in files] for class_id, files in (direct_files or {}).items()}
+        stages = _shared_stages(target, capability)[0]
+        paths = {class_id: [f.short_path for f in files] for class_id, files in target[RealClassInfo].direct_files.items()}
     else:
         (stages, paths) = _plain_stages(target, ctx, capability)
-        claimed = _claimed_paths(recognizers, target, ctx) if stages else None
+        claimed = _claimed_paths(recognizers, target, ctx) if paths else None
         if claimed != None:
             paths = {class_id: [path for path in found if path in claimed] for class_id, found in paths.items()}
     missing = []
@@ -1354,6 +1367,7 @@ def _require_tools(run_classes, recognizers, target, ctx, capability, what):
             missing.append(stage["tool"] + " for " + ", ".join(sources))
     if len(missing) > 0:
         fail(what + ": the policy selects " + "; ".join(missing) + ", but no member of the " + capability + " check runs it; add the member of the tool to the checks of this rule")
+    return sorted([class_id for class_id, found in paths.items() if found])
 
 def _unrecognized_paths(pairs, tools, target, ctx, capability, what):
     """Returns the source files of a plain target that the capability would check if a dx rule owned them, but that no shard checks."""
@@ -1418,6 +1432,7 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
     live = _live_pairs(pairs)
     tools = REAL_ADAPTERS.keys() if require_tools else _union_unique([shard["tools"] for shard in shards])
     run_classes = _run_classes(pairs) if require_tools else {}
+    suffixes = {shard["shard"]: shard["suffix"] for shard in shards} if require_tools else {}
     unrecognized_stem = "-real-" + capability + (shards[0]["suffix"] if shards else "")
 
     def _impl(target, ctx):
@@ -1425,8 +1440,10 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
         splits = []
         run = _target_pairs(live, target, ctx, capability)
         what = "real_aspect (" + str(target.label) + ")"
+        checked = []
         if require_tools:
-            _require_tools(run_classes, recognizers, target, ctx, capability, what)
+            classes = _require_tools(run_classes, recognizers, target, ctx, capability, what)
+            checked = [DxCheckToolsInfo(classes = classes, runs = run_classes, suffixes = suffixes)]
         for (cfg, shard_name) in run:
             found += _shard_impl(cfg, shard_name, target, ctx, splits, what)
         for unsafe_fixes in [False, True]:
@@ -1435,7 +1452,7 @@ def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = Fal
                 found += _split_actions(ctx, batch)
         found += _unrecognized_groups(_unrecognized_paths(run, tools, target, ctx, capability, what), target, ctx, unrecognized_stem)
         found = [OutputGroupInfo(**real_merged_output_groups(found))]
-        return _follow_crate(found, ctx) if follows_crate else found
+        return (_follow_crate(found, ctx) if follows_crate else found) + checked
 
     return aspect(
         implementation = _impl,

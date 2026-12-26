@@ -1,0 +1,10 @@
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+# dx: written once, yours to edit
+
+protobuf_library(
+    name = "my_project_proto",
+    srcs = ["greet.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)

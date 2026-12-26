@@ -1,14 +1,12 @@
 """Tests that the members of a language run every tool a policy can select for its sources."""
 
-load("//cc/private/quality:cc.bzl", "C_MEMBER")
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//go/private/quality:checks.bzl", "GO_AND_C_MEMBERS", "GO_MEMBERS")
-load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_MEMBER = "MEMBER")
-load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
+load(":adapters.bzl", "REAL_CLASS_TO_FAMILY", "uncovered_tools", "unneeded_tools")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
-load(":families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER")
+load(":real_core.bzl", "real_member", "real_run_classes")
+load(":sources.bzl", "CAPABILITIES")
 
 visibility(["//core/quality/tests/all_languages"])
 
@@ -17,6 +15,8 @@ def _own(family):
     return FAMILY_MEMBERS[QUALITY_MEMBERS[family]["bzl"]]
 
 _SHARED = [BIOME_MEMBER, _own("core"), _own("text")]
+
+_PRETTIER_REDOCLY_MEMBER = real_member(_own("javascript").cfg, shards = ["real_js_prettier_format", "real_js_redocly_lint"])
 
 _BORROWED = {
     "api_spec": [_PRETTIER_REDOCLY_MEMBER],
@@ -38,7 +38,6 @@ _BORROWED = {
     "objc": [_own("cc")],
     "php": [_PRETTIER_REDOCLY_MEMBER],
     "pkl": [_own("java")],
-    "protobuf": [_PROTOBUF_MEMBER],
     "rst": [DOCSTRFMT_MEMBER, VALE_MEMBER],
     "xml": [_PRETTIER_REDOCLY_MEMBER],
 }
@@ -48,32 +47,13 @@ _MEMBERS = {
     for family in REAL_CLASS_TO_FAMILY.values()
 }
 
-def _runs(member, capability, tool, class_id):
-    """Reports whether a shard of the member runs the tool on the class for the capability."""
-    shards = member.cfg.shards
-    return class_id in member.cfg.tool_classes.get(tool, [class_id]) and any([
-        shards[name]["capability"] == capability and tool in shards[name]["tools"]
-        for name in (member.shards if member.shards != None else shards)
-    ])
-
 def _uncovered(family, members):
     """Lists each tool and class of the family that a policy can select but none of the members runs."""
     return [
-        ":".join([family, capability, tool, class_id])
-        for tool, capabilities in REAL_ADAPTERS.items()
-        for capability, classes in capabilities.items()
-        for class_id in classes
-        if REAL_CLASS_TO_FAMILY[class_id] == family and not any([_runs(member, capability, tool, class_id) for member in members])
+        family + ":" + gap
+        for capability in CAPABILITIES
+        for gap in uncovered_tools(capability, [family], real_run_classes(capability, members))
     ]
-
-def _unneeded(family, members):
-    """Lists the tools of the members that run on no class of the family."""
-    return sorted([
-        tool
-        for member in members
-        for tool in member.cfg.tools
-        if not any([REAL_CLASS_TO_FAMILY[class_id] == family for classes in REAL_ADAPTERS[tool].values() for class_id in classes])
-    ])
 
 def member_coverage_unit_tests(name):
     starlark_test(
@@ -86,19 +66,9 @@ def member_coverage_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "the checks of the Go macros run every tool of their sources",
-                _uncovered("go", GO_MEMBERS) + _uncovered("go", GO_AND_C_MEMBERS) + _uncovered("cc", GO_AND_C_MEMBERS),
-                [],
-            ),
-            expect_equal(
-                "the C tools of the Go macros load no tool of another language",
-                _unneeded("cc", [C_MEMBER]),
-                [],
-            ),
-            expect_equal(
                 "a tool that no source of the family needs is reported",
-                _unneeded("cc", [_own("cc")]),
-                sorted([tool for tool in _own("cc").cfg.tools if tool not in C_MEMBER.cfg.tools]),
+                unneeded_tools(["avro"], real_run_classes("format", [_own("yaml")])),
+                ["yamlfmt"],
             ),
             expect_equal(
                 "a list that lacks the member of an optional tool is reported",

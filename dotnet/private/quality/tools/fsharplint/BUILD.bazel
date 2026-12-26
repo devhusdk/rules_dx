@@ -1,5 +1,6 @@
 load("@rules_dotnet//dotnet:defs.bzl", "fsharp_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//core:defs.bzl", "shell_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dotnet/private/deps:framework.bzl", "DOTNET_TOOL_FRAMEWORK", "framework_pinned")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -37,15 +38,12 @@ real_source_target(
     tags = ["corpus"],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "fsharplint.sh",
     ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
+    tags = ["no-format"],
 )
 
 module_srcs(name = "module_srcs")

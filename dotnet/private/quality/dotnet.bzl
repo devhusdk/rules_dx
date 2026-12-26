@@ -3,12 +3,12 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "FscUnsupportedInfo", "fsc_aspect")
-load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "is_analyzer", "is_csharp_compilation", "roslyn_aspect")
+load("//dotnet/private/quality:roslyn.bzl", "CSharpAnalyzerInfo", "RoslynInfo", "is_csharp_compilation", "roslyn_aspect")
 
-visibility(["//core/quality/testdata", "//csharp/private", "//fsharp/private", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//csharp/private", "//csharp/tests", "//fsharp/private", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "csharpier": {
@@ -34,16 +34,6 @@ TOOLS = {
     "roslyn": {
         "kind": "upstream",
         "resources": "heavy",
-    },
-}
-
-SHARD_SPECS = {
-    "real_dotnet_lint": {
-        "requires": [roslyn_aspect],
-    },
-    "real_dotnet_typecheck": {
-        "doc": "Additive C#/F# typecheck family aspect (csc and fsc compiler diagnostics).",
-        "requires": [fsc_aspect, roslyn_aspect],
     },
 }
 
@@ -84,7 +74,7 @@ def _fsharplint_hook(target, ctx, _resolved, _capability, what, _shared):
 
 def _csharp_compile_hook(tool):
     def _hook(target, ctx, resolved, capability, what, shared):
-        if is_csharp_compilation(ctx.rule.attr) and is_analyzer(ctx.rule.attr):
+        if CSharpAnalyzerInfo in target:
             return without(resolved, tool, "the target is a compiler analyzer")
         return _roslyn_hook(target, ctx, resolved, capability, what, shared)
 
@@ -134,16 +124,31 @@ def _dotnet_sources(_target, ctx):
 
 RECOGNIZER = _dotnet_sources
 
-_CFG = real_config(
-    tools = TOOLS,
-    shard_specs = SHARD_SPECS,
-    shard = "dotnet",
-    hook_order = HOOK_ORDER,
-    context_hooks = HOOKS,
-    source_recognizers = [RECOGNIZER],
-)
+_COMPILE_ASPECTS = {
+    "real_dotnet_lint": {"roslyn": roslyn_aspect},
+    "real_dotnet_typecheck": {"csc": roslyn_aspect, "fsc": fsc_aspect},
+}
+
+def _config(tools):
+    return real_config(
+        tools = tools,
+        shard_specs = {
+            shard: {"requires": [compile_aspect for tool, compile_aspect in aspects.items() if tool in tools]}
+            for shard, aspects in _COMPILE_ASPECTS.items()
+        },
+        shard = "dotnet",
+        hook_order = [tool for tool in HOOK_ORDER if tool in tools],
+        context_hooks = {tool: hook for tool, hook in HOOKS.items() if tool in tools},
+        source_recognizers = [RECOGNIZER],
+    )
+
+_CFG = _config(TOOLS)
 
 MEMBER = real_member(_CFG)
+
+CSHARP_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["csharp"])))
+
+FSHARP_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["fsharp"])))
 
 real_dotnet_format_aspect = real_make_aspect(_CFG, "real_dotnet_format")
 

@@ -9,6 +9,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_update",
     srcs = [
+        "src/chosen.rs",
         "src/dep_edit.rs",
         "src/github.rs",
         "src/guard.rs",
@@ -22,6 +23,7 @@ rust_library(
         "src/update_consumer.rs",
         "src/update_graph.rs",
         "src/update_outdated.rs",
+        "src/update_peers.rs",
         "src/update_pr/child_exits.rs",
         "src/update_pr/command.rs",
         "src/update_pr/export.rs",
@@ -65,6 +67,7 @@ rust_library(
 rust_test(
     name = "dx_exec_update_test",
     srcs = [
+        "src/chosen.rs",
         "src/dep_edit.rs",
         "src/github.rs",
         "src/github_tests.rs",
@@ -84,6 +87,7 @@ rust_test(
         "src/update_consumer_tests.rs",
         "src/update_graph.rs",
         "src/update_outdated.rs",
+        "src/update_peers.rs",
         "src/update_pr/child_exits.rs",
         "src/update_pr/command.rs",
         "src/update_pr/export.rs",

@@ -167,13 +167,14 @@ rust_library(
     visibility = ANALYSIS_TEST_PACKAGES,
     deps = [
         ":prebuilt_guard",
+        ":repo_owners",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested_core",
+        "@dx_crates//serde_json",
     ],
 )
 
 COLD_START_LISTS = [
-    "cold_start/go.txt",
     "cold_start/java.txt",
     "cold_start/java_check.txt",
     "cold_start/rust.txt",

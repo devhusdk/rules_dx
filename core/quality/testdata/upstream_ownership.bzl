@@ -124,6 +124,10 @@ subject //core/quality/testdata:upstream_shell_extensionless_subject
 field error=(none)
 field ownership=shell:extensionless_dirty
 field recognized=True
+subject //core/quality/testdata:upstream_shell_library_extensionless_subject
+field error=(none)
+field ownership=shell:extensionless_dirty
+field recognized=True
 subject //core/quality/testdata:upstream_shell_library_subject
 field error=(none)
 field ownership=shell:clean.sh

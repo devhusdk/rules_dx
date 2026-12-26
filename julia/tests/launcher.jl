@@ -39,6 +39,11 @@ function refuse_fixed_addresses()
     end
 end
 
+function print_heap_addresses()
+    address(size) = UInt(pointer_from_objref(Ref(ntuple(identity, size))))
+    foreach(println ∘ address, 1:64)
+end
+
 if mode == "files"
     for args in ([root], ["--sysimage=sys.so", root])
         println(first(make_launcher(args, root, pwd())))
@@ -90,8 +95,7 @@ elseif mode == "libraries"
         library == C_NULL && error("DX_LIBRARY cannot be loaded")
     end
     fixed_heap_addresses!()
-    address(size) = UInt(pointer_from_objref(Ref(ntuple(identity, size))))
-    foreach(println ∘ address, 1:64)
+    print_heap_addresses()
     flush(stdout)
     ccall(:_exit, Cvoid, (Cint,), 0)
 elseif mode in ("heap", "ordinary")
@@ -101,7 +105,7 @@ elseif mode in ("heap", "ordinary")
     println(Sys.BINDIR)
     println(cglobal(:jl_options))
     println(unsafe_load(cglobal(:__libc_stack_end, Ptr{Cvoid})))
-    mode == "heap" && println(objectid(Ref(1)))
+    mode == "heap" && print_heap_addresses()
     flush(stdout)
     ccall(:_exit, Cvoid, (Cint,), 0)
 end

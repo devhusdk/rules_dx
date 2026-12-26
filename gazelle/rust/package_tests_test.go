@@ -65,10 +65,7 @@ func TestPackageTestOwners(t *testing.T) {
 		"a hand-written library compiles the file": {
 			files:    map[string]string{"a_test.rs": "#[test]\nfn t() {}\n"},
 			existing: []*rule.Rule{ruleWithSrcs(libraryKind, "a", "a_test.rs")},
-		},
-		"a macro call owns a file that does not load": {
-			files:    map[string]string{"a_test.rs": "mod absent;\n"},
-			existing: []*rule.Rule{ruleWithSrcs("wrapper_test", "a", ":a_test.rs")},
+			want:     []string{"a_test=a_test.rs"},
 		},
 		"a file group also names the file of a test": {
 			files:    map[string]string{"a_test.rs": "#[test]\nfn t() {}\n"},
@@ -110,6 +107,7 @@ func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
 	const lib = "#[cfg(test)]\nmod foo_test;\n"
 	crate := map[string]string{"lib.rs": lib, "foo_test.rs": "#[test]\nfn t() {}\n", "alone_test.rs": "#[test]\nfn t() {}\n"}
 	alone := []string{"alone_test=alone_test.rs"}
+	const suite = "load(\"@rules_rust//rust:defs.bzl\", \"rust_test_suite\")\n"
 	cases := map[string]struct {
 		files map[string]string
 		build string
@@ -131,8 +129,11 @@ func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
 		"a crate with a generated module": {
 			files: map[string]string{"lib.rs": "mod made;\n" + lib, "foo_test.rs": "#[test]\nfn t() {}\n"}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
 		},
-		"a suite of all tests":        {files: crate, build: `rust_test_suite(name = "demo", srcs = glob(["*_test.rs"]))`},
-		"a suite of a constant":       {files: crate, build: "TESTS = glob([\"*_test.rs\"])\nrust_test_suite(name = \"demo\", srcs = TESTS)"},
+		"a macro that dx cannot read": {
+			files: map[string]string{"a_test.rs": "mod absent;\n"}, build: "load(\":defs.bzl\", \"wrapper_test\")\nwrapper_test(name = \"a\", srcs = [\":a_test.rs\"])",
+		},
+		"a suite of all tests":        {files: crate, build: suite + `rust_test_suite(name = "demo", srcs = glob(["*_test.rs"]))`},
+		"a suite of a constant":       {files: crate, build: suite + "TESTS = glob([\"*_test.rs\"])\nrust_test_suite(name = \"demo\", srcs = TESTS)"},
 		"a loop over all tests":       {files: crate, build: `[rust_test(name = f, srcs = [f]) for f in glob(["*_test.rs"])]`},
 		"a loop that makes no tests":  {files: crate, build: `[genrule(name = f, srcs = [f], outs = [f + ".txt"]) for f in glob(["*_test.rs"])]`, want: alone},
 		"a check of all files":        {files: crate, build: `license_test(name = "demo", srcs = glob(["**/*"]))`, want: alone},

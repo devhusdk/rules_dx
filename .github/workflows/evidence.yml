@@ -130,6 +130,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Print disk at the start of the job
+        run: df -h
       - if: ${{ inputs.task != 'check' }}
         uses: ./.github/actions/setup-bazel
         with:
@@ -223,6 +225,9 @@ jobs:
       - name: Run the flutter_app interaction test on the emulator
         if: ${{ !cancelled() && inputs.android && matrix.platform == 'linux_x86_64' && steps.boot.outcome == 'success' }}
         run: bazel test --noshow_progress --test_output=all --strategy=TestRunner=sandboxed,local --//android:emulator_serial=emulator-5554 //flutter/tests/fixtures/flutter_app/apk:interaction_test
+      - name: Print disk at the end of the job
+        if: ${{ always() }}
+        run: df -h
       - name: Collect test logs
         if: ${{ always() && steps.inputs.outcome == 'success' }}
         run: python3 tools/ci/evidence/collect_test_logs.py

@@ -8,20 +8,19 @@
 # as are reset:<package>, which every C++ build loads because the llvm runtime
 # transitions reset a setting in it, and toolchains:<lang>, the types and
 # settings of the toolchains that rules_dx registers in every build.
-apple_support *  # every build fetches it, see go.txt
+apple_support *  # every build fetches it
 aspect_rules_jest build:astro build:javascript build:mdx build:svelte build:typescript build:vue  # the test rule of these languages runs Jest
 aspect_rules_js build:astro build:mdx build:svelte build:typescript build:vue check:astro check:mdx check:svelte check:typescript check:vue docs:astro docs:mdx docs:svelte docs:typescript docs:vue  # their targets are JavaScript libraries
-bazel_skylib *  # every build fetches it, see go.txt
+bazel_skylib *  # every build fetches it
 bazel_tools *  # part of Bazel
 dx_apple_xcode build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
 dx_lang_settings *  # generated from the languages of the repo, no download
 dx_langs *  # generated from the lang.json files, no download
 dx_platforms *  # generated from the host, no download
 dx_workspace *  # generated from the policy of the repo, no download
-llvm *  # every build fetches it, see go.txt
-protobuf docs:api_spec  # an api_spec library can be a proto_library
+llvm *  # every build fetches it
 rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
-rules_cc *  # every build fetches it, see go.txt
+rules_cc *  # every build fetches it
 rules_dart build:flutter docs:flutter  # Flutter is Dart
 rules_dotnet build:csharp build:fsharp check:csharp check:fsharp docs:csharp docs:fsharp  # the rule set of both languages
 rules_java build:android build:avro build:capnproto build:flatbuffers build:kotlin build:scala build:thrift check:kotlin check:scala docs:kotlin docs:scala  # these languages compile for the JVM or generate Java code

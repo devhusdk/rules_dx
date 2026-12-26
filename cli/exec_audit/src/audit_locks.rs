@@ -1,12 +1,10 @@
 use crate::audit_error::AuditError;
 use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
-use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use dx_adopt::cargo_paths::cargo_path_crates;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_adopt::dependency_sets::Registry;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_adopt::dependency_sets::STACK_LOCK;
 use dx_audit::locks;
@@ -60,35 +58,6 @@ impl LockPaths {
 }
 
 type ExpectedLock = Option<(&'static str, Option<&'static str>)>;
-
-#[inline]
-pub fn resolve_configured_audit_sets(
-    registry: &Registry,
-    scopes: &[String],
-) -> Result<Vec<ResolvedSet>, AuditError> {
-    let mut union: BTreeSet<String> = BTreeSet::new();
-    for scope in scopes {
-        if let Some(set) = registry.find(scope) {
-            union.extend([set.name.clone()]);
-            continue;
-        }
-        let owners = dependency_sets::owning_sets(registry, scope);
-        if owners.is_empty() {
-            return Err(AuditError::NoOwningSet {
-                scope: scope.clone(),
-                sets: registry.name_list(),
-            });
-        }
-        union.extend(owners.into_iter().map(str::to_owned));
-    }
-    let mut ordered = Vec::new();
-    for set in &registry.sets {
-        if union.contains(&set.name) {
-            ordered.push(ResolvedSet::of(set));
-        }
-    }
-    Ok(ordered)
-}
 
 fn read_workspace_text(workspace: &Path, rel: &str) -> Result<String, AuditError> {
     Ok(audit_policy::read_workspace_text(workspace, rel)?)

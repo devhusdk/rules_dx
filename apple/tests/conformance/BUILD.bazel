@@ -4,11 +4,12 @@ load("//apple:defs.bzl", "apple_ios_app", "apple_macos_app")
 # gazelle:exclude greet.rs
 # gazelle:exclude lint_dirty.m
 # gazelle:exclude main.m
+# gazelle:exclude typecheck_dirty.m
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_static_library")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_quality_error_tests", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "cc_format_subject", "cc_lint_subject")
 
 package(
@@ -44,6 +45,14 @@ apple_macos_app(
     name = "format_dirty",
     srcs = ["format_dirty.m"],
     bundle_id = "com.example.dxconformance.formatdirty",
+    tags = ["manual"],
+    version = "1.0",
+)
+
+apple_macos_app(
+    name = "typecheck_dirty",
+    srcs = ["typecheck_dirty.m"],
+    bundle_id = "com.example.dxconformance.typecheckdirty",
     tags = ["manual"],
     version = "1.0",
 )
@@ -92,6 +101,15 @@ dx_conformance_suite(
         "lint_source": "lint_dirty.m",
         "lint_subject": cc_lint_subject,
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "apple",
+    line = 1,
+    rule = "",
+    source = "typecheck_dirty.m",
+    target = ":typecheck_dirty.typecheck",
 )
 
 rust_static_library(

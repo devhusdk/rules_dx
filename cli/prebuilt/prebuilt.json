@@ -44,10 +44,10 @@
       }
     },
     "hlint": {
-      "release": "prebuilt-hlint-e5fd645e3d26",
+      "release": "prebuilt-hlint-d10f65447f1e",
       "sha256": {
         "linux_arm64": "3ff5fbcb18cd703e88fb6b7043098977849c518229bdf4b543d3967c6ff7393a",
-        "macos_arm64": "0447f0b3ed03e6846f75c92687e5a8386183d6400c344c3755cb1793ff5d18ab"
+        "macos_arm64": "3d1d441e30553f92762055723e0fb35d066559ba9770977901e86bfb502c8069"
       }
     },
     "julia_codegen": {
@@ -219,11 +219,11 @@
       }
     },
     "weeder": {
-      "release": "prebuilt-weeder-95a9dc875e90",
+      "release": "prebuilt-weeder-57a9cacff421",
       "sha256": {
         "linux_arm64": "ad3eb84d7061d2bc0c1ee537a769b485fb580bd6c5886bc4e75261b595356773",
         "linux_x86_64": "e37747daa2bfb4dc769b55939eb90c2cc9925c012cd71abfee6cd57135aa4804",
-        "macos_arm64": "16d711c50eb1f1fa57ce8a8607407b8effa32bc15deb19a6fa47b13868396222",
+        "macos_arm64": "682d026705df007b195cfeb756f5c709ba3ade8ea48cbcfc67920a98c7fd633d",
         "windows_x86_64": "8da7b2f808d376692f35fdfc64e878f3a37edd841927bfe6dfa3268cc4a54852"
       }
     },

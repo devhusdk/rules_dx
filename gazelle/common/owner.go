@@ -1,0 +1,788 @@
+package common
+
+import (
+	"cmp"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
+)
+
+//go:embed upstream.json
+var upstreamJSON []byte
+
+type upstreamFile struct {
+	module, pkg, name string
+}
+
+var upstreamRules = sync.OnceValue(func() map[upstreamFile]map[string]bool {
+	var table map[string]map[string]map[string]string
+	if err := json.Unmarshal(upstreamJSON, &table); err != nil {
+		panic(fmt.Errorf("upstream.json: %w", err))
+	}
+	rules := make(map[upstreamFile]map[string]bool, len(table))
+	for file, targets := range table {
+		from, err := label.Parse(file)
+		if err != nil {
+			panic(fmt.Errorf("upstream.json: %w", err))
+		}
+		symbols := make(map[string]bool)
+		for _, names := range targets {
+			for symbol := range names {
+				symbols[symbol] = true
+			}
+		}
+		rules[upstreamFile{from.Repo, from.Pkg, from.Name}] = symbols
+	}
+	return rules
+})
+
+var ownerAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "sig"}
+
+const (
+	embedAttr = "embed"
+	crateAttr = "crate"
+)
+
+type ownerClass int
+
+const (
+	notOwner ownerClass = iota
+	ourRule
+	thirdPartyRule
+	externalRule
+	unreadableCall
+	localMacro
+)
+
+const (
+	reasonThirdParty = "third_party"
+	reasonUnreadable = "unreadable"
+)
+
+type Owner struct {
+	Kind string
+	Name string
+	Attr string
+
+	class  ownerClass
+	macro  bool
+	rule   string
+	target string
+}
+
+func (o Owner) Ours() bool { return o.class == ourRule && !o.macro }
+
+func (o Owner) Covers(kind, name string) bool {
+	return !o.Ours() && (o.Name == name || o.target == name || o.rule == kind && o.class != externalRule)
+}
+
+func (o Owner) label() string {
+	if o.Name == "" {
+		return "a " + o.Kind
+	}
+	return fmt.Sprintf("%s %q", o.Kind, o.Name)
+}
+
+type Owners struct {
+	files  map[string][]Owner
+	embeds map[string][]Owner
+	crates map[string][]Owner
+	unread []Owner
+}
+
+func FileOwners(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Owners {
+	if args.File == nil || args.File.File == nil || args.Config == nil {
+		return &Owners{}
+	}
+	key := strings.Join(append([]string{args.Rel}, slices.Sorted(maps.Keys(kinds))...), "\x00")
+	return Cached(args.Config, "owners", key, func() *Owners {
+		f := newOwnerFinder(args, kinds)
+		in := starlarkScope{file: newStarlarkFile(args.Rel, args.File.File), vars: make(map[string]starlarkValue), top: true}
+		f.run(args.File.File.Stmt, in)
+		return f.owners
+	})
+}
+
+func (o *Owners) Of(file string) []Owner { return o.files[file] }
+
+func (o *Owners) OfCrate(target string) []Owner { return o.crates[target] }
+
+func (o *Owners) Where(match func(Owner) bool) map[string]bool {
+	files := make(map[string]bool)
+	for file, owners := range o.files {
+		if slices.ContainsFunc(owners, match) {
+			files[file] = true
+		}
+	}
+	return files
+}
+
+func (o *Owners) Names(file, kind string) (names []string, unnamed bool) {
+	for _, owner := range o.files[file] {
+		switch {
+		case !owner.Ours() || owner.Kind != kind:
+		case owner.Name == "":
+			unnamed = true
+		case !slices.Contains(names, owner.Name):
+			names = append(names, owner.Name)
+		}
+	}
+	return names, unnamed
+}
+
+func (o *Owners) Left(files []string, kind, conventional string) []string {
+	unread := o.Unread(kind, conventional)
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
+		names, unnamed := o.Names(file, kind)
+		return !slices.Contains(names, conventional) && (unread || unnamed || len(names) > 0 || len(o.Embedding(file, kind)) > 0)
+	})
+}
+
+func (o *Owners) Embedding(file, kind string) []Owner {
+	var embedding []Owner
+	for _, owner := range o.files[file] {
+		embedding = append(embedding, o.embedding(owner.target, kind)...)
+	}
+	return embedding
+}
+
+func (o *Owners) Embedded(target, kind string) bool { return len(o.embedding(target, kind)) > 0 }
+
+func (o *Owners) embedding(target, kind string) []Owner {
+	var found []Owner
+	seen := make(map[string]bool)
+	for queue := []string{target}; len(queue) > 0; queue = queue[1:] {
+		if queue[0] == "" || seen[queue[0]] {
+			continue
+		}
+		seen[queue[0]] = true
+		for _, owner := range o.embeds[queue[0]] {
+			queue = append(queue, owner.target)
+			if owner.Ours() && owner.Kind == kind {
+				found = append(found, owner)
+			}
+		}
+	}
+	return found
+}
+
+func (o *Owners) Unread(kind, conventional string) bool {
+	return slices.ContainsFunc(o.unread, func(owner Owner) bool {
+		return owner.Kind == kind && (owner.Name != conventional || owner.Attr == embedAttr) || o.Embedded(owner.target, kind)
+	})
+}
+
+func (o *Owners) Hidden(file, kind, conventional string) bool {
+	names, unnamed := o.Names(file, kind)
+	return len(names) == 0 && (unnamed || o.Unread(kind, conventional))
+}
+
+func (o *Owners) WithoutHidden(files []string, kind string, targetName func(file string) (string, error)) []string {
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
+		conventional, err := targetName(file)
+		return err == nil && o.Hidden(file, kind, conventional)
+	})
+}
+
+func (o *Owners) AppTargets(file *rule.File, kind, app, conventional string, srcs []string, appName func(*rule.Rule) string) []string {
+	var named, holders []string
+	if file != nil {
+		for _, r := range file.Rules {
+			if r.Kind() != kind {
+				continue
+			}
+			if appName(r) == app {
+				named = append(named, r.Name())
+			}
+			unread := slices.ContainsFunc(o.unread, func(owner Owner) bool { return owner.Kind == kind && owner.Name == r.Name() })
+			if unread || !slices.ContainsFunc(srcs, func(src string) bool {
+				names, _ := o.Names(src, kind)
+				return !slices.Contains(names, r.Name())
+			}) {
+				holders = append(holders, r.Name())
+			}
+		}
+	}
+	switch {
+	case len(named) > 0:
+		return named
+	case len(srcs) > 0 && len(holders) > 0:
+		return holders
+	}
+	return []string{conventional}
+}
+
+func (o *Owners) WithoutKept(file *rule.File) *Owners {
+	left := &Owners{files: make(map[string][]Owner, len(o.files)), embeds: o.embeds, crates: o.crates, unread: o.unread}
+	for name, owners := range o.files {
+		left.files[name] = slices.DeleteFunc(slices.Clone(owners), func(owner Owner) bool {
+			r := ExistingRule(file, owner.Kind, owner.Name)
+			return r != nil && r.ShouldKeep()
+		})
+	}
+	return left
+}
+
+func (o *Owners) Choose(files []string, kind, conventional string) (string, error) {
+	return o.choose(files, kind, conventional, func(owner Owner) (string, bool) {
+		return owner.Name, owner.Name != "" && owner.Ours() && owner.Kind == kind
+	})
+}
+
+func (o *Owners) Dependency(file, conventional string, kinds ...string) (string, error) {
+	for _, match := range []func(Owner) bool{
+		func(owner Owner) bool { return owner.class != externalRule && slices.Contains(kinds, owner.rule) },
+		func(owner Owner) bool { return owner.class == unreadableCall },
+	} {
+		name, err := o.choose([]string{file}, kinds[0], conventional, func(owner Owner) (string, bool) {
+			return owner.target, owner.target != "" && match(owner)
+		})
+		if name != "" || err != nil {
+			return name, err
+		}
+	}
+	var labels []string
+	for _, owner := range o.files[file] {
+		labels = append(labels, owner.label())
+	}
+	slices.Sort(labels)
+	return "", fmt.Errorf("%s is in %s, and no other target can depend on that; add a %s that lists it", file, strings.Join(slices.Compact(labels), ", "), kinds[0])
+}
+
+func (o *Owners) choose(files []string, kind, conventional string, match func(Owner) (string, bool)) (string, error) {
+	var names, tied []string
+	for _, file := range files {
+		for _, owner := range o.files[file] {
+			name, ok := match(owner)
+			if !ok {
+				continue
+			}
+			names = append(names, name)
+			if !slices.Contains(tied, file) {
+				tied = append(tied, file)
+			}
+		}
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	switch {
+	case len(names) == 0:
+		return "", nil
+	case slices.Contains(names, conventional):
+		return conventional, nil
+	case len(names) == 1:
+		return names[0], nil
+	}
+	verb, them := "is", "it"
+	if len(tied) > 1 {
+		verb, them = "are", "them"
+	}
+	return "", fmt.Errorf("%s %s in %s targets %s, and none is named %s; keep %s in one, or give one that name", strings.Join(tied, ", "), verb, kind, strings.Join(names, ", "), conventional, them)
+}
+
+func (o *Owners) placeable(file string) bool {
+	owners := o.files[file]
+	return slices.ContainsFunc(owners, Owner.Ours) ||
+		!slices.ContainsFunc(owners, func(owner Owner) bool { return owner.class != externalRule })
+}
+
+type ownerFinder struct {
+	*starlarkRunner
+	original map[string]string
+	owners   *Owners
+	target   Owner
+	written  *build.CallExpr
+	scope    starlarkScope
+}
+
+func newOwnerFinder(args language.GenerateArgs, kinds map[string]rule.KindInfo) *ownerFinder {
+	f := &ownerFinder{original: writtenKinds(args.Config, registeredKinds()), owners: &Owners{files: make(map[string][]Owner), embeds: make(map[string][]Owner), crates: make(map[string][]Owner)}}
+	maps.Copy(f.original, writtenKinds(args.Config, kinds))
+	f.starlarkRunner = &starlarkRunner{starlarkReader{args, kinds}, f.visitCall}
+	return f
+}
+
+func writtenKinds(c *config.Config, kinds map[string]rule.KindInfo) map[string]string {
+	original := make(map[string]string)
+	for _, kind := range slices.Backward(slices.Sorted(maps.Keys(kinds))) {
+		original[mappedKind(c.KindMap, kind)] = kind
+	}
+	return original
+}
+
+func upstreamRule(c *config.Config, from label.Label, symbol string) bool {
+	if from.Repo == "" {
+		return false
+	}
+	for file, symbols := range upstreamRules() {
+		if file.pkg != from.Pkg || file.name != from.Name || !symbols[symbol] {
+			continue
+		}
+		if from.Repo == file.module || c.ModuleToApparentName != nil && c.ModuleToApparentName(file.module) == from.Repo {
+			return true
+		}
+	}
+	return false
+}
+
+func mappedTo(c *config.Config, name string, from label.Label, rel string) bool {
+	for _, mapped := range c.KindMap {
+		if mapped.KindName != name {
+			continue
+		}
+		if load, err := label.Parse(mapped.KindLoad); err == nil && load.Abs("", rel) == from {
+			return true
+		}
+	}
+	return false
+}
+
+func foreignKind(c *config.Config, file *rule.File, kind string) (string, bool) {
+	if _, aliased := c.AliasMap[kind]; aliased || file.File == nil {
+		return "", false
+	}
+	for _, stmt := range file.File.Stmt {
+		load, ok := stmt.(*build.LoadStmt)
+		if !ok {
+			continue
+		}
+		i := slices.IndexFunc(load.To, func(to *build.Ident) bool { return to.Name == kind })
+		if i < 0 {
+			continue
+		}
+		from, err := label.Parse(load.Module.Value)
+		if err != nil {
+			return "", false
+		}
+		from = from.Abs("", file.Pkg)
+		return load.Module.Value + "%" + load.From[i].Name, upstreamRule(c, from, load.From[i].Name) && !mappedTo(c, kind, from, file.Pkg)
+	}
+	return "", false
+}
+
+type ownerSymbol struct {
+	class ownerClass
+	kind  string
+	file  *starlarkFile
+	def   *build.DefStmt
+	made  *build.CallExpr
+}
+
+func (f *ownerFinder) resolve(name string, in *starlarkFile, top bool) ownerSymbol {
+	c := f.args.Config
+	if top {
+		written := name
+		if wrapped, aliased := c.AliasMap[name]; aliased {
+			written = wrapped
+		}
+		symbol, loaded := in.loads[name]
+		kind, known := f.original[written]
+		if known && (written != name || !loaded || mappedTo(c, name, symbol.from, f.args.Rel) || !upstreamRule(c, symbol.from, symbol.name)) {
+			if !f.writesAttrs(kind) {
+				return ownerSymbol{}
+			}
+			return ownerSymbol{class: ourRule, kind: kind}
+		}
+	}
+	for depth, followed := 0, false; depth < maxMacroDepth; depth++ {
+		if symbol, loaded := in.loads[name]; loaded {
+			external := f.external(symbol.from)
+			switch {
+			case f.fromRulesDx(symbol.from):
+				return ownerSymbol{class: ourRule, kind: symbol.name}
+			case upstreamRule(c, symbol.from, symbol.name):
+				return ownerSymbol{class: thirdPartyRule, kind: symbol.name}
+			case !top && f.languageKind(symbol.name):
+				return ownerSymbol{class: ourRule, kind: symbol.name}
+			case external:
+				return ownerSymbol{class: externalRule, kind: symbol.name}
+			}
+			if in = f.load(symbol.from); in == nil {
+				return ownerSymbol{class: unreadableCall}
+			}
+			name, followed = symbol.name, true
+			continue
+		}
+		if def := in.defs[name]; def != nil {
+			return ownerSymbol{class: localMacro, kind: name, file: in, def: def}
+		}
+		value, assigned := in.assigns[name]
+		if !assigned {
+			switch {
+			case followed:
+				return ownerSymbol{class: unreadableCall}
+			case f.languageKind(name):
+				return ownerSymbol{class: ourRule, kind: name}
+			}
+			return ownerSymbol{}
+		}
+		if other, renamed := value.(*build.Ident); renamed && other.Name != name {
+			name, followed = other.Name, false
+			continue
+		}
+		made := As[*build.CallExpr](value)
+		if in.builtin(made, "rule") {
+			return ownerSymbol{}
+		}
+		if in.builtin(made, "macro") {
+			return f.symbolicMacro(name, made, in)
+		}
+		break
+	}
+	return ownerSymbol{class: unreadableCall}
+}
+
+func (f *ownerFinder) writesAttrs(kind string) bool {
+	info, own := f.kinds[kind]
+	if !own {
+		info = registeredKinds()[kind]
+	}
+	return len(info.NonEmptyAttrs) > 0 || len(info.MergeableAttrs) > 0
+}
+
+func (f *ownerFinder) symbolicMacro(name string, made *build.CallExpr, in *starlarkFile) ownerSymbol {
+	for _, arg := range made.List {
+		if key, value := keyword(arg); key == "implementation" {
+			if impl, ok := value.(*build.Ident); ok && in.defs[impl.Name] != nil {
+				return ownerSymbol{class: localMacro, kind: name, file: in, def: in.defs[impl.Name], made: made}
+			}
+		}
+	}
+	return ownerSymbol{class: unreadableCall}
+}
+
+func (f *ownerFinder) fromRulesDx(from label.Label) bool {
+	c := f.args.Config
+	if !f.external(from) {
+		return c.RepoName == rulesDxModule && from.Name == "defs.bzl" && !strings.Contains(from.Pkg, "/")
+	}
+	return from.Repo == rulesDxModule || c.ModuleToApparentName != nil && c.ModuleToApparentName(rulesDxModule) == from.Repo
+}
+
+func (f *ownerFinder) visitCall(call *build.CallExpr, in starlarkScope) {
+	symbol, name := f.called(call, in)
+	if symbol.class == notOwner {
+		return
+	}
+	if in.top {
+		f.written, f.scope, f.target = call, in, Owner{Kind: name}
+		f.target.target, _ = f.dict(call, in).keys["name"].single()
+		if slices.Contains(f.args.File.File.Stmt, build.Expr(call)) {
+			f.target.Name = f.target.target
+		}
+		if symbol.class == ourRule && !f.renamed(name, symbol.kind) {
+			f.target.Kind = symbol.kind
+		}
+	}
+	if symbol.class == localMacro && in.depth < maxMacroDepth {
+		f.follow(call, symbol, in)
+		return
+	}
+	if symbol.class == localMacro || symbol.class == unreadableCall {
+		f.nameUnread(call, in)
+		return
+	}
+	f.own(call, symbol, in)
+}
+
+func (f *ownerFinder) renamed(name, kind string) bool {
+	if wrapped, aliased := f.args.Config.AliasMap[name]; aliased {
+		name = wrapped
+	}
+	return f.original[name] != kind
+}
+
+func (f *ownerFinder) called(call *build.CallExpr, in starlarkScope) (ownerSymbol, string) {
+	switch fn := call.X.(type) {
+	case *build.Ident:
+		if _, bound := in.vars[fn.Name]; bound && !in.top {
+			return ownerSymbol{class: unreadableCall}, fn.Name
+		}
+		if slices.Contains(pureFunctions, fn.Name) && in.file.builtin(call, fn.Name) {
+			return ownerSymbol{}, fn.Name
+		}
+		return f.resolve(fn.Name, in.file, in.top), fn.Name
+	case *build.DotExpr:
+		if owner, ok := fn.X.(*build.Ident); ok && owner.Name == "native" {
+			if f.languageKind(fn.Name) {
+				return ownerSymbol{class: ourRule, kind: fn.Name}, fn.Name
+			}
+			return ownerSymbol{}, fn.Name
+		}
+		if slices.Contains(pureMethods, fn.Name) {
+			return ownerSymbol{}, fn.Name
+		}
+		return ownerSymbol{class: unreadableCall}, build.FormatString(fn)
+	}
+	return ownerSymbol{class: unreadableCall}, build.FormatString(call.X)
+}
+
+func (f *ownerFinder) follow(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
+	callee := starlarkScope{file: symbol.file, vars: make(map[string]starlarkValue), depth: in.depth + 1}
+	defaults := starlarkScope{file: symbol.file, vars: maps.Clone(f.globals(symbol.file, in.depth+1)), top: true, depth: in.depth + 1}
+	passed := starlarkValue{keys: make(map[string]starlarkValue)}
+	if symbol.made != nil {
+		passed = f.attrDefaults(symbol.made, defaults)
+	}
+	positional, starred := 0, false
+	for _, arg := range call.List {
+		key, value := keyword(arg)
+		if star, ok := arg.(*build.UnaryExpr); ok {
+			if star.Op == "**" {
+				passed = passed.overlaid(f.eval(star.X, in))
+			} else {
+				starred = true
+			}
+			continue
+		}
+		if key == "" {
+			if positional < len(symbol.def.Params) {
+				key, _ = parameter(symbol.def.Params[positional])
+			}
+			positional++
+		}
+		passed = passed.with(key, f.eval(value, in))
+	}
+	for _, param := range symbol.def.Params {
+		name, value := parameter(param)
+		if star, ok := param.(*build.UnaryExpr); ok {
+			callee.vars[name] = unreadValue
+			if star.Op == "**" {
+				callee.vars[name] = passed
+			}
+			continue
+		}
+		written, found := passed.keys[name]
+		switch {
+		case found:
+			passed = passed.without(name)
+		case value != nil && !starred:
+			written = f.eval(value, defaults)
+			if passed.open {
+				written = written.unreadable()
+			}
+		default:
+			written = unreadValue
+		}
+		callee.vars[name] = written
+	}
+	f.run(symbol.def.Body, callee)
+}
+
+func (f *ownerFinder) attrDefaults(made *build.CallExpr, in starlarkScope) starlarkValue {
+	out := starlarkValue{keys: make(map[string]starlarkValue)}
+	for _, arg := range made.List {
+		key, value := keyword(arg)
+		attrs, literal := value.(*build.DictExpr)
+		if key != "attrs" || !literal {
+			continue
+		}
+		for _, kv := range attrs.List {
+			name, named := f.eval(kv.Key, in).single()
+			attr, made := kv.Value.(*build.CallExpr)
+			if !named || !made {
+				continue
+			}
+			out.keys[name] = starlarkValue{null: true}
+			for _, option := range attr.List {
+				if option, written := keyword(option); option == "default" {
+					out.keys[name] = f.eval(written, in)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (f *ownerFinder) own(call *build.CallExpr, symbol ownerSymbol, in starlarkScope) {
+	owner := f.target
+	owner.class, owner.macro, owner.rule = symbol.class, in.depth > 0, symbol.kind
+	attrs := f.dict(call, in)
+	if owner.macro {
+		owner.Kind = symbol.kind
+		if name, read := attrs.keys["name"].single(); read {
+			owner.target = name
+		}
+	}
+	for _, attr := range ownerAttrs {
+		value, found := attrs.key(attr)
+		if !found {
+			continue
+		}
+		owner.Attr = attr
+		f.claim(value, owner)
+		if value.unread && symbol.class == ourRule {
+			owner.Attr = ""
+			if owner.macro {
+				f.nameUnread(f.written, f.scope)
+			} else if !slices.Contains(f.owners.unread, owner) {
+				f.owners.unread = append(f.owners.unread, owner)
+			}
+		}
+	}
+	f.claimEmbeds(attrs, owner)
+	owner.Attr = crateAttr
+	f.claimCrate(attrs.keys[crateAttr], owner)
+}
+
+func (f *ownerFinder) claimEmbeds(attrs starlarkValue, owner Owner) {
+	value, found := attrs.key(embedAttr)
+	if !found || owner.class != ourRule {
+		return
+	}
+	owner.Attr = embedAttr
+	for _, item := range value.items {
+		if name, sibling := SiblingName(f.args.Config, f.args.Rel, item); sibling {
+			f.owners.embeds[name] = append(f.owners.embeds[name], owner)
+		}
+	}
+	if value.unread && !owner.macro {
+		f.owners.unread = append(f.owners.unread, owner)
+	}
+}
+
+func (f *ownerFinder) claim(value starlarkValue, owner Owner) {
+	for _, item := range value.items {
+		name, local := LocalSource(f.args.Rel, item)
+		if name = path.Clean(name); !local || name == "." || slices.Contains(f.owners.files[name], owner) {
+			continue
+		}
+		f.owners.files[name] = append(f.owners.files[name], owner)
+	}
+}
+
+func (f *ownerFinder) claimCrate(value starlarkValue, owner Owner) {
+	for _, item := range value.items {
+		name, sibling := SiblingName(f.args.Config, f.args.Rel, item)
+		if sibling && !slices.Contains(f.owners.crates[name], owner) {
+			f.owners.crates[name] = append(f.owners.crates[name], owner)
+		}
+	}
+}
+
+func (f *ownerFinder) nameUnread(call *build.CallExpr, in starlarkScope) {
+	owner := f.target
+	owner.class = unreadableCall
+	args := f.dict(call, in)
+	for key, value := range args.keys {
+		if !slices.Contains([]string{"data", "deps", "name"}, key) {
+			f.claim(value, owner)
+		}
+	}
+	f.claimCrate(args.keys[crateAttr], owner)
+	for _, arg := range call.List {
+		if key, value := keyword(arg); key == "" {
+			f.claim(f.eval(value, in), owner)
+		}
+	}
+}
+
+func CoveredBinary(args language.GenerateArgs, kinds map[string]rule.KindInfo, kind, want, src string) bool {
+	return slices.ContainsFunc(FileOwners(args, kinds).Of(src), func(o Owner) bool {
+		if !o.Ours() || o.Kind != kind || o.Name == want {
+			return false
+		}
+		r := ExistingRule(args.File, kind, o.Name)
+		return o.Name == "" || r != nil && (o.Attr == "main" || slices.Contains(BinaryMain(args.File, r), src))
+	})
+}
+
+type UncheckedFile struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+	Rule   string `json:"rule"`
+}
+
+func (f UncheckedFile) Message() string {
+	if f.Reason == reasonThirdParty {
+		return fmt.Sprintf("%s is in %s, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx", f.Path, f.Rule)
+	}
+	return fmt.Sprintf("%s: dx cannot read which sources %s builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly", f.Path, f.Rule)
+}
+
+var (
+	uncheckedFiles noticeQueue[UncheckedFile]
+	skippedFiles   sync.Map
+)
+
+func TakeUncheckedFiles() []UncheckedFile {
+	skippedFiles.Clear()
+	return uncheckedFiles.take(func(a, b UncheckedFile) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Rule, b.Rule))
+	})
+}
+
+func (o Owner) unchecked(file string) (UncheckedFile, bool) {
+	switch o.class {
+	case thirdPartyRule, externalRule:
+		return UncheckedFile{file, reasonThirdParty, o.label()}, true
+	case unreadableCall:
+		return UncheckedFile{file, reasonUnreadable, o.label()}, true
+	case notOwner, ourRule, localMacro:
+	}
+	return UncheckedFile{}, false
+}
+
+func Placeable(args language.GenerateArgs, kinds map[string]rule.KindInfo, files []string) []string {
+	owners := FileOwners(args, kinds)
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool {
+		found := owners.Of(file)
+		if slices.ContainsFunc(found, Owner.Ours) {
+			return false
+		}
+		if slices.ContainsFunc(found, func(o Owner) bool { return o.class == ourRule }) {
+			return true
+		}
+		placeable := owners.placeable(file)
+		for _, owner := range found {
+			if unchecked, ok := owner.unchecked(path.Join(args.Rel, file)); ok && (placeable || owner.class != externalRule) {
+				queue, _ := skippedFiles.LoadOrStore(args.Rel, &noticeQueue[UncheckedFile]{})
+				MustAs[*noticeQueue[UncheckedFile]](queue).add(unchecked)
+			}
+		}
+		return !placeable
+	})
+}
+
+func NoticeUncheckedFiles(args language.GenerateArgs) {
+	if args.File == nil {
+		return
+	}
+	kinds := registeredKinds()
+	defer OriginalKinds(args, kinds)()
+	rules := MergedRules(args)
+	placed := make(map[string]bool)
+	for _, r := range rules {
+		if _, ours := kinds[r.Kind()]; !ours {
+			continue
+		}
+		for _, src := range ruleSources(args.File, r) {
+			if name, local := LocalSource(args.Rel, src); local {
+				placed[path.Join(args.Rel, name)] = true
+			}
+		}
+	}
+	if queue, ok := skippedFiles.LoadAndDelete(args.Rel); ok {
+		for _, file := range MustAs[*noticeQueue[UncheckedFile]](queue).items {
+			if !placed[file.Path] {
+				uncheckedFiles.add(file)
+			}
+		}
+	}
+	for _, owner := range FileOwners(args, nil).unread {
+		if slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == owner.Name }) {
+			uncheckedFiles.add(UncheckedFile{fileBuildPath(args.File), reasonUnreadable, owner.label()})
+		}
+	}
+}

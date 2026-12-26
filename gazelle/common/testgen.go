@@ -53,51 +53,40 @@ func (t *TestSpec) generatedTest(r *rule.Rule) bool {
 	return err == nil && name == r.Name()
 }
 
-func testOwners(file *rule.File, other []*rule.Rule, t *TestSpec, tests []string) map[string]bool {
-	isTest := make(map[string]bool, len(tests))
-	for _, src := range tests {
-		isTest[src] = true
+func generatedTestNames(file *rule.File, t *TestSpec) map[string]bool {
+	names := make(map[string]bool)
+	if file == nil || t == nil {
+		return names
 	}
-	var rules []*rule.Rule
-	if file != nil {
-		rules = append(rules, file.Rules...)
-	}
-	rules = append(rules, other...)
-	owned := make(map[string]bool)
-	for _, r := range rules {
-		if !isTestKind(t, r.Kind()) || t.generatedTest(r) {
-			continue
+	for _, r := range file.Rules {
+		if t.generatedTest(r) {
+			names[r.Name()] = true
 		}
-		srcs := LocalSources(file, r, "srcs")
-		if r.Kind() == t.Kind && r.Attr("srcs") != nil && len(srcs) == 0 {
-			for _, src := range tests {
+	}
+	return names
+}
+
+func testOwners(args language.GenerateArgs, owners *Owners, t *TestSpec, tests []string) map[string]bool {
+	generated := generatedTestNames(args.File, t)
+	owned := owners.Where(func(o Owner) bool {
+		return o.Ours() && o.Attr == "srcs" && isTestKind(t, o.Kind) && !generated[o.Name]
+	})
+	unread := slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Kind == t.Kind })
+	for _, r := range args.OtherGen {
+		if isTestKind(t, r.Kind()) && !t.generatedTest(r) {
+			srcs := LocalSources(args.File, r, "srcs")
+			unread = unread || r.Kind() == t.Kind && r.Attr("srcs") != nil && len(srcs) == 0
+			for _, src := range srcs {
 				owned[src] = true
 			}
-			continue
 		}
-		for _, src := range srcs {
-			if isTest[src] {
-				owned[src] = true
-			}
+	}
+	if unread {
+		for _, src := range tests {
+			owned[src] = true
 		}
 	}
 	return owned
-}
-
-func handwrittenTestSources(file *rule.File, t *TestSpec) map[string]bool {
-	named := make(map[string]bool)
-	if file == nil || t == nil {
-		return named
-	}
-	for _, r := range file.Rules {
-		if !t.generatedKind(r.Kind()) || t.generatedTest(r) {
-			continue
-		}
-		for _, src := range LocalSources(file, r, "srcs") {
-			named[src] = true
-		}
-	}
-	return named
 }
 
 func ownsGeneratedTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, t *TestSpec) func(*rule.Rule) bool {

@@ -1,22 +1,74 @@
-# gazelle:ignore
-
 load("@dx_crates//fpm_lock:data.bzl", "all_crate_deps")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
-    name = "fortran_lock",
-    all_crate_deps = all_crate_deps,
-    test_deps = [
-        "//cli/archive:dx_archive",
-        "//cli/archive/testing:dx_archive_testing",
+rust_library(
+    name = "fortran_lock_lib",
+    srcs = [
+        "src/lib.rs",
+        "src/modules.rs",
     ],
-    test_files = {
-        "FSPARSE": "testdata/fsparse.tar.gz",
-        "GOLDEN": "testdata/golden.lock.json",
-        "STDLIB": "testdata/stdlib.tar.gz",
-    },
-    deps = [
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "fortran_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
+        "//cli/lock:dx_lock",
     ],
 )
+
+rust_binary(
+    name = "fortran_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":fortran_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "fortran_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/fsparse.tar.gz",
+        "testdata/golden.lock.json",
+        "testdata/stdlib.tar.gz",
+    ],
+    env = {
+        "FSPARSE": "$(rootpath testdata/fsparse.tar.gz)",
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+        "STDLIB": "$(rootpath testdata/stdlib.tar.gz)",
+    },
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":fortran_lock_lib",
+        "//cli/archive:dx_archive",
+        "//cli/archive/testing:dx_archive_testing",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

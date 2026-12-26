@@ -1211,7 +1211,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
             .collect();
         let scope = build_labels(argv);
         let built = |line: &str| {
-            let event: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
+            let event: serde_json::Value = serde_json::from_str(line).expect("event line");
             let label = ["targetCompleted", "actionCompleted"]
                 .iter()
                 .find_map(|kind| event["id"][kind]["label"].as_str());
@@ -1491,7 +1491,8 @@ pub fn finished_actions(out: &str) -> Option<serde_json::Value> {
     let finished = out
         .lines()
         .rev()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|line| line.starts_with('{'))
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("event line"))
         .find(|event| event["event"] == "command_finished")?;
     finished.get("actions").cloned()
 }

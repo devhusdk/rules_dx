@@ -212,3 +212,31 @@ fn a_dune_workspace_file_of_the_tree_is_never_replaced() {
     let _error = fix_library_default(scratch.path()).expect_err("expected an error");
     assert_eq!(fs::read_to_string(&own).unwrap(), "(lang dune 3.0)\n");
 }
+
+#[test]
+fn a_dune_file_it_cannot_read_stops_the_build() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let dune = scratch.path().join("dune");
+    fs::create_dir_all(&dune).unwrap();
+    let build = || {
+        build_library(
+            scratch.path(),
+            scratch.path(),
+            &std::collections::BTreeMap::new(),
+            "1",
+            "no-such-dune",
+            "p",
+        )
+        .expect_err("fails")
+    };
+    let folder = build();
+    fs::remove_dir(&dune).unwrap();
+    fs::write(&dune, b"; caf\xe9\n").unwrap();
+    let latin1 = build();
+    fs::remove_file(&dune).unwrap();
+    let absent = build();
+    for error in [&folder, &latin1] {
+        assert!(!error.contains("no-such-dune"), "{error}");
+    }
+    assert!(absent.contains("no-such-dune"), "{absent}");
+}

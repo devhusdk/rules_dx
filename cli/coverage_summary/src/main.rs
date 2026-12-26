@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Parser;
+use dx_atomic_fs::path_io::if_exists;
 use dx_coverage_summary::{Inputs, PROFILE_IDS, Run, render};
 
 #[derive(Debug, Parser)]
@@ -14,7 +15,7 @@ use dx_coverage_summary::{Inputs, PROFILE_IDS, Run, render};
 (dx_coverage.rc, dx-reports/coverage/coverage.ndjson, dx_changed_lines.txt and \
 dx-reports/<build|test>/profile-<id>.json), writes --runner-temp/coverage_comment.md and \
 appends it to --step-summary. The minimums come from dx.settings in MODULE.bazel; dx_coverage.rc \
-already counts a missed changed-line minimum.\n\nExit codes: 0 success, 2 usage error, 1 write failure."
+already counts a missed changed-line minimum.\n\nExit codes: 0 success, 2 usage error, 1 read or write failure."
 )]
 struct Cli {
     #[arg(
@@ -39,20 +40,19 @@ struct Cli {
     step_summary: PathBuf,
 }
 
-fn optional(path: &Path) -> Option<String> {
-    fs::read(path)
-        .ok()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+fn optional(path: &Path) -> io::Result<Option<String>> {
+    let bytes = if_exists(fs::read(path)).map_err(|err| at(path, &err))?;
+    Ok(bytes.map(|text| String::from_utf8_lossy(&text).into_owned()))
 }
 
 fn at(path: &Path, err: &io::Error) -> io::Error {
     io::Error::new(err.kind(), format!("{}: {err}", path.display()))
 }
 
-fn inputs(cli: &Cli) -> Inputs {
+fn inputs(cli: &Cli) -> io::Result<Inputs> {
     let temp = &cli.runner_temp;
     let reports = temp.join("dx-reports");
-    Inputs::new(
+    Ok(Inputs::new(
         cli.platform.clone(),
         cli.invocation_id.clone(),
         Run::new(
@@ -61,21 +61,21 @@ fn inputs(cli: &Cli) -> Inputs {
             cli.repository.clone(),
             cli.run_id.clone(),
         ),
-        optional(&temp.join("dx_coverage.rc")),
-        optional(&reports.join("coverage/coverage.ndjson")).unwrap_or_default(),
-        optional(&temp.join("dx_changed_lines.txt")).unwrap_or_default(),
+        optional(&temp.join("dx_coverage.rc"))?,
+        optional(&reports.join("coverage/coverage.ndjson"))?.unwrap_or_default(),
+        optional(&temp.join("dx_changed_lines.txt"))?.unwrap_or_default(),
         PROFILE_IDS
             .iter()
             .map(|id| {
                 let path = reports.join(id).join(format!("profile-{id}.json"));
-                ((*id).to_owned(), optional(&path).unwrap_or_default())
+                Ok(((*id).to_owned(), optional(&path)?.unwrap_or_default()))
             })
-            .collect(),
-    )
+            .collect::<io::Result<_>>()?,
+    ))
 }
 
 fn write(cli: &Cli) -> io::Result<()> {
-    let body = render(&inputs(cli));
+    let body = render(&inputs(cli)?);
     let comment = cli.runner_temp.join("coverage_comment.md");
     dx_atomic_fs::write_scratch(&comment, body.as_bytes()).map_err(|err| at(&comment, &err))?;
     fs::OpenOptions::new()

@@ -6,7 +6,7 @@ use core::slice;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, Selection};
-use dx_adopt::includes::included_modules;
+use dx_adopt::includes::included_module_files;
 use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
 use dx_ecosystems::UpdateSet;
@@ -32,6 +32,7 @@ use dx_process_core::interrupted;
 use dx_update::backend;
 use dx_update::discover::LookupError;
 use dx_update::discover::Overridden;
+use dx_update::discover::ParseFault;
 use dx_update::discover::{
     Candidate, Fetch, Findings, Origins, Registry, Scope, bcr, cabal, cargo, composer, containers,
     cpan, dub, github, go, hex, julia, luarocks, maven, npm, nuget, opam, pub_dev, pypi, ruby,
@@ -600,10 +601,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
     match target.set.ecosystem {
         Ecosystem::Cargo => {
             let _unused2 = acc.registries.insert(name.to_owned(), Registry::Crates);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let manifests = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                cargo::manifest,
+            );
             acc.found.merge(cargo::outdated(
                 name,
-                &texts,
+                &manifests,
                 cx.scope(),
                 prereleases,
                 cargo::DEFAULT_BASE,
@@ -613,10 +620,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Go => {
             let _unused3 = acc.registries.insert(name.to_owned(), Registry::Go);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let manifests = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                go::manifest,
+            );
             acc.found.merge(go::outdated(
                 name,
-                &texts,
+                &manifests,
                 cx.scope(),
                 prereleases,
                 go::DEFAULT_BASE,
@@ -673,10 +686,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Npm => {
             let _unused7 = acc.registries.insert(name.to_owned(), Registry::Npm);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let manifests = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                npm::manifest,
+            );
             acc.found.merge(npm::outdated(
                 name,
-                &texts,
+                &manifests,
                 cx.scope(),
                 prereleases,
                 npm::DEFAULT_BASE,
@@ -685,10 +704,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Uv => {
             let _unused8 = acc.registries.insert(name.to_owned(), Registry::Pypi);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let manifests = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                pypi::manifest,
+            );
             acc.found.merge(pypi::outdated(
                 name,
-                &texts,
+                &manifests,
                 cx.scope(),
                 prereleases,
                 pypi::DEFAULT_BASE,
@@ -1166,29 +1191,6 @@ fn hub_pins(
         .collect()
 }
 
-struct ParseFault {
-    line: Option<usize>,
-    message: String,
-}
-
-impl From<dx_lockfiles::Error> for ParseFault {
-    fn from(error: dx_lockfiles::Error) -> Self {
-        Self {
-            line: error.line(),
-            message: error.to_string(),
-        }
-    }
-}
-
-impl From<DxError> for ParseFault {
-    fn from(error: DxError) -> Self {
-        Self {
-            line: error.location().and_then(Location::line),
-            message: error.message().to_owned(),
-        }
-    }
-}
-
 fn read_files<T, E: Into<ParseFault>>(
     workspace: &Path,
     set: &str,
@@ -1221,7 +1223,7 @@ fn unreadable(path: &str, error: &io::Error) -> DxError {
         .with_location(Some(Location::new(path)))
 }
 
-fn invalid_module(path: &str, error: &ModuleError) -> DxError {
+pub(crate) fn invalid_module(path: &str, error: &ModuleError) -> DxError {
     DxError::failure(error.to_string())
         .with_location(Some(Location::new(path).with_line(error.line())))
 }
@@ -1244,8 +1246,15 @@ fn root_module(workspace: &Path) -> Result<String, DxError> {
 }
 
 pub(crate) fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
+    Ok(named_module_files(workspace)?
+        .into_iter()
+        .map(|(_, module)| module)
+        .collect())
+}
+
+pub(crate) fn named_module_files(workspace: &Path) -> Result<Vec<(String, ModuleFile)>, DxError> {
     let text = root_module(workspace)?;
-    included_modules(workspace, &text)
+    included_module_files(workspace, &text)
         .map_err(|error| DxError::from(&DependencySetsError::from(error)))
 }
 
@@ -3231,15 +3240,21 @@ pub(crate) mod tests {
         }
     }
 
+    const NOT_UTF8: &[u8] = b"\xff\xfe\xe9";
+
     struct BrokenCase {
         broken: &'static [(&'static str, &'static str)],
         files: &'static [(&'static str, &'static str)],
         module: &'static str,
+        unread: &'static [(&'static str, &'static str)],
     }
+
+    const COPY: &str = "dx writes it from the package manager's own lock, which is read";
 
     fn broken_case(ecosystem: Ecosystem) -> Option<BrokenCase> {
         match ecosystem {
             Ecosystem::Cabal => Some(BrokenCase {
+                unread: &[("cabal.lock.json", COPY)],
                 module: "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"deps\", lock = \"//app:cabal.lock.json\")\n",
                 files: &[
                     ("cabal.project", "packages: .\n"),
@@ -3256,6 +3271,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Cargo => Some(BrokenCase {
+                unread: &[],
                 module: "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"deps\", cargo_lock = \"//app:Cargo.lock\", cargo_toml = \"//app:Cargo.toml\")\n",
                 files: &[
                     (
@@ -3267,6 +3283,7 @@ pub(crate) mod tests {
                 broken: &[("Cargo.lock", "[[package\n"), ("Cargo.toml", "[package\n")],
             }),
             Ecosystem::Composer => Some(BrokenCase {
+                unread: &[],
                 module: "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"deps\", lock = \"//app:composer.lock.json\")\n",
                 files: &[
                     ("composer.lock.json", "{\"packages\": []}"),
@@ -3279,6 +3296,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Cpan => Some(BrokenCase {
+                unread: &[("cpan.lock.json", COPY)],
                 module: "cpan = use_extension(\"@rules_dx//perl:extensions.bzl\", \"cpan\")\ncpan.lock(name = \"deps\", lock = \"//app:cpan.lock.json\")\n",
                 files: &[
                     ("cpan.lock.json", "{\"packages\": []}"),
@@ -3294,6 +3312,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Dub => Some(BrokenCase {
+                unread: &[("dub.lock.json", COPY)],
                 module: "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"deps\", lock = \"//app:dub.lock.json\")\n",
                 files: &[
                     ("dub.lock.json", "{\"packages\": []}"),
@@ -3306,11 +3325,13 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Go => Some(BrokenCase {
+                unread: &[("go.sum", "it holds hashes; go.mod names the versions")],
                 module: "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//app:go.mod\")\n",
                 files: &[("go.sum", ""), ("go.mod", "module m\n")],
                 broken: &[("go.mod", "module m\nrequire (\n")],
             }),
             Ecosystem::Hex => Some(BrokenCase {
+                unread: &[("mix.lock", "hex.lock.json names the same versions")],
                 module: "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//app:hex.lock.json\")\n",
                 files: &[
                     ("mix.lock", "%{}\n"),
@@ -3320,6 +3341,7 @@ pub(crate) mod tests {
                 broken: &[("hex.lock.json", "{\n  \"packages\": [\n")],
             }),
             Ecosystem::Julia => Some(BrokenCase {
+                unread: &[],
                 module: "pkg = use_extension(\"@rules_julia//julia/pkg:extensions.bzl\", \"pkg\")\npkg.from_manifest(name = \"deps\", lockfile = \"//app:Manifest.bazel.json\")\n",
                 files: &[
                     ("Manifest.bazel.json", "{}"),
@@ -3329,6 +3351,7 @@ pub(crate) mod tests {
                 broken: &[("Manifest.toml", "[deps\n"), ("Project.toml", "[deps\n")],
             }),
             Ecosystem::LuaRocks => Some(BrokenCase {
+                unread: &[],
                 module: "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"deps\", lock = \"//app:luarocks.lock.json\")\n",
                 files: &[
                     ("luarocks.lock.json", "{\"packages\": []}"),
@@ -3343,6 +3366,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Maven => Some(BrokenCase {
+                unread: &[],
                 module: "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"deps\", lock_file = \"//app:maven_install.json\")\nmaven.from_toml(name = \"deps\", libs_versions_toml = \"//app:libs.versions.toml\")\n",
                 files: &[
                     ("maven_install.json", "{\"artifacts\": {}}"),
@@ -3354,6 +3378,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Npm => Some(BrokenCase {
+                unread: &[],
                 module: "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"deps\", pnpm_lock = \"//app:pnpm-lock.yaml\")\n",
                 files: &[
                     ("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"),
@@ -3365,6 +3390,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Nuget => Some(BrokenCase {
+                unread: &[],
                 module: "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"deps\", lock = \"//app:nuget.lock.json\")\n",
                 files: &[
                     ("nuget.lock.json", "{\"packages\": []}"),
@@ -3380,6 +3406,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Opam => Some(BrokenCase {
+                unread: &[("opam.lock.json", COPY)],
                 module: "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"deps\", lock = \"//app:opam.lock.json\")\n",
                 files: &[
                     ("opam.lock.json", "{\"packages\": []}"),
@@ -3392,6 +3419,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Pub => Some(BrokenCase {
+                unread: &[],
                 module: "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"deps\", lock = \"//app:pubspec.lock\")\n",
                 files: &[
                     ("pubspec.lock", "packages: {}\n"),
@@ -3403,9 +3431,10 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Ruby => Some(BrokenCase {
+                unread: &[],
                 module: "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"deps\", lock = \"//app:ruby.lock.json\")\n",
                 files: &[
-                    ("ruby.lock.json", ""),
+                    ("ruby.lock.json", "{\"packages\": []}"),
                     ("Gemfile.lock", "GEM\n  specs:\n"),
                     ("Gemfile", ""),
                 ],
@@ -3415,6 +3444,7 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::SwiftPm => Some(BrokenCase {
+                unread: &[("swiftpm.lock.json", COPY)],
                 module: "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"deps\", lock = \"//app:swiftpm.lock.json\")\n",
                 files: &[
                     ("swiftpm.lock.json", "{\"packages\": []}"),
@@ -3424,6 +3454,7 @@ pub(crate) mod tests {
                 broken: &[("Package.resolved", "{\n  \"packages\": [\n")],
             }),
             Ecosystem::Uv => Some(BrokenCase {
+                unread: &[],
                 module: "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"deps\", lock = \"//app:uv.lock\", pyproject = \"//app:pyproject.toml\")\n",
                 files: &[
                     (
@@ -3434,12 +3465,58 @@ pub(crate) mod tests {
                 ],
                 broken: &[("uv.lock", "[[package\n"), ("pyproject.toml", "[project\n")],
             }),
-            Ecosystem::Ansible
-            | Ecosystem::Bazel
-            | Ecosystem::Bicep
-            | Ecosystem::Fpm
-            | Ecosystem::PowerShell
-            | Ecosystem::Zig => None,
+            Ecosystem::Ansible => Some(BrokenCase {
+                unread: &[],
+                module: "ansible = use_extension(\"@rules_dx//ansible:extensions.bzl\", \"ansible\")\nansible.lock(name = \"deps\", lock = \"//app:ansible.lock.json\")\n",
+                files: &[
+                    ("ansible.lock.json", "{\"packages\": []}"),
+                    ("requirements.yml", "collections: []\n"),
+                ],
+                broken: &[
+                    ("ansible.lock.json", "{\n"),
+                    ("requirements.yml", "collections: [\n"),
+                ],
+            }),
+            Ecosystem::Bicep => Some(BrokenCase {
+                unread: &[
+                    ("bicep.lock.json", "--outdated does not cover Bicep"),
+                    ("main.bicep", "--outdated does not cover Bicep"),
+                ],
+                module: "bicep = use_extension(\"@rules_dx//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"deps\", lock = \"//app:bicep.lock.json\")\n",
+                files: &[
+                    ("bicep.lock.json", "{\"packages\": []}"),
+                    ("main.bicep", ""),
+                ],
+                broken: &[],
+            }),
+            Ecosystem::Fpm => Some(BrokenCase {
+                unread: &[],
+                module: "fpm = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fpm\")\nfpm.lock(name = \"deps\", lock = \"//app:fpm.lock.json\")\n",
+                files: &[
+                    ("fpm.lock.json", "{\"packages\": []}"),
+                    ("fpm.toml", "name = \"a\"\n"),
+                ],
+                broken: &[("fpm.lock.json", "{\n"), ("fpm.toml", "[dependencies\n")],
+            }),
+            Ecosystem::PowerShell => Some(BrokenCase {
+                unread: &[],
+                module: "powershell = use_extension(\"@rules_dx//powershell:extensions.bzl\", \"powershell\")\npowershell.lock(name = \"deps\", lock = \"//app:powershell.lock.json\")\n",
+                files: &[
+                    ("powershell.lock.json", "{\"packages\": []}"),
+                    ("PSGallery.requirements.psd1", "@{}\n"),
+                ],
+                broken: &[("powershell.lock.json", "{\n")],
+            }),
+            Ecosystem::Zig => Some(BrokenCase {
+                unread: &[],
+                module: "zig = use_extension(\"@rules_dx//zig:extensions.bzl\", \"zig\")\nzig.lock(name = \"deps\", lock = \"//app:zig.lock.json\")\n",
+                files: &[
+                    ("zig.lock.json", "{\"packages\": []}"),
+                    ("build.zig.zon", ".{}\n"),
+                ],
+                broken: &[("zig.lock.json", "{\n"), ("build.zig.zon", ".{\n")],
+            }),
+            Ecosystem::Bazel => None,
         }
     }
 
@@ -3450,18 +3527,27 @@ pub(crate) mod tests {
             .count()
     }
 
+    fn write_case(test: &TestEnv, case: &BrokenCase) {
+        dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, case.module);
+        for &(name, text) in case.files {
+            dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), text);
+        }
+    }
+
     #[test]
-    fn a_broken_lock_or_manifest_of_every_ecosystem_is_named_and_exits_1() {
+    fn a_broken_file_of_every_ecosystem_is_named_and_exits_1() {
         let mut wrong = Vec::new();
         for ecosystem in Ecosystem::ALL {
+            let test = TestEnv::new("outdated-broken");
             let Some(case) = broken_case(ecosystem) else {
+                assert_eq!(ecosystem, Ecosystem::Bazel);
+                dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, "module(\n");
+                let (code, out) = outdated_json(&test);
+                assert_eq!(code, dx_error::EXIT_USAGE, "{out}");
+                assert_ne!(errors_at(&out, MODULE_BAZEL), 0, "{out}");
                 continue;
             };
-            let test = TestEnv::new("outdated-broken");
-            dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, case.module);
-            for &(name, text) in case.files {
-                dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), text);
-            }
+            write_case(&test, &case);
             let (_, healthy) = outdated_json(&test);
             for &(name, broken) in case.broken {
                 let path = format!("app/{name}");
@@ -3471,6 +3557,33 @@ pub(crate) mod tests {
                 let (code, out) = outdated_json(&test);
                 dx_test_scratch::write_file(&test.workspace, &path, valid);
                 if code != 1 || errors_at(&out, &path) == 0 {
+                    wrong.push(format!("{path} exits {code}: {out}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn an_unreadable_file_of_every_ecosystem_is_named_unless_a_reason_says_it_is_not_read() {
+        let mut wrong = Vec::new();
+        for ecosystem in Ecosystem::ALL {
+            let Some(case) = broken_case(ecosystem) else {
+                continue;
+            };
+            let test = TestEnv::new("outdated-unreadable");
+            write_case(&test, &case);
+            let healthy = outdated_json(&test);
+            for &(name, valid) in case.files {
+                let path = format!("app/{name}");
+                fs::write(test.workspace.join(&path), NOT_UTF8).expect(name);
+                let (code, out) = outdated_json(&test);
+                dx_test_scratch::write_file(&test.workspace, &path, valid);
+                if let Some(&(_, reason)) = case.unread.iter().find(|file| file.0 == name) {
+                    if (code, &out) != (healthy.0, &healthy.1) {
+                        wrong.push(format!("{path} is read, but {reason:?}: {out}"));
+                    }
+                } else if code != 1 || errors_at(&out, &path) == 0 {
                     wrong.push(format!("{path} exits {code}: {out}"));
                 }
             }
@@ -3530,10 +3643,7 @@ pub(crate) mod tests {
                 continue;
             };
             let test = TestEnv::new("outdated-outside");
-            dx_test_scratch::write_file(&test.workspace, MODULE_BAZEL, case.module);
-            for &(name, text) in case.files {
-                dx_test_scratch::write_file(&test.workspace, &format!("app/{name}"), text);
-            }
+            write_case(&test, &case);
             let registry = dependency_sets::load(&test.workspace)
                 .expect("loads")
                 .expect("hubs");

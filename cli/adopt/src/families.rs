@@ -3,12 +3,13 @@ extern crate alloc;
 use crate::AdoptError;
 use crate::licenses;
 use crate::module_deps;
-use crate::module_pin::{listed_text, read_error, read_listed};
+use crate::module_pin::{listed_text, parse_error, read_error, read_listed};
 use crate::source_tree::SourceTree;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_atomic_fs::path_io::PathIoError;
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_settings::{FamilySelection, Settings};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -337,16 +338,19 @@ pub fn quality_marks(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> 
     marks.extend(license_marks(
         &module_deps::module_text(root)?,
         &module_deps::rules_dx_repo(root)?,
-    ));
+    )?);
     Ok(marks)
 }
 
-fn license_marks(module: &str, repo: &str) -> impl Iterator<Item = String> {
-    dx_module_bazel::ModuleFile::parse(module)
-        .map(|file| licenses::accepted_license_ids(&file, repo))
-        .unwrap_or_default()
+fn license_marks(
+    module: &str,
+    repo: &str,
+) -> Result<impl Iterator<Item = String> + use<>, AdoptError> {
+    let file = ModuleFile::parse(module)
+        .map_err(|error| parse_error(MODULE_BAZEL, error.line())(error))?;
+    Ok(licenses::accepted_license_ids(&file, repo)
         .into_iter()
-        .map(|id| dx_families::license_mark(&id))
+        .map(|id| dx_families::license_mark(&id)))
 }
 
 #[inline]
@@ -402,7 +406,7 @@ fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks,
     marks.unread.extend(unread);
     marks
         .found
-        .extend(project_quality_marks(paths, &module, &repo, &settings));
+        .extend(project_quality_marks(paths, &module, &repo, &settings)?);
     Ok(marks)
 }
 
@@ -504,9 +508,9 @@ pub fn project_quality_marks<'path>(
     module: &str,
     repo: &str,
     settings: &Settings,
-) -> BTreeSet<String> {
+) -> Result<BTreeSet<String>, AdoptError> {
     let mut marks = extensions_of(paths);
-    marks.extend(license_marks(module, repo));
+    marks.extend(license_marks(module, repo)?);
     marks.extend(
         settings
             .families
@@ -521,7 +525,7 @@ pub fn project_quality_marks<'path>(
             .filter(|(_, selection)| selection.tools().next().is_none())
             .map(|(id, _)| dx_families::disabled_mark(id)),
     );
-    marks
+    Ok(marks)
 }
 
 pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
@@ -587,7 +591,8 @@ mod tests {
             "",
             dx_module_bazel::RULES_DX,
             &settings("dx.tools(language = \"go\", lint = [], format = [], typecheck = [])"),
-        );
+        )
+        .expect("marks");
         assert!(
             marks.contains(&dx_families::disabled_mark("go")),
             "{marks:?}"
@@ -601,7 +606,8 @@ mod tests {
             "",
             dx_module_bazel::RULES_DX,
             &settings(""),
-        );
+        )
+        .expect("marks");
         assert!(
             !plain_marks.contains(&dx_families::disabled_mark("go")),
             "{plain_marks:?}"
@@ -1260,14 +1266,35 @@ mod tests {
     fn an_unreadable_module_file_is_an_error_and_not_a_missing_license() {
         let dir = tempdir("families");
         fs::create_dir_all(dir.path().join(MODULE_FILE)).unwrap();
-        let tree = SourceTree::changing(dir.path());
         let whole = ["//...".to_owned()];
         for result in [
-            quality_marks(&tree),
-            consumer_quality_marks(&tree, &whole).map(|marks| marks.found),
+            quality_marks(&SourceTree::changing(dir.path())),
+            consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
+                .map(|marks| marks.found),
         ] {
             let error = result.expect_err("unreadable module file");
             assert!(error.to_string().contains(MODULE_FILE), "{error}");
+        }
+        fs::remove_dir(dir.path().join(MODULE_FILE)).unwrap();
+        let broken = "module(name = \"m\")\nx = = 1\n";
+        let defaults = dx_settings::load(dir.path()).unwrap();
+        fs::write(dir.path().join(MODULE_FILE), broken).unwrap();
+        let tree = SourceTree::changing(dir.path());
+        for result in [
+            quality_marks(&tree),
+            consumer_quality_marks(&tree, &whole).map(|marks| marks.found),
+            project_quality_marks(
+                core::iter::empty(),
+                broken,
+                dx_module_bazel::RULES_DX,
+                &defaults,
+            ),
+        ] {
+            let error = result.expect_err("broken module file");
+            assert_eq!(
+                error.location(),
+                Some(dx_error::Location::new(MODULE_FILE).with_line(Some(2)))
+            );
         }
     }
 

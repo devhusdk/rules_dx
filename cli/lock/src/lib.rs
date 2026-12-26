@@ -840,10 +840,11 @@ pub fn run(
     let lock_path = dir.join(spec.lock_name());
     let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
     let toolchain = resolver.toolchain_inputs();
-    let old_text = fs::read_to_string(&lock_path).ok();
+    let old_text = dx_atomic_fs::path_io::if_exists(fs::read(&lock_path))
+        .map_err(|error| Error::new(format!("{}: {error}", spec.lock_name())))?;
     let old = old_text
         .as_deref()
-        .and_then(|text| Lock::from_json(text).ok())
+        .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())
         .filter(|lock| lock.ecosystem == spec.ecosystem);
     if args.upgrade.is_empty()
         && old.as_ref().is_some_and(|lock| {
@@ -907,7 +908,7 @@ pub fn run(
     }
     .digests(dir, &toolchain)?;
     let text = lock.to_bytes();
-    if old_text.as_deref() != Some(text.as_str()) {
+    if old_text.as_deref() != Some(text.as_bytes()) {
         write(&lock_path, text.as_bytes())?;
     }
     Ok(Outcome::Written)

@@ -12,7 +12,9 @@ use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use dx_families::Hub;
-use dx_module_bazel::{Arg, ModuleFile, NewTag, Value, respell_rules_dx, rules_dx_repo_of_files};
+use dx_module_bazel::{
+    Arg, ModuleError, ModuleFile, NewTag, Value, respell_rules_dx, rules_dx_repo_of_files,
+};
 use dx_platforms::RUST_TRIPLES;
 use std::path::Path;
 
@@ -259,9 +261,19 @@ impl Planner<'_> {
     fn npm(&mut self) -> Result<(), AdoptError> {
         let npm = hub_of("npm")?;
         let npm_manifest = manifest_of("npm")?;
-        let wired = self.wired_pnpm_locks();
+        let lock_dirs = self.lock_dirs(lock_of("npm")?, npm_manifest)?;
+        if lock_dirs.is_empty() {
+            return Ok(());
+        }
+        let Ok(wired) = self.wired_pnpm_locks() else {
+            self.notes.push(format!(
+                "an npm.npm_translate_lock has computed arguments; cannot tell whether {} is wired",
+                lock_of("npm")?
+            ));
+            return Ok(());
+        };
         let mut dirs: Vec<String> = Vec::new();
-        for dir in self.lock_dirs(lock_of("npm")?, npm_manifest)? {
+        for dir in lock_dirs {
             let lock = in_dir(&dir, lock_of("npm")?);
             if wired.contains(&lock) {
                 continue;
@@ -277,13 +289,7 @@ impl Planner<'_> {
         }
         let mut existing: Vec<&str> = Vec::new();
         for file in self.files {
-            let Ok(locks) = file.npm_translate_locks() else {
-                self.notes.push(format!(
-                    "an npm.npm_translate_lock has computed arguments; {} not wired",
-                    lock_of("npm")?
-                ));
-                return Ok(());
-            };
+            let locks = file.npm_translate_locks().map_err(refuse)?;
             existing.extend(locks.iter().map(|lock| lock.name));
         }
         let mut tags = Vec::new();
@@ -308,7 +314,10 @@ impl Planner<'_> {
 
     fn pnpm_settings(&self) -> Result<Vec<String>, AdoptError> {
         let mut paths: Vec<String> = Vec::new();
-        for path in self.wired_pnpm_locks() {
+        let Ok(wired) = self.wired_pnpm_locks() else {
+            return Ok(paths);
+        };
+        for path in wired {
             let beside = |name: &str| match path.rsplit_once('/') {
                 Some((dir, _)) => format!("{dir}/{name}"),
                 None => name.to_owned(),
@@ -356,15 +365,16 @@ impl Planner<'_> {
     }
 
     fn report_extra_cargo_locks(&mut self) -> Result<(), AdoptError> {
+        let mut named: Vec<&str> = Vec::new();
+        for file in self.files {
+            let Ok(hubs) = file.cargo_hubs() else {
+                return Ok(());
+            };
+            named.extend(hubs.iter().filter_map(|hub| hub.cargo_lock));
+        }
         for dir in self.lock_dirs(lock_of("cargo")?, manifest_of("cargo")?)? {
             let label = dir_label(&dir, lock_of("cargo")?);
-            let named = self.files.iter().any(|file| {
-                file.cargo_hubs().is_ok_and(|hubs| {
-                    hubs.iter()
-                        .any(|hub| hub.cargo_lock == Some(label.as_str()))
-                })
-            });
-            if !dir.is_empty() && !named {
+            if !dir.is_empty() && !named.contains(&label.as_str()) {
                 self.notes.push(format!(
                     "{dir}/{} is not wired; add a crate.from_cargo for it",
                     lock_of("cargo")?
@@ -377,14 +387,32 @@ impl Planner<'_> {
     fn report_missing_locks(&mut self) {
         let mut labels: Vec<String> = Vec::new();
         for file in self.files {
-            for hub in file.cargo_hubs().unwrap_or_default() {
-                labels.extend(hub.cargo_lock.map(str::to_owned));
-            }
-            for project in file.uv_projects().unwrap_or_default() {
-                labels.push(project.lock.to_owned());
-            }
-            for lock in file.npm_translate_locks().unwrap_or_default() {
-                labels.extend(lock.pnpm_lock.map(str::to_owned));
+            let named = [
+                file.cargo_hubs().map(|hubs| {
+                    hubs.iter()
+                        .filter_map(|hub| hub.cargo_lock.map(str::to_owned))
+                        .collect()
+                }),
+                file.uv_projects().map(|projects| {
+                    projects
+                        .iter()
+                        .map(|project| project.lock.to_owned())
+                        .collect()
+                }),
+                file.npm_translate_locks().map(|locks| {
+                    locks
+                        .iter()
+                        .filter_map(|lock| lock.pnpm_lock.map(str::to_owned))
+                        .collect::<Vec<_>>()
+                }),
+            ];
+            for found in named {
+                match found {
+                    Ok(found) => labels.extend(found),
+                    Err(error) => self
+                        .notes
+                        .push(format!("{error}; cannot check that its lock exists")),
+                }
             }
         }
         for label in labels {
@@ -464,12 +492,16 @@ impl Planner<'_> {
         self.add(uv, &tags, &[uv.hub.as_str()])
     }
 
-    fn wired_pnpm_locks(&self) -> Vec<String> {
-        self.files
-            .iter()
-            .flat_map(|file| file.npm_translate_locks().unwrap_or_default())
-            .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok())
-            .collect()
+    fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
+        let mut wired = Vec::new();
+        for file in self.files {
+            wired.extend(
+                file.npm_translate_locks()?
+                    .into_iter()
+                    .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok()),
+            );
+        }
+        Ok(wired)
     }
 }
 

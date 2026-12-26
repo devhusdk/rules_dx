@@ -340,7 +340,7 @@ fn require_file(path: &Path, message: &str) -> Result<(), String> {
     }
 }
 
-fn build_library(
+pub(crate) fn build_library(
     root: &Path,
     dir: &Path,
     env: &BTreeMap<String, String>,
@@ -349,8 +349,8 @@ fn build_library(
     package: &str,
 ) -> Result<(), String> {
     let dune_file = dir.join("dune");
-    let vendored = fs::read_to_string(&dune_file)
-        .ok()
+    let vendored = dx_atomic_fs::path_io::if_exists(fs::read_to_string(&dune_file))
+        .map_err(|error| io("dune", &error))?
         .and_then(|text| without_vendored_dirs(&text));
     let install = format!("@{package}/install");
     let args: Vec<&str> = if let Some(text) = vendored {

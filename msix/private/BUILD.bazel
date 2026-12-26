@@ -5,10 +5,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//msix:__subpackages__"])
 
 exports_files([
-    "defs.bzl",
     "pack.ps1",
     "sign.ps1",
-    "toolchain.bzl",
 ])
 
 msix_tools_flag(name = "tools_flag")

@@ -8,11 +8,6 @@ package(
     default_visibility = ["//visibility:private"],
 )
 
-exports_files(
-    ["global/clippy.toml"],
-    visibility = ["//rust/tests:__subpackages__"],
-)
-
 rust_library(
     name = "outer",
     srcs = ["lib.rs"],

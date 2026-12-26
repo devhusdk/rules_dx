@@ -5,12 +5,6 @@ load(":cell.bzl", "TARGET_PLATFORM")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "app.bzl",
-    "cell.bzl",
-    "defs.bzl",
-])
-
 ios_binary_check(
     name = "binary_check",
     platform = TARGET_PLATFORM,

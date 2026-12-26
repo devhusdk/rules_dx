@@ -9,7 +9,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
         "dx_ldoc_json.lua",
     ],
     visibility = VIS_TOOLS,

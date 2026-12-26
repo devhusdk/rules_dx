@@ -4,11 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "pyproject.toml",
-    "uv.lock",
-])
-
 python_binary(
     name = "grpc_protoc",
     srcs = ["grpc_protoc.py"],

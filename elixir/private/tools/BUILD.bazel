@@ -11,8 +11,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["elixir_driver.exs"])
 
-exports_files(["credo_driver.exs"])
-
 elixir_driver(
     name = "elixir_driver",
     driver = "elixir_driver.exs",

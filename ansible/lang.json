@@ -29,7 +29,7 @@
 		"windows_x86_64": { "ours": 20529 }
 	},
 	"unsupported": {
-		"windows_arm64": "the locked cryptography, which ansible-core needs, has no Windows arm64 wheel; newer releases do",
+		"windows_arm64": "ansible-lint does not find its ansible commands on Windows",
 		"windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
 	},
 	"pins": [],

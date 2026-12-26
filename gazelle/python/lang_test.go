@@ -766,7 +766,7 @@ exports_files(["proto.py"])
 		extra string
 		want  []string
 	}{
-		{name: "owned", want: []string{"b"}},
+		{name: "exported file", want: []string{"b", "proto"}},
 		{name: "existing library", extra: `python_library(name = "proto", srcs = ["proto.py"])`, want: []string{"b", "proto"}},
 	} {
 		root := t.TempDir()
@@ -851,13 +851,64 @@ func TestGenerateSkipsSourcesOfOtherPythonKinds(t *testing.T) {
 		"pkg/demo/parse_fuzz.py":  "import atheris\n",
 		"pkg/demo/parse_bench.py": "import pytest\n",
 		"pkg/demo/b.py":           "x = 1\n",
-	}, "pkg/demo", `python_fuzz_test(name = "parse_fuzz", srcs = ["parse_fuzz.py"], main = "parse_fuzz.py")
+	}, "pkg/demo", `load("@rules_dx//python:defs.bzl", "python_bench", "python_fuzz_test")
+
+python_fuzz_test(name = "parse_fuzz", srcs = ["parse_fuzz.py"], main = "parse_fuzz.py")
 
 python_bench(name = "parse_bench", srcs = ["parse_bench.py"])
 `, []string{"parse_fuzz.py", "parse_bench.py", "b.py"})
 	gen := genByName(result)
 	if len(gen) != 1 || gen["b"] == nil || len(result.Empty) != 0 {
 		t.Fatalf("gen = %v, empty = %v, want only b", gen, result.Empty)
+	}
+}
+
+func TestGenerateBinaryOfAProgramInTwoLibraries(t *testing.T) {
+	const (
+		libraries = `python_library(name = "first", srcs = ["tool.py"])
+
+python_library(name = "second", srcs = ["tool.py"])
+`
+		loop = `
+[python_library(name = "loop_" + f, srcs = [f]) for f in ["tool.py"]]
+`
+		tie = "python: pkg/demo: tool.py is in python_library targets first, second, and none is named tool; keep it in one, or give one that name"
+	)
+	for _, tc := range []struct {
+		name, build string
+		want, errs  []string
+	}{
+		{name: "a new binary cannot choose", build: libraries, errs: []string{tie}},
+		{name: "the binary names one", build: libraries + `
+python_binary(name = "run", main = "tool.py", deps = [":second"])
+`, want: []string{"first", "second"}},
+		{name: "one has the conventional name", build: libraries + `
+python_library(name = "tool", srcs = ["tool.py"])
+`, want: []string{"first", "second", "tool", "tool_bin"}},
+		{name: "the binary names its library in full", build: `python_library(name = "tool", srcs = ["tool.py"])
+
+python_binary(name = "tool_bin", main = "tool.py", deps = ["//pkg/demo:tool"])
+`, want: []string{"tool", "tool_bin"}},
+		{name: "a loop has it too", build: `python_library(name = "first", srcs = ["tool.py"])
+` + loop, want: []string{"first", "first_bin"}},
+		{name: "a new binary cannot choose, and a loop has it too", build: libraries + loop, errs: []string{tie}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := common.MustAs[*pythonLang](NewLanguage())
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/demo/tool.py", "if __name__ == \"__main__\":\n    print(1)\n")
+			file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", File: file, RegularFiles: []string{"tool.py"}})
+			if got := slices.Sorted(maps.Keys(genByName(result))); !slices.Equal(got, tc.want) {
+				t.Errorf("gen = %q, want %q", got, tc.want)
+			}
+			if errs := lang.Errors(); !slices.Equal(errs, tc.errs) {
+				t.Errorf("errors = %q, want %q", errs, tc.errs)
+			}
+		})
 	}
 }
 

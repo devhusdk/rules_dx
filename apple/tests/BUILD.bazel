@@ -21,6 +21,7 @@ load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":app_runner_tests.bzl", "app_runner_tests")
 load(":binary_check_tests.bzl", "ios_binary_check_tests")
 load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "debug_config_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library", "unless_debug_config_subject", "unless_debug_config_test")
+load(":ios_app_test_checks_tests.bzl", "ios_app_test_checks_tests")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
 load(":launcher_tests.bzl", "apple_hook_test")
 load(":library_cell_tests.bzl", "library_cell_test", "stub_archive")
@@ -152,6 +153,7 @@ real_source_target(
         "cell_config_tests.bzl",
         "cell_tests.bzl",
         "coverage_tests.bzl",
+        "ios_app_test_checks_tests.bzl",
         "ios_app_tests.bzl",
         "launcher_tests.bzl",
         "library_cell_tests.bzl",
@@ -176,6 +178,12 @@ exports_files(
 apple_platform_config_test(
     name = "platform_config_analysis",
     size = "small",
+)
+
+ios_app_test_checks_tests(
+    name = "app_test_checks",
+    srcs = ["GreetTests.m"],
+    app = "//apple/tests/fixtures/swift_app:ledger_app",
 )
 
 apple_ios_app_tests(

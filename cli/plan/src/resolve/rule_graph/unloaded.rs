@@ -20,21 +20,26 @@ pub(crate) fn names_main_package(workspace: &Path, line: &str) -> bool {
     )
 }
 
-pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> Option<BTreeSet<String>> {
+#[derive(Default)]
+pub(crate) struct BrokenPackages {
+    pub(crate) has_external: bool,
+    pub(crate) main: BTreeSet<String>,
+}
+
+pub(crate) fn broken_packages(workspace: &Path, stderr: &[u8]) -> BrokenPackages {
     let roots = roots(workspace);
     let text = plain_stderr(stderr);
-    let mut found = false;
-    let mut packages = BTreeSet::new();
+    let mut broken = BrokenPackages::default();
     for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
-        let Some(package) = error_package(line, &roots) else {
-            continue;
-        };
-        found = true;
-        if let ErrorPackage::Main(package) = package {
-            let _inserted = packages.insert(package);
+        match error_package(line, &roots) {
+            Some(ErrorPackage::Main(package)) => {
+                let _inserted = broken.main.insert(package);
+            }
+            Some(ErrorPackage::External) => broken.has_external = true,
+            None => {}
         }
     }
-    found.then_some(packages)
+    broken
 }
 
 #[derive(Default)]

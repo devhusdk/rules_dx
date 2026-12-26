@@ -5,7 +5,7 @@ load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
+    visibility = ["//gazelle/protobuf:__pkg__"],
 )
 
 protobuf_library(

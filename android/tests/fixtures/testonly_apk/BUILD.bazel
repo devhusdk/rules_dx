@@ -7,7 +7,7 @@ package(default_visibility = ["//android/tests:__pkg__"])
 exports_files(
     ["BUILD.bazel"],
     visibility = [
-        "//:__pkg__",
+        "//android:__pkg__",
         "//android/tests:__pkg__",
     ],
 )

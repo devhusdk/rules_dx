@@ -63,17 +63,25 @@ func TestIsLockFile(t *testing.T) {
 	}
 }
 
-func TestLockLookupTrimsNamespaceAndKeepsSharedProvides(t *testing.T) {
+func TestLockLookupTrimsNamespaces(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "composer.lock.json", `{"ecosystem": "composer", "packages": [
-		{"name": "psr/http-factory", "provides": ["Psr\\Http\\Message"]},
-		{"name": "psr/http-message", "provides": ["Psr\\Http\\Message"]}]}`)
+		{"name": "psr/http-factory", "provides": ["Psr\\Http\\Message\\RequestFactoryInterface", "Tied"]},
+		{"name": "psr/http-message", "provides": ["Psr\\Http\\Message\\RequestInterface", "Tied"]},
+		{"name": "slim/psr7", "provides": ["Slim\\Psr7"]}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)
 	}
-	got, _ := ExternalLabels(cfg, "composer", `Psr\Http\Message\RequestInterface`)
-	if want := "@composer//psr/http-factory:psr/http-factory,@composer//psr/http-message:psr/http-message"; labelStrings(got) != want {
-		t.Errorf("RequestInterface = %q, want %q", labelStrings(got), want)
+	for name, want := range map[string]string{
+		`Psr\Http\Message\RequestFactoryInterface`: "@composer//psr/http-factory:psr/http-factory",
+		`Psr\Http\Message\RequestInterface`:        "@composer//psr/http-message:psr/http-message",
+		`Psr\Http\Message\Missing`:                 "",
+		`Slim\Psr7\Factory\UriFactory`:             "@composer//slim/psr7:slim/psr7",
+		`Tied\Name`:                                "@composer//psr/http-factory:psr/http-factory,@composer//psr/http-message:psr/http-message",
+	} {
+		if got, _ := ExternalLabels(cfg, "composer", name); labelStrings(got) != want {
+			t.Errorf("%s = %q, want %q", name, labelStrings(got), want)
+		}
 	}
 }
 

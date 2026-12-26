@@ -39,7 +39,12 @@
       },
       "name": "psr/http-factory",
       "provides": [
-        "Psr\\Http\\Message"
+        "Psr\\Http\\Message\\RequestFactoryInterface",
+        "Psr\\Http\\Message\\ResponseFactoryInterface",
+        "Psr\\Http\\Message\\ServerRequestFactoryInterface",
+        "Psr\\Http\\Message\\StreamFactoryInterface",
+        "Psr\\Http\\Message\\UploadedFileFactoryInterface",
+        "Psr\\Http\\Message\\UriFactoryInterface"
       ],
       "version": "1.1.0"
     },
@@ -73,7 +78,13 @@
       },
       "name": "psr/http-message",
       "provides": [
-        "Psr\\Http\\Message"
+        "Psr\\Http\\Message\\MessageInterface",
+        "Psr\\Http\\Message\\RequestInterface",
+        "Psr\\Http\\Message\\ResponseInterface",
+        "Psr\\Http\\Message\\ServerRequestInterface",
+        "Psr\\Http\\Message\\StreamInterface",
+        "Psr\\Http\\Message\\UploadedFileInterface",
+        "Psr\\Http\\Message\\UriInterface"
       ],
       "version": "2.0"
     },

@@ -34,6 +34,9 @@ _CHECKS = {"format": _format_check, "lint": _lint_check, "typecheck": _typecheck
 _text_format_check_aspect = dx_check_aspect("format", [_TEXT_MEMBER])
 _text_format_check = dx_check_rule("format", _text_format_check_aspect)
 
+_toml_specs_aspect = dx_check_aspect("format", _MEMBERS, [("toml", "toml")])
+_toml_specs_check = dx_check_rule("format", _toml_specs_aspect)
+
 _yaml_aspect = dx_check_aspect("format", [_YAML_MEMBER])
 _yaml_check = dx_check_rule("format", _yaml_aspect)
 _ansible_aspect = dx_check_aspect("format", [_ANSIBLE_MEMBER])
@@ -136,10 +139,12 @@ def checks_analysis_tests(name):
         "plain": "//core/quality/testdata:fixture_unrecognized_js",
     }.items():
         _text_format_check(name = name + "_" + case + "_check", owner = name + "_" + case, tags = ["manual"], target = target)
+    _toml_specs_check(name = name + "_specs_check", owner = _OWNER, tags = ["manual"], target = ":" + _OWNER)
     failures = {
         "attributes": "the policy selects biome for core/quality/testdata/real_clean.js, core/quality/testdata/real_dirty.js, but no member of the format check runs it",
         "owned": "the policy selects rustfmt for core/quality/testdata/clean.rs, but no member of the format check runs it",
         "plain": "the policy selects biome for core/quality/testdata/real_dirty.js, but no member of the format check runs it",
+        "specs": "the policy selects rustfmt for core/quality/testdata/clean.rs, but no member of the format check runs it",
     }
     for class_id, file in _SPLIT_FILES.items():
         write_file(name = name + "_" + class_id + "_file", out = name + "_files/" + file, content = [], tags = ["manual"])

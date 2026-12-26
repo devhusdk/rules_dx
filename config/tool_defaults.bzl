@@ -149,6 +149,7 @@ HELPER_DEFAULTS = {
     "helper_kotlinc_check": "@dx_prebuilt//:kotlinc_check",
     "helper_mdx_tsc": "//javascript/private/quality/bin:mdx_tsc",
     "helper_ocaml_stdlib": "@dx_ocaml_toolchains//:stdlib_cmis",
+    "helper_phpstan_autoload": "//php/private/tools:phpstan_autoload.php",
     "helper_phpstan_deprecation_rules": "@dx_phpstan_deprecation_rules//:files",
     "helper_phpstan_strict_rules": "@dx_phpstan_strict_rules//:files",
     "helper_quality_exec": "@dx_prebuilt//:quality_exec",

@@ -367,12 +367,23 @@ attribute_shapes(
 
 attribute_shapes(
     name = "fixture_unrecognized_js_data",
-    additional_compiler_inputs = ["real_clean.js"],
-    assets = ["real_clean.jsx"],
-    compile_data = ["real_clean.ts"],
     data = ["real_dirty.js"],
-    embedsrcs = ["real_clean.tsx"],
-    resources = ["real_clean.js"],
+    tags = ["manual"],
+)
+
+attribute_shapes(
+    name = "fixture_unrecognized_js_names",
+    inputs = ["real_clean.js"],
+    metadata = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+upstream_rust_library(
+    name = "fixture_unrecognized_carried",
+    srcs = ["upstream_clean.rs"],
+    compile_data = ["real_clean.js"],
+    crate_root = "upstream_clean.rs",
+    edition = "2021",
     tags = ["manual"],
 )
 

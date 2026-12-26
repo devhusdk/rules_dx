@@ -107,12 +107,14 @@ def checks_analysis_tests(name):
     dx_declare_checked(rust_test, name = _TEST, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
     rust_test(name = name + "_raw", crate = ":" + _CRATE, edition = "2021", tags = ["manual"])
     for case, target in {
+        "attributes": "//core/quality/testdata:fixture_unrecognized_js_names",
         "empty": "//core/quality/testdata:fixture_real_text",
         "owned": ":" + _OWNER,
         "plain": "//core/quality/testdata:fixture_unrecognized_js",
     }.items():
         _text_format_check(name = name + "_" + case + "_check", owner = name + "_" + case, tags = ["manual"], target = target)
     failures = {
+        "attributes": "the policy selects biome for core/quality/testdata/real_clean.js, core/quality/testdata/real_dirty.js, but no member of the format check runs it",
         "owned": "the policy selects rustfmt for core/quality/testdata/clean.rs, but no member of the format check runs it",
         "plain": "the policy selects biome for core/quality/testdata/real_dirty.js, but no member of the format check runs it",
     }

@@ -29,6 +29,14 @@ module_srcs(
     srcs = ["BUILD.bazel"],
 )
 
+filegroup(
+    name = "scripts",
+    srcs = glob([
+        "*.ps1",
+        "*.psm1",
+    ]),
+)
+
 powershell_library(
     name = "without_symlinks",
     srcs = ["WithoutSymlinks.psm1"],

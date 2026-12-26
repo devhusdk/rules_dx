@@ -8,6 +8,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     visibility = [
         "//tools/api/entry_macros_test:__pkg__",
+        "//tools/ci:__pkg__",
         "//tools/testing:__pkg__",
     ],
     deps = ["@dx_crates//starlark_syntax"],

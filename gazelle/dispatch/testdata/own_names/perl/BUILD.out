@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
 
 perl_library(
@@ -8,9 +9,17 @@ perl_library(
 perl_library(
     name = "views",
     srcs = ["lib/View.pm"],
+    deps = [":models"],
 )
 
 perl_test(
     name = "suite",
     srcs = ["t/view.t"],
+    deps = [":views"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

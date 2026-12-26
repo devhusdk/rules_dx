@@ -8,7 +8,9 @@ use std::os::windows::io::{
     AsHandle as _, AsRawHandle as _, BorrowedHandle, HandleOrNull, OwnedHandle,
 };
 use std::time::Instant;
-use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT};
+use windows_sys::Win32::Foundation::{
+    ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
+};
 use windows_sys::Win32::System::IO::{
     CreateIoCompletionPort, GetQueuedCompletionStatus, OVERLAPPED,
 };
@@ -78,6 +80,7 @@ impl JobObject {
     // Why: the job counts a process out before its files and mapped images are released. Only the process handle is signaled after that.
     #[inline]
     pub fn end(&self, exit_code: u32, deadline: Instant) -> io::Result<()> {
+        let openable = self.check_openable();
         self.terminate(exit_code)?;
         self.wait_empty(deadline)?;
         for (pid, process) in self.members()? {
@@ -86,6 +89,21 @@ impl JobObject {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
                     format!("process {pid} is still ending at the deadline"),
+                ));
+            }
+        }
+        openable
+    }
+
+    // Why: the walk in `members` skips a process that may not be opened, so `end` would not wait for it. One that is already ending is in no list, so if it may not be opened either, nothing reports it.
+    fn check_openable(&self) -> io::Result<()> {
+        for pid in self.process_ids()? {
+            if let Err(err) = open(pid, Access::Wait)
+                && err.raw_os_error() != Some(ERROR_INVALID_PARAMETER.cast_signed())
+            {
+                return Err(io::Error::new(
+                    err.kind(),
+                    format!("process {pid} of the job cannot be opened to wait for its end: {err}"),
                 ));
             }
         }
@@ -108,7 +126,7 @@ impl JobObject {
         Ok(inside != 0i32)
     }
 
-    // Why: the job's own list leaves out a process that is ending. The process object keeps its job, and the system keeps the object, until the process has released everything.
+    // Why: the job's own list leaves out a process that is ending. The process object keeps its job, and stays in the walk, until the process has released everything. Microsoft does not document that; `a_member_that_left_the_list_of_the_job_is_still_found` checks it.
     pub(crate) fn members(&self) -> io::Result<Vec<(u32, OwnedHandle)>> {
         let mut members = Vec::new();
         let mut walked = next_process(None)?;

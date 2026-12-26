@@ -108,6 +108,17 @@ fn scratch_close_removes_the_tree_and_surfaces_errors() {
     assert_eq!(err.kind(), ErrorKind::NotFound);
 }
 
+// Why: a virus scanner or another service can be listed next to the holder.
+#[cfg(windows)]
+fn names_the_holder(message: &str, path: &Path, pid: u32) -> bool {
+    let start = format!("{} is in use by ", path.display());
+    let holder = format!("holder.exe (pid {pid})");
+    message
+        .split("; ")
+        .filter_map(|cause| cause.strip_prefix(&start))
+        .any(|users| users.split(", ").any(|user| user == holder))
+}
+
 #[cfg(windows)]
 #[test]
 fn scratch_close_names_the_file_and_the_process_that_holds_it() {
@@ -123,12 +134,10 @@ fn scratch_close_names_the_file_and_the_process_that_holds_it() {
     let message = scratch.close().expect_err("a program runs").to_string();
     holder.kill().expect("kill");
     let _status = holder.wait().expect("wait");
-    let want = format!(
-        "{} is in use by holder.exe (pid {})",
-        program.display(),
-        holder.id()
+    assert!(
+        names_the_holder(&message, &program, holder.id()),
+        "{message}"
     );
-    assert!(message.contains(&want), "{message}");
 }
 
 #[cfg(windows)]
@@ -160,12 +169,7 @@ fn scratch_close_names_the_process_that_works_in_an_empty_directory() {
         .to_string();
     holder.kill().expect("kill");
     let _status = holder.wait().expect("wait");
-    let want = format!(
-        "{} is in use by holder.exe (pid {})",
-        busy.display(),
-        holder.id()
-    );
-    assert!(message.contains(&want), "{message}");
+    assert!(names_the_holder(&message, &busy, holder.id()), "{message}");
 }
 
 #[cfg(unix)]

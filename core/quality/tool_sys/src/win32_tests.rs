@@ -177,18 +177,17 @@ fn a_running_program_is_a_user_of_its_own_file() {
     let [system, _] = system_dirs().expect("system dirs");
     let program = scratch.path().join("copied.exe");
     let _bytes = fs::copy(system.join("cmd.exe"), &program).expect("copy");
-    assert_eq!(
-        other_file_users(&program).expect("unused"),
-        Vec::<u32>::new()
-    );
+    let before = other_file_users(&program).expect("unused");
     let mut child = Command::new(&program)
         .args(["/d", "/q", "/k"])
         .stdin(Stdio::piped())
         .spawn()
         .expect("spawn");
-    assert_eq!(other_file_users(&program).expect("used"), [child.id()]);
+    let after = other_file_users(&program).expect("used");
     child.kill().expect("kill");
     let _status = child.wait().expect("wait");
+    assert!(!before.contains(&child.id()), "{before:?}");
+    assert!(after.contains(&child.id()), "{after:?}");
     drop(other_file_users(&scratch.path().join("absent")).expect_err("missing file"));
     scratch.close().expect("cleanup");
 }

@@ -1,13 +1,10 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
-load("@rules_dx//core:defs.bzl", "css_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
-load("//elixir:defs.bzl", "elixir_library")
-load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
-load("//powershell:defs.bzl", "powershell_source_library")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test", "testdata_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -89,7 +86,24 @@ go_library(
     ],
 )
 
-language_generation_test(name = "generation_test")
+language_generation_test(
+    name = "generation_test",
+    by_content = {
+        "html_template": [
+            "testdata/web_files/became_page/mail.html",
+            "testdata/web_files/became_template/index.html",
+            "testdata/web_files/plain/legacy.html",
+            "testdata/web_files/plain/list.htm",
+            "testdata/web_files/plain/mail.html",
+        ],
+        "shell": ["testdata/leftover_files/app/run"],
+    },
+    schemas = [
+        "testdata/leftover_files/app/one.schema.json",
+        "testdata/leftover_files/app/shared/s.json",
+        "testdata/leftover_files/app/sub/two.schema.json",
+    ],
+)
 
 second_run_test(
     name = "second_run_test",
@@ -99,6 +113,16 @@ second_run_test(
 filegroup(
     name = "lock_check_testdata",
     srcs = glob(["lock_check_testdata/**"]),
+)
+
+testdata_files(
+    name = "lock_check_testdata_files",
+    dir = "lock_check_testdata",
+)
+
+testdata_files(
+    name = "schema_testdata_files",
+    dir = "schema_testdata",
 )
 
 gazelle_generation_test(
@@ -134,54 +158,6 @@ go_test(
 )
 
 module_srcs(name = "module_srcs")
-
-css_library(
-    name = "golden_styles",
-    srcs = [
-        "testdata/web_files/plain/sub/old.less",
-        "testdata/web_files/plain/theme.scss",
-    ],
-)
-
-elixir_library(
-    name = "golden_elixir",
-    srcs = [
-        "testdata/script_files/app/.formatter.exs",
-        "testdata/script_files/app/config/config.exs",
-        "testdata/script_files/app/lib/app.ex",
-        "testdata/script_files/app/mix.exs",
-        "testdata/script_files/app/test/app_test.exs",
-        "testdata/script_files/default_sources/lib/app.ex",
-        "testdata/script_files/default_sources/seed.exs",
-        "testdata/script_files/dependency_listed/deps/dep/mix.exs",
-        "testdata/script_files/dependency_listed/mix.exs",
-        "testdata/script_files/joined_app/lib/joined.ex",
-        "testdata/script_files/joined_app/mix.exs",
-        "testdata/script_files/umbrella/.formatter.exs",
-        "testdata/script_files/umbrella/_build/dev/lib/dep/mix.exs",
-        "testdata/script_files/umbrella/config/config.exs",
-        "testdata/script_files/umbrella/deps/dep/mix.exs",
-        "testdata/script_files/umbrella/mix.exs",
-    ],
-)
-
-powershell_source_library(
-    name = "golden_powershell",
-    srcs = [
-        "testdata/script_files/joined_module/Greeting.ps1",
-        "testdata/script_files/joined_module/Joined.psd1",
-        "testdata/script_files/joined_module/Joined.psm1",
-        "testdata/script_files/left_module/Greeting.ps1",
-        "testdata/script_files/mapped/Greeting.ps1",
-        "testdata/script_files/mapped/Mapped.psm1",
-        "testdata/script_files/mapped/Start.ps1",
-        "testdata/script_files/powershell_files/Named.psm1",
-        "testdata/script_files/scripts/PSGallery.requirements.psd1",
-        "testdata/script_files/scripts/Settings.psd1",
-        "testdata/script_files/scripts/Start.ps1",
-        "testdata/script_files/scripts/tools/Stop.ps1",
-    ],
-)
 
 real_source_target(
     name = "corpus_sources",

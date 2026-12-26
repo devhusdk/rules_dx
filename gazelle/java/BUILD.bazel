@@ -42,6 +42,7 @@ exports_files(
 
 language_generation_test(
     name = "generation_test",
+    broken = ["testdata/external_maven_unreadable_lock/jvm/lock.json"],
     testdata_visibility = ["//gazelle/java/tests:__pkg__"],
 )
 

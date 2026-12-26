@@ -35,6 +35,7 @@ def javascript_checks_tests(name):
         mode = "load",
         checks = [
             expect_equal("a no-lint library has the other check targets", declared_check_kinds(name + "_no_lint"), ["format", "typecheck"]),
+            expect_equal("a fuzz test leaves its check targets to its binary", declared_check_kinds(name + "_fuzz"), []),
             expect_equal("a check target copies the tags of its owner", "requires-network" in native.existing_rule(library + ".lint")["tags"], True),
         ],
     )

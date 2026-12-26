@@ -57,10 +57,7 @@ real_source_target(
 
 dx_runner_attr_test(
     name = "parse_fuzz_attrs",
-    expected = {"tags": [
-        "dx-fuzz",
-        "dx-has-checks",
-    ]},
+    expected = {"tags": ["dx-fuzz"]},
     runner = "parse_fuzz",
 )
 

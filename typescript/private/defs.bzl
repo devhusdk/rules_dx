@@ -12,7 +12,7 @@ load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection",
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//javascript:defs.bzl", "javascript_binary")
+load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "WEB_CHECKS")
@@ -415,7 +415,7 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
         {"srcs": srcs, "deps": deps},
         tags = tags,
         visibility = visibility,
-        fuzz_rule = javascript_binary,
+        fuzz_rule = javascript_fuzz_binary,
         fuzz_kwargs = {
             "main": javascript_driver(name, "fuzz", tags),
             "data": [":" + name + "_bin", node_modules] + list(data or []),

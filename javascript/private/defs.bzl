@@ -144,8 +144,7 @@ def javascript_binary_rejection(kwargs):
 def _javascript_main(kind, name, main, srcs, srcs_only = False):
     return dx_infer_main(kind, name, main, srcs, [c for ext in _JS_ENTRY_EXTS for c in dx_main_candidates(name, ext)], srcs_only = srcs_only)
 
-def javascript_binary(name, *, srcs = None, main = None, visibility = None, schemas = None, **kwargs):
-    """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data. schemas lists the JSON Schemas that the .jsonc files in srcs name."""
+def _javascript_wrap_binary(name, checks, srcs = None, main = None, visibility = None, schemas = None, **kwargs):
     rejection = javascript_binary_rejection(kwargs)
     if rejection != None:
         fail(rejection)
@@ -154,7 +153,15 @@ def javascript_binary(name, *, srcs = None, main = None, visibility = None, sche
     upstream_kwargs.pop("aspect_hints", None)
     if srcs:
         upstream_kwargs["data"] = javascript_binary_upstream_data(srcs, kwargs.get("data"))
-    dx_wrap_binary(name, _js_binary, _javascript_binary_forward, None, visibility = visibility, checks = WEB_CHECKS, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main, srcs), extra_forward_kwargs = {"schemas": schemas}, **kwargs)
+    dx_wrap_binary(name, _js_binary, _javascript_binary_forward, None, visibility = visibility, checks = checks, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main, srcs), extra_forward_kwargs = {"schemas": schemas}, **kwargs)
+
+def javascript_binary(name, *, srcs = None, main = None, visibility = None, schemas = None, **kwargs):
+    """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data. schemas lists the JSON Schemas that the .jsonc files in srcs name."""
+    _javascript_wrap_binary(name, WEB_CHECKS, srcs = srcs, main = main, visibility = visibility, schemas = schemas, **kwargs)
+
+def javascript_fuzz_binary(name, **kwargs):
+    """Declares the program of a fuzz test, without check targets because the library it loads has them."""
+    _javascript_wrap_binary(name, None, **kwargs)
 
 _javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, JS_SOURCE_SPECS)
 
@@ -212,7 +219,7 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
         {"srcs": srcs},
         tags = tags,
         visibility = visibility,
-        fuzz_rule = javascript_binary,
+        fuzz_rule = javascript_fuzz_binary,
         fuzz_kwargs = {
             "main": javascript_driver(name, "fuzz", tags),
             "data": [":" + name + "_bin", node_modules] + list(srcs) + list(data or []),

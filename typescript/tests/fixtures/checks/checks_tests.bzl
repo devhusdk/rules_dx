@@ -47,6 +47,7 @@ def typescript_checks_tests(name):
         mode = "load",
         checks = [
             expect_equal("a no-lint library has the other check targets", declared_check_kinds(name + "_no_lint"), ["format", "typecheck"]),
+            expect_equal("a fuzz test leaves its check targets to its binary", declared_check_kinds(name + "_fuzz"), []),
         ],
     )
     native.test_suite(name = name, tests = tests)

@@ -83,7 +83,7 @@ Text starts with `Running generate for <scope>`. `--quiet` hides it. Then it pri
 
 Each ignored import prints `Ignored import '<import>' in <path> [<language>]: ...`.
 
-Each binary that gets no target because its name is taken prints one line: `<source> gets no <kind> "<name>": ...`. The line names the other target and says what to rename. `and is in no other target` means that nothing builds the source until you do.
+Each binary, and each Lua, Perl or PHP test, that gets no target because its name is taken prints one line: `<source> gets no <kind> "<name>": ...`. The line names the other target and says what to rename. `and is in no other target` means that nothing builds the source until you do.
 
 Each binary that generate keeps although its main file is gone prints one line: `<kind> "<name>" in <path> is broken: main file <file> does not exist; fix or delete the target`. When all of several `srcs` are gone, the line lists them. For a `julia_binary` whose `srcs` list a deleted file that the program still includes, the line says `<source> includes <file>, which does not exist`. The target does not build until you point it at a file that exists or delete it.
 
@@ -111,7 +111,7 @@ With `--output json`:
 - One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
 - Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - Each directory without a `BUILD` file because a parent package lists its files emits an `info` notice `ancestor_owned` with `path`. `message` names the target.
-- Each binary that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
+- Each binary, and each Lua, Perl or PHP test, that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
 - Each binary that generate keeps although its main file, or a file that its Julia program includes, is gone emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each deleted binary whose `deps` no generated program has emits an `info` notice `lost_deps` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.

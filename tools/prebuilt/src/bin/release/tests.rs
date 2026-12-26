@@ -715,8 +715,8 @@ fn checkout_of_a_moved_branch(scratch: &Path, later: (&str, &str)) -> (PathBuf, 
     let origin = scratch.join("origin.git");
     let work = scratch.join("work");
     std::fs::create_dir_all(&work).expect("mkdir");
-    drop(git(scratch, &["init", "--quiet", "--bare", "origin.git"]));
-    drop(git(&work, &["init", "--quiet"]));
+    dx_test_git::init_bare(&origin, scratch);
+    dx_test_git::init_main(&work, scratch);
     drop(git(
         &work,
         &["remote", "add", "origin", &origin.display().to_string()],

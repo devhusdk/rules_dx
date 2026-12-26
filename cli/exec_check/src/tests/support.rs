@@ -37,8 +37,6 @@ pub(super) fn start_from_commit(
         for &(rel, text) in files {
             dx_testing::write(&root.join(rel), text);
         }
-        // Why: Git starts one more process for upkeep after every commit.
-        dx_testing::write(&root.join(".git/config"), "[maintenance]\n\tauto = false\n");
         for args in [
             &["add", "-A"][..],
             &["commit", "-q", "--allow-empty", "-m", "base"],

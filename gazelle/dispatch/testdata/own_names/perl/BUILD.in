@@ -1,0 +1,16 @@
+load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
+
+perl_library(
+    name = "models",
+    srcs = ["lib/Model.pm"],
+)
+
+perl_library(
+    name = "views",
+    srcs = ["lib/View.pm"],
+)
+
+perl_test(
+    name = "suite",
+    srcs = ["t/view.t"],
+)

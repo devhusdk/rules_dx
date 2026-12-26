@@ -13,7 +13,24 @@
 	{
 		"url": "https://github.com/axios/axios",
 		"commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
-		"languages": ["javascript", "typescript"]
+		"languages": ["javascript", "typescript"],
+		"user_steps": [
+			{
+				"path": "tests/module/cjs/tests/helpers/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript axios",
+				"reason": "the CI of axios installs the packed axios into tests/module/cjs, and its package.json does not declare it"
+			},
+			{
+				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript axios",
+				"reason": "the CI of axios installs the packed axios into tests/module/esm, and its package.json does not declare it"
+			},
+			{
+				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
+				"line": "# gazelle:dx_ignore_import typescript tests/module/esm/tests/helpers/declarations/index",
+				"reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
+			}
+		]
 	},
 	{
 		"url": "https://github.com/elixir-plug/plug",
@@ -23,7 +40,8 @@
 	{
 		"url": "https://github.com/felangel/equatable",
 		"commit": "832990678125b10103b26500ce8ce7188d775925",
-		"languages": ["dart"]
+		"languages": ["dart"],
+		"expect_findings": "zizmor, yamllint, markdown_check, lychee and dart report problems in the workflow, the issue and pull request templates, the documents and the tests"
 	},
 	{
 		"url": "https://github.com/google/gson",
@@ -33,17 +51,7 @@
 	{
 		"url": "https://github.com/GoogleCloudPlatform/microservices-demo",
 		"commit": "ec1477ca5256d2c49224ed1ff8636a38abf51c7a",
-		"languages": [
-			"csharp",
-			"dockerfile",
-			"go",
-			"helm",
-			"java",
-			"javascript",
-			"kubernetes",
-			"python",
-			"terraform"
-		]
+		"languages": ["csharp", "dockerfile", "go", "helm", "java", "javascript", "kubernetes", "python", "terraform"]
 	},
 	{
 		"url": "https://github.com/Hejsil/zig-clap",
@@ -93,7 +101,8 @@
 				"line": "# gazelle:dx_ignore_import perl EV",
 				"reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
 			}
-		]
+		],
+		"expect_findings": "two templates in t/mojolicious are not valid JSON and YAML, and biome, perlcritic, typos, zizmor, actionlint, yamllint and markdown_check report problems in the vendored scripts, the Perl files, the workflows and the documents"
 	},
 	{
 		"url": "https://github.com/ninenines/cowboy",

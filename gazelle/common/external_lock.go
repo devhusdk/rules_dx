@@ -172,7 +172,7 @@ func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
 		if pkgs, ok := m.provides[candidate]; ok {
 			labels := make([]label.Label, 0, len(pkgs))
 			for _, pkg := range pkgs {
-				labels = append(labels, label.Label{Repo: repo, Pkg: pkg, Name: pkg})
+				labels = append(labels, label.Label{Repo: repo, Pkg: pkg, Name: path.Base(pkg)})
 			}
 			return labels, ""
 		}

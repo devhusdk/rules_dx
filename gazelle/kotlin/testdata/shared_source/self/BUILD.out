@@ -1,0 +1,10 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+kotlin_library(
+    name = "self",
+    srcs = [
+        "Shared.kt",
+        "Use.kt",
+    ],
+    visibility = ["//visibility:public"],
+)

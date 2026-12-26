@@ -27,7 +27,7 @@ def real_result_evidence(case):
         "tool_names": [case["tool"]],
         "stages": [case["tool"] + ";" + case["class"] + ";" + case["name"]],
     }
-    for flag in ["linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]:
+    for flag in ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]:
         if flag in case:
             evidence[flag] = case[flag]
     return evidence

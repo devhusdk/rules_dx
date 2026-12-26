@@ -87,9 +87,9 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `clang_format` | Format C, C++, CUDA, Objective-C | |
-| `clang_tidy` | Lint C, C++, CUDA, Objective-C | Objective-C: not on Linux or Windows |
+| `clang_tidy` | Lint C, C++, CUDA, Objective-C | CUDA: not on macOS or Windows; Objective-C: not on Linux or Windows |
 | `clang_syntax` | Typecheck C, C++, Objective-C with `-fsyntax-only` | Objective-C: not on Linux or Windows |
-| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | |
+| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | `macos_arm64` |
 | `rustfmt` | Format Rust | |
 | `clippy` | Lint Rust | |
 | `rustc` | Typecheck Rust with `--emit=metadata`, without linking test or binary crates | |
@@ -103,7 +103,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `dscanner` | Lint D | |
 | `ldc` | Typecheck D | |
 | `fortitude` | Lint Fortran | |
-| `flang` | Typecheck Fortran | |
+| `flang` | Typecheck Fortran | `windows_x86_64`, `windows_arm64` |
 | `swift_format` | Format Swift | |
 | `swift_lint`, `swiftlint` | Lint Swift | |
 | `swiftc` | Typecheck Swift | |
@@ -195,10 +195,10 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `ormolu` | Format Haskell | |
 | `hlint` | Lint Haskell | |
 | `weeder` | Lint Haskell for unused code | `windows_arm64` |
-| `ghc` | Typecheck Haskell | |
+| `ghc` | Typecheck Haskell | `windows_arm64` |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml | |
+| `ocaml` | Typecheck OCaml | `windows_x86_64`, `windows_arm64` |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
@@ -256,7 +256,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `biome` | Format and lint JavaScript, TypeScript, JSON | |
-| `eslint` | Lint Astro, JavaScript, MDX, Svelte, TSX, TypeScript, Vue | |
+| `eslint` | Lint Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
 | `tsc` | Typecheck Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
 | `prettier` | Format Astro, CSS, SCSS, Less, HTML, Svelte, Vue, GraphQL, JSON5 | |
 | `stylelint` | Lint CSS, SCSS, Less | |

@@ -8,4 +8,4 @@ initial 1
 initial WARNING prettier - matrix/prettier_css_dirty.css - - fixable=true "file is not formatted"
 terminal 0
 replacements 1
-replacement matrix/prettier_css_dirty.css 18 24 "fixed"
+replacement matrix/prettier_css_dirty.css 7 24 " {\n  color: #fffBADFMT;\n"

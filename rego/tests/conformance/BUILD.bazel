@@ -12,6 +12,11 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
+exports_files(
+    ["type_dirty.rego"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
 rego_library(
     name = "conformance",
     testonly = True,
@@ -66,7 +71,6 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     build_tools = {"tool_opa": "rego_test runs it"},
-    checks_pending = True,
     covered_source = "",
     empty = {
         "subject": ":empty_subject_test",

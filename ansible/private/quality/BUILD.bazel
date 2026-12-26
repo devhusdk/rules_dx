@@ -12,6 +12,7 @@ real_source_target(
         "BUILD.bazel",
         "ansible.bzl",
         "ansible_tools.bzl",
+        "checks.bzl",
     ],
     tags = ["corpus"],
 )

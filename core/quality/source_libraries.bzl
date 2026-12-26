@@ -33,7 +33,18 @@ _JSONC_EXTENSIONS = ["jsonc"]
 
 _JSON5_EXTENSIONS = ["json5"]
 
-_CSS_VARIANTS = {"less": ["less"], "scss": ["scss"]}
+_VARIANTS = {
+    "css": {"less": ["less"], "scss": ["scss"]},
+    "json": {"json5": _JSON5_EXTENSIONS, "jsonc": _JSONC_EXTENSIONS},
+}
+
+_FOLDERS = {
+    "yaml": {"github_workflow": ".github/workflows"},
+}
+
+def source_library_classes(language):
+    """Lists the file classes that the sources of the language's library can have."""
+    return [language] + _VARIANTS.get(language, {}).keys() + _FOLDERS.get(language, {}).keys()
 
 _TOML_EXTENSIONS = ["toml"]
 
@@ -41,7 +52,7 @@ def _suffixes(extensions):
     return {"names": [], "suffixes": ["." + extension for extension in extensions]}
 
 LEFTOVER_NAMES = {
-    "css": _suffixes(_CSS_EXTENSIONS + [extension for extensions in _CSS_VARIANTS.values() for extension in extensions]),
+    "css": _suffixes(_CSS_EXTENSIONS + [extension for extensions in _VARIANTS["css"].values() for extension in extensions]),
     "json": _suffixes(_JSON_EXTENSIONS + _JSON5_EXTENSIONS + _JSONC_EXTENSIONS),
     "toml": _suffixes(_TOML_EXTENSIONS),
 } | {
@@ -59,7 +70,7 @@ def shell_name_error(basename):
         return ""
     return "'%s' is not a shell file name; accepted names: %s, a name without an extension" % (basename, ", ".join(["*" + suffix for suffix in suffixes]))
 
-css_library = dx_source_library("css", _CSS_EXTENSIONS, "CSS, SCSS and Less", variants = _CSS_VARIANTS)
+css_library = dx_source_library("css", _CSS_EXTENSIONS, "CSS, SCSS and Less", variants = _VARIANTS["css"])
 cue_library = dx_source_library("cue", SOURCE_EXTENSIONS["cue"], "CUE")
 gherkin_library = dx_source_library("gherkin", SOURCE_EXTENSIONS["gherkin"], "Gherkin")
 go_module_library = named_source_library(
@@ -70,7 +81,7 @@ go_module_library = named_source_library(
 graphql_library = dx_source_library("graphql", _extensions("graphql"), "GraphQL")
 html_library = dx_source_library("html", _extensions("html"), "HTML")
 html_template_library = dx_source_library("html_template", SOURCE_EXTENSIONS["html_template"], "HTML template")
-json_library = dx_source_library("json", _JSON_EXTENSIONS, "JSON", schemas = True, variants = {"json5": _JSON5_EXTENSIONS, "jsonc": _JSONC_EXTENSIONS})
+json_library = dx_source_library("json", _JSON_EXTENSIONS, "JSON", schemas = True, variants = _VARIANTS["json"])
 jsonnet_library = dx_source_library("jsonnet", SOURCE_EXTENSIONS["jsonnet"], "Jsonnet")
 jupyter_library = dx_source_library("jupyter", SOURCE_EXTENSIONS["jupyter"], "Jupyter notebook")
 latex_library = dx_source_library("latex", SOURCE_EXTENSIONS["latex"], "LaTeX")
@@ -92,4 +103,4 @@ text_library = dx_source_library("text", _extensions("text"), "Text")
 toml_library = dx_source_library("toml", _TOML_EXTENSIONS, "TOML", schemas = True)
 typst_library = dx_source_library("typst", SOURCE_EXTENSIONS["typst"], "Typst")
 xml_library = dx_source_library("xml", SOURCE_EXTENSIONS["xml"], "XML")
-yaml_library = dx_source_library("yaml", SOURCE_EXTENSIONS["yaml"], "YAML", schemas = True, folders = {"github_workflow": ".github/workflows"})
+yaml_library = dx_source_library("yaml", SOURCE_EXTENSIONS["yaml"], "YAML", schemas = True, folders = _FOLDERS["yaml"])

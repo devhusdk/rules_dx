@@ -20,7 +20,7 @@ version="$("${tool}" version --exe "${dx}")"
   echo "version=${version}"
   echo "sha=${sha}"
   echo "workflow_ref=${workflow_ref}"
-} >> "${GITHUB_OUTPUT:?}"
+} >>"${GITHUB_OUTPUT:?}"
 status=0
 "${tool}" verify \
   --matrix "${matrix}" \
@@ -28,7 +28,7 @@ status=0
   --archives "${cells}" \
   --sha "${sha}" \
   --version "${version}" \
-  --workflow-ref "${workflow_ref}" > "${cells}/verification.txt" || status=$?
+  --workflow-ref "${workflow_ref}" >"${cells}/verification.txt" || status=$?
 cat "${cells}/verification.txt"
 {
   echo "## Release cells"
@@ -38,5 +38,5 @@ cat "${cells}/verification.txt"
   echo '```'
   cat "${cells}/verification.txt"
   echo '```'
-} >> "${GITHUB_STEP_SUMMARY:?}"
+} >>"${GITHUB_STEP_SUMMARY:?}"
 exit "${status}"

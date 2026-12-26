@@ -16,4 +16,4 @@ check() {
 }
 check dx-linux-x86_64.tar.gz dx-sha256sums.txt.sigstore.json
 check "${source}" "${source}.intoto.jsonl"
-echo "- \`dx security --verify\`: \`dx-linux-x86_64.tar.gz\` and \`${source}\` verified; a one-byte change to each was rejected" >> "${GITHUB_STEP_SUMMARY:?}"
+echo "- \`dx security --verify\`: \`dx-linux-x86_64.tar.gz\` and \`${source}\` verified; a one-byte change to each was rejected" >>"${GITHUB_STEP_SUMMARY:?}"

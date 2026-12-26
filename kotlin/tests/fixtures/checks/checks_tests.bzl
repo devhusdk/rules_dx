@@ -13,7 +13,7 @@ def kotlin_checks_tests(name):
     deps = [":" + name + "_library"]
     kotlin_library(name = name + "_library", srcs = ["Greet.kt"], tags = ["requires-network"])
     kotlin_library(name = name + "_mixed", srcs = ["Loud.java", "LoudGreet.kt"])
-    kotlin_library(name = name + "_no_lint", srcs = ["Greet.kt"], tags = ["no-lint"])
+    kotlin_library(name = name + "_no_lint", srcs = ["Greet.kt"], tags = ["negative-fixture", "no-lint"])
     kotlin_library(name = name + "_typecheck_dirty", srcs = ["TypecheckDirty.kt"], tags = ["manual"], warnings_as_errors = False)
     kotlin_binary(name = name + "_binary", srcs = ["Main.kt"], main_class = "checks.MainKt", deps = deps)
     kotlin_test(name = name + "_unit", srcs = ["GreetTest.kt"], test_class = "checks.GreetTest", deps = deps + ["@maven//:junit_junit"])

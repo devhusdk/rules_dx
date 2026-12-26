@@ -149,7 +149,10 @@ elixir_app(
     testonly = True,
     srcs = ["lib/greet.ex"],
     app_version = "1.0.0",
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 elixir_escript_archive(

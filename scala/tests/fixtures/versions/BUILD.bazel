@@ -31,6 +31,7 @@ package(
         scala_version = version,
         tags = [
             "manual",
+            "negative-fixture",
             "no-lint",
             "no-typecheck",
         ],
@@ -45,6 +46,7 @@ package(
         srcs = ["Scala3.scala"],
         scala_version = version,
         tags = [
+            "issue-20551",
             "manual",
             "no-lint",
         ],
@@ -59,6 +61,7 @@ scala_library(
     scala_version = "2.13.18",
     scalacopts = ["-Xsource:3"],
     tags = [
+        "issue-20551",
         "manual",
         "no-lint",
     ],
@@ -84,6 +87,7 @@ scala_library(
     aspect_hints = [":braces_config"],
     scala_version = [version for version in SCALA_RELEASES if version.startswith("3.")][-1],
     tags = [
+        "issue-20551",
         "manual",
         "no-lint",
     ],

@@ -368,12 +368,12 @@ def file_class_analysis_tests(name, **kwargs):
             **kwargs,
         )
 
-def _schema_library_test(classes, unchecked = [], owns_outputs = True):
+def _schema_library_test(classes, unchecked = [], owns_outputs = True, other_outputs = []):
     def _impl(env, target):
         sources = target[QualitySourcesInfo].direct_sources
         asserts.equals(env, classes, {name: [f.basename for f in files.to_list()] for name, files in sources.items()})
         if owns_outputs:
-            asserts.equals(env, [name for names in classes.values() for name in names], [f.basename for f in target[DefaultInfo].files.to_list()])
+            asserts.equals(env, [name for names in classes.values() for name in names] + other_outputs, [f.basename for f in target[DefaultInfo].files.to_list()])
         runs = [a for a in target.actions if a.mnemonic == "DxRealQualityTypecheck"]
         asserts.true(env, len(runs) > 0, "the target is typechecked")
         read = {f.basename: True for run in runs for f in run.inputs.to_list()}
@@ -398,7 +398,7 @@ _cloudformation_library_test = _schema_library_test({"cloudformation": ["clean.y
 
 _github_workflow_test = _schema_library_test({"github_workflow": ["dx-update.yml"]})
 
-_helm_library_test = _schema_library_test({"helm": ["Chart.yaml", "cm.yaml", "values.yaml"]}, unchecked = ["cm.yaml"])
+_helm_library_test = _schema_library_test({"helm": ["Chart.yaml", "cm.yaml", "values.yaml"]}, other_outputs = ["dep-1.0.0.tgz"], unchecked = ["cm.yaml"])
 
 _javascript_test = _schema_library_test({"javascript": ["settings.js"], "jsonc": ["settings.jsonc"]}, unchecked = ["settings.js"], owns_outputs = False)
 

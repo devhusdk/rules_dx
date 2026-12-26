@@ -21,7 +21,6 @@ shell_library(
     srcs = [
         ":buildbuddy-credential-helper.sh",
     ],
-    tags = ["no-format"],
 )
 
 module_srcs(name = "module_srcs")

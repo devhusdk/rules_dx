@@ -11,7 +11,7 @@ def java_checks_tests(name):
     """Declares one target of each macro and the tests of their check targets."""
     deps = [":" + name + "_library"]
     java_library(name = name + "_library", srcs = ["Greet.java"], tags = ["requires-network"])
-    java_library(name = name + "_no_lint", srcs = ["Greet.java"], tags = ["no-lint"])
+    java_library(name = name + "_no_lint", srcs = ["Greet.java"], tags = ["negative-fixture", "no-lint"])
     java_library(name = name + "_typecheck_dirty", srcs = ["TypecheckDirty.java"], tags = ["manual"], warnings_as_errors = False)
     java_binary(name = name + "_binary", srcs = ["Main.java"], main_class = "checks.Main", deps = deps)
     java_test(name = name + "_unit", srcs = ["GreetTest.java"], test_class = "checks.GreetTest", deps = deps + ["@maven//:junit_junit"])

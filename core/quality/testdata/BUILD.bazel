@@ -126,13 +126,19 @@ exports_files(
 
 exports_files(
     [
+        "jupyter/clean.ipynb",
+        "jupyter/format_dirty.ipynb",
         "jupyter/lint_dirty.ipynb",
         "jupyter/typecheck_dirty.ipynb",
         "real_clean.bzl",
         "real_clean.sh",
         "real_clean.txt",
+        "real_dirty.graphql",
+        "real_dirty.html",
+        "real_dirty.json",
         "real_dirty.md",
         "real_dirty.txt",
+        "real_format_dirty.sh",
         "sibling_clean.md",
         "sibling_license.txt",
     ],
@@ -347,7 +353,6 @@ python_library(
     name = "fixture_real_delim_python",
     srcs = ["real_delim,a;b=c.py"],
     aspect_hints = [":ruff_cfg"],
-    tags = ["no-lint"],
 )
 
 rust_binary(
@@ -409,6 +414,7 @@ attribute_shapes(
     label_list = ["real_clean.tsx"],
     tags = [
         "manual",
+        "negative-fixture",
         "no-format",
     ],
 )
@@ -546,7 +552,10 @@ dx_cc_library(
     name = "fixture_wrapped_cc_no_format",
     srcs = ["upstream_hello.cc"],
     hdrs = ["upstream_hello.h"],
-    tags = ["no-format"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+    ],
 )
 
 real_aspect_subject(
@@ -874,7 +883,10 @@ joined_sources(
 joined_sources(
     name = "fixture_real_no_lint",
     aspect_hints = ["//core/quality/configs/buildifier:config"],
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
     targets = [
         ":fixture_real_rust",
         ":fixture_real_starlark",
@@ -884,7 +896,10 @@ joined_sources(
 joined_sources(
     name = "fixture_real_no_format",
     aspect_hints = ["//core/quality/configs/buildifier:config"],
-    tags = ["no-format"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+    ],
     targets = [
         ":fixture_real_rust",
         ":fixture_real_starlark",
@@ -903,9 +918,9 @@ dx_cc_library(
         "real_clean.c",
         "real_clean_cpp.cc",
     ],
-    tags = [
-        "no-lint",
-        "no-typecheck",
+    hdrs = [
+        "real_clean.h",
+        "real_clean_cpp.h",
     ],
 )
 
@@ -915,9 +930,9 @@ dx_cc_library(
         "real_clean.c",
         "real_clean_cpp.cc",
     ],
-    tags = [
-        "no-lint",
-        "no-typecheck",
+    hdrs = [
+        "real_clean.h",
+        "real_clean_cpp.h",
     ],
 )
 
@@ -985,7 +1000,10 @@ python_library(
     name = "fixture_real_python_no_typecheck",
     srcs = ["real_clean.py"],
     aspect_hints = [":ruff_cfg"],
-    tags = ["no-typecheck"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 foreign_hint(
@@ -1810,7 +1828,10 @@ rust_library(
 rust_library(
     name = "fixture_real_rust_typecheck_no_typecheck",
     srcs = ["typecheck_clean.rs"],
-    tags = ["no-typecheck"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 real_typecheck_subject(
@@ -2402,9 +2423,9 @@ real_docs_tests(
 dx_cc_library(
     name = "c_clean",
     srcs = ["real_clean.c"],
+    hdrs = ["real_clean.h"],
     tags = [
         "manual",
-        "no-lint",
     ],
 )
 

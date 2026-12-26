@@ -17,6 +17,9 @@ exports_files(
     [
         "mod_clean/go.mod",
         "mod_dirty/go.mod",
+        "unformatted.jinja",
+        "unformatted.tex",
+        "unformatted.toml",
     ],
     visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
 )

@@ -68,7 +68,7 @@ LANG_RESET = {
         Label("@rules_rust//rust/settings:nested_clippy_configs"): str(Label("@rules_rust//rust/settings:no_nested_clippy_configs")),
         Label("@rules_rust//rust/settings:pipelined_compilation"): False,
         Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
-        Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("//rust/private/tools/msvc_paths:toolchain_linker")),
+        Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("//rust:toolchain_linker")),
         Label("//rust/private/quality:cross_lint"): False,
         Label("//rust/private/toolchain:test_browser"): "chrome",
     },

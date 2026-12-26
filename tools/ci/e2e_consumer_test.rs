@@ -152,6 +152,21 @@ lua_library(
         ),
     ];
 
+    const LINKED_BUILD: &str = r#"load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "linked",
+    srcs = ["main.rs"],
+)
+"#;
+
+    const LINKED_FLAGS: [&str; 2] = [
+        "--output_groups=default,pdb_file",
+        "--remote_download_outputs=toplevel",
+    ];
+
+    const LINKED: &str = "//linked:linked_upstream";
+
     const GENERATED: [&str; 3] = [".cache/dx/", ".dx/", "third_party/rules_dx/"];
 
     struct Consumer {
@@ -455,6 +470,68 @@ lua_library(
             assert!(analyzed.status.success(), "cquery:\n{queried}");
             assert_eq!(!analyzed.stdout.trim().is_empty(), needs, "{queried}");
         }
+    }
+
+    #[test]
+    fn a_windows_link_drops_the_build_directory() {
+        let consumer = Consumer::new(&[]);
+        consumer.case.write("linked/BUILD.bazel", LINKED_BUILD);
+        consumer.case.write(
+            "linked/main.rs",
+            &format!("fn main() {{\n    println!(\"{}\");\n}}\n", nonce()),
+        );
+        let [built, listed] = [vec!["build"], vec!["cquery", "--output=files"]].map(|verb| {
+            let mut rest: Vec<&str> = verb.iter().skip(1).copied().collect();
+            rest.extend(LINKED_FLAGS);
+            rest.push(LINKED);
+            consumer.bazel("", verb[0], &rest)
+        });
+        let info = bazel_in(
+            consumer.case.root(),
+            &["info", "output_base", "execution_root"],
+        );
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("linked")),
+            "remove the linked program",
+        );
+        assert!(built.status.success(), "build:\n{}", built.combined());
+        assert!(listed.status.success(), "cquery:\n{}", listed.combined());
+        assert!(info.status.success(), "bazel info:\n{}", info.combined());
+        let dir = |key: &str| {
+            info.stdout
+                .lines()
+                .find_map(|line| line.strip_prefix(key))
+                .expect("bazel info names the directory")
+                .trim()
+                .to_owned()
+        };
+        let build_dir = searchable(dir("output_base: ").as_bytes());
+        let execroot = dir("execution_root: ");
+        let mut extensions = BTreeSet::new();
+        for rel in listed.stdout.lines().filter(|line| !line.is_empty()) {
+            let file = Path::new(&execroot).join(rel);
+            let bytes = fs::read(&file).expect("read the linked file");
+            assert!(
+                !searchable(&bytes).contains(&build_dir),
+                "{rel} contains the build directory {build_dir}"
+            );
+            extensions.extend(
+                file.extension()
+                    .map(|ext| ext.to_string_lossy().into_owned()),
+            );
+        }
+        assert_eq!(
+            extensions,
+            BTreeSet::from(["exe".to_owned(), "pdb".to_owned()]),
+            "{}",
+            listed.combined()
+        );
+    }
+
+    fn searchable(bytes: &[u8]) -> String {
+        String::from_utf8_lossy(bytes)
+            .replace('\\', "/")
+            .to_ascii_lowercase()
     }
 
     #[test]

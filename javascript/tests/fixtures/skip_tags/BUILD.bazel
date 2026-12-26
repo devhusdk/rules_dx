@@ -14,7 +14,10 @@ javascript_binary(
     name = "tagged_bin",
     data = ["shared.js"],
     main = "main.js",
-    tags = ["no-typecheck"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
 )
 
 javascript_test(
@@ -39,7 +42,10 @@ typescript_test(
     declaration_srcs = ["shared.d.ts"],
     main = "user.js",
     runner = "node",
-    tags = ["no-typecheck"],
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
     tsconfig = "tsconfig.json",
 )
 
@@ -67,10 +73,10 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //javascript/tests/fixtures/skip_tags:tags_subject
-field tagged_bin=dx-has-checks,no-typecheck
-field tagged_bin_upstream=dx:no-typecheck,manual
-field tagged_ts_test_ts_upstream=dx:no-typecheck,manual
-field tagged_ts_test_upstream=dx:no-typecheck,manual
+field tagged_bin=dx-has-checks,negative-fixture,no-typecheck
+field tagged_bin_upstream=dx:no-typecheck,manual,negative-fixture
+field tagged_ts_test_ts_upstream=dx:no-typecheck,manual,negative-fixture
+field tagged_ts_test_upstream=dx:no-typecheck,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],

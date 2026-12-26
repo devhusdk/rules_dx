@@ -2,7 +2,7 @@
 set -euo pipefail
 out="${RUNNER_TEMP:?}/evidence"
 mkdir -p "${out}"
-"C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -format json > "${out}/msvc-vswhere.json"
+"C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -format json >"${out}/msvc-vswhere.json"
 bazel="$(command -v bazel)"
 bazel="$(cygpath -w "${bazel}")"
 failed=0

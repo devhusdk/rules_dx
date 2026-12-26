@@ -178,7 +178,10 @@ fsharp_library(
 fsharp_library(
     name = "no_lint",
     srcs = ["Greet.fs"],
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
     deps = ["@nuget//fsharp.core"],
 )
 

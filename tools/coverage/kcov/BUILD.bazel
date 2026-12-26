@@ -184,5 +184,4 @@ shell_library(
     srcs = [
         "kcov_launcher.sh",
     ],
-    tags = ["no-format"],
 )

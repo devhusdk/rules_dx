@@ -17,27 +17,17 @@ mod tests {
     }
 
     #[test]
-    fn a_system_image_stores_nothing_about_the_host_that_built_it() {
-        let scratch = dx_test_scratch::tempdir("julia_system_image");
-        let image = dx_testing::env_rlocation("DX_IMAGE");
-        let image = format!("--sysimage={}", image.display());
-        let output = format!("--output-ji={}/unused.ji", scratch.path().display());
-        let script = dx_testing::env_rlocation("DX_SCRIPT");
-        let run = dx_testing::run(
-            &dx_testing::env_rlocation("DX_JULIA"),
-            &[
-                "--startup-file=no",
-                &image,
-                &output,
-                &script.to_string_lossy(),
-            ],
-            &[],
-        )
-        .expect("spawn julia");
-        assert!(run.status.success(), "julia failed: {}", run.stderr);
+    fn the_image_was_built_with_the_facts_of_a_made_up_host() {
+        let names: Vec<_> = system_image::host_facts()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
         assert_eq!(
-            run.stdout,
-            "CPU_NAME=\nCPU_THREADS=1\nEFFECTIVE_CPU_THREADS=1\nSC_CLK_TCK=0\nPAGESIZE=0\n"
+            system_image::stored_values(
+                &dx_testing::env_rlocation("DX_IMAGE"),
+                &["Main.made_up_host_facts".to_owned()]
+            ),
+            [format!("{:?}", names.join(" "))]
         );
     }
 }

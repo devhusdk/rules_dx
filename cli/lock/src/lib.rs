@@ -841,8 +841,10 @@ pub fn run(
     let lock_path = dir.join(spec.lock_name());
     let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
     let toolchain = resolver.toolchain_inputs();
-    let old_text = if_exists(fs::read(&lock_path))
-        .map_err(|error| Error::new(format!("{}: {}", spec.lock_name(), read_reason(&error))))?;
+    let old_text = if_exists(fs::read(&lock_path)).map_err(|error| {
+        let reason = read_reason(&lock_path, &error);
+        Error::new(format!("{}: {reason}", spec.lock_name()))
+    })?;
     let old = old_text
         .as_deref()
         .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())

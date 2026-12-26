@@ -7,7 +7,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, Selection};
 use dx_adopt::includes::included_module_files;
-use dx_atomic_fs::path_io::{if_exists, read_reason};
+use dx_atomic_fs::path_io::{if_exists, list_reason, read_reason};
 use dx_audit::locks;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
@@ -1172,7 +1172,7 @@ fn read_texts(
             .and_then(dx_conflict::read_to_string);
         match read {
             Ok(text) => texts.push(text),
-            Err(error) => reads.fail(set, manifest, &unreadable(manifest, &error)),
+            Err(error) => reads.fail(set, manifest, &unreadable(workspace, manifest, &error)),
         }
     }
     texts
@@ -1218,8 +1218,12 @@ fn read_files<T, E: Into<ParseFault>>(
     parsed
 }
 
-fn unreadable(path: &str, error: &io::Error) -> DxError {
-    DxError::from_io(format!("cannot read {path}: {}", read_reason(error)), error)
+fn unreadable(workspace: &Path, path: &str, error: &io::Error) -> DxError {
+    read_fault(path, &read_reason(&workspace.join(path), error), error)
+}
+
+fn read_fault(path: &str, reason: &str, error: &io::Error) -> DxError {
+    DxError::from_io(format!("cannot read {path}: {reason}"), error)
         .with_location(Some(Location::new(path)))
 }
 
@@ -1228,11 +1232,17 @@ pub(crate) fn invalid_module(path: &str, error: &ModuleError) -> DxError {
         .with_location(Some(Location::new(path).with_line(error.line())))
 }
 
-fn optional<T>(set: &str, path: &str, read: io::Result<T>, reads: &mut Findings) -> Option<T> {
+fn optional<T>(
+    set: &str,
+    path: &str,
+    read: io::Result<T>,
+    reads: &mut Findings,
+    fault: impl Fn(&io::Error) -> DxError,
+) -> Option<T> {
     match if_exists(read) {
         Ok(value) => value,
         Err(error) => {
-            reads.fail(set, path, &unreadable(path, &error));
+            reads.fail(set, path, &fault(&error));
             None
         }
     }
@@ -1268,11 +1278,14 @@ fn run_builtins(
     if let Some(ref only) = builtins.actions {
         let set = github::ACTIONS_SET;
         let listed = gha::list_workflows(workspace);
-        let paths = optional(set, gha::WORKFLOW_DIR, listed, found);
+        let paths = optional(set, gha::WORKFLOW_DIR, listed, found, |error| {
+            read_fault(gha::WORKFLOW_DIR, &list_reason(error), error)
+        });
         let mut flows = Vec::new();
         for path in paths.unwrap_or_default() {
             let read = dx_conflict::read_to_string(workspace.join(&path));
-            if let Some(text) = optional(set, &path, read, found) {
+            let fault = |error: &io::Error| unreadable(workspace, &path, error);
+            if let Some(text) = optional(set, &path, read, found, fault) {
                 flows.push((path, text));
             }
         }
@@ -1321,7 +1334,7 @@ fn run_builtins(
                     ruby::DEFAULT_BASE,
                     fetch,
                 )),
-                Err(error) => found.fail(pins::SET, &path, &unreadable(&path, &error)),
+                Err(error) => found.fail(pins::SET, &path, &unreadable(workspace, &path, &error)),
             }
         }
     }
@@ -1331,7 +1344,8 @@ fn run_builtins(
     if builtins.bazelversion {
         let path = ".bazelversion";
         let read = fs::read_to_string(workspace.join(path));
-        if let Some(text) = optional("bazel", path, read, found) {
+        let fault = |error: &io::Error| unreadable(workspace, path, error);
+        if let Some(text) = optional("bazel", path, read, found, fault) {
             found.merge(github::bazelversion(&text, github::DEFAULT_BASE, fetch));
         }
     }
@@ -1341,7 +1355,7 @@ fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
     let mut fail = |error: &DxError| found.fail("bcr", "newest", error);
     let text = match fs::read_to_string(workspace.join(MODULE_BAZEL)) {
         Ok(text) => text,
-        Err(error) => return fail(&unreadable(MODULE_BAZEL, &error)),
+        Err(error) => return fail(&unreadable(workspace, MODULE_BAZEL, &error)),
     };
     let module = match ModuleFile::parse(&text) {
         Ok(module) => module,

@@ -42,7 +42,9 @@ fn refused(detail: DxError) -> AdoptError {
 }
 
 pub(crate) fn module_include(root: &Path, label: &str) -> Result<String, AdoptError> {
-    read_include(root, label, &refused, &|rel, error| read_error(rel)(error))
+    read_include(root, label, &refused, &|rel, error| {
+        read_error(root, rel)(error)
+    })
 }
 
 #[inline]

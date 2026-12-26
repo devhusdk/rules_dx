@@ -354,7 +354,7 @@ pub(crate) fn build_library(
         format!("ocaml_dune_library {package}: cannot {verb} the package's dune file: {reason}")
     };
     let vendored = read_file_if_exists(&dune_file)
-        .map_err(|error| failed("read", &read_reason(&error)))?
+        .map_err(|error| failed("read", &read_reason(&dune_file, &error)))?
         .and_then(|text| without_vendored_dirs(&String::from_utf8_lossy(&text)));
     let install = format!("@{package}/install");
     let args: Vec<&str> = if let Some(text) = vendored {

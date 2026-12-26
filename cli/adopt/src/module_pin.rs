@@ -4,7 +4,7 @@ use std::fs::{create_dir_all, read_to_string};
 use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
-use dx_atomic_fs::path_io::{if_exists, read_file_if_exists, read_reason};
+use dx_atomic_fs::path_io::{if_exists, list_reason, read_file_if_exists, read_reason};
 use dx_atomic_fs::{write_atomic, write_atomic_all};
 use dx_error::{DxError, Location, line_at};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
@@ -33,16 +33,24 @@ fn refuse_at(path: &str, detail: DxError) -> AdoptError {
     }
 }
 
-pub(crate) fn read_error(rel: &str) -> impl Fn(IoError) -> AdoptError {
+pub(crate) fn read_error(root: &Path, rel: &str) -> impl Fn(IoError) -> AdoptError {
     move |error| {
+        let detail = read_reason(&root.join(rel), &error);
         if error.kind() == ErrorKind::InvalidData {
-            parse_error(rel, None)(read_reason(&error))
+            parse_error(rel, None)(detail)
         } else {
             AdoptError::ReadFile {
-                detail: read_reason(&error),
+                detail,
                 path: rel.to_owned(),
             }
         }
+    }
+}
+
+pub(crate) fn list_error(rel: &str) -> impl Fn(IoError) -> AdoptError {
+    move |error| AdoptError::ReadFile {
+        detail: list_reason(&error),
+        path: rel.to_owned(),
     }
 }
 
@@ -62,7 +70,7 @@ pub(crate) fn toml_table(rel: &str, text: &str) -> Result<toml::Table, AdoptErro
 }
 
 pub(crate) fn read_if_exists(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
-    if_exists(read_to_string(root.join(rel))).map_err(read_error(rel))
+    if_exists(read_to_string(root.join(rel))).map_err(read_error(root, rel))
 }
 
 pub(crate) fn listed_text(path: &Path) -> Result<Option<String>, IoError> {
@@ -70,7 +78,7 @@ pub(crate) fn listed_text(path: &Path) -> Result<Option<String>, IoError> {
 }
 
 pub(crate) fn read_listed(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
-    listed_text(&root.join(rel)).map_err(read_error(rel))
+    listed_text(&root.join(rel)).map_err(read_error(root, rel))
 }
 
 pub(crate) fn read_build_file(
@@ -163,7 +171,7 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
 #[inline]
 pub fn write_module_edit(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
     let full = root.join(&edit.path);
-    unchanged(&full, edit)?;
+    unchanged(root, edit)?;
     write_atomic(&full, edit.new.as_bytes()).map_err(write_error(edit))
 }
 
@@ -178,7 +186,7 @@ pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), Ad
     for edit in edits {
         let full = root.join(&edit.path);
         if !edit.old.is_empty() || full.exists() {
-            unchanged(&full, edit)?;
+            unchanged(root, edit)?;
         } else if let Some(parent) = full.parent() {
             create_dir_all(parent).map_err(write_error(edit))?;
         }
@@ -201,8 +209,8 @@ pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), Ad
     })
 }
 
-fn unchanged(full: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
-    let current = read_to_string(full).map_err(read_error(&edit.path))?;
+fn unchanged(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
+    let current = read_to_string(root.join(&edit.path)).map_err(read_error(root, &edit.path))?;
     if current == edit.old {
         Ok(())
     } else {

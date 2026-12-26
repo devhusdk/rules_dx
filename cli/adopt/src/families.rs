@@ -437,7 +437,7 @@ fn content_marks_of(
                 denied.push((path, error));
                 continue;
             }
-            Err(error) => return Err(read_error(path)(error)),
+            Err(error) => return Err(read_error(tree.root(), path)(error)),
         };
         let (found, rest): (Vec<&[String]>, Vec<&[String]>) = pending
             .into_iter()
@@ -447,8 +447,8 @@ fn content_marks_of(
             .extend(found.into_iter().map(dx_families::yaml_keys_mark));
         pending = rest;
     }
-    marks.unread =
-        untracked_unread(tree, denied).map_err(|(path, error)| read_error(path)(error))?;
+    marks.unread = untracked_unread(tree, denied)
+        .map_err(|(path, error)| read_error(tree.root(), path)(error))?;
     Ok(marks)
 }
 

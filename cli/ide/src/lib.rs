@@ -272,9 +272,10 @@ fn inputs_digest(workspace: &Path, active: &[&Plugin]) -> Result<String, DxError
     for file in files {
         bytes.extend_from_slice(file.as_bytes());
         bytes.push(0);
-        let content = if_exists(std::fs::read(workspace.join(file))).map_err(|error| {
+        let path = workspace.join(file);
+        let content = if_exists(std::fs::read(&path)).map_err(|error| {
             DxError::from_io(
-                format!("cannot read {file}: {}", read_reason(&error)),
+                format!("cannot read {file}: {}", read_reason(&path, &error)),
                 &error,
             )
             .with_location(Some(Location::new(file)))
@@ -709,7 +710,6 @@ mod tests {
             Some("MODULE.bazel"),
             "{error}"
         );
-        #[cfg(unix)]
         assert!(
             error.message().contains("rename or remove the folder"),
             "{error}"

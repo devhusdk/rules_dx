@@ -426,7 +426,7 @@ impl Planner<'_> {
     }
 
     fn root_file(&self, pattern: &str) -> Result<Option<String>, AdoptError> {
-        root_match(self.root, pattern).map_err(read_error(pattern))
+        root_match(self.root, pattern).map_err(read_error(self.root, pattern))
     }
 
     fn takes(

@@ -73,8 +73,9 @@ impl<'input> BuildFiles<'input> {
 fn read_build_file(workspace: &Path, package: &str) -> Result<Option<BuildFile>, String> {
     for name in PACKAGE_FILES {
         let path = build_file(package, name);
-        let read = read_file_if_exists(&workspace.join(&path))
-            .map_err(|error| format!("cannot read {path}: {}", read_reason(&error)))?;
+        let full = workspace.join(&path);
+        let read = read_file_if_exists(&full)
+            .map_err(|error| format!("cannot read {path}: {}", read_reason(&full, &error)))?;
         if let Some(bytes) = read {
             let (text, utf8) = match String::from_utf8(bytes) {
                 Ok(text) => (text, true),

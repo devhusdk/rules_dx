@@ -44,7 +44,7 @@ fn optional(path: &Path) -> io::Result<Option<String>> {
     let bytes = if_exists(fs::read(path)).map_err(|err| {
         io::Error::new(
             err.kind(),
-            format!("{}: {}", path.display(), read_reason(&err)),
+            format!("{}: {}", path.display(), read_reason(path, &err)),
         )
     })?;
     Ok(bytes.map(|text| String::from_utf8_lossy(&text).into_owned()))

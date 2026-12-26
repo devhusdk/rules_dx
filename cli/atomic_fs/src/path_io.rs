@@ -2,13 +2,16 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+const FOLDER_IN_THE_WAY: &str = "; rename or remove the folder with this name";
+const NO_PERMISSION: &str = "; give your user permission to read it";
+
 #[derive(Debug, thiserror::Error)]
 pub enum PathIoError {
     #[error("cannot create {}: {source}", path.display())]
     Create { path: PathBuf, source: io::Error },
-    #[error("cannot list {}: {}", path.display(), read_reason(source))]
+    #[error("cannot list {}: {}", path.display(), list_reason(source))]
     List { path: PathBuf, source: io::Error },
-    #[error("cannot read {}: {}", path.display(), read_reason(source))]
+    #[error("cannot read {}: {}", path.display(), read_reason(path, source))]
     Read { path: PathBuf, source: io::Error },
     #[error("cannot write {}: {source}", path.display())]
     Write { path: PathBuf, source: io::Error },
@@ -71,17 +74,33 @@ pub fn read_file_if_exists(path: &Path) -> io::Result<Option<Vec<u8>>> {
 
 #[must_use]
 #[inline]
-pub fn read_reason(error: &io::Error) -> String {
-    if error.get_ref().is_some() {
-        return error.to_string();
-    }
+pub fn read_reason(path: &Path, error: &io::Error) -> String {
     let action = match error.kind() {
-        io::ErrorKind::PermissionDenied => "; give your user permission to read it",
-        io::ErrorKind::IsADirectory => "; rename or remove the folder with this name",
+        io::ErrorKind::IsADirectory => FOLDER_IN_THE_WAY,
+        io::ErrorKind::PermissionDenied if path.is_dir() => FOLDER_IN_THE_WAY,
+        io::ErrorKind::PermissionDenied => NO_PERMISSION,
         io::ErrorKind::InvalidData => "; save it as UTF-8",
         _ => "",
     };
-    format!("{error}{action}")
+    with_action(error, action)
+}
+
+#[must_use]
+#[inline]
+pub fn list_reason(error: &io::Error) -> String {
+    let action = match error.kind() {
+        io::ErrorKind::PermissionDenied => NO_PERMISSION,
+        _ => "",
+    };
+    with_action(error, action)
+}
+
+fn with_action(error: &io::Error, action: &str) -> String {
+    if error.get_ref().is_some() {
+        error.to_string()
+    } else {
+        format!("{error}{action}")
+    }
 }
 
 #[inline]

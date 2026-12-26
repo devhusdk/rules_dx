@@ -96,7 +96,7 @@ func definesMain(file string) bool {
 
 func listFiles(c *config.Config, rel, in string) ([]string, error) {
 	var files []string
-	err := common.WalkFollowDir(os.DirFS(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))), in, func(name string, dir bool) error {
+	err := common.WalkFollow(os.DirFS(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))), in, func(name string, dir bool) error {
 		if dir {
 			return fs.SkipDir
 		}

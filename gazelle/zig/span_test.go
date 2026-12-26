@@ -133,8 +133,8 @@ func TestModuleSpansFolders(t *testing.T) {
 		{
 			"binary",
 			map[string]string{
-				"app/tool.zig":    "const run = @import(\"cmd/run.zig\");\n" + mainSource,
-				"app/cmd/run.zig": "const dep = @import(\"dep\");\nconst usage = @embedFile(\"usage.txt\");\n",
+				"app/tool.zig":      "const run = @import(\"cmd/run.zig\");\n" + mainSource,
+				"app/cmd/run.zig":   "const dep = @import(\"dep\");\nconst usage = @embedFile(\"usage.txt\");\n",
 				"app/cmd/usage.txt": "",
 			},
 			map[string]string{
@@ -148,10 +148,10 @@ func TestModuleSpansFolders(t *testing.T) {
 		{
 			"package below",
 			map[string]string{
-				"lib/lib.zig":       "",
-				"lib/sub/BUILD":     "",
-				"lib/sub/root.zig":  "const x = @import(\"x/x.zig\");\n",
-				"lib/sub/x/x.zig":   "",
+				"lib/lib.zig":      "",
+				"lib/sub/BUILD":    "",
+				"lib/sub/root.zig": "const x = @import(\"x/x.zig\");\n",
+				"lib/sub/x/x.zig":  "",
 			},
 			map[string]string{
 				"lib:lib":          LibraryKind,
@@ -185,7 +185,7 @@ func TestModuleCannotSpanFolders(t *testing.T) {
 		{"a main beside them", map[string]string{"lib/root.zig": root, "lib/sub/a.zig": "", "lib/sub/tool.zig": mainSource}, "root.zig imports \"sub/a.zig\", but sub/tool.zig needs its own rule"},
 		{"a test beside them", map[string]string{"lib/root.zig": root, "lib/sub/a.zig": "", "lib/sub/a_test.zig": ""}, "root.zig imports \"sub/a.zig\", but sub/a_test.zig needs its own rule"},
 		{"a BUILD file beside them", map[string]string{"lib/root.zig": root, "lib/sub/a.zig": "", "lib/sub/BUILD.bazel": ""}, "root.zig imports \"sub/a.zig\", but //lib/sub is a package of its own"},
-		{"a BUILD file between", map[string]string{"lib/root.zig": "const a = @import(\"sub/deep/a.zig\");\n", "lib/sub/deep/a.zig": "", "lib/sub/BUILD.bazel": ""}, "root.zig imports \"sub/deep/a.zig\", but //lib/sub is a package of its own"},
+		{"a BUILD file between", map[string]string{"lib/root.zig": "const a = @import(\"sub/deep/a.zig\");\n", "lib/sub/deep/a.zig": "", "lib/sub/BUILD.bazel": ""}, "root.zig imports \"sub/deep/a.zig\", but //lib/sub/deep is a package of its own"},
 		{"a missing file in a joined folder", map[string]string{"lib/root.zig": root, "lib/sub/a.zig": "const b = @import(\"b.zig\");\n"}, "sub/a.zig reads \"b.zig\", which is missing"},
 		{"a missing folder", map[string]string{"lib/root.zig": root}, "root.zig reads \"sub/a.zig\" outside this directory"},
 		{"a file above the module", map[string]string{"lib/root.zig": root, "lib/sub/a.zig": "const up = @import(\"../../up.zig\");\n"}, "sub/a.zig reads \"../../up.zig\" outside this directory"},
@@ -201,9 +201,9 @@ func TestModuleCannotSpanFolders(t *testing.T) {
 
 func TestModuleWithAnUnreadableSource(t *testing.T) {
 	files := map[string]string{
-		"lib/root.zig":  "const a = @import(\"sub/a.zig\");\nconst c = @import(\"other/c.zig\");\n",
-		"lib/sub/a.zig": "",
-		"lib/sub/b.zig": "",
+		"lib/root.zig":    "const a = @import(\"sub/a.zig\");\nconst c = @import(\"other/c.zig\");\n",
+		"lib/sub/a.zig":   "",
+		"lib/sub/b.zig":   "",
 		"lib/other/c.zig": "",
 	}
 	for _, tc := range []struct{ name, unreadable, folder, want string }{
@@ -233,7 +233,7 @@ func TestModuleSpanningFoldersRerun(t *testing.T) {
 	fixture.Rerun(t, NewLanguage, "",
 		fixture.Step{Write: map[string]string{"demo.zig": importsArgs, "sub/args.zig": ""}, Want: map[string]string{"demo.main": `"demo.zig"`, "demo.srcs": `["sub/args.zig"]`}},
 		fixture.Step{Write: map[string]string{"sub/args.zig": "const n = @import(\"new/n.zig\");\nconst t = @embedFile(\"t.txt\");\n", "sub/new/n.zig": "", "sub/t.txt": ""}, Want: map[string]string{"demo.srcs": `["sub/args.zig","sub/new/n.zig"]`, "demo.extra_srcs": `["sub/t.txt"]`}},
-		fixture.Step{Write: map[string]string{"sub/args.zig": ""}, Remove: []string{"sub/new/n.zig"}, Want: map[string]string{"demo.srcs": `["sub/args.zig"]`, "demo.extra_srcs": ""}},
+		fixture.Step{Write: map[string]string{"sub/args.zig": ""}, Remove: []string{"sub/new/n.zig", "sub/t.txt"}, Want: map[string]string{"demo.srcs": `["sub/args.zig"]`, "demo.extra_srcs": ""}},
 		fixture.Step{Write: map[string]string{"demo.zig": ""}, Want: map[string]string{"demo.main": `"demo.zig"`, "demo.srcs": ""}},
 	)
 	fixture.Rerun(t, NewLanguage, "",
@@ -247,4 +247,3 @@ func TestModuleKeepsHandWrittenExtraSrcs(t *testing.T) {
 		fixture.Step{Write: map[string]string{"demo.zig": "const a = @import(\"sub/a.zig\");\n", "sub/a.zig": "", "sub/BUILD.bazel": ""}, Want: map[string]string{"demo.extra_srcs": `["//pkg/demo/sub:a.zig"]`}},
 	)
 }
-

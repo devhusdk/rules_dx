@@ -87,6 +87,7 @@ SCRIPTING_CASES = [
     split_case("perlcritic", "lint", "perl", "dirty", "//perl/tests/conformance:lint_dirty", "perl/tests/conformance/lib/LintDirty.pm", "RequireUseStrict"),
     split_case("phpstan", "typecheck", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "should return int"),
     split_case("phpstan", "typecheck", "php", "dirty", "//core/quality/testdata/php_owned:type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int"),
+    split_case("phpstan", "typecheck", "php", "shipped_config_dirty", "//core/quality/testdata/php_owned:shipped_config_type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int"),
     split_case("phpcs", "lint", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "Generic.PHP.LowerCaseConstant"),
     split_case("phpcs", "lint", "php", "dirty", "//php/tests/conformance:lint_dirty", "php/tests/conformance/src/Conformance/LintDirty.php", "Generic.PHP.LowerCaseConstant"),
     split_case("biome", "format", "javascript", "clean", "//javascript/tests/conformance:conformance", "javascript/tests/conformance/greet.js", "file is not formatted", config = "default"),

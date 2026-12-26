@@ -5,8 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(["defs.bzl"])
-
 java_import(
     name = "bundletool_jar",
     jars = ["@dx_android_sdk//:bundletool_jar"],

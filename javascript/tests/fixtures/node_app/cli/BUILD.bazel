@@ -5,13 +5,6 @@ load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 
 package(default_visibility = ["//javascript/tests/fixtures/node_app:__subpackages__"])
 
-exports_files(
-    [
-        "tsconfig.json",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 typescript_library(
     name = "cli",
     srcs = ["cli.ts"],

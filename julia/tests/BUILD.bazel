@@ -331,9 +331,11 @@ rust_test(
     data = [
         "launcher.jl",
         "@rules_julia//julia:current_julia_toolchain",
+        "@rules_julia//julia/private:image_parts",
         "@rules_julia//julia/private:rules_julia_common.jl",
     ],
     env = {
+        "DX_IMAGE_PARTS": "$(rlocationpath @rules_julia//julia/private:image_parts)",
         "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
         "DX_LAUNCHER": "$(rlocationpath launcher.jl)",
         "DX_RULES_JULIA_COMMON": "$(rlocationpath @rules_julia//julia/private:rules_julia_common.jl)",
@@ -385,6 +387,38 @@ julia_sysimage(
     tags = ["manual"],
     target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
     deps = ["//julia/tests/fixtures/hello:Greet"],
+)
+
+filegroup(
+    name = "greet_sysimage_archive",
+    testonly = True,
+    srcs = [":greet_sysimage"],
+    output_group = "archive",
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
+)
+
+rust_test(
+    name = "system_image_test",
+    srcs = ["system_image_test.rs"],
+    data = [
+        "system_image.jl",
+        ":greet_sysimage",
+        ":greet_sysimage_archive",
+        "@rules_julia//julia:current_julia_toolchain",
+    ],
+    env = {
+        "DX_ARCHIVE": "$(rlocationpath :greet_sysimage_archive)",
+        "DX_IMAGE": "$(rlocationpath :greet_sysimage)",
+        "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
+        "DX_SCRIPT": "$(rlocationpath system_image.jl)",
+    },
+    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    toolchains = ["@rules_julia//julia:current_julia_toolchain"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//object",
+    ],
 )
 
 julia_precompile_cpu_target_test(

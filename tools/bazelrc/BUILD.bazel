@@ -161,7 +161,6 @@ nested_bazel_test(
 
 exports_files(
     [
-        "Cargo.toml",
         "src/lib.rs",
     ],
     visibility = VIS_TOOLS,

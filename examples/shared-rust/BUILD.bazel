@@ -15,7 +15,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "README.md",
-    "adler2.BUILD.bazel",
     "assets/board.txt",
     "assets/notes.txt",
 ])

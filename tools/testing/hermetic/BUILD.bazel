@@ -13,7 +13,6 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 exports_files(
     [
         "BUILD.bazel",
-        "defs.bzl",
     ],
     visibility = VIS_TOOLS_CLI_TEST,
 )

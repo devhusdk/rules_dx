@@ -13,13 +13,14 @@ mod tests {
         process::Command,
     };
 
-    const COVERAGE_VARS: [&str; 8] = [
+    const COVERAGE_VARS: [&str; 9] = [
         "COVERAGE",
         "COVERAGE_DIR",
         "COVERAGE_MANIFEST",
         "COVERAGE_OUTPUT_FILE",
         "GCOV_PREFIX",
         "JAVA_COVERAGE_FILE",
+        "LCOV_MERGER",
         "LLVM_PROFILE_FILE",
         "SPLIT_COVERAGE_POST_PROCESSING",
     ];
@@ -469,6 +470,7 @@ mod tests {
                 &cov.join("coverage.dat").to_string_lossy(),
             ));
             envs.push(var("COVERAGE_MANIFEST", &listing.coverage_manifest));
+            envs.push(var("LCOV_MERGER", "lcov_merger"));
             envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "1"));
             envs.push(var(
                 "JAVA_COVERAGE_FILE",

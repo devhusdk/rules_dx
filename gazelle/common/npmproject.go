@@ -33,6 +33,7 @@ type packageJSON struct {
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`
 	DevDependencies map[string]json.RawMessage `json:"devDependencies"`
 	Workspaces      workspaceGlobs             `json:"workspaces"`
+	Bin             packageBins                `json:"bin"`
 	err             error
 }
 

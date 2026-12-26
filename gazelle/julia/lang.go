@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -30,7 +31,12 @@ var juliaKinds = map[string]rule.KindInfo{
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
-	TestKind: {
+	BinaryKind: entryKindInfo(),
+	TestKind:   entryKindInfo(),
+}
+
+func entryKindInfo() rule.KindInfo {
+	return rule.KindInfo{
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
 			"deps": true,
@@ -38,7 +44,7 @@ var juliaKinds = map[string]rule.KindInfo{
 			"srcs": true,
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
-	},
+	}
 }
 
 type juliaLang struct {
@@ -49,7 +55,7 @@ func NewLanguage() language.Language {
 	return &juliaLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{TestKind, BinaryKind},
 		Kinds:          juliaKinds,
 		DefsPackage:    "julia:defs.bzl",
 		ImportAttr:     "srcs",
@@ -76,10 +82,10 @@ func listSources(args language.GenerateArgs, dir string) ([]string, error) {
 			}
 			return nil
 		}
-		if common.IsFile(args.Config, path(args.Rel, rel, ProjectFile)) {
+		if common.IsFile(args.Config, path.Join(args.Rel, rel, ProjectFile)) {
 			return fs.SkipDir
 		}
-		if common.HasBuildFile(args.Config, path(args.Rel, rel)) {
+		if common.HasBuildFile(args.Config, path.Join(args.Rel, rel)) {
 			return fmt.Errorf("%s has its own BUILD file, so its files cannot belong to this package; remove it or move the files", rel)
 		}
 		return nil
@@ -88,24 +94,73 @@ func listSources(args language.GenerateArgs, dir string) ([]string, error) {
 	return out, err
 }
 
-func checkUUIDs(path string, deps map[string]string) error {
+func checkUUIDs(file string, deps map[string]string) error {
 	for _, name := range slices.Sorted(maps.Keys(deps)) {
 		if want, ok := StdlibUUID(name); ok && strings.ToLower(deps[name]) != want {
-			return fmt.Errorf("%s: %s has uuid %s, but the standard library %s has %s; a dependency must not reuse the name of a standard library with another UUID", path, name, deps[name], name, want)
+			return fmt.Errorf("%s: %s has uuid %s, but the standard library %s has %s; a dependency must not reuse the name of a standard library with another UUID", file, name, deps[name], name, want)
 		}
 	}
 	return nil
 }
 
+type packageRules struct {
+	rules   []*rule.Rule
+	imports [][]string
+	owns    func(*rule.Rule) bool
+}
+
+func (p *packageRules) add(r *rule.Rule, imports []string) {
+	p.rules = append(p.rules, r)
+	p.imports = append(p.imports, imports)
+}
+
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	if !slices.Contains(args.RegularFiles, ProjectFile) {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
-	}
-	fail := func(format string, a ...any) language.GenerateResult {
-		rep.Fail(common.InPackage(args.Rel), "julia: %s: "+format, append([]any{args.Rel}, a...)...)
+	fail := func(err error) language.GenerateResult {
+		rep.Fail(common.InPackage(args.Rel), "julia: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	projectPath := path(args.Rel, ProjectFile)
+	planned, err := planPackage(args, kinds)
+	if err != nil {
+		return fail(err)
+	}
+	programs, err := packagePrograms(args, kinds)
+	if err != nil {
+		return fail(err)
+	}
+	var claimants []common.Claimant
+	for _, r := range planned.rules {
+		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: args.Rel, Kind: r.Kind()})
+	}
+	claims, unclaimed := common.ProgramClaims(planPrograms(args, kinds, programs))
+	claimants = append(claimants, claims...)
+	lost := common.LostProgram(args, kinds)
+	owns := func(r *rule.Rule) bool {
+		if r.Kind() == BinaryKind {
+			return lost(r)
+		}
+		return planned.owns(r)
+	}
+	left := common.WithoutStale(args, kinds, owns)
+	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
+		return fail(fmt.Errorf("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr))
+	}
+	for _, p := range unclaimed() {
+		common.MarkFixtureTestonly(args, p.Rule)
+		planned.add(p.Rule, common.ReadImports(args, languageName, p.Reads, p.Parse, rep))
+	}
+	result := language.GenerateResult{Gen: planned.rules}
+	for _, imports := range planned.imports {
+		result.Imports = append(result.Imports, common.WrapImportSet(imports))
+	}
+	return common.MergeStaleOwned(args, result, kinds, owns)
+}
+
+func planPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo) (packageRules, error) {
+	if !slices.Contains(args.RegularFiles, ProjectFile) {
+		return packageRules{owns: common.OwnsByName(args, "")}, nil
+	}
+	fail := func(format string, a ...any) (packageRules, error) { return packageRules{}, fmt.Errorf(format, a...) }
+	projectPath := path.Join(args.Rel, ProjectFile)
 	content, err := common.ReadSource(filepath.Join(args.Dir, ProjectFile))
 	if err != nil {
 		return fail("read %s: %v", ProjectFile, err)
@@ -116,14 +171,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	if project.Name == "" {
 		lost := common.LostRule(args, kinds, func(file string) bool { return IsSrc(file) || IsTestSrc(file) }, couldWrite)
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, lost)
+		return packageRules{owns: lost}, nil
 	}
 	srcs, err := listSources(args, SrcDir)
 	if err != nil {
 		return fail("%v", err)
 	}
 	if len(srcs) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
+		return packageRules{owns: Owns}, nil
 	}
 	entry := SrcDir + "/" + project.Name + ".jl"
 	if !slices.Contains(srcs, entry) {
@@ -140,7 +195,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !slices.Contains(tests, TestEntry) {
 		tests = nil
 	}
-	testPath := path(args.Rel, TestDir, ProjectFile)
+	testPath := path.Join(args.Rel, TestDir, ProjectFile)
 	var override *Project
 	if tests != nil {
 		switch raw, readErr := common.ReadSource(filepath.Join(args.Dir, TestDir, ProjectFile)); {
@@ -169,34 +224,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	name := project.Name
 	testName := name + "_test"
-	claimants := []common.Claimant{{Name: name, Source: args.Rel, Kind: LibraryKind}}
-	if tests != nil {
-		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
-	}
-	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
-		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
-	}
-	var result language.GenerateResult
+	planned := packageRules{owns: Owns}
 	lib := rule.NewRule(LibraryKind, name)
 	lib.SetAttr("srcs", append(exts, srcs...))
 	lib.SetAttr("data", []string{ProjectFile})
 	common.MarkFixtureTestonly(args, lib)
-	result.Gen = append(result.Gen, lib)
-	result.Imports = append(result.Imports, common.WrapImportSet(slices.Sorted(maps.Keys(project.Deps))))
+	planned.add(lib, slices.Sorted(maps.Keys(project.Deps)))
 	if tests != nil {
 		test := rule.NewRule(TestKind, testName)
 		test.SetAttr("srcs", tests)
 		if len(tests) > 1 {
 			test.SetAttr("main", TestEntry)
 		}
-		result.Gen = append(result.Gen, test)
-		result.Imports = append(result.Imports, common.WrapImportSet(append([]string{name}, slices.Sorted(maps.Keys(testDeps))...)))
+		planned.add(test, append([]string{name}, slices.Sorted(maps.Keys(testDeps))...))
 	}
-	return common.MergeStaleOwned(args, result, kinds, Owns)
-}
-
-func path(rel string, parts ...string) string {
-	return strings.TrimPrefix(rel+"/"+strings.Join(parts, "/"), "/")
+	return planned, nil
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

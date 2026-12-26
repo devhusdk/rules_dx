@@ -48,6 +48,24 @@ pass.
 C, C++, Rust and Swift programs for iOS build with any Xcode that Bazel
 selects.
 
+## Quality
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:app
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each app also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `apple_ios_app_test`, they start with `<name>_lib` instead of
+`<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Packaging
 
 ### Simulator apps

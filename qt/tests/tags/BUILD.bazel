@@ -89,14 +89,14 @@ platform_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //qt/tests/tags:tags_subject
-field bin=no-lint
+field bin=dx-has-checks,no-lint
 field bin_upstream=dx:no-lint,manual
-field lib=manual,no-lint
+field lib=dx-has-checks,manual,no-lint
 field lib_qt=dx:no-lint,manual
 field lib_qt_hdrs=dx:no-lint,manual
 field lib_qt_srcs=dx:no-lint,manual
 field lib_upstream=dx:no-lint,manual
-field unit=no-lint
+field unit=dx-has-checks,no-lint
 field unit_upstream=dx:no-lint,manual
 """,
     mode = "analysis",

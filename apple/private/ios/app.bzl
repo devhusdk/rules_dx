@@ -8,13 +8,15 @@ load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios_xctestrun_runner")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//apple/private/bundle:checks.bzl", "APPLE_CHECKS")
 load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
 load("//apple/private/bundle:validate.bzl", "min_os_version", "require_min_os_version")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
+load("//core:fuzz_bench.bzl", "dx_public_tags")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources", "dx_test_cpu_attr")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
@@ -433,7 +435,7 @@ def apple_ios_app(
             target_compatible_with = APPLE_BUILD_HOST,
             visibility = ["//visibility:private"],
         )
-        _device_app(name = name, profile = provisioning_profile, **app)
+        dx_declare_checked(_device_app, name = name, checks = APPLE_CHECKS, profile = provisioning_profile, **app)
         return
     ios_application(
         name = name + "_bundle",
@@ -451,7 +453,7 @@ def apple_ios_app(
         target_compatible_with = APPLE_BUILD_HOST,
         visibility = visibility,
     )
-    _simulator_app(name = name, **app)
+    dx_declare_checked(_simulator_app, name = name, checks = APPLE_CHECKS, **app)
 
 def _xctest_selection_impl(ctx):
     failures = ios_test_errors(ctx.attr.device_type, ctx.attr.os_version, ctx.attr.min_os)
@@ -590,6 +592,8 @@ def apple_ios_app_test(
         app_objc_library(
             name = name + "_lib",
             srcs = srcs,
+            checks = APPLE_CHECKS,
+            tags = dx_public_tags(name, dx_without_cpu_tags(tags)),
             deps = [":" + name + "_selection"] + deps,
             testonly = True,
             target_compatible_with = APPLE_BUILD_HOST,

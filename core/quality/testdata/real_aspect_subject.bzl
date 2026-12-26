@@ -373,6 +373,7 @@ REAL_SUBJECT_BY_CLASS = {
     "go": real_go_aspect_subject,
     "go_module": _real_aspect_subject,
     "haskell": real_haskell_aspect_subject,
+    "html": real_js_aspect_subject,
     "html_template": _real_aspect_subject,
     "java": real_jvm_aspect_subject,
     "jupyter": _real_aspect_subject,

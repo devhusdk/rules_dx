@@ -118,6 +118,14 @@ impl Runner {
             scope: Scope::Labels(targets.clone()),
             targets,
         };
+        let mut checks = Vec::new();
+        for command in QUALITY_COMMANDS {
+            let selected = widened
+                .checks
+                .select(&resolved, &[], command)
+                .map_err(|error| error.to_string())?;
+            checks.extend(selected.labels());
+        }
         let mut argv = plan_shared_build(
             &QUALITY_COMMANDS,
             &exclude_inert(resolved, &widened.inert),
@@ -126,6 +134,7 @@ impl Runner {
                 .ok_or("the scratch directory needs a UTF-8 path")?,
             startup,
             Selection {
+                checks: &checks,
                 consumer: Some(Consumer { extensions: &marks }),
                 ..Selection::default()
             },
@@ -287,7 +296,13 @@ exit "$(cat "$dir/code")"
             "{query}"
         );
         assert_eq!(shutdown, &format!("{startup} shutdown"));
-        for wanted in ["--aspects=", "--nobuild", "--memory_profile=", "//..."] {
+        for wanted in [
+            "--aspects=",
+            "--nobuild",
+            "--memory_profile=",
+            "//...",
+            "//a:a.lint",
+        ] {
             assert!(options.contains(wanted), "{wanted}: {options}");
         }
     }

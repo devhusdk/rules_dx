@@ -50,6 +50,9 @@ package at a time.
    question to skip the step. Commit `MODULE.bazel.lock`, the file where Bazel records
    the exact versions it resolved.
 
+   `bazel test //...` does not check format, lint or types. To check them in CI,
+   see [Run it in CI without installing dx](cli/commands/check.md#run-it-in-ci-without-installing-dx).
+
 6. Build your existing targets through `dx`:
 
    ```sh

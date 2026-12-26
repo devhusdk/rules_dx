@@ -126,6 +126,7 @@ ocaml_module(
     name = "no_annot",
     src = "shout.ml",
     opts = ["-no-bin-annot"],
+    visibility = ["//ocaml/tests:__pkg__"],
 )
 
 cmt_check(

@@ -1,6 +1,7 @@
 """Pinned Qt archives and AlmaLinux 10.1 runtime closure of the linux_arm64 cell."""
 
 load(":layout_linux.bzl", "LAYOUT")
+load(":license_pins.bzl", "QT_LICENSE_PINS")
 
 visibility("private")
 
@@ -727,18 +728,12 @@ _LICENSE_TEXTS = {
         sha256 = "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd",
         url = "https://gitlab.freedesktop.org/xorg/lib/libxcb/-/raw/libxcb-1.17.0/COPYING",
     ),
-    "pcre2/LICENCE": struct(
-        sha256 = "030087e2e8dd7c1bdd26057d25d4ded8f45bbf01ad458d68665ad04b8b0fbedf",
-        url = "https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.44/LICENCE",
-    ),
+    "pcre2/LICENCE": QT_LICENSE_PINS["pcre2-10.44/LICENCE"],
     "xcb-util-keysyms/keysyms.c": struct(
         sha256 = "669bf7579f844223d492f35008905ff1fd7b3fbb71a96ad3b1f5556e7fc1632f",
         url = "https://gitlab.freedesktop.org/xorg/lib/libxcb-keysyms/-/raw/xcb-util-keysyms-0.4.1/keysyms/keysyms.c",
     ),
-    "zlib-ng-compat/LICENSE.md": struct(
-        sha256 = "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee",
-        url = "https://raw.githubusercontent.com/zlib-ng/zlib-ng/2.2.3/LICENSE.md",
-    ),
+    "zlib-ng-compat/LICENSE.md": QT_LICENSE_PINS["zlib-ng-2.2.3/LICENSE.md"],
 }
 
 IDENTITY = struct(arch = "aarch64", os = "linux", min_runtime = "glibc-2.39")

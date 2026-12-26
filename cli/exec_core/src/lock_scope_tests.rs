@@ -13,13 +13,14 @@ const MODULE: &str = r#"bazel_dep(name = "rules_jvm_external", version = "7.0")
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(name = "maven", lock_file = "//:maven_install.json")
 maven.install(name = "idle", lock_file = "//tools:idle_install.json")
+maven.install(name = "nested", lock_file = "//apps/old:nested_install.json")
 maven.install(name = "skipped", lock_file = "//old:skipped_install.json")
-use_repo(maven, "idle", "maven", "skipped")
+use_repo(maven, "idle", "maven", "nested", "skipped")
 zig = use_extension("@rules_dx//zig:extensions.bzl", "zig")
 zig.lock(name = "zig_pkgs", lock = "//zig:zig.lock.json")
 "#;
 
-const MAPPING: &str = r#"{"idle": "rules_jvm_external++maven+idle", "maven": "rules_jvm_external++maven+maven", "skipped": "rules_jvm_external++maven+skipped"}"#;
+const MAPPING: &str = r#"{"idle": "rules_jvm_external++maven+idle", "maven": "rules_jvm_external++maven+maven", "nested": "rules_jvm_external++maven+nested", "skipped": "rules_jvm_external++maven+skipped"}"#;
 
 struct Bazel {
     code: i32,
@@ -54,6 +55,7 @@ impl QueryRunner for Bazel {
                 &[],
             ),
             graph_rule("//docs:docs", &[], &[]),
+            graph_rule("//old:app", &["@maven//:guava"], &[]),
             graph_rule("//tools:gen", &["@maven//:guava"], &[]),
         ]);
         Ok(QueryResult {
@@ -75,6 +77,7 @@ impl Repo {
         for (path, text) in [
             ("MODULE.bazel", MODULE),
             ("BUILD.bazel", ""),
+            ("apps/old/BUILD.bazel", "# dx:exclude\n"),
             ("apps/web/BUILD.bazel", ""),
             ("apps/web/web.kt", ""),
             ("apps/web/loose.kt", ""),
@@ -107,6 +110,7 @@ impl Repo {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Seen<'case> {
     empty: &'case [&'case str],
+    excluded: &'case [&'case str],
     lockless: &'case [&'case str],
     queries: usize,
     sets: &'case [&'case str],
@@ -114,7 +118,7 @@ struct Seen<'case> {
     unused: &'case [&'case str],
 }
 
-const EVERY_SET: &[&str] = &["idle", "maven", "skipped", "zig_pkgs"];
+const EVERY_SET: &[&str] = &["idle", "maven", "nested", "skipped", "zig_pkgs"];
 
 #[test]
 fn scopes_choose_the_sets_their_targets_use() {
@@ -134,10 +138,51 @@ fn scopes_choose_the_sets_their_targets_use() {
         targets: &["//apps/web:web"],
         ..Seen::default()
     };
-    let cases: [(&[&str], Seen<'_>); 16] = [
+    let cases: [(&[&str], Seen<'_>); 21] = [
         (&["//..."], whole()),
         (&["."], whole()),
         (&["//...", "docs"], whole()),
+        (
+            &["//...", "old"],
+            Seen {
+                targets: &["//...", "//old/..."],
+                ..whole()
+            },
+        ),
+        (
+            &["apps"],
+            Seen {
+                excluded: &["//apps/old/..."],
+                sets: &["maven", "nested"],
+                targets: &["//apps/..."],
+                ..web(2)
+            },
+        ),
+        (
+            &["apps", "apps/old"],
+            Seen {
+                empty: &["//apps/old/..."],
+                sets: &["maven", "nested"],
+                targets: &["//apps/..."],
+                ..web(2)
+            },
+        ),
+        (
+            &["old", "apps/web"],
+            Seen {
+                sets: &["maven", "skipped"],
+                targets: &["//apps/web/...", "//old/..."],
+                ..web(2)
+            },
+        ),
+        (
+            &["//docs", "//apps/web:web"],
+            Seen {
+                lockless: &["//docs"],
+                targets: &["//docs", "//apps/web:web"],
+                ..web(2)
+            },
+        ),
         (&["MODULE.bazel"], named(EVERY_SET)),
         (&["idle"], named(&["idle"])),
         (&["tools/idle_install.json"], named(&["idle"])),
@@ -215,6 +260,7 @@ fn scopes_choose_the_sets_their_targets_use() {
         assert_eq!(sets, expected.sets, "{scopes:?}");
         assert_eq!(unused, expected.unused, "{scopes:?}");
         assert_eq!(found.empty_scopes, expected.empty, "{scopes:?}");
+        assert_eq!(found.excluded, expected.excluded, "{scopes:?}");
         assert_eq!(found.lockless, expected.lockless, "{scopes:?}");
         assert_eq!(found.targets, expected.targets, "{scopes:?}");
         let calls = bazel.seen.borrow();
@@ -226,7 +272,7 @@ fn scopes_choose_the_sets_their_targets_use() {
 fn a_scope_that_cannot_be_answered_is_a_failure_with_a_next_step() {
     let repo = Repo::new();
     let blocked = "ERROR: /w/apps/web/BUILD.bazel:1:1: error loading package 'apps/web': at /w/x.bzl:1:1: no such package '@@rules_x+//': download is disabled\n";
-    let sets = "; use //... for the whole repository, or name a dependency set: idle, maven, skipped, zig_pkgs";
+    let sets = "; use //... for the whole repository, or name a dependency set: idle, maven, nested, skipped, zig_pkgs";
     let cases = [
         ("//gone:gone", 0, "", ErrorCode::InvalidScope, sets, None),
         ("gone", 0, "", ErrorCode::InvalidScope, sets, None),
@@ -284,5 +330,38 @@ fn an_unreadable_graph_is_never_an_answer() {
             "{failure:?}"
         );
         assert_ne!(Failure::lock_scope(&error).exit, 0, "{error}");
+    }
+}
+
+#[test]
+fn a_set_whose_manifest_is_in_the_scope_is_named_when_nothing_uses_it() {
+    let workspace = tempdir("dx-lock-scope-manifest-");
+    for (path, text) in [
+        ("MODULE.bazel", MODULE),
+        ("docs/BUILD.bazel", ""),
+        ("apps/web/BUILD.bazel", ""),
+    ] {
+        write_file(workspace.path(), path, text);
+    }
+    let mut registry = discover(MODULE, &|_: &str| Err(io::ErrorKind::NotFound.into()))
+        .expect("module loads")
+        .expect("sets");
+    for set in &mut registry.sets {
+        if set.name == "idle" {
+            set.manifests = strings(&["docs/pom.json"]);
+        }
+    }
+    for (scope, expected) in [("docs", &["idle"][..]), ("apps/web", &[])] {
+        let bazel = Bazel::answering(0, "");
+        let found = lock_scope(
+            &SourceTree::changing(workspace.path()),
+            &bazel,
+            &[],
+            &registry,
+            split_selectors(&registry, &strings(&[scope])).expect("selectors"),
+        )
+        .expect("the graph is readable");
+        let unused: Vec<&str> = found.unused.iter().map(|set| set.name.as_str()).collect();
+        assert_eq!(unused, expected, "{scope}");
     }
 }

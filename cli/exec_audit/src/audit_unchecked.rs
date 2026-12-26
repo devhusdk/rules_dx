@@ -13,6 +13,8 @@ pub(crate) enum FileKind {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Unchecked {
     empty_scopes: BTreeSet<String>,
+    excluded: BTreeSet<String>,
+    excluded_images: BTreeSet<String>,
     lockless: BTreeSet<String>,
     npm_step: Option<String>,
     packages: BTreeMap<&'static str, usize>,
@@ -43,6 +45,14 @@ fn capped<'item>(
 impl Unchecked {
     pub(crate) fn add_empty_scope(&mut self, scope: &str) {
         self.empty_scopes.extend([scope.to_owned()]);
+    }
+
+    pub(crate) fn add_excluded(&mut self, folder: &str) {
+        self.excluded.extend([folder.to_owned()]);
+    }
+
+    pub(crate) fn add_excluded_image(&mut self, image: &str) {
+        self.excluded_images.extend([image.to_owned()]);
     }
 
     pub(crate) fn add_lockless(&mut self, target: &str) {
@@ -120,9 +130,19 @@ impl Unchecked {
                 "targets that use no lock file of a dependency set",
                 self.lockless.iter(),
             ))
+            .chain(capped(
+                "targets in folders with `# dx:exclude` (add the folder as a scope)",
+                self.excluded.iter(),
+                shown,
+            ))
+            .chain(capped(
+                "images in folders with `# dx:exclude` (add the image as a scope)",
+                self.excluded_images.iter(),
+                shown,
+            ))
             .chain(packages)
             .chain(capped(
-                "lock files in the scope that none of its targets use (add the set name as a scope)",
+                "dependency sets in the scope that none of its targets use (add the set name as a scope)",
                 self.unselected.iter(),
                 shown,
             ))

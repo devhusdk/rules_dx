@@ -1,6 +1,7 @@
 use super::direct_inputs::{UsedRepositoriesError, download_needed};
 use super::unloaded::LoadErrors;
-use crate::resolve::{QueryResult, QueryRunner, ResolveError, ResolvedScope, resolve};
+use crate::resolve::entry::resolve_named;
+use crate::resolve::{QueryResult, QueryRunner, ResolveError, ResolvedScope};
 use alloc::collections::BTreeSet;
 use core::cell::RefCell;
 use dx_adopt::SourceTree;
@@ -51,7 +52,7 @@ pub fn resolve_offline(
         downloads: RefCell::default(),
         inner: runner,
     };
-    resolve(scopes, tree, &offline, startup_options).map_err(|error| {
+    resolve_named(scopes, tree, &offline, startup_options).map_err(|error| {
         let downloads = offline.downloads.take();
         if matches!(error, ResolveError::QueryFailed { .. }) && !downloads.is_empty() {
             download_needed(&downloads)

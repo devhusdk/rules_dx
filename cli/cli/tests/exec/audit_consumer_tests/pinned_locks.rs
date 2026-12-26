@@ -459,7 +459,7 @@ fn imported_gallery_harness(name: &str) -> Harness {
 fn a_lock_file_in_the_scope_that_no_target_uses_is_named_in_every_output() {
     let harness = imported_gallery_harness("in-scope-not-used");
     let note = format!(
-        "not checked: powershell, 1 package; lock files in the scope that none of its targets use (add the set name as a scope): {} (set dub_deps)",
+        "not checked: powershell, 1 package; dependency sets in the scope that none of its targets use (add the set name as a scope): {} (set dub_deps)",
         Ecosystem::Dub
             .lockfiles()
             .iter()

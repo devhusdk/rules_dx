@@ -72,10 +72,11 @@ dx security npm                 # one dependency set
 - dx reads each selected lock file whole.
 - Both commands check whole sets. `npm:react` exits `2`.
 - `dx security` scans container images only in the targets and folders you pass, or in the whole workspace with `//...`. A set name or lock file scans no images.
-- If your targets use no lock file, dx says so instead of `clean` and exits `0`.
-- If a lock file is in the folder you pass but none of the folder's targets use it, dx names it as [not checked](#package-lists). Add the set name as a scope to check it.
+- If a target or folder you pass uses no lock file, dx names it as [not checked](#package-lists) and exits `0`.
+- If the lock file or manifest of a dependency set is in the folder you pass but none of the folder's targets use the set, dx names the set as [not checked](#package-lists). Add the set name as a scope to check it.
+- A folder with [`# dx:exclude`](config.md#leave-out-a-folder) is checked when you pass it, or a file or target in it. When you pass a folder above it, dx still checks the dependency sets whose files are in it, and names the folder as not checked, because its targets can use other sets.
 - dx does not look at the toolchains Bazel picks for a target. To check a lock file that only a toolchain uses, pass its set name or run `//...`.
-- dx reads the targets from BUILD files and downloads nothing. If one of your packages needs a download first, the command fails, names the repositories and gives the `dx fetch` command to run. If Bazel cannot load the packages for another reason, the command fails too.
+- dx reads the targets from BUILD files and downloads nothing. If one of your packages needs a download first, the command fails, names the repositories and gives the `dx fetch` command to run. If Bazel cannot load the packages for another reason, the command fails too. When only targets in other packages use a file you pass, every package must load.
 - If a scope matches no target, the command exits `2`. If another scope in the same command matches, dx names the empty one as not checked.
 - If your targets use a lock extension such as `maven` only through another module, dx names its repositories as not checked: they belong to no dependency set in your `MODULE.bazel`.
 - If your targets use a package that `MODULE.bazel` pins beside a lock file, dx names it as not checked. Examples are a `go_deps.module` that your `go.mod` does not list or lists at a lower version, and an `npm.npm_import`.
@@ -257,7 +258,7 @@ When the scope holds `oci_deploy` targets, the rule that publishes a container i
 
 - trivy is `DX_TRIVY_BIN` when set, else `@rules_dx//core/quality/artifacts:trivy`.
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
-- Images in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped.
+- Images in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are scanned only when you pass the image, or the folder it is in. Otherwise dx names them as not checked.
 - Findings take the severities of [lock file advisories](#vulnerabilities).
 - An `[[exception]]` covers an image finding when its `scanner` is `oci`, or its `path` is a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.

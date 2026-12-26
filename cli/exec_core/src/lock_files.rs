@@ -38,6 +38,7 @@ pub struct UsedRepository {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LockFiles<'registry> {
     pub empty_scopes: Vec<String>,
+    pub locked_scopes: Vec<String>,
     pub unlocked: Vec<UsedRepository>,
     pub unmapped: Vec<&'registry DependencySet>,
     pub unread: Vec<UsedRepository>,
@@ -76,7 +77,7 @@ pub fn lock_files<'registry>(
             match owner.claim(workspace, &mapping, canonical) {
                 Ok(Claim::Beside) => is_beside_a_lock = true,
                 Ok(Claim::Holds(_)) if owner.set.ecosystem == Ecosystem::Go => {
-                    return Visit::Record;
+                    return Visit::LockedRecord;
                 }
                 Ok(Claim::Holds(_)) => return Visit::Locked,
                 Ok(Claim::Inside) => {
@@ -121,6 +122,7 @@ pub fn lock_files<'registry>(
     }
     Ok(LockFiles {
         empty_scopes: repositories.empty_scopes,
+        locked_scopes: repositories.locked_scopes,
         unlocked,
         unmapped: registry
             .sets

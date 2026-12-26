@@ -3,7 +3,7 @@ use alloc::collections::BTreeMap;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedTarget, Selectors, select};
 use dx_audit::DEFAULT_SCOPE;
-use dx_plan::resolve::exclude::covered;
+use dx_plan::resolve::exclude::{covered, load};
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, UsedRepositoriesError, resolve_offline,
 };
@@ -40,6 +40,7 @@ fn other_scopes(sets: &[String]) -> String {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LockScope<'registry> {
     pub empty_scopes: Vec<String>,
+    pub excluded: Vec<String>,
     pub lockless: Vec<String>,
     pub selected: Vec<ResolvedTarget>,
     pub targets: Vec<String>,
@@ -97,12 +98,23 @@ pub fn lock_scope<'registry>(
         sets.extend(registry.names());
         return Ok(LockScope {
             selected: select(registry, &sets, BTreeMap::new()),
-            targets: vec![DEFAULT_SCOPE.to_owned()],
+            targets: core::iter::once(DEFAULT_SCOPE.to_owned())
+                .chain(resolved.kept)
+                .collect(),
             ..LockScope::default()
         });
     }
+    let excludes = load(tree).map_err(|error| locks(LockFilesError::Mapping(error)))?;
+    sets.extend(
+        registry
+            .sets
+            .iter()
+            .filter(|set| labels_in(&resolved, set).any(|label| covered(&excludes, &label)))
+            .map(|set| set.name.as_str()),
+    );
     let LockFiles {
         empty_scopes,
+        locked_scopes,
         unlocked,
         mut unmapped,
         unread,
@@ -128,15 +140,22 @@ pub fn lock_scope<'registry>(
     let unused = registry
         .sets
         .iter()
-        .filter(|set| !is_chosen(set) && !unmapped.contains(set) && is_inside(&resolved, set))
+        .filter(|set| !is_chosen(set) && !unmapped.contains(set))
+        .filter(|set| labels_in(&resolved, set).next().is_some())
         .collect();
     Ok(LockScope {
         empty_scopes,
-        lockless: if used.is_empty() {
-            targets.clone()
-        } else {
-            Vec::new()
-        },
+        excluded: resolved
+            .excluded
+            .iter()
+            .filter(|folder| !covered(&resolved.kept, folder))
+            .cloned()
+            .collect(),
+        lockless: targets
+            .iter()
+            .filter(|target| !locked_scopes.contains(target))
+            .cloned()
+            .collect(),
         selected: select(registry, &sets, packages),
         targets,
         unlocked,
@@ -147,16 +166,18 @@ pub fn lock_scope<'registry>(
     })
 }
 
-fn is_inside(resolved: &ResolvedScope, set: &DependencySet) -> bool {
-    set.locks.iter().any(|lock| {
-        let (folder, name) = lock.rsplit_once('/').unwrap_or(("", lock));
-        let label = format!("//{folder}:{name}");
-        let is_excluded = covered(&resolved.excluded, &label);
-        resolved.targets.iter().any(|target| {
-            (!is_excluded || resolved.kept.contains(target))
-                && covered(core::slice::from_ref(target), &label)
+fn labels_in<'scope>(
+    resolved: &'scope ResolvedScope,
+    set: &'scope DependencySet,
+) -> impl Iterator<Item = String> + 'scope {
+    set.locks
+        .iter()
+        .chain(&set.manifests)
+        .map(|file| {
+            let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
+            format!("//{folder}:{name}")
         })
-    })
+        .filter(|label| covered(&resolved.targets, label))
 }
 
 #[cfg(test)]

@@ -99,6 +99,9 @@ fn sets() -> Registry {
 fn a_target_scope_names_its_lock_files_and_every_gap() {
     let registry = sets();
     let gaps = format!("not checked: {GAPS}");
+    let beside = format!(
+        "not checked: targets that use no lock file of a dependency set: //app:none; {GAPS}"
+    );
     let gone = format!("not checked: scopes that match no target: //app:gone; {GAPS}");
     let uses = "//app:both uses maven_install.json (set maven) through //app:both";
     let cases = [
@@ -118,6 +121,13 @@ fn a_target_scope_names_its_lock_files_and_every_gap() {
             scopes: &["//app:both", "//app:gone"],
         },
         Case {
+            lines: &[
+                "//app:both //app:none uses maven_install.json (set maven) through //app:both",
+            ],
+            note: Some(&beside),
+            scopes: &["//app:both", "//app:none"],
+        },
+        Case {
             lines: &[],
             note: Some(
                 "not checked: targets that use no lock file of a dependency set: //app:none; sets the scope may use (MODULE.bazel has no use_repo for them): zig_pkgs",
@@ -127,7 +137,7 @@ fn a_target_scope_names_its_lock_files_and_every_gap() {
         Case {
             lines: &[],
             note: Some(
-                "not checked: targets that use no lock file of a dependency set: //:all; lock files in the scope that none of its targets use (add the set name as a scope): maven_install.json (set maven); sets the scope may use (MODULE.bazel has no use_repo for them): zig_pkgs",
+                "not checked: targets that use no lock file of a dependency set: //:all; dependency sets in the scope that none of its targets use (add the set name as a scope): maven_install.json (set maven); sets the scope may use (MODULE.bazel has no use_repo for them): zig_pkgs",
             ),
             scopes: &["//:all"],
         },

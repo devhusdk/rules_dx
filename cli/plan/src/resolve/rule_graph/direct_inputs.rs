@@ -43,6 +43,7 @@ pub enum UsedRepositoriesError {
 pub struct UsedRepositories {
     pub empty_scopes: Vec<String>,
     pub found: BTreeMap<String, String>,
+    pub locked_scopes: Vec<String>,
     pub unread: BTreeMap<String, String>,
 }
 
@@ -50,6 +51,7 @@ pub struct UsedRepositories {
 pub enum Visit {
     Inside,
     Locked,
+    LockedRecord,
     Pass,
     Record,
     Stop,
@@ -57,11 +59,18 @@ pub enum Visit {
 
 impl Visit {
     const fn is_found(self) -> bool {
-        matches!(self, Self::Locked | Self::Record | Self::Stop)
+        matches!(
+            self,
+            Self::Locked | Self::LockedRecord | Self::Record | Self::Stop
+        )
+    }
+
+    const fn is_locked(self) -> bool {
+        matches!(self, Self::Locked | Self::LockedRecord)
     }
 
     const fn needs_download(self) -> bool {
-        matches!(self, Self::Pass | Self::Record)
+        matches!(self, Self::LockedRecord | Self::Pass | Self::Record)
     }
 }
 
@@ -93,7 +102,7 @@ pub fn used_repositories(
     let graph = parse_graph(&result.stdout, &expression)?;
     let walk = Walk::over(&graph);
     let mut empty_scopes = Vec::new();
-    let mut starts = BTreeSet::new();
+    let mut starts = BTreeMap::new();
     for target in &scope.targets {
         let mut found = walk.matching(&whole_label(target));
         if !scope.kept.contains(target) {
@@ -101,10 +110,11 @@ pub fn used_repositories(
         }
         if found.is_empty() {
             empty_scopes.push(target.clone());
+        } else {
+            let _same = starts.insert(target, found);
         }
-        starts.extend(found);
     }
-    let reached = walk.from(starts, visit);
+    let reached = walk.from(starts.values().flatten().copied().collect(), visit);
     load.check_packages(|package| reached.packages.contains(package))?;
     let unread = match load.errors {
         Some(ref load_errors) => {
@@ -115,6 +125,11 @@ pub fn used_repositories(
     };
     Ok(UsedRepositories {
         empty_scopes,
+        locked_scopes: starts
+            .into_iter()
+            .filter(|(_, names)| names.iter().any(|name| reached.locked.contains(name)))
+            .map(|(target, _)| target.clone())
+            .collect(),
         found: reached.found,
         unread,
     })
@@ -224,6 +239,7 @@ fn scope_covers(scope: &str, package: &str) -> bool {
 #[derive(Default)]
 struct Reached<'graph> {
     found: BTreeMap<String, String>,
+    locked: BTreeSet<&'graph str>,
     missing: BTreeMap<&'graph str, &'graph str>,
     packages: BTreeSet<&'graph str>,
     unread: BTreeMap<String, String>,
@@ -288,6 +304,7 @@ impl<'graph> Walk<'graph> {
         let mut visits: HashMap<(Option<Repo<'graph>>, Repo<'graph>), Visit> = HashMap::new();
         let mut queue: VecDeque<&str> = starts.iter().copied().collect();
         let mut seen = starts;
+        let mut users: HashMap<&str, Vec<&str>> = HashMap::new();
         while let Some(name) = queue.pop_front() {
             let Some(rule) = self.rules.get(name) else {
                 continue;
@@ -313,10 +330,14 @@ impl<'graph> Walk<'graph> {
                         .entry(label.repo.to_string())
                         .or_insert_with(|| name.to_owned());
                 }
+                if visited.is_locked() {
+                    let _new = reached.locked.insert(name);
+                }
                 if visited == Visit::Stop {
                     continue;
                 }
                 if let Some(next) = self.rule_of(input) {
+                    users.entry(&next.name).or_default().push(name);
                     if seen.insert(&next.name) {
                         queue.push_back(&next.name);
                     }
@@ -329,6 +350,14 @@ impl<'graph> Walk<'graph> {
                             .entry(label.repo.to_string())
                             .or_insert_with(|| name.to_owned());
                     }
+                }
+            }
+        }
+        let mut locked: Vec<&str> = reached.locked.iter().copied().collect();
+        while let Some(name) = locked.pop() {
+            for user in users.get(name).into_iter().flatten().copied() {
+                if reached.locked.insert(user) {
+                    locked.push(user);
                 }
             }
         }
@@ -675,7 +704,7 @@ mod tests {
                 Ok(UsedRepositories {
                     empty_scopes: strings(&[scope]),
                     found: proofs(&[("@crates", "//lib:linux")]),
-                    unread: BTreeMap::new(),
+                    ..UsedRepositories::default()
                 }),
                 "{scope}"
             );

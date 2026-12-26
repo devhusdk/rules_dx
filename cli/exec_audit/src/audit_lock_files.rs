@@ -42,6 +42,9 @@ pub(crate) fn note_gaps(chosen: &LockScope<'_>, unchecked: &mut Unchecked) {
     for scope in &chosen.empty_scopes {
         unchecked.add_empty_scope(scope);
     }
+    for folder in &chosen.excluded {
+        unchecked.add_excluded(folder);
+    }
     for target in &chosen.lockless {
         unchecked.add_lockless(target);
     }

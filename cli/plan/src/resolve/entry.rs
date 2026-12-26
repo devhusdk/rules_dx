@@ -11,6 +11,7 @@ use super::{
 #[derive(Clone, Copy)]
 enum FileTargets {
     Checked,
+    CompleteOwners,
     Owners,
     Tests,
 }
@@ -31,6 +32,24 @@ pub fn resolve(
         FileTargets::Owners,
     )?;
     exclude::apply(resolved, &excludes, scopes)
+}
+
+pub(super) fn resolve_named(
+    scopes: &[String],
+    tree: &SourceTree,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<ResolvedScope, ResolveError> {
+    let excludes = exclude::load(tree)?;
+    let resolved = expand(
+        scopes,
+        tree.root(),
+        runner,
+        startup_options,
+        FileTargets::CompleteOwners,
+    )?;
+    let named = resolved.targets.clone();
+    exclude::apply(resolved, &excludes, &named)
 }
 
 #[inline]
@@ -153,6 +172,7 @@ fn expand(
             files_graph(&classified.files, workspace, runner, startup_options)?;
         targets.extend(match wanted {
             FileTargets::Checked => graph.without_forwarded(graph.with_source_users(file_owners)),
+            FileTargets::CompleteOwners => graph.require_complete()?.without_forwarded(file_owners),
             FileTargets::Owners => graph.without_forwarded(file_owners),
             FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
         });

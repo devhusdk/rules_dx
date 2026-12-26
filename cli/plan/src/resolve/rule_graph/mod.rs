@@ -32,7 +32,7 @@ pub use languages::languages_in_scope;
 pub(crate) use offline::OFFLINE_FLAG;
 pub use offline::resolve_offline;
 pub use platform_rounds::{PlatformRound, platform_rounds};
-pub(crate) use scope::is_pattern;
+pub use scope::is_pattern;
 pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
 pub(crate) use unloaded::broken_packages;
 

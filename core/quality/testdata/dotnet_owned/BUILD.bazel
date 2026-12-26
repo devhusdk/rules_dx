@@ -33,6 +33,14 @@ csharp_library(
     name = "unused_dep",
     testonly = True,
     srcs = ["UnusedDep.cs"],
+    tags = ["manual"],
+    deps = [":dep"],
+)
+
+csharp_library(
+    name = "used_dep",
+    testonly = True,
+    srcs = ["UsedDep.cs"],
     deps = [":dep"],
 )
 
@@ -61,6 +69,7 @@ csharp_library(
     testonly = True,
     srcs = ["Unformatted.cs"],
     out = "Unformatted",
+    tags = ["manual"],
 )
 
 starlark_library(

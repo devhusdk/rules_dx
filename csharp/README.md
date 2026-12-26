@@ -54,26 +54,24 @@ The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 
 ## Quality
 
-`csharpier` formats, `roslyn` lints and `csc` typechecks. None of them runs
-until you turn it on in `MODULE.bazel`:
+`csharpier` formats, `roslyn` and `typos` lint and `csc` typechecks C# by
+default. dx fetches all of them, so you install nothing:
+
+```sh
+dx format //app/...
+dx lint //app/...
+dx typecheck //app/...
+```
+
+To drop a tool, name it with a `-` in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "csharp",
-    format = ["csharpier"],
-    lint = ["roslyn", "typos"],
-    typecheck = ["csc"],
-)
+dx.tools(language = "csharp", format = ["-csharpier"])
 ```
 
-dx fetches all three, so you install nothing:
-
-```sh
-bazel run @rules_dx//dx/launch:dx -- format //app/...
-bazel run @rules_dx//dx/launch:dx -- lint //app/...
-bazel run @rules_dx//dx/launch:dx -- typecheck //app/...
-```
+The [config reference](../docs/cli/commands/config.md#dxtools) covers
+`dx.tools`.
 
 `roslyn` analyzes every framework in a `target_frameworks` list, for the host
 runtime only. A finding that only some frameworks report ends with those

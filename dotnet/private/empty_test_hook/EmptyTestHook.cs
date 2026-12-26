@@ -65,10 +65,17 @@ internal static class StartupHook
         Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
         Framework[] ran = Frameworks
             .Where(framework =>
-                framework.Runners.Any(runner => loaded.Any(assembly => IsNamed(assembly.GetName(), runner)))
+                framework.Runners.Any(runner =>
+                    loaded.Any(assembly => IsNamed(assembly.GetName(), runner))
+                )
             )
             .ToArray();
-        if (ran.Length == 0 || ran.Any(framework => Users(framework, loaded).Any(assembly => ContainsTests(assembly, framework))))
+        if (
+            ran.Length == 0
+            || ran.Any(framework =>
+                Users(framework, loaded).Any(assembly => ContainsTests(assembly, framework))
+            )
+        )
         {
             return;
         }
@@ -87,14 +94,22 @@ internal static class StartupHook
     {
         ILookup<string, Assembly> referrers = loaded
             .SelectMany(assembly =>
-                assembly.GetReferencedAssemblies().Select(reference => (Name: reference.Name, Assembly: assembly))
+                assembly
+                    .GetReferencedAssemblies()
+                    .Select(reference => (reference.Name, Assembly: assembly))
             )
-            .ToLookup(reference => reference.Name, reference => reference.Assembly, StringComparer.OrdinalIgnoreCase);
+            .ToLookup(
+                reference => reference.Name,
+                reference => reference.Assembly,
+                StringComparer.OrdinalIgnoreCase
+            );
         HashSet<Assembly> users = new HashSet<Assembly>();
         Queue<string> names = new Queue<string>(
             referrers
                 .Select(group => group.Key)
-                .Where(name => name.StartsWith(framework.TestAssembly, StringComparison.OrdinalIgnoreCase))
+                .Where(name =>
+                    name.StartsWith(framework.TestAssembly, StringComparison.OrdinalIgnoreCase)
+                )
         );
         while (names.Count > 0)
         {

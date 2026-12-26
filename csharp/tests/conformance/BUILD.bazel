@@ -4,7 +4,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tes
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 
 # gazelle:exclude Greet.cs
@@ -142,6 +142,12 @@ csharp_library(
 )
 
 csharp_library(
+    name = "typo_dirty",
+    srcs = ["quality/TypoDirty.cs"],
+    tags = ["manual"],
+)
+
+csharp_library(
     name = "analyzer",
     srcs = ["Greet.cs"],
     is_analyzer = True,
@@ -209,19 +215,35 @@ dx_conformance_suite(
     check_results_tests(
         name = owner + "_checks",
         families = {
-            "format": [],
-            "lint": [],
-            "typecheck": [],
+            "format": ["dotnet"],
+            "lint": compiled + ["text"],
+            "typecheck": compiled,
         },
         owner = owner,
         target = target,
     )
-    for owner, target in [
-        ("analyzer", "analyzer"),
-        ("greet", "greet"),
-        ("hello", "hello"),
-        ("old_os", "old_os_min_os"),
-        ("pass_subject_test", "pass_subject_test"),
+    for owner, target, compiled in [
+        ("analyzer", "analyzer", []),
+        (
+            "greet",
+            "greet",
+            ["dotnet"],
+        ),
+        (
+            "hello",
+            "hello",
+            ["dotnet"],
+        ),
+        (
+            "old_os",
+            "old_os_min_os",
+            ["dotnet"],
+        ),
+        (
+            "pass_subject_test",
+            "pass_subject_test",
+            ["dotnet"],
+        ),
     ]
 ]
 
@@ -243,6 +265,15 @@ starlark_test(
         ],
     )],
     mode = "load",
+)
+
+dx_lint_error_test(
+    name = "check_target_typos_error_test",
+    lang = "csharp",
+    line = 3,
+    rule = "",
+    source = "quality/TypoDirty.cs",
+    target = ":typo_dirty.lint",
 )
 
 dx_typecheck_error_test(

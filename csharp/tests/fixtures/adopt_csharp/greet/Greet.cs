@@ -1,7 +1,7 @@
 // Foreign C# greeting implementation: adopted without upstream changes.
-namespace Greet;
-
 using System;
+
+namespace Greet;
 
 public static class Greeter
 {

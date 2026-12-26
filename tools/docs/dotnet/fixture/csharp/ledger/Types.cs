@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Dx.Fixture.Ledger
 {
     /// <summary>Something that can be audited.</summary>
@@ -9,6 +11,7 @@ namespace Dx.Fixture.Ledger
     }
 
     /// <summary>A pair of cents and a label.</summary>
+    [StructLayout(LayoutKind.Sequential)]
     public struct Entry
     {
         /// <summary>The amount in cents.</summary>
@@ -28,18 +31,16 @@ namespace Dx.Fixture.Ledger
         Savings,
     }
 
-    internal class Hidden
+    internal static class Hidden
     {
-        public void Visible()
-        {
-        }
+        public static void Visible() { }
     }
 
     /// <summary>A class with an implicit constructor.</summary>
     public class Plain
     {
-        /// <summary>A public field.</summary>
-        public int X;
+        /// <summary>A public property.</summary>
+        public int X { get; }
     }
 
     /// <summary>A positional record.</summary>

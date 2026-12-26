@@ -19,6 +19,7 @@ namespace Dx.Fixture.Ledger
         {
             return key;
         }
+
 #nullable restore
 
         /// <summary>Finds the last alias.</summary>

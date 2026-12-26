@@ -2,7 +2,7 @@ using System;
 
 public static class MainGroupTest
 {
-    public static int Main(string[] args)
+    public static int Main()
     {
         if (Google.Protobuf.ByteString.Empty == null)
         {

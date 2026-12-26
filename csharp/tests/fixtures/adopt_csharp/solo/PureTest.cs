@@ -5,17 +5,9 @@ using Xunit;
 
 public static class PureTestMain
 {
-    public static int Main(string[] args)
+    public static int Main()
     {
-        try
-        {
-            Assert.Equal("hello world", Solo.Pure.SayHello("world"));
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine("FAIL: " + ex.Message);
-            return 1;
-        }
+        Assert.Equal("hello world", Solo.Pure.SayHello("world"));
         Console.WriteLine("PASS");
         return 0;
     }

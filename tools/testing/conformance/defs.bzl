@@ -49,7 +49,6 @@ _QUALITY_CONFIGS = {
     "avro": {"format": "shared", "typecheck": "shared"},
     "bicep": "shared",
     "capnproto": {"format": "shared", "typecheck": "shared"},
-    "csharp": "shared",
     "dart": "tool_overrides",
     "dotnet": "shared",
     "flatbuffers": {"format": "shared", "typecheck": "shared"},

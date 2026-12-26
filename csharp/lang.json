@@ -41,6 +41,11 @@
 	],
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
+		"defaults": {
+			"format": ["csharpier"],
+			"lint": ["roslyn", "typos"],
+			"typecheck": ["csc"]
+		},
 		"file_extensions": [".cs", ".csproj"]
 	},
 	"docs": {

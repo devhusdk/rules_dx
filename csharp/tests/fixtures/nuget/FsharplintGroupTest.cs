@@ -2,7 +2,7 @@ using System;
 
 public static class FsharplintGroupTest
 {
-    public static int Main(string[] args)
+    public static int Main()
     {
         if (new Newtonsoft.Json.JsonSerializerSettings() == null)
         {

@@ -12,7 +12,12 @@ load(":defs_tests.bzl", "avro_cc_path_mapping_test", "avro_library_tests")
 
 package(default_visibility = ["//visibility:private"])
 
-avro_library_tests(name = "avro_library_tests")
+avro_library_tests(
+    name = "avro_library_tests",
+    base = "fixtures/closure/base.avsc",
+    misplaced = "fixtures/closure/wrong.txt",
+    top = "fixtures/closure/top.avdl",
+)
 
 avro_library(
     name = "point",

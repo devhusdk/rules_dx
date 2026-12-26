@@ -13,7 +13,7 @@ load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:defs.bzl", "graphql_library", "html_library", "json_library", "markdown_library", "shell_library", "starlark_library", "text_library", "toml_library", "yaml_library")
+load("//core:defs.bzl", "graphql_library", "html_library", "json_library", "markdown_library", "shell_library", "starlark_library", "text_library", "toml_library", "xml_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -249,14 +249,6 @@ yaml_library(
     srcs = ["schema_check/clean.yaml"],
     schemas = ["schema_check/schema.json"],
     tags = ["manual"],
-)
-
-dx_tool_config(
-    name = "tool_config_schema_subject",
-    src = "schema_check/clean.yaml",
-    schemas = ["schema_check/schema.json"],
-    tags = ["manual"],
-    tool = "yamllint",
 )
 
 genrule(
@@ -2483,4 +2475,33 @@ string_flag(
 request_pair_test(
     name = "request_pair",
     target = "//core/quality/testdata/buf_dirty:stable_user",
+)
+
+javascript_library(
+    name = "javascript_files",
+    testonly = True,
+    srcs = [
+        "eslint_cfg/eslint.astro.mjs",
+        "eslint_cfg/eslint.config.cjs",
+        "eslint_cfg/eslint.config.js",
+        "eslint_cfg/eslint.config.mjs",
+        "eslint_cfg/eslint.import.mjs",
+        "eslint_cfg/eslint.svelte.mjs",
+        "eslint_cfg/eslint.vue.mjs",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = [
+        "ruff_profile/ruff.toml",
+        "rustfmt.toml",
+    ],
+)
+
+xml_library(
+    name = "xml_files",
+    testonly = True,
+    srcs = ["pmd_cfg/pmd.xml"],
 )

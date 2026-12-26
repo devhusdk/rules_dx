@@ -29,6 +29,8 @@ load(":rustfmt_platform_tests.bzl", "rustfmt_platform_tests")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
 load(":unwind_table_tests.bzl", "unwind_table_tests")
 
+# gazelle:exclude fixtures
+
 toolchain_identity_subject(
     name = "identity_under_test",
 )
@@ -60,6 +62,18 @@ real_source_target(
         "raw_crt_link_tests.bzl",
         "macos_minimum_tests.bzl",
         "unwind_table_tests.bzl",
+        "//rust/tests/fixtures/ambiguous_libs:BUILD.bazel",
+        "//rust/tests/fixtures/bench:BUILD.bazel",
+        "//rust/tests/fixtures/clippy_graph:BUILD.bazel",
+        "//rust/tests/fixtures/clippy_long_type:BUILD.bazel",
+        "//rust/tests/fixtures/consumer_web:BUILD.bazel",
+        "//rust/tests/fixtures/dep_srcs:BUILD.bazel",
+        "//rust/tests/fixtures/fuzz:BUILD.bazel",
+        "//rust/tests/fixtures/macos_minimum:BUILD.bazel",
+        "//rust/tests/fixtures/out_dir_paths:BUILD.bazel",
+        "//rust/tests/fixtures/proc_macro_exec:BUILD.bazel",
+        "//rust/tests/fixtures/same_crate_name:BUILD.bazel",
+        "//rust/tests/fixtures/shared_rust_checks:BUILD.bazel",
     ],
     tags = ["corpus"],
 )

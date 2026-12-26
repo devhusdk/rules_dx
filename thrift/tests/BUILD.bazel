@@ -14,7 +14,16 @@ load(":failure_tests.bzl", "thrift_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
-thrift_library_tests(name = "thrift_library_tests")
+thrift_library_tests(
+    name = "thrift_library_tests",
+    base = "fixtures/closure/base.thrift",
+    camel = "fixtures/naming/SharedTypes.thrift",
+    common = "fixtures/naming/common.thrift",
+    dotted = "fixtures/naming/v1.2.thrift",
+    leaf = "fixtures/closure/leaf.thrift",
+    nested_common = "fixtures/naming/nested/common.thrift",
+    top = "fixtures/closure/top.thrift",
+)
 
 thrift_cc_library(
     name = "shapes_cc",

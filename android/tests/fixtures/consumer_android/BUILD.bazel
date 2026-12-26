@@ -9,10 +9,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//android:__subpackages__",
-    ],
+    visibility = ["//android:__subpackages__"],
 )
 
 rust_static_library(

@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 
 use dx_error::{DxError, ErrorKind, Location};
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile, include_rel, load_with_includes};
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile, include_rel, load_with_includes_labeled};
 
 use crate::AdoptError;
 use crate::module_pin::read_error;
@@ -42,19 +42,45 @@ fn refused(detail: DxError) -> AdoptError {
 }
 
 pub(crate) fn module_include(root: &Path, label: &str) -> Result<String, AdoptError> {
-    read_include(root, label, &refused, &|rel, error| read_error(rel)(error))
+    read_include(root, label, &refused, &|rel, error| {
+        read_error(root, rel)(error)
+    })
 }
 
 #[inline]
 pub fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
-    load_with_includes(text, &|label| module_include(root, label))
-        .map_err(|error| error.into_error(refused))
+    Ok(included_module_files(root, text)?
+        .into_iter()
+        .map(|(_, module)| module)
+        .collect())
+}
+
+#[inline]
+pub fn included_module_files(
+    root: &Path,
+    text: &str,
+) -> Result<Vec<(String, ModuleFile)>, AdoptError> {
+    load_with_includes_labeled(text, &|label| module_include(root, label))
+        .map_err(|error| error.into_error(refused))?
+        .into_iter()
+        .map(|(label, module)| {
+            let rel = match label {
+                None => MODULE_BAZEL.to_owned(),
+                Some(include) => {
+                    include_rel("", &include).map_err(|detail| refused(DxError::failure(detail)))?
+                }
+            };
+            Ok((rel, module))
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::avro_cpp::plan_avro_cpp;
+    use crate::loaded_deps::plan_loaded_deps;
+    use crate::module_deps::{is_rules_dx_root, module_deps};
     use crate::module_pin::plan_rules_dx_version;
     use crate::source_tree::SourceTree;
     use crate::version::read_module_dependency;
@@ -62,7 +88,7 @@ mod tests {
 
     type Reader = fn(&Path, &str) -> Option<AdoptError>;
 
-    const READERS: [(&str, Reader); 4] = [
+    const READERS: [(&str, Reader); 7] = [
         ("included_modules", |root, text| {
             included_modules(root, text).err()
         }),
@@ -74,6 +100,11 @@ mod tests {
         }),
         ("read_module_dependency", |root, _| {
             read_module_dependency(root).err()
+        }),
+        ("module_deps", |root, _| module_deps(root).err()),
+        ("is_rules_dx_root", |root, _| is_rules_dx_root(root).err()),
+        ("plan_loaded_deps", |root, _| {
+            plan_loaded_deps(&SourceTree::changing(root)).err()
         }),
     ];
 

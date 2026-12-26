@@ -20,12 +20,18 @@ javascript_library(
     srcs = ["chromium_env.cjs"],
 )
 
+javascript_library(
+    name = "runfiles_links",
+    srcs = ["runfiles_links.cjs"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "chromium_env.cjs",
         "pins.cjs",
+        "runfiles_links.cjs",
         "runner.cjs",
     ],
 )

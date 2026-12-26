@@ -79,7 +79,7 @@ pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
     match *selection {
         Selection::Full => {
             let repository = cargo_repository(set)?;
-            let visible = dependency_sets::cargo_fetch_repository(workspace, set)
+            let visible = dependency_sets::cargo_fetch_repository(workspace, set)?
                 .unwrap_or_else(|| repository.to_owned());
             Ok(CheckPlan::Run {
                 argv: configured_fetch_argv(head, &visible, offline),

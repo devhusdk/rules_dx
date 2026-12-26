@@ -70,6 +70,8 @@ load(":standard_attrs_tests.bzl", "PROBE_COMPATIBLE", "PROBE_TAG", "PROBE_VISIBI
 load(":validate_tests.bzl", "validate_unit_tests")
 load(":verify_test.bzl", "deploy_verify_test")
 
+# gazelle:exclude native_probe
+
 package(default_visibility = [
     "//deploy:__subpackages__",
     "//tools/ci:__pkg__",
@@ -2022,6 +2024,7 @@ real_source_target(
         "image_providers.bzl",
         "image_quality.bzl",
         "verify_test.bzl",
+        "//deploy/private/native_probe/dx_native_probe:BUILD.bazel",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

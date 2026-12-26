@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "json_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
@@ -125,4 +126,9 @@ go_library(
     srcs = ["sqlclosecheck.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/sqlclosecheck",
     tags = ["manual"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["govet.json"],
 )

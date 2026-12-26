@@ -1,12 +1,13 @@
 """Quality tool rows for the python family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "own_guard", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "notebook_outputs",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["jupyter"]},
         concerns = {"lint": "notebook_outputs"},
         support = [
@@ -21,6 +22,7 @@ TOOLS = [
     ),
     tool(
         id = "pydoclint",
+        suppressions = markers(["noqa: DOC"], [".py", ".pyi"]),
         adapters = {"lint": ["python", "python_stub"]},
         concerns = {"lint": "docstrings"},
         config = config(suffixes = [".toml"], ext = "toml", comment = "#", ships_config = True),
@@ -37,6 +39,7 @@ TOOLS = [
     ),
     tool(
         id = "ruff",
+        suppressions = markers(["noqa"], [".py", ".pyi"]),
         adapters = {
             "format": ["python", "python_stub", "jupyter"],
             "lint": ["python", "python_stub", "jupyter"],
@@ -53,8 +56,6 @@ TOOLS = [
             init_order = 1,
             family = "python",
             ships_config = True,
-            suppressions = ["noqa"],
-            suppression_extensions = [".py", ".pyi"],
         ),
         severity = severity(
             default = "warning",
@@ -104,6 +105,7 @@ TOOLS = [
     ),
     tool(
         id = "ty",
+        suppressions = own_guard("blanket-ignore-comment"),
         adapters = {"typecheck": ["jupyter", "python", "python_stub"]},
         config = config(suffixes = [".toml"], ships_config = True),
         severity = severity(default = "error"),

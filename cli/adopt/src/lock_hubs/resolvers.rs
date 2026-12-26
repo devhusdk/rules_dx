@@ -21,13 +21,15 @@ pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> boo
     })
 }
 
-fn refused(error: &DependencySetsError) -> AdoptError {
+pub(crate) fn sets_refused(error: &DependencySetsError) -> AdoptError {
     refuse_at(DxError::failure(error.to_string()).with_location(error.location()))
 }
 
 #[inline]
 pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> {
-    let registry = tree.dependency_sets().map_err(|error| refused(&error))?;
+    let registry = tree
+        .dependency_sets()
+        .map_err(|error| sets_refused(&error))?;
     let root = tree.root();
     let repo = rules_dx_repo(root)?;
     let mut out = Vec::new();
@@ -42,7 +44,9 @@ pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> 
         let applies = dependency_sets::resolver_applies(root, hub, &dir);
         out.extend(resolver_set(hub, &repo, dir, &set.name, applies));
     }
-    for lock in dependency_sets::hub_locks_without_sets(root).map_err(|error| refused(&error))? {
+    for lock in
+        dependency_sets::hub_locks_without_sets(root).map_err(|error| sets_refused(&error))?
+    {
         let applies = dependency_sets::has_inputs(root, lock.hub, &lock.dir);
         out.extend(resolver_set(lock.hub, &repo, lock.dir, &lock.name, applies));
     }

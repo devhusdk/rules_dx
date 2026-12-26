@@ -97,7 +97,7 @@ func newLang() *typescriptLang {
 		},
 		PathIdentity:        true,
 		IsStdLib:            common.IsNodeBuiltin,
-		Find:                findImport,
+		Find:                common.JSFind(languageName),
 		ConfigureExt:        common.ConfigureTSPathsExt,
 		MissingExternalHint: common.NpmMissingHint,
 		UnresolvedHint:      "add a local one-source library or declaration file, or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index)",
@@ -135,20 +135,6 @@ func (l *typescriptLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) [
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: imp})
 	}
 	return l.Indexed(r, f, specs)
-}
-
-func findImport(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
-	found := common.FindJSImport(c, ix, languageName, ref.Root, ref.Relative)
-	if found.HasOverride || len(found.Matches) > 0 {
-		return found
-	}
-	for _, kind := range []string{binaryKind, testKind} {
-		if programs := common.FindJSImportAs(c, ix, kind, languageName, ref.Root, ref.Relative).Matches; len(programs) > 0 {
-			found.Hint = "the file is in the srcs of " + kind + " " + common.JoinMatches(programs) + ", which nothing can import; move the imported code to a " + libraryKind
-			break
-		}
-	}
-	return found
 }
 
 func plainDeclarations(pkg string, r *rule.Rule) []string {

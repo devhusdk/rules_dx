@@ -477,7 +477,7 @@ fn package_scope(target: &str) -> PackageScope<'_> {
     }
 }
 
-fn package_dirs(files: &[String]) -> BTreeSet<&str> {
+pub(crate) fn package_dirs(files: &[String]) -> BTreeSet<&str> {
     files
         .iter()
         .filter_map(|path| {
@@ -487,7 +487,7 @@ fn package_dirs(files: &[String]) -> BTreeSet<&str> {
         .collect()
 }
 
-fn owning_package<'src>(path: &'src str, packages: &BTreeSet<&str>) -> &'src str {
+pub(crate) fn owning_package<'src>(path: &'src str, packages: &BTreeSet<&str>) -> &'src str {
     let mut dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
     while !dir.is_empty() && !packages.contains(dir) {
         dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);

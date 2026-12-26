@@ -242,7 +242,9 @@ func parseRefs(src []byte, dir string, scan func([]byte, func(string))) []Import
 	return out
 }
 
-var refSetExts = append(slices.Clone(JSModuleExts), ".vue", ".svelte", ".astro", ".mdx")
+var componentExts = []string{".vue", ".svelte", ".astro", ".mdx"}
+
+var refSetExts = slices.Concat(JSModuleExts, componentExts)
 
 type RefSet struct {
 	Dir  string

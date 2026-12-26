@@ -1,12 +1,13 @@
 """Quality tool rows for the cmake family."""
 
-load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "config", "markers", "row", "severity", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "cmakelint",
+        suppressions = markers(["lint_cmake:"], [".cmake", "CMakeLists.txt"]),
         adapters = {"lint": ["cmake"]},
         config = config(
             suffixes = [".cmakelintrc"],
@@ -26,6 +27,7 @@ TOOLS = [
     ),
     tool(
         id = "gersemi",
+        suppressions = unguarded(["gersemi: off"], LAYOUT_ONLY),
         adapters = {"format": ["cmake"]},
         config = config(
             suffixes = [".gersemirc", ".yaml", ".yml"],

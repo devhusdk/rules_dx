@@ -59,8 +59,9 @@ def _proven_claims(cases):
             for stage in case["stages"]:
                 fields = stage.split(";")
                 if len(fields) > 1:
-                    for platform in matrix_case_platforms(case):
-                        proven[":".join([tool, case.get("capability", ""), fields[1], platform])] = True
+                    for class_id in fields[1].split(","):
+                        for platform in matrix_case_platforms(case):
+                            proven[":".join([tool, case.get("capability", ""), class_id, platform])] = True
     return proven
 
 def unproven_claims(records, cases):
@@ -134,6 +135,11 @@ def _evidence_checks():
             "a case of one class does not prove another class of the record",
             unproven_claims([dict(record, classes = ["yaml", "helm"], platforms = ["linux_x86_64"])], [case]),
             ["yamlfmt:format:helm:linux_x86_64"],
+        ),
+        expect_equal(
+            "a stage with several classes proves each of them and no other",
+            unproven_claims([dict(record, classes = ["ansible", "helm", "yaml"], platforms = ["linux_x86_64"])], [dict(case, stages = ["yamlfmt;helm,yaml;matrix/a.yaml,matrix/b.yaml"])]),
+            ["yamlfmt:format:ansible:linux_x86_64"],
         ),
         expect_equal(
             "a case that Linux cannot run proves no Linux claim",

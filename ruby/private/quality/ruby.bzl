@@ -1,6 +1,6 @@
 """Ruby real quality aspects."""
 
-load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
+load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo", "RubyFilesInfo")
 load("//core:rlocation.bzl", "external_path")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
@@ -18,15 +18,31 @@ TOOLS = {
     },
 }
 
+_GEM_SOURCES = [("lib", "rb"), ("rbi", "rbi")]
+
 def _sorbet_dep_line(f):
     if not f.path.endswith((".rb", ".rbi")):
         return None
     return "dx-sorbet/dep/" + external_path(f.short_path) + "\t" + f.path
 
+def _sorbet_gem_lines(bundle, expander):
+    lines = []
+    for f in expander.expand(bundle):
+        (_, _, gem_path) = f.tree_relative_path.partition("/gems/")
+        parts = gem_path.split("/")
+        if len(parts) > 2 and (parts[1], f.extension) in _GEM_SOURCES:
+            lines.append("dx-sorbet/gem/" + parts[0] + "/" + external_path(f.short_path) + "\t" + f.path)
+    return lines
+
 def _sorbet_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if RubyFilesInfo not in target:
         return real_context()
-    return real_context(dep_lists = [(target[RubyFilesInfo].transitive_srcs, _sorbet_dep_line)])
+    info = target[RubyFilesInfo]
+    bundles = depset([dep[BundlerInfo].path for dep in info.transitive_deps.to_list() if BundlerInfo in dep])
+    return real_context(dep_lists = [
+        (info.transitive_srcs, _sorbet_dep_line),
+        (bundles, _sorbet_gem_lines),
+    ])
 
 HOOK_ORDER = ["sorbet"]
 

@@ -212,6 +212,21 @@ impl ScriptQuery {
         );
     }
 
+    pub fn stand_checked(&self, labels: &[&str]) {
+        *self.rules.borrow_mut() = serde_json::json!({
+            "type": "RULE",
+            "rule": {
+                "name": "//:checked_files",
+                "ruleClass": "starlark_library",
+                "attribute": [
+                    {"name": "srcs", "type": "LABEL_LIST", "stringListValue": labels},
+                ],
+            },
+        })
+        .to_string()
+        .into_bytes();
+    }
+
     pub fn stand_rules(&self, code: i32, rules: &[String]) {
         *self.standing_rules.borrow_mut() = Some(QueryResult {
             code: Some(code),
@@ -296,7 +311,7 @@ impl QueryRunner for ScriptQuery {
         };
         if argv
             .iter()
-            .any(|arg| arg == "--proto:output_rule_attrs=owner,tags,target,tests")
+            .any(|arg| arg.starts_with("--proto:output_rule_attrs=owner,tags,target,tests,"))
         {
             return Ok(QueryResult {
                 code: Some(0),
@@ -864,6 +879,10 @@ impl<C: Cli> Harness<C> {
             ),
         );
         harness.write_source("BUILD.bazel", "");
+        let manifest = format!("//php:{}", hub.manifest);
+        harness
+            .query
+            .stand_checked(&["//:BUILD.bazel", "//:MODULE.bazel", &manifest]);
         harness.intended = Some(intended_witness("check", true, "", ""));
         harness.generate_code = Some(0i32);
         (harness, hub)

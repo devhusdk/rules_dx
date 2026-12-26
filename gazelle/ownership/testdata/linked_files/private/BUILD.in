@@ -1,0 +1,4 @@
+exports_files(
+    ["hidden.txt"],
+    visibility = ["//visibility:private"],
+)

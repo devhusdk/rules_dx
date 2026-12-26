@@ -862,9 +862,14 @@ pub fn unbuilt_cargo_packages(
             if built {
                 continue;
             }
+            let holds_lock = dir != "."
+                && set
+                    .locks
+                    .iter()
+                    .any(|lock| manifest_dir(slice::from_ref(lock)) == dir);
             let package =
                 match optional_toml(manifest, fs::read_to_string(workspace.join(manifest))) {
-                    Ok(Some(table)) if table.contains_key("package") => Ok(dir),
+                    Ok(Some(table)) if holds_lock || table.contains_key("package") => Ok(dir),
                     Ok(_) => continue,
                     Err(error) => Err(unread(error)),
                 };

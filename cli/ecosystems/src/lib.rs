@@ -12,7 +12,11 @@ pub use update_set::UpdateSet;
 
 const LANGUAGES: &str = include_str!("../languages.json");
 
+const CLASS_ATTRIBUTES: &str = include_str!("../class_attributes.json");
+
 const LOCK_FILES: &str = include_str!("../lock_files.json");
+
+const SOURCE_NAMES: &str = include_str!("../source_extensions.json");
 
 pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep";
 
@@ -536,9 +540,65 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
+pub fn class_attributes() -> &'static [String] {
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+    NAMES.get_or_init(|| serde_json::from_str(CLASS_ATTRIBUTES).unwrap_or_default())
+}
+
+#[must_use]
+#[inline]
 pub fn lock_files() -> &'static [String] {
     static NAMES: OnceLock<Vec<String>> = OnceLock::new();
     NAMES.get_or_init(|| serde_json::from_str(LOCK_FILES).unwrap_or_default())
+}
+
+#[derive(Default, Deserialize)]
+struct NameList {
+    names: Vec<String>,
+    suffixes: Vec<String>,
+}
+
+impl NameList {
+    fn has(&self, name: &str) -> bool {
+        self.names.iter().any(|known| known == name)
+            || self
+                .suffixes
+                .iter()
+                .any(|suffix| name != suffix && name.ends_with(suffix.as_str()))
+    }
+}
+
+#[derive(Default, Deserialize)]
+struct SourceNames {
+    html_template_engines: Vec<String>,
+    languages: BTreeMap<String, Vec<String>>,
+    leftovers: BTreeMap<String, NameList>,
+}
+
+fn without_extension<'name>(name: &'name str, extension: &str) -> Option<&'name str> {
+    name.strip_suffix(extension)?.strip_suffix('.')
+}
+
+#[must_use]
+#[inline]
+pub fn is_generated_source_name(name: &str) -> bool {
+    static NAMES: OnceLock<SourceNames> = OnceLock::new();
+    let known = NAMES.get_or_init(|| serde_json::from_str(SOURCE_NAMES).unwrap_or_default());
+    if let Some(page) = known
+        .html_template_engines
+        .iter()
+        .find_map(|engine| without_extension(name, engine))
+    {
+        return ["html", "htm"]
+            .into_iter()
+            .any(|extension| without_extension(page, extension).is_some());
+    }
+    known.leftovers.values().any(|list| list.has(name))
+        || known
+            .languages
+            .values()
+            .flatten()
+            .any(|extension| without_extension(name, extension).is_some())
 }
 
 #[inline]

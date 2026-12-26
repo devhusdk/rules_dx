@@ -3,7 +3,7 @@
 load("@dx_gcc_toolchain//toolchain:defs.bzl", "gcc_declare_toolchain")
 load("//cc/private/toolchain/msvc:extensions.bzl", "msvc_hub")
 load(":gcc_files.bzl", "GCC_UNUSED_FILES", "GPROFNG_FILES")
-load(":hub.bzl", "cc_hub_files")
+load(":hub.bzl", "cc_hub_bootstrap", cc_hub_build = "cc_hub")
 load(":hub_repo.bzl", "cc_hub")
 load(":pins.bzl", "GCC_GLIBC", "GCC_LINUX_AARCH64", "GCC_LINUX_AARCH64_TO_X86_64", "GCC_LINUX_X86_64", "GCC_LINUX_X86_64_TO_AARCH64", "GCC_RUNTIME_COPYING3", "GCC_RUNTIME_EXCEPTION", "GCC_VERSION")
 load(":runtime_notice.bzl", "gcc_runtime_notice")
@@ -49,7 +49,7 @@ def _cc_impl(mctx):
         license_urls = [GCC_RUNTIME_COPYING3["url"]],
     )
     msvc_hub(mctx)
-    cc_hub(name = "dx_cc_toolchains", files = cc_hub_files(mctx.getenv("DX_CC_TOOLCHAINS")))
+    cc_hub(name = "dx_cc_toolchains", files = {"BUILD.bazel": cc_hub_build(), "bootstrap/BUILD.bazel": cc_hub_bootstrap()})
     return mctx.extension_metadata(reproducible = True)
 
 cc = module_extension(

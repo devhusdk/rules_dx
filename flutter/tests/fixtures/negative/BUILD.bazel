@@ -1,8 +1,7 @@
 # gazelle:ignore
 
-load("//core:defs.bzl", "dx_generated_policy")
+load("//core:defs.bzl", "dx_generated_policy", "starlark_library")
 load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart:defs.bzl", "dart_package_metadata")
 load("//flutter:defs.bzl", "flutter_library")
 
@@ -44,9 +43,8 @@ dx_generated_policy(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

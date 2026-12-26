@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//protobuf:defs.bzl", "protobuf_library")
@@ -29,12 +29,16 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)

@@ -23,6 +23,7 @@ type Import struct {
 
 type Module struct {
 	Imports   []Import
+	Mentioned []Import
 	RunsMain  bool
 	OnlyTests bool
 }
@@ -30,7 +31,8 @@ type Module struct {
 func ParseModule(content []byte) Module {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	module := Module{Imports: parseImports(tree)}
+	var module Module
+	module.Imports, module.Mentioned = parseImports(tree)
 	if tree.Root == nil {
 		return module
 	}
@@ -96,8 +98,9 @@ func callsMain(tree *treesitter.Tree, n *ts.Node) bool {
 	return found
 }
 
-func parseImports(tree *treesitter.Tree) []Import {
-	set := make(map[string]Import)
+func parseImports(tree *treesitter.Tree) (needed, mentioned []Import) {
+	imports, mentions := make(map[string]Import), make(map[string]Import)
+	set := imports
 	optional := false
 	addImport := func(imp Import) {
 		imp.Module = strings.TrimSpace(imp.Module)
@@ -116,6 +119,12 @@ func parseImports(tree *treesitter.Tree) []Import {
 	add := func(module string) { addImport(Import{Module: module}) }
 	if tree.Root != nil {
 		var visit func(n *ts.Node) bool
+		visitMentions := func(mention func()) {
+			outer := set
+			set = mentions
+			mention()
+			set = outer
+		}
 		visitGuarded := func(guard *ts.Node) {
 			for _, c := range guard.Children() {
 				if tree.Type(c) != "block" {
@@ -150,7 +159,10 @@ func parseImports(tree *treesitter.Tree) []Import {
 			case "if_statement":
 				if isTypeChecking(tree, n) {
 					for _, c := range n.Children() {
-						if k := tree.Type(c); k == "elif_clause" || k == "else_clause" {
+						switch tree.Type(c) {
+						case "block":
+							visitMentions(func() { tree.Walk(c, visit) })
+						case "elif_clause", "else_clause":
 							tree.Walk(c, visit)
 						}
 					}
@@ -167,16 +179,23 @@ func parseImports(tree *treesitter.Tree) []Import {
 					return false
 				}
 			case "call":
-				addDynamic(tree, n, add)
+				if name, pkg, ok := dynamicImport(tree, n); ok && strings.HasPrefix(name, ".") {
+					visitMentions(func() { addImport(relativeImport(tree, name, pkg)) })
+				} else if ok {
+					add(name)
+				}
 			}
 			return true
 		}
 		tree.Walk(tree.Root, visit)
 		addPytestPlugins(tree, add)
 	}
-	keys := slices.Sorted(maps.Keys(set))
+	return sortedImports(imports), sortedImports(mentions)
+}
+
+func sortedImports(set map[string]Import) []Import {
 	var out []Import
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(set)) {
 		out = append(out, set[key])
 	}
 	return out
@@ -217,37 +236,61 @@ func fromImport(tree *treesitter.Tree, n *ts.Node) (Import, bool) {
 	return imp, true
 }
 
-func addDynamic(tree *treesitter.Tree, call *ts.Node, add func(string)) {
+func dynamicImport(tree *treesitter.Tree, call *ts.Node) (name string, pkg *ts.Node, ok bool) {
 	fn := call.ChildByFieldName("function", grammar())
 	if fn == nil {
-		return
+		return "", nil, false
 	}
 	switch tree.Type(fn) {
 	case "identifier":
 		if tree.Text(fn) != "import_module" {
-			return
+			return "", nil, false
 		}
 	case "attribute":
 		attr := fn.ChildByFieldName("attribute", grammar())
 		if attr == nil || tree.Text(attr) != "import_module" {
-			return
+			return "", nil, false
 		}
 	default:
-		return
+		return "", nil, false
 	}
 	args := call.ChildByFieldName("arguments", grammar())
 	if args == nil {
-		return
+		return "", nil, false
 	}
+	var positional []*ts.Node
 	for _, a := range args.Children() {
-		if !a.IsNamed() || tree.Type(a) == "comment" {
-			continue
+		switch {
+		case !a.IsNamed() || tree.Type(a) == "comment":
+		case tree.Type(a) != "keyword_argument":
+			positional = append(positional, a)
+		case tree.Text(a.ChildByFieldName("name", grammar())) == "package":
+			pkg = a.ChildByFieldName("value", grammar())
 		}
-		if s, ok := pythonString(tree, a); ok && !strings.HasPrefix(s, ".") {
-			add(s)
-		}
-		return
 	}
+	if len(positional) == 0 {
+		return "", nil, false
+	}
+	if len(positional) > 1 {
+		pkg = positional[1]
+	}
+	name, ok = pythonString(tree, positional[0])
+	return name, pkg, ok
+}
+
+func relativeImport(tree *treesitter.Tree, name string, pkg *ts.Node) Import {
+	module := strings.TrimLeft(name, ".")
+	level := len(name) - len(module)
+	base, literal := pythonString(tree, pkg)
+	if !literal {
+		return Import{Level: level, Module: module}
+	}
+	parts := strings.Split(base, ".")
+	parts = parts[:max(0, len(parts)-level+1)]
+	if module != "" {
+		parts = append(parts, module)
+	}
+	return Import{Module: strings.Join(parts, ".")}
 }
 
 var pytestBuiltinPlugins = map[string]bool{

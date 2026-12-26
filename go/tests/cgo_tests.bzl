@@ -2,7 +2,7 @@
 
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//go/private:cgo.bzl", "cgo_toolchain_error")
+load("//go/private:cgo.bzl", "cgo_toolchain_error", "missing_cgo_toolchain_error")
 
 visibility("private")
 
@@ -34,5 +34,17 @@ def cgo_toolchain_tests(name):
             expect_equal("mingw-gcc", cgo_toolchain_error("mingw-gcc", "x86_64-w64-mingw32"), ""),
             expect_equal("unknown compiler", cgo_toolchain_error("icx", "x86_64-unknown-linux-gnu"), ""),
             expect_equal("empty compiler", cgo_toolchain_error("", ""), ""),
+            expect_equal(
+                "Windows without C names the ABI before the language",
+                missing_cgo_toolchain_error(True, "Add cc."),
+                LIMITS["go_cgo"]["reason"] + ". Set cgo = False, or register a gcc or clang toolchain with the GNU ABI. Add cc.",
+            ),
+            expect_equal(
+                "Windows without a registered toolchain",
+                missing_cgo_toolchain_error(True, ""),
+                LIMITS["go_cgo"]["reason"] + ". Set cgo = False, or register a gcc or clang toolchain with the GNU ABI. None is registered for the target platform.",
+            ),
+            expect_equal("another platform without C", missing_cgo_toolchain_error(False, "Add cc."), "cgo = True needs a C++ toolchain. Add cc."),
+            expect_equal("another platform without a registered toolchain", missing_cgo_toolchain_error(False, ""), "cgo = True needs a C++ toolchain. None is registered for the target platform."),
         ],
     )

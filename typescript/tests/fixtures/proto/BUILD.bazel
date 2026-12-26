@@ -1,6 +1,6 @@
 # gazelle:ignore
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_test")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//typescript:defs.bzl", "typescript_test")
@@ -145,12 +145,16 @@ proto_args_tests(
     proto = ":event_proto",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "commonjs_srcs.bzl",
         "proto_args_tests.bzl",
     ],
-    tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["tsconfig.json"],
 )

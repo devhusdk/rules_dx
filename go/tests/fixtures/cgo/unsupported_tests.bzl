@@ -44,6 +44,10 @@ _wasm_test = failure_test_rule(dicts.add(_PROBE, {
     "//command_line_option:platforms": [str(Label("//go/tests/fixtures/cgo:wasip1"))],
 }))
 
+_windows_arm64_test = failure_test_rule(dicts.add(_PROBE, {
+    "//command_line_option:platforms": [str(Label("//tools/platforms:windows_arm64"))],
+}))
+
 _RULES = {
     "clang_cl": _clang_cl_test,
     "clang_msvc": _clang_msvc_test,
@@ -66,6 +70,14 @@ def cgo_unsupported_toolchain_tests(name, target_under_test):
     _default_windows_test(
         name = test,
         expected_failure_substring = _DEFAULT_MESSAGE,
+        size = "small",
+        target_under_test = target_under_test,
+    )
+    tests.append(":" + test)
+    test = name + "_windows_arm64"
+    _windows_arm64_test(
+        name = test,
+        expected_failure_substring = "The C++ toolchain is clang-cl for aarch64-pc-windows-msvc.",
         size = "small",
         target_under_test = target_under_test,
     )

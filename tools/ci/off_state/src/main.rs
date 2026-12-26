@@ -7,13 +7,16 @@ use std::process::ExitCode;
 
 use chrono::Utc;
 use dx_http::github::GitHub;
+use dx_http::{Client, Settings};
 use serde_json::Value;
 
+mod evidence;
 mod state;
 
 const OWN_WORKFLOW: &str = ".github/workflows/switched-off.yml";
 
-const USAGE: &str = "usage: off_state_bin PENDING_ISSUES OFF_JSON WORKFLOW...";
+const USAGE: &str =
+    "usage: off_state_bin PENDING_ISSUES OFF_JSON PLATFORMS_JSON WORKFLOW... -- LANG_JSON...";
 
 fn main() -> ExitCode {
     let problems = run().unwrap_or_else(|error| vec![error]);
@@ -27,16 +30,23 @@ fn main() -> ExitCode {
     }
 }
 
+fn json(path: &str) -> Result<Value, String> {
+    serde_json::from_str(&read(path)?).map_err(|error| format!("{path} is not valid: {error}"))
+}
+
 fn read(path: &str) -> Result<String, String> {
     fs::read_to_string(path).map_err(|error| format!("cannot read {path}: {error}"))
 }
 
 fn run() -> Result<Vec<String>, String> {
     let args: Vec<String> = env::args().skip(1).collect();
-    let [pending, off, workflows @ ..] = args.as_slice() else {
+    let mut lists = args.split(|arg| arg == "--");
+    let (Some([pending, off, platforms, workflows @ ..]), Some(manifests), None) =
+        (lists.next(), lists.next(), lists.next())
+    else {
         return Err(USAGE.to_owned());
     };
-    if workflows.is_empty() {
+    if workflows.is_empty() || manifests.is_empty() {
         return Err(USAGE.to_owned());
     }
     let invalid = |path: &str, error: &dyn Display| format!("{path} is not valid: {error}");
@@ -48,14 +58,22 @@ fn run() -> Result<Vec<String>, String> {
         .iter()
         .map(|path| Ok((path.clone(), ci_workflow::parse(path, &read(path)?)?)))
         .collect::<Result<Vec<_>, String>>()?;
+    let manifests = manifests
+        .iter()
+        .map(|path| json(path))
+        .collect::<Result<Vec<_>, String>>()?;
+    let claims = evidence::claims(&manifests, &json(platforms)?)?;
+    let pypi = Client::new(Settings::default()).map_err(|error| error.to_string())?;
     let token = env::var("GITHUB_TOKEN").ok();
     let github = GitHub::from_env(token, Path::new("."), Path::new("git"));
-    state::problems(
+    let mut problems = state::problems(
         &github,
         &workflows,
         &listed,
         &pending,
         OWN_WORKFLOW,
         Utc::now(),
-    )
+    )?;
+    problems.extend(evidence::problems(&github, &pypi, evidence::PYPI, claims)?);
+    Ok(problems)
 }

@@ -2,23 +2,15 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/packaging:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check_selection", "android_sign")
+load("//core:defs.bzl", "starlark_library", "xml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":defs_tests.bzl", "android_ops_tests", "ndk_level_tests")
 load(":platforms_tests.bzl", "android_platform_tests")
 load(":rotation_tests.bzl", "keystore_properties_test")
 load(":toolchain_tests.bzl", "android_metadata_tests", "android_packaging_tests", "android_toolchain_tests")
-
-exports_files(
-    [
-        "aar_import_tests.bzl",
-        "ndk_runtime_libs_tests.bzl",
-    ],
-    visibility = ["//android:__pkg__"],
-)
 
 build_test(
     name = "androidsdk_build_test",
@@ -359,18 +351,6 @@ android_check_selection(
     resources = ["string/app_name"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "platforms_tests.bzl",
-        "rotation_tests.bzl",
-        "toolchain_tests.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -389,4 +369,23 @@ test_suite(
         "//android/tests/fixtures/native_lib:ndk_link_runtime_libs_test",
         "//android/tests/fixtures/testonly_apk:testonly_targets_analyze",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aar_import_tests.bzl",
+        "defs_tests.bzl",
+        "ndk_runtime_libs_tests.bzl",
+        "platforms_tests.bzl",
+        "rotation_tests.bzl",
+        "toolchain_tests.bzl",
+    ],
+)
+
+xml_library(
+    name = "xml_files",
+    testonly = True,
+    srcs = ["own/AndroidManifest.xml"],
 )

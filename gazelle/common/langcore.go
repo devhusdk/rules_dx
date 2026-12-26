@@ -631,6 +631,8 @@ type ParsedSource struct {
 	Imports    []string
 	Facts      any
 	API        SourceAPI
+	Facade     bool
+	FacadeName string
 }
 
 type SingleDirSpec struct {
@@ -1198,6 +1200,7 @@ type ResolveSpec struct {
 	Derived             map[string]bool
 	Reachable           func(dep label.Label) bool
 	SharedNames         bool
+	MacroKinds          []string
 	External            func(name string) ([]label.Label, string)
 	MissingExternalHint func(pkg, name string) string
 	FailConflict        func(from label.Label, name string)
@@ -1208,6 +1211,11 @@ type ResolveSpec struct {
 type ambiguousImport struct {
 	ref     ImportRef
 	matches []resolve.FindResult
+}
+
+type ownMatches struct {
+	first []resolve.FindResult
+	peers [][]resolve.FindResult
 }
 
 func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw any, from label.Label, spec ResolveSpec) {
@@ -1265,9 +1273,19 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	placed := true
 	var locked []string
 	var ambiguous []ambiguousImport
+	place := func(ref ImportRef, groups ...[]resolve.FindResult) {
+		for _, matches := range groups {
+			if len(matches) == 1 {
+				add(matches[0].Label)
+			} else {
+				ambiguous = append(ambiguous, ambiguousImport{ref: ref, matches: matches})
+			}
+		}
+	}
 	for _, ref := range refs {
 		name := ref.Root
 		var matches []resolve.FindResult
+		var peers [][]resolve.FindResult
 		found := ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
@@ -1285,11 +1303,11 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			}
 			matches, found = lk.Matches, lk.Hint
 		} else {
-			var done bool
-			matches, done = lookupOwn(c, ix, spec, ref, from, add)
+			own, done := lookupOwn(c, ix, spec, ref, from, add)
 			if done {
 				continue
 			}
+			matches, peers = own.first, own.peers
 		}
 		if len(matches) == 0 && ref.Relative && len(spec.Fallback) > 0 {
 			fb, mapped := findFallback(c, ix, spec.Fallback, name, from)
@@ -1307,53 +1325,55 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			spec.MarkUsed(name)
 			continue
 		}
-		switch len(matches) {
-		case 1:
-			add(matches[0].Label)
-		case 0:
-			if spec.MarkUsed(name) {
-				placed = false
-				continue
-			}
-			if known, knownOK := spec.WellKnown[name]; knownOK && !ref.Relative {
-				if lbl, err := label.Parse(known); err == nil {
-					add(lbl)
-					continue
-				}
-			}
-			hint := ""
-			if spec.External != nil && !ref.Relative {
-				var ext []label.Label
-				ext, hint = spec.External(name)
-				switch {
-				case len(ext) == 1:
-					if ext[0] != from {
-						dep := ext[0].Rel(from.Repo, from.Pkg).String()
-						deps[dep] = true
-						locked = append(locked, dep)
-					}
-					continue
-				case len(ext) > 1:
-					placed = false
-					if spec.Derived[name] {
-						continue
-					}
-					spec.FailAmbiguous(from, name, formatLabels(ext))
-					continue
-				}
-			}
-			hint = cmp.Or(found, hint)
-			if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
-				hint = spec.MissingExternalHint(from.Pkg, name)
-			}
-			placed = false
-			if optional(ref) {
-				continue
-			}
-			spec.FailUnresolved(from, name, hint)
-		default:
-			ambiguous = append(ambiguous, ambiguousImport{ref: ref, matches: matches})
+		if len(matches) > 0 {
+			place(ref, matches)
+			place(ref, peers...)
+			continue
 		}
+		if spec.MarkUsed(name) {
+			placed = false
+			continue
+		}
+		if known, knownOK := spec.WellKnown[name]; knownOK && !ref.Relative {
+			if lbl, err := label.Parse(known); err == nil {
+				add(lbl)
+				continue
+			}
+		}
+		hint := ""
+		if spec.External != nil && !ref.Relative {
+			var ext []label.Label
+			ext, hint = spec.External(name)
+			switch {
+			case len(ext) == 1:
+				if ext[0] != from {
+					dep := ext[0].Rel(from.Repo, from.Pkg).String()
+					deps[dep] = true
+					locked = append(locked, dep)
+				}
+				continue
+			case len(ext) > 1:
+				placed = false
+				if spec.Derived[name] {
+					continue
+				}
+				spec.FailAmbiguous(from, name, formatLabels(ext))
+				continue
+			}
+		}
+		if len(peers) > 0 {
+			place(ref, peers...)
+			continue
+		}
+		hint = cmp.Or(found, hint)
+		if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
+			hint = spec.MissingExternalHint(from.Pkg, name)
+		}
+		placed = false
+		if optional(ref) {
+			continue
+		}
+		spec.FailUnresolved(from, name, hint)
 	}
 	needed := func(dep label.Label) bool { return deps[dep.Rel(from.Repo, from.Pkg).String()] }
 	settled := maps.Clone(As[map[string]label.Label](r.PrivateAttr(settledKey)))
@@ -1427,76 +1447,64 @@ func ChosenProvider(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from 
 	return settled, found
 }
 
-func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, from label.Label, add func(label.Label)) (matches []resolve.FindResult, done bool) {
+func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, from label.Label, add func(label.Label)) (ownMatches, bool) {
 	name := ref.Root
 	imp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: name}
-	override, found := FindRuleWithOverride(c, imp, spec.LanguageName)
-	if !found && !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
-		return nil, true
+	override, mapped := FindRuleWithOverride(c, imp, spec.LanguageName)
+	if !mapped && !ref.Relative && spec.IsStdLib != nil && spec.IsStdLib(name) {
+		return ownMatches{}, true
 	}
-	if found {
+	if mapped {
 		if spec.MarkUsed(name) {
 			spec.FailConflict(from, name)
-			return nil, true
+			return ownMatches{}, true
 		}
 		add(override)
-		return nil, true
+		return ownMatches{}, true
 	}
 	ownIndex := !ref.Relative || !slices.Contains(JSModuleExts, ref.ModuleExt)
 	keys := []string{name}
 	if spec.Lookups != nil {
 		keys = spec.Lookups(from.Pkg, name)
 	}
-	indexed := func(imp string) []resolve.FindResult {
-		for _, lang := range append([]string{spec.LanguageName}, spec.Peers...) {
-			if results := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: imp}, lang); len(results) > 0 {
-				return results
+	if !ownIndex {
+		return ownMatches{}, false
+	}
+	indexed := func(lang, imp string) []resolve.FindResult {
+		return ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: imp}, lang)
+	}
+	inPeers := func(imp string) (groups [][]resolve.FindResult) {
+		for _, lang := range spec.Peers {
+			if results := indexed(lang, imp); len(results) > 0 {
+				groups = append(groups, results)
 			}
 		}
-		return nil
+		return groups
 	}
-	mappedKey := false
+	if spec.Candidates != nil {
+		keys = slices.Concat(keys, spec.Candidates(name))
+	}
 	for _, key := range keys {
-		if !ownIndex {
-			break
-		}
-		kimp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: key}
 		if key != name {
-			if mapping, mappingFound := FindRuleWithOverride(c, kimp, spec.LanguageName); mappingFound {
+			if mapping, mappingFound := FindRuleWithOverride(c, resolve.ImportSpec{Lang: spec.LanguageName, Imp: key}, spec.LanguageName); mappingFound {
 				add(mapping)
-				mappedKey = true
-				break
+				return ownMatches{}, true
 			}
 		}
-		if matches = indexed(key); len(matches) > 0 {
-			break
+		own := indexed(spec.LanguageName, key)
+		wholePackage := name == key+".*" && !isJVMClass(key)
+		if len(own) > 0 && !wholePackage {
+			return ownMatches{first: own}, false
+		}
+		peers := inPeers(key)
+		if len(peers) > 0 && isJVMClass(key) {
+			own, peers = peers[0], nil
+		}
+		if len(own) > 0 || len(peers) > 0 {
+			return ownMatches{first: own, peers: peers}, false
 		}
 	}
-	if mappedKey {
-		return nil, true
-	}
-	if len(matches) == 0 && ownIndex {
-		var cands []string
-		if spec.Candidates != nil {
-			cands = spec.Candidates(name)
-		}
-		mapped := false
-		for _, cand := range cands {
-			cimp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: cand}
-			if mapping, mappingFound := FindRuleWithOverride(c, cimp, spec.LanguageName); mappingFound {
-				add(mapping)
-				mapped = true
-				break
-			}
-			if matches = indexed(cand); len(matches) > 0 {
-				break
-			}
-		}
-		if mapped {
-			return nil, true
-		}
-	}
-	return matches, false
+	return ownMatches{}, false
 }
 
 func unwrapRefs(raw any, spec ResolveSpec) ([]ImportRef, bool) {

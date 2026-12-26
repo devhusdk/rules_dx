@@ -224,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn zizmor_reports_only_the_inherited_release_secrets_in_the_workflows_dx_writes() {
+    fn zizmor_reports_nothing_in_the_workflows_dx_writes() {
         let (staged, targets) = stage_written_workflows();
         let run = Command::new(tool("DX_ZIZMOR"))
             .current_dir(staged.path())
@@ -253,9 +253,31 @@ mod tests {
                 )
             })
             .collect();
+        assert_eq!(reported, []);
+    }
+
+    #[test]
+    fn the_release_workflow_dx_writes_passes_every_secret_the_reusable_one_takes() {
+        let (_, caller) = starters()
+            .into_iter()
+            .find(|(path, _)| path == ".github/workflows/release.yml")
+            .expect("a release starter");
+        let caller = ci_workflow::parse("release.yml", &caller).expect("the starter parses");
+        let reusable = ci_workflow::document(".github/workflows/reusable-release.yml")
+            .expect("the reusable workflow parses");
+        let names = |secrets: &serde_json::Value| -> Vec<String> {
+            let mut names: Vec<String> = secrets
+                .as_object()
+                .expect("secrets by name")
+                .keys()
+                .cloned()
+                .collect();
+            names.sort();
+            names
+        };
         assert_eq!(
-            reported,
-            [("secrets-inherit", ".github/workflows/release.yml")]
+            names(&caller["jobs"]["release"]["secrets"]),
+            names(&reusable["on"]["workflow_call"]["secrets"])
         );
     }
 

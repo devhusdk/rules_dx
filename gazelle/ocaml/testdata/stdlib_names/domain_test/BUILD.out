@@ -1,0 +1,21 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_test")
+
+cc_library(
+    name = "domain_test",
+    srcs = ["domain_stubs.c"],
+    visibility = ["//visibility:public"],
+)
+
+ocaml_test(
+    name = "domain_test_ocaml",
+    main = "domain_test.ml",
+    deps = ["//src:domain"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -32,21 +32,23 @@ pub(super) fn lock_registry_entries(
                 continue;
             }
             let ecosystem = str_at(&hub["ecosystem"], "setup.hubs ecosystem")?.to_owned();
-            let previous = entries.insert(
-                ecosystem.clone(),
-                serde_json::json!({
-                    "ecosystem": ecosystem,
-                    "extension": hub["extension"],
-                    "tag": hub["tag"],
-                    "manifest": hub["manifest"],
-                    "lock": hub["lock"],
-                    "hub": hub["hub"],
-                    "imports": hub["imports"],
-                    "state": hub["state"],
-                    "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
-                    "toolchain_inputs": hub.get("toolchain_inputs").cloned().unwrap_or_else(|| serde_json::json!([])),
-                }),
-            );
+            let mut entry = serde_json::json!({
+                "ecosystem": ecosystem,
+                "extension": hub["extension"],
+                "tag": hub["tag"],
+                "manifest": hub["manifest"],
+                "lock": hub["lock"],
+                "hub": hub["hub"],
+                "imports": hub["imports"],
+                "state": hub["state"],
+                "resolver": hub["resolver"],
+                "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
+                "toolchain_inputs": hub.get("toolchain_inputs").cloned().unwrap_or_else(|| serde_json::json!([])),
+            });
+            if let (Some(declares), Some(fields)) = (hub.get("declares"), entry.as_object_mut()) {
+                fields.extend([("declares".to_owned(), declares.clone())]);
+            }
+            let previous = entries.insert(ecosystem.clone(), entry);
             if previous.is_some() {
                 return Err(format!("setup.hubs ecosystem {ecosystem} has two locks"));
             }

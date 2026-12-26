@@ -1,2 +1,2 @@
 Generation failed:
-ansible: //:ansible: unresolved import "ansible.posix"; add ansible.posix to requirements.yml and run dx generate --apply; or add an exact # gazelle:resolve ansible mapping; or add "# gazelle:dx_ignore_import ansible ansible.posix" to BUILD.bazel
+ansible: //:ansible: unresolved import "ansible.posix"; add ansible.posix to requirements.yml and run dx generate --apply; no ansible.lock.json is in scope; for a package from requirements.yml, declare ansible.lock.json in MODULE.bazel with a lock tag of @rules_dx//ansible:extensions.bzl, and run dx generate --apply; or add an exact # gazelle:resolve ansible mapping; or add "# gazelle:dx_ignore_import ansible ansible.posix" to BUILD.bazel

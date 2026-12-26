@@ -81,6 +81,25 @@ func TestGenerateReportsAnUnreadableSourceOfAHandwrittenRule(t *testing.T) {
 	})
 }
 
+func TestGenerateSkipsPackageManifests(t *testing.T) {
+	const manifest = "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(name: \"greet\")\n"
+	const greet = "public let greeting = 1\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string]string
+	}{
+		{"with sources", map[string]string{"Package.swift": manifest, "Package@swift-5.swift": manifest, "Package@swift-5.10.1.swift": manifest, "Greet.swift": greet}, map[string]string{"demo.srcs": `["Greet.swift"]`}},
+		{"alone", map[string]string{"Package.swift": manifest}, map[string]string{"demo": ""}},
+		{"a type named Package", map[string]string{"Package.swift": "public struct Package {}\n"}, map[string]string{"demo.srcs": `["Package.swift"]`}},
+		{"another file name", map[string]string{"PackageWriter.swift": greet}, map[string]string{"demo.srcs": `["PackageWriter.swift"]`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "", fixture.Step{Write: tc.files, Want: tc.want})
+		})
+	}
+}
+
 func TestGenerateMain(t *testing.T) {
 	const main = "import demo\n\n@main\nstruct Tool {\n  static func main() {}\n}\n"
 	fixture.Rerun(t, NewLanguage, "",

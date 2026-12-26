@@ -354,24 +354,29 @@ crate.from_cargo(
     cargo_lock = "//cc/private/tools/context:{cargo_lock}",
     cargo_toml = "//cc/private/tools/context:{cargo_manifest}",
 )
+use_repo(crate, "cargo")
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "maven",
     lock_file = "//third_party/jvm:{maven_lock}",
 )
+use_repo(maven, "maven")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "npm", pnpm_lock = "//:{npm_lock}")
 npm.npm_translate_lock(name = "npm-adopt", pnpm_lock = "//javascript/tests/fixtures/adopt_js_ts:{npm_lock}")
 npm.npm_translate_lock(name = "npm-adopt-polyglot", pnpm_lock = "//examples/adopt-polyglot:{npm_lock}")
 npm.npm_translate_lock(name = "npm-tools", pnpm_lock = "//javascript/private/quality:{npm_lock}")
+use_repo(npm, "npm", "npm-adopt", "npm-adopt-polyglot", "npm-tools")
 
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//third_party/go:{go_mod}")
+use_repo(go_deps, "com_github_google_go_cmp")
 
 nuget = use_extension("//csharp:extensions.bzl", "nuget")
 nuget.lock(name = "nuget", lock = "//third_party/dotnet:{nuget_lock}")
+use_repo(nuget, "nuget")
 "#,
         cargo_lock = Ecosystem::Cargo.lockfile(),
         cargo_manifest = manifest_of(Ecosystem::Cargo),
@@ -384,6 +389,22 @@ nuget.lock(name = "nuget", lock = "//third_party/dotnet:{nuget_lock}")
 
 pub(super) fn write_hubs(harness: &Harness) {
     harness.write_source("MODULE.bazel", &hubs_module());
+    harness.query.stand_repo_mapping(&[
+        ("cargo", "rules_rs++crate+cargo"),
+        (
+            "com_github_google_go_cmp",
+            "gazelle++go_deps+com_github_google_go_cmp",
+        ),
+        ("maven", "rules_jvm_external++maven+maven"),
+        ("npm", "aspect_rules_js++npm+npm"),
+        ("npm-adopt", "aspect_rules_js++npm+npm-adopt"),
+        (
+            "npm-adopt-polyglot",
+            "aspect_rules_js++npm+npm-adopt-polyglot",
+        ),
+        ("npm-tools", "aspect_rules_js++npm+npm-tools"),
+        ("nuget", "+nuget+nuget"),
+    ]);
 }
 
 fn run_on(

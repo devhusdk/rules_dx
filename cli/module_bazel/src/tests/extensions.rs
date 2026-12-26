@@ -1,5 +1,7 @@
 use super::parse;
+use crate::ExtensionImports;
 use crate::GoModFile;
+use crate::GoPin;
 use crate::LoadError;
 use crate::ModuleError;
 use crate::ModuleFile;
@@ -403,6 +405,33 @@ fn go_deps_env_reads_set_and_inherited_names_and_refuses_computed_ones() {
 }
 
 #[test]
+fn packages_pinned_beside_a_lock_file_are_read_and_computed_ones_refused() {
+    let go = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n";
+    let file = parse(&format!(
+        "{go}go_deps.module(path = \"a.com/b\", sum = \"h1:x=\", version = \"v1.0.0\")\ngo_deps.module_override(path = \"a.com/b\", repo_name = \"b\")\ngo_deps.module_override(path = \"a.com/c\")\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_import(name = \"left\", package = \"left-pad\", version = \"1.3.0\")\n"
+    ));
+    assert_eq!(
+        file.go_deps_pins(),
+        Ok(vec![GoPin {
+            path: "a.com/b",
+            version: "v1.0.0",
+        }])
+    );
+    assert_eq!(file.go_deps_repo_names(), Ok(vec![("a.com/b", "b")]));
+    assert_eq!(file.npm_imports(), Ok(vec!["left"]));
+    let computed = parse(&format!(
+        "{go}go_deps.module(path = OWN, version = \"v1.0.0\")\n"
+    ));
+    assert_eq!(
+        computed.go_deps_pins(),
+        Err(ModuleError::ComputedHub {
+            line: 2,
+            tag: "go_deps.module",
+        })
+    );
+}
+
+#[test]
 fn hub_tags_follow_the_rules_dx_extensions() {
     let file = parse(
         "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\ncargo = use_extension(\"@dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuv = use_extension(\"@dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", pyproject = \"//:pyproject.toml\", lock = \"//:uv.lock\")\nnpm = use_extension(\"@dx//javascript:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\npub = use_extension(\"@dx//dart:extensions.bzl\", \"pub\")\npub.from_lock(name = \"pub_deps\", lock = \"//:pubspec.lock\")\nown = use_extension(\"//rust:extensions.bzl\", \"cargo\")\nown.from_cargo(name = \"own\", cargo_toml = \"//:Cargo.toml\")\nother = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\nother.from_cargo(name = \"no\", cargo_toml = \"//:Cargo.toml\")\nrust = use_extension(\"@dx//rust:extensions.bzl\", \"crate\")\nrust.from_cargo(name = \"no\", cargo_toml = \"//:Cargo.toml\")\n",
@@ -463,4 +492,32 @@ fn a_parse_failure_is_a_parse_variant() {
     let error = load_with_includes("bazel_dep(", &read).expect_err("fails");
     assert!(matches!(error, LoadError::Parse(_)), "{error:?}");
     assert_eq!(error.into_error(|_| 9), 9);
+}
+
+#[test]
+fn extension_imports_join_every_binding_file_and_spelling() {
+    let root = parse(
+        "npm = use_extension(\"//js:extensions.bzl\", \"npm\")\nnpm.lock(name = \"a\")\nuse_repo(npm, \"a\", web = \"b\")\nother = use_extension(\"//other:extensions.bzl\", \"npm\")\nother.lock(name = \"c\")\nuse_repo(other, \"c\")\n",
+    );
+    let included = parse(
+        "npm_dev = use_extension(\"//js:extensions.bzl\", \"npm\", dev_dependency = True)\nnpm_dev.lock(name = \"d\")\nuse_repo(npm_dev, **{\"dev.js\": \"d\"})\n",
+    );
+    let imports = ExtensionImports::of([&root, &included]);
+    let pairs = |file: &ModuleFile, line: usize| -> Vec<(String, String)> {
+        imports
+            .of_tag(file, line)
+            .iter()
+            .map(|import| (import.alias.clone(), import.repo.clone()))
+            .collect()
+    };
+    let owned = |expected: &[(&str, &str)]| -> Vec<(String, String)> {
+        expected
+            .iter()
+            .map(|entry| (entry.0.to_owned(), entry.1.to_owned()))
+            .collect()
+    };
+    let npm = owned(&[("a", "a"), ("web", "b"), ("dev.js", "d")]);
+    assert_eq!(pairs(&root, 2), npm);
+    assert_eq!(pairs(&included, 2), npm);
+    assert_eq!(pairs(&root, 5), owned(&[("c", "c")]));
 }

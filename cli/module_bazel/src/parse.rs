@@ -224,6 +224,7 @@ fn read_call(
     let name = callee_name(callee)?;
     let mut call = Call {
         binding,
+        kwargs: Vec::new(),
         line: line_of(ast, expr.span),
         name,
         named: Vec::new(),
@@ -241,7 +242,16 @@ fn read_call(
                 call.named_spans
                     .push(offset(arg.span.begin().get())..offset(arg.span.end().get()));
             }
-            ArgumentP::Args(_) | ArgumentP::KwArgs(_) => call.unpacked = true,
+            ArgumentP::Args(_) => call.unpacked = true,
+            ArgumentP::KwArgs(ref value) => {
+                call.unpacked = true;
+                if let Value::Dict(entries) = read_value(ast, scope, value) {
+                    call.kwargs
+                        .extend(entries.into_iter().filter_map(|(key, entry)| {
+                            Some((key.as_str_literal()?.value.clone(), entry))
+                        }));
+                }
+            }
         }
     }
     Some(call)

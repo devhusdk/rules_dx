@@ -730,7 +730,7 @@ mod tests {
         CannotStart, Content, ExitZero, HUBS, Hub, LAUNCH_ERRORS, NoBazel, TestEnv,
         UNUSABLE_MANIFESTS, UV,
     };
-    use dx_adopt::dependency_sets::{DependencySet, Ecosystem};
+    use dx_adopt::dependency_sets::{DependencySet, Ecosystem, RepoHub};
     use dx_plan::args::parse;
     use dx_process::{BazelHead, ChildStatus, Runner};
     use std::fs;
@@ -759,6 +759,7 @@ mod tests {
                 scopes: Vec::new(),
                 repository: None,
                 unread: None,
+                hub: RepoHub::default(),
             }],
         };
         (dir, registry)

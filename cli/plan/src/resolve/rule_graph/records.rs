@@ -120,6 +120,53 @@ pub(super) fn parse_inputs(
         .collect())
 }
 
+pub(super) struct Edges {
+    pub(super) inputs: Vec<String>,
+    pub(super) name: String,
+    pub(super) outputs: Vec<String>,
+}
+
+#[derive(Default)]
+pub(super) struct Graph {
+    pub(super) others: Vec<String>,
+    pub(super) rules: Vec<Edges>,
+}
+
+enum Node {
+    Other(String),
+    Rule(Edges),
+}
+
+fn node_of(line: &Line<'_>) -> Option<Node> {
+    if let Some((name, inputs)) = raw_inputs(line) {
+        let outputs = line.rule.as_ref()?.output.texts();
+        return Some(Node::Rule(Edges {
+            inputs,
+            name,
+            outputs: outputs.map(str::to_owned).collect(),
+        }));
+    }
+    [&line.source_file, &line.generated_file, &line.package_group]
+        .into_iter()
+        .flatten()
+        .find_map(|named| named.name.text())
+        .map(|name| Node::Other(name.to_owned()))
+}
+
+pub(super) fn parse_graph(bytes: &[u8], expression: &str) -> Result<Graph, ResolveError> {
+    let mut graph = Graph::default();
+    for node in parse_lines(bytes, expression, node_of)?
+        .into_iter()
+        .flatten()
+    {
+        match node {
+            Node::Other(name) => graph.others.push(name),
+            Node::Rule(edges) => graph.rules.push(edges),
+        }
+    }
+    Ok(graph)
+}
+
 fn platform_list(line: &Line<'_>) -> Option<(String, Vec<String>)> {
     let rule = line.rule.as_ref()?;
     let platforms = rule.attribute("platforms")?.string_list_value.texts();
@@ -169,9 +216,22 @@ fn parse_lines<T: Send>(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Line<'a> {
     #[serde(borrow, default)]
+    generated_file: Option<Named<'a>>,
+    #[serde(borrow, default)]
+    package_group: Option<Named<'a>>,
+    #[serde(borrow, default)]
     rule: Option<Rule<'a>>,
+    #[serde(borrow, default)]
+    source_file: Option<Named<'a>>,
+}
+
+#[derive(Deserialize)]
+struct Named<'a> {
+    #[serde(borrow, default)]
+    name: Loose<'a>,
 }
 
 #[derive(Deserialize)]

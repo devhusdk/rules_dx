@@ -4,7 +4,7 @@ load("//core:cell_archive.bzl", "cell_repo")
 load("//core:jammy_runtime.bzl", "jammy_packages")
 load("//core:seven_zip.bzl", "seven_zip_extractors")
 load("//core/pins:dx_seven_zip.bzl", "DATA")
-load(":archives.bzl", "IMPORT_FLAGS")
+load(":archives.bzl", "IMPORT_FLAGS", "d_compiler")
 load(":pins.bzl", "LDC_CELLS")
 
 visibility(["//d/tests", "//tools/ci"])
@@ -34,7 +34,7 @@ package(default_visibility = ["//visibility:public"])
 d_toolchain(
     name = "toolchain",
     compiler_flags = {compiler_flags},
-    d_compiler = "@{host}//:dmd",
+    d_compiler = {d_compiler},
     druntime = "@{target}//:druntime",
     dub_tool = "@{host}//:dub",
     libphobos = "@{target}//:libphobos",
@@ -47,6 +47,7 @@ def cross_build(cross):
     target_flags = [flag for flag in LDC_CELLS[cross.target].compiler_flags if not flag.startswith("-mtriple=")]
     return CROSS_BUILD.format(
         compiler_flags = repr(target_flags + ["-mtriple=" + cross.triple] + IMPORT_FLAGS),
+        d_compiler = d_compiler("@" + ldc_repository_name(cross.host)),
         host = ldc_repository_name(cross.host),
         target = ldc_repository_name(cross.target),
     )

@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+
+const { DX_VITEST_DRIVER, JS_BINARY__RUNFILES, TEST_TMPDIR } = process.env;
+const driver = path.resolve(JS_BINARY__RUNFILES, DX_VITEST_DRIVER);
+const packages = path.join(JS_BINARY__RUNFILES, "_main/node_modules");
+
+const passing = 'import { test } from "vitest";\ntest("works", () => {});\n';
+const failing =
+	'import { test } from "vitest";\ntest("breaks", () => { throw new Error("broken"); });\n';
+
+const cases = [
+	{
+		name: "reports each test of a failing file",
+		files: { "a.test.js": passing, "b.test.js": failing },
+		status: 1,
+		xml: [/name="works"/, /name="breaks"/, /<failure message="broken"/],
+	},
+	{
+		name: "runs the modules of a target that names no test file",
+		files: { "helper.js": passing },
+		status: 0,
+		xml: [/name="works"/],
+	},
+	{
+		name: "runs only the test files when the target has helpers",
+		files: { "a_test.js": passing, "helper.js": failing },
+		status: 0,
+		xml: [/a_test\.js/],
+	},
+	{
+		name: "ignores declarations and maps",
+		files: {
+			"a.test.d.ts": "export {};\n",
+			"a.test.js": passing,
+			"a.test.js.map": "{}",
+		},
+		status: 0,
+		xml: [/a\.test\.js/],
+	},
+	{
+		name: "runs a file whose name is a glob",
+		files: { "[id].test.js": passing },
+		status: 0,
+		xml: [/\[id\]\.test\.js/],
+	},
+	{
+		name: "fails for a file without tests",
+		files: { "a.test.js": "export {};\n" },
+		status: 1,
+		output: /No test suite found/,
+	},
+	{
+		name: "fails for a snapshot that is not written yet",
+		files: {
+			"a.test.js":
+				'import { expect, test } from "vitest";\ntest("snap", () => expect(1).toMatchSnapshot());\n',
+		},
+		status: 1,
+		output: /Snapshot `snap 1` mismatched/,
+	},
+	{
+		name: "fails for a target without modules",
+		files: { "notes.txt": "" },
+		status: 1,
+		output: /srcs hold no JavaScript or TypeScript test file/,
+	},
+	{
+		name: "takes the config out of the files of a library",
+		files: { "a.test.js": 'test("global", () => {});\n' },
+		config: {
+			"shared.js": 'throw new Error("not the config");\n',
+			"vitest.config.js": "export default { test: { globals: true } };\n",
+		},
+		status: 0,
+		xml: [/name="global"/],
+	},
+	{
+		name: "fails when the config cannot be told apart",
+		files: { "a.test.js": passing },
+		config: { "one.js": "", "two.js": "" },
+		status: 1,
+		output: /config must give one JavaScript or TypeScript file/,
+	},
+	{
+		name: "fails when the config leaves out a test file",
+		files: { "a.test.js": passing, "b.test.js": passing },
+		config: {
+			"vitest.config.js": 'export default { test: { exclude: ["b.*"] } };\n',
+		},
+		status: 1,
+		output: /vitest did not run b\.test\.js/,
+	},
+	{
+		name: "runs the files that match the test filter",
+		files: { "a.test.js": passing, "b.test.js": failing },
+		env: { TESTBRIDGE_TEST_ONLY: "a.test" },
+		status: 0,
+		xml: [/name="works"/],
+	},
+	{
+		name: "fails when no file matches the test filter",
+		files: { "a.test.js": passing },
+		env: { TESTBRIDGE_TEST_ONLY: "absent" },
+		status: 1,
+		output: /no test file matches the test filter absent/,
+	},
+	{
+		name: "passes arguments on to vitest",
+		files: { "a.test.js": passing + failing.split("\n")[1] },
+		args: ["-t", "works"],
+		status: 0,
+		xml: [/name="works"/],
+	},
+	{
+		name: "names the package that is not linked",
+		files: { "a.test.js": passing },
+		linked: false,
+		status: 1,
+		output: /cannot load vitest\/node .* \(MODULE_NOT_FOUND\)/,
+	},
+];
+
+function run({ files, config = {}, env = {}, args = [], linked = true }) {
+	const runfiles = fs.mkdtempSync(path.join(TEST_TMPDIR, "runfiles-"));
+	const workspace = path.join(runfiles, "_main");
+	const app = path.join(workspace, "app");
+	fs.mkdirSync(app, { recursive: true });
+	for (const [name, text] of Object.entries({
+		...files,
+		...config,
+		"package.json": '{"type":"module"}',
+	})) {
+		fs.writeFileSync(path.join(app, name), text);
+	}
+	if (linked) {
+		const modules = path.join(workspace, "node_modules");
+		fs.mkdirSync(modules);
+		fs.symlinkSync(
+			fs.realpathSync(path.join(packages, "vitest")),
+			path.join(modules, "vitest"),
+			"junction",
+		);
+	}
+	const list = (names) =>
+		Object.keys(names)
+			.map((name) => `_main/app/${name}`)
+			.join(" ");
+	const report = path.join(runfiles, "test.xml");
+	const { COVERAGE_OUTPUT_FILE, TESTBRIDGE_TEST_ONLY, ...inherited } =
+		process.env;
+	const result = spawnSync(process.execPath, [driver, ...args], {
+		cwd: app,
+		encoding: "utf8",
+		env: {
+			...inherited,
+			DX_VITEST_CONFIG: list(config),
+			DX_VITEST_SRCS: list(files),
+			JS_BINARY__RUNFILES: runfiles,
+			JS_BINARY__WORKSPACE: "_main",
+			NO_COLOR: "1",
+			XML_OUTPUT_FILE: report,
+			...env,
+		},
+	});
+	return {
+		status: result.status,
+		output: result.stdout + result.stderr,
+		xml: fs.existsSync(report) ? fs.readFileSync(report, "utf8") : "",
+	};
+}
+
+for (const { name, status, output = /(?:)/, xml = [], ...input } of cases) {
+	test(name, () => {
+		const got = run(input);
+		assert.equal(got.status, status, got.output);
+		assert.match(got.output, output);
+		for (const pattern of xml) {
+			assert.match(got.xml, pattern);
+		}
+	});
+}
+
+test("every file runs in exactly one shard", () => {
+	const files = {
+		"a.test.js": passing,
+		"b.test.js": passing,
+		"c.test.js": passing,
+	};
+	const shards = [["a.test.js"], ["b.test.js"], ["c.test.js"], []];
+	const ran = shards.map((_, index) => {
+		const status = path.join(
+			fs.mkdtempSync(path.join(TEST_TMPDIR, "shard-")),
+			"status",
+		);
+		const got = run({
+			files,
+			env: {
+				TEST_SHARD_INDEX: String(index),
+				TEST_SHARD_STATUS_FILE: status,
+				TEST_TOTAL_SHARDS: String(shards.length),
+			},
+		});
+		assert.equal(got.status, 0, got.output);
+		assert.equal(fs.existsSync(status), true);
+		return [...got.xml.matchAll(/<testsuite name="([^"]+)"/g)].map(
+			([, file]) => file,
+		);
+	});
+	assert.deepEqual(ran, shards);
+});

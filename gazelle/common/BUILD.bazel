@@ -119,6 +119,7 @@ go_library(
         "starlarkvalue.go",
         "testgen.go",
         "tsconfig.go",
+        "vitest.go",
         "walkfollow.go",
         "webcomponent.go",
         "written.go",

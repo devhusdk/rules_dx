@@ -7,7 +7,7 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWas
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_inputs", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
+load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
@@ -171,14 +171,20 @@ def javascript_test_rejection(name, runner, node_modules, main, kwargs):
     return node_test_runner_rejection("javascript_test", name, runner, node_modules, main, kwargs)
 
 def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
-    """Minimal wrapper over jest_test, or js_test with runner = "node". runner defaults to "jest", which uses //:node_modules and //:package_json unless set; main is linted unless it is an external label."""
+    """Minimal wrapper over jest_test, js_test with runner = "node", or vitest with runner = "vitest". runner defaults to "jest"; jest and vitest use //:node_modules and //:package_json unless set; main is linted unless it is an external label."""
     rejection = javascript_test_rejection(name, runner, node_modules, main, kwargs)
     if rejection != None:
         fail(rejection)
-    inputs = node_jest_inputs(runner, node_modules, package_json)
+    inputs = node_test_inputs(runner, node_modules, package_json)
     if runner == "node":
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}
+    elif runner == "vitest":
+        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), srcs or [], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), list(srcs or []) + list(data or []))
+        upstream = _js_test
+        upstream_kwargs = vitest.attrs
+        kwargs["env"] = vitest.env
+        data = list(data or []) + vitest.data
     else:
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))

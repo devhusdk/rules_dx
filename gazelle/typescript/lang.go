@@ -225,7 +225,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
 	if len(sources) == 0 {
-		return mergeStale(args, result)
+		return mergeStale(args, result, nil)
 	}
 	modules := make(map[string]bool, len(sources))
 	for _, src := range sources {
@@ -334,13 +334,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			if p.Held || tests.HasCustomRunner(p) {
 				continue
 			}
-			r, generated := tests.Rule(p, rep)
-			if !generated {
+			r, refs, err := tests.Rule(p)
+			if err != nil {
+				common.FailManifest(rep, err)
 				return language.GenerateResult{}
+			}
+			if r == nil {
+				continue
 			}
 			setTSConfig(args.File, r, tsconfig)
 			result.Gen = append(result.Gen, r)
-			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
+			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
 			continue
 		}
 		if runs[p.Src] {
@@ -392,7 +396,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return mergeStale(args, result)
+	return mergeStale(args, result, tests.Left())
 }
 
 func compilesItsOwnWay(args language.GenerateArgs, r *rule.Rule, tsconfig string) bool {
@@ -522,7 +526,7 @@ func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 	}
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, left map[string]bool) language.GenerateResult {
 	if tsconfig := common.NearestTSConfig(args.Config, args.Rel); tsconfig != "" && args.File != nil {
 		for _, r := range args.File.Rules {
 			if _, managed := typescriptKinds[r.Kind()]; !managed || !usesGoneConfig(args, r) {
@@ -535,7 +539,8 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 		}
 	}
 	result = common.DropPackageWithoutManifest(args, typescriptKinds, result, packageKind, packageName)
-	return common.MergeStaleOwned(args, result, typescriptKinds, staleRules(args))
+	stale := staleRules(args)
+	return common.MergeStaleOwned(args, result, typescriptKinds, func(r *rule.Rule) bool { return !(r.Kind() == testKind && left[r.Name()]) && stale(r) })
 }
 
 func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {

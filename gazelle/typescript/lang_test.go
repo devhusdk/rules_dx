@@ -1113,9 +1113,16 @@ func TestGenerateESMJestOptionAndPreflight(t *testing.T) {
 		t.Fatalf("test = %v, want config jest.config.cjs", test)
 	}
 	fixture.Write(t, root, "package.json", "{}\n")
-	result, l := generateAt(t, root, "libs/greet", "greet.test.ts")
-	if len(result.Gen) != 0 || len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
-		t.Errorf("gen %v errors %q, want the jest remedy", result.Gen, l.Errors())
+	fixture.Write(t, root, "libs/greet/greet.ts", "export {};\n")
+	common.TakeSkippedFiles()
+	result, l := generateAt(t, root, "libs/greet", "greet.ts", "greet.test.ts")
+	fixture.WantErrors(t, l.Errors())
+	if ruleOf(result, testKind, "greet_test") != nil || ruleOf(result, libraryKind, "greet") == nil {
+		t.Errorf("generated %v, want the library and no test", result.Gen)
+	}
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "libs/greet/greet.test.ts" || !strings.Contains(notices[0].Message, `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
+		t.Errorf("notices = %v, want the jest remedy", notices)
 	}
 }
 

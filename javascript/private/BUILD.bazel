@@ -20,6 +20,11 @@ javascript_library(
     srcs = ["fuzz_driver.cjs"],
 )
 
+javascript_library(
+    name = "vitest_driver",
+    srcs = ["vitest_driver.mjs"],
+)
+
 copy_to_bin(
     name = "vite_tool_entry",
     srcs = ["vite_tool.mjs"],
@@ -36,6 +41,7 @@ module_srcs(
         "bench_driver.mjs",
         "fuzz_driver.cjs",
         "vite_tool.mjs",
+        "vitest_driver.mjs",
     ],
 )
 

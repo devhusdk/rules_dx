@@ -262,7 +262,7 @@ func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 }
 
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}); len(got.Empty) != 0 {
+	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}, nil); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
@@ -270,7 +270,7 @@ func TestMergeStale(t *testing.T) {
 	rule.NewRule("filegroup", "keep").Insert(f)
 	f.Sync()
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
+	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}}, nil)
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}
@@ -894,17 +894,21 @@ func TestGenerateLinksNpmPackagesInWorkspaceMembers(t *testing.T) {
 	}
 }
 
-func TestGenerateJestNeedsRootDevDependencies(t *testing.T) {
+func TestTestWithoutARunnerLeavesTheRestOfThePackage(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "package.json", "{}\n")
 	fixture.Write(t, root, "pkg/demo/helper_test.js", "export {};\n")
+	fixture.Write(t, root, "pkg/demo/helper.js", "export {};\n")
+	common.TakeSkippedFiles()
 	l := newLang()
-	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", RegularFiles: []string{"helper_test.js"}})
-	if len(result.Gen) != 0 {
-		t.Errorf("generated %v despite the missing jest packages", result.Gen)
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", RegularFiles: []string{"helper.js", "helper_test.js"}})
+	if len(result.Gen) != 1 || result.Gen[0].Name() != "helper" {
+		t.Errorf("generated %v, want only the library", result.Gen)
 	}
-	if errs := l.Errors(); len(errs) != 1 || !strings.Contains(errs[0], `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
-		t.Errorf("errors = %q, want the jest devDependencies remedy", errs)
+	fixture.WantErrors(t, l.Errors())
+	notices := common.TakeSkippedFiles()
+	if len(notices) != 1 || notices[0].Path != "pkg/demo/helper_test.js" || !strings.Contains(notices[0].Message, `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
+		t.Errorf("notices = %v, want the jest devDependencies remedy", notices)
 	}
 }
 

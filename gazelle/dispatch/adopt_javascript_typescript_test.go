@@ -96,6 +96,185 @@ func TestNodeTests(t *testing.T) {
 	}
 }
 
+func TestVitestConfigNodeTypes(t *testing.T) {
+	const both = `{"devDependencies": {"@types/node": "1", "vite": "1", "vitest": "1"}}`
+	for _, tc := range []struct{ name, module, manifest, deps string }{
+		{"vitest", "vitest/config", both, "\n        \":node_modules/@types/node\",\n        \":node_modules/vitest\",\n    "},
+		{"vite", "vite", both, "\n        \":node_modules/@types/node\",\n        \":node_modules/vite\",\n    "},
+		{"no node types", "vitest/config", `{"devDependencies": {"vitest": "1"}}`, `":node_modules/vitest"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := "typescript_library(\n    name = \"vitest_config\",\n    srcs = [\"vitest.config.ts\"],\n    visibility = [\"//visibility:public\"],\n    deps = [" + tc.deps + "],\n)\n"
+			step := fixture.Step{
+				Write: map[string]string{
+					"../../tsconfig.json": "{}\n",
+					"package.json":        tc.manifest,
+					"pnpm-lock.yaml":      "lockfileVersion: '9.0'\n",
+					"vitest.config.ts":    "import { defineConfig } from '" + tc.module + "';\n\nexport default defineConfig({});\n",
+				},
+				Resolved: build,
+			}
+			fixture.Rerun(t, composedByName()["typescript"], "", step)
+			fixture.Rerun(t, composedByName()["typescript"], build, step)
+		})
+	}
+}
+
+func TestTestRunnerSelection(t *testing.T) {
+	type files = map[string]string
+	const (
+		jest      = `{"devDependencies": {"jest-cli": "1", "jest-junit": "1"}}`
+		vitest    = `{"devDependencies": {"vitest": "1"}}`
+		both      = `{"devDependencies": {"jest-cli": "1", "jest-junit": "1", "vitest": "1"}}`
+		plainTest = "test('a', () => {});\n"
+		vitestRun = "import { test } from 'vitest';\n" + plainTest
+		config    = "export default {};\n"
+		lock      = "lockfileVersion: '9.0'\n"
+		members   = "packages:\n  - 'pkg/*'\n"
+		addJest   = `add "jest-cli" and "jest-junit" to devDependencies in package.json to run it with jest, or "vitest" to run it with vitest`
+		addVitest = `add "vitest" to devDependencies in package.json`
+	)
+	for _, l := range []struct{ lang, ext string }{{"javascript", ".js"}, {"typescript", ".ts"}} {
+		kind, library, src := l.lang+"_test", l.lang+"_library", "a.test"+l.ext
+		vitestConfig, viteConfig := "vitest.config"+l.ext, "vite.config"+l.ext
+		written := func(attrs string) string { return kind + "(\n    name = \"a_test\",\n    " + attrs + ",\n)\n" }
+		with := func(manifest string, more files) files {
+			out := files{"../../tsconfig.json": "{}\n", "../../package.json": manifest}
+			maps.Copy(out, more)
+			return out
+		}
+		member := func(root, manifest string, more files) files {
+			out := with(root, more)
+			maps.Copy(out, files{"../../pnpm-lock.yaml": lock, "../../pnpm-workspace.yaml": members, "package.json": manifest})
+			return out
+		}
+		skipped := func(reason string) []string {
+			return []string{"pkg/demo/" + src + " gets no generated test: " + reason}
+		}
+		for _, tc := range []struct {
+			name, build string
+			steps       []fixture.Step
+		}{
+			{
+				name: "the only declared runner is vitest",
+				steps: []fixture.Step{
+					{Write: with(vitest, files{src: plainTest}), Want: files{"a_test": kind, "a_test.runner": `"vitest"`, "a_test.srcs": `["` + src + `"]`, "a_test.config": "", "a_test.node_modules": "", "a_test.package_json": ""}},
+					{Want: files{"a_test": kind, "a_test.runner": `"vitest"`}},
+					{Remove: []string{src}, Want: files{"a_test": ""}},
+				},
+			},
+			{
+				name:  "the only declared runner is jest",
+				steps: []fixture.Step{{Write: with(jest, files{src: plainTest}), Want: files{"a_test": kind, "a_test.runner": ""}}},
+			},
+			{
+				name: "a jest test moves to vitest",
+				steps: []fixture.Step{
+					{Write: member(jest, `{"type": "module"}`, files{"jest.config.cjs": "module.exports = {};\n", src: plainTest}), Want: files{"a_test.runner": "", "a_test.config": `"jest.config.cjs"`, "a_test.node_options": `["--experimental-vm-modules"]`}},
+					{Write: files{"package.json": vitest, src: vitestRun}, Want: files{"a_test.runner": `"vitest"`, "a_test.config": "", "a_test.node_options": ""}},
+				},
+			},
+			{
+				name:  "a chosen jest runner stays",
+				build: written(`srcs = ["` + src + `"], runner = "jest"`),
+				steps: []fixture.Step{{Write: member(both, both, files{src: vitestRun}), Want: files{"a_test.runner": `"jest"`}}},
+			},
+			{
+				name:  "a chosen vitest runner stays",
+				build: written(`srcs = ["` + src + `"], runner = "vitest"`),
+				steps: []fixture.Step{{Write: with(both, files{src: plainTest}), Want: files{"a_test.runner": `"vitest"`}}},
+			},
+			{
+				name:  "a jest test with its own settings stays",
+				build: written(`srcs = ["` + src + `"], snapshots = True`),
+				steps: []fixture.Step{{Write: member(both, both, files{src: vitestRun}), Want: files{"a_test.runner": "", "a_test.snapshots": "True"}}},
+			},
+			{
+				name:  "a vitest test someone wrote keeps its settings",
+				build: written(`srcs = ["` + src + `"], config = "//tools:mine", runner = "vitest", tags = ["mine"]`),
+				steps: []fixture.Step{
+					{Write: with(vitest, files{src: plainTest, vitestConfig: config}), Want: files{"a_test.runner": `"vitest"`, "a_test.config": `"//tools:mine"`, "a_test.tags": `["mine"]`}},
+					{Remove: []string{src}, Want: files{"a_test": kind}},
+				},
+			},
+			{
+				name: "with both declared the nearest config decides",
+				steps: []fixture.Step{
+					{Write: with(both, files{src: plainTest}), Want: files{"a_test.runner": ""}},
+					{Write: files{"../" + vitestConfig: config}, Want: files{"a_test.runner": `"vitest"`, "a_test.config": `"//pkg:vitest_config"`}},
+				},
+			},
+			{
+				name:  "with both declared a nearer jest config wins",
+				steps: []fixture.Step{{Write: with(both, files{src: plainTest, "../" + vitestConfig: config, "jest.config.cjs": "module.exports = {};\n"}), Want: files{"a_test.runner": "", "a_test.config": `"jest.config.cjs"`}}},
+			},
+			{
+				name: "the config follows the files",
+				steps: []fixture.Step{
+					{Write: with(vitest, files{src: plainTest, viteConfig: config, "../" + vitestConfig: config}), Want: files{"a_test.config": `":vite_config"`, "vite_config": library}},
+					{Write: files{vitestConfig: config}, Want: files{"a_test.config": `":vitest_config"`, "vitest_config": library}},
+					{Remove: []string{vitestConfig, viteConfig}, Want: files{"a_test.config": `"//pkg:vitest_config"`}},
+					{Remove: []string{"../" + vitestConfig}, Want: files{"a_test.config": "", "a_test.runner": `"vitest"`}},
+				},
+			},
+			{
+				name:  "the config library keeps its own name",
+				build: library + "(\n    name = \"settings\",\n    srcs = [\"" + vitestConfig + "\"],\n)\n",
+				steps: []fixture.Step{{Write: with(vitest, files{src: plainTest, vitestConfig: config}), Want: files{"a_test.config": `":settings"`}}},
+			},
+			{
+				name: "a workspace member brings its own vitest",
+				steps: []fixture.Step{
+					{Write: member("{}", vitest, files{src: plainTest, "../../" + vitestConfig: config}), Want: files{"a_test.runner": `"vitest"`, "a_test.config": "", "a_test.node_modules": `"//pkg/demo:node_modules"`, "a_test.package_json": `"//pkg/demo:package_json"`}},
+					{Write: files{"package.json": "{}", "../../package.json": vitest}, Want: files{"a_test.runner": `"vitest"`, "a_test.config": `"//:vitest_config"`, "a_test.node_modules": "", "a_test.package_json": ""}},
+				},
+			},
+			{
+				name: "a file that no declared runner can run gets a notice",
+				steps: []fixture.Step{
+					{Write: with("{}", files{src: plainTest, "b" + l.ext: config}), Want: files{"a_test": "", "b": library}, Skipped: skipped(addJest)},
+					{Write: files{src: vitestRun}, Want: files{"a_test": "", "b": library}, Skipped: skipped(addVitest)},
+					{Write: files{src: "import { test } from 'bun:test';\n"}, Want: files{"a_test": "", "b": library}, Skipped: skipped(`it imports "bun:test", and dx writes tests for jest, vitest and node:test; use one of those, or add "# gazelle:exclude ` + src + `"`)},
+				},
+			},
+			{
+				name: "a notice does not remove the test",
+				steps: []fixture.Step{
+					{Write: with(vitest, files{src: plainTest}), Want: files{"a_test.runner": `"vitest"`}},
+					{Write: files{"../../package.json": "{}"}, Want: files{"a_test.runner": `"vitest"`}, Skipped: skipped(addVitest)},
+				},
+			},
+		} {
+			t.Run(l.lang+"/"+tc.name, func(t *testing.T) {
+				fixture.Rerun(t, composedByName()[l.lang], tc.build, tc.steps...)
+			})
+		}
+	}
+	generated := `npm_link_all_packages(name = "node_modules")
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_test(
+    name = "a_test",
+    srcs = ["a.test.js"],
+    data = [
+        ":node_modules/@vitest/coverage-v8",
+        ":node_modules/jsdom",
+        ":node_modules/vitest",
+    ],
+    runner = "vitest",
+)
+`
+	fixture.RerunAt(t, composedByName()["javascript"], "", "", fixture.Step{
+		Write:    files{"package.json": `{"devDependencies": {"@vitest/coverage-v8": "1", "jsdom": "1", "vitest": "1"}}`, "pnpm-lock.yaml": lock, "a.test.js": vitestRun},
+		Resolved: generated,
+	}, fixture.Step{Resolved: generated})
+}
+
 func TestJavaScriptAndTypeScriptTargetsWithTheirOwnNames(t *testing.T) {
 	type files = map[string]string
 	const (

@@ -4,6 +4,7 @@ pub mod ecosystem;
 
 mod consistency;
 mod dep_key;
+mod labels;
 mod mdx;
 mod missing;
 mod toml_util;
@@ -39,6 +40,7 @@ pub use ecosystem::ruby::{parse_ruby_lock, parse_ruby_manifest};
 pub use ecosystem::rust::{parse_rust_lock, parse_rust_manifest};
 pub use ecosystem::swift::{parse_swift_lock, parse_swift_manifest};
 pub use ecosystem::zig::{parse_zig_lock, parse_zig_manifest};
+pub use labels::HubLabels;
 pub use missing::{MissingDep, find_missing, find_missing_go};
 pub use types::{DepInfo, DepcheckError, LockVersions, Usage, WorkspaceLocks, language_named};
 pub use unused::{DeclaredDep, UnusedDep, declared, declares_any, declares_unmanaged, find_unused};

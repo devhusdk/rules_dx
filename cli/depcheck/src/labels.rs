@@ -1,0 +1,379 @@
+use crate::ecosystem::common::lock_json;
+use crate::ecosystem::python::normalize_py;
+use crate::{DeclaredDep, DepcheckError};
+use alloc::collections::{BTreeMap, BTreeSet};
+use dx_ecosystems::{Ecosystem, pep503_name};
+use dx_lockfiles::pnpm::{self, Dependency};
+use dx_lockfiles::{Error, cargo, hub, pubspec_lock, uv};
+use dx_path::label::Label;
+use serde_json::{Map, Value};
+use std::path::Path;
+
+const MAVEN_FILES_WITHOUT_TARGET: [&str; 2] = ["jar", "sources"];
+const MAVEN_PROCESSOR: &str = "javax.annotation.processing.Processor";
+const NPM_STORE: &str = ".aspect_rules_js/node_modules/";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubLabels {
+    separator: &'static str,
+    packages: BTreeMap<String, String>,
+}
+
+impl HubLabels {
+    #[inline]
+    pub fn read(
+        ecosystem: Ecosystem,
+        workspace: &Path,
+        lock: &str,
+        declared: &[DeclaredDep],
+        go_repositories: &BTreeMap<&str, &str>,
+    ) -> Result<Self, DepcheckError> {
+        let path = workspace.join(lock);
+        let packages = match ecosystem {
+            Ecosystem::Ansible
+            | Ecosystem::Bicep
+            | Ecosystem::Composer
+            | Ecosystem::Cpan
+            | Ecosystem::Dub
+            | Ecosystem::Fpm
+            | Ecosystem::Hex
+            | Ecosystem::LuaRocks
+            | Ecosystem::Opam
+            | Ecosystem::PowerShell
+            | Ecosystem::SwiftPm
+            | Ecosystem::Zig => parsed(&path, hub::packages)?
+                .into_iter()
+                .map(|package| (format!("//{}", package.name), package.name))
+                .collect(),
+            Ecosystem::Bazel => BTreeMap::new(),
+            Ecosystem::Cabal => cabal(&lock_json(&path)?)?,
+            Ecosystem::Cargo => cargo(&parsed(&path, cargo::packages)?, declared),
+            Ecosystem::Go => {
+                let file =
+                    dx_gomod::parse_mod(&lock_text(&path)?).map_err(DepcheckError::LockParse)?;
+                file.require
+                    .into_iter()
+                    .map(|entry| {
+                        let repository =
+                            dx_gomod::imported_repository_name(&entry.module, go_repositories);
+                        (format!("@{repository}"), entry.module)
+                    })
+                    .collect()
+            }
+            Ecosystem::Julia => object(&lock_json(&path)?, "the lock")?
+                .keys()
+                .map(|name| (format!("//:{name}"), name.clone()))
+                .collect(),
+            Ecosystem::Maven => maven(&lock_json(&path)?)?,
+            Ecosystem::Npm => npm(lock, parsed(&path, pnpm::lock)?.unwrap_or_default()),
+            Ecosystem::Nuget => nuget(&lock_json(&path)?)?,
+            Ecosystem::Pub => parsed(&path, pubspec_lock::packages)?
+                .into_iter()
+                .map(|package| (format!("//:{}", package.name), package.name))
+                .collect(),
+            Ecosystem::Ruby => parsed(&path, hub::packages)?
+                .into_iter()
+                .flat_map(|package| {
+                    [
+                        format!("//{}", package.name),
+                        format!("//bin:{}", package.name),
+                        format!("//:{}-{}", package.name, package.version),
+                    ]
+                    .map(|label| (label, package.name.clone()))
+                })
+                .collect(),
+            Ecosystem::Uv => parsed(&path, uv::lock)?
+                .packages
+                .into_iter()
+                .map(|package| {
+                    (
+                        format!("//{}", normalize_py(&package.name)),
+                        pep503_name(&package.name),
+                    )
+                })
+                .collect(),
+        };
+        let separator = if ecosystem == Ecosystem::Cargo {
+            "__"
+        } else {
+            "/"
+        };
+        Ok(Self {
+            separator,
+            packages,
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn package(&self, label: &Label<'_>) -> Option<&str> {
+        let repository = label
+            .repo_name()
+            .and_then(|name| name.rsplit('+').next())
+            .map(|name| format!("@{name}"));
+        let names = store_entry(label.name).unwrap_or_else(|| {
+            with_parents(label.name, self.separator)
+                .map(str::to_owned)
+                .collect()
+        });
+        let targets = names
+            .into_iter()
+            .map(|target| format!("//{}:{target}", label.package));
+        let directories =
+            with_parents(label.package, self.separator).map(|directory| format!("//{directory}"));
+        repository
+            .into_iter()
+            .chain(targets)
+            .chain(directories)
+            .find_map(|key| self.packages.get(&key))
+            .map(String::as_str)
+            .or_else(|| self.only_package_stored_under(label))
+    }
+
+    fn only_package_stored_under(&self, label: &Label<'_>) -> Option<&str> {
+        let entry = label.name.strip_prefix(NPM_STORE)?.split('/').next()?;
+        let (shortened, _hash) = entry.rsplit_once('_')?;
+        let key = format!("//{}:{NPM_STORE}{shortened}", label.package);
+        let mut packages = self
+            .packages
+            .range(key.clone()..)
+            .take_while(|(stored, _)| stored.starts_with(&key))
+            .map(|(_, package)| package.as_str());
+        let package = packages.next()?;
+        packages.all(|other| other == package).then_some(package)
+    }
+}
+
+fn with_parents<'path>(
+    path: &'path str,
+    separator: &'static str,
+) -> impl Iterator<Item = &'path str> {
+    core::iter::successors(Some(path), move |inner| {
+        inner.rsplit_once(separator).map(|(parent, _)| parent)
+    })
+}
+
+fn lock_text(path: &Path) -> Result<String, DepcheckError> {
+    dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)
+}
+
+fn parsed<Lock>(
+    path: &Path,
+    parse: impl FnOnce(&str) -> Result<Lock, Error>,
+) -> Result<Lock, DepcheckError> {
+    parse(&lock_text(path)?).map_err(DepcheckError::LockFile)
+}
+
+fn object<'lock>(
+    value: &'lock Value,
+    place: &str,
+) -> Result<&'lock Map<String, Value>, DepcheckError> {
+    value
+        .as_object()
+        .ok_or_else(|| DepcheckError::LockParse(format!("{place} must be an object")))
+}
+
+fn member<'lock>(value: &'lock Value, field: &str) -> Result<&'lock Value, DepcheckError> {
+    value
+        .get(field)
+        .ok_or_else(|| DepcheckError::LockParse(format!("missing {field}")))
+}
+
+fn items<'lock>(value: &'lock Value, place: &str) -> Result<&'lock [Value], DepcheckError> {
+    value
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| DepcheckError::LockParse(format!("{place} must be a list")))
+}
+
+fn text<'lock>(value: &'lock Value, place: &str) -> Result<&'lock str, DepcheckError> {
+    value
+        .as_str()
+        .ok_or_else(|| DepcheckError::LockParse(format!("{place} must be a string")))
+}
+
+fn cabal(lock: &Value) -> Result<BTreeMap<String, String>, DepcheckError> {
+    let mut found = BTreeMap::new();
+    for package in items(member(lock, "packages")?, "packages")? {
+        let name = text(member(package, "name")?, "name")?;
+        let components = member(member(package, "extra")?, "cabal_components")?;
+        for component in items(components, "cabal_components")? {
+            let target = match text(component, "a cabal component")?.split_once(':') {
+                None => name.to_owned(),
+                Some((kind, part)) => format!("{name}-{kind}-{part}"),
+            };
+            let _previous = found.insert(format!("//:{target}"), name.to_owned());
+        }
+    }
+    Ok(found)
+}
+
+fn cargo(locked: &[cargo::Package], declared: &[DeclaredDep]) -> BTreeMap<String, String> {
+    let mut aliases: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for dep in declared {
+        for package in locked {
+            if package.name.eq_ignore_ascii_case(&dep.hub) {
+                let _new = aliases.entry(&dep.name).or_default().insert(&package.name);
+            }
+        }
+    }
+    aliases.retain(|_, packages| packages.len() == 1);
+    let members = locked.iter().filter(|package| package.source.is_none());
+    for direct in members.flat_map(|member| &member.dependencies) {
+        let _alias = aliases.insert(direct, BTreeSet::from([direct.as_str()]));
+    }
+    let versioned = locked.iter().map(|package| {
+        (
+            format!("{}-{}", package.name, package.version),
+            &*package.name,
+        )
+    });
+    aliases
+        .iter()
+        .flat_map(|(alias, packages)| {
+            packages
+                .iter()
+                .map(move |&name| ((*alias).to_owned(), name))
+        })
+        .chain(versioned)
+        .flat_map(|(target, name)| {
+            [format!("//{target}"), format!("//:{target}")].map(|label| (label, name.to_owned()))
+        })
+        .collect()
+}
+
+fn maven(lock: &Value) -> Result<BTreeMap<String, String>, DepcheckError> {
+    let services = lock
+        .get("services")
+        .map(|services| object(services, "services"))
+        .transpose()?;
+    let mut plain = BTreeMap::new();
+    let mut classified = BTreeMap::new();
+    let mut derived = BTreeMap::new();
+    for (coordinate, artifact) in object(member(lock, "artifacts")?, "artifacts")? {
+        let mut parts = coordinate.splitn(3, ':');
+        let (Some(group), Some(name)) = (parts.next(), parts.next()) else {
+            return Err(DepcheckError::LockParse(format!(
+                "{coordinate} is no maven coordinate"
+            )));
+        };
+        let package = format!("{group}:{name}");
+        let version = text(member(artifact, "version")?, "version")?;
+        let processors = services
+            .and_then(|found| found.get(coordinate)?.get(MAVEN_PROCESSOR))
+            .map(|found| items(found, MAVEN_PROCESSOR))
+            .transpose()?
+            .unwrap_or_default()
+            .iter()
+            .map(|processor| text(processor, MAVEN_PROCESSOR))
+            .collect::<Result<Vec<_>, _>>()?;
+        let files = artifact
+            .get("shasums")
+            .map(|files| object(files, "shasums"))
+            .transpose()?;
+        let classifiers = files
+            .into_iter()
+            .flat_map(Map::keys)
+            .map(String::as_str)
+            .filter(|file| !MAVEN_FILES_WITHOUT_TARGET.contains(file));
+        let mut targets = vec![package.clone()];
+        for part in parts.next().into_iter().chain(classifiers) {
+            let target = format!("{package}:{part}");
+            let _previous = classified.insert(maven_label(&target), package.clone());
+            targets.push(target);
+        }
+        for target in targets {
+            let plugins = processors
+                .iter()
+                .map(|processor| format!("{target}__java_plugin__{processor}"));
+            for form in [target.clone(), format!("{target}:{version}")]
+                .into_iter()
+                .chain(plugins)
+            {
+                for label in [maven_label(&form), maven_label(&format!("original_{form}"))] {
+                    let _previous = derived.insert(label, package.clone());
+                }
+            }
+        }
+        let _previous = plain.insert(maven_label(&package), package);
+    }
+    derived.append(&mut classified);
+    derived.append(&mut plain);
+    Ok(derived)
+}
+
+fn maven_label(coordinate: &str) -> String {
+    let target = coordinate.replace(|ch: char| !ch.is_ascii_alphanumeric(), "_");
+    format!("//:{target}")
+}
+
+fn nuget(lock: &Value) -> Result<BTreeMap<String, String>, DepcheckError> {
+    let mut found = BTreeMap::new();
+    for (group, packages) in object(member(lock, "groups")?, "groups")? {
+        for package in items(packages, group)? {
+            let name = text(member(package, "name")?, "name")?;
+            for path in [name.to_owned(), name.to_lowercase()] {
+                let _previous = found.insert(format!("//{path}"), name.to_owned());
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn npm(lock: &str, found: pnpm::Lock) -> BTreeMap<String, String> {
+    let root = lock.rsplit_once('/').map_or("", |(directory, _)| directory);
+    let store = |package: &str| format!("//{root}:{NPM_STORE}{}", package.replace('/', "+"));
+    let locked: BTreeSet<String> = found
+        .packages
+        .iter()
+        .map(|package| format!("{}@{}", package.name, package.reference))
+        .collect();
+    let mut labels: BTreeMap<String, String> = found
+        .packages
+        .into_iter()
+        .map(|package| package.name)
+        .chain(found.links.into_iter().map(|link| link.name))
+        .map(|name| (store(&name), name))
+        .collect();
+    let mut stored_under_own_name = BTreeMap::new();
+    for (importer, dependencies) in found.importers {
+        let directory = joined(root, &importer);
+        for Dependency { name, version, .. } in dependencies {
+            let version = version.split('(').next().unwrap_or(&version);
+            if locked.contains(version) {
+                let _first = labels.entry(store(version)).or_insert_with(|| name.clone());
+            } else {
+                let _previous =
+                    stored_under_own_name.insert(store(&format!("{name}@{version}")), name.clone());
+            }
+            let _previous = labels.insert(format!("//{directory}:node_modules/{name}"), name);
+        }
+    }
+    labels.append(&mut stored_under_own_name);
+    labels
+}
+
+fn joined(root: &str, importer: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in root.split('/').chain(importer.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                let _parent = parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+fn store_entry(target: &str) -> Option<Vec<String>> {
+    let entry = target.strip_prefix(NPM_STORE)?.split('/').next()?;
+    let (version_at, _) = entry.char_indices().skip(1).find(|&(_, ch)| ch == '@')?;
+    let (package, version) = entry.split_at_checked(version_at)?;
+    let without_peers = version.split('_').next()?;
+    Some(vec![
+        format!("{NPM_STORE}{package}{without_peers}"),
+        format!("{NPM_STORE}{package}"),
+    ])
+}

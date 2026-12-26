@@ -4,12 +4,22 @@
 -include_lib("stdlib/include/assert.hrl").
 
 -export([all/0, init_per_testcase/2, end_per_testcase/2]).
--export([stores_values/1, enforces_configured_limit/1, notifies_watchers/1,
-         restarts_after_crash/1, exports_json_snapshot/1]).
+-export([
+    stores_values/1,
+    enforces_configured_limit/1,
+    notifies_watchers/1,
+    restarts_after_crash/1,
+    exports_json_snapshot/1
+]).
 
 all() ->
-    [stores_values, enforces_configured_limit, notifies_watchers,
-     restarts_after_crash, exports_json_snapshot].
+    [
+        stores_values,
+        enforces_configured_limit,
+        notifies_watchers,
+        restarts_after_crash,
+        exports_json_snapshot
+    ].
 
 init_per_testcase(_Case, Config) ->
     {ok, _} = application:ensure_all_started(kv_store),
@@ -35,6 +45,7 @@ notifies_watchers(_Config) ->
     ok = kv_store:run({put, <<"pears">>, 5}),
     receive
         {kv_event, Event} -> ?assertEqual({put, <<"pears">>, 5}, Event)
+    after 5000 -> ct:fail("no kv_event")
     end.
 
 restarts_after_crash(_Config) ->
@@ -43,6 +54,7 @@ restarts_after_crash(_Config) ->
     exit(Before, kill),
     receive
         {'DOWN', Ref, process, Before, Reason} -> ?assertEqual(killed, Reason)
+    after 5000 -> ct:fail("kv_store_server did not stop")
     end,
     After = wait_for_restart(Before),
     ?assertNotEqual(Before, After),

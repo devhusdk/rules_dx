@@ -131,16 +131,19 @@ no dx attribute of the same name:
 
 ## Quality
 
-No tool checks Erlang until you turn it on in `MODULE.bazel`:
+`dx check` runs these tools on Erlang:
+
+| Check | Default tools |
+| --- | --- |
+| Format | `erlfmt` |
+| Lint | `elvis`, `typos` |
+| Typecheck | `dialyzer`, `erlc` |
+
+To turn one off, remove it in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "erlang",
-    format = ["erlfmt"],
-    lint = ["elvis", "typos"],
-    typecheck = ["dialyzer"],
-)
+dx.tools(language = "erlang", lint = ["-elvis"])
 ```
 
 `dx typecheck` checks the modules of each `erlang_app`. For the sources of an

@@ -14,7 +14,7 @@ init([]) ->
     {ok, #{limit => Limit, data => #{}, watchers => []}}.
 
 -spec handle_call(term(), gen_server:from(), map()) -> {reply, term(), map()}.
-handle_call({put, Key, Value}, _From, State = #{limit := Limit, data := Data}) ->
+handle_call({put, Key, Value}, _From, #{limit := Limit, data := Data} = State) ->
     case maps:is_key(Key, Data) orelse map_size(Data) < Limit of
         true ->
             notify(State, {put, Key, Value}),
@@ -22,17 +22,17 @@ handle_call({put, Key, Value}, _From, State = #{limit := Limit, data := Data}) -
         false ->
             {reply, {error, full}, State}
     end;
-handle_call({get, Key}, _From, State = #{data := Data}) ->
+handle_call({get, Key}, _From, #{data := Data} = State) ->
     case maps:find(Key, Data) of
         {ok, Value} -> {reply, {ok, Value}, State};
         error -> {reply, {error, not_found}, State}
     end;
-handle_call({del, Key}, _From, State = #{data := Data}) ->
+handle_call({del, Key}, _From, #{data := Data} = State) ->
     notify(State, {del, Key}),
     {reply, ok, State#{data := maps:remove(Key, Data)}};
-handle_call(snapshot, _From, State = #{data := Data}) ->
+handle_call(snapshot, _From, #{data := Data} = State) ->
     {reply, Data, State};
-handle_call({watch, Pid}, _From, State = #{watchers := Watchers}) ->
+handle_call({watch, Pid}, _From, #{watchers := Watchers} = State) ->
     {reply, ok, State#{watchers := [Pid | Watchers]}}.
 
 -spec handle_cast(term(), map()) -> {noreply, map()}.
@@ -44,5 +44,4 @@ handle_info(_Message, State) ->
     {noreply, State}.
 
 notify(#{watchers := Watchers}, Event) ->
-    [Pid ! {kv_event, Event} || Pid <- Watchers],
-    ok.
+    lists:foreach(fun(Pid) -> Pid ! {kv_event, Event} end, Watchers).

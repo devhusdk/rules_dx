@@ -2,5 +2,5 @@
 
 -export([show/1]).
 
--spec show(term()) -> ok.
-show(X) -> io:format("~p~n", [X]).
+-spec show(term()) -> true.
+show(X) -> erlang:display(X).

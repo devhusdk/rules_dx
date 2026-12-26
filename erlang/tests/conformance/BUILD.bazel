@@ -84,6 +84,15 @@ erlang_app(
 )
 
 erlang_app(
+    name = "compile_dirty",
+    srcs = ["quality/compile_dirty.erl"],
+    app_description = "Conformance compiler warning fixture.",
+    app_version = "1.0.0",
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+erlang_app(
     name = "old_os",
     srcs = ["quality/old_os.erl"],
     app_version = "1.0.0",
@@ -166,20 +175,35 @@ dx_conformance_suite(
     check_results_tests(
         name = owner + "_checks",
         families = {
-            "format": [],
-            "lint": [],
-            "typecheck": [],
+            "format": ["erlang"],
+            "lint": [
+                "erlang",
+                "text",
+            ],
+            "typecheck": typecheck,
         },
         owner = owner,
         target = target,
     )
-    for owner, target in [
-        ("hello_app", "hello_app"),
-        ("hello_app_test_app", "hello_app_test_app"),
-        ("lint_clean", "lint_clean"),
-        ("old_os", "old_os_min_os"),
-        ("pass_subject_test", "pass_subject_test"),
-        ("source_escript", "source_escript"),
+    for owner, target, typecheck in [
+        (
+            "hello_app",
+            "hello_app",
+            ["erlang"],
+        ),
+        (
+            "hello_app_test_app",
+            "hello_app_test_app",
+            ["erlang"],
+        ),
+        ("lint_clean", "lint_clean", []),
+        (
+            "old_os",
+            "old_os_min_os",
+            ["erlang"],
+        ),
+        ("pass_subject_test", "pass_subject_test", []),
+        ("source_escript", "source_escript", []),
     ]
 ]
 
@@ -201,6 +225,15 @@ starlark_test(
         ],
     )],
     mode = "load",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_compiler_warning_test",
+    lang = "erlang",
+    line = 7,
+    rule = "",
+    source = "quality/compile_dirty.erl",
+    target = ":compile_dirty.typecheck",
 )
 
 dx_typecheck_error_test(

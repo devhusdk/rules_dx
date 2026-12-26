@@ -4,12 +4,18 @@
 -include_lib("stdlib/include/assert.hrl").
 
 -export([all/0]).
--export([runs_commands_in_process/1, escript_runs_on_the_pinned_runtime/1,
-         escript_rejects_malformed_input/1]).
+-export([
+    runs_commands_in_process/1,
+    escript_runs_on_the_pinned_runtime/1,
+    escript_rejects_malformed_input/1
+]).
 
 all() ->
-    [runs_commands_in_process, escript_runs_on_the_pinned_runtime,
-     escript_rejects_malformed_input].
+    [
+        runs_commands_in_process,
+        escript_runs_on_the_pinned_runtime,
+        escript_rejects_malformed_input
+    ].
 
 runs_commands_in_process(_Config) ->
     ?assertEqual({["ok", "3", "{\"apples\":3}"], 0}, kvctl:run(["put apples 3", "get apples"])).
@@ -25,12 +31,15 @@ escript_rejects_malformed_input(_Config) ->
     ?assertMatch("error: {syntax," ++ _, Output).
 
 escript(Args) ->
-    Port = open_port({spawn_executable, os:getenv("KVCTL")},
-                     [{args, Args}, exit_status, stderr_to_stdout, binary]),
+    Port = open_port(
+        {spawn_executable, os:getenv("KVCTL")},
+        [{args, Args}, exit_status, stderr_to_stdout, binary]
+    ),
     collect(Port, <<>>).
 
 collect(Port, Acc) ->
     receive
         {Port, {data, Data}} -> collect(Port, <<Acc/binary, Data/binary>>);
         {Port, {exit_status, Status}} -> {Status, binary_to_list(Acc)}
+    after 60000 -> ct:fail("kvctl did not exit")
     end.

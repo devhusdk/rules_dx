@@ -21,5 +21,8 @@ manifest_lookup(Manifest, Path) ->
     {ok, Text} = file:read_file(Manifest),
     Lines = string:split(unicode:characters_to_list(Text), "\n", all),
     Key = Path ++ " ",
-    [Target | _] = [string:trim(string:prefix(Line, Key), trailing, "\r") || Line <- Lines, string:prefix(Line, Key) =/= nomatch],
+    [Target | _] = [
+        string:trim(string:prefix(Line, Key), trailing, "\r")
+     || Line <- Lines, string:prefix(Line, Key) =/= nomatch
+    ],
     Target.

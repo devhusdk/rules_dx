@@ -66,6 +66,7 @@ pub fn parse_dialyzer(
         match block {
             Block::Dependency => {}
             Block::None => expect_harmless(TOOL, line, HARMLESS)?,
+            Block::Owned if line.trim_start().starts_with("done in ") => block = Block::None,
             Block::Owned => {
                 if let Some(last) = findings.last_mut() {
                     last.finding.message.push(' ');
@@ -242,6 +243,17 @@ mod tests {
         );
         assert_eq!(found[3].finding.message, "Unknown function foo:bar/1");
         assert!(found.iter().all(|entry| entry.file == "bad.erl"));
+    }
+
+    #[test]
+    fn dialyzer_keeps_its_run_time_out_of_the_last_warning() {
+        let out = "  Proceeding with analysis...\nbad.erl:3:2: Function f/0 has no local return\n done in 0m0.05s\ndone (warnings were emitted)\n";
+        let found = parse_dialyzer(out.as_bytes(), Some(2i32), &["bad.erl"]).expect("parsed");
+        let messages: Vec<_> = found
+            .iter()
+            .map(|entry| entry.finding.message.as_str())
+            .collect();
+        assert_eq!(messages, vec!["Function f/0 has no local return"]);
     }
 
     #[test]

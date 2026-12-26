@@ -26,8 +26,11 @@ erlang_bench(
 check_results_tests(
     name = "sum_bench_SUITE_checks",
     families = {
-        "format": [],
-        "lint": [],
+        "format": ["erlang"],
+        "lint": [
+            "erlang",
+            "text",
+        ],
         "typecheck": [],
     },
     owner = "sum_bench_SUITE",

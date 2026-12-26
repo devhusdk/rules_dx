@@ -6,7 +6,8 @@
 
 -spec fnv1a(binary()) -> non_neg_integer().
 fnv1a(_Data) ->
-    erlang:nif_error(not_loaded). % LCOV_EXCL_LINE reason: replaced by the NIF at load, issue: 1789
+    % LCOV_EXCL_LINE reason: replaced by the NIF at load, issue: 1789
+    erlang:nif_error(not_loaded).
 
 init() ->
     Priv = filename:join([filename:dirname(code:which(?MODULE)), "..", "priv", "kv_checksum_nif"]),

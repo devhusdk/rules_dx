@@ -856,7 +856,7 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "9sPS7+dgsSMRlJuj6h3fchSjZfpZ391cycNhYUehqlE=",
+        "bzlTransitiveDigest": "+xZdRAbK6AmFQvTxjYukeZktNahBspc64RGERO437ZE=",
         "usagesDigest": "vR/jMlLkEgrAy3URWLQ7PAcbL4OgGyU6d8mNgtUMuIg=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",

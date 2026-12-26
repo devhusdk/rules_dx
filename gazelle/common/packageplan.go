@@ -1,6 +1,7 @@
 package common
 
 import (
+	"path"
 	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -74,18 +75,25 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	}
 	owners := FileOwners(args, kinds)
 	planned := plan.Libraries(libName, srcs)
+	var claimants []Claimant
+	for _, p := range planned {
+		claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
+	}
+	yielded := make(map[*rule.Rule]bool)
 	for _, src := range tests {
 		test, testErr := plan.Test(src)
 		if testErr != nil {
 			return fail(testErr)
 		}
-		if !owners.adopts(src, test.Rule) {
-			planned = append(planned, test)
+		if owners.adopts(src, test.Rule) {
+			continue
 		}
-	}
-	var claimants []Claimant
-	for _, p := range planned {
-		claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
+		planned = append(planned, test)
+		claim := Claimant{Name: test.Rule.Name(), Source: test.Source, Kind: test.Rule.Kind()}
+		if holder := owners.testsOther(args, src, test.Rule); holder != nil {
+			claim.Source, claim.Holder, claim.Sole, claim.Yield = path.Join(args.Rel, src), holder, true, func() { yielded[test.Rule] = true }
+		}
+		claimants = append(claimants, claim)
 	}
 	claims, unclaimed := ProgramClaims(programs)
 	claimants = append(claimants, claims...)
@@ -93,6 +101,7 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if claimErr := CheckClaims(left.File, args.OtherGen, YieldClaims(left, plan.Language, claimants)); claimErr != nil {
 		return fail(claimErr)
 	}
+	planned = slices.DeleteFunc(planned, func(p PlannedRule) bool { return yielded[p.Rule] })
 	var result language.GenerateResult
 	for _, p := range slices.Concat(planned, unclaimed()) {
 		result.Gen = append(result.Gen, p.Rule)

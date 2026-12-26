@@ -71,11 +71,6 @@ rust_test(
 )
 
 exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
-)
-
-exports_files(
     ["src/shells.txt"],
     visibility = ["//gazelle/ownership:__pkg__"],
 )

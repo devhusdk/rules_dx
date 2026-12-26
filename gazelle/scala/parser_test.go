@@ -298,3 +298,68 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 		t.Errorf("Parse separate packages = %+v, want a package error", duplicate)
 	}
 }
+
+func TestParseImportsSkipsNamesBoundInTheFile(t *testing.T) {
+	for _, tc := range []struct{ name, src string }{
+		{"parameter", "class C { def f(builder: B) = { import builder._; 1 } }"},
+		{"class parameter", "class C(builder: B) { import builder._ }"},
+		{"value", "object O { def f() = { val setup = 1; import setup._; 2 } }"},
+		{"later value", "object O { import setup._; val setup = 1 }"},
+		{"value pattern", "object O { val (setup, other) = f; import setup._ }"},
+		{"two values", "object O { val setup, other = f; import other._ }"},
+		{"abstract value", "trait O { val setup: S; import setup._ }"},
+		{"variable", "object O { var setup = 1; import setup._ }"},
+		{"lambda", "object O { xs.map { setup => import setup._; 1 } }"},
+		{"typed lambda", "object O { xs.map { (setup: S) => import setup._; 1 } }"},
+		{"case", "object O { x match { case Foo(setup) => import setup._; 1 } }"},
+		{"for", "object O { for (setup <- xs) { import setup._ } }"},
+		{"self type", "trait T { self => import self._ }"},
+		{"this", "class C { val setup = 1; import this.setup._ }"},
+		{"object below", "class C { import Kinds._ }\nobject Kinds"},
+		{"quoted", "object O { val `my name` = 1; import `my name`._ }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Parse([]byte("package demo\n" + tc.src + "\n")).Imports; len(got) != 0 {
+				t.Errorf("imports = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestParseImportsKeepsNamesBoundElsewhere(t *testing.T) {
+	for _, tc := range []struct{ name, src string }{
+		{"other function", "object O { def f(setup: S) = 1; def g() = { import setup._; 1 } }"},
+		{"other object", "object P { val setup = 1 }\nobject O { import setup._ }"},
+		{"stable pattern", "object O { x match { case Setup => import setup._; 1 } }"},
+		{"extractor", "object O { x match { case setup.Foo(y) => import setup._; 1 } }"},
+		{"rooted", "object O { val setup = 1; import _root_.setup._ }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Parse([]byte("package demo\n" + tc.src + "\n")).Imports; !reflect.DeepEqual(got, []string{"setup.*"}) {
+				t.Errorf("imports = %v, want [setup.*]", got)
+			}
+		})
+	}
+}
+
+func TestParseImportsExpandsImportedNames(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"object", "import a.b.C\nimport C._", []string{"a.b.C", "a.b.C.*"}},
+		{"rename", "import a.{b => x}\nimport x.D", []string{"a.b", "a.b.D"}},
+		{"chain", "import a.b\nimport b.c\nimport c.D", []string{"a.b", "a.b.c", "a.b.c.D"}},
+		{"same declaration", "import a.b, b.C", []string{"a.b", "a.b.C"}},
+		{"hidden", "import a.{b => _}\nimport b.C", []string{"b.C"}},
+		{"later import", "import b.C\nimport a.b", []string{"a.b", "b.C"}},
+		{"nearest wins", "import a.x\nobject O { val x = 1; import x._ }", []string{"a.x"}},
+		{"inner scope only", "object O { import a.x }\nobject P { import x.Y }", []string{"a.x", "x.Y"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Parse([]byte("package demo\n" + tc.src + "\n")).Imports; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("imports = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

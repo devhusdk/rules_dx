@@ -7,8 +7,15 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
+const scalaPackage = "scala"
+
 //go:embed stdlib_packages.txt
 var stdlibPackagesText string
+
+//go:embed stdlib_members.txt
+var stdlibMembersText string
+
+var stdlibMembers = common.PackageSet(strings.Fields(stdlibMembersText)...)
 
 var platformPackages = common.PackageSet(strings.Fields(stdlibPackagesText)...)
 
@@ -19,6 +26,24 @@ var externalPackages = []string{
 	"scala.tools",
 	"scala.util.parsing",
 	"scala.xml",
+}
+
+func defaultImport(name string) string {
+	full := scalaPackage + "." + name
+	named := strings.TrimSuffix(full, ".*")
+	if common.InPackages(named, externalPackages) || platformPackages[named] {
+		return full
+	}
+	for {
+		parent, _, _ := strings.CutLast(named, ".")
+		if platformPackages[parent] {
+			if stdlibMembers[named] {
+				return full
+			}
+			return ""
+		}
+		named = parent
+	}
 }
 
 func IsStdLib(spec string) bool {

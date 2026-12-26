@@ -83,6 +83,7 @@ go_library(
         "htmlscripts.go",
         "idl.go",
         "ignore.go",
+        "importorigin.go",
         "jsadopt.go",
         "jsgen.go",
         "jsprograms.go",

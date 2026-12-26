@@ -2,6 +2,8 @@ package scala
 
 import (
 	"context"
+	"fmt"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -198,9 +200,241 @@ func TestTopLevelFunctionResolvesToPackage(t *testing.T) {
 	if lang.Failed() || strings.Join(r.AttrStrings("deps"), ",") != "//grades" {
 		t.Fatalf("grades.BuildInfo: deps = %v", r.AttrStrings("deps"))
 	}
-	r, lang = resolveImports(t, "", srcs, "grades.shout")
+	r, lang = resolveImports(t, "", srcs, "grades.whisper")
 	if !lang.Failed() || len(r.AttrStrings("deps")) != 0 {
-		t.Fatalf("grades.shout: deps = %v", r.AttrStrings("deps"))
+		t.Fatalf("grades.whisper: deps = %v", r.AttrStrings("deps"))
+	}
+}
+
+func resolveSource(t *testing.T, pkg, directives string, srcs map[string]string, source string) (string, []string) {
+	t.Helper()
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	parsed := Parse([]byte(source))
+	r := fixture.ResolveSet(t, lang, LibraryKind, pkg, directives, srcs, common.ImportSet{Names: parsed.Imports, Origins: parsed.Origins})
+	return strings.Join(r.AttrStrings("deps"), " "), lang.Errors()
+}
+
+func checkResolved(t *testing.T, deps string, errs []string, wantDeps, wantErr string) {
+	t.Helper()
+	if deps != wantDeps {
+		t.Errorf("deps = %q, want %q", deps, wantDeps)
+	}
+	if wantErr == "" && len(errs) > 0 || wantErr != "" && (len(errs) != 1 || !strings.Contains(errs[0], wantErr)) {
+		t.Errorf("errors = %q, want %q", errs, wantErr)
+	}
+}
+
+func TestResolveImportsOfDefinitions(t *testing.T) {
+	const other = "package com.acme\n\nclass Unrelated\n"
+	for _, tc := range []struct{ name, definition, imported string }{
+		{"object", "object Kinds", "com.acme.Kinds._"},
+		{"case class", "case class Kinds(n: Int)", "com.acme.Kinds"},
+		{"trait", "sealed trait Kinds", "com.acme.Kinds"},
+		{"enum", "enum Kinds { case A }", "com.acme.Kinds.A"},
+		{"type", "type Kinds = Int", "com.acme.Kinds"},
+		{"function", "def kinds(n: Int): Int = n", "com.acme.kinds"},
+		{"value", "val kinds = 1", "com.acme.kinds"},
+		{"given", "given kinds: Ordering[Kinds] = ???", "com.acme.kinds"},
+		{"extension", "extension (n: Int) def kinds: Int = n", "com.acme.kinds"},
+		{"package block", "package inner { object Kinds }", "com.acme.inner.Kinds"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srcs := map[string]string{"defs/All.scala": "package com.acme\n\n" + tc.definition + "\n", "other/Other.scala": other}
+			deps, errs := resolveSource(t, "consumer", "", srcs, "package demo\n\nimport "+tc.imported+"\n")
+			checkResolved(t, deps, errs, "//defs", "")
+		})
+	}
+}
+
+func TestResolveRelativeImports(t *testing.T) {
+	srcs := map[string]string{
+		"acme/util/Strings.scala": "package com.acme.util\n\nobject Strings\n",
+		"acme/app/All.scala":      "package com.acme.app\n\nobject Kinds\n",
+		"acme/Acme.scala":         "package com.acme\n\nobject Root\n",
+		"abs/Client.scala":        "package util\n\nclass Client\n",
+	}
+	for _, tc := range []struct{ name, directives, source, deps, err string }{
+		{"own package", "", "package com.acme.app\nimport Kinds._\n", "//acme/app", ""},
+		{"enclosing clause", "", "package com.acme\npackage app\nimport util.Strings\n", "//acme/util", ""},
+		{"enclosing block", "", "package com.acme {\n package app {\n  import util.Strings\n }\n}\n", "//acme/util", ""},
+		{"one clause opens one package", "", "package com.acme.app\nimport Root._\n", "", `unresolved import "Root.*"`},
+		{"enclosing before absolute", "", "package com.acme\nimport util._\n", "//acme/util", ""},
+		{"absolute", "", "package com.other\nimport util.Client\n", "//abs", ""},
+		{"rooted", "", "package com.acme\nimport _root_.util.Client\n", "//abs", ""},
+		{"rooted is not relative", "", "package com.acme\nimport _root_.Root._\n", "", `unresolved import "Root.*"`},
+		{"rooted and relative", "", "package com.acme\nimport util._\nimport _root_.util._\n", "//abs //acme/util", ""},
+		{"directive", "# gazelle:resolve scala util.Strings //third_party:strings\n", "package com.acme\nimport util.Strings\n", "//third_party:strings", ""},
+		{"unknown object", "", "package com.acme.app\nimport Missing._\n", "", `unresolved import "Missing.*"`},
+		{"unknown member path", "", "package com.acme.app\nimport Missing.Inner\n", "", `unresolved import "Missing.Inner"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, errs := resolveSource(t, "consumer", tc.directives, srcs, tc.source)
+			checkResolved(t, deps, errs, tc.deps, tc.err)
+		})
+	}
+}
+
+func TestResolveImportsThroughAnImport(t *testing.T) {
+	srcs := map[string]string{
+		"acme/util/Strings.scala": "package com.acme.util\n\nobject Strings\n",
+		"acme/app/All.scala":      "package com.acme.app\n\nobject Kinds { val inner = 1 }\n\nobject names { object inner }\n",
+	}
+	for _, tc := range []struct{ name, source, deps, err string }{
+		{"object", "import com.acme.app.Kinds\nimport Kinds._\n", "//acme/app", ""},
+		{"value of an object", "import com.acme.app.Kinds.inner\nimport inner.deep._\n", "//acme/app", ""},
+		{"rename", "import com.acme.{util => u}\nimport u.Strings\n", "//acme/util", ""},
+		{"value in a lowercase object", "import com.acme.app.names\nimport names.inner.deep._\n", "//acme/app", ""},
+		{"unknown", "import com.missing.Kinds\nimport Kinds._\n", "", `unresolved import "com.missing.Kinds"`},
+		{"unknown in an own package", "import com.acme.util\nimport util.Missing.x\nimport util.missing.Kinds\n", "//acme/util", `unresolved import "com.acme.util.missing.Kinds"`},
+		{"unknown after a chain", "import com.missing.kinds\nimport kinds.inner\nimport inner.deep\n", "", `unresolved import "com.missing.kinds"`},
+		{"library below a standard package", "import scala.util\nimport util.parsing.combinator._\n", "", `unresolved import "scala.util.parsing.combinator.*"`},
+		{"library below a relative package", "import util.parsing\nimport parsing.combinator._\n", "", `unresolved import "util.parsing"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, errs := resolveSource(t, "consumer", "", srcs, "package demo\n"+tc.source)
+			checkResolved(t, deps, errs, tc.deps, tc.err)
+		})
+	}
+}
+
+func TestResolveImportsInScalaPackage(t *testing.T) {
+	for _, tc := range []struct{ name, source, err string }{
+		{"class", "import collection.Seq\n", ""},
+		{"package", "import collection.mutable\n", ""},
+		{"wildcard", "import concurrent.duration._\n", ""},
+		{"nested package", "import collection.mutable.ListBuffer\n", ""},
+		{"alias of the package object", "import Ordering.Int\n", ""},
+		{"function", "import math.max\n", ""},
+		{"language feature", "import language.implicitConversions\n", ""},
+		{"rooted", "import _root_.collection.Seq\n", `unresolved import "collection.Seq"`},
+		{"unknown class", "import util.Strings\n", `unresolved import "util.Strings"`},
+		{"unknown object", "import Missing._\n", `unresolved import "Missing.*"`},
+		{"another root package", "import io.circe\n", `unresolved import "io.circe"`},
+		{"a class of another root package", "import io.circe.Json\n", `unresolved import "io.circe.Json"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, errs := resolveSource(t, "consumer", "", nil, "package demo\n"+tc.source)
+			checkResolved(t, deps, errs, "", tc.err)
+		})
+	}
+}
+
+func TestAWrittenLibraryWithARelativeImport(t *testing.T) {
+	const build = `load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "core",
+    srcs = ["Core.scala"],
+)
+
+scala_library(
+    name = "ui",
+    srcs = ["App.scala"],
+%s)
+`
+	fixture.Rerun(t, NewLanguage, fmt.Sprintf(build, ""), fixture.Step{
+		Write: map[string]string{
+			"Core.scala": "package com.acme.core\n\nclass Core\n",
+			"App.scala":  "package com.acme\npackage ui\n\nimport core.Core\n\nclass App(core: Core)\n",
+		},
+		Resolved: fmt.Sprintf(build, "    deps = [\":core\"],\n"),
+	})
+}
+
+func TestResolveSourceSets(t *testing.T) {
+	const source = "package com.acme\n\nobject Platform\n"
+	all := []string{"lib/js/src/main", "lib/jvm/src/main", "lib/native/src/main", "lib/shared/src/main"}
+	for _, tc := range []struct {
+		name, from string
+		in         []string
+		deps, err  string
+	}{
+		{"js", "lib/js/src/test", all, "//lib/js/src/main //lib/shared/src/main", ""},
+		{"native", "lib/native/src/test", all, "//lib/native/src/main //lib/shared/src/main", ""},
+		{"jvm", "lib/jvm/src/test", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"shared", "lib/shared/src/test", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"js of another project", "app/js/src/main", all, "//lib/js/src/main //lib/shared/src/main", ""},
+		{"no cross project", "app", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"platform library itself", "lib/js/src/main", all, "//lib/shared/src/main", ""},
+		{"shared library itself", "lib/shared/src/main", all, "", ""},
+		{"only platforms", "lib/shared/src/test", all[:3], "//lib/jvm/src/main", ""},
+		{"no set for the platform", "lib/js/src/test", all[1:3], "", "ambiguous import"},
+		{"two shared libraries", "app", append([]string{"lib/shared/src/other"}, all...), "", "ambiguous import"},
+		{"two projects", "app", []string{"one/shared/src/main", "two/jvm/src/main"}, "", "ambiguous import"},
+		{"unrelated folders", "app", []string{"js/lib", "jvm/lib"}, "", "ambiguous import"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srcs := make(map[string]string)
+			for _, dir := range tc.in {
+				srcs[dir+"/Platform.scala"] = source
+			}
+			deps, errs := resolveSource(t, tc.from, "", srcs, "package demo\nimport com.acme._\n")
+			checkResolved(t, strings.ReplaceAll(deps, ":main", ""), errs, tc.deps, tc.err)
+		})
+	}
+}
+
+func TestResolveSourceSetsOfAWrittenTarget(t *testing.T) {
+	const (
+		all   = "package com.acme\n\nobject Platform\n"
+		files = "package com.acme.io\n\nobject Files\n"
+	)
+	for _, tc := range []struct{ name, from, source, written, deps, err string }{
+		{"no deps", "app", "import com.acme._", "", "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"js", "app", "import com.acme._", `"//lib/js/src/main"`, "//lib/js/src/main //lib/shared/src/main", ""},
+		{"js and shared", "app", "import com.acme._", `"//lib/js/src/main", "//lib/shared/src/main"`, "//lib/js/src/main //lib/shared/src/main", ""},
+		{"native in shared", "lib/shared/src/test", "import com.acme._", `"//lib/native/src/main"`, "//lib/native/src/main //lib/shared/src/main", ""},
+		{"js of another import", "app", "import com.acme.io._", `"//lib/js/src/main"`, "//lib/shared/src/io", ""},
+		{"js and jvm", "app", "import com.acme._", `"//lib/js/src/main", "//lib/jvm/src/main"`, "", "ambiguous import"},
+		{"folder of the target", "lib/js/src/test", "import com.acme._", `"//lib/jvm/src/main"`, "//lib/js/src/main //lib/shared/src/main", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := common.MustAs[*common.SingleLang](NewLanguage())
+			build := fmt.Sprintf("load(\"@rules_dx//scala:defs.bzl\", \"scala_library\")\n\nscala_library(\n    name = %q,\n    srcs = [\"Demo.scala\"],\n    deps = [%s],\n)\n", path.Base(tc.from), tc.written)
+			srcs := map[string]string{"lib/jvm/src/io/Files.scala": files, "lib/shared/src/io/Files.scala": files}
+			for _, dir := range []string{"js", "jvm", "native", "shared"} {
+				srcs["lib/"+dir+"/src/main/Platform.scala"] = all
+			}
+			r := fixture.ResolveWritten(t, lang, LibraryKind, tc.from, build, map[string]string{"Demo.scala": "package demo\n\n" + tc.source + "\n"}, srcs)
+			checkResolved(t, strings.Join(r.AttrStrings("deps"), " "), lang.Errors(), tc.deps, tc.err)
+		})
+	}
+}
+
+func TestResolveSourceSetsTwice(t *testing.T) {
+	const platform = "package com.acme\n\nobject Platform\n"
+	srcs := map[string]string{
+		"lib/js/src/dom/Dom.scala":      "package com.acme.dom\n\nobject Dom\n",
+		"lib/jvm/src/files/Files.scala": "package com.acme.files\n\nobject Files\n",
+	}
+	for _, dir := range []string{"js", "jvm", "native", "shared"} {
+		srcs["lib/"+dir+"/src/main/Platform.scala"] = platform
+	}
+	for _, tc := range []struct{ name, imports, written, deps, err string }{
+		{"only shared names", "import com.acme._", "", "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"js", "import com.acme._\nimport com.acme.dom._", "", "//lib/js/src/dom //lib/js/src/main //lib/shared/src/main", ""},
+		{"js after jvm", "import com.acme._\nimport com.acme.dom._", "//lib/jvm/src/main //lib/shared/src/main", "//lib/js/src/dom //lib/js/src/main //lib/shared/src/main", ""},
+		{"js and jvm", "import com.acme._\nimport com.acme.dom._\nimport com.acme.files._", "", "//lib/js/src/dom //lib/jvm/src/files", "ambiguous import"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			written := tc.written
+			for range 2 {
+				build := "load(\"@rules_dx//scala:defs.bzl\", \"scala_library\")\n\nscala_library(\n    name = \"app\",\n    srcs = [\"Demo.scala\"],\n"
+				for i, dep := range strings.Fields(written) {
+					if i == 0 {
+						build += "    deps = [\n"
+					}
+					build += fmt.Sprintf("        %q,\n", dep)
+				}
+				if written != "" {
+					build += "    ],\n"
+				}
+				lang := common.MustAs[*common.SingleLang](NewLanguage())
+				r := fixture.ResolveWritten(t, lang, LibraryKind, "app", build+")\n", map[string]string{"Demo.scala": "package demo\n\n" + tc.imports + "\n"}, srcs)
+				written = strings.Join(r.AttrStrings("deps"), " ")
+				checkResolved(t, written, lang.Errors(), tc.deps, tc.err)
+			}
+		})
 	}
 }
 

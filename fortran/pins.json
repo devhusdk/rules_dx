@@ -1,46 +1,35 @@
 {
-  "version": "21.1.8",
+  "version": "23.1.8",
   "cells": {
     "linux_arm64": {
       "binary": "bin/flang",
-      "sha256": "0b2f6a9e4192c04644f51c067b449405e00b1e4e8d8ee9bd510657130fdb7290",
-      "strip_prefix": "flang+llvm-21.1.8",
+      "sha256": "ef4041e6585efd995a77ab1e19b7b7b7018ce3ab2ee291517b75f896921946e3",
       "urls": [
-        "https://github.com/miinso/flang-releases/releases/download/v21.1.8/flang+llvm-21.1.8-aarch64-unknown-linux-gnu.tar.gz"
+        "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-linux-arm64-musl.tar.zst"
       ]
     },
     "linux_x86_64": {
       "binary": "bin/flang",
-      "sha256": "673f4dc1e95d09b1253ca32078ae058540d68b533bdcbcbf72b7242fbed82dc6",
-      "strip_prefix": "flang+llvm-21.1.8",
+      "sha256": "036da7da829b91634ba149d6dc24125e5ce444186100449b1aa9aaa81eb88a34",
       "urls": [
-        "https://github.com/miinso/flang-releases/releases/download/v21.1.8/flang+llvm-21.1.8-x86_64-unknown-linux-gnu.tar.gz"
+        "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-linux-amd64-musl.tar.zst"
       ]
     },
     "macos_arm64": {
       "binary": "bin/flang",
-      "sha256": "89cbbe09bb35fac6ec1781b74637e40a58eddc89475d6a6a1e49c0b15a6c5eb5",
-      "strip_prefix": "flang+llvm-21.1.8",
+      "sha256": "834aa021c639cc2e202a29b2210521b0f7a8fc16c406a181af55072fab77195f",
       "urls": [
-        "https://github.com/miinso/flang-releases/releases/download/v21.1.8/flang+llvm-21.1.8-arm64-apple-darwin.tar.gz"
+        "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-darwin-arm64.tar.zst"
       ]
     }
   },
   "archives": {
-    "flang": {
-      "version": "21.1.8",
-      "sha256": "6393e81a77e58c67f46169295cd45ca0de30dbadc4d3faafc6eeb15b3c4ca0a5",
-      "strip_prefix": "flang-21.1.8.src",
-      "urls": [
-        "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/flang-21.1.8.src.tar.xz"
-      ]
-    },
     "flang_rt": {
-      "version": "21.1.8",
-      "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142",
-      "strip_prefix": "llvm-project-21.1.8.src",
+      "version": "23.1.8",
+      "sha256": "f9e10ffc4fa8ef620094085a6d9e6c63749726ce5e6b7e343d4819b3ad3df04c",
+      "strip_prefix": "llvm-project-23.1.8.src",
       "urls": [
-        "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz"
+        "https://github.com/hermeticbuild/llvm-redist/releases/download/llvmorg-23.1.8-r1/llvm-project-23.1.8.src.tar.zst"
       ]
     },
     "rules_fortran": {

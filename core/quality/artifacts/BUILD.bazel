@@ -49,15 +49,6 @@ exports_files(
     ),
 )
 
-exports_files(
-    ["update.py"],
-    visibility = [
-        "//core/quality:__pkg__",
-        "//core/quality:__subpackages__",
-        "//tools/ci:__pkg__",
-    ],
-)
-
 alias(
     name = "gitleaks",
     actual = "@dx_tools//:gitleaks",

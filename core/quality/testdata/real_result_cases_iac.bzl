@@ -60,5 +60,6 @@ IAC_CASES = [
     split_case("bicep", "lint", "bicep", "registry_dirty", "//bicep/tests:registry_dirty", "bicep/tests/fixtures/module/registry_mismatch.bicep", "BCP036"),
     split_case("terraform", "format", "terraform", "format_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     split_case("terraform", "format", "terraform", "unformatted", "//terraform/tests/conformance:format_dirty", "terraform/tests/conformance/format_dirty/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
+    split_case("terraform", "typecheck", "terraform", "provider_clean", "//terraform/tests/fixtures/lock:terraform", "terraform/tests/fixtures/lock/main.tf", "init failed"),
     split_case("terraform", "typecheck", "terraform", "typecheck_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "validate"),
 ]

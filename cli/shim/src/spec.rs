@@ -1,17 +1,25 @@
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use dx_process::BazelHead;
+use dx_process::rc::{RemoteSetup, configure_real_in};
+use dx_process::slot_pool::worktree_lane;
+use dx_worktree::pool::lease_for_dir;
 use serde::{Deserialize, Serialize};
 
 use crate::protocol::LaunchError;
 
 pub const SPEC_FILE: &str = "dx/launch/shim.json";
+pub const VERB: &str = "build";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[non_exhaustive]
 pub struct Spec {
     pub binary: String,
     pub flags: String,
+    #[serde(default)]
+    pub options: Vec<String>,
     pub target: String,
 }
 
@@ -27,6 +35,20 @@ impl Flags {
     #[must_use]
     pub const fn new(startup: Vec<String>, options: Vec<String>) -> Self {
         Self { options, startup }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn of_build(argv: &[String]) -> Self {
+        let mut parts = argv
+            .get(1..)
+            .unwrap_or_default()
+            .splitn(2, |arg| arg == VERB);
+        let mut part = || parts.next().unwrap_or_default().to_vec();
+        Self {
+            startup: part(),
+            options: part(),
+        }
     }
 }
 
@@ -57,11 +79,21 @@ impl Spec {
 
     #[inline]
     #[must_use]
-    pub fn flags(&self, root: &Path) -> Flags {
-        fs::read_to_string(root.join(&self.flags))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+    pub fn flags(&self, root: &Path) -> Option<Flags> {
+        let text = fs::read_to_string(root.join(&self.flags)).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn first_flags(&self, root: &Path, startup: &[String]) -> Flags {
+        let env_get = |name: &str| env::var(name).ok();
+        let lane = lease_for_dir(root).map(|_| worktree_lane(&env_get));
+        let key_header = || dx_settings::load(root).map(|settings| settings.cache_key_header);
+        let remote = RemoteSetup::new(&self.options, &|_, _| false, &key_header);
+        configure_real_in(root, lane, Some(&remote));
+        let head = BazelHead::new(self.options.clone(), Vec::new(), startup.to_vec());
+        Flags::of_build(&head.argv(VERB))
     }
 
     #[inline]
@@ -80,7 +112,7 @@ impl Spec {
     #[must_use]
     pub fn build_args(&self, flags: &Flags) -> Vec<String> {
         let mut args = flags.startup.clone();
-        args.push("build".to_owned());
+        args.push(VERB.to_owned());
         args.extend(flags.options.iter().cloned());
         args.push(self.target.clone());
         args
@@ -105,15 +137,12 @@ mod tests {
             r#"{"binary": "out/tool", "flags": "state/flags.json", "target": "//app:tool", "later": 1}"#,
         );
         let spec = Spec::read(root.path()).expect("spec");
-        assert_eq!(
-            spec.build_args(&spec.flags(root.path())),
-            ["build", "//app:tool"]
-        );
+        assert_eq!(spec.build_args(&Flags::default()), ["build", "//app:tool"]);
         let flags = Flags::new(vec!["--nohome_rc".into()], vec!["--config=dev".into()]);
         spec.write_flags(root.path(), &flags).expect("write");
-        assert_eq!(spec.flags(root.path()), flags);
+        assert_eq!(spec.flags(root.path()), Some(flags.clone()));
         assert_eq!(
-            spec.build_args(&spec.flags(root.path())),
+            spec.build_args(&flags),
             ["--nohome_rc", "build", "--config=dev", "//app:tool"]
         );
         assert_eq!(
@@ -125,11 +154,25 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_flags_build_with_no_flags() {
+    fn missing_and_unreadable_flags_count_as_not_recorded() {
         let root = checkout(r#"{"binary": "b", "flags": "flags.json", "target": "//:t"}"#);
-        fs::write(root.path().join("flags.json"), "{").expect("flags");
         let spec = Spec::read(root.path()).expect("spec");
-        assert_eq!(spec.flags(root.path()), Flags::default());
+        assert_eq!(spec.flags(root.path()), None);
+        fs::write(root.path().join("flags.json"), "{").expect("flags");
+        assert_eq!(spec.flags(root.path()), None);
+    }
+
+    #[test]
+    fn a_build_command_splits_into_startup_flags_and_options() {
+        let argv = ["bazel", "--nohome_rc", "build", "--config=dev", "build"].map(str::to_owned);
+        assert_eq!(
+            Flags::of_build(&argv),
+            Flags::new(
+                vec!["--nohome_rc".into()],
+                vec!["--config=dev".into(), "build".into()]
+            )
+        );
+        assert_eq!(Flags::of_build(&[]), Flags::default());
     }
 
     #[test]

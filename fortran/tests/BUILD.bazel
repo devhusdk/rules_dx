@@ -127,26 +127,17 @@ fortran_metadata_tests(
     size = "small",
 )
 
-[
-    alias(
-        name = name,
-        testonly = True,
-        actual = select({cell_setting("//fortran/private/toolchain", cell): "@dx_fortran_toolchains__%s//:%s" % (cell, name) for cell in FORTRAN_CELLS}),
-        target_compatible_with = FORTRAN_COMPATIBLE_WITH,
-    )
-    for name in [
-        "compiler_files",
-        "flang",
-    ]
-]
+alias(
+    name = "flang",
+    testonly = True,
+    actual = select({cell_setting("//fortran/private/toolchain", cell): "@dx_fortran_toolchains__%s//:flang" % cell for cell in FORTRAN_CELLS}),
+    target_compatible_with = FORTRAN_COMPATIBLE_WITH,
+)
 
 rust_test(
     name = "deployment_target_test",
     srcs = ["deployment_target_test.rs"],
-    data = [
-        ":compiler_files",
-        ":flang",
-    ],
+    data = [":flang"],
     env = {
         "DX_DEPLOYMENT_FLAGS": " ".join(deployment_flags("14.0")),
         "DX_FLANG": "$(rlocationpath :flang)",
@@ -161,10 +152,7 @@ rust_test(
 rust_test(
     name = "strict_copts_test",
     srcs = ["strict_copts_test.rs"],
-    data = [
-        ":compiler_files",
-        ":flang",
-    ],
+    data = [":flang"],
     env = {
         "DX_FLANG": "$(rlocationpath :flang)",
         "DX_STRICT_COPTS": " ".join(STRICT_COPTS + WARNINGS_AS_ERRORS_COPTS),
@@ -177,10 +165,11 @@ rust_test(
 )
 
 rebuilt_identical_test(
-    name = "fortran_compile_rebuilt_identical_test",
+    name = "intrinsic_modules_identical_test",
     size = "small",
+    compiles = ["FlangIntrinsicModules"],
     target_compatible_with = ["@platforms//os:linux"],
-    targets = ["//fortran/tests/conformance:greet"],
+    targets = ["@dx_fortran_flang_rt//:intrinsic_modules"],
 )
 
 real_source_target(

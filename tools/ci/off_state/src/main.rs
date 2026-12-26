@@ -11,6 +11,8 @@ use serde_json::Value;
 
 mod state;
 
+const OWN_WORKFLOW: &str = ".github/workflows/switched-off.yml";
+
 const USAGE: &str = "usage: off_state_bin PENDING_ISSUES OFF_JSON WORKFLOW...";
 
 fn main() -> ExitCode {
@@ -48,5 +50,12 @@ fn run() -> Result<Vec<String>, String> {
         .collect::<Result<Vec<_>, String>>()?;
     let token = env::var("GITHUB_TOKEN").ok();
     let github = GitHub::from_env(token, Path::new("."), Path::new("git"));
-    state::problems(&github, &workflows, &listed, &pending, Utc::now())
+    state::problems(
+        &github,
+        &workflows,
+        &listed,
+        &pending,
+        OWN_WORKFLOW,
+        Utc::now(),
+    )
 }

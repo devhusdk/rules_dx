@@ -13,6 +13,13 @@
     "issue": 20534
   },
   {
+    "off": "event",
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "reason": "CI for pull requests is off until every full job ends in its time limit.",
+    "issue": 20143
+  },
+  {
     "off": "disabled",
     "workflow": ".github/workflows/docs.yml",
     "reason": "The site is published again when automatic CI on main is back.",
@@ -76,6 +83,13 @@
     "workflow": ".github/workflows/lock-refresh.yml",
     "event": "push",
     "reason": "A pull request refreshes the locks it changes, so the nightly run is enough.",
+    "issue": 20534
+  },
+  {
+    "off": "event",
+    "workflow": ".github/workflows/lock-refresh.yml",
+    "event": "pull_request",
+    "reason": "The check job fails a pull request whose locks are stale, so no workflow refreshes them there.",
     "issue": 20534
   },
   {

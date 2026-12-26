@@ -1,3 +1,4 @@
+use core::num::NonZeroUsize;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -6,6 +7,10 @@ use dx_http::github::GitHub;
 use serde_json::{Value, json};
 
 const EVENTS_ON_MAIN: [&str; 2] = ["push", "schedule"];
+
+const EVENTS_ON_PULL_REQUESTS: [&str; 2] = ["pull_request", "pull_request_target"];
+
+const MINUTES_PER_WEEK: u32 = 7 * 24 * 60;
 
 const PUSH_LIMIT: TimeDelta = TimeDelta::days(7);
 
@@ -64,7 +69,7 @@ fn workflow_states(github: &GitHub) -> Result<BTreeMap<String, String>, String> 
 
 fn runs(github: &GitHub, workflow: &str, query: &str) -> Result<(u64, Option<String>), String> {
     let file = workflow.rsplit('/').next().unwrap_or(workflow);
-    let path = format!("/actions/workflows/{file}/runs?branch=main&per_page=1&{query}");
+    let path = format!("/actions/workflows/{file}/runs?per_page=1&{query}");
     let reply = get(github, &path)?;
     let (total, found) = page(&reply, "workflow_runs", &path)?;
     let newest = match found.first() {
@@ -75,34 +80,69 @@ fn runs(github: &GitHub, workflow: &str, query: &str) -> Result<(u64, Option<Str
     Ok((total, newest))
 }
 
-fn cron_period(cron: &str) -> Result<TimeDelta, String> {
-    match cron.split_whitespace().collect::<Vec<_>>().as_slice() {
-        [_, _, "*", "*", "*"] => Ok(TimeDelta::days(1)),
-        [_, _, "*", "*", day] if day.chars().all(char::is_alphanumeric) => Ok(TimeDelta::days(7)),
-        _ => Err(format!("{cron:?} runs neither every day nor once a week")),
+fn cron_field(field: &str, first: u32, last: u32) -> Option<BTreeSet<u32>> {
+    let mut values = BTreeSet::new();
+    for part in field.split(',') {
+        let (range, step) = match part.split_once('/') {
+            Some((range, step)) => (range, Some(step.parse::<NonZeroUsize>().ok()?)),
+            None => (part, None),
+        };
+        let (from, to) = if range == "*" {
+            (first, last)
+        } else if let Some((from, to)) = range.split_once('-') {
+            (from.parse().ok()?, to.parse().ok()?)
+        } else {
+            let from = range.parse().ok()?;
+            (from, if step.is_some() { last } else { from })
+        };
+        if from < first || to > last || from > to {
+            return None;
+        }
+        values.extend((from..=to).step_by(step.map_or(1, NonZeroUsize::get)));
     }
+    Some(values)
+}
+
+fn minutes_of_the_week(cron: &str) -> Option<BTreeSet<u32>> {
+    let fields: Vec<&str> = cron.split_whitespace().collect();
+    let [minute, hour, "*", "*", weekday] = *fields.as_slice() else {
+        return None;
+    };
+    let minutes = cron_field(minute, 0, 59)?;
+    let hours = cron_field(hour, 0, 23)?;
+    let mut starts = BTreeSet::new();
+    for day in cron_field(weekday, 0, 6)? {
+        for start in &hours {
+            starts.extend(minutes.iter().map(|at| (day * 24 + start) * 60 + at));
+        }
+    }
+    Some(starts)
+}
+
+fn longest_wait(starts: &BTreeSet<u32>) -> Option<TimeDelta> {
+    let next_week = starts.first()? + MINUTES_PER_WEEK;
+    let following = starts.iter().copied().skip(1).chain([next_week]);
+    let longest = starts.iter().zip(following).map(|(at, next)| next - at);
+    Some(TimeDelta::minutes(i64::from(longest.max()?)))
 }
 
 fn limit(document: &Value, event: &str) -> Result<TimeDelta, String> {
     if event == "push" {
         return Ok(PUSH_LIMIT);
     }
-    let crons = ci_workflow::triggers_of(document)
+    let mut starts = BTreeSet::new();
+    for entry in ci_workflow::triggers_of(document)
         .get(event)
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .map(|entry| {
-            cron_period(
-                entry
-                    .get("cron")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default(),
-            )
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let shortest = crons.into_iter().min().ok_or("a schedule has no cron")?;
-    Ok(shortest * 2)
+    {
+        let cron = text(entry, "cron", "a schedule")?;
+        starts.extend(minutes_of_the_week(cron).ok_or_else(|| {
+            format!("cannot tell how often {cron:?} runs: use numbers, and * for the day of the month and the month")
+        })?);
+    }
+    Ok(longest_wait(&starts).ok_or("a schedule has no cron")? * 2)
 }
 
 fn is_green(
@@ -111,7 +151,11 @@ fn is_green(
     event: &str,
     since: DateTime<Utc>,
 ) -> Result<bool, String> {
-    let (_, newest) = runs(github, workflow, &format!("event={event}&status=success"))?;
+    let (_, newest) = runs(
+        github,
+        workflow,
+        &format!("branch=main&event={event}&status=success"),
+    )?;
     let Some(created) = newest else {
         return Ok(false);
     };
@@ -163,6 +207,7 @@ pub(crate) fn problems(
     workflows: &[(String, Value)],
     listed: &[Value],
     pending: &[u64],
+    own: &str,
     now: DateTime<Utc>,
 ) -> Result<Vec<String>, String> {
     let states = workflow_states(github)?;
@@ -179,15 +224,22 @@ pub(crate) fn problems(
             found.push(json!({"off": "disabled", "workflow": path}));
         }
         let runs_by_itself = automatic.iter().any(|run| run.0 == path);
+        let has = |event: &str| ci_workflow::triggers_of(document).get(event).is_some();
         for event in EVENTS_ON_MAIN {
-            if ci_workflow::triggers_of(document).get(event).is_some() {
+            if has(event) {
                 let limit = limit(document, event).map_err(|error| format!("{path}: {error}"))?;
-                if active && !is_green(github, path, event, now - limit)? {
+                if active && path != own && !is_green(github, path, event, now - limit)? {
                     found.push(json!({"off": "green run", "workflow": path, "event": event}));
                 }
-            } else if runs_by_itself
+            }
+        }
+        let on_main = EVENTS_ON_MAIN.map(|event| (event, "branch=main&"));
+        let on_pull_requests = EVENTS_ON_PULL_REQUESTS.map(|event| (event, ""));
+        for (event, branch) in on_main.into_iter().chain(on_pull_requests) {
+            if runs_by_itself
+                && !has(event)
                 && !automatic.contains(&(path.as_str(), event))
-                && runs(github, path, &format!("event={event}"))?.0 > 0
+                && runs(github, path, &format!("{branch}event={event}"))?.0 > 0
             {
                 found.push(json!({"off": "event", "workflow": path, "event": event}));
             }

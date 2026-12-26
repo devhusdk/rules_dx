@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use dx_http::github::GitHub;
 use dx_testing::http::{Reply, serve};
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ fn runs(query: &str, dates: &[&str]) -> (String, Value) {
         .map(|date| json!({"created_at": date}))
         .collect();
     (
-        format!("/actions/workflows/w.yml/runs?branch=main&per_page=1&{query}"),
+        format!("/actions/workflows/w.yml/runs?per_page=1&{query}"),
         json!({"total_count": dates.len(), "workflow_runs": list}),
     )
 }
@@ -50,6 +50,16 @@ fn listed(off: &Value) -> Value {
 }
 
 fn check(
+    yaml: &str,
+    listed: &[Value],
+    pending: &[u64],
+    replies: Replies,
+) -> Result<Vec<String>, String> {
+    check_from("switched-off.yml", yaml, listed, pending, replies)
+}
+
+fn check_from(
+    own: &str,
     yaml: &str,
     listed: &[Value],
     pending: &[u64],
@@ -72,6 +82,7 @@ fn check(
         &[("w.yml".to_owned(), document)],
         listed,
         pending,
+        own,
         now,
     )
 }
@@ -79,10 +90,18 @@ fn check(
 fn healthy() -> Replies {
     Replies::from([
         workflows(&[("w.yml", "active"), ("old-branch.yml", "disabled_manually")]),
-        runs("event=push", &[]),
-        runs("event=schedule", &[]),
-        runs("event=push&status=success", &["2026-01-20T10:00:00Z"]),
-        runs("event=schedule&status=success", &["2026-01-20T10:00:00Z"]),
+        runs("branch=main&event=push", &[]),
+        runs("branch=main&event=schedule", &[]),
+        runs("event=pull_request", &[]),
+        runs("event=pull_request_target", &[]),
+        runs(
+            "branch=main&event=push&status=success",
+            &["2026-01-20T10:00:00Z"],
+        ),
+        runs(
+            "branch=main&event=schedule&status=success",
+            &["2026-01-20T10:00:00Z"],
+        ),
         issue(1, "open"),
     ])
 }
@@ -92,13 +111,18 @@ fn what_only_github_shows_as_off_must_be_listed() {
     let disabled = json!({"off": "disabled", "workflow": "w.yml"});
     let lost = |event: &str| json!({"off": "event", "workflow": "w.yml", "event": event});
     let red = |event: &str| json!({"off": "green run", "workflow": "w.yml", "event": event});
-    let green = |event: &str, date: &str| runs(&format!("event={event}&status=success"), &[date]);
+    let green = |event: &str, date: &str| {
+        runs(
+            &format!("branch=main&event={event}&status=success"),
+            &[date],
+        )
+    };
     for (name, yaml, reply, off) in [
         ("healthy", DAILY, None, None),
         (
             "started by hand",
             BY_HAND,
-            Some(runs("event=push", &["2025-01-01T00:00:00Z"])),
+            Some(runs("branch=main&event=push", &["2025-01-01T00:00:00Z"])),
             None,
         ),
         (
@@ -116,19 +140,40 @@ fn what_only_github_shows_as_off_must_be_listed() {
         (
             "schedule removed",
             PUSH,
-            Some(runs("event=schedule", &["2025-01-01T00:00:00Z"])),
+            Some(runs(
+                "branch=main&event=schedule",
+                &["2025-01-01T00:00:00Z"],
+            )),
             Some(lost("schedule")),
         ),
         (
             "push removed",
             DAILY,
-            Some(runs("event=push", &["2025-01-01T00:00:00Z"])),
+            Some(runs("branch=main&event=push", &["2025-01-01T00:00:00Z"])),
             Some(lost("push")),
+        ),
+        (
+            "pull request trigger removed",
+            PUSH,
+            Some(runs("event=pull_request", &["2025-01-01T00:00:00Z"])),
+            Some(lost("pull_request")),
+        ),
+        (
+            "pull request trigger removed from a schedule",
+            DAILY,
+            Some(runs("event=pull_request_target", &["2025-01-01T00:00:00Z"])),
+            Some(lost("pull_request_target")),
+        ),
+        (
+            "pull request trigger kept",
+            "on: {pull_request: {}}",
+            Some(runs("event=pull_request", &["2025-01-01T00:00:00Z"])),
+            None,
         ),
         (
             "never green",
             DAILY,
-            Some(runs("event=schedule&status=success", &[])),
+            Some(runs("branch=main&event=schedule&status=success", &[])),
             Some(red("schedule")),
         ),
         (
@@ -186,6 +231,55 @@ fn what_only_github_shows_as_off_must_be_listed() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn a_schedule_may_miss_two_of_its_own_periods() {
+    for (cron, allowed) in [
+        ("0 * * * *", "2026-01-20T10:00:00Z"),
+        ("*/15 * * * *", "2026-01-20T11:30:00Z"),
+        ("0 */6 * * *", "2026-01-20T00:00:00Z"),
+        ("0 8,20 * * *", "2026-01-19T12:00:00Z"),
+        ("0 0-12 * * *", "2026-01-19T12:00:00Z"),
+        ("17 3 * * 1-5", "2026-01-14T12:00:00Z"),
+        ("17 3 * * 0", "2026-01-06T12:00:00Z"),
+        ("17 3 * * 1'}, {cron: '17 3 * * 4", "2026-01-12T12:00:00Z"),
+    ] {
+        let yaml = format!("on: {{schedule: [{{cron: '{cron}'}}]}}");
+        let allowed: DateTime<Utc> = allowed.parse().expect("a date");
+        let too_old = allowed - TimeDelta::seconds(1);
+        for (newest, expected) in [(allowed, 0), (too_old, 1)] {
+            let mut replies = healthy();
+            replies.extend([runs(
+                "branch=main&event=schedule&status=success",
+                &[&newest.to_rfc3339()],
+            )]);
+            let found = check(&yaml, &[], &[], replies).expect(cron);
+            assert_eq!(found.len(), expected, "{cron} at {newest}: {found:?}");
+        }
+    }
+}
+
+#[test]
+fn the_job_does_not_wait_for_its_own_green_run() {
+    let mut replies = healthy();
+    replies.extend([runs("branch=main&event=schedule&status=success", &[])]);
+    let red = json!({"off": "green run", "workflow": "w.yml", "event": "schedule"});
+    for (own, expected) in [
+        ("w.yml", Vec::new()),
+        ("other.yml", vec![format!("{red} is off but not listed")]),
+    ] {
+        assert_eq!(
+            check_from(own, DAILY, &[], &[], replies.clone()),
+            Ok(expected)
+        );
+    }
+    replies.extend([workflows(&[("w.yml", "disabled_manually")])]);
+    let disabled = json!({"off": "disabled", "workflow": "w.yml"});
+    assert_eq!(
+        check_from("w.yml", DAILY, &[], &[], replies),
+        Ok(vec![format!("{disabled} is off but not listed")])
+    );
 }
 
 #[test]
@@ -250,8 +344,12 @@ fn an_answer_that_cannot_be_read_is_an_error() {
     let all = healthy();
     for (yaml, path) in [
         (DAILY, workflows(&[]).0),
-        (DAILY, runs("event=push", &[]).0),
-        (DAILY, runs("event=schedule&status=success", &[]).0),
+        (DAILY, runs("branch=main&event=push", &[]).0),
+        (DAILY, runs("event=pull_request", &[]).0),
+        (
+            DAILY,
+            runs("branch=main&event=schedule&status=success", &[]).0,
+        ),
         (DAILY, issue(1, "open").0),
     ] {
         let mut missing = all.clone();
@@ -266,12 +364,12 @@ fn an_answer_that_cannot_be_read_is_an_error() {
     for (name, reply) in [
         (
             "a bad date",
-            runs("event=schedule&status=success", &["yesterday"]),
+            runs("branch=main&event=schedule&status=success", &["yesterday"]),
         ),
         (
             "a count without runs",
             (
-                runs("event=push", &[]).0,
+                runs("branch=main&event=push", &[]).0,
                 json!({"total_count": 1, "workflow_runs": []}),
             ),
         ),
@@ -280,13 +378,18 @@ fn an_answer_that_cannot_be_read_is_an_error() {
         replies.extend([reply]);
         assert!(check(DAILY, &[], &[], replies).is_err(), "{name}");
     }
-    for cron in ["17 3 1 * *", "17 3 * * 1-5", "17 3 * *", "@daily"] {
+    for cron in [
+        "17 3 1 * *",
+        "17 3 * 1 *",
+        "17 3 * *",
+        "@daily",
+        "60 3 * * *",
+        "17 5-3 * * *",
+        "*/0 * * * *",
+    ] {
         let yaml = format!("on: {{schedule: [{{cron: '{cron}'}}]}}");
         let error = check(&yaml, &[], &[], all.clone()).expect_err(cron);
-        assert!(
-            error.contains("neither every day nor once a week"),
-            "{error}"
-        );
+        assert!(error.contains("cannot tell how often"), "{error}");
     }
 }
 

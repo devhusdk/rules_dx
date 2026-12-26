@@ -141,11 +141,11 @@ func TestParseImports(t *testing.T) {
 func TestParseModuleMentions(t *testing.T) {
 	for source, want := range map[string][]Import{
 		"if TYPE_CHECKING:\n    from pkg.demo import extra\nelse:\n    import b\n": {{Module: "pkg.demo", Names: []string{"extra"}}},
-		"if typing.TYPE_CHECKING:\n    import_module(\"p.q\")\n":              {{Module: "p.q"}},
-		"import_module(\".extra\", __package__)\n":                             {{Level: 1, Module: "extra"}},
-		"import_module(\"..extra\", package=__package__)\n":                    {{Level: 2, Module: "extra"}},
-		"import_module(\"..extra\", \"pkg.demo\")\n":                           {{Module: "pkg.extra"}},
-		"import_module(\"plug\")\n":                                            nil,
+		"if typing.TYPE_CHECKING:\n    import_module(\"p.q\")\n":                   {{Module: "p.q"}},
+		"import_module(\".extra\", __package__)\n":                                 {{Level: 1, Module: "extra"}},
+		"import_module(\"..extra\", package=__package__)\n":                        {{Level: 2, Module: "extra"}},
+		"import_module(\"..extra\", \"pkg.demo\")\n":                               {{Module: "pkg.extra"}},
+		"import_module(\"plug\")\n":                                                nil,
 	} {
 		if got := ParseModule([]byte(source)).Mentioned; !reflect.DeepEqual(got, want) {
 			t.Errorf("Mentioned of %q = %+v, want %+v", source, got, want)

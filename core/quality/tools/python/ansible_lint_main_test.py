@@ -5,6 +5,7 @@ import importlib
 import multiprocessing
 import os
 import pathlib
+import py_compile
 import stat
 import subprocess
 import sys
@@ -92,17 +93,23 @@ class TestAnsibleLintMain:
         ]
 
     def test_windows_dataloader_escapes_the_path_separator(self) -> None:
-        """ansible.parsing.dataloader compiles RE_TASKS with a backslash separator."""
+        """The separator fix applies although the wheel ships unchecked bytecode."""
         with tempfile.TemporaryDirectory() as root:
             package = pathlib.Path(root, "ansible", "parsing")
             package.mkdir(parents=True)
             for directory in (package.parent, package):
                 (directory / "__init__.py").touch()
-            (package / "dataloader.py").write_text(
+            source = package / "dataloader.py"
+            source.write_text(
                 "import os\nimport re\n"
                 "RE_TASKS = re.compile('(?:^|%s)+tasks%s?$' "
                 "% (os.path.sep, os.path.sep))\n",
                 encoding="utf-8",
+            )
+            py_compile.compile(
+                str(source),
+                doraise=True,
+                invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH,
             )
             with (
                 mock.patch.dict(sys.modules),

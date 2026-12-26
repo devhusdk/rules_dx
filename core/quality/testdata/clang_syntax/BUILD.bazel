@@ -107,6 +107,10 @@ cc_library(
     hdrs = ["dep.h"],
     copts = ["-DCLEAN_OFFSET=1"],
     features = ["parse_headers"],
+    visibility = [
+        "//core/quality/testdata:__pkg__",
+        "//core/quality/tests:__pkg__",
+    ],
 )
 
 cc_library(

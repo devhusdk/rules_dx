@@ -213,6 +213,26 @@ def _shared_header_tool_impl(env, target):
             tools[source.rpartition("/")[2]] = argv[0].rpartition("/")[2]
     asserts.equals(env, {"c_only.c": "generated_cc_tool.sh", "dep.h": "generated_cpp_tool.sh"}, tools)
 
+def _parsed_c_header_tidy_impl(env, target):
+    """Checks clang-tidy reads a header that parse_headers parses as C++ as the C header its library declares, with the copts of the library."""
+    tidied = {}
+    for action in target.actions:
+        if action.mnemonic == "ClangTidy":
+            for source in ["/clean.c", "/dep.h"]:
+                if any([arg.endswith(source) for arg in action.argv]):
+                    tidied[source] = action.argv
+    asserts.equals(env, ["/clean.c", "/dep.h"], sorted(tidied))
+    argv = tidied["/dep.h"]
+    asserts.true(env, "-xc-header" in argv or "/TC" in argv, "want a C header in " + str(argv))
+    asserts.false(env, "-xc++-header" in argv or "/TP" in argv, "want no C++ header in " + str(argv))
+    asserts.true(env, "-DCLEAN_OFFSET=1" in argv, "want the copts in " + str(argv))
+
+_parsed_c_header_tidy_test = platform_target_test(
+    _parsed_c_header_tidy_impl,
+    config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:external_shared_header_tool"])},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
 _shared_header_tool_test = platform_target_test(
     _shared_header_tool_impl,
     config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:external_shared_header_tool"])},
@@ -367,6 +387,11 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:parse_headers_c_only",
     )
+    _parsed_c_header_tidy_test(
+        name = name + "_parsed_c_header_tidy",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:parse_headers_clean",
+    )
     _cuda_note_test(
         name = name + "_cuda_note",
         size = "small",
@@ -382,4 +407,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_shared_header_tool", name + "_cuda_note"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_shared_header_tool", name + "_parsed_c_header_tidy", name + "_cuda_note"])

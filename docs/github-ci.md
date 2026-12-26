@@ -47,6 +47,7 @@ A `ci.yml` that checks Linux x86_64 and dry-runs the release deployments looks l
 
 <!-- snippet: examples/consumer-ci/caller.yml -->
 ```yaml
+---
 name: ci
 on:
   pull_request: {}
@@ -232,6 +233,7 @@ To check and publish an mdBook docs site:
 
 <!-- snippet: examples/docs-ci/caller.yml -->
 ```yaml
+---
 name: docs
 on:
   pull_request: {}

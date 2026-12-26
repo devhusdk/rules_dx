@@ -283,12 +283,31 @@ mod tests {
 
     #[test]
     fn yamlfmt_leaves_the_workflows_dx_writes_as_they_are() {
-        let (staged, targets) = stage_written_workflows();
-        let run = Command::new(tool("DX_YAMLFMT"))
+        let (staged, mut targets) = stage_written_workflows();
+        let gitlab = dx_adopt::plan_init_files_at(
+            staged.path(),
+            "demo",
+            Some(dx_adopt::CiProvider::Gitlab),
+            dx_adopt::scaffold::Deployments::Absent,
+        )
+        .expect("dx init plans its files")
+        .into_iter()
+        .find(|file| file.path == ".gitlab-ci.yml")
+        .expect("dx init plans the GitLab pipeline");
+        fs::write(staged.path().join(&gitlab.path), gitlab.content).expect("staged pipeline");
+        targets.push(gitlab.path);
+        let files: Vec<&Path> = targets.iter().map(Path::new).collect();
+        let config = tool("DX_YAMLFMT_CONFIG");
+        let check = quality_commands::commands::yamlfmt_check(
+            &tool("DX_YAMLFMT"),
+            &files,
+            Some(&config),
+            true,
+        );
+        let (program, args) = check.argv.split_first().expect("yamlfmt command");
+        let run = Command::new(program)
             .current_dir(staged.path())
-            .args(["-lint", "-conf"])
-            .arg(tool("DX_YAMLFMT_CONFIG"))
-            .args(&targets)
+            .args(args)
             .run_output()
             .expect("yamlfmt runs");
         assert!(

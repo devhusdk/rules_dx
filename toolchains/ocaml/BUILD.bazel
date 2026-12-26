@@ -91,6 +91,16 @@ toolchain(
 )
 
 toolchain(
+    name = "r97_exec_bytecode_windows_arm64",
+    exec_compatible_with = platform_constraints("windows_arm64"),
+    target_settings = [
+        "@rules_dx//ocaml/private/toolchain:emitter_vm",
+    ],
+    toolchain = "@dx_ocaml_toolchains__windows_arm64//:vm",
+    toolchain_type = "@rules_dx//ocaml:toolchain_type",
+)
+
+toolchain(
     name = "r97_exec_bytecode_windows_x86_64",
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
@@ -118,6 +128,13 @@ toolchain(
     name = "r97_exec_vm_macos_arm64",
     exec_compatible_with = platform_constraints("macos_arm64"),
     toolchain = "@dx_ocaml_toolchains__macos_arm64//:vm",
+    toolchain_type = "@rules_dx//ocaml:exec_toolchain_type",
+)
+
+toolchain(
+    name = "r97_exec_vm_windows_arm64",
+    exec_compatible_with = platform_constraints("windows_arm64"),
+    toolchain = "@dx_ocaml_toolchains__windows_arm64//:vm",
     toolchain_type = "@rules_dx//ocaml:exec_toolchain_type",
 )
 

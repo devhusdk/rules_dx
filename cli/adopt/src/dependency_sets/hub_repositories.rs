@@ -1,3 +1,4 @@
+use super::discovery::go_set_name;
 use super::file_checks::read_failed;
 use super::hubs::load_modules;
 use super::types::{DependencySet, DependencySetsError};
@@ -63,9 +64,12 @@ fn go_repositories(
     set: &DependencySet,
 ) -> Result<BTreeSet<String>, DependencySetsError> {
     let modules = load_modules(workspace, &refused)?;
-    let pins = of_modules(&modules, ModuleFile::go_deps_pins)?;
+    let mut pins = of_modules(&modules, ModuleFile::go_deps_pins)?;
+    pins.retain(|pin| go_set_name(pin.isolated) == set.name);
     let names: BTreeMap<&str, &str> = of_modules(&modules, ModuleFile::go_deps_repo_names)?
         .into_iter()
+        .filter(|entry| go_set_name(entry.isolated) == set.name)
+        .map(|entry| (entry.path, entry.name))
         .collect();
     let mut found = BTreeSet::new();
     for manifest in &set.manifests {

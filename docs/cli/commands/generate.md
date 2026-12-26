@@ -204,6 +204,8 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - For any other manifest, such as `Gemfile` or `build.zig.zon`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
 - A `zig.lock.json`, `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
 - In another directory, `Cargo.lock`, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
+- A `go.mod` in another directory is wired when a `.go` file in or below that directory has it as its nearest `go.mod`. It gets its own `use_extension` with `isolate = True`, so two directories can have different versions of one module. The repository of a module it requires is named after the directory, such as `@com_github_pkg_errors_app` for `app`. When a name is taken, dx adds a number.
+- dx leaves such a `go.mod` alone and prints why when its `go.sum` is missing, when a `go.work` lists its directory, or when no `.bazelrc` line sets `--experimental_isolated_extension_usages`. The preset of `dx init --apply` sets it.
 - The Cargo or npm hub of another directory is named after it, such as `@crates_tools` for `tools` or `@npm_apps_web` for `apps/web`. When that name is taken, dx adds a number, such as `@crates_tools_2`.
 - Cargo reads one `Cargo.lock` for a whole workspace. When a directory with a `Cargo.lock` belongs to a workspace above it, dx adds no hub for it and prints which workspace covers it.
 - A stanza you wrote is left alone.
@@ -223,7 +225,7 @@ When the root `Cargo.toml` has a `[workspace]`, `dx generate --apply` keeps its 
 
 Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>; run dx generate --apply` or `dx: Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply` and exits `1`.
 
-`dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
+`dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace, and beside each `go.mod` that `MODULE.bazel` names, that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
 
 When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.
 

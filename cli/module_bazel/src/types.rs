@@ -226,6 +226,14 @@ pub enum Arg {
     Str(String),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExtensionUse<'use_a> {
+    pub binding: &'use_a str,
+    pub bzl: &'use_a str,
+    pub isolate: bool,
+    pub name: &'use_a str,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NewTag {
     pub args: Vec<(String, Arg)>,
@@ -345,13 +353,22 @@ pub struct UvProject<'life_a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoModFile<'life_a> {
     pub go_mod: &'life_a str,
+    pub isolated: Option<&'life_a str>,
     pub line: usize,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GoPin<'life_a> {
+    pub isolated: Option<&'life_a str>,
     pub path: &'life_a str,
     pub version: &'life_a str,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GoRepoName<'life_a> {
+    pub isolated: Option<&'life_a str>,
+    pub name: &'life_a str,
+    pub path: &'life_a str,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

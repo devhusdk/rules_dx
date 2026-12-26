@@ -846,7 +846,7 @@ mod tests {
         fs::write(dir.path().join("web/index.js"), source).unwrap();
         fs::write(
             dir.path().join(&lock_path),
-            "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n",
+            "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      left-pad: {specifier: 1.3.0, version: 1.3.0}\n      react: {specifier: 18.0.0, version: 18.0.0}\n\npackages:\n\n  left-pad@1.3.0:\n    resolution: {integrity: sha512-x}\n\n  react@18.0.0:\n    resolution: {integrity: sha512-y}\n\nsnapshots:\n\n  left-pad@1.3.0: {}\n\n  react@18.0.0: {}\n",
         )
         .unwrap();
         let registry = Registry {
@@ -1146,6 +1146,158 @@ mod tests {
             let manifest = dir.path().join(&registry.sets[0].manifests[0]);
             let changed = fs::read_to_string(manifest).expect("manifest") != before;
             assert_eq!((done.is_ok(), changed), want, "{name} {flag}");
+        }
+    }
+
+    #[test]
+    fn prune_keeps_what_a_used_package_missing_from_the_lock_may_need() {
+        const HOOK: &str = "pnpmfileChecksum: sha256-a";
+        const ORDER: &str = "ignoredOptionalDependencies: ['!react-dom', '*']";
+        const LINKS: &str = "settings: {excludeLinksFromLockfile: true}";
+        const REMOVED: &str = "maybe because a pnpmfile hook removes it";
+        const EITHER: &str =
+            "and it matches both a pattern and a `!` pattern in ignoredOptionalDependencies";
+        const LINKED: &str =
+            "maybe because pnpm links it to a workspace package and excludeLinksFromLockfile is on";
+        const DOM: &str = "//web:node_modules/react-dom";
+        const APP: &str = "//app:node_modules/web";
+        const APP_STORE: &str = "//:.aspect_rules_js/node_modules/web@0.0.0";
+        type Case<'input> = (
+            &'input str,
+            &'input str,
+            &'input str,
+            Option<&'input str>,
+            &'input [(&'input str, &'input [&'input str])],
+        );
+        let cases: [Case<'_>; 9] = [
+            (
+                "dependencies",
+                HOOK,
+                "a target",
+                Some(REMOVED),
+                &[("//web:bin", &[DOM])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "a known label",
+                Some(REMOVED),
+                &[("//web:bin", &[DOM]), (DOM, &[])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "a file inside",
+                Some(REMOVED),
+                &[("//web:bin", &["//web:node_modules/react-dom/dir"])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "a peer",
+                Some(REMOVED),
+                &[("//web:bin", &["//web:node_modules/ui"])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "a workspace package",
+                Some(REMOVED),
+                &[
+                    ("//app:bin", &[APP]),
+                    (APP, &[APP_STORE]),
+                    (APP_STORE, &["//web:pkg"]),
+                    ("//web:pkg", &["//web:index.js"]),
+                ],
+            ),
+            (
+                "optionalDependencies",
+                ORDER,
+                "a target",
+                Some(EITHER),
+                &[("//web:bin", &[DOM])],
+            ),
+            (
+                "dependencies",
+                LINKS,
+                "a target",
+                Some(LINKED),
+                &[("//web:bin", &[DOM])],
+            ),
+            (
+                "dependencies",
+                HOOK,
+                "nothing",
+                None,
+                &[("//web:bin", &["//web:index.js"])],
+            ),
+            (
+                "optionalDependencies",
+                ORDER,
+                "nothing",
+                None,
+                &[("//web:bin", &["//web:index.js"]), (DOM, &[])],
+            ),
+        ];
+        for (section, recorded, user, reason, used) in cases {
+            let name = format!("{recorded}, used by {user}");
+            let web = format!(
+                "{{\n  \"name\": \"web\",\n  \"devDependencies\": {{\n    \"react\": \"18.0.0\",\n    \"ui\": \"1.0.0\"\n  }},\n  \"{section}\": {{\n    \"react-dom\": \"18.0.0\"\n  }}\n}}\n"
+            );
+            let root = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.0.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
+            let (dir, mut registry) = workspace("{}", "");
+            let lock = format!(
+                "lockfileVersion: '9.0'\n{recorded}\nimporters:\n  .:\n    dependencies:\n      left-pad: {{specifier: 1.0.0, version: 1.0.0}}\n      react: {{specifier: 18.0.0, version: 18.0.0}}\n  dom: {{}}\n  web:\n    devDependencies:\n      react: {{specifier: 18.0.0, version: 18.0.0}}\n      ui: {{specifier: 1.0.0, version: 1.0.0}}\npackages:\n  left-pad@1.0.0: {{}}\n  react@18.0.0: {{}}\n  ui@1.0.0:\n    peerDependencies: {{react-dom: '*'}}\nsnapshots:\n  left-pad@1.0.0: {{}}\n  react@18.0.0: {{}}\n  ui@1.0.0: {{}}\n"
+            );
+            let manifests =
+                ["", "dom/", "web/"].map(|at| format!("{at}{}", Ecosystem::Npm.manifest_name()));
+            let texts = [root, "{\"name\": \"react-dom\"}\n", web.as_str()];
+            for (path, text) in manifests.iter().zip(texts) {
+                dx_test_scratch::write_file(dir.path(), path, text);
+            }
+            dx_test_scratch::write_file(dir.path(), "pnpm-lock.yaml", &lock);
+            registry.sets[0].manifests = manifests.to_vec();
+            registry.sets[0].locks = vec!["pnpm-lock.yaml".to_owned()];
+            let mut rules: Vec<(&str, &[&str])> = vec![
+                ("//:node_modules/left-pad", &[]),
+                ("//:node_modules/react", &[]),
+                ("//web:node_modules/react", &[]),
+                ("//web:node_modules/ui", &[]),
+            ];
+            rules.extend(used);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let done = edit_manifests(
+                &json_invocation("--prune"),
+                dir.path(),
+                &GraphRules {
+                    hub: "",
+                    rules: &rules,
+                },
+                &registry,
+                &|_| Ok(()),
+                &mut out,
+                &mut err,
+            );
+            let errors = String::from_utf8_lossy(&err);
+            assert!(done.is_ok(), "{name}: {errors}");
+            for (path, before) in manifests.iter().zip(texts) {
+                let after = fs::read_to_string(dir.path().join(path)).expect(path);
+                let has_react = after.contains("\"react\"");
+                let is_kept = before.contains("\"react\"") && reason.is_some();
+                assert_eq!(has_react, is_kept, "{name}, {path}: {errors}");
+            }
+            if let Some(cause) = reason {
+                for place in [&manifests[0], &manifests[2]] {
+                    let line = format!(
+                        "dx: update_unchecked: npm: react (declared in {place}:4): react-dom (declared in {}) may need it, but the lock has no entry for react-dom, {cause}",
+                        manifests[2]
+                    );
+                    assert!(
+                        errors.lines().any(|found| found == line),
+                        "{name}: {errors}"
+                    );
+                }
+            }
         }
     }
 

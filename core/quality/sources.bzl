@@ -260,6 +260,10 @@ def named_source_library(class_id, doc, srcs_doc, name_error = None):
         },
     )
 
+SCHEMAS_ATTRS = {
+    "schemas": attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the checked files name, each by its path relative to the file."),
+}
+
 LINKS_ATTRS = {
     "links": attr.label_list(allow_files = True, doc = "The files that the Markdown files link to. They are never checked as sources."),
 }

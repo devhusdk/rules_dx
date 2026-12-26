@@ -171,24 +171,17 @@ fn roll_back_failed(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Pat
 }
 
 fn settle_shared(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Path) {
-    let changed = guard.shared_changed(workspace);
     let failed: Vec<&str> = guard
         .sharing()
         .filter(|name| outcomes.failed(name))
         .collect();
-    if changed.is_empty() || failed.is_empty() {
-        return;
-    }
-    let summary = if failed.len() == guard.sharing().count() {
-        guard.restore_shared(workspace).summary()
-    } else {
-        Some(format!(
-            "{} (keeps this run's edits for the updated sets; check it with `git diff`)",
-            changed.join(", ")
-        ))
-    };
-    if let Some(text) = summary {
-        for name in failed {
+    let whole = (failed.len() == guard.sharing().count())
+        .then(|| guard.restore_shared(workspace).summary());
+    for name in failed {
+        let note = whole
+            .clone()
+            .unwrap_or_else(|| guard.restore_installs(workspace, name));
+        if let Some(text) = note {
             outcomes.note(name, &text);
         }
     }

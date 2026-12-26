@@ -241,10 +241,13 @@ fn wanted(upstream: &Upstream) -> Result<BTreeMap<(&str, &str), Vec<Origin>>, Ap
                 if not_wrapped.remove(&(file, name, dx)) {
                     continue;
                 }
-                wanted.entry((file, dx)).or_default().push(Origin {
-                    load: load.clone(),
-                    name: name.clone(),
-                });
+                let origins = wanted.entry((file, dx)).or_default();
+                if origins.iter().all(|origin| origin.name != *name) {
+                    origins.push(Origin {
+                        load: load.clone(),
+                        name: name.clone(),
+                    });
+                }
             }
         }
     }

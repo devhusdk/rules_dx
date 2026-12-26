@@ -1,0 +1,2 @@
+crates/foreign_crate/src/lib.rs is in rust_library "theirs", a rule of another project; dx does not check it
+crates/foreign_crate_cargo/src/lib.rs is in rust_library "theirs", a rule of another project; dx does not check it

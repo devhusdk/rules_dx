@@ -1,0 +1,16 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "theirs",
+    srcs = ["src/lib.rs"],
+    crate_name = "foreign_crate_cargo",
+    crate_root = "src/lib.rs",
+    edition = "2021",
+)
+
+rust_binary(
+    name = "foreign_crate_cargo",
+    srcs = ["src/main.rs"],
+    deps = [":theirs"],
+)

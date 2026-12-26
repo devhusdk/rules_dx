@@ -60,6 +60,7 @@ func NewLanguage() language.Language {
 		Kinds:          ocamlKinds,
 		DefsPackage:    "ocaml:defs.bzl",
 		ImportAttr:     "src",
+		Places:         func(name string) bool { return common.HasExt(name, []string{sourceExt, interfaceExt}) },
 		IsStdLib:       IsStdLib,
 		WellKnown:      toolchainLibraries,
 		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Cmdliner @opam//cmdliner",

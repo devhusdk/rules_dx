@@ -4,7 +4,7 @@ use dx_error::stdio::counted;
 use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, NoticeEvent};
 use generation_result::{
     Error, FileText, file_text,
-    proto::{GenerationManifest, Mode, WriteOutcome},
+    proto::{GenerationManifest, Mode, UncheckedReason, WriteOutcome},
 };
 
 pub(crate) const IGNORED_IMPORT_MESSAGE: &str =
@@ -254,6 +254,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             .saturating_add(manifest.names_taken.len())
             .saturating_add(manifest.missing_mains.len())
             .saturating_add(manifest.lost_deps.len())
+            .saturating_add(manifest.unchecked_files.len())
             .saturating_add(manifest.unused_directives.len()),
     );
     for ignored in &manifest.ignored_imports {
@@ -289,6 +290,28 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             notice.path = Some(item.path.clone());
             notices.push(notice);
         }
+    }
+    for file in &manifest.unchecked_files {
+        let (code, message) = if file.reason == i32::from(UncheckedReason::ThirdParty) {
+            (
+                NoticeCode::ThirdPartyFile,
+                format!(
+                    "{} is in {}, a rule of another project; dx does not check it",
+                    file.path, file.rule
+                ),
+            )
+        } else {
+            (
+                NoticeCode::UnreadableSources,
+                format!(
+                    "{}: dx cannot read which sources {} builds",
+                    file.path, file.rule
+                ),
+            )
+        };
+        let mut notice = NoticeEvent::info(code, message);
+        notice.path = Some(file.path.clone());
+        notices.push(notice);
     }
     for unused in &manifest.unused_directives {
         let effect = if unused.depends_on_files {
@@ -384,9 +407,14 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         }
     }
     let mut ancestor_owned = 0_usize;
+    let mut third_party = 0_usize;
     for notice in &projected.notices {
         if notice.code == NoticeCode::AncestorOwned {
             ancestor_owned = ancestor_owned.saturating_add(1);
+            continue;
+        }
+        if notice.code == NoticeCode::ThirdPartyFile {
+            third_party = third_party.saturating_add(1);
             continue;
         }
         if matches!(
@@ -394,6 +422,7 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
             NoticeCode::LostDeps
                 | NoticeCode::MissingMain
                 | NoticeCode::NameTaken
+                | NoticeCode::UnreadableSources
                 | NoticeCode::UnusedDirective
         ) {
             lines.push(notice.message.clone());
@@ -410,6 +439,12 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         lines.push(format!(
             "No BUILD file created in {}: a target in a parent package lists the files",
             counted(ancestor_owned, "directory", "directories")
+        ));
+    }
+    if third_party > 0 {
+        lines.push(format!(
+            "Not checked: {} in rules of other projects",
+            counted(third_party, "file", "files")
         ));
     }
     lines
@@ -443,6 +478,7 @@ mod tests {
             missing_mains: vec![],
             lost_deps: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         }
     }
 
@@ -532,6 +568,7 @@ mod tests {
             missing_mains: vec![],
             lost_deps: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         }
     }
 
@@ -641,6 +678,7 @@ mod tests {
             missing_mains: vec![],
             lost_deps: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let projected = project(&manifest).unwrap();
         assert_eq!(projected.files[0].candidate, "");
@@ -666,6 +704,7 @@ mod tests {
             missing_mains: vec![],
             lost_deps: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let projected = project(&manifest).unwrap();
         assert_eq!(projected.files, Vec::<ProjectedFile>::new());
@@ -720,6 +759,7 @@ mod tests {
             missing_mains: vec![],
             lost_deps: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let success = project(&success_manifest).unwrap();
         assert_eq!(success.exit_code(0), 0i32);
@@ -736,6 +776,7 @@ mod tests {
             missing_mains: vec![],
             lost_deps: vec![],
             unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let check_empty = project(&check_empty_manifest).unwrap();
         assert_eq!(check_empty.exit_code(0), 0i32);
@@ -961,6 +1002,66 @@ mod tests {
             [
                 (NoticeCode::MissingMain, path, broken),
                 (NoticeCode::LostDeps, path, lost)
+            ]
+        );
+    }
+
+    #[test]
+    fn project_turns_unchecked_files_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        manifest.unchecked_files = [
+            (
+                "pkg/BUILD.bazel",
+                UncheckedReason::Unreadable,
+                "go_binary \"a\"",
+            ),
+            ("pkg/b.go", UncheckedReason::ThirdParty, "go_library \"b\""),
+            ("pkg/c.go", UncheckedReason::ThirdParty, "go_library \"b\""),
+        ]
+        .map(|(path, reason, rule)| proto::UncheckedFile {
+            path: path.into(),
+            reason: reason.into(),
+            rule: rule.into(),
+        })
+        .to_vec();
+        let projected = project(&manifest).unwrap();
+        let unreadable = "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds";
+        assert_eq!(
+            text_lines(&projected),
+            [
+                unreadable,
+                "Not checked: 2 files in rules of other projects"
+            ]
+        );
+        let found: Vec<_> = projected
+            .notices
+            .iter()
+            .map(|notice| {
+                drop(notice_event(notice).unwrap());
+                (
+                    notice.code,
+                    notice.path.as_deref().unwrap(),
+                    &*notice.message,
+                )
+            })
+            .collect();
+        let third = NoticeCode::ThirdPartyFile;
+        assert_eq!(
+            found,
+            [
+                (NoticeCode::UnreadableSources, "pkg/BUILD.bazel", unreadable),
+                (
+                    third,
+                    "pkg/b.go",
+                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it"
+                ),
+                (
+                    third,
+                    "pkg/c.go",
+                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it"
+                ),
             ]
         );
     }

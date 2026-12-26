@@ -143,6 +143,26 @@ message UnusedDirective {
   bool depends_on_files = 4;
 }
 
+// Why dx leaves a file to a target it does not manage.
+enum UncheckedReason {
+  // Never written.
+  UNCHECKED_REASON_UNSPECIFIED = 0;
+  // Only a rule of another project lists the file.
+  UNCHECKED_REASON_THIRD_PARTY = 1;
+  // dx cannot read which sources the target lists.
+  UNCHECKED_REASON_UNREADABLE = 2;
+}
+
+// A file that no target dx manages lists, as far as dx can tell.
+message UncheckedFile {
+  // Workspace-relative path of the source, or of the BUILD file when no source is known.
+  string path = 1;
+  // Why dx leaves the file.
+  UncheckedReason reason = 2;
+  // Kind and name of the target that has the file.
+  string rule = 3;
+}
+
 // The full result of one generation run.
 message GenerationManifest {
   // How the run treated BUILD files.
@@ -165,4 +185,6 @@ message GenerationManifest {
   repeated BuildNotice missing_mains = 9;
   // Deleted binary targets whose deps no generated program has, sorted by path.
   repeated BuildNotice lost_deps = 10;
+  // Files dx leaves to a target it does not manage, sorted by path.
+  repeated UncheckedFile unchecked_files = 11;
 }

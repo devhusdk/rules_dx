@@ -51,6 +51,21 @@
       "macos_application": "apple_macos_app"
     }
   },
+  "@rules_cc//cc:cc_binary.bzl": {
+    "//cc:defs.bzl": {
+      "cc_binary": "cc_binary"
+    }
+  },
+  "@rules_cc//cc:cc_library.bzl": {
+    "//cc:defs.bzl": {
+      "cc_library": "cc_library"
+    }
+  },
+  "@rules_cc//cc:cc_test.bzl": {
+    "//cc:defs.bzl": {
+      "cc_test": "cc_test"
+    }
+  },
   "@rules_cc//cc:defs.bzl": {
     "//cc:defs.bzl": {
       "cc_binary": "cc_binary",
@@ -180,6 +195,28 @@
       "py_test": "python_test"
     }
   },
+  "@rules_python//python:defs.bzl": {
+    "//python:defs.bzl": {
+      "py_binary": "python_binary",
+      "py_library": "python_library",
+      "py_test": "python_test"
+    }
+  },
+  "@rules_python//python:py_binary.bzl": {
+    "//python:defs.bzl": {
+      "py_binary": "python_binary"
+    }
+  },
+  "@rules_python//python:py_library.bzl": {
+    "//python:defs.bzl": {
+      "py_library": "python_library"
+    }
+  },
+  "@rules_python//python:py_test.bzl": {
+    "//python:defs.bzl": {
+      "py_test": "python_test"
+    }
+  },
   "@rules_ruby//ruby:defs.bzl": {
     "//ruby:defs.bzl": {
       "rb_binary": "ruby_binary",
@@ -202,6 +239,28 @@
       "scala_binary": "scala_binary",
       "scala_library": "scala_library",
       "scala_test": "scala_test"
+    }
+  },
+  "@rules_swift//swift:swift.bzl": {
+    "//swift:defs.bzl": {
+      "swift_binary": "swift_binary",
+      "swift_library": "swift_library",
+      "swift_test": "swift_test"
+    }
+  },
+  "@rules_swift//swift:swift_binary.bzl": {
+    "//swift:defs.bzl": {
+      "swift_binary": "swift_binary"
+    }
+  },
+  "@rules_swift//swift:swift_library.bzl": {
+    "//swift:defs.bzl": {
+      "swift_library": "swift_library"
+    }
+  },
+  "@rules_swift//swift:swift_test.bzl": {
+    "//swift:defs.bzl": {
+      "swift_test": "swift_test"
     }
   },
   "@rules_zig//zig:defs.bzl": {

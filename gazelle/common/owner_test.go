@@ -1,0 +1,167 @@
+package common
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+)
+
+var ownedKinds = map[string]rule.KindInfo{"go_binary": LibraryKindInfo(), "go_library": LibraryKindInfo(), "go_test": LibraryKindInfo(), "go_files": {}}
+
+func ownerArgs(t *testing.T, build string, files map[string]string) language.GenerateArgs {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	regular := []string{"a.go", "b.go"}
+	for _, name := range regular {
+		dotFile(t, dir, name, "package a\n")
+	}
+	for name, content := range files {
+		dotFile(t, dir, name, content)
+	}
+	file, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "pkg", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := config.New()
+	c.RepoRoot, c.RepoName, c.ValidBuildFileNames = root, "demo", config.DefaultValidBuildFileNames
+	c.ModuleToApparentName = func(module string) string { return map[string]string{"rules_go": "io_go", "rules_dx": "dx"}[module] }
+	return language.GenerateArgs{Config: c, Dir: dir, Rel: "pkg", File: file, RegularFiles: regular}
+}
+
+func TestPlaceable(t *testing.T) {
+	const (
+		ours   = "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n"
+		theirs = "load(\"@rules_go//go:def.bzl\", \"go_library\")\n"
+		macro  = "load(\":defs.bzl\", \"app\")\n"
+	)
+	both := []string{"a.go", "b.go"}
+	taken := func(path, reason, rule string) []UncheckedFile {
+		return []UncheckedFile{{Path: path, Reason: reason, Rule: rule}}
+	}
+	foreign := taken("pkg/a.go", reasonThirdParty, `go_library "x"`)
+	hidden := taken("pkg/a.go", reasonUnreadable, `app "x"`)
+	for _, tc := range []struct {
+		name, build string
+		files       map[string]string
+		configure   func(c *config.Config)
+		left        []string
+		unchecked   []UncheckedFile
+	}{
+		{name: "no owner", build: ours, left: both},
+		{name: "our rule", build: ours + `go_library(name = "x", srcs = ["a.go"])`, left: both},
+		{name: "our rule by another repo name", build: `load("@dx//go:defs.bzl", "go_library")
+go_library(name = "x", srcs = ["a.go"])`, left: both},
+		{name: "our rule inside rules_dx", build: macro + `load("//go:defs.bzl", "go_fuzz_test")
+go_fuzz_test(name = "x", srcs = ["a.go"])
+app(name = "y", files = ["a.go"])`, files: map[string]string{
+			"../go/defs.bzl": "go_fuzz_test = rule(implementation = _impl)\n",
+		}, configure: func(c *config.Config) { c.RepoName = rulesDxModule }, left: both},
+		{name: "our rule with one source and its interface", build: ours + macro + `go_library(name = "x", src = "a.go", sig = "b.go")
+app(name = "y", files = ["a.go", "b.go"])`, left: both},
+		{name: "rule of another project", build: theirs + `go_library(name = "x", srcs = ["a.go"])`, left: []string{"b.go"}, unchecked: foreign},
+		{name: "rule of another project by another repo name", build: `load("@io_go//go:def.bzl", "go_library")
+go_library(name = "x", srcs = ["a.go"])`, left: []string{"b.go"}, unchecked: foreign},
+		{name: "renamed rule of another project", build: `load("@rules_go//go:def.bzl", go_lib = "go_library")
+go_lib(name = "x", srcs = ["a.go"])`, left: []string{"b.go"}, unchecked: taken("pkg/a.go", reasonThirdParty, `go_lib "x"`)},
+		{name: "a label and a path name one file", build: theirs + `go_library(name = "x", srcs = ["//pkg:a.go", ":b.go"])`, unchecked: []UncheckedFile{
+			{Path: "pkg/a.go", Reason: reasonThirdParty, Rule: `go_library "x"`},
+			{Path: "pkg/b.go", Reason: reasonThirdParty, Rule: `go_library "x"`},
+		}},
+		{name: "data does not own", build: theirs + `go_library(name = "x", data = ["a.go"], embedsrcs = ["b.go"])`, left: both},
+		{name: "ours and theirs", build: theirs + `load("@rules_dx//go:defs.bzl", "go_test")
+go_library(name = "x", srcs = ["a.go"])
+go_test(name = "y", srcs = ["a.go"])`, left: both},
+		{name: "map_kind to a rule of another project", build: theirs + `go_library(name = "x", srcs = ["a.go"])`, configure: func(c *config.Config) {
+			c.KindMap = map[string]config.MappedKind{"go_library": {FromKind: "go_library", KindName: "go_library", KindLoad: "@rules_go//go:def.bzl"}}
+		}, left: both},
+		{name: "map_kind to a new name", build: `load("//tools:defs.bzl", "my_go_library")
+my_go_library(name = "x", srcs = ["a.go"])`, configure: func(c *config.Config) {
+			c.KindMap = map[string]config.MappedKind{"go_library": {FromKind: "go_library", KindName: "my_go_library", KindLoad: "//tools:defs.bzl"}}
+		}, left: both},
+		{name: "alias_kind", build: `load("//tools:defs.bzl", "my_go_library")
+my_go_library(name = "x", srcs = ["a.go"])`, configure: func(c *config.Config) {
+			c.AliasMap = map[string]string{"my_go_library": "go_library"}
+		}, left: both},
+		{name: "not an owner", build: `load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+exports_files(["a.go"])
+filegroup(name = "x", srcs = ["a.go", "b.go"])
+genrule(name = "y", srcs = ["a.go"], outs = ["o"], cmd = "")`, left: both},
+		{name: "a kind dx writes nothing into", build: macro + `load("//tools:defs.bzl", "go_files")
+go_files(name = "y", srcs = ["a.go"])
+app(name = "x", files = ["a.go"])`, left: []string{"b.go"}, unchecked: hidden},
+		{name: "unknown rule of another project", build: `load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+pkg_zip(name = "x", srcs = ["a.go"])`, left: both, unchecked: taken("pkg/a.go", reasonThirdParty, `pkg_zip "x"`)},
+		{name: "constant", build: theirs + `SRCS = ["a.go"]
+go_library(name = "x", srcs = SRCS)`, left: []string{"b.go"}, unchecked: foreign},
+		{name: "glob", build: theirs + `go_library(name = "x", srcs = glob(["*.go"], exclude = ["b.go"]))`, left: []string{"b.go"}, unchecked: foreign},
+		{name: "select", build: theirs + `go_library(name = "x", srcs = select({"//os:linux": ["a.go"], "//conditions:default": ["b.go"]}))`, unchecked: []UncheckedFile{
+			{Path: "pkg/a.go", Reason: reasonThirdParty, Rule: `go_library "x"`},
+			{Path: "pkg/b.go", Reason: reasonThirdParty, Rule: `go_library "x"`},
+		}},
+		{name: "macro around our rule", build: macro + `app(name = "x", files = ["a.go"])`, files: map[string]string{
+			"defs.bzl": "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ndef app(name, files):\n    go_library(name = name, srcs = files)\n",
+		}, left: []string{"b.go"}},
+		{name: "macro around a rule of another project", build: macro + `app(name = "x", files = ["a.go"])`, files: map[string]string{
+			"defs.bzl": "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ndef app(name, files):\n    go_library(name = name + \"_lib\", srcs = files)\n",
+		}, left: []string{"b.go"}, unchecked: foreign},
+		{name: "macro with its own file name", build: macro + `app(name = "a")`, files: map[string]string{
+			"defs.bzl": "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ndef app(name, **kwargs):\n    go_library(name = name, srcs = [name + \".go\"], **kwargs)\n",
+		}, left: []string{"b.go"}},
+		{name: "symbolic macro", build: macro + `app(name = "x", files = ["a.go"])`, files: map[string]string{
+			"defs.bzl": "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ndef _app(name, visibility, files):\n    go_library(name = name, srcs = files)\n\napp = macro(implementation = _app, attrs = {\"files\": attr.label_list()})\n",
+		}, left: []string{"b.go"}},
+		{name: "symbolic macro with a default", build: macro + `app(name = "x")`, files: map[string]string{
+			"defs.bzl": "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ndef _app(name, visibility, files):\n    go_library(name = name, srcs = files)\n\napp = macro(implementation = _app, attrs = {\"files\": attr.label_list(default = [\"a.go\"])})\n",
+		}, left: []string{"b.go"}},
+		{name: "missing macro file", build: macro + `app(name = "x", files = ["a.go"], data = ["b.go"])`, left: []string{"b.go"}, unchecked: hidden},
+		{name: "macro that computes its sources", build: macro + `app(name = "x", files = ["a.go"])`, files: map[string]string{
+			"defs.bzl": "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\ndef app(name, files):\n    go_library(name = name, srcs = [f.upper() for f in files])\n",
+		}, left: []string{"b.go"}, unchecked: hidden},
+		{name: "our rule with unreadable sources", build: ours + `go_library(name = "x", srcs = ["a.go"] + find())`, left: both, unchecked: taken("pkg/BUILD.bazel", reasonUnreadable, `go_library "x"`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := ownerArgs(t, tc.build+"\n", tc.files)
+			if tc.configure != nil {
+				tc.configure(args.Config)
+			}
+			TakeUncheckedFiles()
+			if left := Placeable(args, ownedKinds, both); !slices.Equal(left, tc.left) {
+				t.Errorf("left = %q, want %q", left, tc.left)
+			}
+			NoticeUncheckedFiles(args)
+			if unchecked := TakeUncheckedFiles(); !slices.Equal(unchecked, tc.unchecked) {
+				t.Errorf("unchecked = %q, want %q", unchecked, tc.unchecked)
+			}
+		})
+	}
+}
+
+func TestOwnersChoose(t *testing.T) {
+	const load = "load(\"@rules_dx//go:defs.bzl\", \"go_library\", \"go_test\")\n"
+	for _, tc := range []struct{ name, build, want, message string }{
+		{name: "none", build: `go_test(name = "t", srcs = ["a.go"])`},
+		{name: "one", build: `go_library(name = "x", srcs = ["a.go"])`, want: "x"},
+		{name: "the conventional name wins a tie", build: `go_library(name = "x", srcs = ["a.go"])
+go_library(name = "pkg", srcs = ["a.go"])`, want: "pkg"},
+		{name: "a tie without it", build: `go_library(name = "y", srcs = ["a.go"])
+go_library(name = "x", srcs = ["a.go"])`, message: "a.go is in go_library targets x, y, and none is named pkg; keep it in one, or give one that name"},
+	} {
+		got, err := FileOwners(ownerArgs(t, load+tc.build+"\n", nil), ownedKinds).Choose([]string{"a.go", "b.go"}, "go_library", "pkg")
+		message := ""
+		if err != nil {
+			message = err.Error()
+		}
+		if got != tc.want || message != tc.message {
+			t.Errorf("%s: got %q, %q, want %q, %q", tc.name, got, message, tc.want, tc.message)
+		}
+	}
+}

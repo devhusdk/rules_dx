@@ -116,10 +116,13 @@ pub fn is_go_config_repository(canonical: &str) -> bool {
 fn extension_repository(canonical: &str) -> Option<(&str, &str, &str)> {
     let mut parts = canonical.splitn(4, '+');
     let (module, _version) = (parts.next()?, parts.next()?);
-    let extension = parts
-        .next()?
-        .trim_end_matches(|digit: char| digit.is_ascii_digit());
-    Some((module, extension, parts.next()?))
+    let (extension, rest) = (parts.next()?, parts.next()?);
+    let (extension, repo) = match extension.strip_prefix('_') {
+        Some(isolated) => (isolated, rest.splitn(4, '+').nth(3)?),
+        None => (extension, rest),
+    };
+    let name = extension.trim_end_matches(|digit: char| digit.is_ascii_digit());
+    Some((module, name, repo))
 }
 
 #[must_use]
@@ -388,7 +391,8 @@ fn npm_uv_go_ruby_sets(
     for go in module.file.go_deps_files().map_err(hub)? {
         let manifest = path(go.go_mod)?;
         let lock = beside(&manifest, lock_of("go")?);
-        let set = module.hub_set(go.line, "go", Ecosystem::Go, vec![manifest], vec![lock])?;
+        let name = go_set_name(go.isolated);
+        let set = module.hub_set(go.line, name, Ecosystem::Go, vec![manifest], vec![lock])?;
         sets.push(DependencySet {
             hub: RepoHub {
                 name: None,
@@ -409,6 +413,10 @@ fn npm_uv_go_ruby_sets(
         )?);
     }
     Ok(())
+}
+
+pub(super) fn go_set_name(isolated: Option<&str>) -> &str {
+    isolated.unwrap_or("go")
 }
 
 fn cpan_pub_hex_composer_sets(
@@ -833,7 +841,7 @@ fn names_in(
 }
 
 #[inline]
-pub fn unbuilt_cargo_packages(
+pub fn unbuilt_lock_packages(
     tree: &SourceTree,
 ) -> Result<Vec<Result<String, UnreadCargo>>, DependencySetsError> {
     let Some(registry) = tree.dependency_sets()? else {
@@ -856,10 +864,7 @@ pub fn unbuilt_cargo_packages(
         }
         for manifest in &set.manifests {
             let dir = manifest_dir(slice::from_ref(manifest));
-            let built = ["BUILD.bazel", "BUILD"]
-                .iter()
-                .any(|name| workspace.join(in_dir(&dir, name)).exists());
-            if built {
+            if has_build_file(workspace, &dir) {
                 continue;
             }
             let holds_lock = dir != "."
@@ -878,5 +883,22 @@ pub fn unbuilt_cargo_packages(
             }
         }
     }
+    for manifest in registry
+        .sets
+        .iter()
+        .filter(|set| set.ecosystem == Ecosystem::Go)
+        .flat_map(|set| &set.manifests)
+    {
+        let dir = manifest_dir(slice::from_ref(manifest));
+        if !has_build_file(workspace, &dir) && workspace.join(manifest).is_file() {
+            packages.push(Ok(dir));
+        }
+    }
     Ok(packages)
+}
+
+fn has_build_file(workspace: &Path, dir: &str) -> bool {
+    ["BUILD.bazel", "BUILD"]
+        .iter()
+        .any(|name| workspace.join(in_dir(dir, name)).exists())
 }

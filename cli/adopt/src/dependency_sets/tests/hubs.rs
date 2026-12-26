@@ -4,7 +4,7 @@ use crate::dependency_sets::validation::{hub_set, validate_package};
 use crate::dependency_sets::{
     DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK,
     check_backend_settings, check_files, discover, discover_with_dirs, load, missing_opam_lock,
-    unbuilt_cargo_packages,
+    unbuilt_lock_packages,
 };
 use crate::{AdoptError, SourceTree, plan_pnpm_settings};
 use dx_error::Location;
@@ -161,7 +161,7 @@ fn cargo_recursive_member_globs_do_not_follow_directory_links() {
 }
 
 #[test]
-fn unbuilt_cargo_packages_lists_the_folder_of_a_nested_lock() {
+fn unbuilt_lock_packages_lists_the_folder_of_a_nested_lock() {
     let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-lock-");
     let root = scratch.path();
     for (rel, text) in [
@@ -179,7 +179,7 @@ fn unbuilt_cargo_packages_lists_the_folder_of_a_nested_lock() {
 }
 
 #[test]
-fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
+fn unbuilt_lock_packages_lists_member_dirs_without_a_build_file() {
     let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-");
     let root = scratch.path();
     for (rel, text) in [
@@ -211,6 +211,26 @@ fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     assert_eq!(unbuilt(root), Ok(vec!["new".to_owned()]));
     fs::remove_file(root.join(MODULE_BAZEL)).expect("rm");
     assert_eq!(unbuilt(root), Ok(Vec::new()));
+}
+
+#[test]
+fn unbuilt_lock_packages_lists_the_folder_of_a_go_mod() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-unbuilt-go-");
+    let root = scratch.path();
+    let folder = |name: &str| {
+        format!(
+            "go_{name} = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\", isolate = True)\ngo_{name}.from_file(go_mod = \"//{name}:go.mod\")\n"
+        )
+    };
+    for (rel, text) in [
+        (MODULE_BAZEL, ["new", "built", "gone"].map(folder).concat()),
+        ("new/go.mod", String::new()),
+        ("built/go.mod", String::new()),
+        ("built/BUILD.bazel", String::new()),
+    ] {
+        drop(dx_testing::write_at(root, rel, text));
+    }
+    assert_eq!(unbuilt(root), Ok(vec!["new".to_owned()]));
 }
 
 type Paths = Result<Vec<String>, String>;
@@ -255,7 +275,7 @@ fn cargo_hub(root: &Path) -> Paths {
 }
 
 fn unbuilt(root: &Path) -> Paths {
-    unbuilt_cargo_packages(&SourceTree::changing(root))
+    unbuilt_lock_packages(&SourceTree::changing(root))
         .map_err(blamed)?
         .into_iter()
         .map(|package| package.map_err(|unread| blamed(unread.error)))

@@ -3,11 +3,12 @@ use crate::lock_hubs::{
     LockHubs, MODULE_FILE, lock_of, manifest_of, plan_lock_hubs, plan_pnpm_settings,
     unlocked_manifests,
 };
-use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
+use dx_module_bazel::{Arg, ModuleFile, NewTag, RepoImport, Value};
 use dx_test_scratch::{tempdir, write};
 
 mod cargo_hubs;
 mod excludes;
+mod go_folders;
 mod go_pub_maven_hubs;
 mod js_and_python_hubs;
 mod lock_tag_hubs;
@@ -24,8 +25,9 @@ pub(super) const MODULE: &str =
 pub(super) struct Block {
     pub(super) binding: String,
     pub(super) extension: String,
+    pub(super) isolated: bool,
     pub(super) name: String,
-    pub(super) repos: Vec<String>,
+    pub(super) repos: Vec<RepoImport>,
     pub(super) tags: Vec<NewTag>,
 }
 
@@ -39,8 +41,9 @@ pub(super) fn block(
     Block {
         binding: binding.to_owned(),
         extension: extension.to_owned(),
+        isolated: false,
         name: name.to_owned(),
-        repos: repos.iter().map(|repo| (*repo).to_owned()).collect(),
+        repos: repos.iter().copied().map(RepoImport::unrenamed).collect(),
         tags,
     }
 }
@@ -77,12 +80,14 @@ pub(super) fn blocks(text: &str) -> Vec<Block> {
                     })
                 })
                 .collect();
-            let repos: Vec<&str> = file
-                .use_repos(binding)
-                .into_iter()
-                .map(|entry| entry.0)
-                .collect();
-            block(binding, positional(0), positional(1), tags, &repos)
+            Block {
+                binding: binding.to_owned(),
+                extension: positional(0).to_owned(),
+                isolated: file.is_isolated(binding, call.line),
+                name: positional(1).to_owned(),
+                repos: file.repo_imports(binding),
+                tags,
+            }
         })
         .collect()
 }

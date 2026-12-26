@@ -337,21 +337,4 @@ impl ModuleFile {
             matches!(call.name.rsplit_once('.'), Some((proxy, item_value)) if item_value == tag && proxies.contains(&proxy))
         })
     }
-
-    #[must_use]
-    #[inline]
-    pub fn use_repos(&self, binding: &str) -> Vec<(&str, usize)> {
-        let mut out = Vec::new();
-        for call in self.calls_named("use_repo") {
-            if call.positional.first().and_then(Value::as_ident) != Some(binding) {
-                continue;
-            }
-            for value in call.positional.iter().skip(1) {
-                if let Some(repo) = value.as_str_literal() {
-                    out.push((repo.value.as_str(), call.line));
-                }
-            }
-        }
-        out
-    }
 }

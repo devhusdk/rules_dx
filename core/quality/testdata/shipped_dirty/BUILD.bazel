@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "yaml_library")
 load("//julia:defs.bzl", "julia_library")
 load("//sql:defs.bzl", "sql_library")
 
@@ -24,10 +24,10 @@ julia_library(
     tags = ["manual"],
 )
 
-real_source_target(
+yaml_library(
     name = "yaml",
+    srcs = ["dirty.yaml"],
     tags = ["manual"],
-    yaml_srcs = ["dirty.yaml"],
 )
 
 sql_library(

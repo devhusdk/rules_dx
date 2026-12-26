@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -31,13 +32,10 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = glob(["*.sh"]),
-    tags = [
-        "corpus",
-        "no-format",
-    ],
+shell_library(
+    name = "shell_files",
+    srcs = glob(["*.sh"]),
+    tags = ["no-format"],
 )
 
 real_source_target(

@@ -7,6 +7,8 @@ visibility("private")
 
 _MACOS_ONLY = ["@platforms//os:macos"]
 
+_NOT_WINDOWS = {"windows_arm64": False, "windows_x86_64": False}
+
 _FLANG_PLATFORMS = {"linux_arm64": True, "macos_arm64": True}
 
 def _gcc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):
@@ -132,6 +134,8 @@ NATIVE_CASES = [
     _cc_case("clang_syntax", "typecheck", "two_sources", "two_sources", ["core/quality/testdata/clang_syntax/clean.c", "undeclared identifier 'undeclared_name'"], []),
     _cc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _cc_case("clang_tidy", "lint", "dirty", "tidy_dirty", ["readability-else-after-return"], [], "cc_tidy"),
+    _cc_case("clang_syntax", "typecheck", "parse_headers_clean", "parse_headers_clean", ["core/quality/testdata/clang_syntax/dep.h"], ["Fatal error"]) | _NOT_WINDOWS,
+    _cc_case("clang_syntax", "typecheck", "parse_headers_dirty", "parse_headers_dirty", ["dirty_header.h", "undeclared identifier 'undeclared_name'"], []) | _NOT_WINDOWS,
     _cc_case("clang_syntax", "typecheck", "cpp_dirty", "dirty_cpp", ["dirty.cc", "undeclared identifier 'undeclared_name'"], [], cls = "cpp"),
     _cc_case("clang_tidy", "lint", "cpp_dirty", "tidy_dirty_cpp", ["tidy_dirty.cc", "readability-else-after-return"], [], "cc_tidy", cls = "cpp"),
     _gcc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),

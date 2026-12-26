@@ -102,6 +102,24 @@ cc_library(
 )
 
 cc_library(
+    name = "parse_headers_clean",
+    srcs = ["clean.c"],
+    hdrs = ["dep.h"],
+    copts = ["-DCLEAN_OFFSET=1"],
+    features = ["parse_headers"],
+)
+
+cc_library(
+    name = "parse_headers_dirty",
+    srcs = ["clean.c"],
+    hdrs = ["dirty_header.h"],
+    copts = ["-DCLEAN_OFFSET=1"],
+    features = ["parse_headers"],
+    tags = ["manual"],
+    deps = [":dep"],
+)
+
+cc_library(
     name = "cpp_dep",
     srcs = ["cpp_dep.cc"],
     tags = ["manual"],

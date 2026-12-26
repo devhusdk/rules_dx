@@ -5,9 +5,9 @@ stage eslint classes=typescript sources=core/quality/testdata/eslint_profile/a.t
 completed_rounds 1
 convergence STABLE
 initial 2
-initial WARNING eslint @typescript-eslint/no-unused-vars core/quality/testdata/eslint_profile/a.ts 61 67 fixable=false "'unused' is assigned a value but never used."
-initial WARNING eslint @typescript-eslint/no-non-null-assertion core/quality/testdata/eslint_profile/a.ts 82 88 fixable=false "Forbidden non-null assertion."
+initial WARNING eslint @typescript-eslint/explicit-function-return-type core/quality/testdata/eslint_profile/a.ts 7 20 fixable=false "Missing return type on function."
+initial WARNING eslint @typescript-eslint/explicit-module-boundary-types core/quality/testdata/eslint_profile/a.ts 7 20 fixable=false "Missing return type on function."
 terminal 2
-terminal WARNING eslint @typescript-eslint/no-unused-vars core/quality/testdata/eslint_profile/a.ts 61 67 fixable=false "'unused' is assigned a value but never used."
-terminal WARNING eslint @typescript-eslint/no-non-null-assertion core/quality/testdata/eslint_profile/a.ts 82 88 fixable=false "Forbidden non-null assertion."
+terminal WARNING eslint @typescript-eslint/explicit-function-return-type core/quality/testdata/eslint_profile/a.ts 7 20 fixable=false "Missing return type on function."
+terminal WARNING eslint @typescript-eslint/explicit-module-boundary-types core/quality/testdata/eslint_profile/a.ts 7 20 fixable=false "Missing return type on function."
 replacements 0

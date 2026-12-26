@@ -440,7 +440,7 @@ LANGUAGES = [
         deps = "`npm`",
         unmanaged_reason = "pnpm is the supported manager",
         doc = struct(tool = "typedoc", shard = "javascript_doc_shard"),
-        dead_code = {"eslint": ["no-unused-vars"]},
+        dead_code = {"biome": ["noUnusedVariables"]},
     ),
     _language(
         "julia",
@@ -644,7 +644,7 @@ LANGUAGES = [
         fuzz = "typescript_fuzz_test",
         deps = "`npm`",
         doc = struct(tool = "typedoc", shard = "typescript_doc_shard"),
-        dead_code = {"eslint": ["@typescript-eslint/no-unused-vars"]},
+        dead_code = {"biome": ["noUnusedVariables"]},
     ),
     _language(
         "typst",

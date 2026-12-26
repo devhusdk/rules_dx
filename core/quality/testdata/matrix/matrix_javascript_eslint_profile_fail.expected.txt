@@ -5,7 +5,7 @@ stage eslint classes=javascript sources=core/quality/testdata/eslint_profile/a.j
 completed_rounds 1
 convergence STABLE
 initial 1
-initial WARNING eslint no-unused-vars core/quality/testdata/eslint_profile/a.js 36 42 fixable=false "'unused' is assigned a value but never used."
+initial WARNING eslint no-param-reassign core/quality/testdata/eslint_profile/a.js 39 43 fixable=false "Assignment to property of function parameter 'user'."
 terminal 1
-terminal WARNING eslint no-unused-vars core/quality/testdata/eslint_profile/a.js 36 42 fixable=false "'unused' is assigned a value but never used."
+terminal WARNING eslint no-param-reassign core/quality/testdata/eslint_profile/a.js 39 43 fixable=false "Assignment to property of function parameter 'user'."
 replacements 0

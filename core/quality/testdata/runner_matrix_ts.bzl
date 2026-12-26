@@ -115,7 +115,7 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_profile/a.ts": "export function pick(value: string | null): string {\n  const unused = 1;\n  return value!;\n}\n",
+            "core/quality/testdata/eslint_profile/a.ts": "export function pick(value: string | null) {\n  return value;\n}\n",
         },
         platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,

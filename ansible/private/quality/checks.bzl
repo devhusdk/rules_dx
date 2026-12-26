@@ -1,5 +1,6 @@
 """The check rules of ansible_library."""
 
+load("//ansible/private:layout.bzl", "ANSIBLE", "YAML")
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/core.bzl", "SCHEMA_CHECK_MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
@@ -8,7 +9,7 @@ load(":ansible.bzl", _ANSIBLE_MEMBER = "MEMBER")
 
 visibility(["//ansible/private"])
 
-_ANSIBLE_SPECS = [("ansible",), ("yaml",)]
+_ANSIBLE_SPECS = [(ANSIBLE,), (YAML,)]
 
 _ANSIBLE_MEMBERS = [_ANSIBLE_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER, _YAML_MEMBER]
 

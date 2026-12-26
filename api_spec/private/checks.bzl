@@ -4,10 +4,11 @@ load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/core.bzl", "SCHEMA_CHECK_MEMBER")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load("//core/quality:families/web.bzl", "PRETTIER_REDOCLY_MEMBER")
+load(":library.bzl", "API_SPEC", "API_SPEC_REF")
 
 visibility(["//api_spec/private"])
 
-_API_SPEC_SPECS = [("api_spec",), ("api_spec_ref",)]
+_API_SPEC_SPECS = [(API_SPEC,), (API_SPEC_REF,)]
 
 _API_SPEC_MEMBERS = [PRETTIER_REDOCLY_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER]
 

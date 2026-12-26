@@ -1255,6 +1255,10 @@ dx_pins.data(
     pins = "//core/portable_git:pins.json",
 )
 dx_pins.data(
+    name = "dx_python",
+    pins = "//python:pins.json",
+)
+dx_pins.data(
     name = "dx_qt",
     pins = "//qt:pins.json",
 )

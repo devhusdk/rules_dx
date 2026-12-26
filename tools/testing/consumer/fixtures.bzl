@@ -155,11 +155,14 @@ def consumer_fixture_tests(name, size):
             src = ":runner",
             args = ["--ignored", "--exact", CASE_FILTER],
             data = FAKE_GENERATE_DATA + [
+                "consumer_module.tmpl",
                 "@dx_consumer_fixtures//:%s.json" % lang,
             ],
             env = FAKE_GENERATE_ENV | {
                 "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:%s.json)" % lang,
                 "DX_CONSUMER_LANG": lang,
+                "DX_CONSUMER_MODULE": "$(rootpath consumer_module.tmpl)",
+                "DX_CONSUMER_MODULE_RUNFILE": "$(rlocationpath consumer_module.tmpl)",
             },
             tags = ["consumer-row:" + lang] if lang in CONSUMER_ROWS else [],
         )

@@ -468,6 +468,7 @@ rust_test(
     name = "config_consistency_test",
     srcs = ["config_consistency_test.rs"],
     data = [
+        "root_flags.json",
         "//:.bazelrc",
         "//:.gitignore",
         "//:MODULE.bazel.lock",

@@ -360,6 +360,7 @@ build --test_env=PYTHONWARNINGS=error
 build --@rules_dx//config:clippy_output_diagnostics=true
 build --@rules_dx//config:rustc_output_diagnostics=true
 build:windows --@rules_dx//config:toolchain_linker_preference=rust
+build --@rules_dx//config:toolchain_linker_wrapper=@rules_dx//rust:toolchain_linker
 build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian
 build --@rules_dx//config:transitive_srcs_in_inputs=true
 build --@rules_dx//config:cc_common_supports_path_mapping=true

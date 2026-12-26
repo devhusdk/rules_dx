@@ -209,6 +209,11 @@ alias(
 )
 
 alias(
+    name = "toolchain_linker_wrapper",
+    actual = "@rules_rust//rust/settings:toolchain_linker_wrapper",
+)
+
+alias(
     name = "msvc_librarian",
     actual = "@rules_rust//cargo/settings:msvc_librarian",
 )

@@ -1,0 +1,22 @@
+load("//core:defs.bzl", "starlark_library")
+load("//go:defs.bzl", "go_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "shared_protobuf_test",
+    srcs = ["shared_protobuf_test.go"],
+    deps = [
+        "//gazelle/protobuf/tests/roundtrip/api/v1:v1_go_proto",
+        "@reexported_protobuf//proto",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

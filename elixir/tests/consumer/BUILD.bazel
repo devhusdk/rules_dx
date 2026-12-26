@@ -1,7 +1,7 @@
 # dx: written once, yours to edit
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
-load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
 
 elixir_app(
     name = "my_project",
@@ -32,6 +32,12 @@ starlark_library(
         "MODULE.bazel",
         "REPO.bazel",
     ],
+    visibility = ["//visibility:public"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
     visibility = ["//visibility:public"],
 )
 

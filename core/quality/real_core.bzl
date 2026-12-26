@@ -689,10 +689,11 @@ RealClassInfo = provider(
 
 _UNCLASSIFIED = RealClassInfo(direct_files = {}, path_to_file = {}, resolved = {}, failures = {})
 
-def real_config_targets(ctx, tools, what):
-    """Returns tool ID to the config Target the aspect's target uses: aspect_hints, then the policy, then the tools' config flags."""
+def real_config_targets(target, ctx, tools, what):
+    """Returns tool ID to the config Target the aspect's target uses: aspect_hints, then the target itself when it is the tool's config, then the policy, then the tools' config flags."""
     flags = [getattr(ctx.attr, "_" + tool + "_config") for tool in tools if takes_config(tool)]
-    return bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), what)
+    own = {target[DxNativeConfigInfo].tool_id: target} if DxNativeConfigInfo in target else {}
+    return bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags) | own, what)
 
 def _real_classify_impl(target, ctx):
     if target.label.repo_name != "" or QualitySourcesInfo not in target:
@@ -899,7 +900,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         notes += real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
         stage_tools = [stage["tool"] for stage in resolved]
 
-    bound_targets = collect_native_configs([], stage_tools, str(target.label), real_config_targets(ctx, stage_tools, str(target.label)))
+    bound_targets = collect_native_configs([], stage_tools, str(target.label), real_config_targets(target, ctx, stage_tools, str(target.label)))
     configs_by_tool = {tool: t[DxNativeConfigInfo] for tool, t in bound_targets.items()}
     resolved = _without_own_config(resolved, configs_by_tool, path_to_file)
     stage_tools = [stage["tool"] for stage in resolved]
@@ -1334,7 +1335,9 @@ def _claimed_paths(recognizers, target, ctx):
     return {f.short_path: True for sources in known for f in sources.files} if known else None
 
 def _require_tools(run_classes, recognizers, target, ctx, capability, what):
-    """Fails when the policy selects a tool for a source of the target and no member of its check runs the tool on the class of that source."""
+    """Fails when the policy selects a tool for a source of the target and no member of its check runs the tool on the class of that source. A tool config that the checked target hints is none of its sources."""
+    if DxNativeConfigInfo in target:
+        return
     if QualitySourcesInfo in target and target.label.repo_name == "":
         (stages, direct_files, _) = _shared_stages(target, capability)
         paths = {class_id: [f.short_path for f in files] for class_id, files in (direct_files or {}).items()}

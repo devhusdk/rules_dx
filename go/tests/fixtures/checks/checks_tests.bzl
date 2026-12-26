@@ -40,6 +40,7 @@ def go_checks_tests(name):
     )
     go_library(name = name + "_typecheck_dirty", srcs = ["typecheck_dirty.go"], importpath = "rules_dx/go/tests/fixtures/checks/typecheckdirty", tags = ["manual"])
     go_library(name = name + "_no_lint", srcs = ["greet.go"], importpath = "rules_dx/go/tests/fixtures/checks/nolint", tags = ["no-lint"])
+    go_library(name = name + "_hinted", srcs = ["greet.go"], aspect_hints = ["//go/tests/fixtures/govet:excludes"], importpath = "rules_dx/go/tests/fixtures/checks/hinted")
     go_binary(name = name + "_binary", srcs = ["main.go"], importpath = "rules_dx/go/tests/fixtures/checks/main", deps = embed)
     go_test(name = name + "_unit", srcs = ["greet_test.go"], embed = embed)
     go_test(name = name + "_wasi", srcs = ["greet_test.go"], embed = embed, platforms = ["wasip1_wasm32"])
@@ -53,6 +54,7 @@ def go_checks_tests(name):
         (name + "_mixed", name + "_mixed", _GO_AND_C_SHARDS),
         (name + "_select", name + "_select", _GO_SHARDS),
         (name + "_select_mixed", name + "_select_mixed", _GO_AND_C_SHARDS),
+        (name + "_hinted", name + "_hinted", _GO_SHARDS),
         (name + "_binary", name + "_binary", _GO_SHARDS),
         (name + "_unit", name + "_unit", _GO_SHARDS),
         (name + "_wasi", name + "_wasi", _GO_SHARDS),

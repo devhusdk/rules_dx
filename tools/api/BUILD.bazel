@@ -27,6 +27,7 @@ _UPSTREAM_BZL = [
     "@dx_windows_support//windows:extensions",
     "@gazelle//:extensions",
     "@llvm//platforms:common",
+    "@protobuf//bazel:proto_library_bzl",
     "@rules_android//android:bzl",
     "@rules_android//rules:bzl",
     "@rules_apple//apple:apple",

@@ -8,11 +8,11 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//go/private/quality:checks.bzl", "GO_AND_C_MEMBERS", "GO_MEMBERS")
 load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_MEMBER = "MEMBER")
 load("//kubernetes/private/quality:checks.bzl", "KUBERNETES_MEMBERS")
+load("//protobuf/private/quality:checks.bzl", "PROTOBUF_MEMBERS")
 load("//sql/private/quality:checks.bzl", "SQL_MEMBERS")
 load("//terraform/private/quality:checks.bzl", "TERRAFORM_MEMBERS")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
-load(":families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER")
 
 visibility(["//core/quality/tests/all_languages"])
 
@@ -42,7 +42,6 @@ _BORROWED = {
     "objc": [_own("cc")],
     "php": [_PRETTIER_REDOCLY_MEMBER],
     "pkl": [_own("java")],
-    "protobuf": [_PROTOBUF_MEMBER],
     "rst": [DOCSTRFMT_MEMBER, VALE_MEMBER],
     "xml": [_PRETTIER_REDOCLY_MEMBER],
 }
@@ -58,6 +57,7 @@ _CHECKED = [
     ("go", GO_AND_C_MEMBERS),
     ("go", GO_MEMBERS),
     ("kubernetes", KUBERNETES_MEMBERS),
+    ("protobuf", PROTOBUF_MEMBERS),
     ("sql", SQL_MEMBERS),
     ("terraform", TERRAFORM_MEMBERS),
 ]

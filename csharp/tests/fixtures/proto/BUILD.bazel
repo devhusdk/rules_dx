@@ -1,14 +1,14 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_test")
 load("//csharp:proto.bzl", "csharp_proto_library")
+load("//protobuf:defs.bzl", "protobuf_library")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
-proto_library(
+protobuf_library(
     name = "order_proto",
     srcs = [
         "protofixture/v1/a.proto",
@@ -19,11 +19,11 @@ proto_library(
     deps = ["@protobuf//:timestamp_proto"],
 )
 
-proto_library(
+protobuf_library(
     name = "hyphenated_proto",
     srcs = ["protofixture/v1/user-v1.proto"],
     strip_import_prefix = "/csharp/tests/fixtures/proto",
-    tags = ["dx:no-lint"],
+    tags = ["no-lint"],
 )
 
 csharp_proto_library(

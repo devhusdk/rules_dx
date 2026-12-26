@@ -1,6 +1,6 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -8,7 +8,7 @@ package(default_visibility = VIS_TOOLS)
 
 exports_files(["dx/documentation/v1/doc_ir.proto"])
 
-proto_library(
+protobuf_library(
     name = "doc_ir_proto",
     srcs = ["dx/documentation/v1/doc_ir.proto"],
     strip_import_prefix = "/tools/docs/ir/proto",

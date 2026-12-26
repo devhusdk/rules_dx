@@ -1,8 +1,8 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_go//proto:def.bzl", "go_proto_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//go:defs.bzl", "go_binary")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//python/tests:dep_group_tests.bzl", "dep_group_reset_test")
@@ -22,7 +22,7 @@ exports_files(
     visibility = ["//:__subpackages__"],
 )
 
-proto_library(
+protobuf_library(
     name = "greeter_proto",
     srcs = ["v1/greeter.proto"],
     strip_import_prefix = "/",
@@ -80,7 +80,7 @@ python_test(
     ],
 )
 
-proto_library(
+protobuf_library(
     name = "echo_proto",
     srcs = ["v1/echo.proto"],
     strip_import_prefix = "/",
@@ -98,7 +98,7 @@ python_grpc_library(
     py_proto = ":echo_py_proto",
 )
 
-proto_library(
+protobuf_library(
     name = "ping_proto",
     srcs = ["stripped/grpc_test/stripped/v1/ping.proto"],
     strip_import_prefix = "stripped",

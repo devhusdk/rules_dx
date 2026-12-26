@@ -159,7 +159,7 @@ var conformanceRows = map[string]conformanceRow{
 	},
 	"protobuf": {
 		files: map[string]string{"demo.proto": "syntax = \"proto3\";\n"},
-		kind:  "proto_library", target: "demo_proto", defs: "@protobuf//bazel:proto_library.bzl",
+		kind:  "protobuf_library", target: "demo_proto", defs: "protobuf:defs.bzl",
 	},
 	"avro": {
 		files: map[string]string{"demo.avdl": "protocol Demo {\n}\n"},

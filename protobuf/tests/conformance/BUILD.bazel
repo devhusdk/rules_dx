@@ -1,0 +1,69 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//protobuf:defs.bzl", "protobuf_library")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+
+# gazelle:ignore
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+protobuf_library(
+    name = "conformance",
+    srcs = ["proto/conformance/v1/greet.proto"],
+    strip_import_prefix = "proto",
+)
+
+protobuf_library(
+    name = "lint_dirty",
+    srcs = ["proto/dirty/lint_dirty.proto"],
+    strip_import_prefix = "proto",
+    tags = ["manual"],
+)
+
+protobuf_library(
+    name = "format_dirty",
+    srcs = ["proto/conformance/v1/format_dirty.proto"],
+    strip_import_prefix = "proto",
+    tags = ["manual"],
+)
+
+dx_conformance_suite(
+    name = "",
+    size = "small",
+    binary = ":conformance",
+    covered_source = "",
+    expected = "",
+    failing_case = "",
+    failing_test = ":conformance",
+    lang = "protobuf",
+    not_applicable = {
+        "build_test": "protobuf has no binary rule",
+        "coverage_test": "protobuf has no test rule",
+        "cross_test": "protobuf has no binary rule",
+        "empty_test": "protobuf has no test rule",
+        "fail_test": "protobuf has no test rule",
+        "identical_test": "protobuf has only checks; nothing is built",
+        "lock_test": "protobuf has no package manager",
+        "pass_test": "protobuf has no test rule",
+        "runfiles_test": "protobuf has no binary rule",
+    },
+    passing_test = ":conformance",
+    quality = {
+        "check_targets": True,
+        "clean": ":conformance",
+        "format_dirty": ":format_dirty",
+        "format_source": "proto/conformance/v1/format_dirty.proto",
+        "lint_dirty": ":lint_dirty",
+        "lint_line": 3,
+        "lint_rule": "PACKAGE_DIRECTORY_MATCH",
+        "lint_source": "proto/dirty/lint_dirty.proto",
+    },
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

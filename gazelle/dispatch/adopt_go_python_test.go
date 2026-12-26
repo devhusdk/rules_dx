@@ -1,0 +1,182 @@
+package dispatch
+
+import (
+	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+)
+
+func TestGoAndPythonTargetsWithTheirOwnNames(t *testing.T) {
+	type files = map[string]string
+	const (
+		goLoad = `load("@rules_dx//go:defs.bzl", "go_bench", "go_binary", "go_library", "go_test")
+
+`
+		goLibrary = `go_library(
+    name = "engine",
+    srcs = ["a.go"],
+    importpath = "example.test/demo",
+)
+`
+		pythonLoad = `load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+
+`
+		pythonLibraries = `python_library(
+    name = "a",
+    srcs = ["a.py"],
+    imports = ["."],
+)
+
+python_library(
+    name = "b",
+    srcs = ["b.py"],
+    imports = ["."],
+)
+`
+		goTest = "package demo\n\nimport \"testing\"\n\nfunc TestIt(t *testing.T) {}\n"
+	)
+	for _, tc := range []struct {
+		name, lang, build string
+		steps             []fixture.Step
+	}{
+		{
+			name: "a new file joins the library that has the others", lang: "go", build: goLoad + goLibrary,
+			steps: []fixture.Step{
+				{Write: files{"a.go": "package demo\n"}, Want: files{"engine.srcs": `["a.go"]`, "demo": ""}},
+				{Write: files{"b.go": "package demo\n"}, Want: files{"engine.srcs": `["a.go","b.go"]`, "engine.importpath": `"example.test/demo"`, "demo": ""}},
+				{Want: files{"engine.srcs": `["a.go","b.go"]`, "demo": ""}},
+				{Remove: []string{"a.go", "b.go"}, Want: files{"engine": ""}},
+			},
+		},
+		{
+			name: "a new test embeds the library that has the files", lang: "go", build: goLoad + goLibrary,
+			steps: []fixture.Step{
+				{Write: files{"a.go": "package demo\n", "a_test.go": goTest}, Want: files{"demo_test.embed": `[":engine"]`, "demo_test.srcs": `["a_test.go"]`, "demo": ""}},
+				{Want: files{"demo_test.embed": `[":engine"]`, "demo_test.srcs": `["a_test.go"]`, "demo": ""}},
+			},
+		},
+		{
+			name: "a test keeps its files and a new test file goes to the package's test", lang: "go",
+			build: goLoad + goLibrary + "\ngo_test(\n    name = \"slow\",\n    srcs = [\"a_test.go\"],\n    embed = [\":engine\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a.go": "package demo\n", "a_test.go": goTest}, Want: files{"slow.srcs": `["a_test.go"]`, "demo_test": ""}},
+				{Write: files{"b_test.go": "package demo\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n"}, Want: files{"slow.srcs": `["a_test.go"]`, "demo_test.srcs": `["b_test.go"]`}},
+				{Remove: []string{"a_test.go"}, Want: files{"slow": "", "demo_test.srcs": `["b_test.go"]`}},
+			},
+		},
+		{
+			name: "two libraries keep their files", lang: "go",
+			build: goLoad + goLibrary + "\ngo_library(\n    name = \"extra\",\n    srcs = [\"b.go\"],\n    importpath = \"example.test/demo/extra\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a.go": "package demo\n", "b.go": "package demo\n"}, Want: files{"engine.srcs": `["a.go"]`, "extra.srcs": `["b.go"]`, "demo": ""}},
+				{Want: files{"engine.srcs": `["a.go"]`, "extra.srcs": `["b.go"]`, "demo": ""}},
+			},
+		},
+		{
+			name: "embedded files follow the sources of a library", lang: "go", build: goLoad + goLibrary,
+			steps: []fixture.Step{
+				{Write: files{"a.go": "package demo\n\nimport _ \"embed\"\n\n//go:embed page.html\nvar page string\n", "page.html": "x\n"}, Want: files{"engine.embedsrcs": `["page.html"]`}},
+				{Want: files{"engine.embedsrcs": `["page.html"]`}},
+			},
+		},
+		{
+			name: "a python binary keeps its library", lang: "python",
+			build: pythonLoad + pythonLibraries + "\npython_binary(\n    name = \"serve\",\n    args = [\"--port=80\"],\n    imports = [\".\"],\n    main = \"a.py\",\n    deps = [\":a\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a.py": "import b\n\nif __name__ == \"__main__\":\n    b.run()\n", "b.py": "def run():\n    pass\n"}, Want: files{"serve.deps": `[":a"]`, "serve.args": `["--port=80"]`, "a_bin": ""}},
+				{Want: files{"serve.deps": `[":a"]`, "a_bin": ""}},
+			},
+		},
+	} {
+		t.Run(tc.lang+": "+tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
+		})
+	}
+}
+
+func TestDepsOfGoAndPythonTargetsWithTheirOwnNames(t *testing.T) {
+	const (
+		python = `load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "core",
+    srcs = ["core.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_library(
+    name = "extra",
+    srcs = ["extra.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "serve",
+    srcs = ["serve.py"],
+    imports = ["."],
+    main = "serve.py",
+`
+		pythonUnneeded = `python_binary "serve" in pkg/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`
+		goBuild        = `load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+
+go_library(
+    name = "engine",
+    srcs = ["a.go"],
+    importpath = "example.test/demo",
+)
+
+go_library(
+    name = "helper",
+    srcs = ["b.go"],
+    importpath = "example.test/helper",
+)
+
+go_test(
+    name = "slow",
+    srcs = ["a_test.go"],
+    embed = [":engine"],
+`
+		goUnneeded = `go_test "slow" in pkg/demo/BUILD.bazel lists :helper in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`
+	)
+	pythonFiles := func(serve string) map[string]string {
+		return map[string]string{"core.py": "CORE = 1\n", "extra.py": "EXTRA = 1\n", "serve.py": serve}
+	}
+	goFiles := func(library, test string) map[string]string {
+		return map[string]string{"a.go": "package demo\n" + library, "b.go": "package demo\n", "a_test.go": "package demo_test\n\nimport (\n\t\"testing\"\n" + test + ")\n\nfunc TestIt(t *testing.T) {}\n"}
+	}
+	for _, tc := range []struct {
+		name, lang, build, deps string
+		files                   map[string]string
+		want, dropped           string
+		notices                 []string
+	}{
+		{name: "missing", lang: "python", build: python, files: pythonFiles("import core\n"), want: "    deps = [\":core\"],\n", dropped: "    deps = [\":core\"],\n"},
+		{
+			name: "unneeded", lang: "python", build: python, files: pythonFiles("import core\n"), deps: "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n",
+			want: "    deps = [\n        \":core\",\n        \":extra\",\n    ],\n", dropped: "    deps = [\":core\"],\n", notices: []string{pythonUnneeded},
+		},
+		{name: "missing", lang: "go", build: goBuild, files: goFiles("", "\t_ \"example.test/helper\"\n"), want: "    deps = [\":helper\"],\n", dropped: "    deps = [\":helper\"],\n"},
+		{name: "unneeded", lang: "go", build: goBuild, files: goFiles("", ""), deps: "    deps = [\":helper\"],\n", want: "    deps = [\":helper\"],\n", notices: []string{goUnneeded}},
+		{name: "the embedded library itself", lang: "go", build: goBuild, files: goFiles("", "\t_ \"example.test/demo\"\n")},
+	} {
+		for _, drop := range []bool{false, true} {
+			name := tc.lang + ": " + tc.name
+			if drop {
+				name += ", drop"
+			}
+			t.Run(name, func(t *testing.T) {
+				want, notices := tc.want, tc.notices
+				if drop {
+					t.Setenv(common.EnvDropDeps, "1")
+					want, notices = tc.dropped, nil
+				}
+				fixture.Rerun(t, composedByName()[tc.lang], tc.build+tc.deps+")\n", fixture.Step{
+					Write: tc.files, Resolved: tc.build + want + ")\n", Notices: notices,
+				})
+			})
+		}
+	}
+}

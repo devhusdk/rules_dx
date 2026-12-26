@@ -45,8 +45,9 @@ type SourceImports struct {
 }
 
 type Adoption struct {
-	Kinds map[string]rule.KindInfo
-	Read  func(r *rule.Rule, files []SourceFile) SourceImports
+	Kinds  map[string]rule.KindInfo
+	Judged []string
+	Read   func(r *rule.Rule, files []SourceFile) SourceImports
 }
 
 type adoptedRule struct {
@@ -122,7 +123,7 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		read := l.adoptions[i].Read(r, files)
 		state.mentioned, state.linked = read.Mentioned, read.Linked
 		state.partial = state.partial || read.Partial || slices.ContainsFunc(old.AttrKeys(), func(attr string) bool {
-			return !l.judges(old.Kind(), attr) && mayNameSource(args, old.Attr(attr))
+			return !l.judges(old.Kind(), attr) && !slices.Contains(l.adoptions[i].Judged, attr) && mayNameSource(args, old.Attr(attr))
 		})
 		r.SetPrivateAttr(adoptedKey, state)
 		adopted = append(adopted, r)

@@ -98,6 +98,7 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"demo.go": "package demo\n"},
 		inert: []string{"notes.txt"},
 		kind:  "go_library", target: "demo", defs: "go:defs.bzl",
+		oldSrcs: []string{"old.go"},
 	},
 	"haskell": {
 		files: map[string]string{"Demo.hs": "module Demo where\n\nimport Data.List (sort)\n"},

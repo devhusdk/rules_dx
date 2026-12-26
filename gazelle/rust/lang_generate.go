@@ -274,10 +274,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		if target.discovered {
 			r.SetPrivateAttr(derivedNameAttr, true)
 		}
-		yielding := target.discovered && !isLibraryKind(r.Kind())
-		if yielding {
-			r.SetPrivateAttr(yieldingAttr, true)
-		}
 		setInitialAttrs(args, r, manifest.edition)
 		imports := importsForEdition(tree, manifest.edition, root)
 		if target.kind == exampleKind || target.kind == benchKind {
@@ -323,9 +319,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 				testName = common.UnitTestName(target.crate())
 			}
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
-			if yielding {
-				t.SetPrivateAttr(yieldingAttr, true)
-			}
 			setInitialAttrs(args, t, manifest.edition)
 			testUsed := importedCrates(imports, true)
 			dropListedCrates(testUsed, args.File, listed, manifest, owned)
@@ -1212,7 +1205,7 @@ func hasUnitTestRule(args language.GenerateArgs, crate *rule.Rule) bool {
 		if hasCrateRoot(args.Rel, test, root) {
 			return true
 		}
-		name, ok := siblingName(args.Config, args.Rel, test.AttrString("crate"))
+		name, ok := common.SiblingName(args.Config, args.Rel, test.AttrString("crate"))
 		if !ok {
 			return false
 		}
@@ -1264,7 +1257,6 @@ func mayHoldTests(tree map[string]*FileFacts) bool {
 const (
 	unitTestOfAttr  = "dx_unit_test_of"
 	derivedNameAttr = "dx_derived_name"
-	yieldingAttr    = "dx_yielding"
 )
 
 func excludesTestOnly(target cargoTarget) bool {

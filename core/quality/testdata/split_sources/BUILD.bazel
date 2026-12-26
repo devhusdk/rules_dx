@@ -1,7 +1,7 @@
 load("//core:defs.bzl", "go_module_library", "html_template_library", "latex_library", "toml_library", "typst_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
-load("//haskell:defs.bzl", "haskell_library")
+load("//core/quality/testdata:joined_sources.bzl", "joined_sources")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
@@ -51,24 +51,19 @@ latex_library(
     srcs = ["unformatted.tex"],
 )
 
-haskell_library(
+joined_sources(
     name = "haskell_clean",
-    srcs = ["Clean.hs"],
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    srcs = {"Clean.hs": "haskell"},
 )
 
-haskell_library(
+joined_sources(
     name = "haskell_dirty",
-    srcs = ["Dirty.hs"],
-    warnings_as_errors = False,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    srcs = {"Dirty.hs": "haskell"},
 )
 
-haskell_library(
+joined_sources(
     name = "haskell_unformatted",
-    srcs = ["Unformatted.hs"],
-    warnings_as_errors = False,
-    deps = ["@dx_haskell_toolchains//lib:base"],
+    srcs = {"Unformatted.hs": "haskell"},
 )
 
 html_template_library(

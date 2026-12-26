@@ -1,11 +1,13 @@
-"""A rule that owns the sources of several public library targets, for tests of targets with more than one file class."""
+"""A rule that owns the sources of public library targets and files by class, for test subjects that no public rule fits."""
 
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "quality_sources_info")
 
 visibility(["//core/quality/..."])
 
 def _joined_sources_impl(ctx):
-    classes = {"github_workflow": ctx.files.workflows}
+    classes = {}
+    for target, class_id in ctx.attr.srcs.items():
+        classes[class_id] = classes.get(class_id, []) + target[DefaultInfo].files.to_list()
     for target in ctx.attr.targets:
         for class_id, files in target[QualitySourcesInfo].direct_sources.items():
             classes[class_id] = classes.get(class_id, []) + files.to_list()
@@ -16,15 +18,15 @@ def _joined_sources_impl(ctx):
 
 joined_sources = rule(
     implementation = _joined_sources_impl,
-    doc = "Owns the sources of the targets, without the tools that they carry.",
+    doc = "Owns the files and the sources of the targets, without the tools that they carry.",
     attrs = {
+        "srcs": attr.label_keyed_string_dict(
+            allow_files = True,
+            doc = "Files that no public rule can own on every platform, with their file class.",
+        ),
         "targets": attr.label_list(
             doc = "The targets whose sources this target owns.",
             providers = [QualitySourcesInfo],
-        ),
-        "workflows": attr.label_list(
-            allow_files = [".yaml", ".yml"],
-            doc = "GitHub workflow files outside the workflow folder of the repository.",
         ),
     },
 )

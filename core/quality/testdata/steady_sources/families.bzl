@@ -6,7 +6,6 @@ load("//core:defs.bzl", "gherkin_library", "jsonnet_library", "jupyter_library",
 load("//core/quality:sources.bzl", "CAPABILITIES")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//core/quality/testdata:joined_sources.bzl", "joined_sources")
-load("//d:defs.bzl", "d_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//make:defs.bzl", "make_library")
 load("//mdx:defs.bzl", "mdx_library")
@@ -17,9 +16,9 @@ visibility(["//core/quality/testdata/..."])
 STEADY_FAMILIES = {
     "asciidoc": struct(library = asciidoc_library, source = "dirty.adoc", tools = {"lint": ["asciidoctor"]}),
     "cc": struct(library = cc_library, source = "dirty.cc", tools = {"format": ["clang_format"]}),
-    "core": struct(library = joined_sources, srcs_attr = "workflows", source = "workflow.yml", tools = {"lint": ["actionlint", "zizmor"]}),
+    "core": struct(library = joined_sources, class_id = "github_workflow", source = "workflow.yml", tools = {"lint": ["actionlint", "zizmor"]}),
     "css": struct(library = javascript_library, source = "dirty.css", tools = {"lint": ["ast_grep", "stylelint"]}),
-    "d": struct(library = d_library, source = "dirty.d", tools = {"lint": ["dscanner"]}),
+    "d": struct(library = joined_sources, class_id = "d", source = "dirty.d", tools = {"lint": ["dscanner"]}),
     "gherkin": struct(library = gherkin_library, source = "dirty.feature", tools = {"lint": ["gplint"]}),
     "graphql": struct(library = javascript_library, config = ":graphql_config", source = "dirty.graphql", tools = {"lint": ["graphql_eslint"]}),
     "jsonnet": struct(library = jsonnet_library, source = "dirty.jsonnet", tools = {"format": ["jsonnetfmt"], "lint": ["jsonnet_lint"]}),
@@ -63,5 +62,5 @@ def steady_families(name):
                 name = family + "_dirty",
                 aspect_hints = [row.config] if hasattr(row, "config") else [],
                 tags = ["manual"],
-                **{getattr(row, "srcs_attr", "srcs"): [row.source]},
+                srcs = {row.source: row.class_id} if hasattr(row, "class_id") else [row.source],
             )

@@ -120,15 +120,15 @@ dx_conformance_suite(
                 "text",
                 "zig",
             ],
-            "typecheck": [],
+            "typecheck": typecheck,
         },
         owner = owner,
     )
-    for owner in [
-        "conformance",
-        "hello",
-        "pass_subject_test",
-    ]
+    for owner, typecheck in {
+        "conformance": [],
+        "hello": ["zig"],
+        "pass_subject_test": ["zig"],
+    }.items()
 ]
 
 starlark_library(

@@ -16,6 +16,7 @@ pub(crate) struct Report {
     pub commit: String,
     pub setup: Setup,
     pub configured_targets: u64,
+    pub configured_targets_and_aspects: u64,
     pub actions: u64,
     pub repositories: u64,
     pub peak_heap_bytes: u64,
@@ -44,9 +45,14 @@ pub(crate) fn compare(before: &Report, after: &Report) -> Result<String, String>
     table.extend(
         [
             (
-                "Configured targets",
+                "Configured targets (without aspects)",
                 before.configured_targets,
                 after.configured_targets,
+            ),
+            (
+                "Configured targets and aspects",
+                before.configured_targets_and_aspects,
+                after.configured_targets_and_aspects,
             ),
             ("Actions", before.actions, after.actions),
             ("Repositories", before.repositories, after.repositories),
@@ -84,6 +90,7 @@ mod tests {
                 bazel_options: vec!["--nobuild".to_owned()],
             },
             configured_targets: 10,
+            configured_targets_and_aspects: 25,
             actions,
             repositories: 3,
             peak_heap_bytes: 5000,
@@ -103,6 +110,12 @@ mod tests {
         let table = compare(&report("a", 100), &report("b", 70)).expect("one setup");
         assert!(table.contains("| Actions | 100 | 70 | -30 |"), "{table}");
         assert!(table.contains("| Repositories | 3 | 3 | +0 |"), "{table}");
+        for row in [
+            "| Configured targets (without aspects) | 10 | 10 | +0 |",
+            "| Configured targets and aspects | 25 | 25 | +0 |",
+        ] {
+            assert!(table.contains(row), "{row}: {table}");
+        }
         let grown = compare(&report("a", 70), &report("b", 100)).expect("one setup");
         assert!(grown.contains("| Actions | 70 | 100 | +30 |"), "{grown}");
     }

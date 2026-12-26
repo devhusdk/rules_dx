@@ -71,10 +71,13 @@ impl Runner {
             commit,
             setup,
             configured_targets: totals
-                .configured_targets
+                .configured_targets_without_aspects
                 .ok_or("Bazel reported no configured targets")?,
+            configured_targets_and_aspects: totals
+                .configured_targets
+                .ok_or("Bazel reported no configured targets and aspects")?,
             actions: metrics.actions.ok_or("Bazel reported no actions")?.created,
-            repositories: outside_repos::count_repos(&output_base.join("external")),
+            repositories: outside_repos::count_repos(&output_base.join("external"))?,
             peak_heap_bytes: totals
                 .peak_heap_bytes
                 .ok_or("Bazel reported no peak heap")?,
@@ -208,7 +211,7 @@ exit "$(cat "$dir/code")"
 {"type":"RULE","rule":{"name":"//a:a.lint","ruleClass":"check","attribute":[{"name":"tags","type":"STRING_LIST","stringListValue":["dx-check","dx-lint","manual"]},{"name":"owner","type":"STRING","stringValue":"a"},{"name":"target","type":"LABEL","stringValue":"//a:a_upstream"}]}}
 "#;
 
-    const METRICS: &str = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":"12"},"targetMetrics":{"targetsConfigured":"34"},"memoryMetrics":{"peakPostGcHeapSize":"56"},"timingMetrics":{"wallTimeInMs":"78"}},"lastMessage":true}"#;
+    const METRICS: &str = r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsCreated":"12"},"targetMetrics":{"targetsConfigured":"34","targetsConfiguredNotIncludingAspects":"21"},"memoryMetrics":{"peakPostGcHeapSize":"56"},"timingMetrics":{"wallTimeInMs":"78"}},"lastMessage":true}"#;
 
     struct Outcome {
         calls: Vec<String>,
@@ -273,7 +276,8 @@ exit "$(cat "$dir/code")"
             Ok(Report {
                 commit: outcome.commit,
                 setup: setup(),
-                configured_targets: 34,
+                configured_targets: 21,
+                configured_targets_and_aspects: 34,
                 actions: 12,
                 repositories: 2,
                 peak_heap_bytes: 56,

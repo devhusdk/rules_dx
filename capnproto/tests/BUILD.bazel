@@ -13,7 +13,14 @@ load(":failure_tests.bzl", "capnp_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
-capnp_library_tests(name = "capnp_library_tests")
+capnp_library_tests(
+    name = "capnp_library_tests",
+    base = "fixtures/closure/base.capnp",
+    dashed = "fixtures/naming/two-factor.capnp",
+    digit = "fixtures/naming/2fa.capnp",
+    leaf = "fixtures/closure/leaf.capnp",
+    top = "fixtures/closure/top.capnp",
+)
 
 capnproto_cc_library(
     name = "shapes_cc",

@@ -48,10 +48,15 @@ def _download(pin, full_name):
         urls = pin["urls"],
     )
 
-def _executables(rctx, full_name):
-    """Lists the names in the bin/ and exe/ directories of one gem."""
+def has_native_extension(metadata):
+    """Whether the YAML metadata of a gem names an extension to compile."""
+    return "\nextensions: []\n" not in metadata
+
+def _contents(rctx, full_name):
+    """Reads from one gem the names in its bin/ and exe/ directories, and whether it has a native extension."""
     unpacked = "_unpacked/" + full_name
     rctx.extract(_gem_path(full_name), output = unpacked, type = "tar")
+    rctx.extract(unpacked + "/metadata.gz", output = unpacked + "/metadata")
     data = rctx.path(unpacked + "/data.tar.gz")
     found = []
     if data.exists:
@@ -60,7 +65,10 @@ def _executables(rctx, full_name):
             child = rctx.path(unpacked + "/data/" + directory)
             if child.exists:
                 found += [executable.basename for executable in child.readdir()]
-    return found
+    return struct(
+        executables = found,
+        native = has_native_extension(rctx.read(unpacked + "/metadata/metadata")),
+    )
 
 def executable_names(listings):
     """The sorted bin shim names of the gem executables listed per gem, each once, as bin/ and exe/ or two gems may share a name."""
@@ -80,7 +88,7 @@ def _ruby_gems_impl(rctx):
         full_names.append(full_name)
         downloads.append(_download(package["archives"][0], full_name))
     fetch_files(rctx, downloads)
-    listings = [_executables(rctx, full_name) for full_name in full_names]
+    contents = [_contents(rctx, full_name) for full_name in full_names]
     rctx.delete("_unpacked")
     gems = [":" + full_name for full_name in full_names + [bundler]]
     fragments = ["rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, _gem_path(full_name)) for full_name in full_names]
@@ -93,7 +101,7 @@ def _ruby_gems_impl(rctx):
         "",
         "package(default_visibility = [\"//visibility:public\"])",
         "",
-        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV),
+        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n    native_extensions = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV, any([gem.native for gem in contents])),
     ] + fragments))
     for package in packages:
         rctx.file("%s/BUILD.bazel" % package["name"], "\n".join([
@@ -102,7 +110,7 @@ def _ruby_gems_impl(rctx):
             "alias(\n    name = %r,\n    actual = %r,\n)\n" % (package["name"], "//:" + name),
         ]))
     binaries = []
-    for executable in executable_names(listings):
+    for executable in executable_names([gem.executables for gem in contents]):
         rctx.file("%s/%s" % (_BINSTUBS, executable))
         binaries.append("rb_binary(\n    name = %r,\n    main = %r,\n    deps = [%r],\n)\n" % (executable, "private/" + executable, "//:" + name))
     rctx.file("bin/BUILD.bazel", "\n".join([

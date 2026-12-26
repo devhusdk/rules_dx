@@ -28,6 +28,8 @@ go_library(
 )
 "#;
 
+const CGO_ON_WINDOWS: &str = "cgo needs the MinGW (GNU) ABI on Windows, and the Windows toolchains of rules_dx use the MSVC ABI";
+
 const FIRST_CC_BUILD: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_library")
 
 cc_library(
@@ -59,6 +61,16 @@ import "testing"
 func BenchmarkParse(b *testing.B) {}
 
 func FuzzParse(f *testing.F) { f.Fuzz(func(t *testing.T, data []byte) {}) }
+"#;
+
+const GEMS_BUILD: &str = r#"load("@@rules_dx++dx_pins+rules_ruby//ruby:defs.bzl", "rb_bundle_install")
+
+rb_bundle_install(
+    name = "gems",
+    gemfile = "Gemfile",
+    gemfile_lock = "Gemfile.lock",
+    gems = [],
+)
 "#;
 
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
@@ -271,8 +283,12 @@ pub fn commands_analyse_without_cc(var: &str) {
     let released_external = external_dir(&released);
     released.write("fuzz/parse_test.go", GO_RUNNERS_TEST);
     released.write("fuzz/BUILD.bazel", GO_FUZZ_BUILD);
-    plan_build(
+    released.write("gems/Gemfile", "");
+    released.write("gems/Gemfile.lock", "");
+    released.write("gems/BUILD.bazel", GEMS_BUILD);
+    plan(
         &released,
+        "build",
         None,
         &["//...", "//fuzz:fuzz", "//fuzz:fuzz_run"],
     );
@@ -285,11 +301,7 @@ pub fn commands_analyse_without_cc(var: &str) {
     let external = external_dir(&case);
     let commands = command_roots("@rules_dx", &guard.commands);
     let patterns: Vec<&str> = commands.iter().map(String::as_str).collect();
-    plan_build(
-        &case,
-        Some("--skip_incompatible_explicit_targets"),
-        &patterns,
-    );
+    plan(&case, "build", None, &patterns);
     assert_ne!(
         cc_repos(&external),
         Vec::<String>::new(),
@@ -297,7 +309,7 @@ pub fn commands_analyse_without_cc(var: &str) {
     );
     case.write("bench/parse_test.go", GO_RUNNERS_TEST);
     case.write("bench/BUILD.bazel", GO_BENCH_BUILD);
-    plan_build(&case, None, &["//bench:bench"]);
+    plan(&case, "build", None, &["//bench:bench"]);
     case.write("cgo/cgo.go", "package cgo\n\nimport \"C\"\n");
     case.write("cgo/BUILD.bazel", CGO_BUILD);
     case.write(
@@ -314,7 +326,15 @@ pub fn commands_analyse_without_cc(var: &str) {
         }
     }
     let families = format!("--repo_env=DX_FAMILIES=cc,{}", guard.langs.join(","));
-    plan_build(&case, Some(&families), &["//cgo:cgo", "//first:first"]);
+    plan(&case, "build", Some(&families), &["//first:first"]);
+    if OS == "windows" {
+        let msvc = case.bazel(&["build", "--nobuild", &families, "//cgo:cgo"]);
+        let text = msvc.combined();
+        assert!(!msvc.status.success(), "//cgo:cgo: {text}");
+        assert!(text.contains(CGO_ON_WINDOWS), "//cgo:cgo: {text}");
+    } else {
+        plan(&case, "build", Some(&families), &["//cgo:cgo"]);
+    }
 }
 
 fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {

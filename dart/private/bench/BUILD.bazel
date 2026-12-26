@@ -14,7 +14,6 @@ dart_library(
     name = "bench",
     srcs = ["lib/dx_bench.dart"],
     package = ":pubspec-metadata",
-    visibility = ["//visibility:public"],
     deps = ["@dx_dart_bench_deps//:benchmark_harness"],
 )
 

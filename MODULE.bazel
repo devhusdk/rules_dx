@@ -123,6 +123,7 @@ single_version_override(
         "//patches/rules_cc:toolchain_runtime_rpath.patch",
         "//patches/rules_cc:toolchain_args_convert_once.patch",
         "//patches/rules_cc:parse_headers_main_repo.patch",
+        "//patches/rules_cc:windows_arm64_target_name.patch",
     ],
     version = "0.2.31",
 )
@@ -2178,6 +2179,7 @@ dx_pins.archive(
         "//patches/rules_ruby:windows_bundler_script.patch",
         "//patches/rules_ruby:native_gem_platform.patch",
         "//patches/rules_ruby:install_without_coverage.patch",
+        "//patches/rules_ruby:cc_toolchain_when_needed.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

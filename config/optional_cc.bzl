@@ -9,6 +9,7 @@ visibility([
     "@rules_dart//dart/private",
     "@rules_go//go/private",
     "@rules_java//java/bazel/rules",
+    "@rules_ruby//ruby/private",
     "@rules_zig//zig/private/...",
 ])
 

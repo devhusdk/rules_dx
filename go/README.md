@@ -80,8 +80,12 @@ cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it
 runs anything, so a package never builds without cgo by mistake.
 
-In a repository without C or C++ files, add this line to `MODULE.bazel` and run
-`dx init --apply` to use `cgo = True`. Without it, the target fails at analysis:
+On Windows the toolchains of rules_dx use the MSVC ABI, so `cgo = True` works
+there only with a gcc or clang toolchain with the GNU ABI that you register.
+
+In a repository without C or C++ files, Bazel uses no C++ toolchain, and
+`cgo = True` fails at analysis. To use it on Linux and macOS, or with your own
+toolchain on Windows, add this line to `MODULE.bazel` and run `dx init --apply`:
 
 ```starlark
 dx.tools(language = "cc")

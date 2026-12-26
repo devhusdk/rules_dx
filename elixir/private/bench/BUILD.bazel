@@ -15,7 +15,6 @@ elixir_app(
     app_description = "Writes Benchee results as dx-bench.json.",
     app_version = "0.0.0",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
-    visibility = ["//visibility:public"],
     deps = ["@dx_benchee//benchee"],
 )
 

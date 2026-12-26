@@ -7,7 +7,6 @@ package(default_visibility = ["//:__subpackages__"])
 julia_library(
     name = "DxBench",
     srcs = ["src/DxBench.jl"],
-    visibility = ["//visibility:public"],
 )
 
 real_source_target(

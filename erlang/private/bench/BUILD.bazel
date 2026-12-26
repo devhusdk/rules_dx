@@ -10,7 +10,6 @@ erlang_app(
     app_description = "Writes erlperf results as dx-bench.json.",
     app_version = "0.0.0",
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    visibility = ["//visibility:public"],
     deps = ["@dx_erlperf//:erlperf"],
 )
 

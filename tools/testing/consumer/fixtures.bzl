@@ -95,6 +95,7 @@ WITHOUT_CC_LANGS = [
     "go",
     "java",
     "kotlin",
+    "ruby",
     "scala",
     "zig",
 ]

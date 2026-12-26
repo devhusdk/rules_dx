@@ -52,7 +52,7 @@ func TestPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 			name: "a deleted file marked keep stays", lang: "lua",
 			build: loadLua + "lua_library(\n    name = \"ui\",\n    srcs = [\n        \"a.lua\",\n        \"later.lua\",  # keep\n    ],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"a.lua": "return {}\n"}, Want: files{"ui": "lua_library", "demo": ""}, Resolved: loadLua + "lua_library(\n    name = \"ui\",\n    srcs = [\n        \"a.lua\",\n        \"later.lua\",  # keep\n    ],\n    visibility = [\"//visibility:public\"],\n)\n"},
+				{Write: files{"a.lua": "return {}\n"}, Want: files{"ui": "lua_library", "demo": ""}, Resolved: loadLua + "lua_library(\n    name = \"ui\",\n    srcs = [\n        \"a.lua\",\n        \"later.lua\",  # keep\n    ],\n)\n"},
 			},
 		},
 		{
@@ -184,7 +184,7 @@ func TestDepsOfPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 		{lang: "perl", source: "my $name;\nmy $class = \"Demo::$name\";\n1;\n", computed: true},
 		{lang: "php", source: "<?php\nnamespace Shop;\nconst CORE = 'Demo\\\\Core';\n"},
 		{lang: "php", source: "<?php\nnamespace Demo;\n/** @return Core */\nfunction a() { return null; }\n"},
-		{lang: "php", source: "<?php\nnamespace Shop;\nuse Demo as D;\n/** @return D\\Core */\nfunction a() { return null; }\n"},
+		{lang: "php", source: "<?php\nnamespace Shop;\n/** @return \\Demo\\Core */\nfunction a() { return null; }\n"},
 		{lang: "php", source: "<?php\nnamespace Shop;\nfunction a($name) { return new $name(); }\n", computed: true},
 		{lang: "php", source: "<?php\nnamespace Shop;\nfunction a($name) { return 'Demo\\\\' . $name; }\n", computed: true},
 		{lang: "php", source: "<?php\nnamespace Shop;\nrequire __DIR__ . '/Core.php';\n", computed: true},

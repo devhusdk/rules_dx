@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,8 +165,10 @@ func TestGenerateReportsABinaryWithTheNameOfTheLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	args.File = file
-	if result := l.GenerateRules(args); len(result.Gen) != 0 || len(result.Empty) != 0 || !l.Failed() {
-		t.Errorf("gen = %d empty = %d failed = %v, want a failure and no change", len(result.Gen), len(result.Empty), l.Failed())
+	result := l.GenerateRules(args)
+	written := len(result.Gen) == 1 && result.Gen[0].Kind() == BinaryKind && slices.Equal(result.Gen[0].AttrStrings("srcs"), []string{"run.pl"})
+	if !written || len(result.Empty) != 0 || !l.Failed() {
+		t.Errorf("gen = %d empty = %d failed = %v, want a failure and only the binary as written", len(result.Gen), len(result.Empty), l.Failed())
 	}
 }
 

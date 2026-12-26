@@ -85,13 +85,13 @@ func mainOf(f *rule.File, r *rule.Rule, files []string) string {
 
 func isBinary(kind string) bool { return kind == BinaryKind || kind == benchKind }
 
-func claimedByBinary(owners *common.Owners, f *rule.File, files []string) map[string]bool {
+func claimedByProgram(owners *common.Owners, f *rule.File, files []string) map[string]bool {
 	claimed := owners.Where(func(o common.Owner) bool { return o.Ours() && isBinary(o.Kind) })
 	if f == nil {
 		return claimed
 	}
 	for _, r := range f.Rules {
-		if isBinary(r.Kind()) && r.Attr("main") == nil {
+		if (isBinary(r.Kind()) || r.Kind() == TestKind) && r.Attr("main") == nil {
 			claimed[mainOf(f, r, files)] = true
 		}
 	}
@@ -129,7 +129,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 }
 
 func packageSources(args language.GenerateArgs, owners *common.Owners) (srcs, tests []string) {
-	binary := claimedByBinary(owners, args.File, args.RegularFiles)
+	binary := claimedByProgram(owners, args.File, args.RegularFiles)
 	for _, name := range args.RegularFiles {
 		switch {
 		case !isSupported(name):

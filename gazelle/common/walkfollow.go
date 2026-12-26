@@ -96,7 +96,7 @@ func (t SourceTree) Tree(dir string, keep func(name string) bool) ([]string, err
 }
 
 func (t SourceTree) walk(dir string, nested bool, keep func(name string) bool) ([]string, error) {
-	if t.claimed(dir) {
+	if _, err := fs.Stat(t.FS, dir); errors.Is(err, fs.ErrNotExist) || t.claimed(dir) {
 		return nil, nil
 	}
 	var files []string

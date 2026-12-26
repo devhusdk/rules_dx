@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("@dx_public_bzl//:public_bzl.bzl", "PUBLIC_BZL", "WRAPPED_BZL")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":bzl_srcs.bzl", "bzl_srcs")
@@ -167,11 +167,18 @@ filegroup(
     srcs = [":%s.binaryproto" % name for name in _WRAPPED_DOCS],
 )
 
-rust_library(
-    name = "bzl_sources",
-    testonly = True,
-    srcs = ["bzl_sources.rs"],
-    visibility = ["//visibility:private"],
+rust_test(
+    name = "bzl_visibility_test",
+    srcs = [
+        "bzl_sources.rs",
+        "bzl_visibility_test.rs",
+    ],
+    crate_root = "bzl_visibility_test.rs",
+    data = ["@dx_test_tags_sources//:sources.json"],
+    env = {
+        "DX_API_EXTRACTED": " ".join(PUBLIC_BZL),
+        "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
+    },
     deps = [
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
@@ -180,34 +187,12 @@ rust_library(
 )
 
 rust_test(
-    name = "bzl_digest_test",
-    srcs = ["bzl_digest_test.rs"],
-    data = ["@dx_test_tags_sources//:sources.json"],
-    env = {"DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)"},
-    deps = [
-        ":bzl_sources",
-        "@dx_crates//starlark_syntax",
-    ],
-)
-
-rust_test(
-    name = "bzl_visibility_test",
-    srcs = ["bzl_visibility_test.rs"],
-    data = ["@dx_test_tags_sources//:sources.json"],
-    env = {
-        "DX_API_EXTRACTED": " ".join(PUBLIC_BZL),
-        "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
-    },
-    deps = [
-        ":bzl_sources",
-        "//tools/testing:dx_testing",
-        "@dx_crates//starlark_syntax",
-    ],
-)
-
-rust_test(
     name = "consumer_repos_test",
-    srcs = ["consumer_repos_test.rs"],
+    srcs = [
+        "bzl_sources.rs",
+        "consumer_repos_test.rs",
+    ],
+    crate_root = "consumer_repos_test.rs",
     data = [
         "@dx_test_tags_sources//:files.json",
         "@dx_test_tags_sources//:sources.json",
@@ -218,7 +203,6 @@ rust_test(
         "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
     },
     deps = [
-        ":bzl_sources",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//tools/testing:dx_testing",

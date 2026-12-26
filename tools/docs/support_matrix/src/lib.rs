@@ -115,7 +115,7 @@ pub struct Row {
     pub doc_not_applicable: BTreeMap<String, String>,
     pub families: Vec<String>,
     #[serde(default)]
-    pub gaps: BTreeMap<String, String>,
+    pub gaps: BTreeMap<String, Gap>,
     #[serde(default)]
     pub identity: Identity,
     pub name: String,
@@ -124,6 +124,13 @@ pub struct Row {
     pub section: String,
     pub title: String,
     pub workflows: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Gap {
+    #[serde(default)]
+    pub ours: Option<u64>,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

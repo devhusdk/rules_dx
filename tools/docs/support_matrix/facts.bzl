@@ -32,14 +32,14 @@ def _doc_not_applicable(name):
     return entry["not_applicable"] if entry else {}
 
 def column_problems(rows, quality, columns, gaps):
-    """Lists each language row whose bench, fuzz or dead_code column has neither a value nor a reason, and each dead_code tool that no lint or typecheck of the row runs."""
+    """Lists each column that the matrix shows for a row with neither a value nor a reason, and each dead_code tool that no lint or typecheck of the row runs."""
     problems = []
     for row in rows:
         name = row["name"]
-        if row["section"] == "languages":
-            for column, values in columns.items():
-                if not values.get(name) and not gaps.get(name, {}).get(column):
-                    problems.append("{} needs a {} value or gap(reason)".format(name, column))
+        shown = columns if row["section"] == "languages" else ["dead_code"] if row.get("families", [name]) else []
+        for column in shown:
+            if not columns[column].get(name) and not gaps.get(name, {}).get(column, {}).get("reason"):
+                problems.append("{} needs a {} value or gap(reason)".format(name, column))
         for tool, rules in columns["dead_code"].get(name, {}).items():
             on = [
                 family

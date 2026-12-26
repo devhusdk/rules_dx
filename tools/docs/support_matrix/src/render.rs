@@ -3,6 +3,8 @@ use core::fmt::Write as _;
 
 use crate::{Facts, Row, RowPlatforms};
 
+const ISSUES: &str = "https://github.com/devhusdk/rules_dx/issues";
+
 fn table(header: &[&str], rows: &[Vec<String>]) -> String {
     let mut out = format!("| {} |\n", header.join(" | "));
     writeln!(out, "|{}", " --- |".repeat(header.len())).unwrap_or_default();
@@ -320,9 +322,16 @@ fn dead_code_cell(row: &Row) -> String {
 }
 
 fn gap_cell(row: &Row, column: &str) -> String {
-    row.gaps
-        .get(column)
-        .map_or_else(|| "n/a".to_owned(), |reason| format!("none: {reason}"))
+    row.gaps.get(column).map_or_else(
+        || "n/a".to_owned(),
+        |gap| {
+            let issue = gap
+                .ours
+                .map(|number| format!(" ([#{number}]({ISSUES}/{number}))"))
+                .unwrap_or_default();
+            format!("none: {}{issue}", gap.reason)
+        },
+    )
 }
 
 fn quality_table(facts: &Facts) -> String {
@@ -412,7 +421,7 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str(
         "Each cell names the tool `dx lint`, `dx format`, or `dx typecheck` runs for that row, and the tool that builds its API docs. \
          A tool runs on every platform its row supports unless a note says otherwise. \
-         \"Dead code\" names the tool and the rules that report unused code, or says why there is none. It is `n/a` for a file format with no such rule here.\n\n",
+         \"Dead code\" names the tool and the rules that report unused code, or says why there is none.\n\n",
     );
     writeln!(
         out,
@@ -519,12 +528,13 @@ mod tests {
       "rows": [
         {"name": "go", "title": "Go", "section": "languages", "families": ["go"],
          "page": "languages/go.md",
-         "dead_code": {"govet": ["unusedresult", "unusedwrite"]}, "gaps": {"fuzz": "no fuzzer"}, "doc": "godoc", "doc_not_applicable": {"macos_arm64": "no godoc build"},
+         "dead_code": {"govet": ["unusedresult", "unusedwrite"]}, "gaps": {"fuzz": {"ours": 7, "reason": "no fuzzer"}}, "doc": "godoc", "doc_not_applicable": {"macos_arm64": "no godoc build"},
          "workflows": []},
         {"name": "cc_llvm", "title": "LLVM", "section": "compilers", "families": [],
          "identity": {"driver": "gnu", "coverage": ""},
          "workflows": []},
         {"name": "yaml", "title": "YAML", "section": "formats", "families": ["yaml"],
+         "gaps": {"dead_code": {"ours": null, "reason": "data"}},
          "workflows": []}
       ],
       "quality": {"go": {"lint": ["govet"], "format": ["gofumpt"], "typecheck": []},
@@ -567,7 +577,7 @@ mod tests {
         assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
-            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain; `macos_x86_64`: unknown | none | `go_bench` | none: no fuzzer |\n"),
+            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain; `macos_x86_64`: unknown | none | `go_bench` | none: no fuzzer ([#7](https://github.com/devhusdk/rules_dx/issues/7)) |\n"),
             "{page}"
         );
         assert!(
@@ -576,7 +586,7 @@ mod tests {
         );
         assert!(
             page.contains(
-                "| YAML | `yamllint` (not on `macos_arm64`: no build) | no | n/a | n/a | n/a |\n"
+                "| YAML | `yamllint` (not on `macos_arm64`: no build) | no | n/a | n/a | none: data |\n"
             ),
             "{page}"
         );

@@ -202,6 +202,9 @@ def support_matrix_facts_tests(name):
                         {"name": "a", "section": "languages"},
                         {"name": "b", "section": "languages"},
                         {"families": ["a"], "name": "c", "section": "formats"},
+                        {"name": "d", "section": "formats"},
+                        {"families": ["a"], "name": "e", "section": "targets"},
+                        {"families": [], "name": "f", "section": "targets"},
                     ],
                     {
                         "a": {"lint": ["linter"], "typecheck": ["compiler"]},
@@ -216,13 +219,18 @@ def support_matrix_facts_tests(name):
                         },
                         "fuzz": {},
                     },
-                    {"a": {"fuzz": "no fuzzer"}, "b": {"bench": ""}},
+                    {
+                        "a": {"fuzz": {"reason": "no fuzzer"}},
+                        "b": {"bench": {"reason": ""}},
+                        "d": {"dead_code": {"reason": "prose"}},
+                    },
                 ),
                 [
                     "b needs a bench value or gap(reason)",
                     "b needs a fuzz value or gap(reason)",
                     "b names linter for dead_code, which does not run for it",
                     "c names no dead_code rule of linter",
+                    "e needs a dead_code value or gap(reason)",
                 ],
             ),
             expect_equal(

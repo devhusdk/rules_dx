@@ -32,10 +32,10 @@ fn main() -> Result<(), String> {
     }
     let entries: Vec<String> = analyses
         .iter()
-        .map(|entry| format!("    \"{}\": {}", entry.0, entry.1))
+        .map(|entry| format!("\t\t\"{}\": {}", entry.0, entry.1))
         .collect();
     let document = format!(
-        "{{\n  \"ui.diagnostic.staticcheck\": false,\n  \"ui.diagnostic.analyses\": {{\n{}\n  }}\n}}\n",
+        "{{\n\t\"ui.diagnostic.staticcheck\": false,\n\t\"ui.diagnostic.analyses\": {{\n{}\n\t}}\n}}\n",
         entries.join(",\n")
     );
     io::stdout()

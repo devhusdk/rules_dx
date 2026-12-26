@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("//python:defs.bzl", "python_library")
 load("//tools/docs/python:defs.bzl", "python_doc_shard", "python_docs")
 load("//tools/docs/python:min_os_tests.bzl", "python_docs_min_os_test")
@@ -8,11 +9,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 package(
     default_testonly = True,
     default_visibility = VIS_TOOLS,
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = VIS_TOOLS + ["//tools/docs/python:__pkg__"],
 )
 
 exports_files(
@@ -88,4 +84,19 @@ python_docs_min_os_test(
     name = "newlib_min_os_docs_test",
     size = "small",
     target_under_test = ":newlib_min_os",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["guide.md"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["book.toml"],
 )

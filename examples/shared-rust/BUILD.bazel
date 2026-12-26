@@ -1,6 +1,7 @@
 load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cli/web_server:server.bzl", "javascript_web_server")
+load("//core:defs.bzl", "xml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -396,3 +397,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+xml_library(
+    name = "xml_files",
+    srcs = ["res/values/strings.xml"],
+)

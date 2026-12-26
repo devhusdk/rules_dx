@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:tag_probe.bzl", "tag_subject")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
 load("//typescript:defs.bzl", "typescript_library", "typescript_test")
@@ -82,9 +82,13 @@ field tagged_ts_test_upstream=dx:no-typecheck,manual,negative-fixture
     subjects = [":tags_subject"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["tsconfig.json"],
 )

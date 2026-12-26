@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
@@ -334,19 +334,23 @@ wasm_js_parity_tests(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "js_parity.bzl",
-        "raw_transition.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 no_coverage_options_test(
     name = "wasm_hello_browser_test_coverage_options_test",
     size = "small",
     target_under_test = ":wasm_hello_browser_test",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "js_parity.bzl",
+        "raw_transition.bzl",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["tsconfig.json"],
 )

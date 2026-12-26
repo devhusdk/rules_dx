@@ -1,11 +1,7 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_test")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//apple/tests:__pkg__"],
-)
 
 rust_test(
     name = "rust_simulator_test",
@@ -66,4 +62,10 @@ rust_test(
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

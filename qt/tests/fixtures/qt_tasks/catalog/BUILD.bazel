@@ -1,5 +1,5 @@
 load("@rules_dx//qt:defs.bzl", "qt_qml_module")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library", "starlark_library")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -15,8 +15,13 @@ qt_qml_module(
     visibility = _VISIBILITY,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["assets.json"],
 )

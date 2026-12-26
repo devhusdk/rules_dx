@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_config_test", "linked_config")
 
 package(
@@ -125,11 +125,14 @@ rust_test(
     }.items()
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    toml_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
         "clippy.toml",
         "crates/clippy.toml",
         "explicit/clippy.toml",

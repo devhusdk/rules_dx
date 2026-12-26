@@ -39,15 +39,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "cgo_tests.bzl",
-        "//go/tests/fixtures/bench:BUILD.bazel",
-        "//go/tests/fixtures/cgo:toolchain_test.bzl",
-        "//go/tests/fixtures/cgo:unsupported_tests.bzl",
-        "//go/tests/fixtures/errcheck:BUILD.bazel",
-        "//go/tests/fixtures/fuzz:BUILD.bazel",
-        "//go/tests/fixtures/golint:BUILD.bazel",
-        "//go/tests/fixtures/gotype:BUILD.bazel",
-        "//go/tests/fixtures/govet:BUILD.bazel",
-        "//go/tests/fixtures/testonly_binary:BUILD.bazel",
     ],
     tags = ["corpus"],
 )

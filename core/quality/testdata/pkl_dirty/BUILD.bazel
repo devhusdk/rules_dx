@@ -1,13 +1,10 @@
-load("//core:defs.bzl", "pkl_library")
+load("//core:defs.bzl", "pkl_library", "starlark_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 pkl_library(
@@ -18,4 +15,10 @@ pkl_library(
 pkl_library(
     name = "unused",
     srcs = ["unused.pkl"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

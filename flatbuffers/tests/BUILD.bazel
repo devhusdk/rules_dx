@@ -1,9 +1,9 @@
 # gazelle:ignore
 load("//cc:defs.bzl", "cc_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test", "codegen_shared_schema_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_conform_test", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
 load("//flatbuffers/private:conform.bzl", "flatbuffers_conform")
 load("//java:defs.bzl", "java_test")
@@ -259,18 +259,6 @@ flatbuffers_undeclared_rust_test(
     target_under_test = "//flatbuffers/tests/fixtures/lost:lost_rs_generated",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "failure_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//:__pkg__"],
-)
-
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
@@ -414,3 +402,18 @@ java_test(
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "failure_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)

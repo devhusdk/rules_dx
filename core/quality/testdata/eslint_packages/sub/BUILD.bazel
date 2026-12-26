@@ -1,14 +1,10 @@
 load("@aspect_rules_js//npm:defs.bzl", "npm_link_package")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//javascript:defs.bzl", "javascript_library")
 
 package(
     default_visibility = ["//core/quality/testdata:__subpackages__"],
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
 )
 
 npm_link_package(
@@ -34,8 +30,20 @@ javascript_library(
     tags = ["corpus"],
 )
 
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
 javascript_library(
     name = "javascript_files",
     testonly = True,
     srcs = ["eslint.config.mjs"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["package.json"],
 )

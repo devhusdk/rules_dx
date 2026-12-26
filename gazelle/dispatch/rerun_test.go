@@ -656,7 +656,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a binary leaves a deleted entry point of its own", lang: "python",
 			build: "python_binary(\n    name = \"main_bin\",\n    main = \"cli.py\",\n    deps = [\":cli\", \":main\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}},
+				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
 				{Remove: []string{"cli.py"}, Want: files{"cli": "", "main_bin.main": `"main.py"`, "main_bin.deps": `[":main"]`}},
 				{Remove: []string{"main.py"}, Want: files{"main": "", "main_bin": ""}},
 			},
@@ -1154,8 +1154,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a written binary that depends on another library stays", lang: "python",
 			build: "python_binary(\n    name = \"tool_bin\",\n    main = \"tool.py\",\n    deps = [\":wrapper\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "wrapper.py": "X = 1\n"}, Want: files{"wrapper": "python_library", "tool_bin.deps": `[":wrapper"]`}},
-				{Want: files{"tool_bin.deps": `[":wrapper"]`}},
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "wrapper.py": "X = 1\n"}, Want: files{"wrapper": "python_library", "tool_bin.deps": `[":wrapper"]`}, Notices: []string{`python_binary "tool_bin" in pkg/demo/BUILD.bazel lists :wrapper in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
+				{Want: files{"tool_bin.deps": `[":wrapper"]`}, Notices: []string{`python_binary "tool_bin" in pkg/demo/BUILD.bazel lists :wrapper in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
 			},
 		},
 		{
@@ -1253,8 +1253,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a binary keeps an entry point of its own", lang: "python",
 			build: "python_binary(\n    name = \"main_bin\",\n    main = \"cli.py\",\n    deps = [\":cli\", \":main\"],\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`, "main_bin.deps": `[":cli",":main"]`}},
-				{Replace: `main = "cli.py"`, New: `main = "src/main.py"`, Write: files{"src/main.py": ""}, Want: files{"main_bin.main": `"src/main.py"`, "main_bin.deps": `[":cli",":main"]`}},
+				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`, "main_bin.deps": `[":cli",":main"]`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
+				{Replace: `main = "cli.py"`, New: `main = "src/main.py"`, Write: files{"src/main.py": ""}, Want: files{"main_bin.main": `"src/main.py"`, "main_bin.deps": `[":cli",":main"]`}, Notices: []string{`python_binary "main_bin" in pkg/demo/BUILD.bazel lists :cli, :main in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}},
 			},
 		},
 		{

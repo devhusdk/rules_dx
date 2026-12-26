@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_private_out_dir_tests")
 
@@ -39,4 +40,9 @@ rust_test(
         "SAME_CRATE_SECOND": "$(rlocationpath :second)",
     },
     deps = ["//tools/testing:dx_testing"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,6 +1,6 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load(":tidy_logs.bzl", "tidy_logs")
 
 package(
@@ -9,16 +9,6 @@ package(
 )
 
 _TIDY_LOG_PLATFORMS = ["@platforms//os:linux"]
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "tidy_logs.bzl",
-    ],
-    tags = ["corpus"],
-)
 
 cc_library(
     name = "clang_tidy",
@@ -51,4 +41,13 @@ rust_test(
     tags = ["no-coverage"],
     target_compatible_with = _TIDY_LOG_PLATFORMS,
     deps = ["@rules_dx//tools/testing:dx_testing"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "tidy_logs.bzl",
+    ],
 )

@@ -8,7 +8,7 @@ rust_binary(
     name = "bench_run",
     testonly = True,
     srcs = ["bench_run.rs"],
-    visibility = ["//:__subpackages__"],
+    visibility = ["//visibility:public"],
     deps = ["//cli/bench_run:dx_bench_run"],
 )
 

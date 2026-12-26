@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_bench", "go_library")
 load("//tools/testing:bench_output.bzl", "dx_bench_output_test")
 
@@ -39,4 +40,9 @@ dx_bench_output_test(
         "BenchmarkParse allocs/op",
         "BenchmarkQuoted/name_\"x\"_\\y ns/op",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

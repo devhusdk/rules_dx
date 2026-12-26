@@ -1,6 +1,6 @@
 # gazelle:ignore
 load("//astro:defs.bzl", "astro_library", "astro_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
@@ -145,10 +145,7 @@ check_results_tests(
     owner = "pass_subject_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,5 +1,4 @@
-load("@rules_dx//core:defs.bzl", "latex_library", "typst_library")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "latex_library", "starlark_library", "typst_library")
 
 _PUBLIC = ["//visibility:public"]
 
@@ -31,8 +30,7 @@ latex_library(
     aspect_hints = ["//core/quality/tests/fixtures/prose-docs:docs_latexindent"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

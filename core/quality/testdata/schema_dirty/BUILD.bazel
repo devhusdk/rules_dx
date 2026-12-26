@@ -1,13 +1,10 @@
-load("//core:defs.bzl", "yaml_library")
+load("//core:defs.bzl", "starlark_library", "yaml_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 yaml_library(
@@ -15,4 +12,22 @@ yaml_library(
     srcs = ["dirty.yaml"],
     schemas = ["//core/quality/testdata:schema_check/schema.json"],
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = ["dirty.yaml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
 )

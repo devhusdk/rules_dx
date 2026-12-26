@@ -29,6 +29,7 @@ const (
 	pytestImport   = "pytest"
 	coverageImport = "coverage"
 
+	conftestImport = "conftest"
 	runfilesImport = "python.runfiles"
 )
 
@@ -85,7 +86,7 @@ func newLang() *pythonLang {
 	})}
 }
 
-func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != libraryKind {
 		return nil
 	}
@@ -102,10 +103,13 @@ func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 	}
 	var specs []resolve.ImportSpec
 	for _, src := range common.LocalSources(f, r, "srcs") {
-		if !strings.HasSuffix(src, ".py") || IsTestFile(src) || IsConftest(src) {
+		if !strings.HasSuffix(src, ".py") || IsTestFile(src) {
 			continue
 		}
 		p := path.Join(pkg, src)
+		if IsConftest(src) && !inPythonPackage(c, path.Dir(p)) {
+			specs = append(specs, conftestSpec(path.Dir(p)))
+		}
 		if root != "" {
 			var ok bool
 			if p, ok = strings.CutPrefix(p, root+"/"); !ok {
@@ -113,17 +117,24 @@ func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			}
 		}
 		module := strings.ReplaceAll(strings.TrimSuffix(p, ".py"), "/", ".")
-		if module == "__init__" {
+		if module == "__init__" || module == conftestImport {
 			continue
 		}
 		module = strings.TrimSuffix(module, ".__init__")
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
+	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
+		found := findModule(c, ix, ref)
+		if importsConftest(ref) && !found.HasOverride && len(found.Matches) == 0 {
+			found.Matches = nearestConftest(c, ix, r, from)
+		}
+		return found
+	}
 	if onlyImpliesCoverage(raw) {
 		lookup := spec.External
 		spec.External = func(name string) ([]label.Label, string) {
@@ -191,9 +202,36 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 	}
 }
 
+func importsConftest(ref common.ImportRef) bool {
+	return ref.Root == conftestImport && !ref.Relative
+}
+
+func conftestSpec(dir string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: "//" + strings.TrimPrefix(dir, ".") + ":" + conftestImport}
+}
+
+func nearestConftest(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) []resolve.FindResult {
+	for dir := range common.Ancestors(from.Pkg) {
+		matches := ix.FindRulesByImportWithConfig(c, conftestSpec(dir), languageName)
+		if len(matches) == 0 {
+			continue
+		}
+		importsItself := matches[0].Label.Equal(from) && !slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return !IsConftest(src) })
+		if importsItself {
+			return nil
+		}
+		return matches
+	}
+	return nil
+}
+
+func inPythonPackage(c *config.Config, dir string) bool {
+	return common.IsFile(c, path.Join(dir, "__init__.py"))
+}
+
 func packageDepth(c *config.Config, rel string) int {
 	depth := 0
-	for dir := rel; dir != "" && dir != "." && common.IsFile(c, path.Join(dir, "__init__.py")); dir = path.Dir(dir) {
+	for dir := rel; dir != "" && dir != "." && inPythonPackage(c, dir); dir = path.Dir(dir) {
 		depth++
 	}
 	return depth
@@ -297,6 +335,15 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	sort.Strings(sources)
+	depth := packageDepth(args.Config, args.Rel)
+	if d, ok := existingDepth(args.File, args.Rel); ok {
+		depth = d
+	}
+	pkgDotted := ""
+	if depth > 0 {
+		pkgDotted = strings.ReplaceAll(lastParts(args.Rel, depth), "/", ".")
+	}
+	rep.Adopt(adoption(args, pkgDotted))
 	ruff := ruffAt(args.Config)
 	var result language.GenerateResult
 	if ruff.bindsIn(args.Rel) {
@@ -307,14 +354,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return mergeStale(args, result)
 	}
 
-	depth := packageDepth(args.Config, args.Rel)
-	if d, ok := existingDepth(args.File, args.Rel); ok {
-		depth = d
-	}
-	pkgDotted := ""
-	if depth > 0 {
-		pkgDotted = strings.ReplaceAll(lastParts(args.Rel, depth), "/", ".")
-	}
 	inPackage := func(src string) bool { return depth > 0 && !IsTestFile(src) && !IsConftest(src) }
 	writes := packagePrograms{args: args, inPackage: inPackage, files: make(map[string]program, len(sources))}
 
@@ -459,7 +498,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 			kind = testKind
 			if !p.plain {
-				refs = append(slices.Clone(refs), common.ImportRef{Spec: pytestImport, Root: pytestImport}, common.ImportRef{Spec: coverageImport, Root: coverageImport, Optional: true, Implied: true})
+				refs = append(slices.Clone(refs), pytestRefs...)
 			}
 		}
 		r := rule.NewRule(kind, p.name)
@@ -474,7 +513,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if p.test && len(conftestDeps) > 0 {
 			r.SetAttr("deps", conftestDeps)
 		}
-		if slices.ContainsFunc(p.srcs, IsConftest) {
+		if slices.ContainsFunc(p.srcs, IsConftest) || !p.test && usesConftest(args.Config, args.Rel, refs) {
 			r.SetAttr("testonly", true)
 		}
 		if slices.Contains(p.srcs, "__init__.py") {
@@ -561,6 +600,26 @@ func conftestLabels(c *config.Config, rel string, sources []string) []string {
 	return labels
 }
 
+func usesConftest(c *config.Config, rel string, refs []common.ImportRef) bool {
+	return slices.ContainsFunc(refs, func(ref common.ImportRef) bool {
+		parts := strings.Split(ref.Spec, ".")
+		last := slices.Index(parts, conftestImport)
+		if last < 0 {
+			return false
+		}
+		module := parts[:last+1]
+		if _, mapped := common.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: strings.Join(module, ".")}, languageName); mapped {
+			return false
+		}
+		for root := range common.Ancestors(rel) {
+			if !inPythonPackage(c, root) && common.IsFile(c, path.Join(root, path.Join(module...)+".py")) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
 func keptSources(args language.GenerateArgs, existing *rule.Rule, held map[string]bool, srcs []string) []string {
 	if existing == nil {
 		return srcs
@@ -577,7 +636,7 @@ func keptSources(args language.GenerateArgs, existing *rule.Rule, held map[strin
 	return out
 }
 
-func dropLocalRefs(refs []common.ImportRef, srcs []string, pkgDotted string) []common.ImportRef {
+func localModules(srcs []string, pkgDotted string) []string {
 	var modules []string
 	for _, src := range srcs {
 		if !strings.HasSuffix(src, ".py") || strings.Contains(src, ":") {
@@ -589,6 +648,11 @@ func dropLocalRefs(refs []common.ImportRef, srcs []string, pkgDotted string) []c
 		}
 		modules = append(modules, module)
 	}
+	return modules
+}
+
+func dropLocalRefs(refs []common.ImportRef, srcs []string, pkgDotted string) []common.ImportRef {
+	modules := localModules(srcs, pkgDotted)
 	return slices.DeleteFunc(slices.Clone(refs), func(ref common.ImportRef) bool {
 		return slices.ContainsFunc(modules, func(m string) bool {
 			return ref.Spec == m || strings.HasPrefix(ref.Spec, m+".")

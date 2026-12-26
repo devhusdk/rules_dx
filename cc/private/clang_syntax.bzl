@@ -5,8 +5,9 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_syntax_select", "nvcc_syntax_source")
-load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_identity", "cc_toolchain_info")
+load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_identity", "cc_toolchain_info")
 load("//cc/private/toolchain:xcode.bzl", "XCODE_REPLAY_ATTRS", "xcode_replay")
+load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
 load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
@@ -694,7 +695,7 @@ clang_syntax_aspect = aspect(
         _nvcc_aspect,
         cc_header_language_aspect,
     ],
-    toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
+    toolchains = OPTIONAL_CC_TOOLCHAINS,
     attrs = XCODE_REPLAY_ATTRS | {
         "_policy": attr.label(
             default = "//config:workspace",

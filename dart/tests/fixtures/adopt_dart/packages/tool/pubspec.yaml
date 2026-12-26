@@ -1,8 +1,9 @@
-name: tool
-publish_to: none
-resolution: workspace
-environment:
-  sdk: ^3.13.0
+---
 dependencies:
   args: ^2.7.0
   greet: any
+environment:
+  sdk: ^3.13.0
+name: tool
+publish_to: none
+resolution: workspace

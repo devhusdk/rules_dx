@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "markdown_library", "starlark_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
@@ -118,4 +119,16 @@ test_suite(
     tests = [
         "@shared_consumer//:consumer_wasi_test",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    testonly = True,
+    srcs = ["README.md"],
 )

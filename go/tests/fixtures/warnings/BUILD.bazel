@@ -1,5 +1,5 @@
+load("//core:defs.bzl", "starlark_library")
 load("//core:failure_test.bzl", "failure_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 
 package(
@@ -38,9 +38,8 @@ go_test(
     warnings_as_errors = True,
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

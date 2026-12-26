@@ -22,13 +22,6 @@ python_binary(
     deps = [":dep"],
 )
 
-python_binary(
-    name = "undeclared",
-    srcs = ["user.py"],
-    main = "user.py",
-    tags = ["manual"],
-)
-
 declared_dep_test(
     name = "declared_dep_test",
     size = "small",
@@ -38,7 +31,7 @@ declared_dep_test(
 undeclared_dep_test(
     name = "undeclared_dep_test",
     size = "small",
-    target_under_test = ":undeclared",
+    src = "user.py",
 )
 
 instrumented_sources_test(

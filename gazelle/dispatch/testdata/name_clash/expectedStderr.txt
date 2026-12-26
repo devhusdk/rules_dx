@@ -5,8 +5,15 @@ dart/bin/tool.dart gets no dart_binary "tool" and is in no other target: existin
 go/taken/main.go gets no go_binary "taken" and is in no other target: existing filegroup "taken" in go/taken/BUILD.bazel has that name; rename or delete it to get the target
 java/taken/Tool.java gets no java_binary "Tool_bin": existing filegroup "Tool_bin" in java/taken/BUILD.bazel has that name; rename or delete it to get the target
 javascript/compiled/main.ts gets no typescript_binary "main_bin": existing javascript_binary "main_bin" in javascript/compiled/BUILD.bazel has that name; rename or delete it to get the target
+javascript/other_main/app.js gets no javascript_binary "app_bin": existing javascript_binary "app_bin" in javascript/other_main/BUILD.bazel has that name; rename or delete it to get the target
 javascript/planned/main.js gets no javascript_binary "main_bin": generated javascript_library "main_bin" (main_bin.js) has that name; rename one of the files
 javascript/taken/main.js gets no javascript_binary "main_bin": existing filegroup "main_bin" in javascript/taken/BUILD.bazel has that name; rename or delete it to get the target
+javascript/tool_taken/tool.js gets no javascript_binary "tool_bin": generated javascript_library "tool_bin" (tool_bin.js) has that name; rename one of the files
+julia/includes/plugins.jl gets no julia_binary "plugins_bin" and is in no other target: plugins.jl includes a file whose name is not a plain string; write the julia_binary by hand
+julia/includes/shared.jl gets no julia_binary "shared_bin" and is in no other target: shared.jl includes "../taken/tool.jl", which is not a file in the same folder; write the julia_binary by hand
+julia/other_main/app.jl gets no julia_binary "app_bin" and is in no other target: existing julia_binary "app_bin" in julia/other_main/BUILD.bazel has that name; rename or delete it to get the target
+julia/taken/tool.jl gets no julia_binary "tool_bin" and is in no other target: existing filegroup "tool_bin" in julia/taken/BUILD.bazel has that name; rename or delete it to get the target
+julia/two_mains/app_main.jl gets no julia_binary "app_main_bin" and is in no other target: generated julia_binary "app_main_bin" (julia/two_mains/app-main.jl) has that name; rename one of the files
 perl/other_main/app.pl gets no perl_binary "app_bin" and is in no other target: existing perl_binary "app_bin" in perl/other_main/BUILD.bazel has that name; rename or delete it to get the target
 perl/taken/tool.pl gets no perl_binary "tool_bin" and is in no other target: existing filegroup "tool_bin" in perl/taken/BUILD.bazel has that name; rename or delete it to get the target
 perl/two_mains/bin/app.pl gets no perl_binary "app_bin" and is in no other target: generated perl_binary "app_bin" (perl/two_mains/bin/app) has that name; rename one of the files
@@ -19,6 +26,8 @@ rust_without_manifest/src/bin/tool.rs gets no rust_binary "tool" and no rust_tes
 rust_without_manifest/src/bin/twice/main.rs gets no rust_binary "twice" and is in no other target: generated rust_binary "twice" (rust_without_manifest/src/bin/twice.rs) has that name; rename one of the files
 typescript/library_taken/main.ts gets no typescript_binary "main_bin": existing filegroup "main_bin" in typescript/library_taken/BUILD.bazel has that name; rename or delete it to get the target
 typescript/library_taken/main.ts gets no typescript_library "main" and is in no other target: existing filegroup "main" in typescript/library_taken/BUILD.bazel has that name; rename or delete it to get the target
+typescript/other_main/app.ts gets no typescript_binary "app_bin": existing typescript_binary "app_bin" in typescript/other_main/BUILD.bazel has that name; rename or delete it to get the target
 typescript/planned/main.ts gets no typescript_binary "main_bin": generated typescript_library "main_bin" (main_bin.ts) has that name; rename one of the files
 typescript/taken/main.ts gets no typescript_binary "main_bin": existing filegroup "main_bin" in typescript/taken/BUILD.bazel has that name; rename or delete it to get the target
+typescript/tool_taken/tool.ts gets no typescript_binary "tool_bin": generated typescript_library "tool_bin" (tool_bin.ts) has that name; rename one of the files
 python_binary "tool_bin" in python/gone_main/BUILD.bazel is broken: main file python/gone_main/tool.py does not exist; fix or delete the target

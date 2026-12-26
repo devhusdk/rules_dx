@@ -1,0 +1,43 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library")
+
+typescript_binary(
+    name = "main_bin",
+    srcs = ["main.ts"],
+    main = "main.ts",
+    tsconfig = "//typescript:tsconfig",
+)
+
+typescript_library(
+    name = "quoted",
+    srcs = ["quoted.ts"],
+    tsconfig = "//typescript:tsconfig",
+    visibility = ["//visibility:public"],
+)
+
+typescript_binary(
+    name = "serve_bin",
+    library = ":serve",
+    main = "serve.ts",
+)
+
+typescript_library(
+    name = "serve",
+    srcs = ["serve.ts"],
+    tsconfig = "//typescript:tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [":settings"],
+)
+
+typescript_library(
+    name = "settings",
+    srcs = ["settings.ts"],
+    tsconfig = "//typescript:tsconfig",
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "shell",
+    srcs = ["shell.ts"],
+    tsconfig = "//typescript:tsconfig",
+    visibility = ["//visibility:public"],
+)

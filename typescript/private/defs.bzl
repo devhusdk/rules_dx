@@ -194,8 +194,7 @@ def typescript_config(name, **kwargs):
 
 _TS_PROJECT_ATTR = {
     "ts_project": attr.label(
-        doc = "The private ts_project that compiles srcs; type checking and typed linting read it.",
-        mandatory = True,
+        doc = "The private ts_project that compiles srcs, if any; type checking and typed linting read it.",
         providers = [_TsConfigInfo],
     ),
 }
@@ -210,6 +209,17 @@ _typescript_binary_forward = dx_executable_forward_rule(
 )
 
 _TS_ENTRY_EXTS = {".ts": ".js", ".mts": ".mjs", ".cts": ".cjs"}
+
+def typescript_binary_library_rejection(srcs, main, compile_attrs):
+    """Returns the rejection for the attributes set next to library, or None."""
+    if srcs:
+        return "typescript_binary takes srcs or library, not both"
+    if main == None:
+        return "typescript_binary with library needs main, a source of the library"
+    unread = [name for name, value in compile_attrs.items() if value != None]
+    if unread:
+        return "typescript_binary with library compiles nothing; set these on the library: " + ", ".join(unread)
+    return typescript_entry_rejection("typescript_binary", main)
 
 def typescript_binary_rejection(srcs, entry):
     """Returns the rejection for a typescript_binary entry source, or None."""
@@ -230,12 +240,12 @@ def typescript_compiled_entry(main):
             return main[:-len(ext)] + out
     return None
 
-def typescript_binary_upstream_kwargs(name, entry, deps, data, kwargs):
+def typescript_binary_upstream_kwargs(project, entry, deps, data, kwargs):
     """Returns the private js_binary kwargs: args and data forwarded, env held back for the forwarder."""
     out = dx_binary_upstream_kwargs(kwargs, None)
     out.pop("aspect_hints", None)
     out["entry_point"] = ":" + typescript_compiled_entry(entry).lstrip(":")
-    out["data"] = [":" + name + "_ts_upstream"] + list(deps or []) + list(data or [])
+    out["data"] = [project] + list(deps or []) + list(data or [])
     return out
 
 def typescript_binary_forward_kwargs(data, kwargs):
@@ -249,19 +259,30 @@ def typescript_main(kind, name, main, srcs):
     """Returns main, inferred from the srcs of this package when unset."""
     return dx_infer_main(kind, name, main, srcs, [c for ext in _TS_ENTRY_EXTS for c in dx_main_candidates(name, ext)], srcs_only = True, own_files = True)
 
-def typescript_binary(name, *, srcs = None, main = None, deps = None, data = None, tsconfig = None, extends = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
-    """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main is name.ts, name.mts or name.cts, else the only src. tsconfig defaults to //:tsconfig and declaration is on by default. size is the size of the typecheck test."""
+def typescript_binary(name, *, srcs = None, main = None, library = None, deps = None, data = None, tsconfig = None, extends = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
+    """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main is name.ts, name.mts or name.cts, else the only src. With library, a typescript_library of this package, it compiles nothing and runs main as the library compiled it. tsconfig defaults to //:tsconfig and declaration is on by default. size is the size of the typecheck test."""
     srcs = list(srcs or [])
     rejection = typescript_binary_kwargs_rejection(kwargs)
     if rejection != None:
         fail(rejection)
-    _require_source_kinds("typescript_binary", srcs)
-    entry = typescript_main("typescript_binary", name, main, srcs)
-    rejection = typescript_binary_rejection(srcs, entry)
+    if library != None:
+        entry = main
+        rejection = typescript_binary_library_rejection(srcs, main, {
+            "declaration": declaration,
+            "deps": deps,
+            "extends": extends,
+            "transpiler": transpiler,
+            "tsconfig": tsconfig,
+        })
+    else:
+        _require_source_kinds("typescript_binary", srcs)
+        entry = typescript_main("typescript_binary", name, main, srcs)
+        rejection = typescript_binary_rejection(srcs, entry)
     if rejection != None:
         fail(rejection)
-    _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, None, kwargs, testonly = kwargs.get("testonly", None), size = size)
-    upstream_kwargs = typescript_binary_upstream_kwargs(name, entry, deps, data, kwargs)
+    if library == None:
+        _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, None, kwargs, testonly = kwargs.get("testonly", None), size = size)
+    upstream_kwargs = typescript_binary_upstream_kwargs(library or ":" + name + "_ts_upstream", entry, deps, data, kwargs)
     _js_binary(
         name = name + "_upstream",
         **upstream_kwargs,
@@ -270,7 +291,7 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
         name = name,
         upstream = name + "_upstream",
         srcs = srcs,
-        ts_project = name + "_ts_upstream",
+        ts_project = name + "_ts_upstream" if library == None else None,
         visibility = visibility,
         **typescript_binary_forward_kwargs(data, kwargs),
     )

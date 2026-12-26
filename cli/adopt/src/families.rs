@@ -793,6 +793,22 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_any_extension_of_a_language_turns_it_on() {
+        for (path, family) in [
+            ("schema/ping.avdl", "avro"),
+            ("schema/ping.avsc", "avro"),
+            ("lib/Greet.pm", "perl"),
+            ("t/greet.t", "perl"),
+        ] {
+            assert_eq!(
+                families_of([path]),
+                BTreeSet::from([family.to_owned()]),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
     fn qt_translations_are_not_typescript() {
         const LINGUIST: &str = "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n<TS/>\n";
         for (files, typescript) in [

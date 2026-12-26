@@ -1270,10 +1270,7 @@ dx_pins.data(
 dx_pins.pin(
     name = "dx_fortran_toolchains",
     build = "//fortran/private:flang.BUILD.bazel",
-    exec_aliases = [
-        "compiler_files",
-        "flang",
-    ],
+    exec_aliases = ["flang"],
     pins = "//fortran:pins.json",
 )
 dx_pins.pin(

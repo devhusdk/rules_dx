@@ -245,7 +245,6 @@
       "archives/dx_flatbuffers_rust"
     ],
     "fortran/pins.json": [
-      "archives/flang",
       "archives/flang_rt",
       "archives/rules_fortran",
       "cells"

@@ -29,14 +29,22 @@ def deployment_flags(minimum_os):
     """Returns the Flang flags that pin Mach-O objects to the macOS deployment target the C++ link uses."""
     return ["-mmacos-version-min=" + minimum_os]
 
+def target_flags(triple, modules_dir):
+    """Returns the Flang flags that compile for a target with its intrinsic modules.
+
+    Flang looks up an intrinsic module that another module uses a second time, by the path it found, so the working directory is an intrinsic directory too.
+    """
+    return ["--target=" + triple, "-fintrinsic-modules-path", modules_dir, "-fintrinsic-modules-path", "."]
+
 def _dx_fortran_toolchain_impl(ctx):
     compiler = ctx.executable.compiler
     archiver = ctx.executable.archiver
-    all_files = depset([compiler, archiver], transitive = [ctx.attr.compiler_files[DefaultInfo].files])
-    flags = []
+    modules = ctx.files.intrinsic_modules
+    all_files = depset([compiler, archiver] + modules)
+    flags = target_flags(ctx.attr.target_triple[0], modules[0].dirname)
     if target_is_macos(ctx):
         xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
-        flags = deployment_flags(str(xcode_config.minimum_os_for_platform_type(apple_common.platform_type.macos)))
+        flags += deployment_flags(str(xcode_config.minimum_os_for_platform_type(apple_common.platform_type.macos)))
     info = FortranToolchainInfo(**toolchain_fields(compiler, archiver, all_files, ctx.attr.runtime[CcInfo], flags))
     return [platform_common.ToolchainInfo(fortran = info), info]
 
@@ -46,8 +54,9 @@ dx_fortran_toolchain = rule(
     attrs = {
         "archiver": attr.label(mandatory = True, allow_single_file = True, executable = True, cfg = "exec", doc = "llvm-ar."),
         "compiler": attr.label(mandatory = True, allow_single_file = True, executable = True, cfg = "exec", doc = "The Flang driver."),
-        "compiler_files": attr.label(mandatory = True, allow_files = True, cfg = "exec", doc = "Files the Flang driver reads."),
+        "intrinsic_modules": attr.label(mandatory = True, allow_files = [".mod"], doc = "The target's intrinsic modules, all in one directory."),
         "runtime": attr.label(mandatory = True, providers = [CcInfo], doc = "The flang-rt cc_library."),
+        "target_triple": attr.string_list(mandatory = True, doc = "The one LLVM triple that Flang compiles for."),
         "_macos": macos_os_attr(),
         "_xcode_config": attr.label(default = configuration_field(fragment = "apple", name = "xcode_config_label")),
     },

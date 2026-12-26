@@ -37,7 +37,9 @@ mod tests {
         for line in &lines {
             let fields: Vec<&str> = line.split(' ').collect();
             let &[lang, test, platform, issue, ref differences @ ..] = fields.as_slice() else {
-                out.push(format!("want '<lang> <test> <platform> #<issue>': {line}"));
+                out.push(format!(
+                    "want '<lang> identical_test <platform> #<issue> <difference>...': {line}"
+                ));
                 continue;
             };
             if issue
@@ -56,7 +58,10 @@ mod tests {
                 }
             }
             let named = sometimes.map_or(&[][..], |rest| split_at_word(rest, "because").0);
-            if differences.is_empty() == (test == "identical_test")
+            if test != "identical_test" {
+                out.push(format!("only identical_test may be pending: {line}"));
+            }
+            if differences.is_empty()
                 || !always.iter().chain(named).all(|difference| {
                     difference
                         .split_once(':')
@@ -64,17 +69,13 @@ mod tests {
                 })
             {
                 out.push(format!(
-                    "want <mnemonic>:<end of the file name> for identical_test only: {line}"
+                    "want <mnemonic>:<end of the file name> for each difference: {line}"
                 ));
             }
             let Some(known) = platforms.get(lang).and_then(Value::as_array) else {
                 out.push(format!("unknown language in: {line}"));
                 continue;
             };
-            if !entries.iter().any(|entry| entry["capability"] == test) {
-                out.push(format!("unknown test in: {line}"));
-                continue;
-            }
             if platform != "*"
                 && !known
                     .iter()
@@ -119,17 +120,14 @@ mod tests {
 
     fn manifest() -> Value {
         json!({
-            "platforms": {"go": ["linux_x86_64", "macos_arm64"], "msix": ["windows_x86_64"], "qt": []},
+            "platforms": {"go": ["linux_x86_64", "macos_arm64"], "msix": ["windows_x86_64"], "qt": ["linux_x86_64", "macos_arm64"]},
             "entries": [
-                {"lang": "go", "capability": "pass_test", "platform": "linux_x86_64", "status": "pending"},
-                {"lang": "go", "capability": "pass_test", "platform": "macos_arm64", "status": "run"},
-                {"lang": "go", "capability": "coverage_test", "platform": "linux_x86_64", "status": "pending"},
-                {"lang": "go", "capability": "coverage_test", "platform": "macos_arm64", "status": "pending"},
                 {"lang": "go", "capability": "identical_test", "platform": "linux_x86_64", "status": "pending"},
-                {"lang": "go", "capability": "fail_test", "platform": "linux_x86_64", "status": "n/a"},
-                {"lang": "go", "capability": "fail_test", "platform": "macos_arm64", "status": "n/a"},
+                {"lang": "go", "capability": "identical_test", "platform": "macos_arm64", "status": "run"},
+                {"lang": "go", "capability": "pass_test", "platform": "linux_x86_64", "status": "run"},
                 {"lang": "msix", "capability": "identical_test", "platform": "windows_x86_64", "status": "pending"},
-                {"lang": "qt", "capability": "build_test", "platform": "*", "status": "pending"},
+                {"lang": "qt", "capability": "identical_test", "platform": "linux_x86_64", "status": "pending"},
+                {"lang": "qt", "capability": "identical_test", "platform": "macos_arm64", "status": "pending"},
             ],
         })
     }
@@ -141,19 +139,20 @@ mod tests {
     #[test]
     fn valid_lines_pass() {
         assert_eq!(
-            problems("\ngo pass_test linux_x86_64 #1\n", &manifest()).len(),
-            0
+            problems(
+                "\ngo identical_test linux_x86_64 #1 Make:.o\nqt identical_test * #1 Make:.o\n",
+                &manifest()
+            ),
+            Vec::<String>::new()
         );
     }
 
     #[test]
-    fn coverage_test_line_passes() {
-        assert_eq!(problems("\ngo coverage_test * #1\n", &manifest()).len(), 0);
-    }
-
-    #[test]
-    fn star_line_for_empty_platform_language_passes() {
-        assert_eq!(problems("\nqt build_test * #1\n", &manifest()).len(), 0);
+    fn a_line_of_another_test_fails() {
+        assert_eq!(
+            problems("go pass_test linux_x86_64 #1 Make:.o", &manifest())[0],
+            "only identical_test may be pending: go pass_test linux_x86_64 #1 Make:.o"
+        );
     }
 
     #[test]
@@ -167,7 +166,6 @@ mod tests {
         assert!(bad(&format!("{line} Make")));
         assert!(bad(&format!("{line} Make:")));
         assert!(bad(&format!("{line} :.o")));
-        assert!(bad("go pass_test linux_x86_64 #1 Make:.o"));
     }
 
     #[test]
@@ -197,19 +195,22 @@ mod tests {
 
     #[test]
     fn invalid_lines_fail() {
-        assert!(bad(
-            "\ngo pass_test macos_arm64 #1\ngo pass_test linux_x86_64 #1\n"
-        ));
-        assert!(bad(
-            "\ngo pass_test linux_x86_64 #1\ngo pass_test linux_x86_64 #1\n"
-        ));
-        assert!(bad("\ngo pass_test linux_x86_64\n"));
-        assert!(bad("\ngo pass_test linux_x86_64 #\n"));
-        assert!(bad("\ngo pass_test linux_x86_64 later\n"));
-        assert!(bad("\nzig pass_test * #1\n"));
-        assert!(bad("\ngo run_test * #1\n"));
-        assert!(bad("\ngo pass_test windows_x86_64 #1\n"));
-        assert!(bad("\ngo fail_test linux_x86_64 #1\n"));
-        assert!(bad("\ngo pass_test * #1\ngo pass_test linux_x86_64 #1\n"));
+        let good = "go identical_test linux_x86_64 #1 Make:.o";
+        assert!(!bad(good));
+        assert!(bad(&format!("{good}\n{good}")));
+        assert!(bad(&format!(
+            "msix identical_test windows_x86_64 #1 Make:.o\n{good}"
+        )));
+        for line in [
+            "go identical_test linux_x86_64",
+            "go identical_test linux_x86_64 # Make:.o",
+            "go identical_test linux_x86_64 later Make:.o",
+            "zig identical_test * #1 Make:.o",
+            "go identical_test windows_x86_64 #1 Make:.o",
+            "go identical_test macos_arm64 #1 Make:.o",
+            "qt identical_test * #1 Make:.o\nqt identical_test linux_x86_64 #1 Make:.o",
+        ] {
+            assert!(bad(line), "{line}");
+        }
     }
 }

@@ -777,14 +777,27 @@ fn accept_takes_no_file() {
 }
 
 #[test]
-fn a_named_scope_is_an_error() {
+fn a_scope_in_a_workspace_without_sets_is_never_clean() {
     let harness = hubless("scope");
     for family in ["security", "license"] {
-        let (code, out) = audit(&harness, &clean_runner(), &[family, "//app/..."]);
+        let (code, out) = audit(&harness, &clean_runner(), &[family, "crates"]);
+        let (name, message) = error_event(&out);
         assert_eq!(
-            (code, error_event(&out).0.as_str()),
+            (code, name.as_str()),
             (2i32, ErrorCode::InvalidArguments.name()),
             "{family}: {out}"
+        );
+        assert!(message.starts_with("no dependency sets: "), "{message}");
+        let (target_code, target_out) = audit(&harness, &clean_runner(), &[family, "//app:app"]);
+        assert_eq!(target_code, 0i32, "{family}: {target_out}");
+        assert_eq!(
+            notices(&target_out),
+            [(
+                "audit_not_checked".to_owned(),
+                "no findings; not checked: targets that use no lock file of a dependency set: //app:app"
+                    .to_owned()
+            )],
+            "{family}: {target_out}"
         );
     }
 }

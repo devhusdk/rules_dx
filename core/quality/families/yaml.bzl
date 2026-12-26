@@ -32,6 +32,8 @@ _CFG = real_config(
 
 MEMBER = real_member(_CFG)
 
+YAMLFMT_MEMBER = real_member(_CFG, ["real_yaml_format"])
+
 real_yaml_format_aspect = real_make_aspect(_CFG, "real_yaml_format")
 
 real_yaml_lint_aspect = real_make_aspect(_CFG, "real_yaml_lint")

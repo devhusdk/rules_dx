@@ -1,7 +1,9 @@
 package dispatch
 
 import (
+	"context"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -9,6 +11,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 )
 
@@ -55,6 +58,82 @@ func TestGenerateStopsBeforeARuleGoesWithABrokenLink(t *testing.T) {
 			l.GenerateRules(args)
 			if got := common.Messages(l.errors); !slices.Equal(got, tc.want) {
 				t.Errorf("errors = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBrokenManifestIsReportedOncePerRun(t *testing.T) {
+	for _, tc := range []struct {
+		name, folder string
+		files        map[string]string
+		packages     []string
+		want         string
+	}{
+		{
+			name:   "lock is a folder",
+			folder: "pnpm-lock.yaml",
+			files: map[string]string{
+				"tsconfig.json": "{}\n",
+				"package.json":  "{}\n", "app.js": "", "lib.ts": "",
+				"apps/api/package.json": "{}\n", "apps/api/app.js": "", "apps/api/lib.ts": "",
+				"apps/web/package.json": "{}\n", "apps/web/app.js": "", "apps/web/lib.ts": "",
+				"libs/core/package.json": "{}\n", "libs/core/app.js": "", "libs/core/lib.ts": "",
+			},
+			packages: []string{"", "apps/api", "apps/web", "libs/core"},
+			want:     "is a directory; make this file readable or correct it, then run Gazelle again (pnpm-lock.yaml)",
+		},
+		{
+			name: "package.json above Jest tests",
+			files: map[string]string{
+				"tsconfig.json": "{}\n",
+				"package.json":  "{",
+				"a/app.test.js": "", "a/lib.test.ts": "",
+				"b/app.test.js": "", "b/lib.test.ts": "",
+			},
+			packages: []string{"", "a", "b"},
+			want:     "unexpected end of JSON input; make this file readable or correct it, then run Gazelle again (package.json)",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := freshConfig(t.TempDir())
+			fixture.WriteAll(t, c.RepoRoot, tc.files)
+			if tc.folder != "" {
+				if err := os.Mkdir(filepath.Join(c.RepoRoot, tc.folder), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			langs := append(composedLanguages(), &dispatchLang{})
+			for _, lang := range langs {
+				common.MustAs[language.LifecycleManager](lang).Before(context.Background())
+			}
+			common.CacheDirs(c)
+			for _, rel := range tc.packages {
+				pkg := c
+				if rel != "" {
+					pkg = c.Clone()
+				}
+				var regular []string
+				for file := range tc.files {
+					if path.Dir(file) == path.Clean(rel) {
+						regular = append(regular, path.Base(file))
+					}
+				}
+				slices.Sort(regular)
+				for _, lang := range langs {
+					lang.Configure(pkg, rel, nil)
+				}
+				for _, lang := range langs {
+					lang.GenerateRules(language.GenerateArgs{Config: pkg, Dir: filepath.Join(c.RepoRoot, rel), Rel: rel, RegularFiles: regular})
+				}
+			}
+			_, errOut := stubExit(t)
+			for _, lang := range langs {
+				common.MustAs[language.LifecycleManager](lang).AfterResolvingDeps(context.Background())
+			}
+			want := "Generation failed:\n//: cannot read the manifest: " + tc.want + "\n"
+			if errOut.String() != want {
+				t.Errorf("stderr = %q, want %q", errOut.String(), want)
 			}
 		})
 	}

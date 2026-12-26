@@ -35,7 +35,7 @@ pub use self::lock_files::{
 };
 pub use self::members::{cabal_packages, locked_members};
 pub use self::npm::{PnpmLayout, npm_ignore_workspace, pnpm_layout};
-pub use self::selectors::{owning_sets, resolve};
+pub use self::selectors::{Selectors, owning_sets, resolve, select, split_selectors};
 pub use self::types::{
     DependencySet, DependencySetsError, Registry, RepoHub, ResolvedSet, ResolvedTarget, Selection,
     UnreadCargo,

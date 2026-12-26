@@ -301,8 +301,8 @@ def _check_shared(name, targets):
     )
 
 def _check_wrapped(name, row, targets):
-    """Checks that a macro of _wraps declares only its target, with the kind of its name and every attribute."""
-    kinds = {target: rule["kind"] for target, rule in targets.items()}
+    """Checks that a macro of _wraps declares only its target, with the kind of its name and every attribute, next to its check targets."""
+    kinds = {target: rule["kind"] for target, rule in targets.items() if "dx-check" not in rule["tags"]}
     return expect_equal(
         name + ": the macro declares one target of its own kind with every attribute",
         {"attrs": {attr: _plain(targets[name].get(attr)) for attr in row.kwargs}, "kinds": kinds},

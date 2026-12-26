@@ -205,7 +205,7 @@ func inheritedExternal(c *config.Config) *externalIndex {
 	return idx
 }
 
-func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
+func ConfigureExternal(c *config.Config, rel string, f *rule.File) []GenerationError {
 	parent := inheritedExternal(c)
 	if parent != nil && parent.rel == rel {
 		return nil
@@ -236,17 +236,15 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		sources[eco] = list
 	}
-	unread := map[string]string{}
+	unread := map[string]*ManifestError{}
 	ecos := slices.Sorted(maps.Keys(externalParsers))
 	for _, eco := range ecos {
 		parser := externalParsers[eco]
 		unreadable := func(err error) {
-			file := path.Join(rel, parser.Discover)
-			if failed := (*ManifestError)(nil); errors.As(err, &failed) {
-				file, err = failed.Path, failed.Err
-			}
-			unread[eco] = fmt.Sprintf("cannot read the manifest: %v; make this file readable or correct it, then run Gazelle again (%s)", pathCause(err), file)
-			set(eco, []externalSource{{Path: file, Unread: unread[eco]}}, false)
+			failed := &ManifestError{Path: path.Join(rel, parser.Discover), Err: err}
+			errors.As(err, &failed)
+			unread[eco] = failed
+			set(eco, []externalSource{{Path: failed.Path, Unread: failed.Error()}}, false)
 		}
 		if rel != "" && parser.Below != nil {
 			below, err := parser.Below(c, rel)
@@ -275,7 +273,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		if len(here) > 0 || inModule && parser.Tag.Hub == "" {
 			continue
 		}
-		found, err := hasManifest(c, relPath)
+		found, err := HasManifest(c, relPath)
 		if err != nil {
 			unreadable(err)
 		}
@@ -299,7 +297,10 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		known.add(eco, src)
 		set(eco, []externalSource{src}, false)
 	}
-	var errs []string
+	var errs []GenerationError
+	fail := func(format string, args ...any) {
+		errs = append(errs, GenerationError{Package: InPackage(rel), Message: fmt.Sprintf("dx_external: //%s: ", rel) + fmt.Sprintf(format, args...)})
+	}
 	declared := map[string]bool{}
 	if f != nil {
 		for _, d := range f.Directives {
@@ -308,19 +309,19 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			}
 			fields := strings.Fields(d.Value)
 			if len(fields) < 2 || len(fields) > 3 {
-				errs = append(errs, fmt.Sprintf("dx_external: //%s: malformed # gazelle:dx_external %s; want <ecosystem> <path|off> [<repo>]", rel, d.Value))
+				fail("malformed # gazelle:dx_external %s; want <ecosystem> <path|off> [<repo>]", d.Value)
 				continue
 			}
 			eco, file := fields[0], fields[1]
 			parser, ok := externalParsers[eco]
 			if !ok {
-				errs = append(errs, fmt.Sprintf("dx_external: //%s: unsupported ecosystem %q; supported: %s", rel, eco, strings.Join(ecos, ", ")))
+				fail("unsupported ecosystem %q; supported: %s", eco, strings.Join(ecos, ", "))
 				continue
 			}
 			repo := parser.DefaultRepo
 			if len(fields) == 3 {
 				if parser.DefaultRepo == "" {
-					errs = append(errs, fmt.Sprintf("dx_external: //%s: ecosystem %s takes no repo; its repos are named from module paths", rel, eco))
+					fail("ecosystem %s takes no repo; its repos are named from module paths", eco)
 					continue
 				}
 				repo = fields[2]
@@ -332,7 +333,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			declared[eco] = true
 			if file == "off" {
 				if len(fields) == 3 {
-					errs = append(errs, fmt.Sprintf("dx_external: //%s: malformed # gazelle:dx_external %s; off takes no repo", rel, d.Value))
+					fail("malformed # gazelle:dx_external %s; off takes no repo", d.Value)
 				}
 				set(eco, list, true)
 				continue
@@ -341,7 +342,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			abs := filepath.Join(c.RepoRoot, filepath.FromSlash(relPath))
 			manifest, err := loadExternal(parser, abs, relPath)
 			if err != nil {
-				errs = append(errs, fmt.Sprintf("dx_external: //%s: %s %s: %v", rel, eco, relPath, err))
+				fail("%s %s: %v", eco, relPath, err)
 				set(eco, list, true)
 				continue
 			}
@@ -349,7 +350,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			if len(fields) == 2 {
 				tagged, problem := taggedAt(c, eco, relPath)
 				if problem != "" {
-					errs = append(errs, fmt.Sprintf("dx_external: //%s: cannot tell the hub of %s: %s; or write the hub after the path in the dx_external line", rel, relPath, problem))
+					fail("cannot tell the hub of %s: %s; or write the hub after the path in the dx_external line", relPath, problem)
 					set(eco, list, true)
 					continue
 				}
@@ -361,8 +362,8 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 	}
 	for _, eco := range ecos {
-		if unread[eco] != "" && !declared[eco] {
-			errs = append(errs, fmt.Sprintf("dx_external: //%s: %s", rel, unread[eco]))
+		if failed := unread[eco]; failed != nil && !declared[eco] {
+			errs = append(errs, GenerationError{Package: failed.Package(), Message: failed.Error()})
 		}
 	}
 	c.Exts[ExternalDirective] = &externalIndex{rel: rel, sources: sources, directed: directed, known: known}

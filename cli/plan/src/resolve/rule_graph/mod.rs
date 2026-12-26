@@ -12,8 +12,10 @@ mod direct_inputs;
 mod kinds;
 mod languages;
 mod load;
+mod offline;
 mod ownership;
 mod platform_rounds;
+mod probe;
 mod reach;
 mod records;
 mod rule_selection;
@@ -28,9 +30,12 @@ pub use direct_inputs::{
     UsedRepositories, UsedRepositoriesError, Visit, direct_inputs, used_repositories,
 };
 pub use languages::languages_in_scope;
+pub(crate) use offline::OFFLINE_FLAG;
+pub use offline::{OfflineScope, resolve_offline};
 pub use platform_rounds::{PlatformRound, platform_rounds};
-pub(crate) use scope::is_pattern;
+pub use scope::is_pattern;
 pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
+use unloaded::LoadErrors;
 pub(crate) use unloaded::broken_packages;
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
@@ -61,7 +66,7 @@ pub fn query_flags() -> &'static [String] {
             .join(",");
         vec![
             "--keep_going".to_owned(),
-            "--repository_disable_download".to_owned(),
+            OFFLINE_FLAG.to_owned(),
             "--output=streamed_jsonproto".to_owned(),
             format!("{ATTRS_FLAG}{attrs}"),
             "--noproto:default_values".to_owned(),
@@ -91,6 +96,7 @@ pub struct RuleGraph {
 
 #[derive(Debug)]
 struct Unloaded {
+    errors: LoadErrors,
     expression: String,
     failure: QueryFailure,
     packages: BTreeSet<String>,

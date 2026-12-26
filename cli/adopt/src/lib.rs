@@ -37,7 +37,7 @@ pub use avro_cpp::plan_avro_cpp;
 pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
 pub use configs::{detected, selected_tools};
 pub use error::AdoptError;
-pub use exclude::excluded_scopes;
+pub use exclude::{excluded_scopes, packages_in};
 pub use families::{
     FileSnapshot, QualityMarks, SnapshotHandle, consumer_quality_marks, content_marks,
     detected_families, families_of, file_extensions, owned_quality_marks, project_quality_marks,

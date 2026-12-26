@@ -17,7 +17,7 @@ type npmManifest struct {
 }
 
 func npmBelow(c *config.Config, rel string) (bool, error) {
-	if locked, err := hasManifest(c, path.Join(rel, npmLockFile)); locked || err != nil {
+	if locked, err := HasManifest(c, path.Join(rel, npmLockFile)); locked || err != nil {
 		return locked, err
 	}
 	return IsPnpmWorkspaceMember(c, rel)

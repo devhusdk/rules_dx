@@ -94,8 +94,10 @@ def check_targets_tests(name):
         stub_target(name = name, **kwargs)
 
     dx_fuzz_test(name = name + "_fuzz", binary_rule = _fuzz_binary, binary_kwargs = {}, tags = ["gpu", "manual"])
+    dx_fuzz_test(name = name + "_named_fuzz", binary_rule = _fuzz_binary, binary_kwargs = {}, tags = ["dx-fuzz", "gpu", "manual"])
     dx_fuzz_runner(name = name + "_tagged_fuzz", fuzz = ":" + name + "_fuzz", tags = ["dx-fuzz", "gpu", "manual"])
     fuzz_owner = name + "_fuzz_bin"
+    named_owner = name + "_named_fuzz_bin"
     bench = _declared(_bench, tags = ["manual"])
     min_os = _declared(_MACROS["a library"], min_os = _IOS)
     starlark_test(
@@ -117,7 +119,8 @@ def check_targets_tests(name):
             expect_equal("the private upstream target gets no owner tag", ["manual"], _tags(_declared(_MACROS["a library"]), "x_upstream")),
             expect_equal("both targets of a min_os library are owners", (["dx-has-checks", "manual"], ["dx-has-checks"]), (_tags(min_os, "x"), _tags(min_os, "x_min_os"))),
             expect_equal("a fuzz binary leads to its public name", ["dx-has-checks", "dx-public-" + name + "_fuzz", "gpu", "manual"], _tags(fuzz, fuzz_owner)),
-            expect_equal("the check targets of a fuzz binary", _want(owner = fuzz_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_fuzz", "gpu"]), _checks(fuzz)),
+            expect_equal("the check targets of the fuzz binaries", _want(owner = fuzz_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_fuzz", "gpu"]) | _want(owner = named_owner, tags = ["dx-manual-owner", "dx-public-" + name + "_named_fuzz", "gpu"]), _checks(fuzz)),
+            expect_equal("dx fuzz does not find a binary whose fuzz test names dx-fuzz itself", ["dx-has-checks", "dx-public-" + name + "_named_fuzz", "gpu", "manual"], _tags(fuzz, named_owner)),
             expect_equal("a fuzz runner has the tags of its fuzz test", ["gpu", "manual"], sorted(native.existing_rule(name + "_fuzz_run")["tags"])),
             expect_equal("dx fuzz does not find a runner whose fuzz test names dx-fuzz itself", ["gpu", "manual"], sorted(native.existing_rule(name + "_tagged_fuzz_run")["tags"])),
             expect_equal("a bench binary leads to its public name", ["dx-has-checks", "dx-public-x", "manual"], _tags(bench, "x_bin")),

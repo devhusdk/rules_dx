@@ -32,6 +32,11 @@ copy_file(
 )
 
 exports_files(
+    ["testdata/shebang_cases.json"],
+    visibility = ["//core/quality/adapter/preflight:__pkg__"],
+)
+
+exports_files(
     [
         "dotnet_namespaces.txt",
         "fsharp_core_namespaces.txt",
@@ -185,6 +190,7 @@ go_test(
     data = [
         "testdata/intended_manifest.json",
         "testdata/intended_manifest_failed.json",
+        "testdata/shebang_cases.json",
     ],
     embed = [":common"],
     deps = [

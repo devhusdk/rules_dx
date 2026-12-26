@@ -1,4 +1,5 @@
 use dx_error::{DxError, Location};
+use dx_path::pattern::pattern_covers;
 
 use crate::error::path_problem;
 use crate::source_tree::SourceTree;
@@ -64,6 +65,25 @@ pub fn excluded_scopes(tree: &SourceTree) -> Result<Vec<String>, DxError> {
     Ok(scopes)
 }
 
+#[inline]
+pub fn packages_in(tree: &SourceTree, scopes: &[String]) -> Result<Vec<String>, DxError> {
+    let builds = tree
+        .build_files()
+        .map_err(|error| path_problem(tree.root(), &error))?;
+    let mut packages: Vec<String> = builds
+        .iter()
+        .map(|build| build.rel.rsplit_once('/').map_or("", |(folder, _)| folder))
+        .filter(|package| {
+            let label = format!("//{package}:BUILD");
+            scopes.iter().any(|scope| pattern_covers(scope, &label))
+        })
+        .map(str::to_owned)
+        .collect();
+    packages.sort();
+    packages.dedup();
+    Ok(packages)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +118,26 @@ mod tests {
         ] {
             assert_eq!(scopes(files).unwrap(), want, "{files:?}");
         }
+    }
+
+    #[test]
+    fn the_packages_in_a_scope_include_its_subfolders() {
+        let root = tempdir("dx-exclude-packages-");
+        for rel in [
+            "BUILD.bazel",
+            "old/BUILD",
+            "old/BUILD.bazel",
+            "old/sub/BUILD.bazel",
+            "old/src/a.py",
+            "older/BUILD.bazel",
+        ] {
+            write(root.path(), rel, "").unwrap();
+        }
+        let packages = |scope: &str| {
+            packages_in(&SourceTree::settled(root.path()), &[scope.to_owned()]).unwrap()
+        };
+        assert_eq!(packages("//old/..."), ["old", "old/sub"]);
+        assert_eq!(packages("//gone/..."), [""; 0]);
     }
 
     #[test]

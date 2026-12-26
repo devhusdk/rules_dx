@@ -1,8 +1,6 @@
 use super::*;
-use crate::failure::Failure;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::discover;
-use dx_error::code::ErrorCode;
 use dx_plan::resolve::QueryResult;
 use dx_test_scratch::{TempDir, tempdir, write_file};
 use dx_testing::cli::{graph_rule, graph_stdout, strings};
@@ -40,6 +38,16 @@ struct Workspace {
 }
 
 const GO_MOD: &str = "module example.com/m\n\ngo 1.22\n\nrequire (\n\tgithub.com/pkg/errors v0.9.1\n\tgithub.com/Azure/go-autorest v1.2.0\n\tgolang.org/x/net v0.65.0\n\tgolang.org/x/text v0.20.0 // indirect\n\tgoogle.golang.org/grpc v1.79.0\n)\n\nreplace golang.org/x/text => golang.org/x/text v0.21.0\n";
+
+fn app_server() -> ResolvedScope {
+    let targets = strings(&["//app:server"]);
+    ResolvedScope {
+        excluded: Vec::new(),
+        kept: Vec::new(),
+        scope: dx_process::Scope::Labels(targets.clone()),
+        targets,
+    }
+}
 
 fn repo(module: &str) -> Workspace {
     let workspace = tempdir("dx-lock-files-");
@@ -87,7 +95,7 @@ fn seen(module: &str, inputs: &[&str], mapping: &[(&str, &str)]) -> Seen {
         &bazel(inputs, mapping),
         &[],
         &repo.registry,
-        &strings(&["//app:server"]),
+        &app_server(),
     )
     .expect("lock files");
     Seen {
@@ -474,7 +482,7 @@ fn what_a_pinned_package_uses_is_found_too() {
         },
         &[],
         &repo.registry,
-        &strings(&["//app:server"]),
+        &app_server(),
     )
     .expect("lock files");
     let used: Vec<(&str, &str)> = found
@@ -511,7 +519,7 @@ fn unlocked_behind(module: &str, input: &str, behind: &str, mapping: &[(&str, &s
         },
         &[],
         &repo.registry,
-        &strings(&["//app:server"]),
+        &app_server(),
     )
     .expect("lock files");
     Seen {
@@ -618,7 +626,7 @@ fn only_a_locked_go_module_that_is_not_downloaded_is_a_gap() {
             &Bazel { graph, ..ready },
             &[],
             &repo.registry,
-            &strings(&["//app:server"]),
+            &app_server(),
         )
         .expect("lock files");
         assert_eq!(found.used.len(), 1, "{:?}", hub.ecosystem);
@@ -651,7 +659,7 @@ fn a_go_mod_that_cannot_be_read_is_an_error_only_for_a_scope_that_uses_go() {
                 &bazel(&[input], &mapping),
                 &[],
                 &repo.registry,
-                &strings(&["//app:server"]),
+                &app_server(),
             )
             .map(|found| found.used.len())
         };
@@ -817,7 +825,7 @@ use_repo(maven, "maven")
         },
         &[],
         &repo.registry,
-        &strings(&["//app:server"]),
+        &app_server(),
     )
     .expect("lock files");
     let used: Vec<(&str, &str)> = found
@@ -895,7 +903,7 @@ fn an_answer_that_cannot_be_read_is_an_error() {
             bazel,
             &[],
             &repo.registry,
-            &strings(&["//app:server"]),
+            &app_server(),
         )
         .map(|found| found.used.len())
     };
@@ -930,26 +938,4 @@ fn an_answer_that_cannot_be_read_is_an_error() {
         query.contains(&"--repository_disable_download".to_owned()),
         "{query:?}"
     );
-}
-
-#[test]
-fn a_failure_keeps_the_reason_and_names_the_next_step() {
-    let download = LockFilesError::Graph(UsedRepositoriesError::DownloadNeeded {
-        repositories: strings(&["@@rules_x+", "@@rules_y+"]),
-    });
-    let mapping = LockFilesError::Mapping(RepoMapping::unreadable("boom".to_owned()));
-    for (error, code, next) in [
-        (
-            download,
-            ErrorCode::QueryFailed,
-            Some("run `bazel fetch --repo=@@rules_x+ --repo=@@rules_y+`, then try again"),
-        ),
-        (mapping, ErrorCode::QueryFailed, None),
-    ] {
-        let failure = Failure::lock_files(&error);
-        assert_eq!(failure.code, code, "{error}");
-        assert_eq!(failure.next.as_deref(), next, "{error}");
-        assert!(failure.message.contains(&error.to_string()), "{error}");
-        assert_ne!(failure.exit, 0, "{error}");
-    }
 }

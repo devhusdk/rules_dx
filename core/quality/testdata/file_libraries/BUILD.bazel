@@ -140,6 +140,11 @@ shell_library(
 )
 
 shell_library(
+    name = "shell_escaped_dollar",
+    srcs = ["escaped_dollar.sh"],
+)
+
+shell_library(
     name = "shell_dirty",
     testonly = True,
     srcs = ["//tools/coverage/conformance:lint_dirty.sh"],
@@ -215,12 +220,6 @@ yaml_library(
         ".github/workflows/nested.yaml",
         "//.github:actions/setup-check/action.yml",
         "//.github:workflows/dx-update.yml",
-    ],
-    tags = [
-        "issue-20559",
-        "manual",
-        "no-format",
-        "no-lint",
     ],
 )
 

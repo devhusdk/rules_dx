@@ -39,7 +39,7 @@ const SCALAFMT_SHIPPED_REL: &str = "core/quality/configs/scalafmt/config.conf";
 
 const SHFMT_CONFIG_REL: &str = ".editorconfig";
 
-const SHFMT_EDITORCONFIG: &[u8] = b"root = true\n\n[*]\nsimplify = true\n";
+const SHFMT_EDITORCONFIG: &[u8] = b"root = true\n\n";
 
 const FANTOMAS_CONFIG_REL: &str = ".editorconfig";
 

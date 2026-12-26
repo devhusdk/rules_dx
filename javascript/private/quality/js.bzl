@@ -69,7 +69,7 @@ def _eslint_hook(target, _ctx, _resolved, _capability, _what, _shared):
         late_staged = [target[TscInfo].inputs],
         env = [
             ["DX_ESLINT_TSCONFIG", target[TscInfo].tsconfig],
-            # Why: rules_js guards the folder a tool starts in, here the scratch, whose npm packages are links out of it.
+            # Why: rules_js guards the folder a tool starts in, here the scratch, whose npm packages are links out of it. eslint.mjs follows such a link into the exec root, where the guard takes over.
             ["JS_BINARY__FS_PATCH_ROOTS", "${execroot}"],
         ],
     )

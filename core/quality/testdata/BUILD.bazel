@@ -100,17 +100,13 @@ exports_files(
     [
         "all_languages.bzl",
         "biome_cfg/biome.json",
-        "biome_narrow/narrow.json",
-        "biome_profiles/profile.json",
         "matrix/terraform_shared/dep.tf",
         "real_clean.js",
         "runner_matrix_tests.bzl",
         "ruff.toml",
-        "stylelint_cfg/profile.stylelintrc.json",
         "styles/Dx/Markers.yml",
         "schema_check/schema.json",
         "vale_test.ini",
-        "yamllint_profile/yamllint.yaml",
     ],
     visibility = [
         "//core/modules:__pkg__",

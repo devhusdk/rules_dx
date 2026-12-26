@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "app",
+    srcs = ["App.scala"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//acme/model",
+        "//acme/util",
+        "@maven//:org_scala_lang_modules_scala_xml_3",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

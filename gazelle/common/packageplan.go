@@ -8,13 +8,12 @@ import (
 )
 
 type PlannedRule struct {
-	Rule        *rule.Rule
-	Source      string
-	Handwritten bool
-	Holder      *rule.Rule
-	Blocked     string
-	Reads       []string
-	Parse       func(content []byte) []string
+	Rule    *rule.Rule
+	Source  string
+	Holder  *rule.Rule
+	Blocked string
+	Reads   []string
+	Parse   func(content []byte) []string
 }
 
 func PlanSources(kind, name, source string, srcs []string, parse func(content []byte) []string) PlannedRule {
@@ -73,19 +72,20 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if err != nil {
 		return fail(err)
 	}
+	owners := FileOwners(args, kinds)
 	planned := plan.Libraries(libName, srcs)
 	for _, src := range tests {
 		test, testErr := plan.Test(src)
 		if testErr != nil {
 			return fail(testErr)
 		}
-		planned = append(planned, test)
+		if !owners.adopts(src, test.Rule) {
+			planned = append(planned, test)
+		}
 	}
 	var claimants []Claimant
 	for _, p := range planned {
-		if !p.Handwritten {
-			claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
-		}
+		claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
 	}
 	claims, unclaimed := ProgramClaims(programs)
 	claimants = append(claimants, claims...)

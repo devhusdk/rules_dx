@@ -14,14 +14,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files(
-    [
-        "package_tests.bzl",
-        "protoc_flag_tests.bzl",
-    ],
-    visibility = ["//:__subpackages__"],
-)
-
 protobuf_library(
     name = "greeter_proto",
     srcs = ["v1/greeter.proto"],

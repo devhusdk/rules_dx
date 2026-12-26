@@ -54,11 +54,6 @@ crate_allowlist_test(
     target_under_test = ":quality_markdown",
 )
 
-exports_files([
-    "Cargo.toml",
-    "src/lib.rs",
-])
-
 rust_test(
     name = "quality_markdown_test",
     srcs = [

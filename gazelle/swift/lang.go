@@ -42,6 +42,7 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
+		ShadowsStdLib:  true,
 		External:       "swiftpm",
 		CompileDeps:    []string{"private_deps"},
 		UnresolvedHint: "add a swift_library with that name or module_name, or an exact # gazelle:resolve swift mapping",
@@ -79,7 +80,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Parse:       parsed.get,
 		MainRule:    BinaryKind,
 		Binaries:    &common.BinarySpec{},
-		IsStdLib:    IsStdLib,
 		Wrap:        common.WrapImportSet,
 		Tests: &common.TestSpec{
 			Kind:     TestKind,

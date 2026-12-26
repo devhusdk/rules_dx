@@ -605,7 +605,7 @@ mod tests {
             terraform_validate::parse_terraform_validate(input, code, Path::new("/"), files)
         }),
         ("tsc", |input, code, files| {
-            tsc::parse_tsc(input, code, files)
+            tsc::parse_tsc(input, code, files, &[])
         }),
         ("ty", |input, code, files| ty::parse_ty(input, code, files)),
         ("chktex", |input, code, files| {
@@ -1129,7 +1129,7 @@ mod tests {
             file: "a.ts",
             name: "tsc",
             output: "a.ts(1,27): error TS1109: Expression expected.\n",
-            parse: |out, code, files| tsc::parse_tsc(out, code, files),
+            parse: |out, code, files| tsc::parse_tsc(out, code, files, &[]),
             text: "const a = \"é😀\"; let 1x = ;\n",
             want: &[("TS1109", ToolSeverity::Error, ";")],
         },

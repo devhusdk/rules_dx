@@ -35,7 +35,8 @@ type conformanceRow struct {
 	oldKind string
 	oldName string
 
-	ownImports bool
+	ownImports      bool
+	skipsUnreadable bool
 }
 
 const webScript = "export const x = 1;\n"
@@ -44,7 +45,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ansible": {
 		files: map[string]string{"site.yml": "- hosts: all\n  tasks: []\n"},
 		kind:  "ansible_library", target: "ansible", defs: "ansible:defs.bzl",
-		oldSrcs: []string{"old.yml"},
+		oldSrcs: []string{"old.yml"}, skipsUnreadable: true,
 	},
 	"astro": {
 		files: map[string]string{"demo.astro": "---\nconst title = \"hello\";\n---\n\n<script>\n" + webScript + "</script>\n\n<div class=\"hello\">hello</div>\n"},
@@ -142,7 +143,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ownership": {
 		files: map[string]string{"Dockerfile": "FROM scratch\n", "CMakeLists.txt": "project(demo)\n", "main.bicep": "targetScope = 'subscription'\n", "guide.adoc": "= Guide\n"},
 		kind:  "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl",
-		oldKind: "sql_library", oldName: "sql",
+		oldKind: "sql_library", oldName: "sql", skipsUnreadable: true,
 	},
 	"perl": {
 		files: map[string]string{"Demo.pm": "package Demo;\n1;\n"},
@@ -225,6 +226,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ocaml": {
 		files: map[string]string{"demo.ml": "let x = 1\n"},
 		kind:  "ocaml_module", target: "demo", defs: "ocaml:defs.bzl",
+		skipsUnreadable: true,
 	},
 	"swift": {
 		files: map[string]string{"Demo.swift": "import Foundation\n"},
@@ -351,6 +353,7 @@ func TestLanguageConformance(t *testing.T) {
 			t.Run("metadata", func(t *testing.T) { checkMetadata(t, name, row, newLang(), empty) })
 			t.Run("inert", func(t *testing.T) { checkInert(t, row, newLang()) })
 			t.Run("stale", func(t *testing.T) { checkStaleSweep(t, row, newLang(), tree) })
+			t.Run("after_error", func(t *testing.T) { checkAfterError(t, row, newLang(), tree) })
 			t.Run("deleted", func(t *testing.T) { checkDeletedSources(t, row, newLang) })
 			t.Run("changed", func(t *testing.T) { checkChangedRules(t, row, newLang) })
 			t.Run("kind_mismatch", func(t *testing.T) { checkKindMismatch(t, name, row, newLang(), tree) })
@@ -546,6 +549,32 @@ func checkStaleSweep(t *testing.T, row conformanceRow, lang language.Language, t
 	lm.AfterResolvingDeps(context.Background())
 	if got := common.Errors.Take(); got != nil {
 		t.Errorf("stale sweep recorded %#v, want none", got)
+	}
+}
+
+func checkAfterError(t *testing.T, row conformanceRow, lang language.Language, tree rowTree) {
+	lm := lifecycle(t, lang)
+	lm.Before(context.Background())
+	bad := row
+	bad.rel = "bad/demo"
+	unreadable := writeRowFiles(t, bad, row.files)
+	for name := range row.files {
+		path := filepath.Join(unreadable.dir, filepath.FromSlash(name))
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("gone", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	generateRow(t, lang, bad, unreadable, nil)
+	result := generateRow(t, lang, row, tree, nil)
+	if !slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == row.kind && r.Name() == row.target }) {
+		t.Errorf("a package after one with an error generated %d rules, want %s %s among them", len(result.Gen), row.kind, row.target)
+	}
+	lm.AfterResolvingDeps(context.Background())
+	if got := common.Errors.Take(); (len(got) == 0) != row.skipsUnreadable {
+		t.Errorf("the unreadable package recorded %#v, want an error: %t", got, !row.skipsUnreadable)
 	}
 }
 

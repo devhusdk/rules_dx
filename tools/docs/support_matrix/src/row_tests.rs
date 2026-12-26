@@ -8,6 +8,7 @@ use std::process::{Command, ExitCode};
 use support_matrix as _;
 use yaml_serde as _;
 
+use dx_atomic_fs::json::render_formatted;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::{RunError, run_captured};
 use serde_json::Value;
@@ -150,12 +151,11 @@ fn write_json(
     path: &str,
     value: &impl serde::Serialize,
 ) -> Result<(), RowTestsError> {
-    let mut text =
-        serde_json::to_string_pretty(value).map_err(|source| RowTestsError::Serialize {
-            path: path.to_owned(),
-            source,
-        })?;
-    text.push('\n');
+    let value = serde_json::to_value(value).map_err(|source| RowTestsError::Serialize {
+        path: path.to_owned(),
+        source,
+    })?;
+    let text = render_formatted(&value);
     path_io::write_scratch(&workspace.join(path), text.as_bytes()).map_err(RowTestsError::Write)
 }
 

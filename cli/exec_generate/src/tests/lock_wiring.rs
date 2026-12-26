@@ -293,6 +293,10 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
         "path": "pkg/BUILD.bazel",
         "message": "python_library \"lib\" in pkg/BUILD.bazel does not need \":old\"",
     }]);
+    intended["skipped_files"] = serde_json::json!([{
+        "path": "pkg/helper.dart",
+        "message": "pkg/helper.dart is in no target",
+    }]);
     intended["unchecked_files"] = serde_json::json!([
         {"path": "pkg/BUILD.bazel", "reason": "unreadable", "rule": "python_library \"c\""},
         {"path": "pkg/d.py", "reason": "third_party", "rule": "py_library \"d\""},
@@ -327,6 +331,7 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
             "missing_main",
             "lost_deps",
             "dep_notice",
+            "skipped_file",
             "unreadable_sources",
             "third_party_file",
             "foreign_schema",

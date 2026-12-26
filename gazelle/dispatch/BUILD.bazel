@@ -38,6 +38,8 @@ go_test(
     size = "small",
     srcs = [
         "adopt_go_python_test.go",
+        "adopt_javascript_typescript_test.go",
+        "adopt_php_lua_perl_test.go",
         "adopt_test.go",
         "broken_links_test.go",
         "build_loads_test.go",

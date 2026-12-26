@@ -17,8 +17,16 @@ mod tests {
             "it is out of date so that the conformance tests see the lock check fail",
         ),
         (
+            "*/conformance/stale/",
+            "it is out of date so that the conformance tests see the lock check fail",
+        ),
+        (
             "MODULE.bazel.lock",
             "it pins Bazel modules, not packages of a hub",
+        ),
+        (
+            "core/quality/artifacts/tools.lock.json",
+            "it pins tool archives, not packages of a hub",
         ),
         (
             "core/tests/fixtures/lock_check/",
@@ -31,6 +39,10 @@ mod tests {
         (
             "go/tests/fixtures/adopt_go/",
             "the depcheck tests read it, and no build fetches its packages",
+        ),
+        (
+            "java/tests/fixtures/maven_lock/golden.lock.json",
+            "it is the text the lock writer must produce, and no build fetches its packages",
         ),
         (
             "javascript/tests/fixtures/adopt_js_ts/",

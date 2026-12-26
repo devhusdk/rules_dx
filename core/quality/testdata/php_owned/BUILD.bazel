@@ -19,3 +19,10 @@ starlark_library(
     testonly = True,
     srcs = ["BUILD.bazel"],
 )
+
+php_library(
+    name = "shipped_config_type_dirty",
+    testonly = True,
+    srcs = ["TypeDirty.php"],
+    aspect_hints = ["//core/quality/configs/phpstan:config"],
+)

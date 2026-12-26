@@ -13,7 +13,8 @@ check() {
   shift 3
   out=$("${bin}" "$@" 2>"${TEST_TMPDIR:?}/stderr")
   code=$?
-  err=$(cat "${TEST_TMPDIR:?}/stderr")
+  out=$(printf '%s' "${out}" | tr -d '\r')
+  err=$(tr -d '\r' <"${TEST_TMPDIR:?}/stderr")
   if [ "${code}" != "${want_code}" ] || [ "${out}" != "${want_out}" ] || [ "${err}" != "${want_err}" ]; then
     echo "FAIL: $* -> ${code} '${out}' '${err}' (want ${want_code} '${want_out}' '${want_err}')"
     failures=$((failures + 1))

@@ -67,6 +67,7 @@ notice_codes! {
     RemoteCacheOff = "remote_cache_off",
     ScopeExcluded = "scope_excluded",
     SecurityVerified = "security_verified",
+    SkippedFile = "skipped_file",
     SlotSkipped = "slot_skipped",
     SyncFailed = "sync_failed",
     TargetsSkipped = "targets_skipped",

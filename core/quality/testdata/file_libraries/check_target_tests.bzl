@@ -38,7 +38,7 @@ _LIBRARIES = {
     "toml": struct(library = toml_library, dirty = _SPLIT + "unformatted.toml", tool = "taplo", config = "shared"),
     "typst": struct(library = typst_library, dirty = _STEADY + "unformatted.typ", tool = "typstyle", config = "shared"),
     "xml": struct(library = xml_library, dirty = "unformatted.xml", tool = "prettier", config = "opt_in"),
-    "yaml": struct(library = yaml_library, classes = [".github/workflows/nested.yaml", "//.github:workflows/dx-update.yml"], dirty = "unformatted.yaml", tool = "yamlfmt"),
+    "yaml": struct(library = yaml_library, classes = [".github/workflows/nested.yaml", "//.github:actions/setup-check/action.yml"], dirty = "unformatted.yaml", tool = "yamlfmt"),
 }
 
 _FURTHER_CHECKS = {

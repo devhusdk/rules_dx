@@ -73,9 +73,11 @@
     <rule ref="Squiz.Commenting.EmptyCatchComment"/>
     <rule ref="Squiz.Classes.ValidClassName"/>
     <rule ref="Squiz.NamingConventions.ValidFunctionName">
+        <!-- contradicting pair: PSR-12 forbids the leading underscore this asks for -->
         <exclude name="Squiz.NamingConventions.ValidFunctionName.PrivateNoUnderscore"/>
     </rule>
     <rule ref="Squiz.NamingConventions.ValidVariableName">
+        <!-- contradicting pair: PSR-12 forbids the leading underscore this asks for -->
         <exclude name="Squiz.NamingConventions.ValidVariableName.PrivateNoUnderscore"/>
     </rule>
     <rule ref="Squiz.Objects.ObjectInstantiation"/>

@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -150,5 +151,13 @@ module_srcs(
         "*.lock.json",
     ]) + ["BUILD.bazel"] + [
         "libc_single_threaded.S",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "ubuntu22.04_amd64_sysroot.lock.json",
+        "ubuntu22.04_arm64_sysroot.lock.json",
     ],
 )

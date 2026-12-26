@@ -1,11 +1,15 @@
 package dart
 
 import (
+	"strings"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
@@ -84,6 +88,18 @@ func (l *dartLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resol
 	}
 	defer common.UnmapKinds(c, f, dartKinds)()
 	return []resolve.ImportSpec{{Lang: languageName, Imp: packageName(r, f)}}
+}
+
+func (l *dartLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	spec := l.ResolveSpecFor(c, r, from)
+	spec.WellKnown = make(map[string]string)
+	names, _ := common.UnwrapImportSet(raw)
+	for _, name := range names {
+		if strings.HasPrefix(name, ":") {
+			spec.WellKnown[name] = name
+		}
+	}
+	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
 
 func packageName(r *rule.Rule, f *rule.File) string {

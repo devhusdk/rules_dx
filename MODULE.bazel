@@ -31,6 +31,7 @@ single_version_override(
         "//patches/rules_rs:libfuzzer_sys_windows_abort.patch",
         "//patches/rules_rs:wasm_bindgen_test_runner_no_tests.patch",
         "//patches/rules_rs:clippy_toolchain.patch",
+        "//patches/rules_rs:select_labels.patch",
     ],
     version = "0.2.7",
 )
@@ -467,6 +468,8 @@ single_version_override(
         "//patches/gazelle:no_exec_go_tools.patch",
         "//patches/gazelle:read_by_label.patch",
         "//patches/gazelle:keep_load_comments.patch",
+        "//patches/gazelle:old_go_mod.patch",
+        "//patches/gazelle:canonical_repo_names.patch",
     ],
     version = "0.54.0",
 )
@@ -516,11 +519,6 @@ go_repository = use_repo_rule("@gazelle//internal:go_repository.bzl", "go_reposi
 
 go_repository(
     name = "com_github_odvcencio_gotreesitter",
-    build_directives = [
-        "gazelle:map_kind go_library go_library @rules_go//go:def.bzl",
-        "gazelle:map_kind go_test go_test @rules_go//go:def.bzl",
-        "gazelle:map_kind go_binary go_binary @rules_go//go:def.bzl",
-    ],
     importpath = "github.com/odvcencio/gotreesitter",
     patch_args = ["-p1"],
     patches = ["//patches/gotreesitter:no_generated_package_info.patch"],
@@ -596,6 +594,14 @@ actionlint_go_deps.module_override(
     path = "github.com/rhysd/actionlint",
 )
 use_repo(actionlint_go_deps, "com_github_rhysd_actionlint")
+
+go = use_extension("//go:extensions.bzl", "go", dev_dependency = True)
+go.module(
+    path = "github.com/pkg/errors",
+    sum = "h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=",
+    version = "v0.9.1",
+)
+use_repo(go, "com_github_pkg_errors")
 
 go_sdk_dev = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency = True)
 go_sdk_dev.download(
@@ -1270,10 +1276,7 @@ dx_pins.data(
 dx_pins.pin(
     name = "dx_fortran_toolchains",
     build = "//fortran/private:flang.BUILD.bazel",
-    exec_aliases = [
-        "compiler_files",
-        "flang",
-    ],
+    exec_aliases = ["flang"],
     pins = "//fortran:pins.json",
 )
 dx_pins.pin(
@@ -1290,7 +1293,7 @@ dx_pins.data(
 )
 dx_pins.data(
     name = "dx_quality_tools",
-    pins = "//core/quality/artifacts:lock.json",
+    pins = "//core/quality/artifacts:tools.lock.json",
 )
 dx_pins.data(
     name = "dx_android",
@@ -2137,6 +2140,10 @@ dx_pins.archive(
         "test",
     ],
     key = "dune",
+    patches = [
+        "//patches/dune:msvc_fd_io.patch",
+        "//patches/dune:msvc_inline_asm.patch",
+    ],
     pins = "//ocaml:pins.json",
 )
 dx_pins.archive(
@@ -3108,6 +3115,7 @@ use_repo(
     "dx_ocaml_toolchains__linux_arm64",
     "dx_ocaml_toolchains__linux_x86_64",
     "dx_ocaml_toolchains__macos_arm64",
+    "dx_ocaml_toolchains__windows_x86_64",
     "dx_ocaml_tools_duniverse",
 )
 

@@ -192,6 +192,24 @@ func TestDepsOfARustTargetWithItsOwnName(t *testing.T) {
 	}
 }
 
+func TestADroppedLibraryWithAMacroKeepsNoDep(t *testing.T) {
+	const deps = "    deps = [\n        \":extra\",\n        \":facade\",\n    ],\n"
+	build := func(ui, facade string) string {
+		return "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\n" + rustTarget("rust_library", "ui", "    srcs = [\"ui.rs\"],\n"+ui) +
+			rustTarget("rust_library", "facade", "    srcs = [\"facade.rs\"],\n"+facade) + rustCrate("shared") + rustCrate("extra")
+	}
+	t.Setenv(common.EnvDropDeps, "1")
+	fixture.Rerun(t, composedByName()["rust"], build(deps, "    deps = [\":shared\"],\n"), fixture.Step{
+		Write: map[string]string{
+			"ui.rs":     "pub use facade::Facade;\n",
+			"facade.rs": "pub struct Facade;\n",
+			"shared.rs": "#[macro_export]\nmacro_rules! make {\n    () => {\n        ::extra::Extra\n    };\n}\n",
+			"extra.rs":  "pub struct Extra;\n",
+		},
+		Resolved: build("    deps = [\":facade\"],\n", ""),
+	})
+}
+
 func TestARustTargetOfAnotherProjectKeepsItsDeps(t *testing.T) {
 	build := "load(\"@rules_dx//rust:defs.bzl\", \"rust_library\")\nload(\"@rules_rust//rust:defs.bzl\", \"rust_binary\")\n" +
 		rustCrate("extra") + rustTarget("rust_binary", "tool", "    srcs = [\"tool.rs\"],\n    deps = [\":gone\"],\n")

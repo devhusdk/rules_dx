@@ -26,6 +26,8 @@ require (
 )
 
 replace example.com/local => ../local
+
+replace github.com/google/go-cmp/unused => ../unused
 `
 
 const testMavenLock = `{
@@ -204,6 +206,7 @@ func TestExternalGoMod(t *testing.T) {
 	for _, tc := range []struct{ imp, want, hint string }{
 		{"github.com/google/go-cmp/cmp", "@com_github_google_go_cmp//cmp", ""},
 		{"github.com/google/go-cmp/cmp/cmpopts", "@com_github_google_go_cmp//cmp/cmpopts", ""},
+		{"github.com/google/go-cmp/unused/x", "@com_github_google_go_cmp//unused/x", ""},
 		{"github.com/foo/bar/v2", "@com_github_foo_bar_v2//:bar", ""},
 		{"github.com/foo/bar/v2/x", "@com_github_foo_bar_v2//x", ""},
 		{"github.com/foo/bar/v2/sub/y", "@com_github_foo_bar_v2_sub//y", ""},

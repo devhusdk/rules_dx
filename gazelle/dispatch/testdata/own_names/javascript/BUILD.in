@@ -1,0 +1,14 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+javascript_library(
+    name = "models",
+    srcs = [
+        "model.js",
+        "names.js",
+    ],
+)
+
+javascript_library(
+    name = "app",
+    srcs = ["main.js"],
+)

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "json_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
@@ -232,3 +233,8 @@ real_source_target(
         ("escript", "ErlangEscript", ":hello_upstream"),
     ]
 ]
+
+json_library(
+    name = "json_files",
+    srcs = ["hex.lock.stale.json"],
+)

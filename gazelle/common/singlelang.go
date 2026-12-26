@@ -21,6 +21,7 @@ const rulesDxModule = "rules_dx"
 
 type ImportSet struct {
 	Names    []string
+	Origins  map[string][]ImportOrigin
 	Optional bool
 }
 
@@ -68,15 +69,19 @@ type SingleLangSpec struct {
 	IsTestSource        func(name string) bool
 	Places              func(name string) bool
 	IsStdLib            func(name string) bool
+	ShadowsStdLib       bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
 	SharedNames         bool
+	OneProvider         bool
 	Fallback            []string
 	Peers               []string
 	ImplicitDeps        []string
 	CompileDeps         []string
+	DefaultImport       func(name string) string
+	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
@@ -301,7 +306,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	}
 	args.RegularFiles = l.placeable(args)
 	rep.adoptions = nil
-	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
+	result := dropKept(args.File, generate(args, l.spec.Kinds, packageReporter{SingleLang: rep, before: len(rep.errors)}))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
 	rememberDepended(args, l.spec.Kinds, result.Gen)
@@ -330,6 +335,13 @@ func (l *SingleLang) placeable(args language.GenerateArgs) []string {
 		return places(name) && !slices.Contains(left, name)
 	})
 }
+
+type packageReporter struct {
+	*SingleLang
+	before int
+}
+
+func (p packageReporter) Failed() bool { return len(p.errors) > p.before }
 
 type discardReporter struct{ failed bool }
 
@@ -363,9 +375,16 @@ func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
+	if l.spec.ShadowsStdLib {
+		spec.IsStdLib = func(name string) bool {
+			own := resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: name}
+			return l.spec.IsStdLib(name) && len(ix.FindRulesByImportWithConfig(c, own, l.spec.LanguageName)) == 0
+		}
+	}
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
 		spec.Optional = func(string) bool { return set.Optional }
+		spec.Origins = set.Origins
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
@@ -424,6 +443,8 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		WantKind:            want,
 		Attr:                depsAttr(l.spec.Kinds[want]),
 		CompileDeps:         l.spec.CompileDeps,
+		DefaultImport:       l.spec.DefaultImport,
+		SourceSets:          l.spec.SourceSets,
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Fallback:            l.spec.Fallback,
@@ -432,6 +453,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
 		SharedNames:         l.spec.SharedNames,
+		OneProvider:         l.spec.OneProvider,
 		Lookups:             l.spec.Lookups,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,

@@ -193,7 +193,11 @@ type Step struct {
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
 	t.Helper()
-	const rel = "pkg/demo"
+	return RerunAt(t, newLanguage, "pkg/demo", build, steps...)
+}
+
+func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build string, steps ...Step) *rule.File {
+	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
 	format := func(expr bzl.Expr) string {

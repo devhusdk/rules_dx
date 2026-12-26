@@ -681,6 +681,136 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.deps": `["//lib:Lib"]`}}},
 		},
 		{
+			name: "a program gets its binary and takes it along", lang: "perl",
+			steps: []fixture.Step{
+				{Write: files{"tool.pl": "print 1;\n", "Util.pm": "1;\n"}, Want: files{"tool_bin.srcs": `["tool.pl"]`, "Util_bin": ""}},
+				{Write: files{"other.pl": "print 2;\n"}, Remove: []string{"tool.pl"}, Want: files{"tool_bin": "", "other_bin.srcs": `["other.pl"]`}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program", lang: "perl",
+			build: "perl_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.pl\"],\n    args = [\"--fast\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.pl": "print 1;\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
+				{Remove: []string{"tool.pl"}, Want: files{"tool_bin.srcs": `["tool.pl"]`}},
+			},
+		},
+		{
+			name: "a program gets its binary and takes it along", lang: "python",
+			steps: []fixture.Step{
+				{
+					Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "util.py": "X = 1\n"},
+					Want:  files{"tool_bin.main": `"tool.py"`, "tool_bin.deps": `[":tool"]`, "util_bin": ""},
+				},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin": "", "util": "python_library"}},
+			},
+		},
+		{
+			name: "a program of a package gets its binary and takes it along", lang: "python",
+			steps: []fixture.Step{
+				{
+					Write: files{"__init__.py": "", "tool.py": "import sys\n\n\ndef main():\n    return 0\n\n\nsys.exit(main())\n"},
+					Want:  files{"tool_bin.main": `"tool.py"`, "tool_bin.deps": `[":demo"]`},
+				},
+				{Remove: []string{"tool.py"}, Want: files{"tool_bin": "", "demo": "python_library"}},
+			},
+		},
+		{
+			name: "a changed binary of a program stays as written", lang: "python",
+			build: "python_binary(\n    name = \"tool_bin\",\n    main = \"tool.py\",\n    deps = [\":tool\", \"//x\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool": "python_library", "tool_bin.deps": `[":tool","//x"]`}},
+			},
+		},
+		{
+			name: "a file that stops being a program keeps its binary until it goes", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"tool": "python_library", "tool_bin.main": `"tool.py"`}},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "main.py takes the binary of a program that goes", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"__init__.py": "", "demo.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"demo_bin.main": `"demo.py"`}},
+				{Write: files{"demo.py": "X = 1\n", "main.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"demo_bin.main": `"demo.py"`}},
+				{Remove: []string{"demo.py"}, Want: files{"demo_bin.main": `"main.py"`, "demo_bin.deps": `[":demo"]`}},
+				{Remove: []string{"main.py"}, Want: files{"demo": "python_library", "demo_bin": ""}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
+				{Replace: `main = "tool.py"`, New: "args = [\"--fast\"],\n    main = \"tool.py\"", Want: files{"tool_bin.args": `["--fast"]`}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.main": `"tool.py"`}},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin.args": `["--fast"]`}},
+			},
+		},
+		{
+			name: "a public binary goes with its program", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
+				{Replace: `main = "tool.py"`, New: "main = \"tool.py\",\n    visibility = [\"//visibility:public\"]", Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a renamed binary stays until its program goes", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
+				{Replace: `name = "tool_bin"`, New: `name = "server_bin"`, Want: files{"server_bin.main": `"tool.py"`, "tool_bin": ""}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"server_bin.main": `"tool.py"`, "tool_bin": ""}},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "server_bin": ""}},
+			},
+		},
+		{
+			name: "a renamed library keeps the binary named after it until the program goes", lang: "python",
+			build: "python_library(\n    name = \"server\",\n    srcs = [\"tool.py\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"server_bin.main": `"tool.py"`, "server_bin.deps": `[":server"]`, "tool_bin": ""}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"server": "python_library", "server_bin.main": `"tool.py"`}},
+				{Remove: []string{"tool.py"}, Want: files{"server_bin": ""}},
+			},
+		},
+		{
+			name: "a written binary of a file that is no program stays", lang: "python",
+			build: "python_binary(\n    name = \"job_bin\",\n    main = \"job.py\",\n    deps = [\":job\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"job.py": "print(1)\n"}, Want: files{"job": "python_library", "job_bin.main": `"job.py"`}},
+			},
+		},
+		{
+			name: "a written binary with imports of a file that is no program stays", lang: "python",
+			build: "python_binary(\n    name = \"tool_bin\",\n    imports = [\".\"],\n    main = \"tool.py\",\n    deps = [\":tool\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "print(1)\n"}, Want: files{"tool": "python_library", "tool_bin.main": `"tool.py"`}},
+			},
+		},
+		{
+			name: "the binary of main.py goes with it when the library no longer lists it", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"__init__.py": "", "main.py": "print(1)\n", "util.py": "X = 1\n"}, Want: files{"demo_bin.main": `"main.py"`}},
+				{Replace: "        \"main.py\",\n", Remove: []string{"main.py"}, Want: files{"demo": "python_library", "demo_bin": ""}},
+			},
+		},
+		{
+			name: "the binary of main.py goes with it when the library has a glob", lang: "python",
+			build: "python_library(\n    name = \"demo\",\n    srcs = glob([\"*.py\"]),\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"__init__.py": "", "main.py": "print(1)\n", "util.py": "X = 1\n"}, Want: files{"demo_bin.main": `"main.py"`}},
+				{Remove: []string{"main.py"}, Want: files{"demo": "python_library", "demo_bin": ""}},
+			},
+		},
+		{
+			name: "a written binary that depends on another library stays", lang: "python",
+			build: "python_binary(\n    name = \"tool_bin\",\n    main = \"tool.py\",\n    deps = [\":wrapper\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "wrapper.py": "X = 1\n"}, Want: files{"wrapper": "python_library", "tool_bin.deps": `[":wrapper"]`}},
+				{Want: files{"tool_bin.deps": `[":wrapper"]`}},
+			},
+		},
+		{
 			name: "a source goes beside a macro that writes other files", lang: "javascript",
 			build: "load(\"//x:defs.bzl\", \"bundle\")\n\nbundle(name = \"b\")\n",
 			steps: []fixture.Step{

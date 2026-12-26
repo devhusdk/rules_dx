@@ -1,0 +1,21 @@
+load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_test")
+
+perl_binary(
+    name = "server",
+    srcs = ["serve.pl"],
+    args = ["--port=80"],
+)
+
+perl_binary(
+    name = "port_bin",
+    srcs = [
+        "port.pl",
+        "report.pl",
+    ],
+    main = "port.pl",
+)
+
+perl_test(
+    name = "report_test",
+    srcs = ["report.pl"],
+)

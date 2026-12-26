@@ -1,14 +1,21 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
-python_binary(
-    name = "update",
+python_library(
+    name = "embed_snippets",
     srcs = ["embed_snippets.py"],
+    imports = ["."],
+    visibility = ["//visibility:private"],
+)
+
+python_binary(
+    name = "embed_snippets_bin",
+    imports = ["."],
     main = "embed_snippets.py",
-    visibility = ["//visibility:public"],
+    deps = [":embed_snippets"],
 )
 
 python_test(
@@ -28,12 +35,12 @@ python_test(
 python_test(
     name = "embed_snippets_unit_test",
     srcs = [
-        "embed_snippets.py",
         "embed_snippets_unit_test.py",
     ],
     dep_group = "hello",
     imports = ["."],
     deps = [
+        ":embed_snippets",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],

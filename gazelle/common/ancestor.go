@@ -2,6 +2,7 @@ package common
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -41,19 +42,23 @@ func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 		return nil
 	}
 	claimed := make(map[string]string)
-	for _, r := range file.Rules {
-		claim := func(src string) {
-			name, local := LocalSource(dir, src)
-			if !local || path.IsAbs(name) {
-				return
-			}
-			for parent := range Parents(path.Clean(name)) {
-				owned := path.Join(dir, parent)
-				if _, ok := claimed[owned]; !ok && parent != "" {
-					claimed[owned] = r.Name()
-				}
+	claimFor := func(owner, src string) {
+		name, local := LocalSource(dir, src)
+		if !local || path.IsAbs(name) {
+			return
+		}
+		for parent := range Parents(path.Clean(name)) {
+			owned := path.Join(dir, parent)
+			if _, ok := claimed[owned]; !ok && parent != "" {
+				claimed[owned] = owner
 			}
 		}
+	}
+	for _, src := range slices.Sorted(maps.Keys(exportedFiles(file))) {
+		claimFor(src, src)
+	}
+	for _, r := range file.Rules {
+		claim := func(src string) { claimFor(r.Name(), src) }
 		for _, key := range r.AttrKeys() {
 			build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
 				switch x := x.(type) {

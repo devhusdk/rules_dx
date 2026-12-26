@@ -11,9 +11,13 @@ julia/includes/shared.jl gets no julia_binary "shared_bin" and is in no other ta
 julia/other_main/app.jl gets no julia_binary "app_bin" and is in no other target: existing julia_binary "app_bin" in julia/other_main/BUILD.bazel has that name; rename or delete it to get the target
 julia/taken/tool.jl gets no julia_binary "tool_bin" and is in no other target: existing filegroup "tool_bin" in julia/taken/BUILD.bazel has that name; rename or delete it to get the target
 julia/two_mains/app_main.jl gets no julia_binary "app_main_bin" and is in no other target: generated julia_binary "app_main_bin" (julia/two_mains/app-main.jl) has that name; rename one of the files
+perl/other_main/app.pl gets no perl_binary "app_bin" and is in no other target: existing perl_binary "app_bin" in perl/other_main/BUILD.bazel has that name; rename or delete it to get the target
+perl/taken/tool.pl gets no perl_binary "tool_bin" and is in no other target: existing filegroup "tool_bin" in perl/taken/BUILD.bazel has that name; rename or delete it to get the target
+perl/two_mains/bin/app.pl gets no perl_binary "app_bin" and is in no other target: generated perl_binary "app_bin" (perl/two_mains/bin/app) has that name; rename one of the files
 python/other_main/main.py gets no python_binary "main_bin": existing python_binary "main_bin" in python/other_main/BUILD.bazel has that name; rename or delete it to get the target
 python/planned/main.py gets no python_binary "main_bin": generated python_library "main_bin" (main_bin.py) has that name; rename one of the files
 python/taken/main.py gets no python_binary "main_bin": existing filegroup "main_bin" in python/taken/BUILD.bazel has that name; rename or delete it to get the target
+python/two_mains/two_mains.py gets no python_binary "two_mains_bin": generated python_binary "two_mains_bin" (python/two_mains/main.py) has that name; rename one of the files
 rust/src/bin/tool.rs gets no rust_binary "tool" and no rust_test "tool_bin_test" and is in no other target: existing filegroup "tool" in rust/BUILD.bazel has that name; rename or delete it to get the target
 rust_without_manifest/src/bin/tool.rs gets no rust_binary "tool" and no rust_test "tool_bin_test" and is in no other target: existing filegroup "tool" in rust_without_manifest/BUILD.bazel has that name; rename or delete it to get the target
 rust_without_manifest/src/bin/twice/main.rs gets no rust_binary "twice" and is in no other target: generated rust_binary "twice" (rust_without_manifest/src/bin/twice.rs) has that name; rename one of the files

@@ -8,7 +8,7 @@ load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
-load("//perl/private:source_specs.bzl", "PERL_QUALITY_TOOLS", "PERL_SOURCE_SPECS")
+load("//perl/private:source_specs.bzl", "PERL_PROGRAM_SPECS", "PERL_QUALITY_TOOLS", "PERL_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//perl", "//perl/tests"])
 
@@ -19,6 +19,14 @@ PERL_SOURCE_EXTS = [".pl", ".pm", ".t"]
 PERL_COMPATIBLE_WITH = compatible_with(PERL_SUPPORT)
 
 _PERL = dx_language_spec(what = "perl_*", quality_specs = PERL_SOURCE_SPECS, allow_files = PERL_SOURCE_EXTS, quality_tools = PERL_QUALITY_TOOLS)
+
+def _validate_program(ctx):
+    for src in ctx.attr.srcs:
+        files = src[DefaultInfo].files.to_list()
+        if not [f for f in files if not f.extension or "." + f.extension in PERL_SOURCE_EXTS]:
+            fail("{}: {} is not a Perl program; list files that end in {} or have no extension.".format(ctx.label, src.label, ", ".join(PERL_SOURCE_EXTS)))
+
+_PERL_PROGRAM = dx_language_spec(what = "perl_*", quality_specs = PERL_PROGRAM_SPECS, allow_files = True, quality_tools = PERL_QUALITY_TOOLS, validate = _validate_program)
 
 _perl_library_forward = dx_library_forward_rule(
     _PERL,
@@ -32,7 +40,7 @@ _perl_library_forward = dx_library_forward_rule(
 )
 
 _perl_binary_forward = dx_executable_forward_rule(
-    _PERL,
+    _PERL_PROGRAM,
     "executable",
     dx_forward_spec(
         provides = _PERL_EXEC_PROVIDES,
@@ -63,7 +71,7 @@ def _perl_test_coverage(ctx, upstream):
     )
 
 _perl_forward_test = dx_executable_forward_rule(
-    _PERL,
+    _PERL_PROGRAM,
     "test",
     dx_forward_spec(
         provides = _PERL_EXEC_PROVIDES,

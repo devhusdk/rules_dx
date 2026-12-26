@@ -1,0 +1,7 @@
+load("@rules_dx//perl:defs.bzl", "perl_binary")
+
+perl_binary(
+    name = "app_bin",
+    srcs = ["cli.pl"],
+    args = ["--fast"],
+)

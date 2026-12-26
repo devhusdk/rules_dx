@@ -1,0 +1,51 @@
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "__main__",
+    srcs = ["__main__.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "__main___bin",
+    imports = ["."],
+    main = "__main__.py",
+    deps = [":__main__"],
+)
+
+python_library(
+    name = "port",
+    srcs = ["port.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":settings"],
+)
+
+python_binary(
+    name = "port_bin",
+    imports = ["."],
+    main = "port.py",
+    deps = [":port"],
+)
+
+python_library(
+    name = "serve",
+    srcs = ["serve.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "serve_bin",
+    imports = ["."],
+    main = "serve.py",
+    deps = [":serve"],
+)
+
+python_library(
+    name = "settings",
+    srcs = ["settings.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)

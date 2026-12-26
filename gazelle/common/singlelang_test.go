@@ -1951,6 +1951,8 @@ func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
     sysroot = "/opt/sysroot",
     deps = ["//suite:labelled/x.rb", "//tools/lint", "@other//docs/api"],
 )
+
+exports_files(["bin/tool.rb"])
 `)
 	dotFile(t, root, "suite/src/deep/a.rb", "")
 	dotFile(t, root, "suite/src/text/a.txt", "")
@@ -1958,13 +1960,12 @@ func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
 		if cached {
 			CacheDirs(cfg)
 		}
-		for rel, want := range map[string]bool{
-			"suite/lib": true, "suite/labelled": true, "suite/src": true, "suite/src/deep": true,
-			"suite/src/text": false, "suite/tools": false, "suite/docs": false, "suite/other": false,
+		for rel, want := range map[string]string{
+			"suite/lib": "//suite:conformance", "suite/labelled": "//suite:conformance", "suite/src": "//suite:conformance", "suite/src/deep": "//suite:conformance",
+			"suite/bin": "//suite:bin/tool.rb", "suite/src/text": "", "suite/tools": "", "suite/docs": "", "suite/other": "",
 		} {
-			owner, ok := AncestorOwner(cfg, rel)
-			if ok != want || ok && owner != "//suite:conformance" {
-				t.Errorf("cached=%v: AncestorOwner(%s) = %q, %v; want owned %v by //suite:conformance", cached, rel, owner, ok, want)
+			if owner, ok := AncestorOwner(cfg, rel); ok != (want != "") || owner != want {
+				t.Errorf("cached=%v: AncestorOwner(%s) = %q, %v; want %q", cached, rel, owner, ok, want)
 			}
 		}
 	}

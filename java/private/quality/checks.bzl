@@ -6,11 +6,13 @@ load(":jvm.bzl", _JAVA_MEMBER = "MEMBER")
 
 visibility(["//java/private"])
 
+JAVA_SOURCE_SPECS = [("java", "java")]
+
 _JAVA_MEMBERS = [_JAVA_MEMBER, _TEXT_MEMBER]
 
-_java_format_aspect = dx_check_aspect("format", _JAVA_MEMBERS)
-_java_lint_aspect = dx_check_aspect("lint", _JAVA_MEMBERS)
-_java_typecheck_aspect = dx_check_aspect("typecheck", _JAVA_MEMBERS)
+_java_format_aspect = dx_check_aspect("format", _JAVA_MEMBERS, JAVA_SOURCE_SPECS)
+_java_lint_aspect = dx_check_aspect("lint", _JAVA_MEMBERS, JAVA_SOURCE_SPECS)
+_java_typecheck_aspect = dx_check_aspect("typecheck", _JAVA_MEMBERS, JAVA_SOURCE_SPECS)
 
 _java_format_check = dx_check_rule("format", _java_format_aspect)
 _java_lint_check = dx_check_rule("lint", _java_lint_aspect)

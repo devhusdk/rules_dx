@@ -35,7 +35,7 @@ def cc_checks_tests(name):
         (name + "_bench_bin", name + "_bench_bin"),
     ]:
         tests += check_results_tests(name = owner, families = _SHARDS, target = target)
-    tests += check_tools_tests(name = name + "_mixed", owner = name + "_mixed", only_families = ["cc"])
+    tests += check_tools_tests(name = name + "_mixed", owner = name + "_mixed", only_classes = ["c", "cpp"])
     tests += check_tools_tests(name = name + "_objc", owner = name + "_objc")
     tests.append(name + "_tags")
     starlark_test(

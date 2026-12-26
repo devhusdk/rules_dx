@@ -1,6 +1,7 @@
 """The avro_library rule."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
+load("//avro/private/quality:checks.bzl", "AVRO_SOURCE_SPECS")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":providers.bzl", "AvroInfo")
 
@@ -21,7 +22,7 @@ def _avro_library_impl(ctx):
             direct_srcs = direct,
             transitive_srcs = transitive,
         ),
-        dx_quality_sources(direct, [("avro", [ext.removeprefix(".") for ext in _SOURCE_EXTS])], str(ctx.label)),
+        dx_quality_sources(direct, AVRO_SOURCE_SPECS, str(ctx.label)),
     ]
 
 avro_library = rule(

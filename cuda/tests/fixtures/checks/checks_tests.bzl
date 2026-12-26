@@ -33,7 +33,7 @@ def cuda_checks_tests(name):
         (name + "_gpu_cuda", name + "_gpu_cuda"),
     ]:
         tests += check_results_tests(name = owner, families = _SHARDS, target = target)
-    tests += check_tools_tests(name = library, owner = library, only_families = ["cc", "cuda"])
+    tests += check_tools_tests(name = library, owner = library, only_classes = ["c", "cpp", "cuda"])
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

@@ -181,7 +181,7 @@ dx_conformance_suite(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = ["erlang"],
+    only_classes = ["erlang"],
     owner = "hello_app",
 )
 

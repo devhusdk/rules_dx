@@ -224,7 +224,7 @@ dx_conformance_suite(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = ["csharp"],
+    only_classes = ["csharp"],
     owner = "greet",
 )
 

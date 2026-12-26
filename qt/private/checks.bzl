@@ -1,16 +1,22 @@
 """The check rules of the public Qt macros."""
 
-load("//cc/private/quality:cc.bzl", _QT_MEMBER = "QT_MEMBER")
+load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
 load("//core/quality:checks.bzl", "dx_check_aspect", "dx_check_rule")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER")
 
-visibility(["//qt/private"])
+visibility(["//qt/private", "//qt/tests"])
 
-_MEMBERS = [_QT_MEMBER, _TEXT_MEMBER]
+QT_SOURCE_SPECS = [
+    ("c", ["c", "h"]),
+    ("cpp", ["cc", "cpp", "cxx", "hh", "hpp", "hxx"]),
+    ("qml", ["qml"]),
+]
 
-_qt_format_aspect = dx_check_aspect("format", _MEMBERS)
-_qt_lint_aspect = dx_check_aspect("lint", _MEMBERS)
-_qt_typecheck_aspect = dx_check_aspect("typecheck", _MEMBERS)
+_MEMBERS = [_CC_MEMBER, _TEXT_MEMBER]
+
+_qt_format_aspect = dx_check_aspect("format", _MEMBERS, QT_SOURCE_SPECS)
+_qt_lint_aspect = dx_check_aspect("lint", _MEMBERS, QT_SOURCE_SPECS)
+_qt_typecheck_aspect = dx_check_aspect("typecheck", _MEMBERS, QT_SOURCE_SPECS)
 
 _qt_format_check = dx_check_rule("format", _qt_format_aspect)
 _qt_lint_check = dx_check_rule("lint", _qt_lint_aspect)

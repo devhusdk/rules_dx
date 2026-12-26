@@ -43,7 +43,7 @@ kubernetes_library(
 
 check_tools_tests(
     name = "own_checks",
-    only_families = ["kubernetes"],
+    only_classes = ["kubernetes"],
     owner = "conformance",
 )
 

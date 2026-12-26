@@ -14,7 +14,7 @@ load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
-load("//ocaml/private/quality:checks.bzl", "OCAML_CHECKS")
+load("//ocaml/private/quality:checks.bzl", "OCAML_CHECKS", "OCAML_SOURCE_SPECS")
 load("//ocaml/private/rules:binary.bzl", _ocaml_binary = "ocaml_binary")
 load("//ocaml/private/rules:lex.bzl", _ocaml_lex = "ocaml_lex")
 load("//ocaml/private/rules:library.bzl", _ocaml_library = "ocaml_library")
@@ -41,8 +41,6 @@ ocaml_lex = _ocaml_lex
 OCAML_EMITTER_FLAG = str(Label("//ocaml/private/toolchain:emitter"))
 
 _FEATURES = "//command_line_option:features"
-
-_OCAML = [("ocaml", ["ml", "mli"])]
 
 _SOURCE_EXTS = [".ml", ".mli"]
 
@@ -102,7 +100,7 @@ def _source_attrs(provider):
         "instrument_coverage": attr.bool(doc = "Whether to instrument the source for coverage.", default = True),
     }
 
-_OCAML_LANGUAGE = dx_language_spec(what = "ocaml_*", quality_specs = _OCAML, allow_files = _SOURCE_EXTS)
+_OCAML_LANGUAGE = dx_language_spec(what = "ocaml_*", quality_specs = OCAML_SOURCE_SPECS, allow_files = _SOURCE_EXTS)
 
 def _library_forward_rule(provider, name, extra_providers = None, extra_attrs = None):
     return dx_library_forward_rule(
@@ -142,7 +140,7 @@ def _launcher_providers(ctx, launcher, runfiles, run_environment, instrumented =
     return [
         DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
         instrumented or _instrumented_files(ctx),
-        dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, OCAML_SOURCE_SPECS, str(ctx.label)),
         run_environment,
     ] + _cmt_providers(ctx, dx_upstream(ctx))
 

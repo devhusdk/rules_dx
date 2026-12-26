@@ -9,7 +9,7 @@ load("//erlang:defs.bzl", "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangAppInfo", "ErlangNifInfo", "flat_deps")
-load(":checks.bzl", "ELIXIR_CHECKS")
+load(":checks.bzl", "ELIXIR_CHECKS", "ELIXIR_SOURCE_SPECS")
 load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
@@ -28,8 +28,6 @@ def elixir_escript_archive(name, main_module, visibility = None, **kwargs):
     """Packs app into an escript archive that runs main/1 of the Elixir module main_module on the resolved OTP runtime."""
     erlang_escript_archive(name = name, headers = escript_headers(main_module), visibility = visibility, **kwargs)
 
-_SPECS = [("elixir", ["ex", "exs"])]
-
 _EXTS = [".ex", ".exs"]
 
 def _app_providers(ctx, upstream):
@@ -37,7 +35,7 @@ def _app_providers(ctx, upstream):
     code = [f for dep in ctx.attr._dialyzer_code for f in dep[DefaultInfo].files.to_list()]
     return beam_providers(ctx, upstream, plts, code)
 
-_ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = _SPECS, allow_files = _EXTS)
+_ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = ELIXIR_SOURCE_SPECS, allow_files = _EXTS)
 
 _elixir_app_forward = dx_library_forward_rule(
     _ELIXIR,

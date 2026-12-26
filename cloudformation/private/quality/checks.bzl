@@ -8,11 +8,13 @@ load(":cloudformation.bzl", _CLOUDFORMATION_MEMBER = "MEMBER")
 
 visibility(["//cloudformation/private"])
 
+_CLOUDFORMATION_SPECS = [("cloudformation",)]
+
 _CLOUDFORMATION_MEMBERS = [_CLOUDFORMATION_MEMBER, PRETTIER_MEMBER, SCHEMA_CHECK_MEMBER, _TEXT_MEMBER]
 
-_cloudformation_format_aspect = dx_check_aspect("format", _CLOUDFORMATION_MEMBERS)
-_cloudformation_lint_aspect = dx_check_aspect("lint", _CLOUDFORMATION_MEMBERS)
-_cloudformation_typecheck_aspect = dx_check_aspect("typecheck", _CLOUDFORMATION_MEMBERS)
+_cloudformation_format_aspect = dx_check_aspect("format", _CLOUDFORMATION_MEMBERS, _CLOUDFORMATION_SPECS)
+_cloudformation_lint_aspect = dx_check_aspect("lint", _CLOUDFORMATION_MEMBERS, _CLOUDFORMATION_SPECS)
+_cloudformation_typecheck_aspect = dx_check_aspect("typecheck", _CLOUDFORMATION_MEMBERS, _CLOUDFORMATION_SPECS)
 
 _cloudformation_format_check = dx_check_rule("format", _cloudformation_format_aspect)
 _cloudformation_lint_check = dx_check_rule("lint", _cloudformation_lint_aspect)

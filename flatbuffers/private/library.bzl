@@ -2,6 +2,7 @@
 
 load("//core:stage.bzl", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
+load("//flatbuffers/private/quality:checks.bzl", "FLATBUFFERS_SOURCE_SPECS")
 load(":providers.bzl", "FlatBuffersInfo")
 
 visibility("private")
@@ -10,7 +11,7 @@ def _flatbuffers_library_impl(ctx):
     return [
         DefaultInfo(files = depset(ctx.files.srcs)),
         stage_schemas(ctx, "flatbuffers_library", "flatbuffers", "_fbs_stage", "includes", FlatBuffersInfo),
-        dx_quality_sources(ctx.files.srcs, [("flatbuffers", ["fbs"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, FLATBUFFERS_SOURCE_SPECS, str(ctx.label)),
     ]
 
 flatbuffers_library = rule(

@@ -52,7 +52,7 @@ pub struct Schemas {
 
 impl Schemas {
     #[must_use]
-    pub fn new(files: &BTreeMap<String, Vec<u8>>) -> Self {
+    pub fn new<'file>(files: impl IntoIterator<Item = (&'file String, &'file Vec<u8>)>) -> Self {
         let mut broken = BTreeMap::new();
         let mut listed = BTreeMap::new();
         for (path, bytes) in files {

@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use clap::Parser;
 use quality_file_list::{FileList, USAGE};
 use serde::Serialize;
@@ -30,9 +32,14 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
             dx_clap_errors::first_line(&err)
         )
     })?;
-    let schemas = Schemas::new(&cli.files.read("schemas")?);
+    let listed = cli.files.read("schemas")?;
+    let sources = cli.files.read("sources")?;
+    let json_sources = sources
+        .iter()
+        .filter(|(path, _)| Path::new(path).extension().is_some_and(|ext| ext == "json"));
+    let schemas = Schemas::new(listed.iter().chain(json_sources));
     let mut lines = Vec::new();
-    for (path, bytes) in cli.files.read("sources")? {
+    for (path, bytes) in sources {
         for problem in check_file(&path, &bytes, &schemas) {
             let line = FindingLine {
                 column: problem.at.column,
@@ -67,7 +74,6 @@ pub fn run_process(args: &[String]) -> i32 {
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::Path;
 
     fn listed(dir: &Path, sources: &[&str], schemas: &[&str]) -> [String; 4] {
         let list = dir.join("files.json");
@@ -111,6 +117,27 @@ mod tests {
                 }
             }
             assert_eq!(run_process(&args), if want.is_ok() { 0 } else { 2 });
+        }
+    }
+
+    #[test]
+    fn a_source_is_a_schema_of_the_other_sources_and_a_listed_schema_wins_its_id() {
+        let dir = dx_test_scratch::tempdir("quality-schema-check-");
+        for (name, text) in [
+            ("a.json", r#"{"$id": "https://x.test/s", "type": "array"}"#),
+            ("data.json", r#"{"$schema": "outer.json"}"#),
+            (
+                "listed.json",
+                r#"{"$id": "https://x.test/s", "type": "object"}"#,
+            ),
+            ("outer.json", r#"{"$ref": "https://x.test/s"}"#),
+        ] {
+            fs::write(dir.path().join(name), text).expect("file");
+        }
+        let sources = ["a.json", "data.json", "outer.json"];
+        for (schemas, want) in [(vec![], 1), (vec!["listed.json"], 0)] {
+            let found = run(&listed(dir.path(), &sources, &schemas)).expect("run");
+            assert_eq!(found.len(), want, "{found:?}");
         }
     }
 

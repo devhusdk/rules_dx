@@ -1,3 +1,4 @@
-name: greet
+---
 environment:
   sdk: ^3.5.0
+name: greet

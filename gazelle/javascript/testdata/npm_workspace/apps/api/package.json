@@ -1,1 +1,6 @@
-{"name": "api", "dependencies": {"react": "1"}}
+{
+	"name": "api",
+	"dependencies": {
+		"react": "1"
+	}
+}

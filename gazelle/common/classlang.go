@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"path/filepath"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -146,7 +147,11 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			if src.PackageErr != nil || src.Package == "" {
 				return nil, src.API, nil
 			}
-			return []string{src.Package, src.Package + "." + identity(filepath.Base(path))}, src.API, nil
+			ids := []string{src.Package, src.Package + "." + identity(filepath.Base(path))}
+			if src.Facade {
+				ids = append(ids, src.Package+"."+cmp.Or(src.FacadeName, s.FileClass(stemOf(filepath.Base(path)))))
+			}
+			return ids, src.API, nil
 		}
 	}
 	return spec

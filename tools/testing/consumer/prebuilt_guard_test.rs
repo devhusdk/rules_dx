@@ -18,6 +18,46 @@ use std::path::PathBuf;
 
 const CC_TOOLCHAIN_REPOS: &str = "llvm++";
 
+const CGO_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "cgo",
+    srcs = ["cgo.go"],
+    cgo = True,
+    importpath = "example.com/cgo",
+)
+"#;
+
+const FIRST_CC_BUILD: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "first",
+    srcs = ["first.c"],
+)
+"#;
+
+const GO_RUNNERS_BUILD: &str = r#"load("@rules_dx//go:defs.bzl", "go_bench", "go_fuzz_test")
+
+go_bench(
+    name = "bench",
+    srcs = ["parse_test.go"],
+)
+
+go_fuzz_test(
+    name = "fuzz",
+    srcs = ["parse_test.go"],
+)
+"#;
+
+const GO_RUNNERS_TEST: &str = r#"package runners
+
+import "testing"
+
+func BenchmarkParse(b *testing.B) {}
+
+func FuzzParse(f *testing.F) { f.Fuzz(func(t *testing.T, data []byte) {}) }
+"#;
+
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
@@ -219,7 +259,13 @@ pub fn commands_analyse_without_cc(var: &str) {
             .filter(|repo| repo.starts_with(CC_TOOLCHAIN_REPOS))
             .collect()
     };
-    plan_build(&case, None, &["//..."]);
+    case.write("runners/parse_test.go", GO_RUNNERS_TEST);
+    case.write("runners/BUILD.bazel", GO_RUNNERS_BUILD);
+    plan_build(
+        &case,
+        None,
+        &["//...", "//runners:bench", "//runners:fuzz", "//runners:fuzz_run"],
+    );
     assert_eq!(
         cc_repos(),
         Vec::<String>::new(),
@@ -233,6 +279,20 @@ pub fn commands_analyse_without_cc(var: &str) {
         Vec::<String>::new(),
         "the dx commands resolved no C++ toolchain"
     );
+    case.write("cgo/cgo.go", "package cgo\n\nimport \"C\"\n");
+    case.write("cgo/BUILD.bazel", CGO_BUILD);
+    case.write("first/first.c", "int first(void);\nint first(void) { return 1; }\n");
+    case.write("first/BUILD.bazel", FIRST_CC_BUILD);
+    for target in ["//cgo:cgo", "//first:first"] {
+        let stale = case.bazel(&["build", "--nobuild", target]);
+        let text = stale.combined();
+        assert!(!stale.status.success(), "{target}: {text}");
+        for step in ["dx init --apply", "dx.tools(language = \"cc\")"] {
+            assert!(text.contains(step), "{target} names no `{step}`: {text}");
+        }
+    }
+    let families = format!("--repo_env=DX_FAMILIES=cc,{}", guard.langs.join(","));
+    plan_build(&case, Some(&families), &["//cgo:cgo", "//first:first"]);
 }
 
 fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {

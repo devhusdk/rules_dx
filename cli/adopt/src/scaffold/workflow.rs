@@ -13,9 +13,11 @@ pub(crate) const CONSUMER_WORKFLOW_REPO: &str = "rules_dx";
 
 pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-consumer.yml";
 
-pub const CONSUMER_WORKFLOW_PIN: &str = "48d2f34fc3783e9ce7c521cf5a83a4124d013bda";
+pub const CONSUMER_WORKFLOW_PIN: &str = "4da106e0d3a6662f51ee2fc39c28c74fe45861f0";
 
 pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
+
+const RELEASE_WORKFLOW: &str = include_str!("../../../../.github/workflows/reusable-release.yml");
 
 const GITLAB_TEMPLATE_URL: &str = "https://raw.githubusercontent.com/devhusdk/rules_dx/";
 
@@ -153,10 +155,23 @@ pub(crate) fn render_gitlab_caller(repo: &str) -> String {
 #[inline]
 pub(crate) fn render_release_caller(repo: &str) -> String {
     let repo_line = repo_input(repo, "      ");
+    let secrets: String = declared_secrets(RELEASE_WORKFLOW)
+        .flat_map(|name| ["      ", name, ": ${{ secrets.", name, " }}\n"])
+        .collect();
     let body = format!(
-        "name: release\non:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n    inputs:\n      deployables:\n        description: 'JSON array of deployment labels to publish, in order. Empty publishes every deployment tagged release.'\n        required: false\n        default: ''\n      publish:\n        description: 'Publish after the dry run. A dispatch from a branch only plans and dry-runs; publishing needs a tag.'\n        type: boolean\n        default: false\npermissions: {{}}\njobs:\n  release:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{RELEASE_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      deployables: ${{{{ inputs.deployables }}}}\n      publish: ${{{{ github.event_name != 'workflow_dispatch' || inputs.publish }}}}\n{repo_line}    secrets: inherit\n    permissions:\n      contents: write  # Why: github_deploy creates the GitHub release.\n      id-token: write  # Why: signing asks GitHub for a short-lived identity.\n      attestations: write  # Why: each published file gets a provenance attestation.\n      packages: write  # Why: a deployment can push to GitHub Packages.\n",
+        "name: release\non:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n    inputs:\n      deployables:\n        description: 'JSON array of deployment labels to publish, in order. Empty publishes every deployment tagged release.'\n        required: false\n        default: ''\n      publish:\n        description: 'Publish after the dry run. A dispatch from a branch only plans and dry-runs; publishing needs a tag.'\n        type: boolean\n        default: false\npermissions: {{}}\njobs:\n  release:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{RELEASE_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      deployables: ${{{{ inputs.deployables }}}}\n      publish: ${{{{ github.event_name != 'workflow_dispatch' || inputs.publish }}}}\n{repo_line}    secrets:\n{secrets}    permissions:\n      contents: write  # Why: github_deploy creates the GitHub release.\n      id-token: write  # Why: signing asks GitHub for a short-lived identity.\n      attestations: write  # Why: each published file gets a provenance attestation.\n      packages: write  # Why: a deployment can push to GitHub Packages.\n",
     );
     with_header(Ownership::Pin, RELEASE_CALLER, &body)
+}
+
+fn declared_secrets(workflow: &str) -> impl Iterator<Item = &str> {
+    workflow
+        .lines()
+        .skip_while(|line| *line != "    secrets:")
+        .skip(1)
+        .take_while(|line| line.starts_with("      "))
+        .filter_map(|line| line.strip_prefix("      ")?.strip_suffix(':'))
+        .filter(|name| !name.starts_with(' '))
 }
 
 pub(super) fn repin_gitlab_line(line: &str, pin: &str) -> String {

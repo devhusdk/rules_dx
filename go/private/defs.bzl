@@ -2,7 +2,7 @@
 
 load("@rules_go//go:def.bzl", _GoArchive = "GoArchive", _GoInfo = "GoInfo", _go_binary = "go_binary", _go_library = "go_library", _go_test = "go_test")
 load("//cc/private/toolchain:bindings.bzl", "cc_toolchain_info")
-load("//config:optional_cc.bzl", "OPTIONAL_CC_TOOLCHAINS")
+load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE", "OPTIONAL_CC_TOOLCHAINS")
 load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
@@ -52,7 +52,7 @@ def _validate_cgo(ctx):
         _fail_cgo_on_wasm(ctx)
     info = cc_toolchain_info(ctx)
     if info == None:
-        return
+        fail(str(ctx.label) + ": cgo = True needs a C++ toolchain. " + (MISSING_CC_LANGUAGE or "None is registered for the target platform."))
     err = cgo_toolchain_error(info.compiler, info.target_gnu_system_name)
     if err:
         fail(str(ctx.label) + ": " + err)

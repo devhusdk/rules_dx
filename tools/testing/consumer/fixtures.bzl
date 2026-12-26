@@ -91,6 +91,7 @@ JAVA_GUARD_LANGS = [
 ]
 
 WITHOUT_CC_LANGS = [
+    "erlang",
     "go",
     "java",
     "kotlin",

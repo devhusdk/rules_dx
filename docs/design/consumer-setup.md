@@ -91,7 +91,7 @@ What a consumer writes beyond its sources:
 ## Manifest
 
 - `setup` is a field of `<lang>/lang.json`. Its keys are `licenses`, `flags`, `hubs`, `cc_toolchains` and `build_settings`.
-- `cc_toolchains` is true for a language whose rules need a C or C++ toolchain. rules_dx always registers its own, because its tools need them. Rules that can do without one ask for `OPTIONAL_CC_TOOLCHAINS`, which is empty when languages are detected and none sets `cc_toolchains`. Then nothing fetches it, and cgo is off.
+- `cc_toolchains` is true for a language whose rules need a C or C++ toolchain. rules_dx always registers its own, because its tools need them. Rules that can do without one ask for `OPTIONAL_CC_TOOLCHAINS`, which is empty when languages are detected and none sets `cc_toolchains`. Then nothing fetches it, and a `cc_*` target of the workspace or a Go target with `cgo = True` fails and names `dx init --apply` and `dx.tools(language = "cc")`.
 - `build_settings` is true for a language whose rule set has settings that a transition shared by other languages names. When the workspace has a detected language, `.dx/bazelrc` lists every such language it does not have in `DX_LANG_SETTINGS_OFF`, and those transitions leave its settings out.
 - `hubs` holds the ecosystem entries that `locks.md` fixes.
 - `dx init` reads `setup`. No Rust file repeats an extension label, a tag name or a rule-set version.

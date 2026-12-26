@@ -395,15 +395,19 @@ func JVMCandidates(name string) []string {
 			return out
 		}
 		name = name[:i]
-		j := strings.LastIndexByte(name, '.')
-		if j < 0 {
+		if !strings.Contains(name, ".") {
 			return out
 		}
 		out = append(out, name)
-		if last := name[j+1:]; last != "" && !unicode.IsUpper(rune(last[0])) {
+		if !isJVMClass(name) {
 			return out
 		}
 	}
+}
+
+func isJVMClass(name string) bool {
+	last := name[strings.LastIndexByte(name, '.')+1:]
+	return last == "" || unicode.IsUpper(rune(last[0]))
 }
 
 func NormalizeDotted(dotted string, isStdLib func(string) bool) string {

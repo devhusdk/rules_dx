@@ -3,6 +3,7 @@ load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 # gazelle:resolve php Psr\Http\Message\RequestFactoryInterface @php_fixture_vendor//psr/http-factory
 # gazelle:resolve php Psr\Http\Message\RequestInterface @php_fixture_vendor//psr/http-message
@@ -97,6 +98,15 @@ php_test(
     )
     for copy in ("a", "b")
 ]
+
+dx_typecheck_error_test(
+    name = "factory_typecheck_error_test",
+    lang = "php",
+    line = 14,
+    rule = "phpstan/argument.type",
+    source = "src/Fixture/FactoryTypeDirty.php",
+    target = ":factory_type_dirty.typecheck",
+)
 
 real_source_target(
     name = "corpus_sources",

@@ -1,6 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "except_on")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
-load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -25,6 +27,14 @@ ruby_library(
     testonly = True,
     srcs = ["lib/format_dirty.rb"],
     tags = ["manual"],
+)
+
+ruby_library(
+    name = "type_dirty",
+    testonly = True,
+    srcs = ["lib/type_dirty.rb"],
+    tags = ["manual"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 ruby_binary(
@@ -175,7 +185,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "greet.rb",
     empty = {
         "args": [package_name() + "/empty_spec.rb"],
@@ -224,6 +233,31 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": [],
+            "lint": [],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "ruby",
+    line = 6,
+    rule = "sorbet/5002",
+    source = "lib/type_dirty.rb",
+    target = ":type_dirty.typecheck",
 )
 
 real_source_target(

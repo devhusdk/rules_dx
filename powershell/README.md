@@ -106,6 +106,23 @@ bazel run @rules_dx//dx/launch:dx -- lint //scripts/...
 [Quality tools](../docs/cli/commands/quality-tools.md#powershell) covers the
 extra rules.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //scripts:deploy
+```
+
+Use `dx format` for the other check.
+
+To turn one check off for a target, add the tag `no-format` or `no-lint`.
+
+Each PowerShell target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Coverage
 
 A test that runs `Invoke-DxPester` writes LCOV under `bazel coverage` and

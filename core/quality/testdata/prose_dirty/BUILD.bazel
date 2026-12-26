@@ -1,14 +1,12 @@
 load("//asciidoc:defs.bzl", "asciidoc_library")
+load("//core:defs.bzl", "starlark_library")
 load("//rst:defs.bzl", "rst_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 exports_files(
@@ -26,4 +24,10 @@ rst_library(
     name = "rst",
     srcs = ["dirty.rst"],
     aspect_hints = ["//core/quality/testdata:vale_cfg"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

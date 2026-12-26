@@ -1,7 +1,4 @@
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//deploy:__pkg__"],
-)
+load("//core:defs.bzl", "starlark_library")
 
 filegroup(
     name = "rubygems_demo_gem",
@@ -10,4 +7,10 @@ filegroup(
         "rubygems_demo.gemspec",
     ],
     visibility = ["//deploy/private:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

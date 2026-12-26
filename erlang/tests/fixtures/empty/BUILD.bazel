@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 # gazelle:ignore
 load("//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_test")
@@ -189,9 +189,8 @@ erlang_ct_test(
     test_env = {"FOCUS": "-group sums -case subtracts"},
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

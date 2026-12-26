@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "markdown_library", "starlark_library")
 load("//helm:defs.bzl", "helm_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -19,4 +20,32 @@ alias(
     actual = ":unformatted.format",
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "Chart.yaml",
+        "templates/configmap.yaml",
+        "values.yaml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+markdown_library(
+    name = "markdown_files",
+    testonly = True,
+    srcs = ["README.md"],
 )

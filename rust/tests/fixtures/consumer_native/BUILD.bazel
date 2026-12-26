@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_exec_pair_test", "path_mapping_test")
@@ -63,11 +63,8 @@ path_mapping_exec_pair_test(
     crate = ":consumer_native_upstream",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

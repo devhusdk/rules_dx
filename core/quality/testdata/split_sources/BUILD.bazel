@@ -1,4 +1,4 @@
-load("//core:defs.bzl", "go_module_library", "html_template_library", "latex_library", "toml_library", "typst_library")
+load("//core:defs.bzl", "go_module_library", "html_template_library", "latex_library", "starlark_library", "toml_library", "typst_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/testdata:joined_sources.bzl", "joined_sources")
@@ -7,10 +7,7 @@ package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 exports_files(
@@ -206,4 +203,31 @@ workspace_policy(
         ":tombi_family",
         ":typst_lint_family",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "mod_dirty/go.mod",
+        "unformatted.toml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["spelling.toml"],
 )

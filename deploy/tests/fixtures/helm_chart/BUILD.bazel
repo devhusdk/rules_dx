@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "starlark_library")
 load("//deploy/private:helm.bzl", "helm_chart_deploy")
 load("//helm:defs.bzl", "helm_library")
 load("//kubernetes:defs.bzl", "kubernetes_schemas")
@@ -24,4 +25,10 @@ helm_chart_deploy(
     name = "helm_demo",
     chart = ":chart",
     registry = "registry.invalid/charts",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

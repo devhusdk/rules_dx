@@ -13,10 +13,9 @@ load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:defs.bzl", "graphql_library", "html_library", "json_library", "markdown_library", "shell_library", "starlark_library", "text_library", "toml_library", "yaml_library")
+load("//core:defs.bzl", "graphql_library", "html_library", "json_library", "jupyter_library", "markdown_library", "shell_library", "starlark_library", "text_library", "toml_library", "xml_library", "yaml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
@@ -1979,16 +1978,6 @@ graphql_library(
     srcs = ["graphql_cfg/schema.graphql"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"] + glob(
-        ["*.bzl"],
-        exclude = ["real_clean.bzl"],
-    ),
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 rust_test(
     name = "scalafmt_errors_test",
     size = "small",
@@ -2153,7 +2142,7 @@ quality_exec_key_nix_lint_test(
 quality_exec_key_workspace_test(
     name = "quality_exec_key_starlark_test",
     size = "small",
-    target_under_test = "//core/quality/tests/fixtures/consumer_policy:corpus_sources",
+    target_under_test = "//core/quality/tests/fixtures/consumer_policy:starlark_files",
 )
 
 quality_exec_key_workspace_test(
@@ -2483,4 +2472,133 @@ string_flag(
 request_pair_test(
     name = "request_pair",
     target = "//core/quality/testdata/buf_dirty:stable_user",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"] + glob(
+        ["*.bzl"],
+        exclude = ["real_clean.bzl"],
+    ),
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "biome_narrow/biome.json",
+        "biome_profiles/biome.json",
+        "jupyter/format_dirty.ipynb",
+        "jupyter/lint_dirty.ipynb",
+        "jupyter/outputs_dirty.ipynb",
+        "jupyter/r_kernel.ipynb",
+        "jupyter/syntax_error.ipynb",
+        "jupyter/typecheck_dirty.ipynb",
+        "prettier_cfg/invalid.json",
+        "real_dirty.graphql",
+        "real_dirty.html",
+        "real_dirty.json",
+        "real_dirty.json5",
+        "real_dirty.md",
+        "real_dirty.sh",
+        "real_format_dirty.sh",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+javascript_library(
+    name = "javascript_files",
+    testonly = True,
+    srcs = [
+        "eslint_cfg/eslint.astro.mjs",
+        "eslint_cfg/eslint.config.cjs",
+        "eslint_cfg/eslint.config.js",
+        "eslint_cfg/eslint.config.mjs",
+        "eslint_cfg/eslint.import.mjs",
+        "eslint_cfg/eslint.svelte.mjs",
+        "eslint_cfg/eslint.vue.mjs",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = [
+        "ansible_collection_cfg/MANIFEST.json",
+        "bicep_cfg/bicepconfig.json",
+        "eslint_cfg/typed_tsconfig.json",
+        "graphql_cfg/graphql.json",
+        "graphql_cfg/missing_schema.json",
+        "graphql_cfg/unknown_key.json",
+        "helm_cfg/context_clean.json",
+        "helm_cfg/context_dirty.json",
+        "helm_cfg/context_library.json",
+        "helm_cfg/context_trivy_clean.json",
+        "helm_cfg/context_trivy_dirty.json",
+        "kubeconform_cfg/kubernetes.kubeconform.json",
+        "prettier_cfg/empty.json",
+        "prettier_cfg/overrides.json",
+        "prettier_cfg/plugins.json",
+        "prettier_cfg/tab4.json",
+        "prettier_cfg/unknown_parser.json",
+        "schema_check/inner_ref.schema.json",
+        "schema_check/outer_ref.schema.json",
+        "schema_check/schema.json",
+        "stylelint_cfg/profile.stylelintrc.json",
+    ],
+)
+
+jupyter_library(
+    name = "jupyter",
+    testonly = True,
+    srcs = ["jupyter/outputs_clean.ipynb"],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = [
+        "ruff_profile/ruff.toml",
+        "rustfmt.toml",
+    ],
+)
+
+xml_library(
+    name = "xml_files",
+    testonly = True,
+    srcs = ["pmd_cfg/pmd.xml"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = [
+        "ansible_lint_cfg/ansible_lint.yml",
+        "api_spec/asyncapi.yaml",
+        "api_spec/asyncapi_bad.yaml",
+        "api_spec/messages/pet_added.yaml",
+        "api_spec/openapi.yaml",
+        "api_spec/openapi_fragment_bad.yaml",
+        "api_spec/schemas/pet.yaml",
+        "api_spec/schemas/pet_bad.yaml",
+        "cfn_lint_cfg/cfn_lint.yaml",
+        "latexindent_cfg/localSettings.yaml",
+        "prettier_cfg/tab4.yaml",
+        "redocly_cfg/plugins.yaml",
+        "redocly_cfg/recommended.yaml",
+        "redocly_cfg/spec.yaml",
+        "redocly_cfg/unknown_rule.yaml",
+        "regal_off_cfg/config.yaml",
+        "regal_warning_cfg/config.yaml",
+        "rubocop_root.yml",
+        "schema_check/clean.yaml",
+        "styles/Dx/Markers.yml",
+        "yamllint_profile/yamllint.yaml",
+    ],
+    schemas = ["schema_check/schema.json"],
 )

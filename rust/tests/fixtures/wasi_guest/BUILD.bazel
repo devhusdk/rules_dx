@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_wasi_test_tests")
 load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
@@ -39,8 +39,7 @@ compile_failures_test(
     cases = {":undeclared_dep": ("Rustc", "error[E0432]: unresolved import `undeclared_report`")},
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

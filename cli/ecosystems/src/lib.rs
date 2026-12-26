@@ -12,6 +12,8 @@ pub use update_set::UpdateSet;
 
 const LANGUAGES: &str = include_str!("../languages.json");
 
+const LOCK_FILES: &str = include_str!("../lock_files.json");
+
 pub const SUPPORTED_ECOSYSTEMS: &str = "uv, npm, bazel, ruby, powershell, cargo, maven, nuget, go, cpan, pub, julia, hex, composer, opam, swiftpm, cabal, dub, fpm, zig, luarocks, ansible, bicep";
 
 const TABLE: &str = include_str!("../ecosystems.json");
@@ -85,6 +87,8 @@ struct LanguageRow {
     ecosystems: Vec<Ecosystem>,
     #[serde(skip)]
     id: Option<Language>,
+    #[serde(default)]
+    lockfiles: Vec<String>,
     name: String,
     semver: bool,
     #[serde(default)]
@@ -103,8 +107,6 @@ struct LanguageTable {
 #[serde(deny_unknown_fields)]
 struct Row {
     advisory_family: Option<String>,
-    #[serde(default)]
-    alt_lockfiles: Vec<String>,
     alt_manifests: Vec<String>,
     audit: bool,
     check: bool,
@@ -113,12 +115,13 @@ struct Row {
     #[serde(skip)]
     id: Option<Ecosystem>,
     lock_required: bool,
-    lockfiles: Option<Vec<String>>,
     #[serde(skip)]
     locks: Vec<String>,
     #[serde(default)]
     manifest: String,
     name: String,
+    #[serde(default)]
+    native_lock: bool,
     osv_source: Option<String>,
     plan_backend: String,
     shared_manifest: bool,
@@ -311,12 +314,6 @@ impl Ecosystem {
 
     #[must_use]
     #[inline]
-    pub fn alt_lockfiles(self) -> &'static [String] {
-        self.row().map_or(&[], |row| row.alt_lockfiles.as_slice())
-    }
-
-    #[must_use]
-    #[inline]
     pub fn alt_manifests(self) -> &'static [String] {
         self.row().map_or(&[], |row| row.alt_manifests.as_slice())
     }
@@ -332,16 +329,6 @@ impl Ecosystem {
     #[inline]
     pub fn graph_only(self) -> bool {
         self.row().is_some_and(|row| row.graph_only)
-    }
-
-    fn lock_names(self) -> impl Iterator<Item = &'static str> {
-        let hub = dx_families::hub(self.name());
-        self.lockfiles()
-            .iter()
-            .chain(self.alt_lockfiles())
-            .chain(hub.and_then(|found| found.lock.as_ref()))
-            .chain(hub.and_then(|found| found.state.as_ref()))
-            .map(String::as_str)
     }
 
     #[must_use]
@@ -420,12 +407,9 @@ impl Ecosystem {
 
     #[inline]
     pub fn registry_names(self) -> Vec<&'static str> {
-        let hub = dx_families::hub(self.name());
         let mut names: Vec<&'static str> = iter::once(self.manifest_name())
             .chain(self.alt_manifests().iter().map(String::as_str))
             .chain(self.lockfiles().iter().map(String::as_str))
-            .chain(hub.and_then(|hub| hub.lock.as_deref()))
-            .chain(hub.and_then(|hub| hub.state.as_deref()))
             .filter(|name| !name.is_empty() && !name.contains('*'))
             .collect();
         names.sort_unstable();
@@ -525,7 +509,12 @@ pub fn name_matches(pattern: &str, name: &str) -> bool {
 pub fn lock_owner(name: &str) -> Option<&'static str> {
     Ecosystem::ALL
         .into_iter()
-        .find(|ecosystem| ecosystem.lock_names().any(|lock| name_matches(lock, name)))
+        .find(|ecosystem| {
+            ecosystem
+                .lockfiles()
+                .iter()
+                .any(|lock| name_matches(lock, name))
+        })
         .map(Ecosystem::name)
         .or_else(|| {
             unmanaged_lockfiles()
@@ -547,20 +536,9 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
-pub fn supported_locks() -> BTreeSet<&'static str> {
-    let hub_locks = dx_families::hubs()
-        .iter()
-        .flat_map(|hub| hub.lock.iter().chain(&hub.state))
-        .map(String::as_str);
-    let unmanaged = unmanaged_lockfiles()
-        .filter(|&(_, registry)| advisory_family_named(registry).is_some())
-        .map(|(name, _)| name);
-    Ecosystem::ALL
-        .into_iter()
-        .flat_map(Ecosystem::lock_names)
-        .chain(hub_locks)
-        .chain(unmanaged)
-        .collect()
+pub fn lock_files() -> &'static [String] {
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+    NAMES.get_or_init(|| serde_json::from_str(LOCK_FILES).unwrap_or_default())
 }
 
 #[inline]
@@ -613,11 +591,29 @@ fn parse_rows(text: &str) -> Result<Vec<Row>, serde_json::Error> {
         if row.manifest.is_empty() {
             row.manifest = hub.map(|hub| hub.manifest.clone()).unwrap_or_default();
         }
-        row.locks = match (&row.lockfiles, hub) {
-            (Some(names), _) => names.clone(),
-            (None, Some(hub)) => hub.lock.iter().cloned().collect(),
-            (None, None) => Vec::new(),
+        let (lock, state) = hub.map_or((None, None), |found| {
+            (found.lock.as_ref(), found.state.as_ref())
+        });
+        let hub_locks = if row.native_lock {
+            [state, lock]
+        } else {
+            [lock, state]
         };
+        let language_locks = language_rows()
+            .iter()
+            .filter(|language| {
+                row.id
+                    .is_some_and(|ecosystem| language.ecosystems.contains(&ecosystem))
+            })
+            .flat_map(|language| &language.lockfiles);
+        let mut seen = BTreeSet::new();
+        row.locks = hub_locks
+            .into_iter()
+            .flatten()
+            .chain(language_locks)
+            .filter(|found| seen.insert(found.as_str()))
+            .cloned()
+            .collect();
     }
     Ok(rows)
 }

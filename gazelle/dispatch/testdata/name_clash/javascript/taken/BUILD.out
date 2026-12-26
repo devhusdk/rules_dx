@@ -1,0 +1,12 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+filegroup(
+    name = "main_bin",
+    srcs = ["notes.txt"],
+)
+
+javascript_library(
+    name = "main",
+    srcs = ["main.js"],
+    visibility = ["//visibility:public"],
+)

@@ -1,7 +1,9 @@
 use dx_error::stdio::counted;
+use dx_process_core::capture::git_ignores_none;
 use generation_result::proto::{
-    AncestorOwned, Edit, FileResult, Fix, GenerationError, GenerationManifest, IgnoredImport, Mode,
-    Modification, Scope, WriteOutcome, file_result,
+    AncestorOwned, BuildNotice, Edit, FileResult, Fix, GenerationError, GenerationManifest,
+    IgnoredImport, Mode, Modification, NameTaken, Scope, UnusedDirective, WriteOutcome,
+    file_result,
 };
 use serde::Deserialize;
 use serde::de::Error;
@@ -122,10 +124,43 @@ struct IntendedPayload {
     files: Vec<IntendedFile>,
     #[serde(default)]
     ignored_imports: Vec<IntendedIgnored>,
+    #[serde(default)]
+    lost_deps: Vec<IntendedBuildNotice>,
+    #[serde(default)]
+    missing_mains: Vec<IntendedBuildNotice>,
     mode: String,
+    #[serde(default)]
+    names_taken: Vec<IntendedNameTaken>,
     result: IntendedResult,
     #[serde(default)]
     scopes: Vec<IntendedScope>,
+    #[serde(default)]
+    unused_directives: Vec<IntendedUnusedDirective>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IntendedBuildNotice {
+    message: String,
+    path: String,
+}
+
+impl From<IntendedBuildNotice> for BuildNotice {
+    #[inline]
+    fn from(item: IntendedBuildNotice) -> Self {
+        Self {
+            path: item.path,
+            message: item.message,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IntendedNameTaken {
+    language: String,
+    message: String,
+    path: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -142,6 +177,25 @@ struct IntendedScope {
     #[serde(default)]
     results_complete: bool,
     value: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IntendedUnusedDirective {
+    #[serde(default)]
+    depends_on_path: Option<String>,
+    directive: String,
+    line: u32,
+    path: String,
+}
+
+impl IntendedUnusedDirective {
+    fn git_ignores_its_files(&self, workspace: &Path) -> bool {
+        self.depends_on_path.as_deref().is_some_and(|path| {
+            let path = Path::new(path);
+            !git_ignores_none(workspace, &[path, &path.join("dx_any_file")])
+        })
+    }
 }
 
 fn check_joinable(path: &str) -> Result<(), FinalizeError> {
@@ -343,6 +397,31 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         })
         .collect();
 
+    let names_taken = payload
+        .names_taken
+        .into_iter()
+        .map(|item| NameTaken {
+            path: item.path,
+            language: item.language,
+            message: item.message,
+        })
+        .collect();
+
+    let missing_mains = payload.missing_mains.into_iter().map(Into::into).collect();
+    let lost_deps = payload.lost_deps.into_iter().map(Into::into).collect();
+
+    let unused_directives = payload
+        .unused_directives
+        .into_iter()
+        .filter(|item| !item.git_ignores_its_files(input.workspace))
+        .map(|item| UnusedDirective {
+            path: item.path,
+            line: item.line,
+            directive: item.directive,
+            depends_on_files: item.depends_on_path.is_some(),
+        })
+        .collect();
+
     let mut errors: Vec<GenerationError> = payload
         .errors
         .into_iter()
@@ -381,6 +460,10 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         ignored_imports,
         errors,
         ancestor_owned,
+        names_taken,
+        missing_mains,
+        lost_deps,
+        unused_directives,
     };
     generation_result::validate(&manifest).map_err(FinalizeError::Invalid)?;
     Ok(Finalized { gazelle, manifest })
@@ -743,6 +826,7 @@ mod tests {
     fn go_emitted_golden_finalizes() {
         let json = include_str!("../../../gazelle/common/testdata/intended_manifest.json");
         let dir = dx_test_scratch::tempdir("dx-finalize-test-");
+        dx_test_git::init_main(dir.path(), dir.path());
         let finalized = finalize(&FinalizeInput {
             intended_json: json.as_bytes(),
             workspace: dir.path(),
@@ -797,6 +881,65 @@ mod tests {
                 .iter()
                 .any(|ignored| ignored.scope_index > 0u32)
         );
+        assert_eq!(
+            manifest.unused_directives,
+            [UnusedDirective {
+                path: "a/pkg/BUILD.bazel".to_owned(),
+                line: 3,
+                directive: "# gazelle:exclude gone".to_owned(),
+                depends_on_files: true,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_line_whose_files_git_ignores_is_not_named() {
+        let dir = dx_test_scratch::tempdir("dx-finalize-ignored-");
+        let root = dir.path().join("repo");
+        fs::create_dir_all(&root).unwrap();
+        dx_test_git::init_main(dir.path(), dir.path());
+        dx_test_git::init_main(&root, dir.path());
+        fs::write(
+            root.join(".gitignore"),
+            ".venv\n/deps/\nbuilt/*\n!built/BUILD.bazel\n",
+        )
+        .unwrap();
+        let named = |path: Option<&str>| {
+            let payload = serde_json::json!({
+                "mode": "check",
+                "result": "clean",
+                "scopes": [{"value": "//...", "results_complete": true}],
+                "files": [],
+                "ignored_imports": [],
+                "unused_directives": [{
+                    "path": "BUILD.bazel",
+                    "line": 1i32,
+                    "directive": "# gazelle:any",
+                    "depends_on_path": path,
+                }],
+            });
+            finalize(&FinalizeInput {
+                intended_json: payload.to_string().as_bytes(),
+                workspace: &root,
+                check: true,
+                bazel_code: 0,
+                patch_written: false,
+            })
+            .unwrap()
+            .manifest
+            .unused_directives
+            .first()
+            .map(|item| item.depends_on_files)
+        };
+        for ignored in [".venv", "app/.venv", "deps", "deps/lib", "built"] {
+            assert_eq!(named(Some(ignored)), None, "{ignored}");
+        }
+        for kept in [".", "gone", "app/deps"] {
+            assert_eq!(named(Some(kept)), Some(true), "{kept}");
+        }
+        assert_eq!(named(None), Some(false));
+        fs::write(root.join(".git/HEAD"), "broken").unwrap();
+        assert_eq!(named(Some("gone")), None, "Git gives no answer");
     }
 
     fn payload(mode: &str, results_complete: bool) -> Vec<u8> {

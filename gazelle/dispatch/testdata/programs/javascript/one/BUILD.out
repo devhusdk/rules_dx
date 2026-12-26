@@ -1,0 +1,13 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+
+javascript_library(
+    name = "one",
+    srcs = ["one.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_binary(
+    name = "one_bin",
+    data = [":one"],
+    main = "one.js",
+)

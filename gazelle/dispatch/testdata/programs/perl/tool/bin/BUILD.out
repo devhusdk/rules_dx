@@ -1,0 +1,7 @@
+load("@rules_dx//perl:defs.bzl", "perl_binary")
+
+perl_binary(
+    name = "tool_bin",
+    srcs = ["tool"],
+    deps = ["//perl/tool"],
+)

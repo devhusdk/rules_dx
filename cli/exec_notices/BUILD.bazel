@@ -1,7 +1,6 @@
 load("@dx_crates//dx_exec_notices:data.bzl", "all_crate_deps")
-load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -38,7 +37,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/cli:dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/host_env:dx_host_env",

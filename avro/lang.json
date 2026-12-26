@@ -26,7 +26,6 @@
 		"capabilities": ["lint", "typecheck"]
 	},
 	"docs": {
-		"bzl": "tools/docs/avro:aspect.bzl",
-		"file_extensions": [".avdl", ".avsc"]
+		"bzl": "tools/docs/avro:aspect.bzl"
 	}
 }

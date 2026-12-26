@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:failure_test.bzl", "failure_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_library")
@@ -70,4 +71,22 @@ failure_test(
     name = "dependency_without_perl_info_fails_test",
     expected_failure_substring = "does not have mandatory providers: 'PerlInfo'",
     target = ":wrong_dep",
+)
+
+write_file(
+    name = "notes",
+    out = "notes.txt",
+)
+
+perl_binary(
+    name = "not_a_program",
+    testonly = True,
+    srcs = [":notes"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "source_that_is_not_perl_fails_test",
+    expected_failure_substring = "is not a Perl program; list files that end in .pl, .pm, .t or have no extension.",
+    target = ":not_a_program",
 )

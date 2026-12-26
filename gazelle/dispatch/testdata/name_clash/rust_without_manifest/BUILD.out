@@ -1,0 +1,16 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+filegroup(
+    name = "tool",
+    srcs = ["notes.txt"],
+)
+
+rust_binary(
+    name = "free",
+    srcs = ["src/bin/free.rs"],
+)
+
+rust_binary(
+    name = "twice",
+    srcs = ["src/bin/twice.rs"],
+)

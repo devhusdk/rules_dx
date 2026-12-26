@@ -219,8 +219,8 @@ fn core_family_aspects_are_scoped_by_the_files_they_check() {
 #[test]
 fn docs_entries_merge_by_aspect_file() {
     let docs = parse_docs(&[
-        r#"{"docs": {"bzl": "d:a.bzl", "file_extensions": [".y", ".x"], "aspects": ["a_docs"]}}"#,
-        r#"{"docs": {"bzl": "d:a.bzl", "file_extensions": [".x", ".z"], "aspects": []}}"#,
+        r#"{"name": "y", "docs": {"bzl": "d:a.bzl", "aspects": ["a_docs"]}}"#,
+        r#"{"name": "x", "docs": {"bzl": "d:a.bzl", "aspects": ["a_docs"]}}"#,
         r#"{"name": "none"}"#,
     ])
     .expect("parses");
@@ -228,7 +228,7 @@ fn docs_entries_merge_by_aspect_file() {
         docs,
         vec![DocsFiles {
             bzl: "d:a.bzl".to_owned(),
-            file_extensions: vec![".x".to_owned(), ".y".to_owned(), ".z".to_owned()],
+            languages: vec!["x".to_owned(), "y".to_owned()],
             aspects: vec!["a_docs".to_owned()],
         }]
     );
@@ -261,16 +261,88 @@ fn source_extensions_join_the_languages_of_one_ecosystem() {
 }
 
 #[test]
-fn every_docs_extension_has_one_aspect_file() {
+fn every_docs_language_has_one_aspect_file() {
     let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
-    for language in docs_languages() {
-        assert!(!language.aspects.is_empty(), "{}", language.bzl);
-        for ext in &language.file_extensions {
-            let seen = owners.insert(ext, &language.bzl);
-            assert!(seen.is_none(), "{ext} is in {seen:?} and {}", language.bzl);
+    for files in docs_languages() {
+        assert!(!files.aspects.is_empty(), "{}", files.bzl);
+        for language in &files.languages {
+            let seen = owners.insert(language, &files.bzl);
+            assert!(seen.is_none(), "{language}: {seen:?} and {}", files.bzl);
         }
     }
     assert_ne!(docs_languages().len(), 0usize);
+}
+
+#[test]
+fn a_rule_belongs_to_the_language_of_its_file_and_to_those_that_share_it() {
+    let manifests = parse_manifests(&[
+        r#"{"name": "one", "rule_files": ["@rules_one//one:lib.bzl", "//two/private:one.bzl"]}"#,
+        r#"{"name": "two"}"#,
+        r#"{"name": "three", "shared_rule_files": ["@rules_one//one:lib.bzl", "@rules_two//:all.bzl"],
+            "quality": {"bzl": "three:three.bzl", "file_extensions": [".three", ".3"]}}"#,
+    ])
+    .expect("parse");
+    let inert = InertRules {
+        kinds: BTreeSet::new(),
+        rule_files: ["//two/private:inert.bzl".to_owned()].into(),
+    };
+    let none: &[&str] = &[];
+    for (file, sources, want) in [
+        ("@rules_one//one:lib.bzl", none, &["one"][..]),
+        (
+            "@rules_one//one:lib.bzl",
+            &["//a:a.one", "//a:three"],
+            &["one"],
+        ),
+        (
+            "@rules_one//one:lib.bzl",
+            &["//a:a.one", "//a:b.3"],
+            &["one", "three"],
+        ),
+        ("@rules_two//:all.bzl", &["//a:a.three"], &["three"]),
+        ("@rules_two//:all.bzl", &["//a:a.one"], none),
+        ("@rules_one//one:other.bzl", &["//a:a.three"], none),
+        ("@one//one:lib.bzl", none, none),
+        ("//two/private:one.bzl", none, &["one"]),
+        ("//two/private:defs.bzl", none, &["two"]),
+        ("//two:defs.bzl", none, &["two"]),
+        ("//two/private:inert.bzl", none, none),
+        ("//core/private:defs.bzl", none, none),
+    ] {
+        let sources: Vec<String> = sources.iter().map(|&source| source.to_owned()).collect();
+        assert_eq!(
+            owners_of(&manifests, &inert, file).languages(&sources),
+            want,
+            "{file} with {sources:?}"
+        );
+    }
+}
+
+#[test]
+fn a_listed_rule_file_has_one_language_and_a_shared_one_needs_a_source() {
+    let mut owners: BTreeMap<String, String> = BTreeMap::new();
+    for manifest in shipped() {
+        let name = manifest.name.as_str();
+        for file in manifest.rule_files {
+            assert_eq!(rule_owners(&file).languages(&[]), [name], "{file}");
+            let seen = owners.insert(file, name.to_owned());
+            assert_eq!(seen, None, "{name}");
+        }
+        let extensions = manifest
+            .quality
+            .map(|quality| quality.files.file_extensions)
+            .unwrap_or_default();
+        for file in manifest.shared_rule_files {
+            let shared = rule_owners(&file);
+            assert!(!shared.languages(&[]).contains(&name), "{name}: {file}");
+            assert_ne!(extensions.len(), 0usize, "{name}");
+            for extension in &extensions {
+                let found = shared.languages(&[format!("//a:a{extension}")]);
+                assert!(found.contains(&name), "{name}: {file} with {extension}");
+            }
+        }
+    }
+    assert_ne!(owners.len(), 0usize);
 }
 
 #[test]

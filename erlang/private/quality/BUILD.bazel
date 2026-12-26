@@ -6,12 +6,6 @@ package(default_visibility = [
     "//erlang:__subpackages__",
 ])
 
-exports_files([
-    "beam.bzl",
-    "elixirc.bzl",
-    "erlc.bzl",
-])
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [

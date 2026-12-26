@@ -4,7 +4,7 @@ load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load(":defs.bzl", "coverage_subject_settings")
 load(":test_configs.bzl", "TEST_CONFIGS", "TEST_CONFIG_SETTINGS")
 
-visibility(["//avro/...", "//core/...", "//flutter/...", "//php/...", "//qt/...", "//tools/..."])
+visibility(["//avro/...", "//core/...", "//flutter/...", "//go/...", "//php/...", "//qt/...", "//tools/..."])
 
 def _config_transition_impl(_settings, attr):
     """Writes the settings of the configuration named by the config attribute."""

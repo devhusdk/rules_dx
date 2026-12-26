@@ -1,3 +1,4 @@
+use core::iter;
 use dx_adopt::dependency_sets::{DependencySet, MODULE_BAZEL, cabal_packages, discover};
 use std::collections::BTreeSet;
 use std::env;
@@ -7,19 +8,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn names_of(set: &DependencySet) -> impl Iterator<Item = &str> {
-    let hub = dx_families::hub(set.ecosystem.name());
     set.manifests
         .iter()
         .chain(&set.locks)
         .chain(set.ecosystem.alt_manifests())
-        .chain(set.ecosystem.alt_lockfiles())
-        .chain(hub.map(|found| &found.manifest))
-        .chain(hub.and_then(|found| found.lock.as_ref()))
-        .chain(hub.and_then(|found| found.state.as_ref()))
-        .map(|file| {
-            file.rsplit_once('/')
-                .map_or(file.as_str(), |(_, name)| name)
-        })
+        .chain(set.ecosystem.lockfiles())
+        .map(String::as_str)
+        .chain(iter::once(set.ecosystem.manifest_pattern()))
+        .map(|file| file.rsplit_once('/').map_or(file, |(_, name)| name))
 }
 
 fn set_files(module: &str) -> Result<String, String> {

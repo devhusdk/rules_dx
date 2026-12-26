@@ -8,10 +8,6 @@ load(":repos.bzl", "qualified_cells")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "extensions.bzl",
-    "needs.bzl",
-    "tool.bzl",
-    "unsupported.bzl",
     "windows.bzl",
 ])
 

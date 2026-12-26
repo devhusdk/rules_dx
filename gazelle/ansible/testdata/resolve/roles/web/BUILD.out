@@ -1,0 +1,14 @@
+load("@rules_dx//ansible:defs.bzl", "ansible_library")
+
+ansible_library(
+    name = "ansible",
+    srcs = [
+        "meta/main.yml",
+        "tasks/main.yml",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//roles/base:ansible",
+        "@ansible_collections//community.docker",
+    ],
+)

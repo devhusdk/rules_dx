@@ -91,9 +91,9 @@ func TestResolveDeferred(t *testing.T) {
 	}
 }
 
-func TestLookupOverrideNilConfig(t *testing.T) {
-	if _, ok := lookupOverride(nil, "anything"); ok {
-		t.Error("lookupOverride(nil, ...) = ok, want not ok")
+func TestOverrideNilConfig(t *testing.T) {
+	if _, ok := peekOverride(nil, "anything"); ok {
+		t.Error("peekOverride(nil, ...) = ok, want not ok")
 	}
 }
 
@@ -265,6 +265,38 @@ func TestLocalExampleBuildImports(t *testing.T) {
 	}
 	if got := localCargoBuildImports(c, scoped, targetImports{test: []string{"buildlocal"}}); strings.Join(got.test, ",") != "buildlocal" {
 		t.Errorf("build test locals = %+v, want [buildlocal]", got.test)
+	}
+}
+
+func TestMappedPathsOfEveryTargetWithAManifest(t *testing.T) {
+	external := func(name string) map[string]cargoDependency {
+		return map[string]cargoDependency{name: {label: name, external: true}}
+	}
+	manifest := &cargoManifest{packageName: "demo", normalDeps: external("normal"), devDeps: external("dev"), buildDeps: external("build")}
+	c := fixture.ResolverConfig(t, []rule.Directive{
+		{Key: "resolve", Value: "rust exact @tools//rand"},
+		{Key: "resolve_regexp", Value: "rust ^(pattern|normal|dev|build|module)$ @tools//rand"},
+	})
+	refs := []string{"build", "dev", "exact", "module", "normal", "pattern", "unknown"}
+	imports := targetImports{pathRefs: refs, pathRefsTest: refs, declared: map[string]bool{"module": true}}
+	for name, tc := range map[string]struct {
+		got            targetImports
+		want, wantTest string
+	}{
+		"library": {got: localCargoImports(c, manifest, imports, false), want: "build,dev,exact,pattern"},
+		"test":    {got: localCargoImports(c, manifest, imports, true), want: "build,exact,pattern", wantTest: "build,exact,pattern"},
+		"example": {got: localCargoExampleImports(c, manifest, imports), want: "build,exact,pattern"},
+		"script":  {got: localCargoBuildImports(c, manifest, imports), want: "dev,exact,normal,pattern", wantTest: "dev,exact,normal,pattern"},
+	} {
+		if got := strings.Join(tc.got.pathRefs, ","); got != tc.want {
+			t.Errorf("%s paths = %q, want %q", name, got, tc.want)
+		}
+		if got := strings.Join(tc.got.pathRefsTest, ","); got != tc.wantTest {
+			t.Errorf("%s test paths = %q, want %q", name, got, tc.wantTest)
+		}
+		if !slices.Contains(tc.got.shadowedRefs, "module") {
+			t.Errorf("%s shadowed paths = %q, want module", name, tc.got.shadowedRefs)
+		}
 	}
 }
 

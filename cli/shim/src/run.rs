@@ -282,9 +282,8 @@ fn quality_options(workspace: &Path) -> Vec<String> {
 }
 
 fn dx_label(workspace: &Path) -> Result<String, LaunchError> {
-    let repo = dx_module_bazel::rules_dx_repo(workspace)
-        .map_err(|error| LaunchError::failure(error.to_string()))?;
-    Ok(DX.replacen("@rules_dx//", &format!("@{repo}//"), 1))
+    dx_module_bazel::workspace_label(workspace, DX)
+        .map_err(|error| LaunchError::failure(error.to_string()))
 }
 
 fn source_argv(

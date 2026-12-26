@@ -188,6 +188,16 @@ fn the_config_list_names_the_files_the_selected_tools_read() {
 }
 
 #[test]
+fn a_nested_clippy_config_is_listed_while_clippy_runs() {
+    let owned = ["a/.clippy.toml", "a/b/clippy.toml", "clippy.toml"];
+    for (language, want) in [("python", String::new()), ("rust", owned.join(","))] {
+        let dir = workspace(&owned.map(|path| (path, "")));
+        let _report = run_for(dir.path(), language, &owned);
+        assert_eq!(listed(dir.path()), want, "{language}");
+    }
+}
+
+#[test]
 fn a_nested_config_leaves_the_root_file_to_dx() {
     let dir = workspace(&[]);
     let _report = run(dir.path(), &["a/ruff.toml"]);

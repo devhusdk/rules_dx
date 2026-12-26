@@ -1,0 +1,2 @@
+Generation failed:
+kotlin: //app: ambiguous import "hello.Hello" resolves to [//hello:hello_lib, //hello:processor_lib]; add "# gazelle:resolve kotlin hello.Hello <label>" to app/BUILD.bazel

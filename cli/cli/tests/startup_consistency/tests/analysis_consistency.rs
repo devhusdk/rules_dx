@@ -240,7 +240,10 @@ mod tests {
                     Selection::default(),
                 ),
             ),
-            ("docs", plan_docs(&scope, &options, bep, &startup(), None)),
+            (
+                "docs",
+                plan_docs(&scope, &options, bep, &startup(), &BTreeSet::new()),
+            ),
             (
                 "sync",
                 plan_managed_with_roots(Command::Sync, &scope.targets, &options, bep, &startup()),

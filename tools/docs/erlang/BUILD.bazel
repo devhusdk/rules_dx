@@ -6,7 +6,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
         "edoc_dump.escript",
     ],
     visibility = VIS_TOOLS,

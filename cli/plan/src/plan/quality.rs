@@ -8,8 +8,8 @@ use super::{
     KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, REPORT_DOWNLOAD_REGEX_FLAG,
     SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, UNRECOGNIZED_OUTPUT_GROUP, bep_guards, bep_options,
     checks_with_coverage_download_options, dev_argv, download_flag, download_guards,
-    registry::{Consumer, aspects_for, runs_on, spec},
-    rules_dx_label, with_global_policy,
+    registry::{Consumer, aspects_for, docs_aspects, runs_on, spec},
+    results_group, rules_dx_label, with_global_policy,
     workflow::{
         COVERAGE_ALL_TARGETS_FLAG, COVERAGE_BUILT_GROUP_FLAG, coverage_guards, coverage_options,
     },
@@ -70,6 +70,7 @@ fn recorded_families(bazel_options: &[String]) -> BTreeSet<String> {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Selection<'sel> {
+    pub checks: &'sel [String],
     pub consumer: Option<Consumer<'sel>>,
     pub online: bool,
     pub unsafe_fixes: bool,
@@ -320,7 +321,7 @@ pub(crate) fn plan_build_under(
         bazel_options,
         startup_options,
         &required,
-        &[],
+        selection.checks,
     )
 }
 
@@ -369,7 +370,7 @@ pub fn plan_shared_build(
             bazel_options,
             startup_options,
             &required,
-            &[],
+            selection.checks,
         )
     })
 }
@@ -401,7 +402,7 @@ pub fn plan_checks_with_tests(
             bazel_options,
             startup_options,
             &required,
-            &[],
+            selection.checks,
         )
     })
 }
@@ -413,15 +414,13 @@ fn selected_options(
     selection: Selection<'_>,
 ) -> Vec<String> {
     let aspects = bundle_labels(bundles);
-    let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP},{UNRECOGNIZED_OUTPUT_GROUP}");
+    let results = results_group(selection.unsafe_fixes);
+    let mut groups = format!("{results},{SKIP_OUTPUT_GROUP},{UNRECOGNIZED_OUTPUT_GROUP}");
     if selection.online {
         groups.push(',');
         groups.push_str(LINK_REQUEST_OUTPUT_GROUP);
     }
     let mut required = shaped_options(&aspects, &groups, bazel_options, bep_path);
-    if selection.unsafe_fixes {
-        required.push("--aspects_parameters=unsafe_fixes=true".to_owned());
-    }
     required.extend(bundles.repo_env(bazel_options));
     required
 }
@@ -432,13 +431,10 @@ pub fn plan_docs(
     bazel_options: &[String],
     bep_path: &str,
     startup_options: &[String],
-    consumer: Option<Consumer<'_>>,
+    languages: &BTreeSet<&str>,
 ) -> Result<BuildPlan, DxError> {
-    let aspects = consumer.map_or_else(
-        || spec(Command::Docs).aspects.to_vec(),
-        |selected| aspects_for(Command::Docs, selected),
-    );
-    let joined = joined_labels(aspects);
+    let aspects = docs_aspects(languages);
+    let joined = joined_labels(aspects.iter().map(String::as_str));
     let groups = format!(
         "{OUTPUT_GROUP},{DOCS_SITE_OUTPUT_GROUP},{DOCS_SHARD_OUTPUT_GROUP},{DOCS_TOOLS_OUTPUT_GROUP},dx_docs_tool_files"
     );
@@ -1085,7 +1081,7 @@ mod tests {
     }
 
     #[test]
-    fn unsafe_fixes_add_only_the_aspect_parameter() {
+    fn unsafe_fixes_change_only_the_results_group() {
         let user = strings(&["--config=ci"]);
         let rc = BazelRcPolicy::hermetic();
         let policy = ArgvPolicy::new(&rc);
@@ -1106,29 +1102,22 @@ mod tests {
                 .expect("plan")
                 .argv
             };
-            let safe = build(false);
-            assert_eq!(
-                safe,
-                plan_build_under(
-                    policy,
-                    command,
-                    &resolved(&["//pkg:lib"]),
-                    &user,
-                    "/tmp/bep.json",
-                    &[],
-                    Selection::default(),
-                )
-                .expect("plan")
-                .argv
-            );
-            assert!(!safe.iter().any(|arg| arg.contains("aspects_parameters")));
-            let mut with_unsafe = build(true);
-            let at = with_unsafe
+            let (safe, with_unsafe) = (build(false), build(true));
+            assert_eq!(safe.len(), with_unsafe.len(), "{command:?}");
+            let changed: Vec<(&str, &str)> = safe
                 .iter()
-                .position(|arg| arg == "--aspects_parameters=unsafe_fixes=true")
-                .expect("unsafe parameter");
-            drop(with_unsafe.remove(at));
-            assert_eq!(with_unsafe, safe, "{command:?}");
+                .zip(&with_unsafe)
+                .filter(|(before, after)| before != after)
+                .map(|(before, after)| (before.as_str(), after.as_str()))
+                .collect();
+            assert_eq!(
+                changed,
+                [(
+                    "--output_groups=dx_results,dx_skips,dx_unrecognized",
+                    "--output_groups=dx_results_unsafe,dx_skips,dx_unrecognized",
+                )],
+                "{command:?}"
+            );
         }
     }
 
@@ -1564,7 +1553,14 @@ mod tests {
 
     #[test]
     fn docs_plan_adds_the_site_group_and_protects_output_groups() {
-        let plan = plan_docs(&resolved(&[]), &[], "out/bep.json", &[], None).expect("plan");
+        let plan = plan_docs(
+            &resolved(&[]),
+            &[],
+            "out/bep.json",
+            &[],
+            &BTreeSet::from(["go"]),
+        )
+        .expect("plan");
         let argv: Vec<&str> = plan.argv.iter().map(String::as_str).collect();
         assert!(
             argv.iter().any(|arg| arg.starts_with(
@@ -1591,7 +1587,7 @@ mod tests {
             &strings(&["--output_groups=other"]),
             "out/bep.json",
             &[],
-            None,
+            &BTreeSet::new(),
         )
         .expect_err("a second output group must fail");
         assert!(err.kind() == ErrorKind::Usage, "{err:?}");

@@ -1,0 +1,11 @@
+{
+  "ecosystem": "fpm",
+  "packages": [
+    {
+      "name": "stdlib",
+      "provides": [
+        "stdlib_kinds"
+      ]
+    }
+  ]
+}

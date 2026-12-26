@@ -8,13 +8,14 @@ use crate::scaffold::editor::EditorTools;
 use crate::scaffold::entries;
 use crate::scaffold::merge::merge_owned;
 use crate::scaffold::plan::devcontainer_json;
-use crate::scaffold::plan::plan_init_files_at;
 use crate::scaffold::plan::plan_init_files_full;
+use crate::scaffold::plan::{Deployments, plan_init_files_at};
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
 use crate::scaffold::workflow::CiProvider;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::scaffold::workflow::render_gitlab_caller;
 use crate::scaffold::workflow::render_release_caller;
+use dx_module_bazel::RULES_DX;
 use std::fs;
 use std::path::Path;
 
@@ -40,9 +41,10 @@ fn owned_file_drift_reports_an_unreadable_file() {
 
 #[test]
 fn a_gitlab_pin_moves_only_the_commit() {
-    let old = render_gitlab_caller().replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
-    let merged = merge_owned(FileKind::GitlabPin, &old, &render_gitlab_caller()).expect("merge");
-    assert_eq!(merged, render_gitlab_caller());
+    let old = render_gitlab_caller(RULES_DX).replace(CONSUMER_WORKFLOW_PIN, OLD_SHA_FOR_GITLAB);
+    let merged =
+        merge_owned(FileKind::GitlabPin, &old, &render_gitlab_caller(RULES_DX)).expect("merge");
+    assert_eq!(merged, render_gitlab_caller(RULES_DX));
 }
 
 fn old_ci() -> String {
@@ -52,6 +54,7 @@ fn old_ci() -> String {
 fn refreshed(root: &Path) -> Vec<String> {
     let files = plan_init_files_full(
         "refresh",
+        RULES_DX,
         "main",
         &all_families(),
         &EditorTools::default(),
@@ -69,7 +72,7 @@ fn devcontainer_refresh_changes_only_the_pins() {
     let root = scratch.path();
     fs::create_dir_all(root.join(".devcontainer")).expect("dir");
     let path = root.join(".devcontainer/devcontainer.json");
-    let old = devcontainer_json()
+    let old = devcontainer_json(RULES_DX)
         .replace(
             "b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95",
             &"0".repeat(64),
@@ -81,7 +84,7 @@ fn devcontainer_refresh_changes_only_the_pins() {
         );
     fs::write(&path, &old).expect("write");
     drop(refreshed(root));
-    let expected = devcontainer_json().replace(
+    let expected = devcontainer_json(RULES_DX).replace(
         "  \"mounts\"",
         "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
     );
@@ -158,7 +161,7 @@ fn second_apply_changes_nothing() {
         fs::read(root.join(".github/workflows/ci.yml")).expect("read"),
         ci
     );
-    let files = plan_init_files_at(root, "refresh", None).expect("plan");
+    let files = plan_init_files_at(root, "refresh", None, Deployments::InBuildFiles).expect("plan");
     let mut applied = Applied::default();
     refresh_scaffold(root, &files, &mut applied).expect("refresh");
     assert!(applied.wrote.is_empty(), "{:?}", applied.wrote);
@@ -195,7 +198,7 @@ fn pin_update_repins_release_and_keeps_added_jobs() {
     let stale = "0123456789abcdef0123456789abcdef01234567";
     let old = format!(
         "{}  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n",
-        render_release_caller().replace(CONSUMER_WORKFLOW_PIN, stale)
+        render_release_caller(RULES_DX).replace(CONSUMER_WORKFLOW_PIN, stale)
     );
     fs::write(&release, &old).expect("write");
     drop(refreshed(root));

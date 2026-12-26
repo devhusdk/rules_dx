@@ -10,6 +10,7 @@ load(":compile_outputs.bzl", "ocaml_compile_outputs")
 ocaml_module(
     name = "shout",
     src = "shout.ml",
+    visibility = ["//ocaml/tests:__pkg__"],
 )
 
 ocaml_signature(
@@ -95,6 +96,7 @@ ocaml_module(
         "-add",
         "rewriter",
     ],
+    visibility = ["//ocaml/tests:__pkg__"],
 )
 
 ocaml_test(

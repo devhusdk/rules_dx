@@ -12,9 +12,12 @@ var SupportedExts = []string{".pm"}
 const (
 	LibraryKind = "perl_library"
 	TestKind    = "perl_test"
+	BinaryKind  = "perl_binary"
+	benchKind   = "perl_bench"
 	libDir      = "lib"
 	testDir     = "t"
 	testExt     = ".t"
+	scriptExt   = ".pl"
 )
 
 func ModuleName(pkg, src string) string {

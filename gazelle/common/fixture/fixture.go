@@ -93,7 +93,12 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 			t.Fatalf("refusals = %#v, want none", got)
 		}
 		CheckUnedited(t, lang, args, result.Gen)
+		after := args
+		after.OtherGen, after.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
+		common.NoticeMissingMains(after)
+		noticeLostDeps := common.DeletedPrograms(after)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		noticeLostDeps()
 		return file
 	}
 	merged := run(build)
@@ -105,6 +110,37 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 		}
 	}
 	return merged
+}
+
+func resolveMerged(t testing.TB, newLanguage func() language.Language, root, rel, build string, regular, subdirs []string) (merged string, refusals []string) {
+	t.Helper()
+	dir := filepath.Join(root, filepath.FromSlash(rel))
+	file, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), rel, []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := ResolverConfig(t, file.Directives)
+	cfg.RepoRoot, cfg.ValidBuildFileNames = root, config.DefaultValidBuildFileNames
+	lang := newLanguage()
+	if before, ok := lang.(interface{ Before(context.Context) }); ok {
+		before.Before(context.Background())
+	}
+	lang.Configure(cfg, rel, file)
+	args := language.GenerateArgs{Config: cfg, Dir: dir, Rel: rel, File: file, RegularFiles: regular, Subdirs: subdirs}
+	result := lang.GenerateRules(args)
+	CheckUnedited(t, lang, args, result.Gen)
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	for _, r := range file.Rules {
+		index.AddRule(cfg, r, file)
+	}
+	index.Finish()
+	for i, r := range result.Gen {
+		lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
+	}
+	refusals = Refusals(t, lang)
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
+	return string(file.Format()), refusals
 }
 
 func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[string]string, build string) string {
@@ -121,36 +157,11 @@ func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[str
 		}
 	}
 	run := func(build string) string {
-		file, err := rule.LoadData(filepath.Join(root, rel, "BUILD.bazel"), rel, []byte(build))
-		if err != nil {
-			t.Fatal(err)
+		merged, refusals := resolveMerged(t, newLanguage, root, rel, build, regular, slices.Compact(subdirs))
+		if len(refusals) != 0 {
+			t.Fatalf("refusals = %#v, want none", refusals)
 		}
-		cfg := ResolverConfig(t, file.Directives)
-		cfg.RepoRoot, cfg.ValidBuildFileNames = root, config.DefaultValidBuildFileNames
-		lang := newLanguage()
-		if before, ok := lang.(interface{ Before(context.Context) }); ok {
-			before.Before(context.Background())
-		}
-		lang.Configure(cfg, rel, file)
-		args := language.GenerateArgs{
-			Config: cfg, Dir: filepath.Join(root, rel), Rel: rel, File: file, RegularFiles: regular, Subdirs: slices.Compact(subdirs),
-		}
-		result := lang.GenerateRules(args)
-		CheckUnedited(t, lang, args, result.Gen)
-		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
-		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
-		for _, r := range file.Rules {
-			index.AddRule(cfg, r, file)
-		}
-		index.Finish()
-		for i, r := range result.Gen {
-			lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
-		}
-		if got := Refusals(t, lang); len(got) != 0 {
-			t.Fatalf("refusals = %#v, want none", got)
-		}
-		merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
-		return string(file.Format())
+		return merged
 	}
 	once := run(build)
 	if again := run(once); again != once {
@@ -189,11 +200,18 @@ type Step struct {
 	Remove       []string
 	Replace, New string
 	Want         map[string]string
+	Broken       []string
+	Lost         []string
+	Refused      []string
 }
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
 	t.Helper()
-	const rel = "pkg/demo"
+	return RerunAt(t, newLanguage, "pkg/demo", build, steps...)
+}
+
+func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build string, steps ...Step) *rule.File {
+	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
 	format := func(expr bzl.Expr) string {
@@ -232,8 +250,26 @@ func Rerun(t *testing.T, newLanguage func() language.Language, build string, ste
 				args.RegularFiles = append(args.RegularFiles, entry.Name())
 			}
 		}
+		common.TakeMissingMains()
+		common.TakeLostDeps()
 		merged = Merge(t, newLanguage, args, build)
+		for _, check := range []struct {
+			name    string
+			notices []common.BuildNotice
+			want    []string
+		}{{"broken targets", common.TakeMissingMains(), step.Broken}, {"lost deps", common.TakeLostDeps(), step.Lost}} {
+			var got []string
+			for _, notice := range check.notices {
+				got = append(got, notice.Message)
+			}
+			if !slices.Equal(got, check.want) {
+				t.Errorf("step %d: %s = %q, want %q", i, check.name, got, check.want)
+			}
+		}
 		build = string(merged.Format())
+		if _, refusals := resolveMerged(t, newLanguage, root, rel, build, args.RegularFiles, args.Subdirs); !slices.Equal(refusals, step.Refused) {
+			t.Errorf("step %d: refusals = %q, want %q", i, refusals, step.Refused)
+		}
 		got := map[string]string{}
 		for _, r := range merged.Rules {
 			got[r.Name()] = r.Kind()
@@ -406,6 +442,18 @@ func ResolverConfig(t testing.TB, directives []rule.Directive) *config.Config {
 	}
 	resolver.Configure(cfg, "app", &rule.File{Directives: directives})
 	return cfg
+}
+
+func RulesDxNames() map[string]func(string) string {
+	return map[string]func(string) string{
+		"rules_dx": nil,
+		"dx": func(module string) string {
+			if module == "rules_dx" {
+				return "dx"
+			}
+			return ""
+		},
+	}
 }
 
 func DirectivesFile(t testing.TB, directives string) *rule.File {

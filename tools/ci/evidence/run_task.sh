@@ -66,6 +66,19 @@ case "${DX_TASK:?}" in
     export SCOPE="--output=json ${patterns[*]}"
     tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "${evidence}/evidence.log"
     ;;
+  check_list)
+    unfinished="${RUNNER_TEMP}/check-list/check-list.txt"
+    mkdir -p "${unfinished%/*}"
+    directories=()
+    for pattern in "${patterns[@]}"; do
+      if [[ ${pattern} != //... ]]; then
+        directory="${pattern#//}"
+        directories+=("${directory%/...}")
+      fi
+    done
+    bazel run --noshow_progress //tools/quality/check_coverage -- --record "${unfinished}" ${directories[@]:+"${directories[@]}"} 2>&1 | tee "${evidence}/evidence.log"
+    mv "${unfinished}" "${evidence}/check-list.txt"
+    ;;
   coverage)
     export DX_PROFILE_DIR="${evidence}/dx-profiles"
     bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "${evidence}/evidence.log"

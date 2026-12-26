@@ -292,13 +292,17 @@ python_test(
     deps = ["@dx_quality_pypi//pytest"],
 )
 
+python_library(
+    name = "ansible_lint_runner",
+    testonly = True,
+    srcs = ["ansible_lint_runner.py"],
+    imports = ["."],
+)
+
 [
     python_test(
         name = test,
-        srcs = [
-            "ansible_lint_runner.py",
-            test + ".py",
-        ],
+        srcs = [test + ".py"],
         data = [":ansible_lint"],
         dep_group = "dx-python-tools-test",
         env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
@@ -307,7 +311,10 @@ python_test(
             "//core/env:linux_x86_64",
             "//core/env:macos_arm64",
         ]),
-        deps = ["@dx_quality_pypi//pytest"],
+        deps = [
+            ":ansible_lint_runner",
+            "@dx_quality_pypi//pytest",
+        ],
     )
     for test in [
         "ansible_lint_rule_error_test",
@@ -409,15 +416,6 @@ python_test(
         ":link_directory",
         "@dx_quality_pypi//pytest",
     ],
-)
-
-real_source_target(
-    name = "corpus_python",
-    python_srcs = glob(
-        ["*.py"],
-        exclude = ["*_test.py"],
-    ),
-    tags = ["corpus"],
 )
 
 real_source_target(

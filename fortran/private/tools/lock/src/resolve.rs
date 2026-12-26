@@ -1,12 +1,23 @@
 extern crate alloc;
 
-use alloc::collections::{BTreeMap, VecDeque};
+mod modules;
+
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::fmt;
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use std::fs;
 use std::io::{self, Cursor};
 
+const FIXED_FORM_EXTENSIONS: &[&str] = &["f", "F"];
+const FREE_FORM_EXTENSIONS: &[&str] = &["f90", "f95", "f03", "f08", "F90", "F95", "F03", "F08"];
 const MEMBER_LIMIT: u64 = 8 << 20i32;
+
+#[derive(Debug)]
+pub struct Contents {
+    manifest: String,
+    modules: BTreeMap<String, BTreeSet<String>>,
+    top_dir: String,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Dependency {
@@ -25,21 +36,29 @@ impl<'download> Fpm<'download> {
         let name = &dependency.name;
         let failed = |error: Error| Error::new(format!("dependency {name}: {error}"));
         let bytes = self.download.bytes(&dependency.url).map_err(failed)?;
-        let (strip_prefix, manifest) = read_archive(&bytes, &self.manifest).map_err(failed)?;
-        let deps = parse_dependencies(&manifest, false).map_err(failed)?;
+        let contents = read_archive(&bytes, &self.manifest).map_err(failed)?;
+        let deps = parse_dependencies(&contents.manifest, false).map_err(failed)?;
+        let source_dir = library_source_dir(&contents.manifest).map_err(failed)?;
+        let library = format!("{}/{source_dir}/", contents.top_dir);
+        let provides: BTreeSet<String> = contents
+            .modules
+            .into_iter()
+            .filter(|(path, _)| path.starts_with(&library))
+            .flat_map(|(_, modules)| modules)
+            .collect();
         let package = Package {
             archives: vec![Archive {
                 kind: String::new(),
                 platform: String::new(),
                 sha256: dx_digest::sha256_hex(&bytes),
-                strip_prefix,
+                strip_prefix: contents.top_dir,
                 urls: vec![dependency.url.clone()],
             }],
             deps: deps.iter().map(|dep| dep.name.clone()).collect(),
             dev: false,
-            extra: BTreeMap::new(),
+            extra: BTreeMap::from([("fpm_source_dir".to_owned(), source_dir.into())]),
             name: name.clone(),
-            provides: vec![name.clone()],
+            provides: provides.into_iter().collect(),
             version: dependency.reference.clone(),
         };
         Ok((package, deps))
@@ -133,6 +152,33 @@ fn archive_url(git: &str, reference: &str) -> Result<String, Error> {
     ))
 }
 
+fn library_source_dir(text: &str) -> Result<String, Error> {
+    let data: toml::Table = toml::from_str(text).map_err(|error| Error::new(error.to_string()))?;
+    let Some(value) = data
+        .get("library")
+        .and_then(|library| library.get("source-dir"))
+    else {
+        return Ok("src".to_owned());
+    };
+    let raw = value
+        .as_str()
+        .ok_or_else(|| Error::new("source-dir of [library] is not a string"))?;
+    let parts: Vec<&str> = raw
+        .split('/')
+        .filter(|part| !matches!(*part, "" | "."))
+        .collect();
+    if parts.is_empty()
+        || parts.contains(&"..")
+        || raw.starts_with('/')
+        || raw.contains(['\\', ':'])
+    {
+        return Err(Error::new(format!(
+            "source-dir {raw:?} of [library] is not a directory below the package"
+        )));
+    }
+    Ok(parts.join("/"))
+}
+
 fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Error> {
     let data: toml::Table = toml::from_str(text).map_err(|error| Error::new(error.to_string()))?;
     let tables: &[&str] = if with_dev {
@@ -175,7 +221,7 @@ fn parse_dependencies(text: &str, with_dev: bool) -> Result<Vec<Dependency>, Err
 }
 
 #[inline]
-pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String), Error> {
+pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<Contents, Error> {
     let limits = dx_archive::Limits {
         max_entries: 1 << 16i32,
         max_entry_bytes: MEMBER_LIMIT,
@@ -183,11 +229,12 @@ pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String
     };
     let mut top: Option<String> = None;
     let mut manifest = None;
+    let mut modules = BTreeMap::new();
     dx_archive::visit(
         Cursor::new(bytes),
         dx_archive::Format::TarGz,
         limits,
-        |path, _, body| {
+        |path, kind, body| {
             let first = path.split('/').next().unwrap_or_default();
             match top.as_deref() {
                 Some(seen) if seen != first => {
@@ -202,6 +249,13 @@ pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String
                 let mut text = String::new();
                 let _read: usize = body.read_to_string(&mut text)?;
                 manifest = Some(text);
+            } else if kind == dx_archive::EntryKind::File
+                && let Some(fixed) = source_form(path)
+            {
+                let mut source = Vec::new();
+                let _read: usize = body.read_to_end(&mut source)?;
+                let declared = modules::declared(&String::from_utf8_lossy(&source), fixed);
+                let _previous: Option<BTreeSet<String>> = modules.insert(path.to_owned(), declared);
             }
             Ok(())
         },
@@ -210,7 +264,20 @@ pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String
     let top_dir = top.ok_or_else(|| Error::new("the archive is empty"))?;
     let manifest_text =
         manifest.ok_or_else(|| Error::new(format!("the archive has no {manifest_name}")))?;
-    Ok((top_dir, manifest_text))
+    Ok(Contents {
+        manifest: manifest_text,
+        modules,
+        top_dir,
+    })
+}
+
+fn source_form(path: &str) -> Option<bool> {
+    let (_, extension) = path.rsplit_once('.')?;
+    if FIXED_FORM_EXTENSIONS.contains(&extension) {
+        Some(true)
+    } else {
+        FREE_FORM_EXTENSIONS.contains(&extension).then_some(false)
+    }
 }
 
 fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {

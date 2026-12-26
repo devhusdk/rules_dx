@@ -17,7 +17,7 @@ const WRAPPER: &str = wrapper_name(Os::host());
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "go",
-    needs: Needs::Files(&["go"]),
+    needs: Needs::Languages(&["go"]),
     commands: &[("go", "gopackagesdriver")],
     outputs: &[WRAPPER],
     write,

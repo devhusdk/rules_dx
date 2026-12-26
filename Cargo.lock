@@ -2325,6 +2325,7 @@ name = "dx_testing"
 version = "0.0.0"
 dependencies = [
  "object",
+ "serde",
  "serde_json",
  "starlark_syntax",
 ]

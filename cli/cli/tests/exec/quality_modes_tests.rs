@@ -1328,7 +1328,7 @@ fn a_named_path_that_no_target_checks_is_refused() {
             (
                 vec!["plain"],
                 "invalid_scope",
-                "no targets found for \"plain\": no BUILD file exists under that package path",
+                "no targets found for \"//plain/...\": Bazel finds no package under that path",
             ),
         ] {
             let harness = Harness::umbrella_clean("unchecked-path");
@@ -1336,6 +1336,12 @@ fn a_named_path_that_no_target_checks_is_refused() {
             harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
             harness.write_source("pkg/notes.cfg", "x\n");
             harness.write_source("plain/notes.cfg", "x\n");
+            if code == "invalid_scope" {
+                drop(harness.query.standing_sources.take());
+                harness
+                    .query
+                    .script_failure(3, "ERROR: no targets found beneath 'plain'\n");
+            }
             for _query in ["the file's package", "the workspace"] {
                 harness
                     .query

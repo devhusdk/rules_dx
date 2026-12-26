@@ -1,0 +1,41 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+
+javascript_binary(
+    name = "server",
+    args = ["--port=80"],
+    data = [":serve"],
+    main = "serve.js",
+)
+
+javascript_binary(
+    name = "port_bin",
+    data = [
+        "notes.txt",
+        ":port",
+    ],
+    main = "port.js",
+)
+
+javascript_library(
+    name = "port",
+    srcs = ["port.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "report",
+    srcs = ["report.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_binary(
+    name = "report_bin",
+    data = [":report"],
+    main = "report.js",
+)
+
+javascript_library(
+    name = "serve",
+    srcs = ["serve.js"],
+    visibility = ["//visibility:public"],
+)

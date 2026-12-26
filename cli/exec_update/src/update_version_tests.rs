@@ -108,6 +108,14 @@ fn update_current_pins(
 }
 
 #[test]
+fn a_check_names_the_quality_lock_it_cannot_parse() {
+    let (exit, _, said, _) = update_current_pins(RUFF, &[], "<<<<<<< ours", 0i32);
+    assert_ne!(exit, 0i32);
+    let named = format!("cannot parse {}: ", pins::QUALITY_LOCK);
+    assert!(said.contains(&named), "{said}");
+}
+
+#[test]
 fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
     let failed = dx_process::operational_code();
     let lock_run = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);

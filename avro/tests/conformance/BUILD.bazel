@@ -33,6 +33,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
+    build_tools = {"tool_avro": "the Avro code generation rules run the compiler that also lints"},
     covered_source = "",
     expected = "",
     failing_case = "",

@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package main_repo;
+
+option go_package = "example.com/gen/main_repo";
+
+import "a/a.proto";
+
+message App {
+  a.A value = 1;
+}

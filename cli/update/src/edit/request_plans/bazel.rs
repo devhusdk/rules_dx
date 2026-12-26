@@ -127,6 +127,9 @@ fn module_error(package: &str) -> impl Fn(ModuleError) -> EditError + '_ {
         | ModuleError::StarlarkSyntax { .. }
         | ModuleError::ComputedName { .. }
         | ModuleError::MissingVersion { .. }
+        | ModuleError::ComputedRepoName { .. }
+        | ModuleError::HiddenRepo { .. }
+        | ModuleError::InvalidRepoName { .. }
         | ModuleError::ComputedVersion { .. }
         | ModuleError::ComputedArtifacts { .. }
         | ModuleError::ComputedCargoHub { .. }

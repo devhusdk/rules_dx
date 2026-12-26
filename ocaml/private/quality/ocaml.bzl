@@ -3,10 +3,11 @@
 load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//ocaml/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "ocaml": {
@@ -27,11 +28,7 @@ SHARD_SPECS = {
     "real_ocaml_lint": {
         "doc": "Additive OCaml lint family aspect (zanuda; target-coupled via OCamlCmtInfo).",
         "extra_attrs": {
-            "_ocaml_stdlib": attr.label(
-                default = "@dx_ocaml_toolchains//:stdlib_cmis",
-                cfg = "exec",
-                doc = "The compiler's standard library interfaces, which zanuda type checks against.",
-            ),
+            "_ocaml_stdlib": helper_attr("ocaml_stdlib"),
         },
     },
     "real_ocaml_typecheck": {
@@ -60,7 +57,7 @@ def _zanuda_hook(target, ctx, resolved, _capability, what, _shared):
                 fail(what + ": zanuda has no .cmt or .cmti for " + ws_path + "; was the target compiled with -no-bin-annot?")
             (kind, tree) = listed[ws_path]
             stage(tool_files, inputs, "dx-zanuda/%s/%s.%s" % (kind, ws_path, tree.extension), tree)
-    stdlib = ctx.files._ocaml_stdlib
+    stdlib = helper_target(ctx.attr._ocaml_stdlib).files.to_list()
     inputs.extend(stdlib)
 
     env = [real_request_tool_env("OCAMLLIB", stdlib[0].dirname)] if len(stdlib) > 0 else []

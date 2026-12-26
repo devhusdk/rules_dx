@@ -1,0 +1,9 @@
+filegroup(
+    name = "main",
+    srcs = ["notes.txt"],
+)
+
+filegroup(
+    name = "main_bin",
+    srcs = ["notes.txt"],
+)

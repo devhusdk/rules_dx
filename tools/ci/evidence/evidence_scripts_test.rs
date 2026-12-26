@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
         type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
-        let cases: [Case<'_>; 9] = [
+        let cases: [Case<'_>; 11] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
@@ -284,6 +284,14 @@ mod tests {
                 ],
                 ["--coverage --no-coverage-min //...", "check", "", "false"],
             ),
+            (
+                &[("DX_SCOPE", "//a/b/... //c/..."), ("DX_TASK", "check_list")],
+                ["//a/b/... //c/...", "check_list", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_list")],
+                ["//...", "check_list", "", "false"],
+            ),
         ];
         for (inputs, [scope, name, flags, relocate]) in cases {
             let harness = Harness::new("bazel", PASS);
@@ -291,11 +299,20 @@ mod tests {
             assert_eq!(
                 harness.read("output"),
                 format!(
-                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\n"
+                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\nsimulator_runtime=\n"
                 )
             );
             assert!(harness.calls().is_empty(), "{inputs:?}");
         }
+    }
+
+    #[test]
+    fn the_declared_simulator_runtime_is_a_step_output() {
+        let harness = Harness::new("bazel", PASS);
+        let flags = "--config=ci --//apple:simulator_runtime=18.5 --//cc:compiler=msvc";
+        dx_testing::assert_success(&validate(&harness, &[("DX_FLAGS", flags)]));
+        let outputs = harness.read("output");
+        assert!(outputs.ends_with("\nsimulator_runtime=18.5\n"), "{outputs}");
     }
 
     #[test]
@@ -371,12 +388,39 @@ mod tests {
                 assert_rejected(&[(name, value)], says);
             }
         }
-        for name in ["coverage", "build_scripts", "check"] {
+        for name in ["coverage", "build_scripts", "check", "check_list"] {
             assert_rejected(
-                &[("DX_RELOCATE", "true"), ("DX_TASK", name)],
+                &[
+                    ("DX_RELOCATE", "true"),
+                    ("DX_SCOPE", "//a/..."),
+                    ("DX_TASK", name),
+                ],
                 "relocate supports test and build",
             );
         }
+    }
+
+    #[test]
+    fn a_check_list_takes_only_whole_directories_and_no_flags() {
+        for (scope, says) in [
+            ("//a", "'//a'"),
+            ("//a:t", "'//a:t'"),
+            ("//a/... //b:all", "'//b:all'"),
+            ("//a/... //c:*", "'//c:*'"),
+            ("//a...", "'//a...'"),
+            ("//a:b/...", "'//a:b/...'"),
+            ("//a/... //...", "'//...'"),
+        ] {
+            assert_rejected(&[("DX_SCOPE", scope), ("DX_TASK", "check_list")], says);
+        }
+        assert_rejected(
+            &[
+                ("DX_FLAGS", "--config=ci"),
+                ("DX_SCOPE", "//a/..."),
+                ("DX_TASK", "check_list"),
+            ],
+            "takes no flags",
+        );
     }
 
     fn assert_rejected(inputs: &[(&str, &str)], says: &str) {
@@ -449,6 +493,49 @@ mod tests {
             "{:?}",
             bare.calls()
         );
+    }
+
+    const RECORDS: &str = "while [ \"$1\" != --record ]; do shift; done\necho scope > \"$2\"\necho recorded\nexit \"${RECORD_EXIT-0}\"\n";
+
+    #[test]
+    fn a_check_list_is_recorded_for_the_directories_of_the_scope() {
+        for (scope, directories) in [("//a/b/... //c/...", " a/b c"), ("//...", "")] {
+            let harness = Harness::new("bazel", RECORDS);
+            dx_testing::assert_success(&task(
+                &harness,
+                &[
+                    ("DX_FLAGS", ""),
+                    ("DX_SCOPE", scope),
+                    ("DX_TASK", "check_list"),
+                ],
+            ));
+            let calls = harness.calls();
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            assert!(
+                calls[0].ends_with(&format!("/check-list.txt{directories}")),
+                "{calls:?}"
+            );
+            assert_eq!(harness.read("evidence/check-list.txt"), "scope\n");
+            assert_eq!(harness.read("evidence/evidence.log"), "recorded\n");
+        }
+    }
+
+    #[test]
+    fn a_failed_recording_fails_the_task_and_leaves_no_list() {
+        for (answers, exit) in [(RECORDS, 3i32), (PASS, 1i32)] {
+            let harness = Harness::new("bazel", answers);
+            let done = task(
+                &harness,
+                &[
+                    ("DX_SCOPE", "//a/..."),
+                    ("DX_TASK", "check_list"),
+                    ("RECORD_EXIT", "3"),
+                ],
+            );
+            assert_eq!(done.status.code(), Some(exit), "{answers:?}");
+            assert!(harness.work().join("evidence/evidence.log").exists());
+            assert!(!harness.work().join("evidence/check-list.txt").exists());
+        }
     }
 
     const INSTALLED: &str =

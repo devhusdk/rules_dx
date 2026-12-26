@@ -1,9 +1,9 @@
 "use strict";
 
 module.exports = [
-  {
-    rules: {
-      "no-unused-vars": "error",
-    },
-  },
+	{
+		rules: {
+			"no-unused-vars": "error",
+		},
+	},
 ];

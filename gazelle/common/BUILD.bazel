@@ -19,6 +19,12 @@ copy_file(
     out = "lock_registry.json",
 )
 
+copy_file(
+    name = "lock_files",
+    src = "//core/modules:generated/lock_files.json",
+    out = "lock_files.json",
+)
+
 exports_files(
     [
         "dotnet_namespaces.txt",
@@ -42,6 +48,7 @@ go_library(
         "cuda.go",
         "deps.go",
         "directive.go",
+        "directiveuse.go",
         "dirs.go",
         "doc.go",
         "dotnetplatform.go",
@@ -61,6 +68,7 @@ go_library(
         "idl.go",
         "ignore.go",
         "jsgen.go",
+        "jsprograms.go",
         "jsresolve.go",
         "jsscan.go",
         "jstestconfig.go",
@@ -74,15 +82,18 @@ go_library(
         "modulefile.go",
         "naming.go",
         "nodestdlib.go",
+        "notices.go",
         "npmhub.go",
         "npmproject.go",
         "outputs.go",
         "packageplan.go",
         "pnpmworkspace.go",
         "policyconfig.go",
+        "programs.go",
         "qttranslation.go",
         "registry.go",
         "remedy.go",
+        "shebang.go",
         "singlelang.go",
         "stale.go",
         "testgen.go",
@@ -95,6 +106,7 @@ go_library(
     embedsrcs = [
         "dotnet_namespaces.txt",
         "fsharp_core_namespaces.txt",
+        "lock_files.json",
         "lock_registry.json",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common",
@@ -139,6 +151,7 @@ go_test(
         "errors_test.go",
         "external_lock_test.go",
         "external_names_test.go",
+        "external_symlink_test.go",
         "external_test.go",
         "ignore_test.go",
         "jstestconfig_test.go",
@@ -152,6 +165,7 @@ go_test(
         "readsource_symlink_test.go",
         "registry_test.go",
         "remedy_test.go",
+        "shebang_test.go",
         "singlelang_test.go",
         "testgen_test.go",
         "tsconfig_test.go",

@@ -262,6 +262,7 @@ mod tests {
 
     fn collected() -> Collected {
         Collected {
+            checked: BTreeSet::new(),
             tools: vec!["lint".to_owned()],
             targets: BTreeSet::new(),
             initial: Vec::new(),
@@ -274,11 +275,13 @@ mod tests {
             terminal_digests: BTreeMap::from([("a.py".to_owned(), digest(TERMINAL.as_bytes()))]),
             original_digests: BTreeMap::from([("a.py".to_owned(), digest(ORIGINAL))]),
             conflicts: Vec::new(),
+            filtered: BTreeSet::new(),
             unstable: Vec::new(),
             complete: true,
             problems: Vec::new(),
             quiet: BTreeSet::new(),
             skip_notes: BTreeMap::new(),
+            skipped: Vec::new(),
             unrecognized: BTreeMap::new(),
         }
     }

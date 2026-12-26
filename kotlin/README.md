@@ -69,6 +69,10 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Lint | `detekt`, `typos` |
 | Typecheck | `kotlinc` |
 
+`dx typecheck` runs no `javac` check with Error Prone on the Java files of a
+Kotlin target, and prints a note that names them. To check them, move them to a
+`java_library`.
+
 None of them needs a config file.
 
 ### Shipped config

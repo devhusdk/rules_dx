@@ -12,7 +12,6 @@ load("//api_spec:defs.bzl", "api_spec_library")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -34,6 +33,7 @@ load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key
 load(":dll_tool.bzl", "dll_dirs_fallback_test", "dll_dirs_test", "dll_tool")
 load(":foreign_exec_tool.bzl", "foreign_exec_tool")
 load(":foreign_hint.bzl", "foreign_hint")
+load(":jvm_typecheck_tests.bzl", "jvm_typecheck_tests")
 load(":output_group_files.bzl", "output_group_files")
 load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
@@ -93,6 +93,7 @@ exports_files(
         "biome_cfg/biome.json",
         "biome_narrow/biome.json",
         "biome_profiles/biome.json",
+        "real_clean.js",
         "runner_matrix_tests.bzl",
         "ruff.toml",
         "stylelint_cfg/profile.stylelintrc.json",
@@ -110,6 +111,19 @@ exports_files(
         "//javascript/tests/fixtures/node_app/diagnostics:__pkg__",
         "//tools/ci:__pkg__",
     ],
+)
+
+exports_files(
+    [
+        "real_clean.bzl",
+        "real_clean.sh",
+        "real_clean.txt",
+        "real_dirty.md",
+        "real_dirty.txt",
+        "sibling_clean.md",
+        "sibling_license.txt",
+    ],
+    visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
 )
 
 genrule(
@@ -369,6 +383,22 @@ attribute_shapes(
 attribute_shapes(
     name = "fixture_unrecognized_js_data",
     data = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+attribute_shapes(
+    name = "fixture_unrecognized_js_names",
+    inputs = ["real_clean.js"],
+    metadata = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+upstream_rust_library(
+    name = "fixture_unrecognized_carried",
+    srcs = ["upstream_clean.rs"],
+    compile_data = ["real_clean.js"],
+    crate_root = "upstream_clean.rs",
+    edition = "2021",
     tags = ["manual"],
 )
 
@@ -960,7 +990,7 @@ real_aspect_subject(
 real_source_target(
     name = "fixture_real_markdown_sibling",
     aspect_hints = [":vale_cfg"],
-    markdown_siblings = ["sibling_license.txt"],
+    links = ["sibling_license.txt"],
     markdown_srcs = ["sibling_clean.md"],
 )
 
@@ -970,7 +1000,7 @@ real_aspect_subject(
 
 real_source_target(
     name = "fixture_real_markdown_sibling_only",
-    markdown_siblings = ["sibling_license.txt"],
+    links = ["sibling_license.txt"],
     tags = ["manual"],
 )
 
@@ -981,7 +1011,7 @@ real_aspect_subject(
 
 failure_test(
     name = "fixture_real_markdown_sibling_only_test",
-    expected_failure_substring = "markdown_siblings needs markdown_srcs",
+    expected_failure_substring = "links needs markdown_srcs",
     target = ":fixture_real_markdown_sibling_only_subject",
 )
 
@@ -1417,10 +1447,10 @@ filegroup(
 [
     foreign_exec_tool(
         name = name,
-        binary = TOOL_DEFAULTS[tool["flag"]],
         platform = "//tools/platforms:" + tool["platform"],
         tags = ["manual"],
         target_compatible_with = cross_tests_compatible_with(),
+        tool = "//config:" + tool["flag"] + "_default",
     )
     for name, tool in FOREIGN_EXEC_TOOLS.items()
 ]
@@ -1771,6 +1801,11 @@ lua_typecheck_capture_test(
         "missing-global-doc",
     ],
     target = "//core/quality/testdata/luals_dirty:undocumented",
+)
+
+jvm_typecheck_tests(
+    name = "jvm_typecheck_test",
+    size = "small",
 )
 
 test_configs_test(name = "test_configs_test")

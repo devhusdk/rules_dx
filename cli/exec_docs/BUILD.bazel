@@ -1,6 +1,5 @@
-load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -13,7 +12,6 @@ rust_library(
         "src/lib.rs",
     ],
     deps = [
-        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/docs_serve:dx_docs_serve",
@@ -33,7 +31,6 @@ rust_test(
     name = "dx_exec_docs_test",
     crate = ":dx_exec_docs",
     deps = [
-        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/docs_serve:dx_docs_serve",

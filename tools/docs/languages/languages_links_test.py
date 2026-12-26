@@ -44,6 +44,73 @@ class TestConsumerModule:
         assert languages.consumer_module(self.root, "cc/tests/consumer") == "own\n"
 
 
+class TestDescribe:
+    """Check what a page shows for a macro."""
+
+    def test_macro_shows_the_attributes_of_the_rule_it_wraps(self) -> None:
+        """List the attributes of a loaded rule of the same name, and of no other."""
+        root = Path(tempfile.mkdtemp())
+        texts = {
+            "defs.bzl": (
+                'load(":library.bzl", _go_library = "go_library", _go_tool = "go_run")\n'
+                'load("@up//:defs.bzl", _go_test = "go_test")\n\n'
+                + "\n".join(
+                    f'def {name}(name, **kwargs):\n    """Owns {name}."""\n'
+                    for name in ("go_library", "go_tool", "go_test")
+                )
+            ),
+            "library.bzl": "\n".join(
+                f'{name} = rule(\n    attrs = {{\n        "srcs": attr.label_list('
+                'mandatory = True, doc = "Files."),\n    },\n)\n'
+                for name in ("go_library", "go_run")
+            ),
+        }
+        for name, text in texts.items():
+            (root / name).write_text(text, encoding="utf-8")
+        found = {
+            name: languages.describe(root, "defs.bzl", name)
+            for name in ("go_library", "go_tool", "go_test")
+        }
+        srcs = ("srcs", "label_list", True, "Files.")
+        assert found == {
+            "go_library": ("macro", "name, **kwargs", "Owns go_library.", [srcs]),
+            "go_tool": ("macro", "name, **kwargs", "Owns go_tool.", []),
+            "go_test": ("macro", "name, **kwargs", "Owns go_test.", []),
+        }
+
+    def test_macro_table_leaves_out_its_own_parameters(self) -> None:
+        """List an attribute that the macro takes itself only in the signature."""
+        root = Path(tempfile.mkdtemp())
+        texts = {
+            "defs.bzl": (
+                'load(":rules.bzl", _go_binary = "go_binary")\n\n'
+                'def go_binary(name, *, main = None, tags = ["a", "b"], **kwargs):\n'
+                '    """Owns it."""\n'
+            ),
+            "rules.bzl": (
+                "go_binary = rule(\n    attrs = {\n"
+                '        "main": attr.label(mandatory = True),\n'
+                '        "b": attr.string(),\n    },\n)\n'
+            ),
+        }
+        for name, text in texts.items():
+            (root / name).write_text(text, encoding="utf-8")
+        assert languages.describe(root, "defs.bzl", "go_binary") == (
+            "macro",
+            'name, *, main = None, tags = ["a", "b"], **kwargs',
+            "Owns it.",
+            [("b", "string", False, "")],
+        )
+
+    def test_private_attributes_are_not_shown(self) -> None:
+        """Leave out the attributes that no user can set."""
+        call = (
+            '(\n    attrs = {\n        "_tool": attr.label(),\n'
+            '        "srcs": attr.label_list(),\n    },\n)'
+        )
+        assert languages.attrs_of(call) == [("srcs", "label_list", False, "")]
+
+
 class TestEntryPoints:
     """Check which rules a language page lists."""
 

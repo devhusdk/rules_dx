@@ -1,16 +1,16 @@
 """Replays each C/C++/Objective-C compile action of a target with -fsyntax-only."""
 
-load("@apple_support//lib:apple_support.bzl", "apple_support")
-load("@apple_support//xcode:providers.bzl", "XcodeVersionInfo")
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_syntax_select", "nvcc_syntax_source")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_identity", "cc_toolchain_info")
+load("//cc/private/toolchain:xcode.bzl", "XCODE_REPLAY_ATTRS", "xcode_replay")
 load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "quality_helper_admits", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
@@ -163,12 +163,6 @@ _MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS = [
     "modernize-deprecated-headers",
 ]
 
-def _uses_xcode(argv):
-    for arg in argv:
-        if "__BAZEL_XCODE_" in arg:
-            return True
-    return False
-
 def _toolchain_compile_env(ctx):
     cc_toolchain = cc_toolchain_info(ctx)
     if cc_toolchain == None:
@@ -313,7 +307,7 @@ def _failing_tidy(ctx, log, src, error):
     ctx.actions.run(
         mnemonic = "ClangTidy",
         progress_message = "clang-tidy %{label}: " + src,
-        executable = ctx.executable._capture,
+        executable = helper_target(ctx.attr._capture).files_to_run,
         arguments = ["capture", "--fail", error],
         outputs = [log],
     )
@@ -529,13 +523,12 @@ def _clang_syntax_impl(target, ctx):
     if target.label.repo_name != "" or not holds_workspace_source(ctx.rule.files):
         return []
 
-    xcode_config = ctx.attr._xcode_config[XcodeVersionInfo]
     headers = depset()
     if CcInfo in target:
         context = target[CcInfo].compilation_context
         headers = depset(context.direct_private_headers, transitive = [context.headers])
-    tidy = ctx.file._clang_tidy
-    tidy_resources = ctx.attr._clang_tidy_resource_dir[DirectoryInfo]
+    tidy = helper_target(ctx.attr._clang_tidy).files.to_list()[0]
+    tidy_resources = helper_target(ctx.attr._clang_tidy_resource_dir)[DirectoryInfo]
     policy = ctx.attr._policy[QualityPolicyInfo]
     tidy_target = bound_config_targets(attrs, policy_config_targets(policy, [ctx.attr._clang_tidy_config]), str(target.label)).get("clang_tidy")
     tidy_config = ""
@@ -570,8 +563,8 @@ def _clang_syntax_impl(target, ctx):
     cuda_sdk_version = ""
     if cuda_keep and ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE] != None:
         cuda_sdk_version = ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE][_NvccInfo].sdk_version
-    if cuda_keep and CcInfo in ctx.attr._cuda_tidy_headers:
-        cuda_context = ctx.attr._cuda_tidy_headers[CcInfo].compilation_context
+    if cuda_keep and CcInfo in helper_target(ctx.attr._cuda_tidy_headers):
+        cuda_context = helper_target(ctx.attr._cuda_tidy_headers)[CcInfo].compilation_context
         cuda_headers = cuda_context.headers
         cuda_includes = cuda_include_dirs(
             cuda_context.system_includes.to_list() + cuda_context.external_includes.to_list() + cuda_context.includes.to_list(),
@@ -598,7 +591,7 @@ def _clang_syntax_impl(target, ctx):
             ctx.actions.run(
                 mnemonic = "ClangTidy",
                 progress_message = "clang-tidy %{label}: " + src,
-                executable = ctx.executable._capture,
+                executable = helper_target(ctx.attr._capture).files_to_run,
                 arguments = _tidy_capture(tidy_log) + tidy_argv.argv,
                 inputs = tidy_action_inputs,
                 outputs = [tidy_log],
@@ -619,18 +612,16 @@ def _clang_syntax_impl(target, ctx):
         if driver == None:
             driver = ctx.actions.declare_file("dx_clang_syntax/%s.driver" % target.label.name)
             ctx.actions.write(output = driver, content = identity.driver)
-        base_env = toolchain_env | dict(action.env)
-        requirements = {}
-        if action.mnemonic == "ObjcCompile" or _uses_xcode(argv):
-            requirements = dict(xcode_config.execution_info())
-            base_env = base_env | apple_common.apple_host_system_env(xcode_config) | apple_common.target_apple_env(xcode_config, apple_support.platform_info_from_rule_ctx(ctx).platform)
+        replay = xcode_replay(ctx, action, toolchain_env | dict(action.env))
+        base_env = replay.env
+        requirements = replay.execution_requirements
         capture = ["--stderr", log.path, "--status", status.path, "--"]
         if identity.driver == "msvc":
             capture = ["--stdout", log.path] + capture
         ctx.actions.run(
             mnemonic = "ClangSyntax",
             progress_message = "Syntax check %{label}: " + src,
-            executable = ctx.executable._capture,
+            executable = helper_target(ctx.attr._capture).files_to_run,
             arguments = ["capture"] + capture + [_replay_args(ctx, _syntax_command, struct(action = action, src = src, identity = identity))],
             inputs = all_inputs,
             outputs = [log, status],
@@ -649,7 +640,7 @@ def _clang_syntax_impl(target, ctx):
                 ctx.actions.run(
                     mnemonic = "ClangTidy",
                     progress_message = "clang-tidy %{label}: " + src,
-                    executable = ctx.executable._capture,
+                    executable = helper_target(ctx.attr._capture).files_to_run,
                     arguments = _tidy_capture(tidy_log) + [_replay_args(ctx, _tidy_command, struct(
                         action = action,
                         src = src,
@@ -689,15 +680,15 @@ clang_syntax_aspect = aspect(
     requires = [cc_header_language_aspect],
     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
     toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
-    attrs = apple_support.action_required_attrs() | apple_support.platform_constraint_attrs() | {
+    attrs = XCODE_REPLAY_ATTRS | {
         "_policy": attr.label(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],
         ),
-        "_clang_tidy": attr.label(default = "@llvm//tools:clang-tidy", allow_single_file = True, cfg = "exec"),
+        "_clang_tidy": helper_attr("clang_tidy"),
         "_clang_tidy_config": attr.label(default = "//config:config_clang_tidy"),
-        "_clang_tidy_resource_dir": attr.label(default = "@llvm//:builtin_resource_dir", providers = [DirectoryInfo], cfg = "exec"),
-        "_cuda_tidy_headers": attr.label(default = "//cuda:clang_tidy_headers"),
-        "_capture": attr.label(default = "@dx_prebuilt//dx:capture", executable = True, cfg = "exec"),
+        "_clang_tidy_resource_dir": helper_attr("clang_tidy_resource_dir"),
+        "_cuda_tidy_headers": helper_attr("cuda_tidy_headers", cfg = "target"),
+        "_capture": helper_attr("capture"),
     },
 )

@@ -1,7 +1,6 @@
 load("@dx_crates//dx_exec_update:data.bzl", "all_crate_deps")
-load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -13,6 +12,7 @@ rust_library(
         "src/dep_edit.rs",
         "src/github.rs",
         "src/guard.rs",
+        "src/julia_targets.rs",
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/staged.rs",
@@ -20,6 +20,7 @@ rust_library(
         "src/update.rs",
         "src/update_add_missing.rs",
         "src/update_consumer.rs",
+        "src/update_graph.rs",
         "src/update_outdated.rs",
         "src/update_pr/child_exits.rs",
         "src/update_pr/command.rs",
@@ -42,10 +43,12 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_core:dx_exec_core",
+        "//cli/exec_generate:dx_exec_generate",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/gomod:dx_gomod",
         "//cli/http:dx_http",
-        "//cli/lock:dx_conflict",
+        "//cli/lock/conflict:dx_conflict",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
@@ -67,6 +70,7 @@ rust_test(
         "src/github_tests.rs",
         "src/guard.rs",
         "src/guard_tests.rs",
+        "src/julia_targets.rs",
         "src/lib.rs",
         "src/patch_drop.rs",
         "src/patch_drop_tests.rs",
@@ -78,6 +82,7 @@ rust_test(
         "src/update_check.rs",
         "src/update_consumer.rs",
         "src/update_consumer_tests.rs",
+        "src/update_graph.rs",
         "src/update_outdated.rs",
         "src/update_pr/child_exits.rs",
         "src/update_pr/command.rs",
@@ -115,10 +120,12 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_core:dx_exec_core",
+        "//cli/exec_generate:dx_exec_generate",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/gomod:dx_gomod",
         "//cli/http:dx_http",
-        "//cli/lock:dx_conflict",
+        "//cli/lock/conflict:dx_conflict",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",

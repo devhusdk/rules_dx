@@ -3,7 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
 load(":families/core.bzl", "real_typecheck_aspect")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
+load(":source_libraries.bzl", "shell_name_error")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "links_error", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -99,7 +100,11 @@ _CC_INFO_KINDS = [
 _NO_CC_INFO_KINDS = [
     _kind(Label("@rules_go//go/private/rules:library.bzl"), "go_library"),
     _kind(Label("@rules_kotlin//kotlin/internal/jvm:kt_jvm_library.bzl"), "kt_jvm_library"),
+    _kind(Label("//csharp/private:defs.bzl"), "_csharp_library_forward"),
+    _kind(Label("//scala/private:defs.bzl"), "_scala_library_forward"),
     _kind(Label("//typescript/private:defs.bzl"), "_typescript_library_forward"),
+    _kind(Label("@rules_dotnet//dotnet/private/rules/fsharp:library.bzl"), "fsharp_library"),
+    _kind(Label("@rules_java//java/bazel/rules:bazel_java_library.bzl"), "java_library"),
     _kind(Label("@rules_py//py/private:py_library.bzl"), "py_library"),
 ]
 
@@ -260,6 +265,26 @@ def sources_registry_tests(name):
                 "'CMakeLists.txt.in' is not a cmake file name",
             ),
             expect_equal(
+                "starlark matcher accepts build files and the Starlark extensions",
+                [n for n in ["BUILD", "BUILD.bazel", "MODULE.bazel", "WORKSPACE", "a.bzl", "a.star"] if not is_named_source("starlark", n)],
+                [],
+            ),
+            expect_equal(
+                "starlark matcher rejects other names",
+                [n for n in ["BUILD.in", "a.py", ".bzl", "build"] if is_named_source("starlark", n)],
+                [],
+            ),
+            expect_equal(
+                "go_module matcher accepts only go.mod",
+                [n for n in ["go.mod", "go.sum", "a.mod"] if is_named_source("go_module", n)],
+                ["go.mod"],
+            ),
+            expect_equal(
+                "shell library takes the shell extensions and names without one",
+                [n for n in ["a.bash", "a.sh", "pre-commit", "a.zsh", "a.sh.in", ".sh"] if shell_name_error(n) == ""],
+                ["a.bash", "a.sh", "pre-commit"],
+            ),
+            expect_equal(
                 "an extension names a language unless the language shares one with another",
                 [language_source_class(e) for e in ["css", "graphql", "html", "js", "less", "pl", "py", "scss", "sh", "yaml", "template", "txt"]],
                 ["css", "graphql", "html", "javascript", "less", "perl", "python", "scss", "shell", "", "", ""],
@@ -270,6 +295,57 @@ def sources_registry_tests(name):
                 ["", ""],
             ),
         ],
+    )
+
+def _link(short_path, is_source = True):
+    return struct(is_source = is_source, short_path = short_path)
+
+def links_unit_tests(name):
+    """Tests of the check of the links attribute."""
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [
+            expect_equal(
+                "links without markdown sources are rejected",
+                links_error("real_source_target //q:docs", [_link("q/doc.proto")], [], "markdown_srcs"),
+                "real_source_target //q:docs: links needs markdown_srcs; links are the targets of links in checked markdown, never sources",
+            ),
+            expect_equal(
+                "generated links are rejected",
+                links_error("markdown_library //q:docs", [_link("q/README.md"), _link("q/matrix.md", is_source = False)], ["README.md"], "srcs"),
+                "markdown_library //q:docs: links holds generated files, which are missing when the source is read on GitHub; link to the page's site URL instead of q/matrix.md",
+            ),
+            expect_equal(
+                "links to source files are accepted, and so are markdown sources without links",
+                [
+                    links_error("markdown_library //q:docs", [_link("q/README.md")], ["README.md"], "srcs"),
+                    links_error("markdown_library //q:docs", [], ["README.md"], "srcs"),
+                    links_error("markdown_library //q:docs", [], [], "srcs"),
+                ],
+                ["", "", ""],
+            ),
+        ],
+    )
+
+def _workflow_classes_impl(env, target):
+    asserts.equals(
+        env,
+        {
+            "github_workflow": [".github/workflows/dx-update.yml"],
+            "yaml": ["core/quality/testdata/file_libraries/.github/workflows/nested.yaml", ".github/actions/setup-check/action.yml"],
+        },
+        {name: [f.short_path for f in files.to_list()] for name, files in target[QualitySourcesInfo].direct_sources.items()},
+    )
+
+_workflow_classes_test = target_test(_workflow_classes_impl)
+
+def workflow_class_analysis_test(name, **kwargs):
+    """Tests that yaml_library gives only the files of the root workflow folder the workflow class."""
+    _workflow_classes_test(
+        name = name,
+        target_under_test = "//core/quality/testdata/file_libraries:workflows",
+        **kwargs,
     )
 
 def _schema_library_test(classes, unchecked = [], owns_outputs = True):

@@ -144,6 +144,16 @@ type ImportRef struct {
 
 var JSModuleExts = []string{".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}
 
+func compiledNames(src string) []string {
+	ext := path.Ext(src)
+	compiled := strings.Replace(ext, "t", "j", 1)
+	if compiled == ext || !slices.Contains(JSModuleExts, ext) || HasExt(src, declarationSuffixes) {
+		return nil
+	}
+	stem := strings.TrimSuffix(src, ext)
+	return []string{stem + compiled, stem + strings.TrimSuffix(compiled, "x")}
+}
+
 func relativeRef(dir, spec string, exts []string) (root, ext, moduleExt string) {
 	spec = strings.TrimSpace(spec)
 	trimmed := strings.TrimSuffix(spec, "/")

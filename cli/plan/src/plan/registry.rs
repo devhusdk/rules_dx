@@ -28,12 +28,6 @@ fn leak(label: String) -> &'static str {
 }
 
 fn core_labels(command: &str) -> Vec<String> {
-    if command == "docs" {
-        return dx_families::core_docs()
-            .iter()
-            .flat_map(dx_families::DocsFiles::labels)
-            .collect();
-    }
     dx_families::core_quality()
         .iter()
         .flat_map(|files| files.labels(command))
@@ -44,15 +38,10 @@ fn with_languages(command: &'static str) -> &'static [&'static str] {
     static ALL: OnceLock<BTreeMap<&'static str, &'static [&'static str]>> = OnceLock::new();
     let all = ALL.get_or_init(|| {
         let mut all = BTreeMap::new();
-        for verb in ["lint", "typecheck", "format", "docs"] {
+        for verb in ["lint", "typecheck", "format"] {
             let mut labels: Vec<&'static str> = core_labels(verb).into_iter().map(leak).collect();
             for language in dx_families::quality_languages() {
                 labels.extend(language.labels(verb).into_iter().map(leak));
-            }
-            if verb == "docs" {
-                for language in dx_families::docs_languages() {
-                    labels.extend(language.labels().into_iter().map(leak));
-                }
             }
             all.extend([(verb, &*Box::leak(labels.into_boxed_slice()))]);
         }
@@ -118,6 +107,7 @@ pub fn spec(command: Command) -> CommandSpec {
         | Command::Run
         | Command::Deploy
         | Command::Clean
+        | Command::Docs
         | Command::Sync
         | Command::Update
         | Command::Bench
@@ -150,12 +140,23 @@ pub fn spec(command: Command) -> CommandSpec {
                 StandardFormat::Cyclonedx,
             ],
         },
-        Command::Docs => CommandSpec {
-            command,
-            aspects: with_languages("docs"),
-            reports: &[],
-        },
     }
+}
+
+#[must_use]
+#[inline]
+pub fn docs_aspects(languages: &BTreeSet<&str>) -> Vec<String> {
+    let used = dx_families::docs_languages().iter().filter(|files| {
+        files
+            .languages
+            .iter()
+            .any(|language| languages.contains(language.as_str()))
+    });
+    dx_families::core_docs()
+        .iter()
+        .chain(used)
+        .flat_map(dx_families::DocsFiles::labels)
+        .collect()
 }
 
 #[must_use]
@@ -185,13 +186,8 @@ pub fn aspect_requirements(label: &str) -> Vec<Vec<String>> {
     {
         return row.requirements();
     }
-    if let Some(language) = quality_owner(file) {
-        return language.requirements();
-    }
-    dx_families::docs_languages()
-        .iter()
-        .find(|language| language.bzl == file)
-        .map(|language| vec![language.file_extensions.clone()])
+    quality_owner(file)
+        .map(dx_families::QualityFiles::requirements)
         .unwrap_or_default()
 }
 
@@ -241,41 +237,23 @@ mod tests {
     }
 
     #[test]
-    fn go_only_consumer_docs_selects_the_core_aspect_and_go() {
-        let extensions = extensions(&[".go", ".json", ".md"]);
-        let labels = aspects_for(Command::Docs, consumer(&extensions));
-        assert_eq!(
-            labels,
-            [
-                "tools/docs:aspect.bzl%real_docs_aspect",
-                "tools/docs/go:aspect.bzl%real_go_docs_aspect"
-            ]
-        );
-    }
-
-    #[test]
-    fn java_only_consumer_docs_select_only_the_java_aspect() {
-        let extensions = extensions(&[".java"]);
-        let labels = aspects_for(Command::Docs, consumer(&extensions));
-        assert_eq!(
-            labels,
-            [
-                "tools/docs:aspect.bzl%real_docs_aspect",
-                "tools/docs/jvm:aspect.bzl%real_jvm_docs_aspect"
-            ]
-        );
-    }
-
-    #[test]
-    fn scala_and_kotlin_consumer_docs_select_their_own_aspects() {
-        let scala = extensions(&[".scala"]);
-        let labels = aspects_for(Command::Docs, consumer(&scala));
-        assert!(labels.contains(&"tools/docs/scala:aspect.bzl%real_scala_docs_aspect"));
-        assert!(!labels.contains(&"tools/docs/jvm:aspect.bzl%real_jvm_docs_aspect"));
-        let kotlin = extensions(&[".kt"]);
-        let labels_second = aspects_for(Command::Docs, consumer(&kotlin));
-        assert!(labels_second.contains(&"tools/docs/kotlin:aspect.bzl%real_kotlin_docs_aspect"));
-        assert!(!labels_second.contains(&"tools/docs/jvm:aspect.bzl%real_jvm_docs_aspect"));
+    fn docs_run_the_core_aspect_and_the_aspects_of_the_languages_in_scope() {
+        let go = "tools/docs/go:aspect.bzl%real_go_docs_aspect";
+        let jvm = "tools/docs/jvm:aspect.bzl%real_jvm_docs_aspect";
+        let kotlin = "tools/docs/kotlin:aspect.bzl%real_kotlin_docs_aspect";
+        let scala = "tools/docs/scala:aspect.bzl%real_scala_docs_aspect";
+        for (languages, want) in [
+            (&[][..], &[][..]),
+            (&["sql"], &[]),
+            (&["go"], &[go]),
+            (&["java"], &[jvm]),
+            (&["kotlin", "scala"], &[kotlin, scala]),
+        ] {
+            let labels = docs_aspects(&languages.iter().copied().collect());
+            let (core, own) = labels.split_first().expect("the core aspect");
+            assert_eq!(core, "tools/docs:aspect.bzl%real_docs_aspect");
+            assert_eq!(own, want, "{languages:?}");
+        }
     }
 
     #[test]

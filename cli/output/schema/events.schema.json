@@ -1521,6 +1521,7 @@
             "stale",
             "missing",
             "absent",
+            "unknown",
             "unreadable",
             "yours"
           ]

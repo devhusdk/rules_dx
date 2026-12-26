@@ -1,6 +1,7 @@
-use super::{note_lines, read_skip_notes, skip_notice};
-use crate::results::SkipNotes;
+use super::{note_lines, read_skip_notes, skip_notice, unchecked_notes};
+use crate::results::{Checked, SkipNotes, collect_results};
 use dx_exec_core::common::read_output_events;
+use dx_exec_quality_testing::LAST_EVENT;
 use std::fs;
 use std::path::Path;
 
@@ -53,6 +54,92 @@ fn a_tool_dropped_by_two_targets_is_noted_once() {
         ])
     );
     assert_eq!(note_lines(&notes), vec![line]);
+}
+
+fn typecheck_run(dir: &Path, outputs: &[(&str, &str, &str)]) -> dx_bep::OutputEvents {
+    let mut lines = Vec::new();
+    for (label, group, variable) in outputs {
+        let files: Vec<serde_json::Value> = dx_testing::env_files(variable)
+            .iter()
+            .map(|file| serde_json::json!({"uri": format!("file://{}", file.display())}))
+            .collect();
+        lines.push(
+            serde_json::json!({"id": {"namedSet": {"id": group}}, "namedSetOfFiles": {"files": files}})
+                .to_string(),
+        );
+        lines.push(
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": label, "aspect": "//q:a.bzl%real_zig_typecheck_aspect"}},
+                "completed": {"success": true, "outputGroup": [{"name": group, "fileSets": [{"id": group}]}]},
+            })
+            .to_string(),
+        );
+    }
+    lines.push(LAST_EVENT.to_owned());
+    let bep = dir.join("events.bin");
+    fs::write(
+        &bep,
+        dx_bep_testing::encode_stream(&lines.join("\n")).expect("encode"),
+    )
+    .expect("bep");
+    read_output_events(&bep).expect("events")
+}
+
+fn printed_notes(outputs: &[(&str, &str, &str)]) -> Vec<String> {
+    let dir = dx_test_scratch::tempdir("dx-exec-quality-");
+    let events = typecheck_run(dir.path(), outputs);
+    let foreign = dx_bep::Foreign::default();
+    let collected = collect_results(&events, &foreign, "dx_results", dir.path(), &|| None)
+        .expect("valid results");
+    assert_eq!(collected.problems, Vec::<String>::new());
+    note_lines(&unchecked_notes(
+        read_skip_notes(&events, &foreign, dir.path()).expect("notes"),
+        &collected.checked,
+    ))
+}
+
+#[test]
+fn a_zig_library_is_noted_only_when_no_test_in_the_run_checks_its_file() {
+    let library = (
+        "//zig/tests/fixtures/hello:greet",
+        "dx_skips",
+        "DX_TEST_ZIG_NOTES",
+    );
+    let test = (
+        "//zig/tests/fixtures/hello:greet_test",
+        "dx_results",
+        "DX_TEST_ZIG_RESULTS",
+    );
+    assert_eq!(printed_notes(&[library]).len(), 1);
+    assert_eq!(printed_notes(&[library, test]), Vec::<String>::new());
+}
+
+#[test]
+fn a_note_keeps_the_files_its_tool_did_not_check() {
+    let pair = |tool: &str, path: &str| (tool.to_owned(), path.to_owned());
+    let checked = Checked::from([
+        pair("zig", "a.zig"),
+        pair("zig_fmt", "b.zig"),
+        pair("hlint", "c.hs"),
+    ]);
+    for (note, want) in [
+        (
+            "zig on a.zig b.zig: skipped, why: so",
+            Some("zig on b.zig: skipped, why: so"),
+        ),
+        ("zig on a.zig: skipped, why", None),
+        (
+            "hlint: skipped, unsupported on c.hs",
+            Some("hlint: skipped, unsupported on c.hs"),
+        ),
+    ] {
+        let notes = SkipNotes::from([("//a:a".to_owned(), [note.to_owned()].into())]);
+        assert_eq!(
+            note_lines(&unchecked_notes(notes, &checked)),
+            want.map(str::to_owned).into_iter().collect::<Vec<_>>(),
+            "{note}"
+        );
+    }
 }
 
 #[test]

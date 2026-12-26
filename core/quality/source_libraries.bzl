@@ -1,6 +1,8 @@
 """Source ownership rules for dx quality."""
 
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES")
 load("//core:wrapper.bzl", "dx_source_library")
+load(":sources.bzl", "named_source_library")
 
 visibility(["//..."])
 
@@ -20,16 +22,44 @@ SOURCE_EXTENSIONS = {
     "yaml": ["yaml", "yml"],
 }
 
+def _extensions(family):
+    return [extension.removeprefix(".") for extension in CORE_FAMILIES[family]["file_extensions"]]
+
+def shell_name_error(basename):
+    """Returns the error for a basename that no shell file has, or ""; Starlark cannot read the shebang of a file without an extension, so the runner does."""
+    suffixes = CORE_FAMILIES["shell"]["file_extensions"]
+    if "." not in basename or (basename.endswith(tuple(suffixes)) and basename not in suffixes):
+        return ""
+    return "'%s' is not a shell file name; accepted names: %s, a name without an extension" % (basename, ", ".join(["*" + suffix for suffix in suffixes]))
+
 cue_library = dx_source_library("cue", SOURCE_EXTENSIONS["cue"], "CUE")
 gherkin_library = dx_source_library("gherkin", SOURCE_EXTENSIONS["gherkin"], "Gherkin")
+go_module_library = named_source_library(
+    "go_module",
+    doc = "Owns the go.mod files of one package for dx quality.",
+    srcs_doc = "go.mod files of this package.",
+)
 html_template_library = dx_source_library("html_template", SOURCE_EXTENSIONS["html_template"], "HTML template")
 json_library = dx_source_library("json", ["json"], "JSON", schemas = True, variants = {"jsonc": ["jsonc"]})
 jsonnet_library = dx_source_library("jsonnet", SOURCE_EXTENSIONS["jsonnet"], "Jsonnet")
 jupyter_library = dx_source_library("jupyter", SOURCE_EXTENSIONS["jupyter"], "Jupyter notebook")
 latex_library = dx_source_library("latex", SOURCE_EXTENSIONS["latex"], "LaTeX")
+markdown_library = dx_source_library("markdown", _extensions("markdown"), "Markdown", links = True)
 nix_library = dx_source_library("nix", SOURCE_EXTENSIONS["nix"], "Nix")
 pkl_library = dx_source_library("pkl", SOURCE_EXTENSIONS["pkl"], "Pkl")
+shell_library = named_source_library(
+    "shell",
+    doc = "Owns the shell scripts of one package for dx quality.",
+    srcs_doc = "Shell scripts of this package: *.sh, *.bash, and files without an extension that start with a shell shebang line.",
+    name_error = shell_name_error,
+)
+starlark_library = named_source_library(
+    "starlark",
+    doc = "Owns the BUILD and Starlark files of one package for dx quality.",
+    srcs_doc = "BUILD, WORKSPACE, *.bazel, *.bzl and *.star files of this package.",
+)
+text_library = dx_source_library("text", _extensions("text"), "Text")
 toml_library = dx_source_library("toml", ["toml"], "TOML", schemas = True)
 typst_library = dx_source_library("typst", SOURCE_EXTENSIONS["typst"], "Typst")
 xml_library = dx_source_library("xml", SOURCE_EXTENSIONS["xml"], "XML")
-yaml_library = dx_source_library("yaml", SOURCE_EXTENSIONS["yaml"], "YAML", schemas = True)
+yaml_library = dx_source_library("yaml", SOURCE_EXTENSIONS["yaml"], "YAML", schemas = True, folders = {"github_workflow": ".github/workflows"})

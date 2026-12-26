@@ -40,6 +40,11 @@ type conformanceRow struct {
 const webScript = "export const x = 1;\n"
 
 var conformanceRows = map[string]conformanceRow{
+	"ansible": {
+		files: map[string]string{"site.yml": "- hosts: all\n  tasks: []\n"},
+		kind:  "ansible_library", target: "ansible", defs: "ansible:defs.bzl",
+		oldSrcs: []string{"old.yml"},
+	},
 	"astro": {
 		files: map[string]string{"demo.astro": "---\nconst title = \"hello\";\n---\n\n<script>\n" + webScript + "</script>\n\n<div class=\"hello\">hello</div>\n"},
 		kind:  "astro_library", target: "demo", defs: "astro:defs.bzl",
@@ -139,7 +144,7 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"Demo.pm": "package Demo;\n1;\n"},
 		kind:  "perl_library", target: "demo", defs: "perl:defs.bzl",
 		oldSrcs: []string{"Old.pm"},
-		inert:   []string{"script.pl"},
+		inert:   []string{"notes.txt"},
 	},
 	"php": {
 		files: map[string]string{"Demo.php": "<?php\nclass Demo {}\n"},
@@ -167,6 +172,11 @@ var conformanceRows = map[string]conformanceRow{
 	"flatbuffers": {
 		files: map[string]string{"demo.fbs": "table Demo {}\n"},
 		kind:  "flatbuffers_library", target: "demo", defs: "flatbuffers:defs.bzl",
+	},
+	"fortran": {
+		files: map[string]string{"demo.f90": "module demo\nend module demo\n"},
+		kind:  "fortran_library", target: "demo", defs: "fortran:defs.bzl",
+		oldSrcs: []string{"old.f90"},
 	},
 	"thrift": {
 		files: map[string]string{"demo.thrift": "struct Demo {}\n"},

@@ -36,6 +36,11 @@
 		"side": "both"
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_fortran//fortran/private:fortran_binary.bzl",
+		"@rules_fortran//fortran/private:fortran_library.bzl",
+		"@rules_fortran//fortran/private:fortran_test.bzl"
+	],
 	"quality": {
 		"bzl": "fortran/private/quality:fortran.bzl",
 		"defaults": {

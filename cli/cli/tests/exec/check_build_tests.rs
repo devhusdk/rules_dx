@@ -136,6 +136,38 @@ fn shared_phases_report_what_their_own_builds_report() {
 }
 
 #[test]
+fn unsafe_reports_the_unsafe_results_alone_and_within_a_check() {
+    let setup = || {
+        let (harness, mut events) = mixed_findings("shared-unsafe", true);
+        harness.write_source("src/a.py", "x = 1\n");
+        let result = harness.valid_result(vec![], vec![harness.replacement(b"unsafe_fix")]);
+        let uri = write_bep_artifact(&harness, "lint-unsafe.pb", &result);
+        for (_, line) in &mut events {
+            let mut event: Value = serde_json::from_str(line).expect("event");
+            if event["id"]["targetCompleted"]["aspect"] == LINT_ASPECT {
+                event["completed"]["outputGroup"][1]["fileSets"][0]["id"] = "lint-unsafe".into();
+                *line = event.to_string();
+            }
+        }
+        let set = serde_json::json!({"id": {"namedSet": {"id": "lint-unsafe"}}, "namedSetOfFiles": {"files": [{"uri": uri}]}});
+        events.insert(0, (Some(LINT_ASPECT), set.to_string()));
+        (harness, events)
+    };
+    let words = ["check", "//test:corpus", "--diff", "--unsafe"];
+    for (flags, patched) in [(&words[..3], false), (&words[..], true)] {
+        let (runs, builds) = both_ways(setup, flags);
+        assert_eq!([builds[0].len(), builds[1].len()], [3, 1], "{flags:?}");
+        assert_eq!(runs[1], runs[0], "{flags:?}");
+        let (_, out, err) = &runs[1][1];
+        assert_eq!(
+            out.contains("+unsafe_fix"),
+            patched,
+            "{flags:?}: {out}{err}"
+        );
+    }
+}
+
+#[test]
 fn the_files_of_a_rule_dx_does_not_know_are_named_once_in_a_check() {
     let setup = || {
         let harness = Harness::umbrella_clean("unrecognized-rule");

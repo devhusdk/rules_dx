@@ -1,0 +1,18 @@
+load("@rules_dx//julia:defs.bzl", "julia_binary")
+
+julia_binary(
+    name = "report_bin",
+    srcs = [
+        "report.jl",
+        "rows.jl",
+        "table.jl",
+    ],
+    main = "report.jl",
+    deps = ["//julia/shop:Shop"],
+)
+
+julia_binary(
+    name = "serve_bin",
+    srcs = ["serve.jl"],
+    deps = ["//julia/shop:Shop"],
+)

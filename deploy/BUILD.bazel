@@ -5,7 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "Cargo.toml",
     "README.md",
     "defs.bzl",
 ])
@@ -37,7 +36,7 @@ module_srcs(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = [
+    links = [
         "//docs:cli/commands/deploy.md",
         "//examples/shared-rust:README.md",
         "//platforms:README.md",

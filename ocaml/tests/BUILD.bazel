@@ -14,6 +14,7 @@ load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwar
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
 load(":quality_tests.bzl", "ocaml_tools_tests")
+load(":skip_notes_tests.bzl", "ocaml_skip_notes_tests")
 load(":toolchain_tests.bzl", "ocaml_metadata_tests")
 
 ocaml_tools_tests(
@@ -242,11 +243,17 @@ rust_test(
     ],
 )
 
+ocaml_skip_notes_tests(
+    name = "skip_notes_test",
+    size = "small",
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "skip_notes_tests.bzl",
         "toolchain_tests.bzl",
         "defs_tests.bzl",
         "quality_tests.bzl",

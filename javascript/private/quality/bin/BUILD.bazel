@@ -13,11 +13,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(
-    ["eslint_packages.json"],
-    visibility = ["//core/quality/workspace_repo_test:__pkg__"],
-)
-
 javascript_library(
     name = "eslint_mjs",
     srcs = ["eslint.mjs"],

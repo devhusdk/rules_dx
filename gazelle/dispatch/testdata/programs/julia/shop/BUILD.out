@@ -1,0 +1,8 @@
+load("@rules_dx//julia:defs.bzl", "julia_library")
+
+julia_library(
+    name = "Shop",
+    srcs = ["src/Shop.jl"],
+    data = ["Project.toml"],
+    visibility = ["//visibility:public"],
+)

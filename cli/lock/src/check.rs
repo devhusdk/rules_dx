@@ -226,20 +226,34 @@ mod tests {
     }
 
     #[test]
-    fn a_swiftpm_lock_is_stale_until_each_package_records_its_language_standards() {
+    fn a_lock_is_stale_until_each_package_records_the_required_extra() {
         let dir = dx_test_scratch::tempdir("lock-check-");
-        let inputs = [write(dir.path(), "Package.swift", b"manifest")];
-        let mut lock: serde_json::Value =
-            serde_json::from_slice(&json_lock("swiftpm", &[("Package.swift", b"manifest")]))
-                .expect("json");
-        for (extra, want) in [
-            (serde_json::json!({}), false),
-            (serde_json::json!({"swift_cxx_standard": "c++20"}), false),
+        for (ecosystem, manifest, extra, want) in [
+            ("fpm", "fpm.toml", serde_json::json!({}), false),
             (
+                "fpm",
+                "fpm.toml",
+                serde_json::json!({"fpm_source_dir": "src"}),
+                true,
+            ),
+            ("swiftpm", "Package.swift", serde_json::json!({}), false),
+            (
+                "swiftpm",
+                "Package.swift",
+                serde_json::json!({"swift_cxx_standard": "c++20"}),
+                false,
+            ),
+            (
+                "swiftpm",
+                "Package.swift",
                 serde_json::json!({"swift_c_standard": null, "swift_cxx_standard": "c++20"}),
                 true,
             ),
         ] {
+            let inputs = [write(dir.path(), manifest, b"manifest")];
+            let mut lock: serde_json::Value =
+                serde_json::from_slice(&json_lock(ecosystem, &[(manifest, b"manifest")]))
+                    .expect("json");
             lock["packages"] = serde_json::json!([{
                 "archives": [{"sha256": "a".repeat(64), "urls": ["https://example.com/a.tar.gz"]}],
                 "extra": extra,
@@ -247,7 +261,11 @@ mod tests {
                 "version": "1.0.0",
             }]);
             let bytes = serde_json::to_vec(&lock).expect("json");
-            assert_eq!(fresh("swiftpm", Some(&bytes), &inputs), Ok(want), "{extra}");
+            assert_eq!(
+                fresh(ecosystem, Some(&bytes), &inputs),
+                Ok(want),
+                "{ecosystem} {extra}"
+            );
         }
     }
 

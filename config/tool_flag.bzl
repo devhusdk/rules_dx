@@ -1,22 +1,11 @@
 """Declares the quality tool flags and the dx_quality_tool wrappers they accept."""
 
 load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
-load("//core/quality:quality_tool.bzl", "dx_quality_tool", "hosted_quality_tool")
-load(":tool_defaults.bzl", "TOOL_DEFAULTS")
+load("@dx_workspace//:tool_resolvers.bzl", "TOOL_RESOLVERS")
+load("//core/quality:quality_tool.bzl", "check_helper", "dx_quality_tool", "hosted_quality_tool")
+load(":tool_defaults.bzl", "HELPER_DEFAULTS", "TOOL_DEFAULTS")
 
 visibility(["//config", "//core/testing"])
-
-TOOL_FALLBACKS = {
-    "tool_asciidoctor": "//javascript/private/quality/bin:asciidoctor",
-    "tool_dart": "//dart/private/tools:dart",
-    "tool_julia_format": "//julia/private/tools:julia_format",
-    "tool_perltidy": "//perl/private/tools:perltidy",
-    "tool_qmlformat": "@dx_qt//:qmlformat_tool",
-    "tool_swift_format": "//swift/private/tools:swift_format",
-    "tool_swift_lint": "//swift/private/tools:swift_format",
-    "tool_zig_ast_check": "//zig/private/tools:zig",
-    "tool_zig_fmt": "//zig/private/tools:zig",
-}
 
 TOOL_HOSTED_JARS = {
     "tool_detekt": "//java/private/quality/tools:detekt_hosted",
@@ -38,7 +27,18 @@ def tool_flag_default(name):
 def quality_tool_flag(name, hosted_jars = None):
     """Declares the label_flag name, defaulting to tool_flag_default; hosted_jars names the jars the JVM host runs the tool from."""
     if hosted_jars:
-        hosted_quality_tool(name = name + "_default", binary = TOOL_DEFAULTS[name], jars = hosted_jars)
+        hosted_quality_tool(name = name + "_shipped", binary = TOOL_DEFAULTS[name], jars = hosted_jars)
     else:
-        dx_quality_tool(name = name + "_default", binary = TOOL_DEFAULTS[name])
+        dx_quality_tool(name = name + "_shipped", binary = TOOL_DEFAULTS[name])
+    TOOL_RESOLVERS[name](name = name + "_default")
     native.label_flag(name = name, build_setting_default = tool_flag_default(name), scope = "target")
+
+def quality_helper(name):
+    """Declares the target name that check aspects reach the HELPER_DEFAULTS target of the same name through."""
+    check_helper(name = name + "_shipped", binary = HELPER_DEFAULTS[name])
+    TOOL_RESOLVERS[name](name = name)
+
+def resolved_quality_tool(name, binary):
+    """Declares the target name that resolves to the dx_quality_tool of binary."""
+    dx_quality_tool(name = name + "_shipped", binary = binary)
+    TOOL_RESOLVERS[name](name = name)

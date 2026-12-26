@@ -10,15 +10,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files([
-    "build.rs",
-    "data/input.txt",
-    "data/secret.txt",
-    "macros/lib.rs",
-    "src/lib.rs",
-    "src/main.rs",
-])
-
 cargo_build_script(
     name = "consumer_wasi_build_script",
     srcs = ["build.rs"],

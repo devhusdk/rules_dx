@@ -1,0 +1,9 @@
+filegroup(
+    name = "Tool",
+    srcs = ["notes.txt"],
+)
+
+filegroup(
+    name = "Tool_bin",
+    srcs = ["notes.txt"],
+)

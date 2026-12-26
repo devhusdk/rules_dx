@@ -1,5 +1,5 @@
 use crate::capture::{SERVER_LOG_LINES, call_deadline, call_deadline_floor, capture};
-use crate::command::{SH_TOOLCHAIN_PATH, apply_env_at, command_head, sh_toolchain_applies};
+use crate::command::{apply_env_at, command_head, sh_toolchain_applies, toolchain_bash};
 use crate::layout::HOME_DIR;
 use crate::testkit::probe_command;
 use core::time::Duration;
@@ -8,7 +8,7 @@ use std::env;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[test]
@@ -47,15 +47,20 @@ fn non_linux_commands_get_the_sh_toolchain_bash_and_callers_can_override_it() {
         let mut command = Command::new("/x");
         apply_env_at(Path::new("/h"), &mut command, envs, &[]);
         let (_, value) = command.get_envs().find(|&(key, _)| key == "BAZEL_SH")?;
-        value.map(|text| text.to_string_lossy().into_owned())
+        value.map(PathBuf::from)
     };
-    let toolchain =
-        sh_toolchain_applies(Os::host(), SH_TOOLCHAIN_PATH).then(|| SH_TOOLCHAIN_PATH.to_owned());
-    assert_eq!(bazel_sh(&[]), toolchain);
+    assert_eq!(bazel_sh(&[]), toolchain_bash());
     assert_eq!(
-        bazel_sh(&[("BAZEL_SH", "/mine/bash")]).as_deref(),
-        Some("/mine/bash")
+        bazel_sh(&[("BAZEL_SH", "/mine/bash")]),
+        Some(PathBuf::from("/mine/bash"))
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_commands_run_the_bash_in_the_runfiles_so_dx_downloads_none() {
+    let bash = toolchain_bash().expect("the Windows sh toolchain has a shell file");
+    assert!(bash.is_file(), "{}", bash.display());
 }
 
 fn env_of(command: &Command, key: &str) -> Option<OsString> {

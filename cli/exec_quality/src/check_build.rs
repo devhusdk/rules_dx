@@ -15,8 +15,8 @@ use dx_lcov::SOURCES_ASPECT;
 use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
 use dx_plan::args::{Command, Invocation, QualityRequest, UmbrellaRequest, every_test_covered};
 use dx_plan::plan::{
-    Consumer, OUTPUT_GROUP, QUALITY_COMMANDS, Selection, bundle_event_key, bundles,
-    plan_checks_with_tests, plan_shared_build,
+    Consumer, QUALITY_COMMANDS, Selection, bundle_event_key, bundles, plan_checks_with_tests,
+    plan_shared_build, results_group,
 };
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve_for_check,
@@ -40,6 +40,7 @@ pub struct SharedChecks {
 #[derive(Debug, Default)]
 pub(crate) struct Notified {
     pub(crate) bound_configs: bool,
+    pub(crate) skipped: BTreeSet<(String, String)>,
     pub(crate) unchecked: bool,
     pub(crate) unread: BTreeSet<String>,
     pub(crate) unrecognized: BTreeSet<String>,
@@ -186,6 +187,7 @@ impl JoinedTests {
 pub struct TestRun {
     pub code: i32,
     pub events: Rc<EventFile>,
+    pub foreign: Foreign,
     pub started: Instant,
     pub stopped: bool,
 }
@@ -313,6 +315,7 @@ struct SharedBuild {
 #[derive(Debug)]
 struct Member {
     aspects: BTreeSet<String>,
+    checks: BTreeMap<String, String>,
     command: Command,
     resolved: ResolvedScope,
 }
@@ -479,6 +482,10 @@ impl SharedChecks {
                 tests.run = Some(TestRun {
                     code: build.tests_code(),
                     events: Rc::clone(&build.bep),
+                    foreign: Foreign {
+                        labels: build.check_labels(),
+                        ..Foreign::default()
+                    },
                     started,
                     stopped: build.stopped,
                 });
@@ -499,6 +506,13 @@ impl SharedChecks {
 }
 
 impl SharedBuild {
+    fn check_labels(&self) -> BTreeSet<String> {
+        self.members
+            .iter()
+            .flat_map(|member| member.checks.keys().cloned())
+            .collect()
+    }
+
     fn foreign(&self, command: Command) -> Foreign {
         let (own, others): (Vec<&Member>, Vec<&Member>) = self
             .members
@@ -511,6 +525,7 @@ impl SharedBuild {
         let own_labels: BTreeSet<String> = own
             .iter()
             .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
+            .chain(own.iter().flat_map(|member| member.checks.keys().cloned()))
             .collect();
         Foreign {
             aspects: others
@@ -523,7 +538,12 @@ impl SharedBuild {
             labels: others
                 .iter()
                 .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
+                .chain(self.check_labels())
                 .filter(|label| !own_labels.contains(label))
+                .collect(),
+            owners: own
+                .iter()
+                .flat_map(|member| member.checks.clone())
                 .collect(),
             unbuilt_tests: self.unbuilt_tests.clone(),
         }
@@ -568,6 +588,24 @@ impl SharedBuild {
                 ));
             }
         };
+        let mut checks = Vec::new();
+        for (command, resolved) in members {
+            match marked.select(resolved, *command) {
+                Ok(selected) => checks.push(selected.owners),
+                Err(error) => {
+                    return Err(resolve_failed(
+                        request.common.output,
+                        env.out,
+                        env.err,
+                        &error,
+                    ));
+                }
+            }
+        }
+        let check_labels: Vec<String> = checks
+            .iter()
+            .flat_map(|owners| owners.keys().cloned())
+            .collect();
         let kept = match joined {
             Some((Command::Coverage, _)) => scope,
             Some(_) => exclude_inert(scope, &marked.inert.without_tests()),
@@ -585,6 +623,7 @@ impl SharedBuild {
             return Ok(None);
         };
         let selection = Selection {
+            checks: &check_labels,
             consumer,
             unsafe_fixes: request.unsafe_fixes,
             online: request.online,
@@ -626,7 +665,7 @@ impl SharedBuild {
         let failing = if stopped {
             None
         } else {
-            failing_targets(events.as_deref(), code, env)
+            failing_targets(events.as_deref(), code, request, env)
         };
         let failures = (code != 0i32)
             .then(|| read_build_failures(bep))
@@ -641,7 +680,9 @@ impl SharedBuild {
             .map(Rc::new);
         let resolved_members = members
             .iter()
-            .map(|(command, resolved)| Member {
+            .zip(checks)
+            .map(|((command, resolved), checks)| Member {
+                checks,
                 command: *command,
                 aspects: bundles(&[*command], consumer)
                     .aspects
@@ -678,7 +719,18 @@ impl SharedBuild {
             return self.code;
         };
         let tests = events.tests();
-        if tests.aborted > 0 || failing.iter().any(tests_own) {
+        let checks = self.check_labels();
+        let is_check = |label: &Option<String>| {
+            label
+                .as_deref()
+                .and_then(target_key)
+                .is_some_and(|key| checks.contains(&key))
+        };
+        if tests.aborted > 0
+            || failing
+                .iter()
+                .any(|failure| tests_own(failure) && !is_check(&failure.0))
+        {
             self.code
         } else if tests.failed > 0 {
             BAZEL_TESTS_FAILED
@@ -752,6 +804,7 @@ fn union_scope(members: &[(Command, ResolvedScope)]) -> Option<ResolvedScope> {
 fn failing_targets(
     events: Option<&dx_bep::OutputEvents>,
     code: i32,
+    request: &QualityRequest,
     env: &Env<'_>,
 ) -> Option<BTreeSet<Failing>> {
     if code == 0i32 {
@@ -760,7 +813,8 @@ fn failing_targets(
     if host_failed(code) || code == BAZEL_INTERRUPTED {
         return None;
     }
-    let account = own_account(events?, OUTPUT_GROUP, env.workspace, &Foreign::default()).ok()?;
+    let group = results_group(request.unsafe_fixes);
+    let account = own_account(events?, group, env.workspace, &Foreign::default()).ok()?;
     if account.problem.is_some() || !account.ended {
         return None;
     }

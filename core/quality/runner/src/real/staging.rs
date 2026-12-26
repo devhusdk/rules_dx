@@ -240,11 +240,11 @@ impl RealBackend {
     }
 }
 
-pub(super) fn written_config(
+pub(super) fn written_config<'tool>(
     tool_id: &str,
-    tool: &RealTool,
+    tool: &'tool RealTool,
     root: &Path,
-) -> Option<(&'static str, Vec<u8>)> {
+) -> Option<(&'tool str, Vec<u8>)> {
     let bound = tool.bound_config();
     match tool_id {
         "bicep" => Some((
@@ -252,9 +252,24 @@ pub(super) fn written_config(
             pin_bicep_cache(bound.map(<[u8]>::to_vec), root),
         )),
         "fantomas" => Some((FANTOMAS_CONFIG_REL, FANTOMAS_EDITORCONFIG.to_vec())),
+        "scalafmt" => Some((
+            tool.config_rel.as_deref()?,
+            scalafmt_config(bound?, tool.dialect.as_deref()?),
+        )),
         "shfmt" => Some((SHFMT_CONFIG_REL, shfmt_editorconfig(bound))),
         _ => None,
     }
+}
+
+fn scalafmt_config(bound: &[u8], dialect: &str) -> Vec<u8> {
+    let trimmed = bound.trim_ascii();
+    let settings = trimmed
+        .strip_prefix(b"{")
+        .and_then(|inner| inner.strip_suffix(b"}"))
+        .unwrap_or(bound);
+    let mut out = settings.to_vec();
+    out.extend_from_slice(format!("\nrunner.dialect = {dialect}\n").as_bytes());
+    out
 }
 
 fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {

@@ -73,7 +73,9 @@ Scala target, and prints a note that names them. To check them, move them to a
 `java_library`.
 
 `scalafmt` runs the shipped config. To change it, put your own `.scalafmt.conf`
-at the workspace root. See the
+at the workspace root. In a Scala target, the Scala version and the option
+`-Xsource:3` of the target replace your `runner.dialect`. A dialect that you set
+under `fileOverride` stays. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Shipped config

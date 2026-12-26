@@ -1,8 +1,11 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//scala:defs.bzl", "scala_test")
+load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
 # gazelle:exclude GreeterTest.scala
+# gazelle:exclude Scala2.scala
+# gazelle:exclude Scala3.scala
+# gazelle:exclude Source3.scala
 
 package(
     default_testonly = True,
@@ -18,6 +21,46 @@ package(
     )
     for version in SCALA_RELEASES
 ]
+
+[
+    scala_library(
+        name = "syntax" + version_suffix(version),
+        srcs = ["Scala2.scala"],
+        scala_version = version,
+        tags = [
+            "manual",
+            "no-lint",
+            "no-typecheck",
+        ],
+    )
+    for version in SCALA_RELEASES
+    if version.startswith("2.")
+]
+
+[
+    scala_library(
+        name = "syntax" + version_suffix(version),
+        srcs = ["Scala3.scala"],
+        scala_version = version,
+        tags = [
+            "manual",
+            "no-lint",
+        ],
+    )
+    for version in SCALA_RELEASES
+    if version.startswith("3.")
+]
+
+scala_library(
+    name = "syntax_source3",
+    srcs = ["Source3.scala"],
+    scala_version = "2.13.18",
+    scalacopts = ["-Xsource:3"],
+    tags = [
+        "manual",
+        "no-lint",
+    ],
+)
 
 real_source_target(
     name = "corpus_sources",

@@ -14,7 +14,7 @@ func TestParseRefs(t *testing.T) {
 		{"remote call", "-module(m).\nf() -> lists:map(fun(X) -> X end, []), foo:bar().\n", Refs{Modules: []string{"foo", "lists"}}},
 		{"behaviour", "-behaviour(gen_server).\n-behavior(gen_event).\n", Refs{Modules: []string{"gen_event", "gen_server"}}},
 		{"import", "-import(lists, [map/2]).\n", Refs{Modules: []string{"lists"}}},
-		{"parse transform", "-compile({parse_transform, my_pt}).\n-compile([export_all, {parse_transform, other_pt}]).\n", Refs{Modules: []string{"my_pt", "other_pt"}}},
+		{"parse transform", "-compile({parse_transform, my_pt}).\n-compile([export_all, {parse_transform, other_pt}]).\n", Refs{Modules: []string{"my_pt", "other_pt"}, Transforms: []string{"my_pt", "other_pt"}}},
 		{"include_lib", "-include_lib(\"ssl/include/ssl.hrl\").\n-include(\"local.hrl\").\n", Refs{Includes: []string{"local.hrl"}, IncludeLibs: []string{"ssl/include/ssl.hrl"}}},
 		{"external fun", "f() -> fun foo:bar/1.\n", Refs{Modules: []string{"foo"}}},
 		{"macro and variable modules", "f(M) -> M:run(), ?MODULE:go(), ok.\n", Refs{Modules: []string{}}},
@@ -29,6 +29,9 @@ func TestParseRefs(t *testing.T) {
 			norm := func(r Refs) Refs {
 				if r.Modules == nil {
 					r.Modules = []string{}
+				}
+				if r.Transforms == nil {
+					r.Transforms = []string{}
 				}
 				if r.Includes == nil {
 					r.Includes = []string{}

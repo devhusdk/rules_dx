@@ -1,6 +1,11 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+exports_files(
+    ["shim.json"],
+    visibility = ["//cli/cli:__pkg__"],
+)
+
 alias(
     name = "dx",
     actual = "@dx_prebuilt//:dx",

@@ -1,0 +1,8 @@
+{
+  "version": "2",
+  "packages": {
+    "org.scala-lang.modules:scala-xml_3": [
+      "scala.xml"
+    ]
+  }
+}

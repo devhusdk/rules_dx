@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -57,6 +58,57 @@ func TestDartTargetsWithTheirOwnNames(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": ""}, Want: files{"suite": "dart_test", "a_test": ""}},
 				{Remove: []string{"test/a_test.dart"}, Want: files{"suite": ""}},
+			},
+		},
+		{
+			name:  "two tests run the same file",
+			build: build + dartTarget("dart_test", "a_test", `main = "test/a_test.dart"`) + dartTarget("dart_test", "a_test_chrome", `main = "test/a_test.dart"`),
+			steps: []fixture.Step{
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": ""}, Want: files{"a_test": "dart_test", "a_test_chrome": "dart_test"}},
+				{Write: files{"test/a_test.dart": "import 'help.dart';\n", "test/help.dart": ""}, Want: files{"a_test.srcs": `["test/help.dart"]`, "a_test_chrome.srcs": `["test/help.dart"]`}},
+			},
+		},
+		{
+			name:  "a new helper joins the test that imports it",
+			build: build + dartTarget("dart_test", "suite", `main = "test/a_test.dart"`),
+			steps: []fixture.Step{
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": ""}, Want: files{"suite.srcs": ""}},
+				{
+					Write: files{"test/a_test.dart": "import 'help.dart';\n", "test/help.dart": "import '../tool/more.dart';\n", "tool/more.dart": "import '../lib/b.dart';\n", "lib/b.dart": ""},
+					Want:  files{"suite.srcs": `["test/help.dart","tool/more.dart"]`, "shop.srcs": `["lib/b.dart"]`},
+				},
+				{Write: files{"test/a_test.dart": "import 'b_test.dart';\n", "test/b_test.dart": ""}, Want: files{"suite.srcs": `["test/b_test.dart","test/help.dart","tool/more.dart"]`, "b_test.main": `"test/b_test.dart"`}},
+			},
+		},
+		{
+			name:  "a test without main gets one when a helper joins it",
+			build: build + dartTarget("dart_test", "suite", `srcs = ["test/a_test.dart"]`),
+			steps: []fixture.Step{
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'help.dart';\n", "test/help.dart": ""}, Want: files{"suite.srcs": `["test/a_test.dart","test/help.dart"]`, "suite.main": `"test/a_test.dart"`}},
+			},
+		},
+		{
+			name:  "a helper that a library takes is a dependency of the others",
+			build: build + dartTarget("dart_test", "suite", `main = "test/a_test.dart"`) + dartTarget("dart_library", "fakes", `srcs = ["test/fake.dart"]`, own) + dartTarget("dart_library", "stores", `srcs = ["test/store.dart"]`, own),
+			steps: []fixture.Step{
+				{
+					Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'help.dart';\n", "test/b_test.dart": "import 'help.dart';\n", "test/fake.dart": "import 'help.dart';\n", "test/store.dart": "import 'help.dart';\n", "test/help.dart": ""},
+					Want:  files{"fakes.srcs": `["test/fake.dart","test/help.dart"]`, "stores.srcs": `["test/store.dart"]`, "suite.srcs": "", "b_test.srcs": ""},
+				},
+			},
+		},
+		{
+			name:  "a target marked keep gets no helper",
+			build: build + "# keep\n" + dartTarget("dart_test", "suite", `main = "test/a_test.dart"`) + "dart_test(\n    name = \"listed\",\n    # keep\n    srcs = [\"test/b_test.dart\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'help.dart';\n", "test/b_test.dart": "import 'help.dart';\n", "test/help.dart": ""}, Want: files{"suite.srcs": "", "listed.srcs": `["test/b_test.dart"]`}},
+			},
+		},
+		{
+			name:  "a glob stays as written",
+			build: build + dartTarget("dart_test", "suite", `srcs = glob(["test/support/*.dart"])`, `main = "test/a_test.dart"`),
+			steps: []fixture.Step{
+				{Write: files{"pubspec.yaml": pubspec, "test/a_test.dart": "import 'support/one.dart';\nimport 'help.dart';\n", "test/support/one.dart": "", "test/help.dart": ""}, Want: files{"suite.main": `"test/a_test.dart"`, "a_test": "", "suite.srcs": `glob(["test/support/*.dart"])`}},
 			},
 		},
 		{
@@ -138,5 +190,33 @@ func TestDepsOfDartTargetsWithTheirOwnNames(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+func TestDartTargetsWithTheirOwnNamesThatImportNewFiles(t *testing.T) {
+	const (
+		public  = "    visibility = [\"//visibility:public\"],\n"
+		library = "dart_library(\n    name = \"shop\",\n    srcs = [\"lib/b.dart\"],\n    package = \":pubspec-metadata\",\n" + public + ")\n"
+		ui      = "dart_library(\n    name = \"ui\",\n    srcs = [\"lib/a.dart\"],\n    package = \":pubspec-metadata\",\n" + public
+		suite   = "dart_test(\n    name = \"suite\",\n    main = \"test/a_test.dart\",\n"
+		helped  = "dart_test(\n    name = \"suite\",\n    srcs = [\"test/help.dart\"],\n    main = \"test/a_test.dart\",\n"
+		dep     = "    deps = [\":shop\"],\n"
+	)
+	for _, tc := range []struct {
+		name, build, want string
+		files             map[string]string
+	}{
+		{"library", ui, ui + dep, map[string]string{"lib/a.dart": "import 'b.dart';\n"}},
+		{"library, package", ui, ui + dep, map[string]string{"lib/a.dart": "import 'package:shop/b.dart';\n"}},
+		{"test", suite, suite + dep, map[string]string{"test/a_test.dart": "import '../lib/b.dart';\n"}},
+		{"test, through a helper", suite, helped + dep, map[string]string{"test/a_test.dart": "import 'help.dart';\n", "test/help.dart": "import 'package:shop/b.dart';\n"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := maps.Clone(tc.files)
+			files["pubspec.yaml"], files["lib/b.dart"] = pubspec, ""
+			fixture.Rerun(t, composedByName()["dart"], loadDart+metadata+tc.build+")\n", fixture.Step{
+				Write: files, Resolved: loadDart + metadata + tc.want + ")\n\n" + library,
+			})
+		})
 	}
 }

@@ -83,7 +83,7 @@ mod tests {
     }
 
     #[test]
-    fn a_removed_suite_test_fails_without_a_pending_or_not_applicable_entry() {
+    fn a_removed_suite_test_fails_without_a_not_applicable_entry() {
         let source = RunfilesSource::create().expect("runfiles");
         let facts = source
             .read("tools/docs/support_matrix/facts.json")
@@ -110,7 +110,7 @@ mod tests {
             .clone();
         entries.retain(|err| !(err["lang"] == removed && err["capability"] == "build_test"));
         let error = generate(&value.to_string(), &source).expect_err("a removed suite test");
-        assert!(error.to_string().contains("pending.bzl"), "{error}");
+        assert!(error.to_string().contains("not_applicable"), "{error}");
     }
 
     #[test]

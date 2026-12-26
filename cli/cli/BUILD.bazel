@@ -310,8 +310,10 @@ rust_test(
     ],
     coverage_lib = ":dx_cli",
     crate_name = "dx_cli",
-    data = glob(["src/**/*.rs"]) + _LAUNCHER_TEST_DATA,
-    env = _LAUNCHER_TEST_ENV,
+    data = glob(["src/**/*.rs"]) + _LAUNCHER_TEST_DATA + ["//dx/launch:shim.json"],
+    env = _LAUNCHER_TEST_ENV | {
+        "DX_SHIM_SPEC": "$(rlocationpath //dx/launch:shim.json)",
+    },
     rustc_env = _PORTABLE_GIT_ENV,
     shard_count = 8,
     tags = ["resources:cpu:2"],

@@ -1,0 +1,31 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")
+
+rust_test(
+    name = "rules_test",
+    srcs = ["rules_test.rs"],
+    data = [
+        "//core/quality/configs/ast_grep:config.yml",
+        "@dx_tools//:ast_grep",
+    ],
+    env = {
+        "AST_GREP": "$(rootpath @dx_tools//:ast_grep)",
+        "PACK": "$(rootpath //core/quality/configs/ast_grep:config.yml)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/adapter:quality_adapter",
+        "//core/quality/adapter/commands:quality_commands",
+        "//core/quality/adapter/common:quality_finding",
+        "//tools/testing:dx_testing",
+    ],
+)

@@ -53,11 +53,6 @@ SHARD_SPECS = {
                 "jdk_classes",
                 doc = "JDK classes for Android targets: SpotBugs skips those of its own JVM once android.jar supplies java.lang.Object, but its detectors look up classes that Android lacks.",
             ),
-            "_jacoco_runtime": helper_attr(
-                "jacoco_runtime",
-                cfg = "target",
-                doc = "JaCoCo runtime SpotBugs needs to resolve coverage-instrumented classes.",
-            ),
         },
         "required_aspect_providers": [[JvmAndroidSdkInfo]],
     },
@@ -90,9 +85,6 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     fallback = []
     if android_jars or target_is_os(ctx, "_android_os"):
         fallback.append(helper_target(ctx.attr._jdk_classes)[DefaultInfo].files)
-    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_jacoco_runtime"):
-        classes_that_instrumented_code_calls = helper_target(ctx.attr._jacoco_runtime)[JavaInfo].transitive_runtime_jars
-        extra.append(classes_that_instrumented_code_calls)
     tool_files = []
     inputs = []
     for jar in owned:

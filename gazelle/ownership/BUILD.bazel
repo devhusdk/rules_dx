@@ -80,7 +80,7 @@ gazelle_generation_test(
     name = "lock_check_generation_test",
     size = "small",
     env = LOCK_SETS,
-    gazelle_binary = "@dx_gazelle//:gazelle",
+    gazelle_binary = "//gazelle:gazelle_without_coverage",
     tags = ["no-coverage"],
     test_data = [":lock_check_testdata"],
 )

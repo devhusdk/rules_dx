@@ -1,4 +1,3 @@
-load("//core:platform_key.bzl", "except_on")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -11,6 +10,20 @@ exports_files(
     ],
     visibility = ["//:__pkg__"],
 )
+
+_LINTED = [
+    "app",
+    "app_test",
+    "collide",
+    "dep",
+    "implicit_test",
+    "uses_api",
+]
+
+_BUILDS = {
+    "_coverage_results": True,
+    "_results": False,
+}
 
 java_library(
     name = "dep",
@@ -67,56 +80,33 @@ java_test(
     deps = [":app"],
 )
 
-spotbugs_results(
-    name = "implicit_test_results",
-    target = ":implicit_test",
-)
-
-spotbugs_results(
-    name = "uses_api_results",
-    target = ":uses_api",
-)
-
-spotbugs_results(
-    name = "collide_results",
-    target = ":collide",
-)
-
-spotbugs_results(
-    name = "app_test_results",
-    target = ":app_test",
-)
-
-spotbugs_results(
-    name = "app_results",
-    target = ":app",
-)
-
-spotbugs_results(
-    name = "dep_results",
-    target = ":dep",
-)
-
-config_setting(
-    name = "coverage",
-    values = {"collect_code_coverage": "true"},
-)
+[
+    spotbugs_results(
+        name = target + suffix,
+        coverage = coverage,
+        target = target,
+    )
+    for target in _LINTED
+    for suffix, coverage in _BUILDS.items()
+]
 
 rust_test(
     name = "spotbugs_owned_test",
     size = "small",
     srcs = ["spotbugs_owned_test.rs"],
     crate_root = "spotbugs_owned_test.rs",
-    data = [
-        ":app_results",
-        ":app_test_results",
-        ":collide_results",
-        ":dep_results",
-        ":implicit_test_results",
-        ":uses_api_results",
-    ],
+    data = [target + "_results" for target in _LINTED],
     tags = ["no-coverage"],
-    target_compatible_with = except_on([":coverage"]),
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "spotbugs_owned_coverage_test",
+    size = "small",
+    srcs = ["spotbugs_owned_test.rs"],
+    crate_root = "spotbugs_owned_test.rs",
+    data = [target + "_coverage_results" for target in _LINTED],
+    tags = ["no-coverage"],
     deps = ["//tools/testing:dx_testing"],
 )
 

@@ -159,6 +159,7 @@ impl Walk {
         &self,
         dir: &Path,
         table: &toml::Table,
+        top: Option<&Path>,
     ) -> Result<Option<(PathBuf, toml::Table)>, AdoptError> {
         if table.contains_key("workspace") {
             return Ok(Some((dir.to_path_buf(), table.clone())));
@@ -172,7 +173,11 @@ impl Walk {
             let found = self.needed_table(&root)?;
             return Ok(Some((root, found)));
         }
-        for parent in dir.ancestors().skip(1) {
+        let parents = dir
+            .ancestors()
+            .skip(1)
+            .take_while(|parent| top.is_none_or(|limit| parent.starts_with(limit)));
+        for parent in parents {
             if let Some(found) = self.table(parent)?
                 && found.contains_key("workspace")
                 && !excludes(&found, parent, dir)
@@ -193,7 +198,7 @@ pub(crate) fn cargo_workspace_above(
     let start = joined(&walk.root, dir);
     let table = walk.needed_table(&start)?;
     Ok(walk
-        .workspace_root(&start, &table)?
+        .workspace_root(&start, &table, Some(&walk.root))?
         .filter(|home| home.0 != start)
         .map(|(home, _)| {
             let path = home.join(MANIFEST);
@@ -229,7 +234,7 @@ pub fn cargo_path_crates(
         let table = walk.needed_table(&dir)?;
         let real = fs::canonicalize(&dir).map_err(list_error(&dx_path::posix(&dir)))?;
         let is_inside = real.starts_with(&walk.root);
-        let home = walk.workspace_root(&dir, &table)?;
+        let home = walk.workspace_root(&dir, &table, None)?;
         let home_table = home.as_ref().map(|found| &found.1);
         for declared in declared_paths(&table, home_table, is_inside) {
             let from = match home {
@@ -391,6 +396,22 @@ mod tests {
         assert_eq!(above("out/kept"), top);
         assert_eq!(above("out/sent"), top);
         assert_eq!(above("own"), None);
+    }
+
+    #[test]
+    fn a_workspace_above_the_repository_does_not_cover_its_crates() {
+        let scratch = tempdir("cargo-paths-");
+        let outer = scratch.path();
+        for (rel, text) in [
+            ("Cargo.toml", "[workspace]\n"),
+            ("repo/Cargo.toml", "[package]\nname = \"top\"\n"),
+            ("repo/app/Cargo.toml", "[package]\nname = \"app\"\n"),
+        ] {
+            write_file(outer, rel, text);
+        }
+        let above = |dir: &str| cargo_workspace_above(&outer.join("repo"), dir).expect("walks");
+        assert_eq!(above(""), None);
+        assert_eq!(above("app"), None);
     }
 
     #[test]

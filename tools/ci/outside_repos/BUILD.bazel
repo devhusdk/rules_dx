@@ -1,5 +1,5 @@
 load("@dx_crates//ci_outside_repos:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "shell_library")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -71,3 +71,8 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["repos.json"],
+)

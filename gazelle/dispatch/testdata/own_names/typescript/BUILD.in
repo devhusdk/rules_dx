@@ -1,0 +1,14 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+typescript_library(
+    name = "models",
+    srcs = [
+        "model.ts",
+        "names.ts",
+    ],
+)
+
+typescript_library(
+    name = "app",
+    srcs = ["main.ts"],
+)

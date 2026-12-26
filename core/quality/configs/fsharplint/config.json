@@ -20,7 +20,7 @@
 	"classMemberSpacing": { "enabled": false },
 	"tupleCommaSpacing": { "enabled": false },
 	"tupleIndentation": { "enabled": false },
-	"tupleParentheses": { "enabled": false },
+	"tupleParentheses": { "enabled": true },
 	"patternMatchClausesOnNewLine": { "enabled": false },
 	"patternMatchOrClausesOnNewLine": { "enabled": false },
 	"patternMatchClauseIndentation": { "enabled": false },

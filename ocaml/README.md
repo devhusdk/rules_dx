@@ -176,7 +176,8 @@ dx.tools(
 
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of every target that
-  compiles a source. A target compiled with `-no-bin-annot` fails the lint.
+  compiles a source. It skips a target compiled with `-no-bin-annot`, and dx
+  prints a note that names its files.
 - `dx typecheck` replays the compile of each source with
   `-stop-after typing` and writes only to a scratch directory.
 
@@ -213,7 +214,7 @@ add its `-no` form to `opts`, for example `-no-short-paths`.
 
 ## Coverage
 
-On Linux x86_64, Linux arm64 and macOS arm64, `bazel coverage` runs the
+On Linux x86_64, Linux arm64, macOS arm64 and Windows x86_64, `bazel coverage` runs the
 bisect_ppx instrumenter on your hand-written `.ml` files.
 
 A target that sets its own `ppx` is left alone. To cover such a target:
@@ -304,6 +305,11 @@ bazel build //app/... --@rules_dx//ocaml:emitter=sys
 LLD, `llvm-ar`), the same one `cc_library` uses. No host `as`, `cc` or `ld`
 runs, and the conda wrapper scripts see only rules_dx tools on `PATH`.
 
+On Windows x86_64, `ocamlopt` writes assembly that only Microsoft's `ml64.exe`
+reads. It comes with the MSVC toolchain, so accept that licence first.
+`lld-link` does the linking. OCaml's runtime always uses the DLL C runtime, so
+the programs need it too, also in a build with `static_link_msvcrt`.
+
 ### C stubs
 
 Put C stubs in a `cc_library` next to the OCaml file that declares the
@@ -332,6 +338,9 @@ Bytecode, the default, does not support C stubs. Run such a test natively:
 ```sh
 bazel test //app:binding_test --@rules_dx//ocaml:emitter=sys
 ```
+
+On Windows, every C library behind `cc_deps` must have a static version. A
+`cc_library` has one; a `cc_import` with only a DLL fails.
 
 ### Example
 

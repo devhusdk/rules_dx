@@ -85,6 +85,7 @@ func kindInfo() rule.KindInfo {
 type rustLang struct {
 	language.BaseLang
 	errors         []common.GenerationError
+	generating     common.PackageRef
 	ignores        []*common.IgnoreEntry
 	generated      common.GeneratedRels
 	workspaceRoots map[string]*cargoManifest
@@ -245,7 +246,7 @@ func cratesHub(c *config.Config) string {
 }
 
 func (l *rustLang) fail(pkg common.PackageRef, format string, args ...any) {
-	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
+	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Generating: l.generating, Message: fmt.Sprintf(format, args...)})
 }
 
 func (l *rustLang) AfterResolvingDeps(ctx context.Context) {
@@ -280,6 +281,7 @@ func rustLoads(rulesRepo string) []rule.LoadInfo {
 }
 
 func (l *rustLang) Imports(c *config.Config, r *rule.Rule, file *rule.File) []resolve.ImportSpec {
+	common.InsertNewFileLoads(file, r)
 	if r.Kind() != libraryKind && r.Kind() != procMacroKind {
 		return nil
 	}
@@ -335,6 +337,8 @@ func (*rustLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
 func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
+	l.generating = common.InPackage(args.Rel)
+	defer func() { l.generating = common.UnknownPackage }()
 	defer common.OriginalKinds(args, l.Kinds())()
 	failures := len(l.errors)
 	result := l.generateRules(args)
@@ -508,6 +512,10 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
+	return l.finishCrates(args, walked, edition, result, nil)
+}
+
+func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult, leftOut []leftOutCrate) language.GenerateResult {
 	result, elsewhere := l.withoutPlaced(args, result)
 	result = holdersFirst(args.File, result)
 	names := adoptExistingNames(args, edition, result.Gen)
@@ -523,7 +531,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
-	names.crates = crates
+	names.crates, names.leftOut = crates, leftOut
 	separateTestNames(args, walked, edition, names, result.Gen)
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
@@ -758,6 +766,7 @@ type adoption struct {
 	rivals  map[*rule.Rule]bool
 	ties    map[string]tie
 	crates  []string
+	leftOut []leftOutCrate
 }
 
 type tie struct {

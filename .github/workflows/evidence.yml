@@ -1,5 +1,5 @@
+---
 name: evidence
-
 on:
   workflow_dispatch:
     inputs:
@@ -7,7 +7,7 @@ on:
         description: "Space-separated Bazel target patterns such as //cli/cli/... or //pkg:target. Apple on macOS: //apple/... //apple/tests/fixtures/macos_ledger/... //apple/tests/fixtures/macos_bundle/... //apple/tests/fixtures/swift_app/... Android SDK on every host but linux_arm64: //android/tests:androidsdk_build_test //android/tests/fixtures/android_library/..."
         required: true
       task:
-        description: "One of test, build, coverage, build_scripts, check, check_list, check_scale_10000, check_scale_50000, check_scale_go or check_scale_mixed. check runs tools/ci/check.sh on the scope as the CI check job does; with the scope --coverage --no-coverage-min //... it checks what the linux_x86_64 job of ci.yml does. build_scripts lists each cargo_build_script in deps of the non-manual targets in scope configured with collect_code_coverage on, with a somepath from the scope, in build-scripts.txt. check_list writes check-list.txt, which names the checks of every file below directories such as //pkg/... or //..., for //tools/quality/check_coverage --lost. check_scale_10000 and check_scale_50000 analyze a generated Go workspace of that many targets with //tools/quality/check_scale and write check-scale.json. check_scale_go and check_scale_mixed build the checks of 200 such targets, in Go or in Go, Python and Rust: cold, without a change, and after one edited file. All four take the scope //..., no flags and linux_x86_64 only."
+        description: "One of test, build, coverage, build_scripts, check, check_list, check_scale_10000, check_scale_50000, check_scale_go or check_scale_mixed. check runs tools/ci/check.sh on the scope as the CI check job does; with the scope --coverage --no-coverage-min //... it checks what the linux_x86_64 job of ci.yml does. build_scripts lists each cargo_build_script in deps of the non-manual targets in scope configured with collect_code_coverage on, with a somepath from the scope, in build-scripts.txt. check_list writes check-list.txt, which names the checks of every file below directories such as //pkg/... or //..., for //tools/quality/check_coverage --lost. check_scale_10000 and check_scale_50000 analyze a generated Go workspace of that many targets with //tools/quality/check_scale and write check-scale.json. check_scale_go and check_scale_mixed build the checks of 200 such targets, in Go or in Go, Python, Rust, TOML and YAML: cold, without a change, and after one edited file. All four take the scope //..., no flags and linux_x86_64 only."
         required: false
         default: "test"
       platforms:
@@ -54,14 +54,11 @@ on:
         description: "Concurrency group key, such as the hash of the other inputs that /evidence passes. Empty keys the group on the raw inputs."
         required: false
         default: ""
-
 permissions:
   contents: read
-
 concurrency:
   group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses, inputs.windows_symlinks) }}
   cancel-in-progress: true
-
 env:
   MSYS2_ARG_CONV_EXCL: "//"
   GIT_CONFIG_COUNT: "2"
@@ -71,7 +68,6 @@ env:
   GIT_CONFIG_VALUE_1: "0"
   DX_ANDROID_API: "34"
   DX_ANDROID_ABI: "x86_64"
-
 jobs:
   pending:
     name: evidence status (pending)
@@ -79,9 +75,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      statuses: write
+      statuses: write  # Why: the job posts commit statuses.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
           sparse-checkout: tools/ci/evidence
@@ -93,7 +89,6 @@ jobs:
           DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
           DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
         run: bash tools/ci/evidence/post_status.sh pending
-
   evidence:
     name: evidence (${{ matrix.platform }})
     timeout-minutes: ${{ inputs.release_cell && (startsWith(matrix.platform, 'windows_') && 180 || 90) || 60 }}
@@ -104,7 +99,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platforms) }}
-    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' || 'ubuntu-latest' }}
     env:
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -123,7 +118,7 @@ jobs:
       - name: Free disk space
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
       - name: Print disk at the start of the job
@@ -243,9 +238,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      statuses: write
+      statuses: write  # Why: the job posts commit statuses.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
           sparse-checkout: tools/ci/evidence
@@ -256,11 +251,6 @@ jobs:
           DX_TASK: ${{ inputs.task }}
           DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
           DX_RESULTS: >-
-            ${{ needs.evidence.outputs.linux_arm64 }}
-            ${{ needs.evidence.outputs.linux_x86_64 }}
-            ${{ needs.evidence.outputs.macos_arm64 }}
-            ${{ needs.evidence.outputs.macos_x86_64 }}
-            ${{ needs.evidence.outputs.windows_arm64 }}
-            ${{ needs.evidence.outputs.windows_x86_64 }}
+            ${{ needs.evidence.outputs.linux_arm64 }} ${{ needs.evidence.outputs.linux_x86_64 }} ${{ needs.evidence.outputs.macos_arm64 }} ${{ needs.evidence.outputs.macos_x86_64 }} ${{ needs.evidence.outputs.windows_arm64 }} ${{ needs.evidence.outputs.windows_x86_64 }}
           DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
         run: bash tools/ci/evidence/post_status.sh final

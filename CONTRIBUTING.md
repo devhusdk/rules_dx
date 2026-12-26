@@ -72,13 +72,13 @@ gh workflow run ci.yml --ref <branch>
 
 ## Run tests on another platform
 
-You can run a test on macOS or Windows in CI with `evidence.yml`. If you cannot dispatch workflows, comment on the issue or pull request:
+You can run a test on macOS or Windows in CI with `evidence.yml`. If you cannot dispatch workflows, submit a review on the pull request. Its first line is the command:
 
 ```text
 /evidence platforms=["macos_arm64"] task=test scope=//pkg/...
 ```
 
-It dispatches the run and replies with its URL. Each run posts the commit status `evidence/<platform>/<task>/<scope>` on the commit: pending at dispatch, then success, failure or error. Watch it with:
+It dispatches the run and replies with its URL. The pull request must come from a branch of this repository and have no merge conflict. Each run posts the commit status `evidence/<platform>/<task>/<scope>` on the commit: pending at dispatch, then success, failure or error. Watch it with:
 
 ```sh
 gh pr checks <n> --watch
@@ -141,7 +141,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
 
    With a read-only key in `BUILDBUDDY_API_KEY`, `DX_REMOTE_CACHE_READ_ONLY=1` in the environment and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. Without the remote cache, on 4 CPUs and 8 GB of memory, the first build takes about 9 minutes. It uses up to 4.5 GB of memory and about 7 GB of disk.
 
-   With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first build takes about 3 minutes.
+   With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first build takes about 70 seconds.
 
    The first run needs these hosts: `github.com` and `release-assets.githubusercontent.com` for the Bazel downloads, and `bcr.bazel.build`, the Bazel module registry. If the network blocks one, `dx` stops with a line that names the host; allow it in the container's network settings.
 

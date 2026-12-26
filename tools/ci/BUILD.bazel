@@ -1,5 +1,5 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "shell_library")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_library", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
@@ -21,9 +21,22 @@ exports_files(
 filegroup(
     name = "actionlint_fixtures",
     srcs = [
+        "actionlint_fixtures/.github/workflows/reusable.yml",
+        ":broken_files",
+    ],
+)
+
+filegroup(
+    name = "broken_files",
+    srcs = [
         "actionlint_fixtures/.github/actions/broken/action.yml",
         "actionlint_fixtures/.github/workflows/invalid.yml",
-        "actionlint_fixtures/.github/workflows/reusable.yml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
     ],
 )
 
@@ -57,6 +70,7 @@ rust_test(
     ],
     deps = [
         "//tools/ci/ci_workflow",
+        "//tools/ci/input_validation",
         "@dx_crates//serde_json",
     ],
 )
@@ -86,6 +100,9 @@ E2E_RELEASE_TOOLS = [
 
 E2E_PREBUILT_DATA = E2E_ANALYSIS_DATA + [
     "//cli/cli:dx",
+    "//cli/prebuilt:go_hub_targets",
+    "//tools/testing/consumer:generated/linter_classes.json",
+    "//tools/testing/consumer:generated/linters.json",
     "@dx_consumer_fixtures//:e2e.json",
     "@dx_gazelle//:gazelle",
 ] + ["@dx_prebuilt//:" + tool for tool in E2E_RELEASE_TOOLS]
@@ -96,6 +113,9 @@ E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
         "{0}=$(rlocationpath @dx_prebuilt//:{0})".format(tool)
         for tool in E2E_RELEASE_TOOLS
     ]),
+    "DX_LINTERS": "$(rlocationpath //tools/testing/consumer:generated/linters.json)",
+    "DX_LINTER_CLASSES": "$(rlocationpath //tools/testing/consumer:generated/linter_classes.json)",
+    "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
 }
 
 E2E_CONSUMER_DEPS = [
@@ -140,6 +160,7 @@ nested_bazel_test(
         "--exact",
         "tests::the_root_only_tags_of_a_dependency_are_ignored",
         "tests::dx_check_passes_with_the_prebuilt_dx",
+        "tests::dx_phases_of_one_language_fetch_no_linter_of_another",
     ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_PREBUILT_DATA,
@@ -341,7 +362,8 @@ rust_test(
         "//.github:workflows",
         "//core/quality/configs/yamlfmt:config.yaml",
         "//core/quality/tools/python:check_jsonschema",
-        "//examples:docs-ci/caller.yml",
+        "//examples:consumer-ci/.github/workflows/ci.yml",
+        "//examples:docs-ci/.github/workflows/docs.yml",
         "@com_github_rhysd_actionlint//cmd/actionlint",
         "@dx_tools//:shellcheck",
         "@dx_tools//:yamlfmt",
@@ -505,9 +527,21 @@ rust_test(
         "//.github:actions",
         "//.github:workflows",
         "//cli/cli:BUILD.bazel",
+        "//core/quality/configs/checkmake:config.ini",
+        "//core/quality/configs/cmakelint:config.cmakelintrc",
+        "//core/quality/configs/detekt:config.yml",
+        "//core/quality/configs/fsharplint:config.json",
+        "//core/quality/configs/fsharplint:excluded.txt",
         "//core/quality/configs/qmllint:config.qmllint.ini",
+        "//core/quality/configs/sqlfluff:config.cfg",
+        "//core/quality/configs/sqlfluff:excluded.txt",
+        "//core/quality/configs/stylelint:config.json",
+        "//core/quality/configs/stylelint:excluded.txt",
+        "//core/quality/configs/tflint:config.hcl",
         "//core/quality/configs/vale:config.ini",
         "//core/quality/configs/vale:styles/Dx/Markers.yml",
+        "//core/quality/configs/zizmor:config.txt",
+        "//core/quality/configs/zizmor:excluded.txt",
         "//core/quality/testdata:styles/Dx/Markers.yml",
         "//core/quality/testdata:vale_test.ini",
     ],
@@ -739,4 +773,17 @@ python_binary(
     imports = ["."],
     main = "snapshot.py",
     deps = [":snapshot"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "root_flags.json",
+        "tool_policy.json",
+    ],
+)
+
+yaml_library(
+    name = "yaml_sources",
+    srcs = ["actionlint_fixtures/.github/workflows/reusable.yml"],
 )

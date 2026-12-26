@@ -192,4 +192,6 @@ message GenerationManifest {
   // Unplaced imports and unneeded deps of targets dx did not name, sorted by
   // path.
   repeated BuildNotice dep_notices = 12;
+  // Files that dx puts in no target, sorted by path.
+  repeated BuildNotice skipped_files = 13;
 }

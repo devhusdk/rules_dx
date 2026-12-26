@@ -24,7 +24,7 @@ python_test(
         "update_archive_test.py",
         "update_test.py",
     ],
-    data = ["lock.json"],
+    data = ["tools.lock.json"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -37,7 +37,7 @@ pins_upstream_tests(name = "pins_upstream_test")
 
 exports_files(
     [
-        "lock.json",
+        "tools.lock.json",
         "pins.json",
     ] + glob(
         ["*.bzl"],
@@ -47,15 +47,6 @@ exports_files(
             "upstream_tests.bzl",
         ],
     ),
-)
-
-exports_files(
-    ["update.py"],
-    visibility = [
-        "//core/quality:__pkg__",
-        "//core/quality:__subpackages__",
-        "//tools/ci:__pkg__",
-    ],
 )
 
 alias(
@@ -76,7 +67,7 @@ module_srcs(
         "*.bzl",
     ]) + ["pins.json"] + [
         "BUILD.bazel",
-        "lock.json",
+        "tools.lock.json",
     ],
 )
 

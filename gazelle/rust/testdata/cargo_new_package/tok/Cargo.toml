@@ -1,0 +1,17 @@
+[package]
+name = "tok"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+http = []
+
+[dependencies]
+ser = { package = "serde", version = "1" }
+
+[[example]]
+name = "fetch"
+required-features = ["http"]

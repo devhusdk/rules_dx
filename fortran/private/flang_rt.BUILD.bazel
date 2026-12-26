@@ -1,4 +1,6 @@
 load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@llvm//runtimes/flang:intrinsic_modules.bzl", "intrinsic_modules")
+load("@llvm//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -19,38 +21,53 @@ expand_template(
     template = "flang-rt/cmake/config.h.cmake.in",
 )
 
-genrule(
-    name = "iso_fortran_env_impl",
-    srcs = ["flang/module/iso_fortran_env_impl.f90"],
-    outs = [
-        "iso_fortran_env_impl.mod",
-        "iso_fortran_env_impl.o",
-    ],
-    cmd = "$(execpath {flang}) -c -J $(RULEDIR) $< -o $(RULEDIR)/iso_fortran_env_impl.o",
-    tools = [
-        "{compiler_files}",
-        "{flang}",
-    ],
+intrinsic_modules(
+    name = "intrinsic_modules",
+    srcs = ["flang-rt/lib/runtime/%s.f90" % name for name in [
+        "__fortran_builtins",
+        "__fortran_ieee_exceptions",
+        "__fortran_type_info",
+        "flang_debug",
+        "iso_fortran_env_impl",
+        "iso_fortran_env",
+        "ieee_arithmetic",
+        "ieee_exceptions",
+        "ieee_features",
+        "iso_c_binding",
+    ]],
+    hdrs = ["flang/include/flang/Runtime/magic-numbers.h"],
+    compiler = "{flang}",
+    target_triple = LLVM_TARGET_TRIPLE,
 )
 
 cc_library(
     name = "flang_rt",
-    srcs = glob([
-        "flang-rt/lib/runtime/*.c",
-        "flang-rt/lib/runtime/*.cpp",
-        "flang-rt/lib/runtime/*.h",
-    ]) + [
+    srcs = glob(
+        [
+            "flang-rt/lib/runtime/*.c",
+            "flang-rt/lib/runtime/*.cpp",
+            "flang-rt/lib/runtime/*.h",
+        ],
+        exclude = [
+            "flang-rt/lib/runtime/io-api-gpu.cpp",
+            "flang-rt/lib/runtime/io-stmt-minimal.cpp",
+        ],
+    ) + [
         "flang/lib/Decimal/big-radix-floating-point.h",
         "flang/lib/Decimal/binary-to-decimal.cpp",
         "flang/lib/Decimal/decimal-to-binary.cpp",
-        "iso_fortran_env_impl.o",
     ],
     hdrs = glob([
         "flang-rt/include/flang-rt/**/*.h",
         "flang/include/flang/Common/**/*.h",
         "flang/include/flang/Decimal/**/*.h",
         "flang/include/flang/Runtime/**/*.h",
-    ]) + ["flang/include/flang/ISO_Fortran_binding.h"],
+    ]) + [
+        "flang/include/flang/ISO_Fortran_binding.h",
+        "libc/shared/rpc.h",
+        "libc/shared/rpc_dispatch.h",
+        "libc/shared/rpc_util.h",
+    ],
     copts = [
         "-U__FLOAT128__",
         "-U__SIZEOF_FLOAT128__",
@@ -60,12 +77,13 @@ cc_library(
         "-fno-rtti",
         "-funwind-tables",
         "-include",
-        "cstdlib",
+        "$(execpath flang-rt/lib/runtime/stl-overrides.h)",
         "-Wno-unused-template",
     ],
     includes = [
         "flang-rt/include",
         "flang/include",
+        "libc",
     ],
     linkopts = [
         "-lm",

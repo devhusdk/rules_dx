@@ -10,7 +10,8 @@ The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html
 This is the usual way to get Hex packages. You need a `mix.exs` with its
 `mix.lock`. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`. When
+   both files are at the workspace root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -23,8 +24,9 @@ This is the usual way to get Hex packages. You need a `mix.exs` with its
 
    `@hex` is a hub: one Bazel repository that holds a target for every
    locked package.
-2. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`.
-3. Depend on a package as `@hex//jason`.
+   In another directory, add it yourself before you run the command, with the
+   label of that directory.
+2. Depend on a package as `@hex//jason`.
 
 The hub holds one `elixir_app` per locked package. An entry that is not from
 `hexpm`, such as a `:git` or `:path` dependency, fails with a message that

@@ -2,12 +2,12 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//dx_deploy_tools:data.bzl", "all_crate_deps")
-load("@rules_dx//core:defs.bzl", "html_library")
+load("@rules_dx//core:defs.bzl", "html_library", "json_library")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:defs.bzl", "shell_library")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library")
@@ -2120,25 +2120,24 @@ standard_attrs_unit_tests(
     "rubygems_demo": ["//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem"],
 }.items()]
 
-[failure_test(
-    name = target + "_fails",
-    expected_failure_substring = substring,
-    target = target,
-) for target, substring in {
-    "cloudflare_not_a_directory_config": "must provide exactly one directory",
-    "crates_git_generated_config": "needs a checked-in Cargo.toml",
-    "deploy_budget_without_artifacts": "size_budget '25MB' has nothing to measure",
-    "deploy_empty_artifact": "provides no files",
-    "deploy_non_executable_tool": "has no executable",
-    "deploy_untyped_config": "DxDeployConfigInfo",
-    "github_dup_config": "share the asset name 'app.txt'",
-    "resources_bad_collision": "collides with",
-    "resources_bad_duplicate": "duplicate path",
-    "resources_bad_empty": "provides no files",
-    "resources_bad_escape": "invalid path",
-    "resources_bad_multi": "must provide exactly one file",
-    "resources_bad_processor": "has no executable",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "cloudflare_not_a_directory_config_fails": (":cloudflare_not_a_directory_config", "must provide exactly one directory"),
+        "crates_git_generated_config_fails": (":crates_git_generated_config", "needs a checked-in Cargo.toml"),
+        "deploy_budget_without_artifacts_fails": (":deploy_budget_without_artifacts", "size_budget '25MB' has nothing to measure"),
+        "deploy_empty_artifact_fails": (":deploy_empty_artifact", "provides no files"),
+        "deploy_non_executable_tool_fails": (":deploy_non_executable_tool", "has no executable"),
+        "deploy_untyped_config_fails": (":deploy_untyped_config", "DxDeployConfigInfo"),
+        "github_dup_config_fails": (":github_dup_config", "share the asset name 'app.txt'"),
+        "resources_bad_collision_fails": (":resources_bad_collision", "collides with"),
+        "resources_bad_duplicate_fails": (":resources_bad_duplicate", "duplicate path"),
+        "resources_bad_empty_fails": (":resources_bad_empty", "provides no files"),
+        "resources_bad_escape_fails": (":resources_bad_escape", "invalid path"),
+        "resources_bad_multi_fails": (":resources_bad_multi", "must provide exactly one file"),
+        "resources_bad_processor_fails": (":resources_bad_processor", "has no executable"),
+    },
+)
 
 [deploy_verify_test(
     name = demo.replace("-", "_") + "_verify",
@@ -2177,4 +2176,9 @@ html_library(
         "cloudflare_demo/site/index.html",
         "web_demo/index.html",
     ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["testdata/pub/apitool_report.json"],
 )

@@ -1,0 +1,1 @@
+self-repository: contradicting pair, it asks for a $/ path in uses, which actionlint rejects

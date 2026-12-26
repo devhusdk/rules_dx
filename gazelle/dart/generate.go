@@ -1,6 +1,7 @@
 package dart
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -116,6 +117,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		libFiles[f] = true
 	}
 
+	libKind, testKind := LibraryKind, TestKind
+	if spec.Flutter {
+		libKind, testKind = FlutterLibraryKind, FlutterTestKind
+		bin = nil
+	}
+	owners := common.FileOwners(args, kinds)
+	helperLibrary := func(file string) string {
+		names, _ := owners.Names(file, libKind)
+		names = slices.DeleteFunc(names, func(name string) bool { return name == spec.Name })
+		if len(names) == 0 {
+			return ""
+		}
+		return names[0]
+	}
+
 	scan := func(files []string, isLib, isTest bool) (pkgs, extra []string) {
 		seenPkg := map[string]bool{}
 		addPkg := func(name string) {
@@ -176,6 +192,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 					case ships[target]:
 					case !isLib && libFiles[target]:
 						addPkg(spec.Name)
+					case !isLib && helperLibrary(target) != "":
+						addPkg(":" + helperLibrary(target))
 					case !onDisk[target] && genOuts[target]:
 						ships[target] = true
 						extra = append(extra, target)
@@ -200,33 +218,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return pkgs, extra
 	}
 
-	libKind, testKind := LibraryKind, TestKind
-	if spec.Flutter {
-		libKind, testKind = FlutterLibraryKind, FlutterTestKind
-		bin = nil
-	}
 	var entries []*entry
 	var splits map[string]bool
 	covered := false
 	if len(lib) > 0 {
-		owners, srcs := common.FileOwners(args, kinds), lib
+		srcs := lib
 		if _, elsewhere := splitLibraries(owners, lib, libKind, spec.Name); !elsewhere {
 			srcs = owners.Left(lib, libKind, spec.Name)
 		}
 		pkgs, gen := scan(srcs, true, false)
 		splits, covered = splitLibraries(owners, common.UnionStrings(lib, gen), libKind, spec.Name)
 		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(srcs, gen), imports: pkgs})
-	}
-	var binSrcs, testSrcs []string
-	for _, f := range bin {
-		if path.Dir(f) != "bin" {
-			binSrcs = append(binSrcs, f)
-		}
-	}
-	for _, f := range test {
-		if !isTestFile(f) {
-			testSrcs = append(testSrcs, f)
-		}
 	}
 	for _, f := range bin {
 		if path.Dir(f) != "bin" {
@@ -236,18 +238,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if len(lib) > 0 && name == spec.Name {
 			name += "_bin"
 		}
-		files := append([]string{f}, binSrcs...)
-		pkgs, gen := scan(files, false, false)
-		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: common.UnionStrings(binSrcs, gen), imports: pkgs})
+		pkgs, reached := scan([]string{f}, false, false)
+		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: reached, imports: pkgs})
 	}
 	for _, f := range test {
 		if !isTestFile(f) {
 			continue
 		}
 		name := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(f, "test/"), ".dart"), "/", "_")
-		files := append([]string{f}, testSrcs...)
-		pkgs, gen := scan(files, false, true)
-		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: common.UnionStrings(testSrcs, gen), imports: pkgs})
+		pkgs, reached := scan([]string{f}, false, true)
+		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: reached, imports: pkgs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -263,8 +263,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		claims = append(claims, claim)
 	}
+	helpers, _ := splitLibraries(owners, slices.Concat(bin, test), libKind, spec.Name)
 	owns := func(r *rule.Rule) bool {
-		return r.Kind() != MetadataKind && !(r.Kind() == libKind && splits[r.Name()])
+		return r.Kind() != MetadataKind && !(r.Kind() == libKind && (splits[r.Name()] || helpers[r.Name()]))
 	}
 	left := common.WithoutStale(args, kinds, owns)
 	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claims)); checkErr != nil {
@@ -295,7 +296,45 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
 	}
+	noticeUnreached(left, kinds, entries, yielded, slices.Concat(bin, test))
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
+}
+
+func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo, entries []*entry, yielded map[*entry]bool, files []string) {
+	placed := make(map[string]bool)
+	stranded := make(map[string]string)
+	for _, e := range entries {
+		placed[e.main] = true
+		if yielded[e] {
+			for _, src := range e.srcs {
+				stranded[src] = e.main
+			}
+			continue
+		}
+		for _, src := range e.srcs {
+			placed[src] = true
+		}
+	}
+	rewritten := func(o common.Owner) bool {
+		r := common.ExistingRule(args.File, o.Kind, o.Name)
+		if r == nil {
+			return o.Ours()
+		}
+		return !r.ShouldKeep() && slices.ContainsFunc(entries, func(e *entry) bool {
+			return !yielded[e] && e.main != "" && e.kind == o.Kind && slices.Contains(common.LocalSources(args.File, r, "main"), e.main)
+		})
+	}
+	owners := common.FileOwners(args, kinds)
+	for _, file := range files {
+		if placed[file] || slices.ContainsFunc(owners.Of(file), func(o common.Owner) bool { return !rewritten(o) }) {
+			continue
+		}
+		cause := "no program, test or library of this package imports it; import it or delete it"
+		if program := stranded[file]; program != "" {
+			cause = fmt.Sprintf("only %s imports it, and that gets no target", program)
+		}
+		common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: "+cause)
+	}
 }
 
 func newMetadata(name string) *rule.Rule {

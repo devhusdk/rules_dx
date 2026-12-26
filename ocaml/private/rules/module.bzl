@@ -31,7 +31,7 @@ def compile_module(ctx, src, default_name, directory = ""):
 
     options = compile_options(toolchain.module_compile_opts + toolchain.compile_opts, ctx.attr.opts)
     struct_file = work_file(ctx, stem + (".cmx" if native else ".cmo"))
-    object = work_file(ctx, stem + ".o") if native else None
+    object = work_file(ctx, stem + toolchain.object_ext) if native else None
     cmi = signature.cmi if signature else work_file(ctx, stem + ".cmi")
     cmt = work_file(ctx, stem + ".cmt") if "-bin-annot" in options else None
     run_compiler(

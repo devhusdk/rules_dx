@@ -1,6 +1,6 @@
 load("//cli/web_server:server.bzl", "javascript_web_server", "javascript_web_server_launcher")
 load("//core:defs.bzl", "json_library", "starlark_library")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_web_app", "javascript_web_bundle")
 load("//python:defs.bzl", "python_binary")
@@ -212,22 +212,21 @@ javascript_web_server_launcher(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "asset_collision_test": (":app_collision", "duplicate path"),
-    "asset_shadows_app_file_test": (":app_shadows_index", "collides with the app's own 'index.html'"),
-    "asset_shadows_snippets_test": (":app_shadows_snippets", "collides with the app's own 'snippets'"),
-    "bindgen_shape_test": (":app_raw", "requires bindgen to provide RustWasmBindgenInfo"),
-    "bundle_out_test": (":bundle_no_out", "must stage {OUT}"),
-    "bundler_executable_test": (":bundle_no_executable", "has no executable"),
-    "header_name_test": (":serve_bad_header", "invalid header name"),
-    "missing_wasm_test": (":app_missing_wasm", "produces no Wasm output"),
-    "rebundle_test": (":bundle_rebundle", "is already bundled"),
-    "threads_require_isolation_test": (":serve_threads_plain", "requires cross_origin_isolated = True"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "asset_collision_test": (":app_collision", "duplicate path"),
+        "asset_shadows_app_file_test": (":app_shadows_index", "collides with the app's own 'index.html'"),
+        "asset_shadows_snippets_test": (":app_shadows_snippets", "collides with the app's own 'snippets'"),
+        "bindgen_shape_test": (":app_raw", "requires bindgen to provide RustWasmBindgenInfo"),
+        "bundle_out_test": (":bundle_no_out", "must stage {OUT}"),
+        "bundler_executable_test": (":bundle_no_executable", "has no executable"),
+        "header_name_test": (":serve_bad_header", "invalid header name"),
+        "missing_wasm_test": (":app_missing_wasm", "produces no Wasm output"),
+        "rebundle_test": (":bundle_rebundle", "is already bundled"),
+        "threads_require_isolation_test": (":serve_threads_plain", "requires cross_origin_isolated = True"),
+    },
+)
 
 javascript_web_app(
     name = "app_raw",

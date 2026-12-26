@@ -1,6 +1,6 @@
 Set-StrictMode -Version Latest
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
 
 Import-Module DxCoverage
 
-Invoke-DxPester -Path (Join-Path $PSScriptRoot "empty.Describe.ps1")
+Invoke-DxPester -Path (Join-Path $PSScriptRoot 'empty.Describe.ps1')

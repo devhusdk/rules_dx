@@ -1314,7 +1314,7 @@ mod tests {
                 (&lock_fails, "; pins.json (restored)"),
                 (
                     &LocksThenFails,
-                    "; core/quality/artifacts/lock.json, pins.json (restored)",
+                    "; core/quality/artifacts/tools.lock.json, pins.json (restored)",
                 ),
             ];
             for (runner, restored) in failing {

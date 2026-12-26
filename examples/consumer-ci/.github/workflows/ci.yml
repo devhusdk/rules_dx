@@ -1,0 +1,23 @@
+---
+name: ci
+on:
+  pull_request: {}
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+permissions: {}
+jobs:
+  dx:
+    uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@4da106e0d3a6662f51ee2fc39c28c74fe45861f0
+    with:
+      platforms: '["linux_x86_64"]'
+      deploy_dry_run: true
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
+    permissions:
+      actions: read  # Why: the last job reads the results of the other jobs.
+      contents: read  # Why: each job checks out the repository.
+      pull-requests: write  # Why: the checks job comments its report on the pull request.

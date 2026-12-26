@@ -1,8 +1,4 @@
 ---
-paths:
-  .github/workflows/release-cells.yml:
-    ignore:
-      - property "workflow_(ref|sha)" is not defined in object type \{check_run_id
 self-hosted-runner:
   labels:
     - ubuntu-latest

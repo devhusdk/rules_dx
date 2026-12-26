@@ -1,0 +1,41 @@
+load("//core:defs.bzl", "starlark_library")
+load("//go:defs.bzl", "go_library", "go_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+go_library(
+    name = "third_party",
+    srcs = ["wrap.go"],
+    importpath = "rules_dx/go/tests/fixtures/third_party",
+    deps = ["@com_github_pkg_errors//:errors"],
+)
+
+go_test(
+    name = "third_party_test",
+    srcs = ["wrap_test.go"],
+    embed = [":third_party"],
+    deps = ["@com_github_pkg_errors//:errors"],
+)
+
+go_library(
+    name = "reexported",
+    srcs = ["wrap.go"],
+    importpath = "rules_dx/go/tests/fixtures/third_party/reexported",
+    deps = ["@reexported_pkg_errors//:errors"],
+)
+
+go_test(
+    name = "reexported_test",
+    srcs = ["wrap_test.go"],
+    embed = [":reexported"],
+    deps = ["@reexported_pkg_errors//:errors"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

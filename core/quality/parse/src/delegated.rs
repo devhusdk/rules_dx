@@ -584,7 +584,17 @@ fn tsc(tool_id: &str, upstream: &Upstream<'_>, rels: &[&str]) -> Result<Vec<File
     for report in &upstream.reports {
         bytes.extend_from_slice(&report.bytes);
     }
-    parsed(tool_id, parse_tsc(&bytes, Some(code), rels))
+    let dep_files: Vec<&str> = upstream
+        .tool_files
+        .iter()
+        .filter(|candidate| candidate.0 == "dx-tsc/dep_sources")
+        .map(|candidate| core::str::from_utf8(&candidate.1))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| execution(tool_id, format!("tsc dependency sources: {error}")))?
+        .into_iter()
+        .flat_map(str::lines)
+        .collect();
+    parsed(tool_id, parse_tsc(&bytes, Some(code), rels, &dep_files))
 }
 
 #[inline]

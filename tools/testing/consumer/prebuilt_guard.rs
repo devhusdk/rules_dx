@@ -23,6 +23,8 @@ pub const UPSTREAM_RUST_REPO: &str = "rules_rs++toolchains+default_rust_toolchai
 
 const CRATE_EXTENSION: &str = "rules_rs++crate";
 
+const NPM_EXTENSION: &str = "aspect_rules_js++npm";
+
 const GO_TOOL_REPO: &str = "dx_go_prebuilt_";
 
 const PREBUILT_HUB: &str = "@dx_prebuilt//:";
@@ -423,6 +425,13 @@ pub fn lazy_repos(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>, Stri
     Ok(repos)
 }
 
+fn npm_scope<'repo>(extension: &str, apparent: &'repo str) -> Option<(&'repo str, &'repo str)> {
+    let (_, scoped) = apparent
+        .split_once("__at_")
+        .filter(|_| extension == NPM_EXTENSION)?;
+    scoped.split_once('_')
+}
+
 #[inline]
 #[must_use]
 pub fn linter_repos(
@@ -438,12 +447,15 @@ pub fn linter_repos(
         if extension == CRATE_EXTENSION {
             continue;
         }
-        let words = format!("_{}_", apparent.replace(['-', '.'], "_"));
+        let (scope, name) = npm_scope(extension, apparent).unwrap_or(("", apparent));
+        let scope = scope.replace('-', "_");
+        let words = format!("_{}_", name.replace(['-', '.'], "_"));
         for (tool, label) in linters {
             let served_by_go = label
                 .strip_prefix(PREBUILT_HUB)
                 .is_some_and(|target| go_targets.contains(&target));
-            if words.contains(&format!("_{tool}_"))
+            if scope == *tool
+                || words.contains(&format!("_{tool}_"))
                 || served_by_go && apparent.starts_with(GO_TOOL_REPO)
             {
                 let _new = found.entry(tool.clone()).or_default().insert(repo.clone());
@@ -477,6 +489,81 @@ pub fn fetched_linter_problems(
                 .map(move |repo| format!("`{command}` fetches @@{repo} of the linter {tool}"))
         })
         .collect()
+}
+
+#[derive(Debug)]
+pub struct LinterClasses {
+    languages: BTreeMap<String, BTreeSet<String>>,
+    linters: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
+}
+
+impl LinterClasses {
+    #[inline]
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut tables: BTreeMap<String, Value> =
+            serde_json::from_str(text).map_err(|error| format!("linter_classes.json: {error}"))?;
+        let mut table = |key: &str| {
+            tables
+                .remove(key)
+                .ok_or_else(|| format!("linter_classes.json has no {key}"))
+        };
+        let parsed = |error: serde_json::Error| format!("linter_classes.json: {error}");
+        Ok(Self {
+            languages: serde_json::from_value(table("languages")?).map_err(parsed)?,
+            linters: serde_json::from_value(table("linters")?).map_err(parsed)?,
+        })
+    }
+
+    fn held(&self, lang: &str) -> Result<&BTreeSet<String>, String> {
+        self.languages
+            .get(lang)
+            .ok_or_else(|| format!("linter_classes.json names no file class of {lang}"))
+    }
+
+    #[inline]
+    pub fn serves(
+        &self,
+        lang: &str,
+        capability: &str,
+        found: &BTreeMap<String, BTreeSet<String>>,
+    ) -> Result<bool, String> {
+        let held = self.held(lang)?;
+        Ok(found
+            .keys()
+            .filter_map(|tool| self.linters.get(tool)?.get(capability))
+            .any(|classes| !classes.is_disjoint(held)))
+    }
+
+    #[inline]
+    pub fn foreign_linter_problems(
+        &self,
+        lang: &str,
+        found: &BTreeMap<String, BTreeSet<String>>,
+    ) -> Result<Vec<String>, String> {
+        let held = self.held(lang)?;
+        let mut served: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (tool, repos) in found {
+            for repo in repos {
+                served.entry(repo).or_default().push(tool);
+            }
+        }
+        Ok(served
+            .into_iter()
+            .filter(|(_, tools)| {
+                tools
+                    .iter()
+                    .filter_map(|&tool| self.linters.get(tool))
+                    .flat_map(BTreeMap::values)
+                    .all(|classes| classes.is_disjoint(held))
+            })
+            .map(|(repo, tools)| {
+                format!(
+                    "the {lang} checks fetch @@{repo}, but {} checks no {lang} file",
+                    tools.join(", ")
+                )
+            })
+            .collect())
+    }
 }
 
 #[inline]
@@ -1324,6 +1411,30 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     }
 
     #[test]
+    fn an_npm_scope_is_a_linter_only_by_its_whole_name() {
+        let registry =
+            linters(r#"{"eslint": "", "graphql_eslint": "", "redocly": ""}"#).expect("parses");
+        let repos = [
+            "aspect_rules_js++npm+dx_npm_tools__at_graphql-eslint_eslint-plugin__4.4.0",
+            "aspect_rules_js++npm+dx_npm_tools__at_redocly_cli__2.0.0",
+            "aspect_rules_js++npm+dx_npm_tools__eslint__10.0.0",
+        ];
+        let mut fetched = repo_set(&repos);
+        let _new = fetched.insert(
+            "aspect_rules_js++npm+dx_npm_tools__at_typescript-eslint_types__8.75.0".to_owned(),
+        );
+        let found = linter_repos(&fetched, &registry, &[]);
+        assert_eq!(
+            found,
+            BTreeMap::from([
+                ("eslint".to_owned(), repo_set(&[repos[0], repos[2]])),
+                ("graphql_eslint".to_owned(), repo_set(&repos[..1])),
+                ("redocly".to_owned(), repo_set(&repos[1..2])),
+            ])
+        );
+    }
+
+    #[test]
     fn linters_need_an_entry() {
         assert_eq!(
             linters("{}"),
@@ -1343,6 +1454,38 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
                 "`bazel build //...` fetches @@rules_dx++dx_tools+dx_typos_linux_x86_64 of the linter typos"
             ]
         );
+    }
+
+    #[test]
+    fn a_repository_of_a_check_needs_a_linter_of_the_language() {
+        let classes = LinterClasses::parse(
+            r#"{"languages": {"go": ["go"]},
+                "linters": {"actionlint": {"lint": ["github_workflow"]}, "gofumpt": {"format": ["go"]}, "modfmt": {"format": ["go_module"]}}}"#,
+        )
+        .expect("parses");
+        let go = "rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64";
+        let foreign = "rules_dx++dx_tools+dx_actionlint_linux_x86_64";
+        let found = BTreeMap::from([
+            ("actionlint".to_owned(), repo_set(&[foreign])),
+            ("gofumpt".to_owned(), repo_set(&[go])),
+            ("modfmt".to_owned(), repo_set(&[go])),
+        ]);
+        assert_eq!(
+            classes.foreign_linter_problems("go", &found),
+            Ok(vec![format!(
+                "the go checks fetch @@{foreign}, but actionlint checks no go file"
+            )])
+        );
+        let _unknown = classes
+            .foreign_linter_problems("cobol", &found)
+            .expect_err("no such language");
+        assert_eq!(classes.serves("go", "format", &found), Ok(true));
+        assert_eq!(classes.serves("go", "lint", &found), Ok(false));
+        assert_eq!(classes.serves("go", "format", &BTreeMap::new()), Ok(false));
+        let _unserved = classes
+            .serves("cobol", "format", &found)
+            .expect_err("no such language");
+        let _incomplete = LinterClasses::parse("{}").expect_err("no table");
     }
 
     #[test]

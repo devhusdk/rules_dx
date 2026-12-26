@@ -142,4 +142,30 @@ OCAML_CELLS = {
             ),
         ],
     ),
+    "windows_x86_64": struct(
+        emitters = ["sys", "vm"],
+        packages = [
+            struct(
+                name = "ocaml",
+                archive = _archive("ocaml__windows_x86_64"),
+                license = "LGPL-2.1-only WITH OCaml-LGPL-linking-exception",
+                license_file = "info/ocaml/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+            struct(
+                name = "zstd",
+                archive = _archive("zstd__windows_x86_64"),
+                license = "BSD-3-Clause",
+                license_file = "info/zstd/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+            struct(
+                name = "zstd-static",
+                archive = _archive("zstd-static__windows_x86_64"),
+                license = "BSD-3-Clause",
+                license_file = "info/zstd-static/licenses/LICENSE",
+                binary_placeholders = [],
+            ),
+        ],
+    ),
 }

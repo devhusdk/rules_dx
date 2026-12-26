@@ -1,8 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use quality_commands::commands;
 
 use super::execution;
+use super::explicit_steps::staged_path;
 use super::split::{CheckInput, SplitCheck};
 
 const DEFAULT_CONFIG_REL: &str = "dx-cmakelint-default/.cmakelintrc";
@@ -66,9 +67,10 @@ fn check_config(text: &str) -> Result<(), String> {
 
 pub(super) fn planned_default(input: &CheckInput<'_>) -> Option<(PathBuf, &'static str)> {
     input.config.is_none().then(|| {
-        let mut path = input.scratch_root.to_path_buf();
-        path.extend(Path::new(DEFAULT_CONFIG_REL).components());
-        (path, DEFAULT_CONFIG_TEXT)
+        (
+            staged_path(input.scratch_root, DEFAULT_CONFIG_REL),
+            DEFAULT_CONFIG_TEXT,
+        )
     })
 }
 

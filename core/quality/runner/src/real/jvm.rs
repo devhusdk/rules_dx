@@ -1,5 +1,6 @@
 use quality_commands::commands;
 
+use super::explicit_steps::staged_path;
 use super::split::{SplitCheck, required_config};
 use super::{Invocation, Path, PathBuf, RealTool, RunnerError, execution};
 use quality_exec_schema::schema::FILES_COMMA_JOINED;
@@ -91,7 +92,7 @@ pub(super) fn spotbugs_invocation(
         staged
             .iter()
             .filter(|name| name.starts_with(prefix) && super::has_extension(name, "jar"))
-            .map(|name| scratch_root.join(name))
+            .map(|name| staged_path(scratch_root, name))
             .collect()
     };
     let owned = jars("dx-spotbugs/owned/");
@@ -109,5 +110,5 @@ pub(super) fn spotbugs_invocation(
 }
 
 pub(super) fn detekt_report(scratch_root: &Path) -> PathBuf {
-    scratch_root.join(quality_plan_types::DETEKT_REPORT_REL)
+    staged_path(scratch_root, quality_plan_types::DETEKT_REPORT_REL)
 }

@@ -1,3 +1,4 @@
+use super::explicit_steps::staged_path;
 use super::{
     BICEP_HOME_REL, PKL_LSP_HOME_REL, RealTool, RunnerError, TERRAFORM_PLUGIN_DIRS_ENV, execution,
 };
@@ -421,12 +422,12 @@ pub(super) fn scrub(tool_id: &str) -> Vec<String> {
 fn template(tool_id: &str, tool: &RealTool, value: Value) -> Result<Option<String>, RunnerError> {
     Ok(match value {
         Value::Scratch(rel) | Value::ScratchDir(rel) | Value::ScratchFile(rel) => {
-            Some(utf8(tool_id, &Path::new(SCRATCH).join(rel))?.to_owned())
+            Some(utf8(tool_id, &staged_path(Path::new(SCRATCH), rel))?.to_owned())
         }
         Value::TexLiveConfig => Some(tex_live_config(tool_id, &tool.binary)?),
         Value::Text(text) => Some(text.to_owned()),
         Value::BesideScratchDir(rel) => {
-            Some(utf8(tool_id, &Path::new(SCRATCH_PARENT).join(rel))?.to_owned())
+            Some(utf8(tool_id, &staged_path(Path::new(SCRATCH_PARENT), rel))?.to_owned())
         }
         Value::System32 => host_value(value).and_then(|path| path.to_str().map(str::to_owned)),
     })
@@ -479,7 +480,7 @@ pub(super) fn plan(
         let (key, value, planned) = match change {
             Change::MakeDir(rel) => {
                 made.dirs
-                    .push(utf8(tool_id, &Path::new(SCRATCH).join(rel))?.to_owned());
+                    .push(utf8(tool_id, &staged_path(Path::new(SCRATCH), rel))?.to_owned());
                 continue;
             }
             Change::Set(key, value, planned) => (key, value, planned),

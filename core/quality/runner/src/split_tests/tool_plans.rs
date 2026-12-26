@@ -1,6 +1,6 @@
 use super::fixtures::{
     Fixture, Request, RequestDoc, Tool, Upstream, batch_args, batched_fixture, capture, check_argv,
-    delegated_request, edited, joined, parsed, plan, plan_fixture, planned_from, request_flags, run,
+    delegated_request, edited, parsed, plan, plan_fixture, planned_from, request_flags, run,
     scratch_path, stable, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
@@ -569,9 +569,9 @@ fn dep_lists_stage_through_the_plan_and_name_the_parsed_spawn() {
         tail,
         [
             scratch_path(SCRATCH, "lib/a.rb"),
-            joined("dx-sorbet/dep/a.rb"),
-            joined("dx-sorbet/dep/b.rb"),
-            joined("dx-sorbet/gem/minitest-5.27.0"),
+            scratch_path(SCRATCH, "dx-sorbet/dep/a.rb"),
+            scratch_path(SCRATCH, "dx-sorbet/dep/b.rb"),
+            scratch_path(SCRATCH, "dx-sorbet/gem/minitest-5.27.0"),
         ]
     );
     let mut replay = capture(vec![run(args, 0, Vec::new())]);
@@ -619,16 +619,17 @@ fn sorbet_does_not_read_a_gem_that_a_tapioca_rbi_describes() {
         "dx-sorbet/gem/sorbet-static-0.6.13650-universal-darwin-24/lib/sorbet.rb",
         "dx-sorbet/gem/widget-abc123/lib/widget.rb",
     ]));
+    let staged = scratch_path(SCRATCH, "dx-sorbet/gem");
     let gems: Vec<String> = tool_staged_args(&fixture, &SORBET)
         .into_iter()
-        .filter(|arg| arg.contains("dx-sorbet/gem"))
+        .filter(|arg| arg.starts_with(&staged))
         .collect();
     assert_eq!(
         gems,
         [
-            joined("dx-sorbet/gem/devise-2fa-1.0"),
-            joined("dx-sorbet/gem/minitest-5.27.0"),
-            joined("dx-sorbet/gem/rspec-core-3.13.7"),
+            scratch_path(SCRATCH, "dx-sorbet/gem/devise-2fa-1.0"),
+            scratch_path(SCRATCH, "dx-sorbet/gem/minitest-5.27.0"),
+            scratch_path(SCRATCH, "dx-sorbet/gem/rspec-core-3.13.7"),
         ]
     );
 }
@@ -639,8 +640,7 @@ fn sorbet_refuses_a_tapioca_rbi_of_another_gem_version() {
         "dx-sorbet/dep/sorbet/rbi/gems/rspec@3.12.0.rbi",
         "dx-sorbet/gem/rspec-3.13.0/lib/rspec.rb",
     ]);
-    let error = plan(&request, root.join("plan.json").to_str().unwrap())
-        .unwrap_err();
+    let error = plan(&request, root.join("plan.json").to_str().unwrap()).unwrap_err();
     assert!(
         error.contains("rspec@3.12.0.rbi describes rspec 3.12.0, but the bundle has rspec 3.13.0; run `tapioca gem rspec` again"),
         "{error}"

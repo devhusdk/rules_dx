@@ -1,5 +1,6 @@
 use core::iter;
 
+use super::explicit_steps::staged_path;
 use super::split::{SplitCheck, required_config};
 use super::{Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, execution};
 use quality_plan_types::{DART_OPTIONS_REL, DART_REPORT_REL};
@@ -45,8 +46,8 @@ pub(super) fn dart_summaries<'tool>(
     Ok(Some(DartSummaries {
         analyzer: Path::new(analyzer),
         listed,
-        list_file: scratch_root.join(DART_SUMMARIES_REL),
-        report: scratch_root.join(DART_REPORT_REL),
+        list_file: staged_path(scratch_root, DART_SUMMARIES_REL),
+        report: staged_path(scratch_root, DART_REPORT_REL),
     }))
 }
 
@@ -56,7 +57,7 @@ fn dart_analysis(
     scratch_root: &Path,
     files: &[&Path],
 ) -> Invocation {
-    let options = scratch_root.join(DART_OPTIONS_REL);
+    let options = staged_path(scratch_root, DART_OPTIONS_REL);
     match summaries {
         Some(summaries) => commands::dart_summary_analyze(
             summaries.analyzer,
@@ -68,7 +69,7 @@ fn dart_analysis(
         ),
         None => commands::dart_analyze(
             &tool.binary,
-            &scratch_root.join(DART_CACHE_REL),
+            &staged_path(scratch_root, DART_CACHE_REL),
             &options,
             files,
         ),

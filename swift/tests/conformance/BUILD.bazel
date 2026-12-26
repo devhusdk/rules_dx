@@ -1,7 +1,7 @@
 load("@rules_swift//swift:swift_library.bzl", upstream_swift_library = "swift_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 # gazelle:exclude LintDirty.swift
 # gazelle:exclude FormatDirty.swift
@@ -100,7 +100,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "Greet.swift",
     empty = {
         "subject": ":empty_subject_test",
@@ -146,6 +145,15 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "swift",
+    line = 3,
+    rule = "",
+    source = "TypeDirty.swift",
+    target = ":type_dirty.typecheck",
 )
 
 real_source_target(

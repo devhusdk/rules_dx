@@ -646,6 +646,21 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a program gets its binary and takes it along", lang: "perl",
+			steps: []fixture.Step{
+				{Write: files{"tool.pl": "print 1;\n", "Util.pm": "1;\n"}, Want: files{"tool_bin.srcs": `["tool.pl"]`, "Util_bin": ""}},
+				{Write: files{"other.pl": "print 2;\n"}, Remove: []string{"tool.pl"}, Want: files{"tool_bin": "", "other_bin.srcs": `["other.pl"]`}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program", lang: "perl",
+			build: "perl_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.pl\"],\n    args = [\"--fast\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.pl": "print 1;\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
+				{Remove: []string{"tool.pl"}, Want: files{"tool_bin.srcs": `["tool.pl"]`}, Broken: []string{"perl_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.pl does not exist; fix or delete the target"}},
+			},
+		},
+		{
 			name: "a program gets its binary and takes it along", lang: "python",
 			steps: []fixture.Step{
 				{

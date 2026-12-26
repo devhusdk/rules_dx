@@ -46,6 +46,16 @@ func LocalSources(file *rule.File, r *rule.Rule, attr string) []string {
 	return out
 }
 
+func ReadableSources(file *rule.File, r *rule.Rule, attr string) (sources []string, complete bool) {
+	expr := r.Attr(attr)
+	sources = LocalSources(file, r, attr)
+	_, unread := ReadItems(file, expr)
+	return sources, len(sources) == len(ExprSources(file, expr)) && !slices.ContainsFunc(unread, func(part build.Expr) bool {
+		call, ok := part.(*build.CallExpr)
+		return !ok || !callsNamed(call, "glob")
+	})
+}
+
 func Lists(file *rule.File, kinds map[string]rule.KindInfo, match func(src string) bool) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
 		_, managed := kinds[r.Kind()]

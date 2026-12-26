@@ -180,23 +180,58 @@ func (l *rustLang) readWritten(args language.GenerateArgs, manifestOf func() (wr
 
 var macroExport = regexp.MustCompile(`#\s*!?\s*\[[^\]]*\bmacro_export\b`)
 
+type macroSource struct {
+	text   string
+	unread bool
+}
+
+type macroLibrary struct {
+	crate *regexp.Regexp
+	read  func() macroSource
+}
+
 func (l *rustLang) recordMacros(c *config.Config, r *rule.Rule, file *rule.File) {
 	if file == nil {
 		return
 	}
 	if l.macroLibraries == nil {
-		l.macroLibraries = make(map[label.Label]func() bool)
+		l.macroLibraries = make(map[label.Label]macroLibrary)
 	}
-	sources := common.LocalSources(file, r, "srcs")
-	l.macroLibraries[label.New("", file.Pkg, r.Name())] = sync.OnceValue(func() bool {
-		return slices.ContainsFunc(sources, func(name string) bool {
-			content, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(path.Join(file.Pkg, name))))
-			if err != nil {
-				l.fail(common.InPackage(file.Pkg), "rust: %s: read %s: %v", file.Pkg, name, err)
+	names, complete := common.ReadableSources(file, r, "srcs")
+	l.macroLibraries[label.New("", file.Pkg, r.Name())] = macroLibrary{
+		crate: regexp.MustCompile(`\b` + regexp.QuoteMeta(effectiveCrateName(r)) + `\b`),
+		read: sync.OnceValue(func() macroSource {
+			var files []common.SourceFile
+			var text strings.Builder
+			for _, name := range names {
+				content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(path.Join(file.Pkg, name))))
+				if err != nil {
+					complete = false
+					continue
+				}
+				files = append(files, common.SourceFile{Name: name, Content: content})
+				text.Write(content)
+				text.WriteByte('\n')
 			}
-			return macroExport.Match(content)
-		})
-	})
+			source := macroSource{unread: !complete || includesUnlisted(files)}
+			if macroExport.MatchString(text.String()) {
+				source.text = text.String()
+			}
+			return source
+		}),
+	}
+}
+
+func (l *rustLang) macroUses(library label.Label, deps []label.Label) common.MacroUse {
+	exporter, ok := l.macroLibraries[library]
+	if !ok {
+		return common.MacroUse{}
+	}
+	source := exporter.read()
+	return common.MacroUse{Unread: source.unread, Named: slices.ContainsFunc(deps, func(dep label.Label) bool {
+		used, local := l.macroLibraries[dep]
+		return local && dep != library && used.crate.MatchString(source.text)
+	})}
 }
 
 var includeCall = regexp.MustCompile(`\binclude(_\w+)?\s*!\s*[(\[{]\s*(?:"([^"\\]+)"\s*,?\s*[)\]}])?`)
@@ -322,7 +357,7 @@ func (l *rustLang) resolveWritten(c *config.Config, ix *resolve.RuleIndex, _ *re
 		return written.find(c, ix, ref.Root, from)
 	}
 	spec.MacroKinds = []string{procMacroKind}
-	spec.ExportsMacros = func(dep label.Label) bool { exports := l.macroLibraries[dep]; return exports != nil && exports() }
+	spec.MacroUses = l.macroUses
 	spec.WellKnown = make(map[string]string)
 	for _, ref := range written.refs {
 		if _, inHub := written.crates[ref.Root]; !inHub && written.hints[ref.Root] == "" && builtinCrate(c, ref.Root) {

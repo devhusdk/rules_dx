@@ -90,7 +90,7 @@ type rustLang struct {
 	workspaceRoots map[string]*cargoManifest
 	cargoLocks     map[string]*cargoLock
 	written        *common.SingleLang
-	macroLibraries map[label.Label]func() bool
+	macroLibraries map[label.Label]macroLibrary
 }
 
 type rustConfig struct {

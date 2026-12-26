@@ -95,7 +95,9 @@ dx_conformance_suite(
     },
     not_applicable = {
         "empty_test": "ocaml_test runs a program with no test framework; its exit code is the one test",
+        "lint_error_test:windows_arm64": "no zanuda prebuilt is published for Windows",
         "lint_error_test:windows_x86_64": "no zanuda prebuilt is published for Windows",
+        "lint_test:windows_arm64": "no zanuda prebuilt is published for Windows",
         "lint_test:windows_x86_64": "no zanuda prebuilt is published for Windows",
     },
     passing_test = ":pass_subject_test",

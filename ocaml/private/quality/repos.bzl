@@ -13,6 +13,14 @@ filegroup(
     srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel", "**/WORKSPACE", "**/MODULE.bazel", "**/REPO.bazel"]),
 )
 
+filegroup(
+    name = "bisect_srcs",
+    srcs = glob([
+        package + "/**"
+        for package in ["bisect_ppx", "cmdliner", "ocaml-compiler-libs", "ppx_derivers", "ppxlib", "sexplib0"]
+    ], allow_empty = True),
+)
+
 exports_files(["dune-project"])
 
 exports_files(glob(

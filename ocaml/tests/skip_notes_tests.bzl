@@ -16,8 +16,10 @@ _NO_ANNOT = {
     "no_annot_with_annot_sig": "ocaml/tests/fixtures/runtime/greet.ml",
 }
 
+_NO_ZANUDA = "zanuda: skipped, not supported on {}. Reason: no zanuda prebuilt is published for Windows\n"
+
 def ocaml_skip_notes_tests(name, **kwargs):
-    """Declares the tests that unchecked OCaml files are named with a reason and that checked ones give no note."""
+    """Declares the tests that unchecked OCaml files are named with a reason and that checked ones give no note, except on Windows, which has no zanuda."""
     _notes_test(
         name = name + "_ppx",
         notes = ["ocaml on ocaml/tests/fixtures/runtime/rewritten.ml: skipped, the check cannot run the ppx rewriter //ocaml/tests/fixtures/runtime:rewriter; move code that does not need it to a module without ppx\n"],
@@ -38,6 +40,11 @@ def ocaml_skip_notes_tests(name, **kwargs):
         )
     _lint_notes_test(
         name = name + "_annot",
+        notes = select({
+            "//core/env:windows_arm64": [_NO_ZANUDA.format("windows_arm64")],
+            "//core/env:windows_x86_64": [_NO_ZANUDA.format("windows_x86_64")],
+            "//conditions:default": [],
+        }),
         target_under_test = "//ocaml/tests/fixtures/runtime:shout",
         **kwargs,
     )

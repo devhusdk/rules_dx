@@ -99,6 +99,7 @@ func (l *dispatchLang) Before(context.Context) {
 	common.TakeNamesTaken()
 	common.TakeMissingMains()
 	common.TakeLostDeps()
+	common.TakeDepNotices()
 	common.TakeUncheckedFiles()
 	l.deleted = nil
 	l.snapshot.Reset()
@@ -279,7 +280,7 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		for _, taken := range common.TakeNamesTaken() {
 			log.New(stderr, "", 0).Print(taken.Message)
 		}
-		for _, notice := range slices.Concat(common.TakeMissingMains(), common.TakeLostDeps()) {
+		for _, notice := range slices.Concat(common.TakeMissingMains(), common.TakeLostDeps(), common.TakeDepNotices()) {
 			log.New(stderr, "", 0).Print(notice.Message)
 		}
 		for _, file := range common.TakeUncheckedFiles() {

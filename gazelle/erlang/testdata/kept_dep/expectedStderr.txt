@@ -1,0 +1,1 @@
+//a_lib needs //x, but //x already depends on //a_lib, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third

@@ -187,4 +187,7 @@ message GenerationManifest {
   repeated BuildNotice lost_deps = 10;
   // Files dx leaves to a target it does not manage, sorted by path.
   repeated UncheckedFile unchecked_files = 11;
+  // Unplaced imports and unneeded deps of targets dx did not name, sorted by
+  // path.
+  repeated BuildNotice dep_notices = 12;
 }

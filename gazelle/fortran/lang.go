@@ -109,20 +109,13 @@ func (d *directory) isSource(name string) bool {
 	return isSupported(name) && !d.isTest(name) && !d.included[name]
 }
 
-func (d *directory) setOptionalImports(result language.GenerateResult) {
-	for i, r := range result.Gen {
-		modules, ok := common.UnwrapImportSet(result.Imports[i])
-		if !ok {
-			continue
-		}
-		srcs := r.AttrStrings("srcs")
-		refs := make([]common.ImportRef, 0, len(modules))
-		for _, name := range modules {
-			required := slices.ContainsFunc(srcs, func(src string) bool { return slices.Contains(d.uses[src], reference{name: name}) })
-			refs = append(refs, common.ImportRef{Spec: name, Root: name, Optional: !required})
-		}
-		result.Imports[i] = common.WrapRefImportSet(refs)
+func (d *directory) wrapImports(srcs, modules []string) any {
+	refs := make([]common.ImportRef, 0, len(modules))
+	for _, name := range modules {
+		required := slices.ContainsFunc(srcs, func(src string) bool { return slices.Contains(d.uses[src], reference{name: name}) })
+		refs = append(refs, common.ImportRef{Spec: name, Root: name, Optional: !required})
 	}
+	return common.WrapRefImportSet(refs)
 }
 
 func (d *directory) setHeaders(r *rule.Rule, contents map[string][]byte) error {
@@ -136,10 +129,9 @@ func (d *directory) setHeaders(r *rule.Rule, contents map[string][]byte) error {
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	d := readDirectory(args, rep)
-	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		OwnsByName:   true,
 		IsSource:     d.isSource,
 		DirName:      common.DirTargetName,
 		DefinesMain:  func(content []byte) bool { return d.facts(content).program },
@@ -150,8 +142,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return d.setHeaders(r, map[string][]byte{src: content})
 			},
 		},
-		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error { return d.setHeaders(r, contents) },
-		Wrap:   common.WrapImportSet,
+		Extend:    func(r *rule.Rule, _ []string, contents map[string][]byte) error { return d.setHeaders(r, contents) },
+		WrapFiles: d.wrapImports,
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			IsSource: d.isTest,
@@ -163,8 +155,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 	}, rep)
-	d.setOptionalImports(result)
-	return result
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

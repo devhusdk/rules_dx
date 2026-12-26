@@ -620,6 +620,7 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     validate_names_taken(&manifest.names_taken)?;
     validate_build_notices("missing_mains", &manifest.missing_mains)?;
     validate_build_notices("lost_deps", &manifest.lost_deps)?;
+    validate_build_notices("dep_notices", &manifest.dep_notices)?;
     validate_unchecked_files(&manifest.unchecked_files)?;
     validate_unused_directives(&manifest.unused_directives)
 }
@@ -672,6 +673,7 @@ mod tests {
             names_taken: Vec::new(),
             missing_mains: Vec::new(),
             lost_deps: Vec::new(),
+            dep_notices: Vec::new(),
             unused_directives: Vec::new(),
             unchecked_files: Vec::new(),
         }
@@ -816,11 +818,12 @@ mod tests {
             path: path.into(),
             message: message.into(),
         };
-        let fields: [(&str, Put); 2] = [
+        let fields: [(&str, Put); 3] = [
             ("missing_mains", |result, items| {
                 result.missing_mains = items;
             }),
             ("lost_deps", |result, items| result.lost_deps = items),
+            ("dep_notices", |result, items| result.dep_notices = items),
         ];
         for (field, put) in fields {
             for (items, want) in [

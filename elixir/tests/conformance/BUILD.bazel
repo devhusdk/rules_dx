@@ -162,6 +162,16 @@ elixir_app(
 )
 
 elixir_app(
+    name = "compile_dirty",
+    testonly = True,
+    srcs = ["quality/compile_dirty.ex"],
+    app_description = "Conformance compiler warning fixture.",
+    app_version = "1.0.0",
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+elixir_app(
     name = "old_os",
     testonly = True,
     srcs = ["lib/greet.ex"],
@@ -251,25 +261,40 @@ rebuilt_identical_test(
     check_results_tests(
         name = owner + "_checks",
         families = {
-            "format": format,
-            "lint": lint,
-            "typecheck": [],
+            "format": [family],
+            "lint": [
+                family,
+                "text",
+            ],
+            "typecheck": typecheck,
         },
         owner = owner,
         target = target,
     )
-    for owner, target, format, lint in [
-        ("greet_app", "greet_app", [], []),
-        ("old_os", "old_os_min_os", [], []),
-        ("pass_subject_test", "pass_subject_test", [], []),
+    for owner, target, family, typecheck in [
+        (
+            "greet_app",
+            "greet_app",
+            "elixir",
+            ["erlang"],
+        ),
+        (
+            "old_os",
+            "old_os_min_os",
+            "elixir",
+            ["erlang"],
+        ),
+        (
+            "pass_subject_test",
+            "pass_subject_test",
+            "elixir",
+            [],
+        ),
         (
             "source_escript",
             "source_escript",
-            ["erlang"],
-            [
-                "erlang",
-                "text",
-            ],
+            "erlang",
+            [],
         ),
     ]
 ]
@@ -298,6 +323,15 @@ starlark_test(
         ],
     )],
     mode = "load",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_compiler_warning_test",
+    lang = "elixir",
+    line = 6,
+    rule = "",
+    source = "quality/compile_dirty.ex",
+    target = ":compile_dirty.typecheck",
 )
 
 dx_typecheck_error_test(
@@ -335,6 +369,7 @@ filegroup(
         "loose/.formatter.exs",
         "loose/config/config.exs",
         "loose/mix.exs",
+        "quality/compile_dirty.ex",
         "quality/format_dirty.ex",
         "quality/lint_dirty.ex",
         "quality/typecheck_dirty.ex",

@@ -93,16 +93,19 @@ What `dx generate` reads and skips:
 
 ## Quality
 
-No tool checks Elixir until you turn it on in `MODULE.bazel`:
+`dx check` runs these tools on Elixir:
+
+| Check | Default tools |
+| --- | --- |
+| Format | `mix_format` |
+| Lint | `credo`, `typos` |
+| Typecheck | `dialyzer`, `elixirc` |
+
+To turn one off, remove it in `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.tools(
-    language = "elixir",
-    format = ["mix_format"],
-    lint = ["credo", "typos"],
-    typecheck = ["dialyzer"],
-)
+dx.tools(language = "elixir", lint = ["-credo"])
 ```
 
 Compiler warnings in an `elixir_app` fail the build. Set
@@ -131,7 +134,7 @@ To use another `mix format` binary, wrap it in a `dx_quality_tool` and pass that
 
 - Each finding is a warning named `credo/<Category.Check>`.
 - A file Credo cannot parse is an error named `credo/syntax`.
-- The default checks are Credo's own non-strict checks. Bind a
+- rules_dx ships its own list of checks. Bind a
   `dx_tool_config(tool = "credo")` to change them. `requires` and `plugins` are not
   supported.
 - The compiler still checks types and warnings.
@@ -141,13 +144,13 @@ To use another Credo binary, wrap it in a `dx_quality_tool` and pass that to
 
 ### Type checking
 
-`dx typecheck` runs the pinned OTP dialyzer on the compiled `.beam` files of
-each `elixir_app`. Dialyzer checks code against its `@spec` contracts, which
-the compiler does not.
+`dx typecheck` reports the warnings of the Elixir compiler as `elixirc`. It also
+runs the pinned OTP dialyzer on the compiled `.beam` files of each `elixir_app`.
+Dialyzer checks code against its `@spec` contracts, which the compiler does not.
 
 - Bazel builds the Elixir PLT from the pinned `elixir` and `logger`
   applications.
-- Each finding is a warning named `dialyzer/<rule>`.
+- Each dialyzer finding is a warning named `dialyzer/<rule>`.
 - The sources of an `elixir_test` are not checked. dx prints a note that names
   them.
 - `dx typecheck` checks nothing in an `elixir_library`, because it compiles nothing.

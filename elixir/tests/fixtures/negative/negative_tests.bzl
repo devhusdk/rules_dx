@@ -56,7 +56,11 @@ def elixir_undeclared_dep_test(name, srcs, dep, **kwargs):
         name = name + "_app",
         srcs = srcs,
         app_version = "1.0.0",
-        tags = ["manual"],
+        tags = [
+            "manual",
+            "negative-fixture",
+            "no-typecheck",
+        ],
     )
     elixir_compile_test(
         name = name,

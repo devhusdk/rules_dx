@@ -109,7 +109,7 @@ A run over the whole repository names each `# gazelle:resolve`, `resolve_regexp`
 
 | Line | Named when |
 | --- | --- |
-| `resolve`, `resolve_regexp` | No import uses it: none matches, or another line wins for each that does. |
+| `resolve`, `resolve_regexp` | No import uses it: none matches, or another line wins for each that does. A Rust line is also named when its import matches, but `Cargo.toml` or a local module already provides it. |
 | `exclude` | It matches no file, directory or declared output, or an earlier `exclude` matches them all. |
 | `ignore` | The directory, with its subdirectories that have no `BUILD` file, holds only `BUILD` and `.bzl` files, and the `BUILD` file has no rule that dx manages and no declared output. |
 
@@ -118,7 +118,8 @@ A run over the whole repository names each `# gazelle:resolve`, `resolve_regexp`
 dx does not name:
 
 - any line, when you give a scope smaller than `//...` or a language extension fails.
-- `resolve` and `resolve_regexp` lines of Rust, or of a language dx does not generate.
+- `resolve` and `resolve_regexp` lines of a language dx does not generate.
+- a Rust `resolve` or `resolve_regexp` line that no import uses, but that changes which crate another import gets.
 - lines in the `BUILD` files at or above a directory that your configuration leaves out of the default scope.
 - `exclude` lines in or above a directory with `# gazelle:generation_mode update_only`.
 - `exclude` lines with a wildcard or braces, such as `*.js`.

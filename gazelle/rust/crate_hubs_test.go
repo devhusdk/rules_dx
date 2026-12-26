@@ -245,6 +245,12 @@ func mergeUnitTest(t *testing.T, manifest bool, library, tests, build string) *r
 
 func generateUnitTest(t *testing.T, manifest bool, parent, library, tests, build string) (*rule.File, []common.GenerationError) {
 	t.Helper()
+	file, errs, _ := trackUnitTest(t, manifest, parent, library, tests, build)
+	return file, errs
+}
+
+func trackUnitTest(t *testing.T, manifest bool, parent, library, tests, build string) (*rule.File, []common.GenerationError, []*common.DirectiveLine) {
+	t.Helper()
 	files := map[string]string{
 		"MODULE.bazel":         twoHubModule,
 		"Cargo.toml":           "[workspace]\nmembers = []\n",
@@ -269,8 +275,11 @@ func generateUnitTest(t *testing.T, manifest bool, parent, library, tests, build
 	cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
 	args.Config, args.File = cfg, file
 	l := &rustLang{}
+	directives, _ := common.TrackDirectives(cfg, "", root)
 	l.Configure(cfg, "", root)
+	own, _ := common.TrackDirectives(cfg, "scripts", file)
 	l.Configure(cfg, "scripts", file)
+	directives = slices.Concat(directives, own)
 	result := l.GenerateRules(withSubdirs(args))
 	if len(result.Gen) != 2 {
 		t.Fatalf("rules = %v, errors = %v", result.Gen, l.errors)
@@ -283,7 +292,7 @@ func generateUnitTest(t *testing.T, manifest bool, parent, library, tests, build
 	if len(file.Rules) != 2 {
 		t.Fatalf("file:\n%s", file.Format())
 	}
-	return file, l.errors
+	return file, l.errors, directives
 }
 
 func TestUnitTestTakesTheCratesOfItsLibrary(t *testing.T) {
@@ -1009,7 +1018,7 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		}
 		source, tests := c.code()
 		build := generatedDirectives(c.directives) + unitTestBuild(c.library.String(), c.test.String(), c.crateTest)
-		file, errs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, build)
+		file, errs, directives := trackUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, build)
 		for _, name := range c.rejectedCrates(errs) {
 			t.Errorf("case %d: %+v\nrejects %s, which is listed; errors = %v", i, c, name, errs)
 		}
@@ -1021,6 +1030,12 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		}
 		settled++
 		first := string(file.Format())
+		if parent, own := withoutUnused(c.parent, directives[:len(c.parent)]), withoutUnused(c.directives, directives[len(c.parent):]); len(parent)+len(own) < len(directives) {
+			without, withoutErrs := generateUnitTest(t, c.manifest, generatedDirectives(parent), source, tests, generatedDirectives(own)+unitTestBuild(c.library.String(), c.test.String(), c.crateTest))
+			if got, want := formatRules(t, without), formatRules(t, file); got != want || len(withoutErrs) != 0 {
+				t.Errorf("case %d: %+v\nwithout the unused lines, generate reports %v and gives\n%s\nbut with them\n%s", i, c, withoutErrs, got, want)
+			}
+		}
 		again, errs := generateUnitTest(t, c.manifest, generatedDirectives(c.parent), source, tests, first)
 		if second := string(again.Format()); second != first || len(errs) != 0 {
 			t.Errorf("case %d: %+v\nthe second run reports %v and changed\n%s\nto\n%s", i, c, errs, first, second)
@@ -1041,6 +1056,32 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 	if settled < cases/3 {
 		t.Errorf("only %d of %d cases report no error", settled, cases)
 	}
+}
+
+func withoutUnused(lines []generatedLine, directives []*common.DirectiveLine) []generatedLine {
+	var used []generatedLine
+	for i, line := range lines {
+		if directives[i].Used() {
+			used = append(used, line)
+		}
+	}
+	return used
+}
+
+func formatRules(t *testing.T, file *rule.File) string {
+	t.Helper()
+	sorted, err := bzl.ParseBuild("BUILD.bazel", file.Format())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bzl.Rewrite(sorted)
+	var rules strings.Builder
+	for _, r := range sorted.Rules("") {
+		for _, key := range r.AttrKeys() {
+			fmt.Fprintf(&rules, "%s.%s = %s\n", r.Name(), key, bzl.FormatString(r.Attr(key)))
+		}
+	}
+	return rules.String()
 }
 
 func asPaths(code []string) []string {

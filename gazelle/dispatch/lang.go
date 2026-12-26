@@ -169,12 +169,12 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	}
 }
 
-var judgedLanguages = sync.OnceValue(func() map[string]bool {
-	judged := map[string]bool{}
+var languageNames = sync.OnceValue(func() map[string]bool {
+	names := map[string]bool{}
 	for _, lang := range composedLanguages() {
-		judged[lang.Name()] = lang.Name() != "rust"
+		names[lang.Name()] = true
 	}
-	return judged
+	return names
 })
 
 func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.File) {
@@ -183,7 +183,7 @@ func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.Fil
 	}
 	own, visible := common.TrackDirectives(c, rel, f)
 	for _, line := range own {
-		if slices.ContainsFunc(line.Langs, func(lang string) bool { return !judgedLanguages()[lang] }) {
+		if slices.ContainsFunc(line.Langs, func(lang string) bool { return !languageNames()[lang] }) {
 			line.MarkUsed()
 		}
 	}

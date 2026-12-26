@@ -7,6 +7,7 @@ use dx_path::label::Label;
 use crate::plan::QUALITY_COMMANDS;
 
 use super::checks::opt_out_tag;
+use super::config_scope::EVERYTHING;
 use super::exclude::covered;
 use super::inert::query_inert;
 use super::{QueryRunner, ResolveError, ResolvedScope};
@@ -125,23 +126,34 @@ pub fn unplaced_files(
             && !covered(&resolved.excluded, &label)
     })
     .map_err(|error| ResolveError::adopt(&error))?;
-    let mut is_uncertain = !placed.complete;
-    if !files.is_empty() {
-        let others: Vec<String> = dx_adopt::holder_packages(tree, &files)
-            .map_err(|error| ResolveError::adopt(&error))?
-            .into_iter()
-            .map(|package| format!("//{package}:all"))
-            .filter(|package| !covered(&trees, package))
-            .collect();
-        if !others.is_empty() {
-            let elsewhere = query_inert(&others, tree.root(), runner, startup_options)?.placed;
-            files.retain(|file| !elsewhere.files.contains(file));
-            is_uncertain |= !elsewhere.complete;
-        }
+    if files.is_empty() {
+        return Ok(Unplaced::default());
     }
+    if trees.iter().any(|scope| scope == EVERYTHING) {
+        return Ok(Unplaced {
+            files,
+            is_uncertain: !placed.complete,
+        });
+    }
+    let ask = |patterns: &[String]| -> Result<Placed, ResolveError> {
+        Ok(query_inert(patterns, tree.root(), runner, startup_options)?.placed)
+    };
+    let near: Vec<String> = dx_adopt::holder_packages(tree, &files)
+        .map_err(|error| ResolveError::adopt(&error))?
+        .into_iter()
+        .map(|package| format!("//{package}:all"))
+        .filter(|package| !covered(&trees, package))
+        .collect();
+    let nearby = ask(&near)?;
+    files.retain(|file| !nearby.files.contains(file));
+    if files.is_empty() {
+        return Ok(Unplaced::default());
+    }
+    let everywhere = ask(&[EVERYTHING.to_owned()])?;
+    files.retain(|file| !everywhere.files.contains(file));
     Ok(Unplaced {
         files,
-        is_uncertain,
+        is_uncertain: !everywhere.complete,
     })
 }
 

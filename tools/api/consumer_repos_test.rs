@@ -1,9 +1,6 @@
 #[cfg(test)]
-mod bzl_sources;
-
-#[cfg(test)]
 mod tests {
-    use crate::bzl_sources::{Sources, api_files, parse, snapshot, statements};
+    use bzl_sources::{Sources, api_files, parse, snapshot, statements};
     use dx_module_bazel::{Call, ModuleFile, Value};
     use dx_path::label::{Label, repo_of};
     use serde_json::Value as Json;

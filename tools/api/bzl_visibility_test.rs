@@ -1,9 +1,6 @@
 #[cfg(test)]
-mod bzl_sources;
-
-#[cfg(test)]
 mod tests {
-    use crate::bzl_sources::{Sources, api_files, parse, snapshot, statements};
+    use bzl_sources::{Sources, api_files, parse, snapshot, statements};
     use starlark_syntax::syntax::ast::{AstStmt, ExprP, StmtP};
     use std::collections::BTreeSet;
     use std::path::Path;

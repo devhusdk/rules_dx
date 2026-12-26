@@ -4,9 +4,9 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
-load("//core:defs.bzl", "json_library")
+load("@rules_dx//core:defs.bzl", "toml_library")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -497,6 +497,11 @@ rust_test(
     ],
 )
 
+starlark_library(
+    name = "toolchain_files",
+    srcs = ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
+)
+
 write_source_files(
     name = "update_toolchains",
     check_that_out_file_exists = False,
@@ -510,9 +515,19 @@ exports_files([
     "versions.bzl",
 ])
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "lang.schema.json",
+        "lock.schema.json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "cuda.bzl",
         "extensions.bzl",
@@ -530,16 +545,9 @@ real_source_target(
         "versions_rs.bzl",
         "versions_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
-
-json_library(
-    name = "json_files",
-    srcs = [
-        "lang.schema.json",
-        "lock.schema.json",
-    ],
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

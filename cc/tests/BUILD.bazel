@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//cc_tests:data.bzl", "all_crate_deps")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//cc/private:defs.bzl", "CC_STRICT_WARNINGS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
@@ -9,7 +10,6 @@ load("//cc/tests:identity_subject.bzl", "cc_toolchain_identity_subject")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//core/testing:coverage_tools_test.bzl", "coverage_tools_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -30,7 +30,7 @@ load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolc
 load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
 load(":windows_extensions_tests.bzl", "windows_extensions_tests")
 
-# gazelle:lang rust,dx_dispatch
+# gazelle:lang rust,ownership,dx_dispatch
 # gazelle:exclude fixtures
 
 package(default_visibility = ["//:__subpackages__"])
@@ -801,35 +801,6 @@ msvc_unavailable_tests(name = "msvc_unavailable")
 
 msvc_unsupported_tests(name = "msvc_unsupported")
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "action_tests.bzl",
-        "case_overlay_tests.bzl",
-        "clang_syntax_tests.bzl",
-        "defs_tests.bzl",
-        "failure_tests.bzl",
-        "gcc_unused_files.bzl",
-        "header_language_tests.bzl",
-        "hub_tests.bzl",
-        "identity_subject.bzl",
-        "msvc_repos_tests.bzl",
-        "msvc_exec_tests.bzl",
-        "msvc_toolchain_tests.bzl",
-        "nvcc_syntax_tests.bzl",
-        "resolved_toolchain.bzl",
-        "resource_dir.bzl",
-        "toolchain_tests.bzl",
-        "path_mapping_tests.bzl",
-        "windows_extensions_tests.bzl",
-        "cuda_sdk_version.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -932,4 +903,35 @@ dependency_files_test(
     name = "musl_path_mapping",
     platform = "@llvm//platforms:linux_x86_64_musl",
     runtimes = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "action_tests.bzl",
+        "case_overlay_tests.bzl",
+        "clang_syntax_tests.bzl",
+        "cuda_sdk_version.bzl",
+        "defs_tests.bzl",
+        "failure_tests.bzl",
+        "gcc_unused_files.bzl",
+        "header_language_tests.bzl",
+        "hub_tests.bzl",
+        "identity_subject.bzl",
+        "msvc_exec_tests.bzl",
+        "msvc_repos_tests.bzl",
+        "msvc_toolchain_tests.bzl",
+        "nvcc_syntax_tests.bzl",
+        "path_mapping_tests.bzl",
+        "resolved_toolchain.bzl",
+        "resource_dir.bzl",
+        "toolchain_tests.bzl",
+        "windows_extensions_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
 )

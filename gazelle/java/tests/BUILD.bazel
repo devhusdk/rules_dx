@@ -1,15 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_java//java:defs.bzl", "java_binary")
 load("//rust:defs.bzl", "rust_test")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//visibility:private",
-    ],
-)
 
 java_binary(
     name = "javac",
@@ -45,4 +38,9 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

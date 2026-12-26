@@ -41,7 +41,7 @@ check_results_tests(
             "d",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["d"],
     },
     owner = "parse_bench_bin",
 )

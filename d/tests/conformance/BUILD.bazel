@@ -124,7 +124,7 @@ dx_conformance_suite(
                 "d",
                 "text",
             ],
-            "typecheck": [],
+            "typecheck": ["d"],
         },
         owner = owner,
     )

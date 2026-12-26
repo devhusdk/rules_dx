@@ -64,7 +64,7 @@ check_results_tests(
             "d",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["d"],
     },
     owner = "parse_fuzz_bin",
 )

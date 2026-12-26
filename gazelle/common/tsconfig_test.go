@@ -157,6 +157,7 @@ func TestFindJSImportTSPaths(t *testing.T) {
 		{"types", "api", "types/api"},
 		{"mapped", "mapped", "mapped"},
 		{"pkg", "pkg", "pkg"},
+		{"react", "index", "react/index"},
 	} {
 		r := rule.NewRule("js_library", entry[1])
 		r.SetAttr("imps", []string{entry[2]})
@@ -175,6 +176,9 @@ func TestFindJSImportTSPaths(t *testing.T) {
 		{"@/mapped", false, "override //third_party:mapped @/mapped"},
 		{"@/other/x", false, "override //third_party:cand other/x"},
 		{"pkg", false, "//pkg pkg"},
+		{"react", false, "none react"},
+		{"@/react", false, "//react:index react/index"},
+		{"react", true, "//react:index react/index"},
 		{"@/missing", false, "none @/missing"},
 		{"@/lib/logo.svg", false, "asset lib/logo.svg"},
 		{"@/lib/logo.svg?url", false, "asset lib/logo.svg?url"},

@@ -27,7 +27,7 @@ type moduleRef struct{ root, ext string }
 type moduleSearch struct {
 	exts   []string
 	mapped func(name string) (JSLookup, bool)
-	find   func(ref moduleRef) (JSLookup, bool)
+	find   func(ref moduleRef, names []string) (JSLookup, bool)
 }
 
 func (s moduleSearch) run(c *config.Config, name moduleRef, local bool) JSLookup {
@@ -40,7 +40,7 @@ func (s moduleSearch) run(c *config.Config, name moduleRef, local bool) JSLookup
 			if ref.root == "" {
 				continue
 			}
-			if found, ok := s.find(ref); ok {
+			if found, ok := s.find(ref, ModuleNames(ref.root)); ok {
 				return found
 			}
 			if s.isAsset(c, cand) {
@@ -48,7 +48,11 @@ func (s moduleSearch) run(c *config.Config, name moduleRef, local bool) JSLookup
 			}
 		}
 	}
-	if found, ok := s.find(name); ok {
+	names := []string{name.root}
+	if local {
+		names = ModuleNames(name.root)
+	}
+	if found, ok := s.find(name, names); ok {
 		return found
 	}
 	return JSLookup{Matched: name.root}
@@ -85,8 +89,8 @@ func findJSImportAs(c *config.Config, ix *resolve.RuleIndex, indexedAs, lang, na
 	return moduleSearch{
 		exts:   JSModuleExts,
 		mapped: func(name string) (JSLookup, bool) { return findMapped(c, indexedAs, lang, name) },
-		find: func(ref moduleRef) (JSLookup, bool) {
-			return findModule(c, ix, indexedAs, lang, ModuleNames(ref.root))
+		find: func(_ moduleRef, names []string) (JSLookup, bool) {
+			return findModule(c, ix, indexedAs, lang, names)
 		},
 	}.run(c, moduleRef{root: name}, local)
 }

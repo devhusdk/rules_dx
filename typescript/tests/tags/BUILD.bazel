@@ -11,6 +11,7 @@ typescript_library(
     srcs = ["tagged.ts"],
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
     tsconfig = "base_tagged.json",
@@ -60,8 +61,8 @@ starlark_test(
     expected_observations = """subject //typescript/tests/tags:tags_subject
 field plain=dx-has-checks
 field plain_upstream=manual
-field tagged=dx-has-checks,manual,no-lint
-field tagged_upstream=dx:no-lint,manual
+field tagged=dx-has-checks,manual,negative-fixture,no-lint
+field tagged_upstream=dx:no-lint,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],

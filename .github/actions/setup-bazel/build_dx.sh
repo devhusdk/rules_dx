@@ -2,9 +2,9 @@
 set -euo pipefail
 bazel="${BAZEL_BIN:-bazel}"
 bin="${RUNNER_TEMP:?}/dx-path"
-read -ra options <<< "${BAZEL_CONFIG-} ${BB_ARGS-}"
-read -ra extra <<< "${DX_BUILD_DX_FLAGS-}"
-read -ra later <<< "${DX_BUILD_DX_TARGETS-}"
+read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
+read -ra extra <<<"${DX_BUILD_DX_FLAGS-}"
+read -ra later <<<"${DX_BUILD_DX_TARGETS-}"
 flags=(
   --allow_analysis_cache_discard=false
   ${extra[@]+"${extra[@]}"}
@@ -23,4 +23,4 @@ if [[ ${RUNNER_OS:-} == Windows ]]; then
   suffix=.exe
 fi
 cp "bazel-bin/cli/cli/dx${suffix}" "${bin}/dx${suffix}"
-echo "${bin}" >> "${GITHUB_PATH:?}"
+echo "${bin}" >>"${GITHUB_PATH:?}"

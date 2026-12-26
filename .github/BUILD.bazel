@@ -84,7 +84,6 @@ shell_library(
         "actions/setup-bazel/startup.sh",
         "actions/setup-bazel/windows.sh",
     ],
-    tags = ["no-format"],
 )
 
 yaml_library(

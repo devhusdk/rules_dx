@@ -12,7 +12,7 @@ while read -r job _ _ asset label; do
   if [[ ${job} == jars ]]; then
     jars+=("${label} ${asset}")
   fi
-done < "${root}/${listed}"
+done <"${root}/${listed}"
 targets=()
 for jar in "${jars[@]}"; do
   targets+=("${jar%% *}")
@@ -22,7 +22,7 @@ for jar in "${jars[@]}"; do
   asset="${out}/${jar#* }"
   built="$(bazel cquery --output=files "${jar%% *}")"
   cp "${root}/${built}" "${asset}"
-  unzip -l "${asset}" META-INF/MANIFEST.MF > /dev/null || {
+  unzip -l "${asset}" META-INF/MANIFEST.MF >/dev/null || {
     echo "${asset} is not a jar" >&2
     exit 1
   }

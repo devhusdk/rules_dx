@@ -6,6 +6,7 @@ import dx.test.Base;
 import dx.test.Ping;
 import dx.test.Shape;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import org.apache.avro.io.BinaryDecoder;
 import org.apache.avro.io.BinaryEncoder;
 import org.apache.avro.io.DecoderFactory;
@@ -18,7 +19,13 @@ public final class RoundtripTest {
   private RoundtripTest() {}
 
   /** Runs the round trip. */
-  public static void main(final String[] args) throws Exception {
+  public static void main(final String[] args) throws IOException {
+    checkSchemaRecord();
+    checkIdlRecord();
+    checkImportedIdlRecord();
+  }
+
+  private static void checkSchemaRecord() throws IOException {
     final Shape shape = Shape.newBuilder().setName("circle").setBase(new Base(7L)).build();
     final ByteArrayOutputStream out = new ByteArrayOutputStream();
     final BinaryEncoder encoder = EncoderFactory.get().binaryEncoder(out, null);
@@ -30,9 +37,15 @@ public final class RoundtripTest {
     if (!read.getName().toString().equals("circle") || read.getBase().getId() != 7L) {
       throw new AssertionError("round trip mismatch");
     }
+  }
+
+  private static void checkIdlRecord() {
     if (!Ping.newBuilder().setNote("hi").build().getNote().toString().equals("hi")) {
       throw new AssertionError("avdl record mismatch");
     }
+  }
+
+  private static void checkImportedIdlRecord() throws IOException {
     final Ring ring = Ring.newBuilder().setCenter(new Point(3, -4)).setRadius(9).build();
     final ByteArrayOutputStream ringOut = new ByteArrayOutputStream();
     final BinaryEncoder ringEncoder = EncoderFactory.get().binaryEncoder(ringOut, null);

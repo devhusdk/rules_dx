@@ -764,5 +764,4 @@ shell_library(
         "device_run.sh",
         "device_wait.sh",
     ],
-    tags = ["no-format"],
 )

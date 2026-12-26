@@ -1,5 +1,5 @@
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:source_libraries.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")

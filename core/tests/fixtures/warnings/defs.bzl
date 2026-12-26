@@ -6,7 +6,7 @@ load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 visibility("private")
 
-_TAGS = ["manual", "no-lint", "no-typecheck"]
+_TAGS = ["manual", "negative-fixture", "no-lint", "no-typecheck"]
 
 _flag_off = configured_srcs_rule({str(Label("//config:warnings_as_errors")): False})
 

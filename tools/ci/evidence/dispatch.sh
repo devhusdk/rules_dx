@@ -16,24 +16,24 @@ if [[ ${DX_IS_PR:?} == true ]]; then
     exit 1
   fi
 fi
-IFS= read -r line <<< "${DX_BODY:?}"
+IFS= read -r line <<<"${DX_BODY:?}"
 line="${line%$'\r'}"
-read -ra tokens <<< "${line#/evidence}"
+read -ra tokens <<<"${line#/evidence}"
 args=()
 key=
 for token in ${tokens[@]+"${tokens[@]}"}; do
   case "${token}" in
-    platforms=* | task=* | scope=* | test_timeout=* | android=* | qualify=* | relocate=* | release_cell=* | flags=* | accept_licenses=* | windows_symlinks=*)
-      key="${token%%=*}"
-      args+=("${token}")
-      ;;
-    *)
-      if [[ ${key} != scope && ${key} != flags ]]; then
-        reply "/evidence could not read '${token}'. Use platforms=, task=, scope=, test_timeout=, android=, qualify=, relocate=, release_cell=, flags=, accept_licenses= or windows_symlinks=."
-        exit 1
-      fi
-      args[${#args[@]} - 1]+=" ${token}"
-      ;;
+  platforms=* | task=* | scope=* | test_timeout=* | android=* | qualify=* | relocate=* | release_cell=* | flags=* | accept_licenses=* | windows_symlinks=*)
+    key="${token%%=*}"
+    args+=("${token}")
+    ;;
+  *)
+    if [[ ${key} != scope && ${key} != flags ]]; then
+      reply "/evidence could not read '${token}'. Use platforms=, task=, scope=, test_timeout=, android=, qualify=, relocate=, release_cell=, flags=, accept_licenses= or windows_symlinks=."
+      exit 1
+    fi
+    args[${#args[@]} - 1]+=" ${token}"
+    ;;
   esac
 done
 concurrency_key="$(printf '%s\n' ${args[@]+"${args[@]}"} | sha256sum | cut -c1-64)"

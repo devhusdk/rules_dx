@@ -26,12 +26,7 @@ exports_files(
     visibility = ["//:__subpackages__"],
 )
 
-_THIRD_PARTY = [
-    "no-coverage",
-    "no-format",
-    "no-lint",
-    "no-typecheck",
-]
+_THIRD_PARTY = ["no-coverage"]
 
 _ZLIB = {
     "CMAKE_TRY_COMPILE_CONFIGURATION": "Release",

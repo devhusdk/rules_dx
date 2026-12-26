@@ -40,7 +40,7 @@ def rust_checks_tests(name):
     rust_library(name = library, srcs = ["greet.rs"], tags = ["requires-network"])
     rust_library(name = name + "_old_os", srcs = ["greet.rs"], min_os = {"macos": "15.0"})
     rust_library(name = name + "_select", srcs = select({"@platforms//os:windows": ["greet.rs"], "//conditions:default": ["greet.rs"]}), crate_root = "greet.rs", tags = ["manual"])
-    rust_library(name = name + "_no_lint", srcs = ["greet.rs"], tags = ["no-lint"])
+    rust_library(name = name + "_no_lint", srcs = ["greet.rs"], tags = ["negative-fixture", "no-lint"])
     rust_static_library(name = name + "_static", srcs = ["greet.rs"])
     rust_shared_library(name = name + "_shared", srcs = ["greet.rs"])
     rust_proc_macro(name = name + "_macro", srcs = ["noop_derive.rs"])
@@ -50,7 +50,7 @@ def rust_checks_tests(name):
     rust_fuzz_test(name = name + "_fuzz", srcs = ["greet_fuzz.rs"], tags = ["manual"], deps = deps + ["@dx_rust_fixture_crates//libfuzzer-sys"])
     rust_bench(name = name + "_bench", srcs = ["speed_bench.rs"], tags = ["manual"], deps = deps)
     rust_build_script(name = name + "_script", srcs = ["build.rs"], pkg_name = "checks", version = "0.1.0")
-    rust_build_script(name = name + "_manual_script", srcs = ["build.rs"], pkg_name = "checks", tags = ["manual", "no-lint"], version = "0.1.0")
+    rust_build_script(name = name + "_manual_script", srcs = ["build.rs"], pkg_name = "checks", tags = ["manual", "negative-fixture", "no-lint"], version = "0.1.0")
     rust_build_script(name = name + "_other_os_script", srcs = ["build.rs"], pkg_name = "checks", target_compatible_with = _NOWHERE, version = "0.1.0")
     rust_wasm_bindgen_binary(name = web, srcs = ["web_main.rs"])
     rust_wasm_bindgen_test(

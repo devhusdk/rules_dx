@@ -45,9 +45,7 @@ build:windows --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=+cr
 build:windows --@rules_rust//rust/settings:extra_exec_rustc_flag=-Ctarget-feature=+crt-static
 build:windows --host_features=-dynamic_link_msvcrt
 build:windows --host_features=static_link_msvcrt
-build --@rules_rust//rust/settings:toolchain_linker_wrapper=//rust/private/tools/msvc_paths:toolchain_linker
 
-# Apple Clang profiles cannot merge with the hermetic LLVM in Rust test wrappers.
 coverage:macos --copt=-fno-profile-instr-generate
 coverage:macos --copt=-fno-coverage-mapping
 
@@ -70,13 +68,10 @@ common:ci --bes_results_url=https://app.buildbuddy.io/invocation/
 common:ci --build_metadata=ROLE=CI
 common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
 common:ci --//config:cross_tests
-# Only bazel coverage under --config=ci is instrumented, so local coverage keeps its options and cache.
 coverage:ci --config=ci-cov
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//
-
-build:linux --//rust/private/toolchain:test_browser=firefox
 
 build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 

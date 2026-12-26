@@ -44,11 +44,11 @@ _windows_arm64_test = _make(str(Label("//tools/platforms:windows_arm64")))
 _windows_x86_64_test = _make(str(Label("//tools/platforms:windows_x86_64")))
 _windows_x86_64_msvcstl_test = _make(str(Label("//rust/tests:" + _MSVCSTL_PLATFORM)))
 
-_LinkerInfo = provider(doc = "The linker preference and type of the resolved Rust toolchain.", fields = ["preference", "type"])
+_LinkerInfo = provider(doc = "The linker of the resolved Rust toolchain, its preference and its type.", fields = ["linker", "preference", "type"])
 
 def _linker_probe_impl(ctx):
     toolchain = ctx.toolchains[_RUST_TOOLCHAIN_TYPE]
-    return [_LinkerInfo(preference = toolchain.linker_preference, type = toolchain.linker_type)]
+    return [_LinkerInfo(linker = toolchain.linker.basename, preference = toolchain.linker_preference, type = toolchain.linker_type)]
 
 _linker_probe = rule(
     implementation = _linker_probe_impl,
@@ -59,6 +59,7 @@ def _linker_impl(env, target):
     info = target[_LinkerInfo]
     asserts.equals(env, "direct", info.type)
     asserts.equals(env, "rust", info.preference)
+    asserts.true(env, info.linker in ["msvc_link", "msvc_link.exe"], "the linker is not msvc_link: " + info.linker)
 
 def _make_linker(platform):
     return platform_target_test(

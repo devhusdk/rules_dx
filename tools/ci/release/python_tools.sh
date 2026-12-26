@@ -9,7 +9,7 @@ root="$(bazel info execution_root)"
 files="$(bazel cquery --//config:python_bundles --output=files "${target}")"
 while read -r built; do
   cp "${root}/${built}" "${out}/"
-done <<< "${files}"
+done <<<"${files}"
 for asset in "${out}"/*.tar.gz; do
   entries="$(tar -tzf "${asset}")"
   mains=0
@@ -17,7 +17,7 @@ for asset in "${out}"/*.tar.gz; do
     if [[ ${entry} =~ ^\./site-packages/[a-z_]+_main\.py$ ]]; then
       mains=$((mains + 1))
     fi
-  done <<< "${entries}"
+  done <<<"${entries}"
   if [[ ${mains} != 1 ]]; then
     echo "${asset} has no single site-packages/ main script" >&2
     exit 1

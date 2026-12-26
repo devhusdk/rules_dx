@@ -123,7 +123,10 @@ nested_bazel_test(
         "tests::dx_check_passes_on_the_generated_consumer",
         "tests::schemas_are_checked_without_a_setting",
         "tests::a_failed_validation_keeps_the_findings_and_fails_the_lint",
-    ],
+    ] + select({
+        "@platforms//os:windows": ["tests::a_windows_link_drops_the_build_directory"],
+        "//conditions:default": [],
+    }),
     crate = ":e2e_consumer_test_crate",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
@@ -468,6 +471,7 @@ rust_test(
     name = "config_consistency_test",
     srcs = ["config_consistency_test.rs"],
     data = [
+        "root_flags.json",
         "//:.bazelrc",
         "//:.gitignore",
         "//:MODULE.bazel.lock",
@@ -695,7 +699,6 @@ shell_library(
         "remote_cache_rc.sh",
         "test_timings.sh",
     ],
-    tags = ["no-format"],
 )
 
 python_library(

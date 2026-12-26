@@ -31,7 +31,10 @@ cc_library(
     name = "dirty",
     testonly = True,
     srcs = ["Dirty.c"],
-    tags = ["no-lint"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
     target_compatible_with = _TIDY_LOG_PLATFORMS,
 )
 

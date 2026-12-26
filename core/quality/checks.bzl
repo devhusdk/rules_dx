@@ -5,12 +5,19 @@ load("//core/quality:real_core.bzl", "DxCheckToolsInfo", "real_make_bundle_aspec
 
 visibility(["//core/...", "//deploy/...", "//tools/coverage/..."] + ["//" + lang + "/..." for lang in LANGS])
 
+_KINDS = ["format", "lint", "typecheck"]
+
 def dx_check_aspect(kind, members, specs = None):
     """Builds the aspect that runs one kind of check with the tools of the members, and fails for a tool they lack. specs, the source specs of the checked rules, leaves out each tool that runs on none of their classes, so a check neither fetches nor builds it."""
     if specs != None:
         classes = [spec[0] for spec in specs]
         members = [real_member_of_classes(member, kind, classes) for member in members]
     return real_make_bundle_aspect(kind, members, require_tools = True)
+
+def dx_check_aspects(members, classes):
+    """Builds the check aspect of each kind, format, lint and typecheck in that order, with the tools of the members that run on one of the file classes."""
+    specs = [(class_id,) for class_id in classes]
+    return [dx_check_aspect(kind, members, specs) for kind in _KINDS]
 
 def _check_impl(ctx):
     target = ctx.attr._target
@@ -37,3 +44,7 @@ def dx_check_rule(kind, check_aspect):
             "_target": attr.label(aspects = [check_aspect], default = _checked_target),
         },
     )
+
+def dx_check_rules(check_aspects):
+    """Makes the check rule of each aspect that dx_check_aspects built, in the same order."""
+    return [dx_check_rule(kind, check_aspect) for kind, check_aspect in zip(_KINDS, check_aspects)]

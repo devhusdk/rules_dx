@@ -27,7 +27,6 @@ rust_test(
     crate_name = "helper_test",
     crate_root = "tests/helper.rs",
     edition = "2021",
-    tags = ["no-lint"],
     deps = [
         ":api",
         ":api_build_script",
@@ -58,7 +57,6 @@ rust_test(
     crate_name = "common_test",
     crate_root = "tests/common.rs",
     edition = "2021",
-    tags = ["no-lint"],
     deps = [
         ":api",
         ":api_build_script",

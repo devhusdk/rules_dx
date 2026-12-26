@@ -15,4 +15,4 @@ while read -r name; do
   if [[ -n ${name} && $'\n'"${present}"$'\n' != *$'\n'"${name}"$'\n'* ]]; then
     echo "::warning title=Missing label::label ${name} is documented or used by an issue template but does not exist"
   fi
-done <<< "${wanted}"
+done <<<"${wanted}"

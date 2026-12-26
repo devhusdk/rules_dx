@@ -1,3 +1,4 @@
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_library")
 load("//tools/docs/powershell:defs.bzl", "powershell_doc_shard")
@@ -58,4 +59,48 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "Ledger/Ledger.psm1",
+        "Ledger/Private/Format-LedgerAmount.ps1",
+        "Ledger/Public/Add-LedgerEntry.ps1",
+        "Ledger/Public/Clear-LedgerEntry.ps1",
+        "Ledger/Public/Get-LedgerBalance.ps1",
+        "Ledger/Public/Test-LedgerBalance.ps1",
+    ],
+)
+
+powershell_source_library(
+    name = "lint_faults",
+    srcs = [
+        "Ledger/Ledger.psd1",
+        "Scoped/Scoped.psm1",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+powershell_source_library(
+    name = "bad_files",
+    srcs = [
+        "bad/Binary.psd1",
+        "bad/Binary.psm1",
+        "bad/CaseDuplicate.psm1",
+        "bad/DynamicExport.psm1",
+        "bad/EmptyExport.psm1",
+        "bad/NamedBlocks.ps1",
+        "bad/ParseError.psm1",
+        "bad/UndefinedExport.psm1",
+        "bad/UsingModule.psm1",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+    ],
 )

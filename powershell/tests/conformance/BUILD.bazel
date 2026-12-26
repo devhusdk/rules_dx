@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
+load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
@@ -29,6 +29,23 @@ powershell_library(
     testonly = True,
     srcs = ["lib/FormatDirty.psm1"],
     tags = ["manual"],
+)
+
+powershell_source_library(
+    name = "loose_dirty",
+    testonly = True,
+    srcs = [
+        "loose/Settings.psd1",
+        "loose/Start.ps1",
+    ],
+    tags = ["manual"],
+)
+
+alias(
+    name = "loose_dirty_format",
+    actual = ":loose_dirty.format",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 powershell_binary(
@@ -153,4 +170,14 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "empty.Describe.ps1",
+        "fail.Describe.ps1",
+        "lock.psd1",
+        "pass.Describe.ps1",
+    ],
 )

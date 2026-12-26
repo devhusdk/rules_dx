@@ -506,6 +506,8 @@ BUNDLETOOL = "@$(rootpath //android/private/packaging:bundletool)"
 
 BUNDLETOOL_MISSING = "!$(rootpath //android/private/packaging:bundletool)"
 
+UNUSED_AAPT2 = BUNDLETOOL
+
 DUMMY = "@$(rootpath :dummy.apk)"
 
 UNSIGNED = "@$(rootpath :unsigned.apk)"
@@ -690,19 +692,25 @@ KEYSTORE = "@$(rootpath @rules_android//tools/android:debug_keystore)"
                     "abi mismatch",
                     "1",
                     "*does not match *ABI",
-                    BUNDLETOOL + " " + TEST_BUNDLE + " " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/a.apks {tmp}/a",
+                    BUNDLETOOL + " " + UNUSED_AAPT2 + " " + TEST_BUNDLE + " " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/a.apks {tmp}/a",
                 ),
                 (
                     "missing spec",
                     "2",
                     "no device spec at",
-                    BUNDLETOOL + " " + TEST_BUNDLE + " !$(rootpath :device_arm64.json) " + KEYSTORE + " {tmp}/b.apks {tmp}/b",
+                    BUNDLETOOL + " " + UNUSED_AAPT2 + " " + TEST_BUNDLE + " !$(rootpath :device_arm64.json) " + KEYSTORE + " {tmp}/b.apks {tmp}/b",
                 ),
                 (
                     "missing bundle",
                     "2",
                     "no app bundle at",
-                    BUNDLETOOL + " !$(rootpath :test_bundle.aab) " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/c.apks {tmp}/c",
+                    BUNDLETOOL + " " + UNUSED_AAPT2 + " !$(rootpath :test_bundle.aab) " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/c.apks {tmp}/c",
+                ),
+                (
+                    "missing aapt2",
+                    "2",
+                    "no aapt2 at",
+                    BUNDLETOOL + " " + BUNDLETOOL_MISSING + " " + TEST_BUNDLE + " " + DEVICE_ARM64 + " " + KEYSTORE + " {tmp}/d.apks {tmp}/d",
                 ),
                 (
                     "bad arguments",

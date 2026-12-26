@@ -19,6 +19,7 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -55,6 +56,8 @@ type family struct {
 	schemas        bool
 	besideUpstream bool
 	topOfCorpus    bool
+	leavesOut      func(c *config.Config, dir string) bool
+	depsByHand     bool
 }
 
 const sniffBytes = 4096
@@ -248,11 +251,15 @@ func listedInFamily(args language.GenerateArgs, name string) bool {
 func kinds() map[string]rule.KindInfo {
 	out := map[string]rule.KindInfo{}
 	for _, f := range slices.Concat(families, leftoverFamilies) {
+		info := common.LibraryKindInfo()
 		if f.schemas {
-			out[f.kind] = common.LibraryKindInfo("schemas")
-		} else {
-			out[f.kind] = common.LibraryKindInfo()
+			info = common.LibraryKindInfo("schemas")
 		}
+		if f.depsByHand {
+			delete(info.MergeableAttrs, "deps")
+			delete(info.ResolveAttrs, "deps")
+		}
+		out[f.kind] = info
 	}
 	out[appimageKind] = rule.KindInfo{
 		MatchAttrs:     []string{"desktop"},

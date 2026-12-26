@@ -200,8 +200,8 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 	for i := range m.targets {
 		m.targets[i].excluded = excluded(path.Join(packagePath, m.targets[i].path))
 	}
-	if m.build == nil && files[path.Join(packagePath, "build.rs")] {
-		return fmt.Errorf("%s exists without a [package] build key; declare build = \"build.rs\" or build = false", path.Join(packagePath, "build.rs"))
+	if script := path.Join(packagePath, "build.rs"); m.build == nil && (files[script] || excluded(script)) {
+		m.build = &cargoBuild{path: "build.rs"}
 	}
 	m.disambiguateLibBin()
 	return m.validateTargetClaims()

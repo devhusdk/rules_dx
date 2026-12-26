@@ -40,16 +40,20 @@ function main() {
 		process.env.DX_PLAYWRIGHT_CLOSURE_DIR,
 		"lib",
 	);
+	const preloads = ["runfiles_links.cjs"];
 	if (fs.existsSync(closure)) {
 		env.DX_PLAYWRIGHT_CLOSURE = closure;
-		env.NODE_OPTIONS = [
-			process.env.NODE_OPTIONS,
-			"--require",
-			JSON.stringify(path.join(__dirname, "chromium_env.cjs")),
-		]
-			.filter(Boolean)
-			.join(" ");
+		preloads.push("chromium_env.cjs");
 	}
+	env.NODE_OPTIONS = [
+		process.env.NODE_OPTIONS,
+		...preloads.flatMap((name) => [
+			"--require",
+			JSON.stringify(path.join(__dirname, name)),
+		]),
+	]
+		.filter(Boolean)
+		.join(" ");
 	if (appPath) {
 		env.DX_PLAYWRIGHT_APP = resolve(appPath);
 	}

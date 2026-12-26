@@ -904,6 +904,7 @@ test_suite(
         "//typescript/tests/fixtures/fuzz:parse_fuzz_run_test",
         "//typescript/tests/fixtures/named_main:named_main_test",
         "//typescript/tests/fixtures/playwright:hello_test",
+        "//typescript/tests/fixtures/playwright:unpatched_fs_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_exit_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_manual_test",
         "//typescript/tests/fixtures/typecheck_config:alias_test",

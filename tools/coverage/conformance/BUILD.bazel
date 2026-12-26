@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
 load("@rules_shell//shell:sh_library.bzl", upstream_sh_library = "sh_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
@@ -57,6 +58,19 @@ dx_coverage_test(
     name = "python_report_test",
     covered_source = "hello.py",
     subject = "//python/tests/fixtures/hello:generic_unittest_test",
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["shell"],
+        "lint": [
+            "shell",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "conformance",
 )
 
 real_source_target(

@@ -1,12 +1,11 @@
 """Dockerfile source ownership for dx quality."""
 
-load("//core/quality:sources.bzl", "dockerfile_name_error", "named_source_library")
+load("//core:wrapper.bzl", "dx_declare_checked")
+load("//dockerfile/private/quality:checks.bzl", "DOCKERFILE_CHECKS")
+load(":library.bzl", _dockerfile_library = "dockerfile_library")
 
 visibility(["//dockerfile"])
 
-dockerfile_library = named_source_library(
-    "dockerfile",
-    doc = "Owns the Dockerfiles of one package for dx lint (hadolint).",
-    srcs_doc = "Dockerfiles of this package: Dockerfile, Containerfile, Dockerfile.*, Containerfile.*, *.Dockerfile, *.dockerfile, *.Containerfile or *.containerfile.",
-    name_error = dockerfile_name_error,
-)
+def dockerfile_library(name, **kwargs):
+    """Owns the Dockerfiles of one package for dx lint (hadolint)."""
+    dx_declare_checked(_dockerfile_library, name = name, checks = DOCKERFILE_CHECKS, **kwargs)

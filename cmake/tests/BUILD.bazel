@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cmake:defs.bzl", "cmake_library")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
 cmake_library(
@@ -32,6 +33,19 @@ failure_test(
     expected_failure_substring = "'CMakeLists.txt.in' is not a cmake file name; accepted names: CMakeLists.txt, *.cmake",
     tags = ["row:cmake"],
     target = ":bad_name",
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [
+            "cmake",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "app",
 )
 
 real_source_target(

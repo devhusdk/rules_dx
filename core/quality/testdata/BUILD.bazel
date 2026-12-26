@@ -24,11 +24,13 @@ load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
 load("//core/testing:config_subject.bzl", "config_subject")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/testing:test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
+load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//java:defs.bzl", "java_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//python:defs.bzl", "python_library")
+load("//rego:defs.bzl", "rego_library")
 load("//rst:defs.bzl", "rst_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//scala:defs.bzl", "scala_library")
@@ -205,6 +207,18 @@ cloudformation_library(
     name = "cloudformation_schema_subject",
     srcs = ["schema_check/clean.yaml"],
     schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
+)
+
+dockerfile_library(
+    name = "dockerfile_checks",
+    srcs = ["//dockerfile/tests/conformance:clean.Dockerfile"],
+    tags = ["manual"],
+)
+
+rego_library(
+    name = "rego_checks",
+    srcs = ["//rego/tests/conformance:type_dirty.rego"],
     tags = ["manual"],
 )
 

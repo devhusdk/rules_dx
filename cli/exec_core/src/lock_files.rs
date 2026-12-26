@@ -7,7 +7,7 @@ use dx_adopt::dependency_sets::{
 use dx_module_bazel::RepoImport;
 use dx_path::label::{Label, Repo};
 use dx_plan::resolve::{
-    QueryRunner, ResolveError, UsedRepositoriesError, Visit, used_repositories,
+    QueryRunner, ResolveError, ResolvedScope, UsedRepositoriesError, Visit, used_repositories,
 };
 use std::path::Path;
 
@@ -38,6 +38,7 @@ pub struct UsedRepository {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LockFiles<'registry> {
     pub empty_scopes: Vec<String>,
+    pub locked_scopes: Vec<String>,
     pub unlocked: Vec<UsedRepository>,
     pub unmapped: Vec<&'registry DependencySet>,
     pub unread: Vec<UsedRepository>,
@@ -50,7 +51,7 @@ pub fn lock_files<'registry>(
     runner: &dyn QueryRunner,
     startup_options: &[String],
     registry: &'registry Registry,
-    scopes: &[String],
+    scope: &ResolvedScope,
 ) -> Result<LockFiles<'registry>, LockFilesError> {
     let mapping = RepoMapping::read(workspace, runner, startup_options)?;
     let known = lock_extension_imports(workspace)?;
@@ -76,7 +77,7 @@ pub fn lock_files<'registry>(
             match owner.claim(workspace, &mapping, canonical) {
                 Ok(Claim::Beside) => is_beside_a_lock = true,
                 Ok(Claim::Holds(_)) if owner.set.ecosystem == Ecosystem::Go => {
-                    return Visit::Record;
+                    return Visit::LockedRecord;
                 }
                 Ok(Claim::Holds(_)) => return Visit::Locked,
                 Ok(Claim::Inside) => {
@@ -98,7 +99,7 @@ pub fn lock_files<'registry>(
             Visit::Pass
         }
     };
-    let repositories = used_repositories(workspace, runner, startup_options, scopes, &visit)?;
+    let repositories = used_repositories(workspace, runner, startup_options, scope, &visit)?;
     let mut proofs: Vec<Option<String>> = vec![None; registry.sets.len()];
     let mut unlocked = Vec::new();
     for (repository, target) in repositories.found {
@@ -121,6 +122,7 @@ pub fn lock_files<'registry>(
     }
     Ok(LockFiles {
         empty_scopes: repositories.empty_scopes,
+        locked_scopes: repositories.locked_scopes,
         unlocked,
         unmapped: registry
             .sets

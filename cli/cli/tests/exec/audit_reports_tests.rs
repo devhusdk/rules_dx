@@ -116,6 +116,12 @@ fn write_demo_license(harness: &Harness, license: &str) {
         "[[package]]\nname = \"demo\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
     );
     harness.write_source("license.toml", &demo_inventory(license));
+    for name in ["all", "app", "demo", "distributed", "internal"] {
+        harness.query.stand_inputs(
+            &format!("//cc/private/tools/context:{name}"),
+            &["@cargo//:demo"],
+        );
+    }
 }
 
 type TextsOutcome<'case> = (&'case str, i32, Vec<String>, Vec<(String, String)>);
@@ -418,6 +424,9 @@ fn license_exceptions_only_approve_matching_current_findings() {
         ],
         &AuditRunner::clean(),
         &|harness| {
+            harness
+                .query
+                .stand_inputs("//cc/private/tools/context:demo", &["@cargo//:demo"]);
             harness.write_source(
                 &format!(
                     "cc/private/tools/context/{}",
@@ -1121,7 +1130,10 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
         (
             vec![
                 "Running audit security for //third_party/go:go".to_owned(),
-                "//third_party/go:go uses no lock file of a dependency set".to_owned(),
+                format!(
+                    "//third_party/go:go uses third_party/go/{} (set go) through //third_party/go:go",
+                    dx_ecosystems::Ecosystem::Go.lockfile()
+                ),
                 format!(
                     "third_party/go/{}: error: github.com/google/go-cmp@v0.6.0 vulnerable to GHSA-go-test-0001 (severity high; fixed in v0.7.0) [vuln/GHSA-go-test-0001]",
                     dx_ecosystems::Ecosystem::Go.manifest_name()
@@ -1428,14 +1440,6 @@ fn audit_partial_reports_are_not_authoritative() {
 fn audit_errors_stay_typed_with_stable_display() {
     use core::error::Error as _;
     use dx_exec_audit::AuditError;
-    assert_eq!(
-        AuditError::NoOwningSet {
-            scope: "cc/tests/fixtures/adopt_cpp/solo:solo".to_owned(),
-            sets: "cargo, go, npm".to_owned(),
-        }
-        .to_string(),
-        "no owning dependency set for \"cc/tests/fixtures/adopt_cpp/solo:solo\"; audited sets: cargo, go, npm"
-    );
     let read = AuditError::Read {
         rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
         error: io::Error::new(ErrorKind::NotFound, "boom"),

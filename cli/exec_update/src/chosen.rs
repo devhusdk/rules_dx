@@ -13,17 +13,17 @@ use std::io::Write;
 
 #[derive(Debug, Default)]
 pub(crate) struct Chosen {
-    gaps: Option<String>,
+    pub gaps: Option<String>,
     pub lock_lines: Vec<String>,
     pub targets: Vec<ResolvedTarget>,
 }
 
 impl Chosen {
-    pub(crate) fn emit_gaps(&self, output: &OutputMode, out: &mut dyn Write) -> Result<(), i32> {
+    pub(crate) fn emit_gaps(&self, output: OutputMode, out: &mut dyn Write) -> Result<(), i32> {
         let Some(ref gaps) = self.gaps else {
             return Ok(());
         };
-        if *output == OutputMode::Json {
+        if output == OutputMode::Json {
             let notice = NoticeEvent::info(NoticeCode::UpdateUnchecked, gaps.clone());
             return emit_built(out, notice_event(&notice));
         }

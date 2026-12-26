@@ -14,9 +14,7 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
 use dx_exec_audit::package_origins;
-use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, operational, report_dx_error,
-};
+use dx_exec_core::common::{Env, check_stdout_write, emit_built, operational, report_dx_error};
 use dx_exec_core::failure::{report_failure, report_problems};
 use dx_lockfiles::opam::LOCKED_SUFFIX;
 use dx_module_bazel::{ModuleError, ModuleFile, workspace_label};
@@ -305,7 +303,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     if json && let Err(exit) = emit_built(out, command_started("update", COMMAND_MODE)) {
         return exit;
     }
-    if let Err(exit) = chosen.emit_gaps(&invocation.output, out) {
+    if let Err(exit) = chosen.emit_gaps(invocation.output, out) {
         return exit;
     }
     let Collected {
@@ -1552,7 +1550,8 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 pub(crate) mod tests {
     use super::*;
     use crate::test_env::{
-        Content, ExitZero, GraphRules, HUBS, LAUNCH_ERRORS, NoBazel, TestEnv, UNUSABLE_MANIFESTS, dispatch,
+        Content, ExitZero, GraphRules, HUBS, LAUNCH_ERRORS, NoBazel, TestEnv, UNUSABLE_MANIFESTS,
+        dispatch,
     };
     use dx_audit::vuln::PackageSource;
     use dx_plan::args;
@@ -3051,10 +3050,7 @@ pub(crate) mod tests {
         );
         let graph = GraphRules {
             hub: "",
-            rules: &[
-                ("//app:app", &["@dx_crates//:serde"]),
-                ("//docs:site", &[]),
-            ],
+            rules: &[("//app:app", &["@dx_crates//:serde"]), ("//docs:site", &[])],
         };
         for (scope, is_used) in [("//app:app", true), ("//docs:site", false)] {
             let invocation =

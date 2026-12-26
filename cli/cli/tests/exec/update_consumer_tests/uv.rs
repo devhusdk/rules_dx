@@ -465,9 +465,9 @@ fn scoped_harness(name: &str) -> Harness {
 }
 
 fn script_mapping(harness: &Harness) {
-    harness.query.script_stdout(
-        r#"{"web": "rules_py++uv+web", "worker": "rules_py++uv+worker"}"#,
-    );
+    harness
+        .query
+        .script_stdout(r#"{"web": "rules_py++uv+web", "worker": "rules_py++uv+worker"}"#);
 }
 
 #[test]
@@ -508,10 +508,10 @@ fn consumer_scopes_select_the_sets_their_targets_use() {
             let is_file = harness.workspace.join(scope).is_file();
             if let Some(ref known) = rule {
                 if is_file {
-                    harness.query.script_graph(&[known.clone()]);
+                    harness.query.script_graph(std::slice::from_ref(known));
                 }
                 script_mapping(&harness);
-                harness.query.script_graph(&[known.clone()]);
+                harness.query.script_graph(std::slice::from_ref(known));
             }
             let runner = ScriptRunner::new(&[]);
             let argv = [&["update", scope], options].concat();
@@ -556,11 +556,7 @@ fn consumer_apply_with_an_unreadable_graph_writes_nothing() {
         ];
         let before = files.map(|file| read_bytes(&harness, file));
         let runner = ScriptRunner::new(&[]);
-        let argv = [
-            &["update", "//apps/frontend/...", "--output=json"],
-            flags,
-        ]
-        .concat();
+        let argv = [&["update", "//apps/frontend/...", "--output=json"], flags].concat();
         let (code, out, err) = run_with(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{out}{err}");
         assert_eq!(

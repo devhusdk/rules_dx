@@ -11,8 +11,7 @@ use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Se
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
-    Env, check_stdout_write, emit_built, network_env, offline_summary,
-    windows_env,
+    Env, check_stdout_write, emit_built, network_env, offline_summary, windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
@@ -80,7 +79,7 @@ pub(super) fn execute_configured(
             }
         }
     }
-    if let Err(exit) = chosen.emit_gaps(&invocation.output, out) {
+    if let Err(exit) = chosen.emit_gaps(invocation.output, out) {
         return abandon(err, guard, workspace, exit);
     }
     let mut outcomes = Outcomes::default();

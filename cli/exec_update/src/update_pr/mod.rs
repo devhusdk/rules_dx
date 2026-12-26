@@ -227,7 +227,7 @@ fn run(
     if json && let Err(exit) = emit_built(out, command_started("update", "default")) {
         return exit;
     }
-    if let Err(exit) = chosen.emit_gaps(&invocation.output, out) {
+    if let Err(exit) = chosen.emit_gaps(invocation.output, out) {
         return exit;
     }
     let resolved = &chosen.targets;
@@ -308,9 +308,9 @@ fn run(
         patches,
         report: &report,
     };
-    let plans = plan(&items, &package_set_names(&resolved, &builtins));
-    let locks = lock_paths(&resolved);
-    let full_sets = full_set_names(&resolved, &builtins);
+    let plans = plan(&items, &package_set_names(resolved, &builtins));
+    let locks = lock_paths(resolved);
+    let full_sets = full_set_names(resolved, &builtins);
     let scope = scope_of(full_sets, &found);
     let mut step = |words: &[String]| -> Result<(), DxError> {
         let inner = args::parse(words).map_err(|error| DxError::failure(format!("{error:?}")))?;

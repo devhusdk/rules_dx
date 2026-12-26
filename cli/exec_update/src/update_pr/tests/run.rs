@@ -137,10 +137,7 @@ fn a_scope_updates_only_the_sets_its_targets_use() {
     publish(&harness);
     let graph = GraphRules {
         hub: "",
-        rules: &[
-            ("//app:app", &["@dx_crates//:serde"]),
-            ("//docs:site", &[]),
-        ],
+        rules: &[("//app:app", &["@dx_crates//:serde"]), ("//docs:site", &[])],
     };
     for (scope, is_used) in [("//app:app", true), ("//docs:site", false)] {
         let fx = fixture_at(

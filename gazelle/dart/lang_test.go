@@ -165,7 +165,7 @@ func TestGenerateShipsRelativelyImportedPackageFiles(t *testing.T) {
 		if r.Kind() == MetadataKind || r.Kind() == LibraryKind {
 			continue
 		}
-		if got := common.MustAs[common.ImportSet](result.Imports[i]).Names; strings.Join(got, ",") != "greet" {
+		if got := common.RefRoots(common.MustAs[common.RefImportSet](result.Imports[i]).Refs); strings.Join(got, ",") != "greet" {
 			t.Errorf("%s imports %v, want the library that ships lib/src/a.dart", r.Name(), got)
 		}
 	}

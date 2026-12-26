@@ -62,13 +62,15 @@ type entry struct {
 	name    string
 	main    string
 	srcs    []string
-	imports []string
+	imports []common.ImportRef
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	fail := func(format string, a ...any) {
 		rep.Fail(common.InPackage(args.Rel), "dart: "+args.Rel+": "+format, a...)
 	}
+	owners := common.FileOwners(args, kinds)
+	rep.Adopt(adoption(args, owners))
 	hasPubspec := false
 	for _, f := range args.RegularFiles {
 		if f == pubManifestFile {
@@ -116,14 +118,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		libFiles[f] = true
 	}
 
-	scan := func(files []string, isLib, isTest bool) (pkgs, extra []string) {
-		seenPkg := map[string]bool{}
-		addPkg := func(name string) {
-			if !seenPkg[name] {
-				seenPkg[name] = true
-				pkgs = append(pkgs, name)
-			}
-		}
+	scan := func(files []string, isLib, isTest bool) (refs []common.ImportRef, extra []string) {
 		ships := make(map[string]bool, len(files))
 		for _, f := range files {
 			ships[f] = true
@@ -152,8 +147,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 						continue
 					}
 					if name == spec.Name {
-						if !isLib {
-							addPkg(name)
+						if public := path.Join(libDir, strings.TrimPrefix(d.URI, packageScheme+name+"/")); !isLib || libFiles[public] && !ships[public] {
+							refs = append(refs, common.ImportRef{Spec: d.URI, Root: name})
 						}
 						continue
 					}
@@ -165,7 +160,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 						fail("%s imports package:%s, which %s does not declare; add it to %s", file, name, pubManifestFile, where)
 						continue
 					}
-					addPkg(name)
+					refs = append(refs, common.ImportRef{Spec: d.URI, Root: name})
 				case strings.Contains(d.URI, ":"):
 					fail("%s: unsupported URI %q; only dart:, package: and relative URIs are supported", file, d.URI)
 				default:
@@ -174,8 +169,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 					case strings.HasPrefix(target, "../") || target == "..":
 						fail("%s: %s %q leaves the package", file, d.Kind, d.URI)
 					case ships[target]:
-					case !isLib && libFiles[target]:
-						addPkg(spec.Name)
+					case libFiles[target]:
+						refs = append(refs, common.ImportRef{Spec: path.Join(args.Rel, target), Root: spec.Name})
 					case !onDisk[target] && genOuts[target]:
 						ships[target] = true
 						extra = append(extra, target)
@@ -195,9 +190,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				}
 			}
 		}
-		sort.Strings(pkgs)
 		sort.Strings(extra)
-		return pkgs, extra
+		return refs, extra
 	}
 
 	libKind, testKind := LibraryKind, TestKind
@@ -206,17 +200,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		bin = nil
 	}
 	var entries []*entry
-	var splits map[string]bool
-	covered := false
 	if len(lib) > 0 {
-		owners, srcs := common.FileOwners(args, kinds), lib
-		if _, elsewhere := splitLibraries(owners, lib, libKind, spec.Name); !elsewhere {
-			srcs = owners.Left(lib, libKind, spec.Name)
-		}
-		pkgs, gen := scan(srcs, true, false)
-		splits, covered = splitLibraries(owners, common.UnionStrings(lib, gen), libKind, spec.Name)
-		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(srcs, gen), imports: pkgs})
+		srcs := leftForLibrary(owners, lib, spec.Name)
+		refs, gen := scan(srcs, true, false)
+		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(srcs, leftForLibrary(owners, gen, spec.Name)), imports: refs})
 	}
+	handNamed := handNamedMains(args)
 	var binSrcs, testSrcs []string
 	for _, f := range bin {
 		if path.Dir(f) != "bin" {
@@ -234,20 +223,26 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		name := strings.TrimSuffix(path.Base(f), ".dart")
 		if len(lib) > 0 && name == spec.Name {
-			name += "_bin"
+			name += binarySuffix
+		}
+		if handNamed[f] || owners.Unread(BinaryKind, name) {
+			continue
 		}
 		files := append([]string{f}, binSrcs...)
-		pkgs, gen := scan(files, false, false)
-		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: common.UnionStrings(binSrcs, gen), imports: pkgs})
+		refs, gen := scan(files, false, false)
+		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: common.UnionStrings(binSrcs, gen), imports: refs})
 	}
 	for _, f := range test {
 		if !isTestFile(f) {
 			continue
 		}
 		name := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(f, "test/"), ".dart"), "/", "_")
+		if handNamed[f] || owners.Unread(testKind, name) {
+			continue
+		}
 		files := append([]string{f}, testSrcs...)
-		pkgs, gen := scan(files, false, true)
-		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: common.UnionStrings(testSrcs, gen), imports: pkgs})
+		refs, gen := scan(files, false, true)
+		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: common.UnionStrings(testSrcs, gen), imports: refs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -264,7 +259,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		claims = append(claims, claim)
 	}
 	owns := func(r *rule.Rule) bool {
-		return r.Kind() != MetadataKind && !(r.Kind() == libKind && splits[r.Name()])
+		return r.Kind() != MetadataKind && (r.Name() == spec.Name || generatedProgram(args, r) || !hasSource(args, r))
 	}
 	left := common.WithoutStale(args, kinds, owns)
 	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claims)); checkErr != nil {
@@ -277,9 +272,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			continue
 		}
 		if e.kind == libKind {
+			if len(e.srcs) == 0 && common.ExistingRule(args.File, MetadataKind, MetadataName) == nil {
+				continue
+			}
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
-			if covered {
+			if len(e.srcs) == 0 {
 				continue
 			}
 		}
@@ -293,7 +291,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			r.SetAttr("srcs", e.srcs)
 		}
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
+		result.Imports = append(result.Imports, wrapRefs(e.imports))
 	}
 	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
 }
@@ -310,18 +308,4 @@ func writtenMetadata(file *rule.File) []*rule.Rule {
 		return nil
 	}
 	return []*rule.Rule{newMetadata(existing.AttrString("package_name"))}
-}
-
-func splitLibraries(owners *common.Owners, files []string, kind, conventional string) (others map[string]bool, held bool) {
-	others, held = make(map[string]bool), owners.Unread(kind, conventional)
-	for _, file := range files {
-		names, unnamed := owners.Names(file, kind)
-		held = held || unnamed
-		for _, name := range names {
-			others[name] = true
-		}
-	}
-	own := others[conventional]
-	delete(others, conventional)
-	return others, !own && (held || len(others) > 0)
 }

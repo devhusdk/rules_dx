@@ -15,6 +15,7 @@ exports_files(
 go_library(
     name = "dart",
     srcs = [
+        "adopt.go",
         "doc.go",
         "generate.go",
         "lang.go",

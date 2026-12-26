@@ -18,7 +18,7 @@
 	"quality": {
 		"bzl": "kubernetes/private/quality:kubernetes.bzl",
 		"defaults": {
-			"format": [],
+			"format": ["prettier"],
 			"lint": ["helm", "trivy_config", "typos"],
 			"typecheck": ["schema_check"]
 		},

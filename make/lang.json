@@ -18,7 +18,7 @@
 	"quality": {
 		"bzl": "make/private/quality:make.bzl",
 		"defaults": {
-			"format": [],
+			"format": ["mbake"],
 			"lint": ["checkmake", "typos"],
 			"typecheck": []
 		},

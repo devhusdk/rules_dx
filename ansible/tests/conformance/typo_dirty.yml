@@ -1,0 +1,7 @@
+---
+- name: Typo play
+  hosts: all
+  tasks:
+    - name: Print a message
+      ansible.builtin.debug:
+        msg: teh message

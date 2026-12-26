@@ -12,7 +12,6 @@ visibility(["//core/quality/tests"])
 _OPT_IN = "opt-in family with no curated defaults"
 
 LINT_DEBT = {
-    "ansible": _OPT_IN,
     "asciidoc": _OPT_IN,
     "csharp": _OPT_IN,
     "css": _OPT_IN,

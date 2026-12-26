@@ -24,6 +24,12 @@ dockerfile_library(
     tags = ["manual"],
 )
 
+dockerfile_library(
+    name = "format_dirty",
+    srcs = ["format_dirty.Dockerfile"],
+    tags = ["manual"],
+)
+
 check_tools_tests(
     name = "own_checks",
     only_classes = ["dockerfile"],
@@ -45,8 +51,6 @@ dx_conformance_suite(
         "cross_test": "dockerfile has no binary rule",
         "empty_test": "dockerfile has no test rule",
         "fail_test": "dockerfile has no test rule",
-        "format_error_test": "dockerfile has no formatter",
-        "format_test": "dockerfile has no formatter",
         "identical_test": "dockerfile has only lint and format; nothing is built",
         "lock_test": "dockerfile has no package manager",
         "pass_test": "dockerfile has no test rule",
@@ -55,6 +59,8 @@ dx_conformance_suite(
     passing_test = ":conformance",
     quality = {
         "clean": ":conformance",
+        "format_dirty": ":format_dirty",
+        "format_source": "format_dirty.Dockerfile",
         "lint_dirty": ":lint_dirty",
         "lint_line": 2,
         "lint_rule": "DL4006",

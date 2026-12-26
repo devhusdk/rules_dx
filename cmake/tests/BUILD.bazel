@@ -38,7 +38,7 @@ failure_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
+        "format": ["cmake"],
         "lint": [
             "cmake",
             "text",

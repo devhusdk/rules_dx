@@ -204,6 +204,11 @@ alias(
 )
 
 alias(
+    name = "rust_test_browser",
+    actual = "//rust/private/toolchain:test_browser",
+)
+
+alias(
     name = "toolchain_linker_preference",
     actual = "@rules_rust//rust/settings:toolchain_linker_preference",
 )

@@ -76,7 +76,7 @@
       "startup:windows --output_user_root=C:/bz",
       "startup:windows --windows_enable_symlinks"
     ],
-    "reason": "The rules_dx tests need short paths and symlinks on Windows. Bazel reads startup flags only from the user's own rc files, and dx names the flag when a path is too long."
+    "reason": "Symlinks need Developer Mode or a user right on Windows, and the output root is a directory at the root of a drive. The user of the machine chooses both, as the Windows page shows."
   },
   {
     "flags": [
@@ -92,7 +92,7 @@
       "coverage:macos --copt=-fno-profile-instr-generate",
       "coverage:macos --copt=-fno-coverage-mapping"
     ],
-    "reason": "Apple Clang profiles cannot merge with those of the LLVM that the Rust test wrappers here use."
+    "reason": "A Rust test with C++ code linked in writes one profile for both compilers, and on macOS their profile versions differ. No run has shown yet that such a test works without these flags, see https://github.com/devhusdk/rules_dx/issues/20568."
   },
   {
     "config": "bb",

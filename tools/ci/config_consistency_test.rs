@@ -4,7 +4,8 @@ extern crate alloc;
 mod tests {
     use alloc::collections::{BTreeMap, BTreeSet};
     use configparser::ini::Ini;
-    use dx_path::state::{LOCAL_DIR, PRESET};
+    use core::cell::RefCell;
+    use dx_path::state::{LOCAL_DIR, PRESET, REMOTE_CACHE_RC, USER_BAZELRC};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
     use starlark_syntax as _;
@@ -277,19 +278,32 @@ mod tests {
         found
     }
 
-    fn rc_lines(bazelrc: &str) -> Vec<Line> {
+    fn load_root(bazelrc: &str) -> (Vec<Line>, Vec<String>) {
         let workspace = Path::new(WORKSPACE);
         let preset = preset_text();
+        let per_user = [
+            workspace.join(USER_BAZELRC),
+            workspace.join(LOCAL_DIR).join(REMOTE_CACHE_RC),
+        ];
+        let unknown = RefCell::new(Vec::new());
         let read = |path: &Path| {
             if path == workspace.join(".bazelrc") {
                 Some(bazelrc.to_owned())
             } else if path == workspace.join(PRESET) {
                 Some(preset.clone())
             } else {
+                if !per_user.iter().any(|own| own == path) {
+                    unknown.borrow_mut().push(dx_path::posix(path));
+                }
                 None
             }
         };
-        load_rc(&|_| None, workspace, &read, false, &[])
+        let lines = load_rc(&|_| None, workspace, &read, false, &[]);
+        (lines, unknown.into_inner())
+    }
+
+    fn rc_lines(bazelrc: &str) -> Vec<Line> {
+        load_root(bazelrc).0
     }
 
     fn workspace_rc() -> Vec<Line> {
@@ -470,7 +484,11 @@ mod tests {
         let set = root_flags(bazelrc);
         let mut configs = BTreeSet::new();
         let mut flags = BTreeSet::new();
-        let mut problems = Vec::new();
+        let mut problems: Vec<String> = load_root(bazelrc)
+            .1
+            .iter()
+            .map(|path| format!("imports a file this test does not read: {path}"))
+            .collect();
         for entry in listed.as_array().expect("a list of reasons") {
             let named = listed_names(entry, "config");
             let given = listed_names(entry, "flags");
@@ -531,7 +549,7 @@ mod tests {
             "{shared} left the preset"
         );
         let bazelrc = format!(
-            "try-import %workspace%/{PRESET}\n{shared}\nbuild:windows --a=1\nbuild --b --c\ntest:own --d\ntest:other --e\n"
+            "try-import %workspace%/{PRESET}\ntry-import %workspace%/{USER_BAZELRC}\ntry-import %workspace%/{LOCAL_DIR}/{REMOTE_CACHE_RC}\ntry-import %workspace%/tools/more.bazelrc\n{shared}\nbuild:windows --a=1\nbuild --b --c\ntest:own --d\ntest:other --e\n"
         );
         let listed = serde_json::json!([
             {"flags": ["build --b", "build --gone"], "reason": "why"},
@@ -543,6 +561,7 @@ mod tests {
         assert_eq!(
             root_flag_problems(&bazelrc, &listed),
             [
+                "imports a file this test does not read: /workspace/tools/more.bazelrc",
                 r#"needs a reason: {"flags":["build --b"],"reason":" "}"#,
                 "listed twice: build --b",
                 r#"needs either config or flags: {"reason":"why"}"#,

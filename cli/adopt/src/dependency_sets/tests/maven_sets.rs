@@ -1,8 +1,8 @@
-use super::{registry, try_registry, two_uv};
+use super::{registry, resolve, try_registry, two_uv};
 use crate::dependency_sets::validation::MAVEN_PACKAGE_CHARSET;
 use crate::dependency_sets::{
     DependencySetsError, Ecosystem, Registry, ResolvedSet, check_backend_settings,
-    check_lock_ready, maven_resolver_set, resolve,
+    check_lock_ready, maven_resolver_set,
 };
 use std::fs;
 

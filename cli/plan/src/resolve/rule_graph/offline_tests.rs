@@ -230,3 +230,45 @@ fn a_missing_repository_is_blamed_on_an_excluded_folder_only_when_all_else_loads
         }
     }
 }
+
+#[test]
+fn only_excluded_folders_that_miss_a_repository_are_named() {
+    let workspace = tempdir("dx-resolve-offline-hint-");
+    for (file, text) in [
+        ("app/BUILD.bazel", ""),
+        ("app/a.py", ""),
+        ("app/loose.py", ""),
+        ("syntax/BUILD.bazel", "# dx:exclude\n"),
+        ("fetch/BUILD.bazel", "# dx:exclude\n"),
+    ] {
+        write(workspace.path(), file, text).unwrap();
+    }
+    let missing = "no such package '@@rules_x+//': download is disabled";
+    let syntax = "ERROR: package contains errors: syntax\n";
+    let fetch = format!("ERROR: error loading package 'fetch': {missing}\n");
+    let partial = |stderr: &str, rules: &[String]| QueryResult {
+        code: Some(KEEP_GOING_PARTIAL),
+        stderr: stderr.as_bytes().to_vec(),
+        ..FakeQuery::graph(rules)
+    };
+    let owner = [graph_rule("//app:app", &["//app:a.py"], &[])];
+    let unnamed = partial(&format!("ERROR: {missing}\n"), &owner);
+    let excluded = partial(&format!("{syntax}{fetch}"), &[]);
+    let rest = partial("ERROR: something else\n", &[]);
+    let named = partial(&format!("{syntax}{fetch}"), &owner);
+    for (case, scope, answers) in [
+        ("the scope", "app/a.py", vec![unnamed, excluded, rest]),
+        ("a package", "app/loose.py", vec![named]),
+    ] {
+        let fake = FakeQuery::new(answers);
+        assert_eq!(
+            resolve_offline(&strings(&[scope]), &tree(workspace.path()), &fake, &[])
+                .map(|found| found.resolved.targets),
+            Err(UsedRepositoriesError::DownloadNeeded {
+                excluded: strings(&["//fetch/..."]),
+                repositories: strings(&["@@rules_x+"]),
+            }),
+            "{case}"
+        );
+    }
+}

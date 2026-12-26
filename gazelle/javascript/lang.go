@@ -270,6 +270,14 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 		return language.GenerateResult{}
 	}
 
+	owners := common.FileOwners(args, javascriptKinds)
+	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
+		kind := libraryKind
+		if p.Test {
+			kind = testKind
+		}
+		return owners.Hidden(p.Src, kind, p.Name)
+	})
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for i := range plans {
 		p := &plans[i]
@@ -345,7 +353,7 @@ func hasTypeScript(files []string) bool {
 func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		data := r.AttrStrings("data")
-		return common.RunsMain(r, p.Src) && (IsEntryFile(p.Src) || len(data) == 1 && common.IsLibraryLabel(file, libraryKind, p, data[0]))
+		return common.RunsMain(file, r, p.Src) && (IsEntryFile(p.Src) || len(data) == 1 && common.IsLibraryLabel(file, libraryKind, p, data[0]))
 	}
 }
 

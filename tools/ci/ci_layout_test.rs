@@ -372,6 +372,13 @@ mod tests {
                 }
             }
         }
+        let landing = &document["jobs"]["landing"];
+        assert!(!names_app_secret(landing), "landing runs merged code");
+        assert!(landing.get("environment").is_none());
+        assert_eq!(
+            *granted(&document, landing),
+            serde_json::json!({"contents": "read"})
+        );
         assert!(on_branch > 0, "no job builds the branch");
         assert!(with_key > 0, "no job holds the App's key");
     }

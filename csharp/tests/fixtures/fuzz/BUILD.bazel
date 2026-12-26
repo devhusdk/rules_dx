@@ -4,6 +4,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
 load("@rules_dx//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//csharp:defs.bzl", "csharp_fuzz_test", "csharp_library")
 load("//dotnet/private:sharpfuzz_check.bzl", "dx_sharpfuzz_transitive_test")
 load("//rust:defs.bzl", "rust_test")
@@ -128,7 +129,10 @@ dx_runner_attr_test(
     name = "args_fuzz_attrs",
     expected = {
         "args": ["-max_total_time=1"],
-        "tags": ["dx-fuzz"],
+        "tags": [
+            "dx-fuzz",
+            "dx-has-checks",
+        ],
     },
     runner = "args_fuzz",
 )
@@ -154,6 +158,16 @@ dx_runner_attr_test(
         "$(rootpath :parse_fuzz)",
     ]},
     runner = "parse_fuzz_run",
+)
+
+check_results_tests(
+    name = "parse_fuzz_checks",
+    families = {
+        "format": [],
+        "lint": [],
+        "typecheck": [],
+    },
+    owner = "parse_fuzz",
 )
 
 real_source_target(

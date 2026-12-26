@@ -206,9 +206,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		bin = nil
 	}
 	var entries []*entry
+	var splits map[string]bool
+	covered := false
 	if len(lib) > 0 {
-		pkgs, gen := scan(lib, true, false)
-		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(lib, gen), imports: pkgs})
+		owners, srcs := common.FileOwners(args, kinds), lib
+		if _, elsewhere := splitLibraries(owners, lib, libKind, spec.Name); !elsewhere {
+			srcs = owners.Left(lib, libKind, spec.Name)
+		}
+		pkgs, gen := scan(srcs, true, false)
+		splits, covered = splitLibraries(owners, common.UnionStrings(lib, gen), libKind, spec.Name)
+		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(srcs, gen), imports: pkgs})
 	}
 	var binSrcs, testSrcs []string
 	for _, f := range bin {
@@ -256,12 +263,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		claims = append(claims, claim)
 	}
-	handwritten := map[string]bool{}
-	if len(lib) > 0 {
-		handwritten[handwrittenLibrary(args.File, entries[0])] = true
-	}
 	owns := func(r *rule.Rule) bool {
-		return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()])
+		return r.Kind() != MetadataKind && !(r.Kind() == libKind && splits[r.Name()])
 	}
 	left := common.WithoutStale(args, kinds, owns)
 	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claims)); checkErr != nil {
@@ -276,7 +279,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if e.kind == libKind {
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
-			if handwrittenLibrary(args.File, e) != "" {
+			if covered {
 				continue
 			}
 		}
@@ -309,17 +312,16 @@ func writtenMetadata(file *rule.File) []*rule.Rule {
 	return []*rule.Rule{newMetadata(existing.AttrString("package_name"))}
 }
 
-func handwrittenLibrary(file *rule.File, e *entry) string {
-	if file == nil {
-		return ""
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != e.kind || r.Name() == e.name {
-			continue
-		}
-		if slices.ContainsFunc(common.LocalSources(file, r, "srcs"), func(src string) bool { return slices.Contains(e.srcs, src) }) {
-			return r.Name()
+func splitLibraries(owners *common.Owners, files []string, kind, conventional string) (others map[string]bool, held bool) {
+	others, held = make(map[string]bool), owners.Unread(kind, conventional)
+	for _, file := range files {
+		names, unnamed := owners.Names(file, kind)
+		held = held || unnamed
+		for _, name := range names {
+			others[name] = true
 		}
 	}
-	return ""
+	own := others[conventional]
+	delete(others, conventional)
+	return others, !own && (held || len(others) > 0)
 }

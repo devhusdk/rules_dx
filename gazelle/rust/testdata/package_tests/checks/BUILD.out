@@ -42,3 +42,9 @@ rust_test(
     crate_root = "new_test.rs",
     deps = ["//lib:helpers"],
 )
+
+rust_test(
+    name = "wrapped_test",
+    srcs = ["wrapped_test.rs"],
+    deps = ["//lib:helpers"],
+)

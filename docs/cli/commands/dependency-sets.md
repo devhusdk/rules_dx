@@ -78,7 +78,7 @@ use_repo(pnpm, "pnpm")
 - `--apply` runs `bazel run @pnpm//:pnpm -- --dir <set directory> install --lockfile-only` and writes that `pnpm-lock.yaml` only. With `set:package` it runs `update <packages> --lockfile-only`.
 - A check runs `install --lockfile-only --frozen-lockfile`, writes nothing, and fails, naming the command and its exit code, when the lock is stale. A check with `set:package` is unsupported.
 - A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` fails with `offline_required`.
-- When a `.npmrc` sits beside the lock, set `npmrc = "//apps/web:.npmrc"` too, or rules_js fails with `Undeclared .npmrc file`. `dx generate --apply` sets it when it adds the hub. Every clone then needs that file, so commit it, without tokens.
+- When a `.npmrc` sits beside the lock, set `npmrc = "//apps/web:.npmrc"` too, or rules_js fails with `Undeclared .npmrc file`. `dx generate --apply` sets it when it adds the hub. Every clone then needs that file, so commit it, without tokens. When git ignores the file, dx prints a note that names it.
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
 - `dx security` reads the registry of a package from its `tarball` in the lock. A package without one comes from the registry that `.npmrc` or `pnpm-workspace.yaml` in the set directory sets for its scope, or else from npmjs.
 - dx cannot see a registry that only your own `.npmrc` or your environment sets. If you wrote the lock with one, `dx security` treats its packages as npmjs packages and can report a private package as clean. Set the registry in the `.npmrc` or `pnpm-workspace.yaml` of the set directory instead.

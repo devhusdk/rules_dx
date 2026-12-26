@@ -812,10 +812,22 @@ fn cpan_layout_names_a_snapshot_it_cannot_read() {
 #[test]
 fn luarocks_locks_become_luarocks_sets() {
     let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
-    let registry = found(module, &[]);
+    let registry = found(
+        module,
+        &[
+            ("lua/.rockspec", ""),
+            ("lua/app-1.0-1.rockspec", ""),
+            ("lua/app.rockspec.orig", ""),
+            ("lua/sub/other.rockspec", ""),
+            ("lua/tool-2.0-1.rockspec", ""),
+        ],
+    );
     let set = registry.find("rocks").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::LuaRocks);
-    assert_eq!(set.manifests, ["lua/*.rockspec"]);
+    assert_eq!(
+        set.manifests,
+        ["lua/app-1.0-1.rockspec", "lua/tool-2.0-1.rockspec"]
+    );
     assert_eq!(set.locks, ["lua/luarocks.lock.json"]);
     check_backend_settings(Path::new("."), &ResolvedSet::of(set)).unwrap();
     assert_eq!(Ecosystem::parse("luarocks"), Some(Ecosystem::LuaRocks));
@@ -825,16 +837,35 @@ fn luarocks_locks_become_luarocks_sets() {
 }
 
 #[test]
-fn a_glob_manifest_is_present_when_a_file_matches_it() {
-    let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
-    let registry = found(module, &[]);
-    let set = ResolvedSet::of(registry.find("rocks").expect("set"));
-    let scratch = dx_test_scratch::tempdir("glob_manifest");
-    fs::create_dir_all(scratch.path().join("lua")).expect("dir");
-    let missing = check_files(scratch.path(), &set, false).expect_err("no rockspec");
-    assert!(missing.to_string().contains("lua/*.rockspec"), "{missing}");
-    fs::write(scratch.path().join("lua/app-1.0-1.rockspec"), "").expect("rockspec");
-    assert_eq!(check_files(scratch.path(), &set, false), Ok(()));
+fn a_manifest_pattern_without_a_match_is_a_missing_file() {
+    for (language, extension, pattern, file) in [
+        ("bicep", "bicep", "app/*.bicep", "app/main.bicep"),
+        (
+            "lua",
+            "luarocks",
+            "app/*.rockspec",
+            "app/app-1.0-1.rockspec",
+        ),
+        ("ocaml", "opam", "app/*.opam", "app/app.opam"),
+    ] {
+        let scratch = dx_test_scratch::tempdir("manifest-pattern");
+        let root = scratch.path();
+        let module = format!(
+            "{extension} = use_extension(\"@rules_dx//{language}:extensions.bzl\", \"{extension}\")\n{extension}.lock(name = \"set\", lock = \"//app:{extension}.lock.json\")\n"
+        );
+        dx_test_scratch::write_file(root, MODULE_BAZEL, &module);
+        let checked = || {
+            let registry = load(root).expect("loads").expect("hubs");
+            check_files(root, &ResolvedSet::of(&registry.sets[0]), false)
+        };
+        let missing = checked().expect_err(pattern);
+        assert!(
+            matches!(missing, DependencySetsError::MissingFile { ref path, .. } if path == pattern),
+            "{missing}"
+        );
+        dx_test_scratch::write_file(root, file, "");
+        assert_eq!(checked(), Ok(()), "{file}");
+    }
 }
 
 #[test]

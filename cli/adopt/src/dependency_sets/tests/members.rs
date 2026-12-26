@@ -1,6 +1,7 @@
 use super::{NPM_EXT, UV_EXT};
 use crate::dependency_sets::{MODULE_BAZEL, load, locked_members};
 use dx_error::Location;
+use std::fs;
 
 struct Case {
     files: &'static [(&'static str, &'static str)],
@@ -30,7 +31,7 @@ fn a_lock_covers_the_members_its_workspace_lists() {
         Case {
             files: &[(
                 "web/pnpm-lock.yaml",
-                "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      a:\n        version: 1.0.0\n\n  '@x/ui': {}\n\n  ../shared:\n    dependencies: {}\n\npackages:\n\n  a@1.0.0:\n    resolution: {}\n",
+                "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      a:\n        specifier: 1.0.0\n        version: 1.0.0\n\n  '@x/ui': {}\n\n  ../shared:\n    dependencies: {}\n\npackages:\n\n  a@1.0.0:\n    resolution: {}\n",
             )],
             members: &[
                 "web/package.json",
@@ -192,27 +193,78 @@ fn a_lock_covers_the_members_its_workspace_lists() {
 }
 
 #[test]
-fn a_broken_uv_lock_is_an_error_and_an_absent_one_covers_nothing() {
-    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-members-");
-    let root = scratch.path();
-    drop(dx_testing::write_at(
-        root,
-        MODULE_BAZEL,
-        format!(
-            "{UV_EXT}uv.project(hub_name = \"set\", lock = \"//py:uv.lock\", pyproject = \"//py:pyproject.toml\")\n"
+fn a_file_that_lists_members_covers_nothing_only_when_it_is_absent() {
+    for (module, rel, broken) in [
+        (
+            format!(
+                "{UV_EXT}uv.project(hub_name = \"set\", lock = \"//app:uv.lock\", pyproject = \"//app:pyproject.toml\")\n"
+            ),
+            "app/uv.lock",
+            Some("version = 1\n[[package]]\nname = \"root\"\n"),
         ),
-    ));
-    let registry = load(root).expect("loads").expect("hubs");
-    let members = || locked_members(root, &registry.sets[0]);
-    assert_eq!(members(), Ok(Vec::new()));
-    drop(dx_testing::write_at(
-        root,
-        "py/uv.lock",
-        "version = 1\n[[package]]\nname = \"root\"\n",
-    ));
-    let error = members().expect_err("broken");
-    assert_eq!(
-        error.location(),
-        Some(Location::new("py/uv.lock").with_line(Some(2)))
-    );
+        (
+            format!(
+                "{NPM_EXT}npm.npm_translate_lock(name = \"set\", pnpm_lock = \"//app:pnpm-lock.yaml\")\n"
+            ),
+            "app/pnpm-lock.yaml",
+            Some("lockfileVersion: '9.0'\n<<: [\n"),
+        ),
+        (
+            tag(
+                "julia",
+                "julia",
+                "from_manifest(name = \"set\", lockfile = \"//app:Manifest.bazel.json\")",
+            ),
+            "app/Project.toml",
+            Some("name = \"a\"\n[workspace\n"),
+        ),
+        (
+            tag(
+                "dart",
+                "pub",
+                "from_lock(name = \"set\", lock = \"//app:pubspec.lock\")",
+            ),
+            "app/pubspec.yaml",
+            None,
+        ),
+        (
+            tag(
+                "haskell",
+                "cabal",
+                "lock(name = \"set\", lock = \"//app:cabal.lock.json\")",
+            ),
+            "app/cabal.project",
+            None,
+        ),
+        (
+            tag(
+                "elixir",
+                "hex",
+                "lock(name = \"set\", lock = \"//app:hex.lock.json\")",
+            ),
+            "app/mix.exs",
+            None,
+        ),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-members-");
+        let root = scratch.path();
+        drop(dx_testing::write_at(root, MODULE_BAZEL, module));
+        let registry = load(root).expect("loads").expect("hubs");
+        let members = || locked_members(root, &registry.sets[0]);
+        assert_eq!(members(), Ok(Vec::new()), "{rel}");
+        if let Some(text) = broken {
+            drop(dx_testing::write_at(root, rel, text));
+            let error = members().expect_err(rel);
+            assert_eq!(
+                error
+                    .location()
+                    .map(|at| (at.file().to_owned(), at.line().is_some())),
+                Some((rel.to_owned(), true))
+            );
+            fs::remove_file(root.join(rel)).expect("removed");
+        }
+        fs::create_dir_all(root.join(rel)).expect("directory");
+        let error = members().expect_err(rel);
+        assert_eq!(error.location(), Some(Location::new(rel)));
+    }
 }

@@ -698,7 +698,7 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         .to_string();
     assert_eq!(
         unreadable,
-        "could not read hs/cabal.project.freeze: cannot read the line \"any.safe ==0.3.20\" on line 2"
+        "invalid hs/cabal.project.freeze: cannot read the line \"any.safe ==0.3.20\" on line 2"
     );
 }
 
@@ -803,7 +803,7 @@ fn cpan_layout_names_a_snapshot_it_cannot_read() {
         let error = check_backend_settings(scratch.path(), &set).expect_err(reason);
         let message = error.to_string();
         assert!(
-            message.contains(&format!("could not read {state_path}: {reason}")),
+            message.contains(&format!("invalid {state_path}: {reason}")),
             "{message}"
         );
     }

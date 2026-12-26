@@ -1,5 +1,5 @@
 use crate::scaffold::plan::plan_init_files;
-use crate::scaffold::plan::plan_init_files_at;
+use crate::scaffold::plan::{Deployments, RELEASE_CALLER, plan_init_files_at};
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_OWNER;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PATH;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
@@ -42,7 +42,8 @@ fn init_plans_every_file() {
 
 fn paths_for(ci: CiProvider) -> Vec<String> {
     let scratch = dx_test_scratch::tempdir("dx-adopt-ci-");
-    let files = plan_init_files_at(scratch.path(), "demo", Some(ci)).expect("plans");
+    let files = plan_init_files_at(scratch.path(), "demo", Some(ci), Deployments::InBuildFiles)
+        .expect("plans");
     scratch.close().expect("cleanup");
     files.into_iter().map(|file| file.path).collect()
 }
@@ -77,12 +78,12 @@ fn ci_callers_pass_on_the_name_the_workspace_gives_rules_dx() {
         .expect("module file");
         [
             (CiProvider::Github, ".github/workflows/ci.yml"),
-            (CiProvider::Github, ".github/workflows/release.yml"),
+            (CiProvider::Github, RELEASE_CALLER),
             (CiProvider::Gitlab, ".gitlab-ci.yml"),
         ]
         .into_iter()
         .map(|(ci, path)| {
-            plan_init_files_at(root, "demo", Some(ci))
+            plan_init_files_at(root, "demo", Some(ci), Deployments::InBuildFiles)
                 .expect("plans")
                 .into_iter()
                 .find(|file| file.path == path)
@@ -105,51 +106,48 @@ fn ci_callers_pass_on_the_name_the_workspace_gives_rules_dx() {
     scratch.close().expect("cleanup");
 }
 
-#[test]
-fn release_caller_needs_a_deployment_in_the_tree() {
-    let scratch = dx_test_scratch::tempdir("dx-adopt-release-gate-");
-    let root = scratch.path();
-    let has_release = |dir: &Path| {
-        plan_init_files_at(dir, "demo", Some(CiProvider::Github))
-            .expect("plans")
-            .iter()
-            .any(|file| file.path == ".github/workflows/release.yml")
-    };
-    assert!(!has_release(root));
-    fs::write(root.join("BUILD.bazel"), "cross_deployment(name = \"x\")\n").expect("build file");
-    assert!(!has_release(root));
-    fs::write(
-        root.join("BUILD.bazel"),
-        "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"npm\")\n",
-    )
-    .expect("build file");
-    assert!(has_release(root));
-    scratch.close().expect("cleanup");
+fn plans_release(root: &Path, deployments: Deployments) -> bool {
+    plan_init_files_at(root, "demo", Some(CiProvider::Github), deployments)
+        .expect("plans")
+        .iter()
+        .any(|file| file.path == RELEASE_CALLER)
 }
 
 #[test]
-fn release_caller_counts_deploy_macros_but_not_other_deploy_rules() {
-    let scratch = dx_test_scratch::tempdir("dx-adopt-release-macro-");
-    let root = scratch.path();
-    let has_release = |dir: &Path| {
-        plan_init_files_at(dir, "demo", Some(CiProvider::Github))
-            .expect("plans")
-            .iter()
-            .any(|file| file.path == ".github/workflows/release.yml")
-    };
-    fs::write(
-        root.join("BUILD.bazel"),
-        "load(\"@rules_dx//deploy:defs.bzl\", \"consumer_archive\", \"sbom\")\n\nconsumer_archive(name = \"a\")\n\nsbom(name = \"b\")\n",
-    )
-    .expect("build file");
-    assert!(!has_release(root));
-    fs::write(
-        root.join("BUILD.bazel"),
-        "load(\"@rules_dx//deploy:defs.bzl\", \"npm_deploy\")\n\nnpm_deploy(name = \"npm\")\n",
-    )
-    .expect("build file");
-    assert!(has_release(root));
-    scratch.close().expect("cleanup");
+fn before_a_graph_exists_a_loaded_deployment_call_brings_the_release_caller() {
+    for (build, want) in [
+        ("", false),
+        ("cross_deployment(name = \"x\")\n", false),
+        (
+            "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"npm\")\n",
+            true,
+        ),
+        (
+            "load(\"@rules_dx//deploy:defs.bzl\", \"consumer_archive\", \"sbom\")\n\nconsumer_archive(name = \"a\")\n\nsbom(name = \"b\")\n",
+            false,
+        ),
+        (
+            "load(\"@rules_dx//deploy:defs.bzl\", \"npm_deploy\")\n\nnpm_deploy(name = \"npm\")\n",
+            true,
+        ),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-release-gate-");
+        dx_test_scratch::write(scratch.path(), "BUILD.bazel", build).expect("build file");
+        assert_eq!(
+            plans_release(scratch.path(), Deployments::InBuildFiles),
+            want,
+            "{build}"
+        );
+        for (known, planned) in [(Deployments::Present, true), (Deployments::Absent, false)] {
+            assert_eq!(plans_release(scratch.path(), known), planned, "{build}");
+        }
+        dx_test_scratch::write(scratch.path(), RELEASE_CALLER, "on: push\n").expect("caller");
+        assert!(
+            plans_release(scratch.path(), Deployments::Absent),
+            "{build}"
+        );
+        scratch.close().expect("cleanup");
+    }
 }
 
 #[test]
@@ -205,7 +203,7 @@ fn release_workflow_calls_the_pinned_reusable_release() {
     let files = plan_init_files("demo").expect("init plans");
     let file = files
         .iter()
-        .find(|file| file.path == ".github/workflows/release.yml")
+        .find(|file| file.path == RELEASE_CALLER)
         .expect("release scaffold");
     let uses = format!(
         "uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/.github/workflows/reusable-release.yml@{CONSUMER_WORKFLOW_PIN}"

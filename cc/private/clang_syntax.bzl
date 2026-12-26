@@ -1,13 +1,12 @@
 """Replays each C/C++/Objective-C compile action of a target with -fsyntax-only."""
 
-load("@apple_support//lib:apple_support.bzl", "apple_support")
-load("@apple_support//xcode:providers.bzl", "XcodeVersionInfo")
 load("@bazel_skylib//rules/directory:providers.bzl", "DirectoryInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_syntax_select", "nvcc_syntax_source")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_identity", "cc_toolchain_info")
+load("//cc/private/toolchain:xcode.bzl", "XCODE_REPLAY_ATTRS", "xcode_replay")
 load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
@@ -163,12 +162,6 @@ _MSVC_TIDY_DANGLING_INCLUDE_NAME_CHECKS = [
     "readability-duplicate-include",
     "modernize-deprecated-headers",
 ]
-
-def _uses_xcode(argv):
-    for arg in argv:
-        if "__BAZEL_XCODE_" in arg:
-            return True
-    return False
 
 def _toolchain_compile_env(ctx):
     cc_toolchain = cc_toolchain_info(ctx)
@@ -530,7 +523,6 @@ def _clang_syntax_impl(target, ctx):
     if target.label.repo_name != "" or not holds_workspace_source(ctx.rule.files):
         return []
 
-    xcode_config = ctx.attr._xcode_config[XcodeVersionInfo]
     headers = depset()
     if CcInfo in target:
         context = target[CcInfo].compilation_context
@@ -620,11 +612,9 @@ def _clang_syntax_impl(target, ctx):
         if driver == None:
             driver = ctx.actions.declare_file("dx_clang_syntax/%s.driver" % target.label.name)
             ctx.actions.write(output = driver, content = identity.driver)
-        base_env = toolchain_env | dict(action.env)
-        requirements = {}
-        if action.mnemonic == "ObjcCompile" or _uses_xcode(argv):
-            requirements = dict(xcode_config.execution_info())
-            base_env = base_env | apple_common.apple_host_system_env(xcode_config) | apple_common.target_apple_env(xcode_config, apple_support.platform_info_from_rule_ctx(ctx).platform)
+        replay = xcode_replay(ctx, action, toolchain_env | dict(action.env))
+        base_env = replay.env
+        requirements = replay.execution_requirements
         capture = ["--stderr", log.path, "--status", status.path, "--"]
         if identity.driver == "msvc":
             capture = ["--stdout", log.path] + capture
@@ -690,7 +680,7 @@ clang_syntax_aspect = aspect(
     requires = [cc_header_language_aspect],
     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
     toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
-    attrs = apple_support.action_required_attrs() | apple_support.platform_constraint_attrs() | {
+    attrs = XCODE_REPLAY_ATTRS | {
         "_policy": attr.label(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],

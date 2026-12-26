@@ -8,8 +8,8 @@ use crate::scaffold::editor::EditorTools;
 use crate::scaffold::entries;
 use crate::scaffold::merge::merge_owned;
 use crate::scaffold::plan::devcontainer_json;
-use crate::scaffold::plan::plan_init_files_at;
 use crate::scaffold::plan::plan_init_files_full;
+use crate::scaffold::plan::{Deployments, plan_init_files_at};
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
 use crate::scaffold::workflow::CiProvider;
 use crate::scaffold::workflow::render_consumer_caller;
@@ -161,7 +161,7 @@ fn second_apply_changes_nothing() {
         fs::read(root.join(".github/workflows/ci.yml")).expect("read"),
         ci
     );
-    let files = plan_init_files_at(root, "refresh", None).expect("plan");
+    let files = plan_init_files_at(root, "refresh", None, Deployments::InBuildFiles).expect("plan");
     let mut applied = Applied::default();
     refresh_scaffold(root, &files, &mut applied).expect("refresh");
     assert!(applied.wrote.is_empty(), "{:?}", applied.wrote);

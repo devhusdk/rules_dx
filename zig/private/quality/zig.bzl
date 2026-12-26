@@ -1,5 +1,6 @@
 """Zig real quality aspects."""
 
+load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 
@@ -22,7 +23,11 @@ TOOLS = {
     },
 }
 
+zig_carried_tools_aspect = carried_tools_aspect([Label("//zig/private:defs.bzl")], TOOLS)
+
 SHARD_SPECS = {
+    "real_zig_format": {"capability": "format", "requires": [zig_carried_tools_aspect]},
+    "real_zig_lint": {"capability": "lint", "requires": [zig_carried_tools_aspect]},
     "real_zig_typecheck": {
         "doc": "Additive Zig typecheck family aspect (zig -fno-emit-bin replay of the compile action).",
         "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,

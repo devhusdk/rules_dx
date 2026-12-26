@@ -8,5 +8,4 @@ asciidoc_library = dx_source_library(
     "asciidoc",
     ["adoc", "asciidoc", "asc"],
     "AsciiDoc",
-    tools = {"asciidoctor": Label("//javascript/private/quality/bin:asciidoctor")},
 )

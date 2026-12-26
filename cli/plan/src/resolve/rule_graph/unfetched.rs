@@ -45,7 +45,7 @@ pub(crate) fn unfetched(workspace: &Path, stderr: &[u8]) -> Unfetched {
     found
 }
 
-fn quoted_after<'line>(line: &'line str, marker: &str, end: &str) -> Option<&'line str> {
+pub(super) fn quoted_after<'line>(line: &'line str, marker: &str, end: &str) -> Option<&'line str> {
     line.split_once(marker)
         .and_then(|(_, tail)| tail.split_once(end))
         .map(|(found, _)| found)

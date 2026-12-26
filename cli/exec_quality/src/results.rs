@@ -605,17 +605,6 @@ fn whole_edit(before: &[u8], after: &[u8]) -> Option<(u64, u64, String)> {
     Some((prefix as u64, (before.len() - suffix) as u64, middle))
 }
 
-pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String>> {
-    let map: BTreeMap<String, String> = serde_json::from_slice(json).ok()?;
-    let mut inverted = BTreeMap::new();
-    for (apparent, canonical) in map {
-        if !apparent.is_empty() && !canonical.is_empty() {
-            let _unused9 = inverted.entry(canonical).or_insert(apparent);
-        }
-    }
-    Some(inverted)
-}
-
 fn name_external_repos(
     keys: &mut BTreeMap<BuildDepKey, Option<Insert>>,
     repo_mapping: RepoMapping<'_>,

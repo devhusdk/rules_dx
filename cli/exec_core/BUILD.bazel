@@ -17,6 +17,8 @@ rust_library(
         "src/failure.rs",
         "src/guidance.rs",
         "src/lib.rs",
+        "src/lock_files.rs",
+        "src/repo_mapping.rs",
     ],
     visibility = VIS_CLI + ["//tools/quality/check_coverage:__pkg__"],
     deps = all_crate_deps(normal = True) + [
@@ -49,6 +51,9 @@ rust_test(
         "src/failure.rs",
         "src/guidance.rs",
         "src/lib.rs",
+        "src/lock_files.rs",
+        "src/lock_files_tests.rs",
+        "src/repo_mapping.rs",
     ],
     coverage_lib = ":dx_exec_core",
     crate_name = "dx_exec_core",

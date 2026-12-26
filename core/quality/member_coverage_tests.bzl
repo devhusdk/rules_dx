@@ -1,12 +1,11 @@
-"""Tests that the members of a language run every tool its default policy selects."""
+"""Tests that the members of a language run every tool a policy can select for its sources."""
 
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality/testdata:all_languages.bzl", "FAMILY_MEMBERS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_MEMBER = "MEMBER")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load(":curated_defaults.bzl", "CURATED_DEFAULTS")
-load(":families/core.bzl", "BIOME_MEMBER")
+load(":families/core.bzl", "ASCIIDOCTOR_MEMBER", "BIOME_MEMBER", "DOCSTRFMT_MEMBER", "VALE_MEMBER")
 load(":families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER")
 
 visibility(["//core/quality/tests/all_languages"])
@@ -18,18 +17,34 @@ def _own(family):
 _SHARED = [BIOME_MEMBER, _own("core"), _own("text")]
 
 _BORROWED = {
-    "api_spec": _PRETTIER_REDOCLY_MEMBER,
-    "core": _own("yaml"),
-    "go_module": _own("go"),
-    "graphql": _PRETTIER_REDOCLY_MEMBER,
-    "html": _PRETTIER_REDOCLY_MEMBER,
-    "objc": _own("cc"),
-    "protobuf": _PROTOBUF_MEMBER,
+    "api_spec": [_PRETTIER_REDOCLY_MEMBER],
+    "asciidoc": [ASCIIDOCTOR_MEMBER, VALE_MEMBER],
+    "avro": [_PRETTIER_REDOCLY_MEMBER],
+    "cloudformation": [_PRETTIER_REDOCLY_MEMBER],
+    "core": [_own("yaml")],
+    "css": [_own("javascript")],
+    "dockerfile": [_PRETTIER_REDOCLY_MEMBER],
+    "gherkin": [_own("javascript")],
+    "go_module": [_own("go")],
+    "graphql": [_own("javascript")],
+    "helm": [_PRETTIER_REDOCLY_MEMBER],
+    "html": [_PRETTIER_REDOCLY_MEMBER],
+    "json": [_PRETTIER_REDOCLY_MEMBER],
+    "jupyter": [_own("python")],
+    "kubernetes": [_own("yaml")],
+    "markdown": [_PRETTIER_REDOCLY_MEMBER, VALE_MEMBER],
+    "objc": [_own("cc")],
+    "php": [_PRETTIER_REDOCLY_MEMBER],
+    "pkl": [_own("java")],
+    "protobuf": [_PROTOBUF_MEMBER],
+    "rst": [DOCSTRFMT_MEMBER, VALE_MEMBER],
+    "xml": [_PRETTIER_REDOCLY_MEMBER],
 }
 
-def _members(family):
-    """Lists the members that check the family's sources."""
-    return [_own(family)] + _SHARED + ([_BORROWED[family]] if family in _BORROWED else [])
+_MEMBERS = {
+    family: [_own(family)] + _SHARED + _BORROWED.get(family, [])
+    for family in REAL_CLASS_TO_FAMILY.values()
+}
 
 def _runs(member, capability, tool, class_id):
     """Reports whether a shard of the member runs the tool on the class for the capability."""
@@ -39,16 +54,14 @@ def _runs(member, capability, tool, class_id):
         for name in (member.shards if member.shards != None else shards)
     ])
 
-def _uncovered():
-    """Lists each default tool and class of its family that no member of the family runs it on."""
+def _uncovered(family, members):
+    """Lists each tool and class of the family that a policy can select but none of the members runs."""
     return [
         ":".join([family, capability, tool, class_id])
-        for family, defaults in CURATED_DEFAULTS.items()
-        for capability, tools in defaults.items()
-        for tool in tools
-        for class_id in REAL_ADAPTERS[tool].get(capability, [])
-        if REAL_CLASS_TO_FAMILY[class_id] == family and
-           not any([_runs(member, capability, tool, class_id) for member in _members(family)])
+        for tool, capabilities in REAL_ADAPTERS.items()
+        for capability, classes in capabilities.items()
+        for class_id in classes
+        if REAL_CLASS_TO_FAMILY[class_id] == family and not any([_runs(member, capability, tool, class_id) for member in members])
     ]
 
 def member_coverage_unit_tests(name):
@@ -56,6 +69,15 @@ def member_coverage_unit_tests(name):
         name = name,
         mode = "unit",
         checks = [
-            expect_equal("the members of each language run every default tool of its sources", _uncovered(), []),
+            expect_equal(
+                "the members of each language run every tool of its sources",
+                [gap for family, members in _MEMBERS.items() for gap in _uncovered(family, members)],
+                [],
+            ),
+            expect_equal(
+                "a list that lacks the member of an optional tool is reported",
+                _uncovered("avro", [_own("avro"), _own("text")]),
+                ["avro:format:prettier:avro"],
+            ),
         ],
     )

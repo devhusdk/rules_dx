@@ -1,9 +1,9 @@
 """Perl real quality aspects."""
 
-load("//core/quality:carried_tools.bzl", "plain_tools_aspect")
+load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
-load("//perl/private:source_specs.bzl", "PERL_PROGRAM_SPECS", "PERL_QUALITY_TOOLS", "PERL_SOURCE_SPECS")
+load("//perl/private:source_specs.bzl", "PERL_PROGRAM_SPECS", "PERL_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -22,10 +22,10 @@ TOOLS = {
 
 _KINDS = ["perl_binary", "perl_library", "perl_test"]
 
-perl_plain_tools_aspect = plain_tools_aspect(_KINDS, PERL_QUALITY_TOOLS)
+perl_carried_tools_aspect = carried_tools_aspect([Label("//perl/private:defs.bzl")], TOOLS, _KINDS)
 
 SHARD_SPECS = {
-    "real_perl_" + capability: {"capability": capability, "requires": [perl_plain_tools_aspect]}
+    "real_perl_" + capability: {"capability": capability, "requires": [perl_carried_tools_aspect]}
     for capability in ["format", "lint"]
 }
 

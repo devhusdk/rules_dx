@@ -24,7 +24,9 @@ mod tests;
 mod unfetched;
 mod unloaded;
 
-pub use direct_inputs::direct_inputs;
+pub use direct_inputs::{
+    UsedRepositories, UsedRepositoriesError, Visit, direct_inputs, used_repositories,
+};
 pub use languages::languages_in_scope;
 pub use platform_rounds::{PlatformRound, platform_rounds};
 pub(crate) use scope::is_pattern;

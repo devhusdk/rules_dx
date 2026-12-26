@@ -387,13 +387,6 @@ fn find_unused_in_graph(
     }))
 }
 
-fn go_repo_name(module: &str) -> String {
-    let (host, rest) = module.split_once('/').unwrap_or((module, ""));
-    let mut parts: Vec<&str> = host.split('.').collect();
-    parts.reverse();
-    underscored(&format!("{}/{rest}", parts.join(".")).replace('.', "_")).to_lowercase()
-}
-
 fn named_in_deps(
     target: &ResolvedTarget,
     eco: Language,
@@ -414,7 +407,7 @@ fn named_in_deps(
         .into_iter()
         .filter(|dep| {
             let key = if target.set.ecosystem == Ecosystem::Go {
-                go_repo_name(&dep.name)
+                dx_gomod::repository_name(&dep.name)
             } else {
                 underscored(&dep.name.to_lowercase())
             };
@@ -724,7 +717,7 @@ pub(super) fn emit_json(out: &mut dyn Write, unused: &[Unused]) -> Result<(), i3
 mod tests {
     use super::*;
     use crate::test_env::NoBazel;
-    use dx_adopt::dependency_sets::{DependencySet, DependencySetsError};
+    use dx_adopt::dependency_sets::{DependencySet, DependencySetsError, RepoHub};
     use dx_adopt::lock_hubs;
     use dx_error::ErrorKind;
     use dx_plan::resolve::QueryResult;
@@ -803,6 +796,7 @@ mod tests {
                 scopes: Vec::new(),
                 repository: None,
                 unread: None,
+                hub: RepoHub::default(),
             }),
             request: Selection::Full,
         }

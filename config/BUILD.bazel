@@ -2,7 +2,6 @@ load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "st
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
-load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,8 +11,8 @@ load(":cross_tests.bzl", "cross_tests_flag")
 load(":cross_tests_tests.bzl", "cross_tests_tests")
 load(":settings_tests.bzl", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
-load(":tool_defaults.bzl", "TOOL_DEFAULTS")
-load(":tool_flag.bzl", "TOOL_FALLBACKS", "TOOL_HOSTED_JARS", "quality_tool_flag")
+load(":tool_defaults.bzl", "HELPER_DEFAULTS", "TOOL_DEFAULTS", "TOOL_FALLBACKS")
+load(":tool_flag.bzl", "TOOL_HOSTED_JARS", "quality_helper", "quality_tool_flag", "resolved_quality_tool")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -141,12 +140,17 @@ filegroup(
 ]
 
 [
+    quality_helper(name = name)
+    for name in HELPER_DEFAULTS
+]
+
+[
     filegroup(name = "no_" + name.removeprefix("tool_"))
     for name in TOOL_FALLBACKS
 ]
 
 [
-    dx_quality_tool(
+    resolved_quality_tool(
         name = name + "_fallback",
         binary = binary,
     )
@@ -159,7 +163,7 @@ dx_unavailable_tool(
     tool = "off_tool",
 )
 
-dx_quality_tool(
+resolved_quality_tool(
     name = "off_tool",
     binary = ":off_tool_stub",
 )
@@ -177,6 +181,16 @@ alias(
 alias(
     name = "workspace_clippy_toml",
     actual = "@dx_workspace//:clippy_config",
+)
+
+alias(
+    name = "nested_clippy_configs",
+    actual = "@rules_rust//rust/settings:nested_clippy_configs",
+)
+
+alias(
+    name = "workspace_nested_clippy_configs",
+    actual = "@dx_workspace//:nested_clippy_configs",
 )
 
 alias(

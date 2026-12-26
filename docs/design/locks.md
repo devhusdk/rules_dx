@@ -52,6 +52,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 - `inputs` maps the manifest, state and source files to their sha256, and each file of the hub's `toolchain_inputs` too. The cabal hub names `@rules_dx//haskell:ghc_version`, written from `haskell/pins.json`: the GHC version, and the target triple and boot packages of the GHC of each platform, because they fix what the solve takes. A GHC bump or a new platform therefore makes every cabal lock stale. The composer hub names `@rules_dx//php:php_version`, the pinned PHP version, because the solve only takes releases that run on it.
 - A cabal lock is solved once per platform that has a GHC, in one run on any host. The lock tool gives cabal the target triple and the boot packages of the platform from `haskell/pins.json`, and each solve starts from the versions the earlier ones chose. A CPAN lock is read from `cpanfile.snapshot`, so it is the same on every host, but the snapshot holds the prerequisites `carton install` found on one platform: a distribution's `Makefile.PL` can choose them by running Perl code.
 - A swiftpm lock is also stale when a package has no `swift_c_standard` or `swift_cxx_standard`. Both are `null` for a package that declares none. The hub refuses such a lock, and the lock step resolves the package again.
+- An fpm lock is stale in the same way when a package has no `fpm_source_dir`, the `source-dir` of the `[library]` table in its `fpm.toml` or `src`. `provides` names the modules that the sources in that directory declare.
 - `provides` lists a package's import names. `dev` marks a development-only package. `extra` holds other ecosystem data.
 - `packages` is sorted by `name` and keys are sorted: the same inputs and registry state give the same bytes.
 
@@ -100,8 +101,8 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 ## Imports
 
-- Gazelle resolves a third-party import through the lock of the nearest set at or above it.
-- `# gazelle:dx_external` names a lock elsewhere, renames a hub or turns an ecosystem off.
+- Extension tags in `MODULE.bazel` name locks and hubs. An import resolves through the extension's default hub, then the nearest lock at or above it, then the other hubs. Two hubs at one step fail, as does a default hub without a lock when another has the import.
+- `# gazelle:dx_external` chooses a lock or turns an ecosystem off.
 - `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
 - `imports` is `name` otherwise, and the language's Gazelle code maps an import to a package name.
 - `cabal` is `name` without a mapping, because a solver plan has no module names. A Hackage import needs `# gazelle:resolve haskell`.

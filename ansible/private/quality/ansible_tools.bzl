@@ -32,5 +32,6 @@ TOOLS = [
                 unsupported = LANGS["ansible"]["unsupported"],
             ),
         ],
+        unsafe_fixes = True,
     ),
 ]

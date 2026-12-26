@@ -1,0 +1,7 @@
+load("@rules_dx//core:defs.bzl", "cue_library")
+
+cue_library(
+    name = "cue",
+    srcs = ["schemas/a.cue"],
+    visibility = ["//visibility:public"],
+)

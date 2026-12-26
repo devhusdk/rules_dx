@@ -4,7 +4,7 @@ load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "PYTHON_VERSION", "SHORT_RUN_JVM_FLAGS")
 
-visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//deploy/private/release", "//tools/ci", "//tools/prebuilt"])
+visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//deploy/private/release", "//julia/private/runtime", "//tools/ci", "//tools/prebuilt", "//tools/testing/subcommands"])
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 
@@ -35,6 +35,8 @@ _OCAML = ["linux_arm64", "linux_x86_64", "macos_arm64"]
 _LDC = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
 
 _HASKELL = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
+
+_JULIA = ["linux_arm64", "linux_x86_64"]
 
 def _jar(name, source, main_class, jvm_flags = [], prebuilt = False):
     return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-any.jar", platforms = ["any"], fallbacks = {}, main_class = main_class, jvm_flags = jvm_flags, prebuilt = prebuilt, job = "jars")
@@ -127,6 +129,12 @@ DX_SUBCOMMANDS = {
     "symbols_split": "@rules_dx//deploy/private/symbols:symbols_split",
 } | _DOCS_SUBCOMMANDS | _LOCK_SUBCOMMANDS
 
+SUBCOMMAND_BINARIES = DX_SUBCOMMANDS | {"starlark_api": "@rules_dx//tools/docs/starlark:starlark_api"}
+
+SUBCOMMAND_TARGETS = ["{}={}".format(name, Label(binary).name) for name, binary in SUBCOMMAND_BINARIES.items()]
+
+SUBCOMMAND_PACKAGES = sorted({"//{}:__pkg__".format(Label(binary).package): None for binary in SUBCOMMAND_BINARIES.values()})
+
 DX_ARGV0_TOOLS = {
     "ghc_musl": "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",
     "msvc_lib": "@rules_dx//rust/private/tools/msvc_paths:msvc_lib",
@@ -144,6 +152,7 @@ TOOLS = {
     "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main", licenses = ["//lua/private:lua_LICENSE.txt", "@dx_luafilesystem//:LICENSE"]),
     "quality_exec": _tool("quality_exec", "@rules_dx//core/quality/exec:quality_exec", notice = True),
     "buf_diff": _tool("buf_diff", "@rules_dx//core/quality/tools/diff:buf_diff", notice = True),
+    "quality_schema_check": _tool("quality_schema_check", "@rules_dx//core/quality/schema_check:quality_schema_check", notice = True),
     "quality_markdown": _tool("quality_markdown", "@rules_dx//core/quality/markdown:quality_markdown", notice = True),
     "quality_notebook": _tool("quality_notebook", "@rules_dx//core/quality/notebook:quality_notebook", notice = True),
     "quality_xml": _tool("quality_xml", "@rules_dx//core/quality/tools/xml:quality_xml", notice = True),
@@ -172,8 +181,8 @@ TOOLS = {
     "tree_sitter_pkl": _library("tree_sitter_pkl", "tree-sitter-pkl.dll", "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll"),
     "tree_sitter_dylib": _library("tree_sitter", "libtree-sitter.dylib", "@jvm_tree_sitter//:libtree-sitter.dylib", ext = ".so", platforms = ["macos_x86_64"]),
     "tree_sitter_pkl_dylib": _library("tree_sitter_pkl", "libtree-sitter-pkl.dylib", "@jvm_tree_sitter_pkl//:libtree-sitter-pkl.dylib", ext = ".so", platforms = ["macos_x86_64"]),
-    "julia_codegen": _library("julia_codegen", "libjulia-codegen.so", "@rules_dx//julia/private/runtime:libjulia_codegen", ext = ".so", role = "target", platforms = ["linux_x86_64"]),
-    "julia_internal": _library("julia_internal", "libjulia-internal.so", "@rules_dx//julia/private/runtime:libjulia_internal", ext = ".so", role = "target", platforms = ["linux_x86_64"]),
+    "julia_codegen": _library("julia_codegen", "libjulia-codegen.so", "@rules_dx//julia/private/runtime:libjulia_codegen", ext = ".so", role = "target", platforms = _JULIA),
+    "julia_internal": _library("julia_internal", "libjulia-internal.so", "@rules_dx//julia/private/runtime:libjulia_internal", ext = ".so", role = "target", platforms = _JULIA),
     "pcov": _library("pcov", "pcov.so", "@dx_php_pcov//:pcov.so", ext = ".so", role = "target", platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"]),
     "hlint": _tool("hlint", "@rules_dx//haskell/private/tools/hlint/bin:source", platforms = ["linux_arm64", "macos_arm64"], fallbacks = {}, prebuilt = True),
     "ormolu": _tool("ormolu", "@rules_dx//haskell/private/tools/ormolu/bin:source", platforms = ["linux_arm64"], fallbacks = {}, prebuilt = True),

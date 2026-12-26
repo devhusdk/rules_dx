@@ -5,11 +5,11 @@ use crate::commands::{
     clang_format_check, clang_format_fix, csharpier_check, csharpier_fix, detekt_check,
     eslint_check, eslint_fix, fantomas_check, fantomas_fix, fsharplint_check, gofumpt_check,
     gofumpt_fix, google_java_format_check, google_java_format_fix, ktfmt_check, ktfmt_fix,
-    lychee_check, markdown_check, perltidy_check, perltidy_fix, pmd_check, prettier_check,
+    listed_files_check, lychee_check, perltidy_check, perltidy_fix, pmd_check, prettier_check,
     prettier_fix, pydoclint_check, remark_check, remark_fix, ruff_check, ruff_fix,
     ruff_format_check, ruff_format_fix, rustfmt, scalafix_check, scalafix_fix, scalafmt_check,
-    scalafmt_fix, spotbugs_check, taplo_format, taplo_lint, taplo_typecheck, tombi_fix,
-    tombi_format_check, tombi_lint, ty_check, vale_check, weeder_check,
+    scalafmt_fix, spotbugs_check, taplo_format, taplo_lint, tombi_fix, tombi_format_check,
+    tombi_lint, ty_check, vale_check, weeder_check,
 };
 use crate::launch::{LaunchError, ResolvedTool};
 use std::path::Path;
@@ -89,14 +89,6 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             "taplo lint configured",
             taplo_lint(bin, &[file], taplo_toml, Path::new("/s")),
         ),
-        (
-            "taplo typecheck configured",
-            taplo_typecheck(bin, &[file], taplo_toml, None),
-        ),
-        (
-            "taplo typecheck with a schema",
-            taplo_typecheck(bin, &[file], None, Some("file:///s/schema.json")),
-        ),
         ("taplo format check", taplo_format(bin, &[file], None, true)),
         ("taplo format fix", taplo_format(bin, &[file], None, false)),
         (
@@ -110,14 +102,12 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         ("tombi fix", tombi_fix(bin, &[file], "cfg")),
         (
-            "markdown check",
-            markdown_check(
+            "listed files check",
+            listed_files_check(
                 bin,
-                &[
-                    ("doc/guide.md", Path::new("/scratch/doc/guide.md")),
-                    ("README.md", Path::new("/scratch/README.md")),
-                ],
-                &["heading-hierarchy"],
+                Path::new("/scratch"),
+                Path::new("/scratch/files.json"),
+                &["--kind", "heading-hierarchy"],
             ),
         ),
         (
@@ -494,32 +484,6 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "",
         ),
         (
-            "taplo typecheck configured",
-            vec![
-                BIN,
-                "lint",
-                "--colors=never",
-                "--no-auto-config",
-                "-c",
-                "/s/t.toml",
-                FILE,
-            ],
-            "",
-        ),
-        (
-            "taplo typecheck with a schema",
-            vec![
-                BIN,
-                "lint",
-                "--colors=never",
-                "--no-auto-config",
-                "--schema",
-                "file:///s/schema.json",
-                FILE,
-            ],
-            "",
-        ),
-        (
             "taplo format check",
             vec![
                 BIN,
@@ -581,15 +545,15 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
         ),
         ("tombi fix", vec![BIN, "format", "--offline", FILE], "cfg"),
         (
-            "markdown check",
+            "listed files check",
             vec![
                 BIN,
+                "--root",
+                "/scratch",
+                "--files",
+                "/scratch/files.json",
                 "--kind",
                 "heading-hierarchy",
-                "--source",
-                "doc/guide.md=/scratch/doc/guide.md",
-                "--source",
-                "README.md=/scratch/README.md",
             ],
             "",
         ),

@@ -46,6 +46,23 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 	}
 }
 
+func TestIsLockFile(t *testing.T) {
+	for name, want := range map[string]bool{
+		"pnpm-lock.yaml":    true,
+		"package-lock.json": true,
+		"go.sum":            true,
+		"app.opam.locked":   true,
+		"opam.lock.json":    true,
+		"package.json":      false,
+		"vcpkg.json":        false,
+		"app.opam":          false,
+	} {
+		if got := IsLockFile(name); got != want {
+			t.Errorf("IsLockFile(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestLockLookupTrimsNamespaceAndKeepsSharedProvides(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "composer.lock.json", `{"ecosystem": "composer", "packages": [
@@ -126,7 +143,7 @@ func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 				t.Errorf("%s = %q, want %q", tc.imp, labelStrings(got), tc.want)
 			}
 			directive := "dx_external " + eco + " " + lock + " " + HubName(eco) + "_tests.fixtures.my-app\""
-			if hint := ExternalElsewhere(cfg, eco, tc.imp); !strings.Contains(hint, directive) {
+			if hint := ExternalElsewhere(cfg, eco, eco, tc.imp); !strings.Contains(hint, directive) {
 				t.Errorf("hint outside the set = %q, want it to contain %q", hint, directive)
 			}
 		})

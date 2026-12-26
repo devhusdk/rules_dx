@@ -17,6 +17,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
+const rulesDxModule = "rules_dx"
+
 type ImportSet struct {
 	Names    []string
 	Optional bool
@@ -67,6 +69,7 @@ type SingleLangSpec struct {
 	MissingExternalHint func(c *config.Config, pkg, name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
+	SharedNames         bool
 	Fallback            []string
 	ImplicitDeps        []string
 	Lookups             func(pkg, name string) []string
@@ -167,11 +170,20 @@ func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []r
 	})
 }
 
+func RulesDxLabel(c *config.Config, pkg, name string) label.Label {
+	if c.ModuleToApparentName != nil {
+		if repo := c.ModuleToApparentName(rulesDxModule); repo != "" {
+			return label.New(repo, pkg, name)
+		}
+	}
+	return label.New(rulesDxModule, pkg, name)
+}
+
 func loadLabel(defs string, apparentName func(string) string) string {
 	if module, rest, ok := strings.Cut(strings.TrimPrefix(defs, "@"), "//"); ok && strings.HasPrefix(defs, "@") {
 		return "@" + apparentName(module) + "//" + rest
 	}
-	return "@" + apparentName("rules_dx") + "//" + defs
+	return "@" + apparentName(rulesDxModule) + "//" + defs
 }
 
 func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
@@ -278,6 +290,7 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
+	rememberDepended(args, l.spec.Kinds, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {
@@ -325,11 +338,10 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		names := set.Names
 		spec.Optional = func(string) bool { return set.Optional }
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
-			optional := make(map[string]bool, len(extra))
+			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
-				optional[name] = true
+				spec.Derived[name] = true
 			}
-			spec.Optional = func(name string) bool { return set.Optional || optional[name] }
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
 		}
 	}
@@ -365,6 +377,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Implicit:            l.spec.ImplicitDeps,
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
+		SharedNames:         l.spec.SharedNames,
 		Lookups:             l.spec.Lookups,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
@@ -382,7 +395,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		},
 		FailUnresolved: func(from label.Label, name string, hint string) {
 			if hint == "" && l.spec.External != "" {
-				hint = ExternalElsewhere(c, l.spec.External, name)
+				hint = ExternalElsewhere(c, l.spec.LanguageName, l.spec.External, name)
 			}
 			if hint != "" {
 				hint += "; "

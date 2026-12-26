@@ -39,19 +39,19 @@ func corpusKinds() map[string]rule.KindInfo {
 		corpusKind: {
 			MatchAttrs: []string{"name"},
 			NonEmptyAttrs: map[string]bool{
-				"markdown_srcs":     true,
-				"starlark_srcs":     true,
-				"toml_srcs":         true,
-				"json_srcs":         true,
-				"markdown_siblings": true,
+				"markdown_srcs": true,
+				"starlark_srcs": true,
+				"toml_srcs":     true,
+				"json_srcs":     true,
+				"links":         true,
 			},
 			MergeableAttrs: map[string]bool{
-				"markdown_srcs":     true,
-				"starlark_srcs":     true,
-				"toml_srcs":         true,
-				"json_srcs":         true,
-				"markdown_siblings": true,
-				"tags":              true,
+				"markdown_srcs": true,
+				"starlark_srcs": true,
+				"toml_srcs":     true,
+				"json_srcs":     true,
+				"links":         true,
+				"tags":          true,
 			},
 		},
 	}
@@ -85,14 +85,23 @@ func moduleSrcsLoads() rule.LoadInfo {
 	return rule.LoadInfo{Name: "//tools/testing:module_srcs.bzl", Symbols: []string{moduleSrcsKind}}
 }
 
-func planModuleSrcs(args language.GenerateArgs) []*rule.Rule {
-	if args.File == nil && len(args.OtherGen) == 0 || globMatchesAny(unshippedPackages(), args.Rel) {
-		return nil
+func (l *rustLang) planModuleSrcs(args language.GenerateArgs) ([]*rule.Rule, error) {
+	if args.File == nil && len(args.OtherGen) == 0 {
+		return nil, nil
 	}
 	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == moduleSrcsName }) {
-		return nil
+		return nil, nil
 	}
-	return []*rule.Rule{rule.NewRule(moduleSrcsKind, moduleSrcsName)}
+	if globMatchesAny(unshippedPackages(), args.Rel) {
+		root, err := l.cargoManifestAt(args.Config.RepoRoot, "")
+		if err != nil {
+			return nil, err
+		}
+		if root == nil || !globMatchesAny(root.workspaceMembers, args.Rel) {
+			return nil, nil
+		}
+	}
+	return []*rule.Rule{rule.NewRule(moduleSrcsKind, moduleSrcsName)}, nil
 }
 
 type corpusPlan struct {
@@ -110,10 +119,15 @@ func (l *rustLang) FinishPackage(args language.GenerateArgs) (language.GenerateR
 	if corpusEnabled(args.Config) {
 		plan = planCorpus(args)
 	}
-	if moduleSrcsEnabled(args.Config) {
-		plan.gen = append(plan.gen, planModuleSrcs(args)...)
-	}
 	common.MarkFixtureTestonly(args, plan.gen...)
+	if moduleSrcsEnabled(args.Config) {
+		gen, err := l.planModuleSrcs(args)
+		if err != nil {
+			plan.fail(common.InPackage(args.Rel), "%v", err)
+			return language.GenerateResult{}, plan.errs
+		}
+		plan.gen = append(plan.gen, gen...)
+	}
 	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, plan.gen)); err != nil {
 		plan.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}, plan.errs
@@ -133,6 +147,12 @@ func staleCorpus(args language.GenerateArgs, gen []*rule.Rule) []*rule.Rule {
 	return []*rule.Rule{rule.NewRule(corpusKind, corpusName)}
 }
 
+var ownedAttrs = map[string][]string{
+	corpusKind:     {"javascript_srcs", "jsx_srcs", "typescript_srcs", "tsx_srcs", "json_srcs", "python_srcs", "python_stub_srcs", "rust_srcs", "starlark_srcs", "toml_srcs", "markdown_srcs"},
+	"json_library": {"srcs"},
+	"toml_library": {"srcs"},
+}
+
 func planCorpus(args language.GenerateArgs) *corpusPlan {
 	plan := &corpusPlan{}
 	rel := args.Rel
@@ -150,10 +170,10 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 	}
 	fixtureOwned := map[string]bool{}
 	for _, r := range existing {
-		if r.Kind() != corpusKind || r.Name() == corpusName {
+		if r.Name() == corpusName {
 			continue
 		}
-		for _, attr := range []string{"javascript_srcs", "jsx_srcs", "typescript_srcs", "tsx_srcs", "json_srcs", "python_srcs", "python_stub_srcs", "rust_srcs", "starlark_srcs", "toml_srcs", "markdown_srcs"} {
+		for _, attr := range ownedAttrs[r.Kind()] {
 			for _, src := range r.AttrStrings(attr) {
 				if src == "" || strings.Contains(src, "*") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, ":") {
 					continue
@@ -178,7 +198,7 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 		current = rule.NewRule(corpusKind, corpusName)
 	}
 	siblingSet := map[string]bool{}
-	for _, s := range current.AttrStrings("markdown_siblings") {
+	for _, s := range current.AttrStrings("links") {
 		siblingSet[s] = true
 	}
 	localSiblings := map[string]bool{}
@@ -282,7 +302,7 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 		}
 	}
 	if len(siblings) > 0 {
-		r.SetAttr("markdown_siblings", siblings)
+		r.SetAttr("links", siblings)
 	}
 	if r.IsEmpty(corpusKinds()[corpusKind]) {
 		return plan

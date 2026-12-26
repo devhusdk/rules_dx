@@ -1,8 +1,8 @@
 use super::{advisories, advisory, packages};
 use crate::vuln::{
-    LockedPackage, REASON_GIT, REASON_PRIVATE, Unassessed, VersionScope, VulnFinding,
-    canonical_severity, exact_scope, fixes_advisory, match_packages, normalize_level,
-    parse_snapshot, version_affected, version_assess,
+    LockedPackage, PackageSource, Unassessed, VersionScope, VulnFinding, canonical_severity,
+    exact_scope, fixes_advisory, match_packages, normalize_level, parse_snapshot, version_affected,
+    version_assess,
 };
 
 #[test]
@@ -124,34 +124,68 @@ fn version_matching_uses_semver_for_cargo_npm_go_and_ranges_for_maven_nuget() {
 fn git_and_private_packages_are_incomplete_never_clean() {
     let pkgs = vec![
         LockedPackage {
-            is_git: true,
+            source: PackageSource::Git("https://example.com/dep.git".to_owned()),
             ..LockedPackage::new("cargo", "git-dep", "abc123")
         },
         LockedPackage {
-            is_private: true,
+            source: PackageSource::PrivateRegistry("https://example.com/simple".to_owned()),
             ..LockedPackage::new("npm", "internal", "0.1.0")
         },
         LockedPackage {
-            is_git: true,
+            source: PackageSource::Git("https://example.com/dep.git".to_owned()),
             ..LockedPackage::new("nuget", "git-nuget-dep", "1.0.0")
         },
         LockedPackage {
-            is_private: true,
+            source: PackageSource::PrivateRegistry("https://example.com/simple".to_owned()),
             ..LockedPackage::new("maven", "private-maven", "2.0.0")
         },
     ];
     let (findings, unassessed) = match_packages(&pkgs, &advisories());
     assert_eq!(findings, Vec::<VulnFinding>::new());
-    assert_eq!(unassessed.len(), 4);
-    assert!(unassessed.iter().any(|item| item.reason == REASON_GIT));
-    assert!(unassessed.iter().any(|item| item.reason == REASON_PRIVATE));
+    let reasons: Vec<(&str, String)> = unassessed
+        .iter()
+        .map(|item| (item.package.as_str(), item.reason.to_string()))
+        .collect();
+    let git = "comes from the Git repository https://example.com#fa139a0ca90f80656331d419576b6199"
+        .to_owned();
+    let private =
+        "comes from the private registry https://example.com#c556aac0297d8ab9a3d32deb48d2d881"
+            .to_owned();
     assert_eq!(
-        unassessed
-            .iter()
-            .filter(|item| item.reason == REASON_GIT)
-            .count(),
-        2
+        reasons,
+        [
+            ("git-dep", git.clone()),
+            ("private-maven", private.clone()),
+            ("internal", private),
+            ("git-nuget-dep", git),
+        ]
     );
+}
+
+#[test]
+fn a_query_tells_sources_apart_only_without_a_pinned_content() {
+    let reason = |query: &str, revision: Option<&str>| {
+        let package = LockedPackage {
+            revision: revision.map(str::to_owned),
+            source: PackageSource::Url(format!("https://files.example.com/x.zip?{query}")),
+            ..LockedPackage::new("uv", "x", "1.0")
+        };
+        let (_, unassessed) = match_packages(&[package], &[]);
+        let text = unassessed[0].to_string();
+        assert!(!text.contains("made-up"), "{text}");
+        text
+    };
+    let commit = "4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e";
+    for (revision, is_pinned) in [
+        (None, false),
+        (Some("main"), false),
+        (Some(commit), true),
+        (Some("sha256:aa"), true),
+        (Some("sha512-aa"), true),
+    ] {
+        let is_same = reason("repo=made-up-a", revision) == reason("repo=made-up-b", revision);
+        assert_eq!(is_same, is_pinned, "{revision:?}");
+    }
 }
 
 #[test]

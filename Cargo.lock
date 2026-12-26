@@ -802,6 +802,9 @@ dependencies = [
 [[package]]
 name = "cli_entrypoint_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "cmac"
@@ -1076,6 +1079,9 @@ dependencies = [
 [[package]]
 name = "csharp_roslyn_fixture"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "ctor"
@@ -1108,6 +1114,9 @@ dependencies = [
 [[package]]
 name = "cuda_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "curve25519-dalek"
@@ -2315,6 +2324,7 @@ name = "dx_testing"
 version = "0.0.0"
 dependencies = [
  "object",
+ "serde",
  "serde_json",
  "starlark_syntax",
 ]
@@ -4532,6 +4542,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_file_list"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "serde_json",
+]
+
+[[package]]
 name = "quality_finding"
 version = "0.0.0"
 dependencies = [
@@ -4555,7 +4573,6 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
- "thiserror 2.0.20",
  "unicode-properties",
 ]
 
@@ -4586,12 +4603,7 @@ dependencies = [
 name = "quality_plan_types"
 version = "0.0.0"
 dependencies = [
- "globset",
- "serde",
- "serde_json",
  "thiserror 2.0.20",
- "toml_edit",
- "url",
 ]
 
 [[package]]
@@ -4634,12 +4646,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_schema_check"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "jsonc-parser",
+ "jsonschema",
+ "percent-encoding",
+ "saphyr-parser",
+ "semver",
+ "serde",
+ "serde_json",
+ "toml_edit",
+ "toml_parser",
+]
+
+[[package]]
 name = "quality_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quality_tools_jvm"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quick-junit"

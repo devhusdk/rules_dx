@@ -58,15 +58,9 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     let (code, out, err) = run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
     let lock = format!("apps/rs/{}", Ecosystem::Cargo.lockfile());
-    let unowned = Ecosystem::Cargo.lockfile();
-    let mut found = findings(&out);
-    found.sort_unstable();
     assert_eq!(
-        found,
-        [
-            ("vuln/RUSTSEC-2021-0003".to_owned(), lock),
-            ("vuln/unowned-lock".to_owned(), unowned.to_owned()),
-        ],
+        findings(&out),
+        [("vuln/RUSTSEC-2021-0003".to_owned(), lock)],
         "{out}"
     );
     harness.write_source(
@@ -75,20 +69,6 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
          package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
-    let spec = format!("uncovered:{unowned}");
-    let accept = [
-        "security",
-        "--output=json",
-        "crates",
-        "--accept",
-        &spec,
-        "--reason",
-        "reviewed",
-        "--expires",
-        "2999-01-01",
-    ];
-    let (accepted, accepted_out, accepted_err) = run_with(&accept, &runner, &harness);
-    assert_eq!(accepted, 0i32, "{accepted_out}{accepted_err}");
     let (code_10, out_10, err_8) =
         run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code_10, 0i32, "{out_10}{err_8}");
@@ -168,6 +148,66 @@ fn consumer_cargo_license_comes_from_the_inventory() {
     assert_eq!(
         package_licenses(&out),
         [("smallvec".to_owned(), "MIT OR Apache-2.0".to_owned())],
+        "{out}{err}"
+    );
+    assert!(results_complete(&out), "{out}");
+}
+
+#[test]
+fn consumer_cargo_license_of_an_outside_path_crate_comes_from_its_manifest() {
+    let harness = consumer_harness(
+        "cargo-path-license",
+        "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n\
+         crate.from_cargo(name = \"one\", cargo_lock = \"//one:Cargo.lock\", cargo_toml = \"//one:Cargo.toml\")\n\
+         crate.from_cargo(name = \"two\", cargo_lock = \"//two:Cargo.lock\", cargo_toml = \"//two:Cargo.toml\")\n\
+         use_repo(crate, \"one\", \"two\")\n",
+        false,
+    );
+    for (set, license) in [("one", "MIT"), ("two", "GPL-3.0-only")] {
+        let outside = harness.temp.join("vendor").join(set);
+        fs::create_dir_all(&outside).expect("outside crate");
+        fs::write(
+            outside.join("Cargo.toml"),
+            format!("[package]\nname = \"own\"\nversion = \"1.0.0\"\nlicense = \"{license}\"\n"),
+        )
+        .expect("outside manifest");
+        harness.write_source(
+            &format!("{set}/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[dependencies]\nown = {{ path = '{}' }}\n",
+                outside.display()
+            ),
+        );
+        harness.write_source(
+            &format!("{set}/Cargo.lock"),
+            "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"own\"]\n\n[[package]]\nname = \"own\"\nversion = \"1.0.0\"\n",
+        );
+    }
+    harness.write_source("license.toml", "[distribution]\ninternal = [\"//...\"]\n");
+    let runner = clean_runner();
+    let (internal, internal_out, internal_err) =
+        run_with(&["license", "--output=json"], &runner, &harness);
+    assert_eq!(internal, 0i32, "{internal_out}{internal_err}");
+    harness.write_source("license.toml", "");
+    let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let mut found: Vec<(String, String)> = findings(&out)
+        .into_iter()
+        .map(|(rule, _)| rule)
+        .zip(
+            package_licenses(&out)
+                .into_iter()
+                .map(|(_, license)| license),
+        )
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ("license/GPL-3.0-only", "GPL-3.0-only"),
+            ("license/missing-notice-text", "MIT"),
+        ]
+        .map(|(rule, license)| (rule.to_owned(), license.to_owned())),
         "{out}{err}"
     );
     assert!(results_complete(&out), "{out}");

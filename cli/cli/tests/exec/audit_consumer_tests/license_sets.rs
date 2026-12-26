@@ -1,9 +1,11 @@
 use super::{
-    clean_runner, consumer_harness, findings, package_licenses, results_complete, run_with,
+    MANIFEST, MANIFEST_DIGEST, clean_runner, consumer_harness, findings, hub_lock,
+    package_licenses, results_complete, run_with,
 };
 use crate::test_support::{UV_LOCK, event_codes, json_events};
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
+use std::path::Path;
 
 struct LicensedSet {
     ecosystem: Ecosystem,
@@ -228,6 +230,9 @@ zig.lock(name = "zig_pkgs", lock = "//zig:zig.lock.json")"#,
 fn consumer_license_evaluates_the_packages_of_every_set() {
     let modules: Vec<&str> = LICENSED_SETS.iter().map(|set| set.module).collect();
     let harness = consumer_harness("license-sets", &format!("{}\n", modules.join("\n")), false);
+    for unused in ["apps", "services"] {
+        fs::remove_dir_all(harness.workspace.join(unused)).expect("remove unused manifests");
+    }
     for (path, text) in LICENSED_SETS.iter().flat_map(|set| set.files) {
         harness.write_source(path, text);
     }
@@ -304,9 +309,17 @@ fn consumer_security_leaves_sets_without_an_advisory_check_out() {
             .find(|set| set.ecosystem == ecosystem)
             .expect("set");
         let harness = consumer_harness("unchecked-sets", &format!("{}\n", set.module), false);
-        for &(path, text) in set.files {
-            harness.write_source(path, text);
-        }
+        let manifest = ecosystem.manifest_name().replace('*', "main");
+        let dir = Path::new(set.lock).parent().expect("folder");
+        harness.write_source(&dir.join(&manifest).to_string_lossy(), MANIFEST);
+        harness.write_source(
+            set.lock,
+            &hub_lock(
+                ecosystem,
+                &serde_json::json!({manifest: MANIFEST_DIGEST}),
+                (set.package, set.version),
+            ),
+        );
         let (code, out, err) = run_with(
             &["security", "--output=json", name],
             &clean_runner(),

@@ -1,8 +1,11 @@
 use super::{licenses_schema, security_schema};
+use crate::exception::{load_security, validate_exception, validate_package};
+use crate::license_policy::{load_licenses, validate_license_inventory};
 
 const SECURITY_TOML: &str = include_str!("../../../security.toml");
 const LICENSES_TOML: &str = include_str!("../../../license.toml");
 
+const AUDIT_DOC: &str = include_str!("../../../docs/cli/commands/audit.md");
 const CONFIG_DOC: &str = include_str!("../../../docs/cli/commands/config.md");
 
 fn validator(schema: &str) -> jsonschema::Validator {
@@ -38,6 +41,39 @@ fn an_empty_file_is_valid_and_extends_is_unknown() {
     }
 }
 
+fn toml_examples(heading: &str) -> Vec<&'static str> {
+    let section = AUDIT_DOC
+        .split("\n## ")
+        .find_map(|part| part.strip_prefix(heading)?.strip_prefix('\n'))
+        .unwrap_or_else(|| panic!("audit.md has no section {heading:?}"));
+    let examples: Vec<&str> = section
+        .split("```toml\n")
+        .skip(1)
+        .filter_map(|rest| rest.split("```").next())
+        .collect();
+    assert!(!examples.is_empty(), "{heading} has no toml example");
+    examples
+}
+
+#[test]
+fn the_audit_page_examples_load() {
+    for example in toml_examples("`security.toml`") {
+        let policy = load_security(Some(example)).unwrap_or_else(|error| panic!("{error}"));
+        for entry in &policy.packages {
+            validate_package(entry, "2026-12-25").unwrap_or_else(|error| panic!("{error}"));
+        }
+        for entry in &policy.exceptions {
+            validate_exception(entry, "2026-12-25").unwrap_or_else(|error| panic!("{error}"));
+        }
+    }
+    for example in toml_examples("`license.toml`") {
+        let policy = load_licenses(Some(example)).unwrap_or_else(|error| panic!("{error}"));
+        for entry in &policy.inventory {
+            validate_license_inventory(entry).unwrap_or_else(|error| panic!("{error}"));
+        }
+    }
+}
+
 fn table_keys(file: &str, table: &str) -> Vec<String> {
     let heading = format!("### {file} {table}");
     let section = CONFIG_DOC
@@ -68,17 +104,12 @@ fn assert_listed(file: &str, table: &str, keys: Vec<&'static str>) {
 
 #[test]
 fn config_page_lists_every_security_key() {
-    use crate::exception::{ExceptionEntry, SecurityFile, UncoveredEntry};
+    use crate::exception::{ExceptionEntry, SecurityFile};
     assert_listed("security.toml", "top level", SecurityFile::key_names());
     assert_listed(
         "security.toml",
         "`[[exception]]`",
         ExceptionEntry::key_names(),
-    );
-    assert_listed(
-        "security.toml",
-        "`[[uncovered]]`",
-        UncoveredEntry::key_names(),
     );
 }
 

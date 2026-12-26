@@ -1,7 +1,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use dx_adopt::scaffold::ScaffoldFile;
+use dx_adopt::scaffold::{Deployments, ScaffoldFile};
 use dx_adopt::{AdoptError, Applied, FileKind, Ownership, UserPatches};
 use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
@@ -130,7 +130,7 @@ pub(super) fn plan(
     fresh: bool,
     agents: &[Agent],
 ) -> Result<Vec<InitFile>, AdoptError> {
-    plan_for(root, module, fresh, agents, None)
+    plan_for(root, module, fresh, agents, None, Deployments::Absent)
 }
 
 pub(super) fn plan_for(
@@ -139,13 +139,14 @@ pub(super) fn plan_for(
     fresh: bool,
     agents: &[Agent],
     ci: Option<Ci>,
+    deployments: Deployments,
 ) -> Result<Vec<InitFile>, AdoptError> {
     let selected: Vec<&str> = agents
         .iter()
         .flat_map(|agent| agent_paths(*agent).iter().copied())
         .collect();
     let wanted = |path: &str| selected.contains(&path) || root.join(path).exists();
-    let mut scaffold = dx_adopt::plan_init_files_at(root, module, ci.map(provider))?;
+    let mut scaffold = dx_adopt::plan_init_files_at(root, module, ci.map(provider), deployments)?;
     if fresh {
         scaffold.insert(0, dx_adopt::fresh_module_file(module));
     }
@@ -838,12 +839,26 @@ mod tests {
             "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"app\")\n",
         )
         .expect("build");
+        fs::write(
+            root.join("security.toml"),
+            "#:schema ./.dx/schema/security.schema.json\n",
+        )
+        .expect("security");
         let rows = doc_rows();
-        let mut files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
-        let gitlab =
-            plan_for(root, "my_project", true, &Agent::ALL, Some(Ci::Gitlab)).expect("gitlab plan");
-        for file in gitlab {
-            if !files.iter().any(|planned| planned.path == file.path) {
+        let planned = |ci| {
+            plan_for(
+                root,
+                "my_project",
+                true,
+                &Agent::ALL,
+                ci,
+                super::Deployments::InBuildFiles,
+            )
+            .expect("plan")
+        };
+        let mut files = planned(None);
+        for file in planned(Some(Ci::Gitlab)) {
+            if !files.iter().any(|known| known.path == file.path) {
                 files.push(file);
             }
         }

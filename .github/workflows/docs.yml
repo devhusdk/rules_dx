@@ -11,7 +11,7 @@ on:
       # Why: the site has the API reference of every public .bzl file.
       - "**/*.bzl"
       # Why: dx_man writes the command flags and error codes pages from the command and code definitions.
-      - "cli/cli/src/bin_man.rs"
+      - "cli/cli/src/bin/man.rs"
       - "cli/error/src/**"
       - "cli/plan/src/**"
       - ".github/workflows/docs.yml"

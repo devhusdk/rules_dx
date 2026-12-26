@@ -5,6 +5,7 @@ mod test_filter;
 pub use run::execute_run_until;
 
 use dx_adopt::SourceTree;
+use dx_bep::Foreign;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -52,6 +53,7 @@ struct PlatformBuild {
 pub struct FinishedTests<'run> {
     pub bep: &'run Path,
     pub code: i32,
+    pub foreign: &'run Foreign,
     pub started: Instant,
     pub stopped: bool,
 }
@@ -448,7 +450,7 @@ fn launch_plan(
         err,
         failure_reports: &reports.failure,
         invocation,
-        joined: finished.is_some(),
+        joined: finished.map(|tests| tests.foreign),
         out,
         planned_reports: &reports.planned,
         query_runner,

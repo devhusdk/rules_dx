@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 exports_files([
@@ -17,4 +18,10 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
 )

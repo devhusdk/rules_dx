@@ -1,10 +1,14 @@
 """Checks where the public macros of every language put min_os, platforms, deprecation and target_compatible_with."""
 
 load("//android:defs.bzl", "android_resources")
+load("//ansible:defs.bzl", "ansible_library")
+load("//api_spec:defs.bzl", "api_spec_library")
 load("//appimage:defs.bzl", "appimage_package")
 load("//apple:defs.bzl", "apple_ios_app_test")
 load("//astro:defs.bzl", "astro_build", "astro_doc_shard", "astro_library", "astro_test")
-load("//capnproto:defs.bzl", "capnproto_rust_library")
+load("//avro:defs.bzl", "avro_library")
+load("//bicep:defs.bzl", "bicep_library")
+load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_bench", "cc_binary", "cc_fuzz_test", "cc_library", "cc_objc_library", "cc_test")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "starlark_test")
 load("//csharp:defs.bzl", "csharp_bench", "csharp_binary", "csharp_fuzz_test", "csharp_library", "csharp_test")
@@ -14,16 +18,18 @@ load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test"
 load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_library", "dart_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
-load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_rust_library")
+load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library", "flatbuffers_rust_library")
 load("//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
 load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
 load("//haskell:defs.bzl", "haskell_bench", "haskell_binary", "haskell_library", "haskell_test")
+load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_doc_shard", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_pkg_resolve", "julia_pkg_resolve_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
+load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_library", "lua_test")
 load("//mdx:defs.bzl", "mdx_build", "mdx_doc_shard", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
@@ -34,14 +40,16 @@ load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powers
 load("//python:defs.bzl", "python_bench", "python_binary", "python_fuzz_test", "python_library", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library", "qt_rust_library")
-load("//rego:defs.bzl", "rego_test")
+load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 load("//scala:defs.bzl", "scala_bench", "scala_binary", "scala_fuzz_test", "scala_library", "scala_test")
+load("//sql:defs.bzl", "sql_library")
 load("//svelte:defs.bzl", "svelte_build", "svelte_doc_shard", "svelte_library", "svelte_test")
 load("//swift:defs.bzl", "swift_bench", "swift_binary", "swift_fuzz_test", "swift_library", "swift_test")
-load("//thrift:defs.bzl", "thrift_rust_library")
+load("//terraform:defs.bzl", "terraform_library")
+load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
 load("//typescript:defs.bzl", "typescript_bench", "typescript_binary", "typescript_config", "typescript_doc_shard", "typescript_fuzz_test", "typescript_library", "typescript_playwright_test", "typescript_test")
 load("//vue:defs.bzl", "vue_build", "vue_doc_shard", "vue_library", "vue_test")
 load("//zig:defs.bzl", "zig_bench", "zig_binary", "zig_library", "zig_test")
@@ -64,20 +72,29 @@ _NEVER_BUILT = {
 
 def _takes(macro, on = "", min_os_on = [], variants = [], **kwargs):
     """Describes a macro that takes min_os and platforms: they reach its public target, or the binary that target runs, named with the suffix on. min_os alone also reaches the private targets min_os_on, where {} stands for the name. Both also reach the variants of the public target, named with these suffixes."""
-    return struct(kwargs = kwargs | {"min_os": _MIN_OS, "platforms": _PLATFORMS}, macro = macro, min_os_on = min_os_on, on = on, takes = True, variants = variants)
+    return struct(kwargs = kwargs | {"min_os": _MIN_OS, "platforms": _PLATFORMS}, macro = macro, min_os_on = min_os_on, on = on, takes = True, variants = variants, wraps = False)
 
 def _refuses(macro, **kwargs):
     """Describes a macro whose public rule has no min_os, so Bazel rejects it at the name of the target."""
-    return struct(kwargs = kwargs, macro = macro, takes = False)
+    return struct(kwargs = kwargs, macro = macro, takes = False, wraps = False)
+
+def _wraps(macro, **kwargs):
+    """Describes a macro that passes every attribute on to one rule of its own name, which has no min_os."""
+    return struct(kwargs = kwargs, macro = macro, takes = False, wraps = True)
 
 ENTRY_MACROS = {
     "android_resources": _refuses(android_resources, custom_package = "a", manifest = "AndroidManifest.xml", resource_files = ["res/values/a.xml"]),
+    "ansible_library": _wraps(ansible_library, srcs = [":a.yaml"], playbooks = [":a.yaml"]),
+    "api_spec_library": _wraps(api_spec_library, srcs = [":a.yaml"], refs = [":b.yaml"]),
     "appimage_package": _refuses(appimage_package, app_name = "a", binary = ":a", desktop = "a.desktop", icon = "a.svg", notice = ["NOTICE.txt"], version = "1.0"),
     "apple_ios_app_test": _refuses(apple_ios_app_test, app = ":a", device_type = "iPhone 16", os_version = "18.5", deps = [":a_tests"]),
     "astro_build": _refuses(astro_build, srcs = ["a.astro"], config = "a.config.mjs", node_modules = "//:node_modules"),
     "astro_doc_shard": _refuses(astro_doc_shard, srcs = ["a.astro"], entry_points = ["a.astro"], node_modules = "//:node_modules", package = "a", tsconfig = "tsconfig.json"),
     "astro_library": _takes(astro_library, srcs = ["a.astro"]),
     "astro_test": _takes(astro_test, srcs = ["a.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"),
+    "avro_library": _wraps(avro_library, srcs = [":a.avsc"], cc_namespace = "a"),
+    "bicep_library": _wraps(bicep_library, srcs = [":a.bicep"], data = [":a.json"]),
+    "capnproto_library": _wraps(capnproto_library, srcs = [":a.capnp"], deps = [":b"]),
     "capnproto_rust_library": _refuses(capnproto_rust_library, library = ":a"),
     "cc_bench": _takes(cc_bench, on = "_bin", srcs = ["a.cc"]),
     "cc_binary": _takes(cc_binary, srcs = ["a.cc"]),
@@ -115,6 +132,7 @@ ENTRY_MACROS = {
     "erlang_nif": _takes(erlang_nif, min_os_on = ["_{}_c", "_{}_c_min_os"], srcs = ["a.c"]),
     "erlang_test": _takes(erlang_test, app = ":a", srcs = ["test/a_tests.erl"]),
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),
+    "flatbuffers_library": _wraps(flatbuffers_library, srcs = [":a.fbs"], deps = [":b"]),
     "flatbuffers_rust_library": _refuses(flatbuffers_rust_library, library = ":a"),
     "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", application = ":a"),
     "flutter_application": _takes(flutter_application, main = "lib/a.dart", package = ":a"),
@@ -140,6 +158,7 @@ ENTRY_MACROS = {
     "haskell_binary": _takes(haskell_binary, srcs = ["A.hs"]),
     "haskell_library": _takes(haskell_library, srcs = ["A.hs"]),
     "haskell_test": _takes(haskell_test, srcs = ["A.hs"]),
+    "helm_library": _wraps(helm_library, srcs = [":Chart.yaml"], release_name = "a"),
     "java_bench": _takes(java_bench, on = "_bin", srcs = ["A.java"]),
     "java_binary": _takes(java_binary, srcs = ["A.java"], main_class = "a.A"),
     "java_fuzz_test": _takes(java_fuzz_test, on = "_bin", srcs = ["A.java"], target_class = "a.A"),
@@ -167,6 +186,7 @@ ENTRY_MACROS = {
     "kotlin_fuzz_test": _takes(kotlin_fuzz_test, on = "_bin", srcs = ["A.kt"], target_class = "a.A"),
     "kotlin_library": _takes(kotlin_library, srcs = ["A.kt"]),
     "kotlin_test": _takes(kotlin_test, srcs = ["A.kt"], test_class = "a.A"),
+    "kubernetes_library": _wraps(kubernetes_library, srcs = [":a.yaml"], deps = [":b"]),
     "lua_bench": _takes(lua_bench, main = "a.lua"),
     "lua_binary": _takes(lua_binary, main = "a.lua"),
     "lua_library": _takes(lua_library, srcs = ["a.lua"]),
@@ -209,6 +229,7 @@ ENTRY_MACROS = {
     "qt_qml_module": _refuses(qt_qml_module, qml_srcs = ["A.qml"], uri = "A"),
     "qt_rust_cc_library": _refuses(qt_rust_cc_library, bridges = ["a.rs"], rust = ":a"),
     "qt_rust_library": _refuses(qt_rust_library, srcs = ["a.rs"], bridges = ["b.rs"], crate_root = "a.rs", uri = "A.Rust"),
+    "rego_library": _wraps(rego_library, srcs = [":a.rego"], data = [":a.json"]),
     "rego_test": _refuses(rego_test, srcs = ["a_test.rego"]),
     "ruby_bench": _takes(ruby_bench, srcs = ["a.rb"]),
     "ruby_binary": _takes(ruby_binary, srcs = ["a.rb"], main = "a.rb"),
@@ -230,6 +251,7 @@ ENTRY_MACROS = {
     "scala_fuzz_test": _takes(scala_fuzz_test, on = "_bin", srcs = ["A.scala"], target_class = "a.A"),
     "scala_library": _takes(scala_library, srcs = ["A.scala"]),
     "scala_test": _takes(scala_test, srcs = ["ATest.scala"]),
+    "sql_library": _wraps(sql_library, srcs = [":a.sql"], dialect = "postgresql"),
     "svelte_build": _refuses(svelte_build, srcs = ["a.svelte"], config = "a.config.mjs", node_modules = "//:node_modules"),
     "svelte_doc_shard": _refuses(svelte_doc_shard, srcs = ["a.svelte"], entry_points = ["a.svelte"], node_modules = "//:node_modules", package = "a", tsconfig = "tsconfig.json"),
     "svelte_library": _takes(svelte_library, srcs = ["a.svelte"]),
@@ -239,6 +261,8 @@ ENTRY_MACROS = {
     "swift_fuzz_test": _takes(swift_fuzz_test, on = "_bin", srcs = ["a.swift"]),
     "swift_library": _takes(swift_library, srcs = ["a.swift"], module_name = "A"),
     "swift_test": _takes(swift_test, srcs = ["a.swift"]),
+    "terraform_library": _wraps(terraform_library, srcs = [":a.tf"], deps = [":b"]),
+    "thrift_library": _wraps(thrift_library, srcs = [":a.thrift"], deps = [":b"]),
     "thrift_rust_library": _refuses(thrift_rust_library, library = ":a"),
     "typescript_bench": _takes(typescript_bench, srcs = ["bench.ts"], package_json = "//:package_json", tsconfig = "tsconfig.json"),
     "typescript_binary": _takes(typescript_binary, srcs = ["binary.ts"], tsconfig = "tsconfig.json"),
@@ -276,6 +300,18 @@ def _check_shared(name, targets):
         {"deprecation": public, "target_compatible_with": built},
     )
 
+def _check_wrapped(name, row, targets):
+    """Checks that a macro of _wraps declares only its target, with the kind of its name and every attribute."""
+    kinds = {target: rule["kind"] for target, rule in targets.items()}
+    return expect_equal(
+        name + ": the macro declares one target of its own kind with every attribute",
+        {"attrs": {attr: _plain(targets[name].get(attr)) for attr in row.kwargs}, "kinds": kinds},
+        {"attrs": row.kwargs, "kinds": {name: name}},
+    )
+
+def _plain(value):
+    return list(value) if type(value) == "tuple" else value
+
 def _check(name, row, targets):
     if not row.takes:
         return expect_false(name + ": the public rule has min_os", "min_os" in targets[name])
@@ -298,6 +334,8 @@ def entry_macros_tests(name, size):
     for macro, row in ENTRY_MACROS.items():
         targets = _declare(macro, row)
         checks += [_check(macro, row, targets), _check_shared(macro, targets)]
+        if row.wraps:
+            checks.append(_check_wrapped(macro, row, targets))
     starlark_test(
         name = name,
         size = size,

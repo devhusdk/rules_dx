@@ -1,0 +1,10 @@
+jvm_deps = use_extension("@jvm//:extensions.bzl", "maven")
+jvm_deps.install(
+    name = "app_deps",
+    lock_file = "//third_party/jvm:app.lock.json",
+)
+jvm_deps.install(
+    name = "test_deps",
+    lock_file = "@//third_party/jvm:test.lock.json",
+)
+use_repo(jvm_deps, "test_deps", app = "app_deps")

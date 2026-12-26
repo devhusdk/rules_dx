@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//python:defs.bzl", "python_binary")
 load("//python:defs.bzl", "python_library", "python_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -53,6 +54,7 @@ python_test(
     deps = [
         ":collect_test_logs",
         "//core/quality/tools/python:link_directory",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )
@@ -68,6 +70,7 @@ python_test(
     }),
     deps = [
         ":collect_test_logs",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )
@@ -103,3 +106,10 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+python_binary(
+    name = "collect_test_logs_bin",
+    imports = ["."],
+    main = "collect_test_logs.py",
+    deps = [":collect_test_logs"],
+)

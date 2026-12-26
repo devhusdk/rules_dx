@@ -64,9 +64,8 @@ at or above it.
 - It leaves a `Project.toml` without a `name` alone.
 - It never generates a `julia_binary`, and it ignores `[weakdeps]`.
 - A package that the `Manifest.bazel.json` lists resolves to
-  `@julia//:<Name>`. For a manifest elsewhere, or a hub with another name, add
-  `# gazelle:dx_external julia <path> <hub>` to a `BUILD.bazel` above the
-  package.
+  `@julia//:<Name>`. Gazelle reads the manifest and the hub name from the
+  `from_manifest` tag in `MODULE.bazel`, so both can have another name.
 
 A `julia_test` that loads `Test` and runs no `@test` fails. This also happens
 when only a dependency loads `Test`; add one `@test` to the script to fix it.
@@ -162,13 +161,14 @@ names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
 `windows_arm64`, the x64 Julia runs under emulation.
 
-On Linux x86_64, Julia runs on a source-built `libjulia-internal` and
-`libjulia-codegen`. Consumers download each as a prebuilt release asset,
-such as `dx-julia-internal-linux-x86_64.so`, once it is published. With
-both downloads, a Linux x86_64 target gets the source-built libraries from
-any exec host. A source build of either library needs a Linux exec host.
-With the dx preset, toolchain resolution fails without one, so a Linux x86_64
-target never falls back to stock Julia.
+On Linux x86_64 and arm64, Julia runs on a source-built `libjulia-internal`
+and `libjulia-codegen`. Consumers download each as a prebuilt release asset,
+such as `dx-julia-internal-linux-x86_64.so`, so a Linux target gets them from
+any exec host. A source build of either library needs a Linux exec host. With the dx
+preset, toolchain resolution fails without one, so a Linux target never falls
+back to stock Julia.
 
-Linux arm64, macOS and Windows run stock Julia, so two builds of the same
-package can differ in bytes, which can only cost extra rebuilds.
+macOS and Windows run stock Julia. Two builds of the same package can differ
+in bytes there, which costs extra rebuilds. Stock Julia also has a compiler
+bug: with nested `GC.@preserve` blocks on one object, code that throws or
+otherwise never returns can read freed stack memory.

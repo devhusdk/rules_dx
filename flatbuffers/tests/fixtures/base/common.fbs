@@ -1,6 +1,15 @@
 namespace dx.base;
 
+enum Unit: byte {
+  Metre = 1,
+  Foot = 2,
+}
+
 struct Point {
   x: float;
   y: float;
+}
+
+table Note {
+  text: string;
 }

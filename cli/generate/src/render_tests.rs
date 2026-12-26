@@ -19,6 +19,7 @@ fn inputs(tags: &str, families: &[&str], configs: &[&str]) -> Inputs {
         families: families.iter().map(|family| (*family).to_owned()).collect(),
         settings: settings(tags),
         gitlab: false,
+        schemas: Vec::new(),
     }
 }
 
@@ -166,16 +167,36 @@ fn the_rc_names_the_detected_and_the_tagged_families() {
     }
 }
 
+fn bound_flag(families: &[&str], configs: &[&str], flag: &str) -> Vec<String> {
+    generated_rc(&rendered(&inputs("", families, configs)))
+        .iter()
+        .filter_map(|pair| setting(&pair.1))
+        .filter(|entry| entry.0 == flag)
+        .map(|entry| entry.1.to_owned())
+        .collect()
+}
+
+#[test]
+fn nested_clippy_configs_are_bound_for_rust() {
+    let workspace = ["@rules_dx//config:workspace_nested_clippy_configs"];
+    for (families, configs, want) in [
+        (["rust"], ["a/clippy.toml"], workspace.as_slice()),
+        (["rust"], ["a/b/.clippy.toml"], workspace.as_slice()),
+        (["rust"], ["clippy.toml"], &[]),
+        (["rust"], ["a/ruff.toml"], &[]),
+        (["python"], ["a/clippy.toml"], &[]),
+    ] {
+        assert_eq!(
+            bound_flag(&families, &configs, "nested_clippy_configs"),
+            want,
+            "{families:?} {configs:?}"
+        );
+    }
+}
+
 #[test]
 fn a_root_clippy_toml_is_bound_for_rust() {
-    let bound = |families: &[&str], roots: &[&str]| {
-        generated_rc(&rendered(&inputs("", families, roots)))
-            .iter()
-            .filter_map(|pair| setting(&pair.1))
-            .filter(|entry| entry.0 == "clippy_toml")
-            .map(|entry| entry.1.to_owned())
-            .collect::<Vec<String>>()
-    };
+    let bound = |families: &[&str], roots: &[&str]| bound_flag(families, roots, "clippy_toml");
     let workspace = ["@rules_dx//config:workspace_clippy_toml"];
     assert_eq!(bound(&["rust"], &["clippy.toml"]), workspace);
     assert_eq!(
@@ -183,6 +204,7 @@ fn a_root_clippy_toml_is_bound_for_rust() {
         workspace
     );
     assert_eq!(bound(&["rust"], &[]), Vec::<String>::new());
+    assert_eq!(bound(&["rust"], &["a/clippy.toml"]), Vec::<String>::new());
     assert_eq!(bound(&["python"], &["clippy.toml"]), Vec::<String>::new());
 }
 
@@ -267,5 +289,19 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         .into_iter()
         .collect();
         assert_eq!(found, expected, "{detected:?}");
+    }
+}
+
+#[test]
+fn a_named_schema_is_written_beside_the_attributes_that_mark_it_generated() {
+    let without = rendered(&inputs("", &[], &[]));
+    for schema in dx_audit_schema::ALL {
+        assert!(!without.contains_key(&schema.path()), "{}", schema.name);
+        let named = rendered(&Inputs {
+            schemas: vec![schema],
+            ..inputs("", &[], &[])
+        });
+        assert_eq!(named[&schema.path()], schema.text.as_bytes());
+        assert_eq!(named.len(), without.len() + 1);
     }
 }

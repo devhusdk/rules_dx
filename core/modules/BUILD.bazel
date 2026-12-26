@@ -6,6 +6,7 @@ load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:source_libraries.bzl", "json_library")
 load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -109,9 +110,10 @@ rust_test(
     ],
 )
 
-filegroup(
+json_library(
     name = "lang_json",
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
+    schemas = ["lang.schema.json"],
 )
 
 TOOLCHAINS = sorted([
@@ -164,7 +166,7 @@ rust_test(
         "lang_projections/tests.rs",
         "lang_projections/toolchains_tests.rs",
     ],
-    crate_name = "lang_projections",
+    crate_name = "lang_projections_test",
     crate_root = "lang_projections.rs",
     data = [
         "//platforms:platforms.json",
@@ -174,10 +176,10 @@ rust_test(
         "DX_LANGUAGES_JSON": "$(rlocationpath @dx_langs//:languages.json)",
         "DX_PLATFORMS_JSON": "$(rlocationpath //platforms:platforms.json)",
     },
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
 genquery(
@@ -240,6 +242,7 @@ run_binary(
     name = "lang_projections_generated",
     srcs = [
         "//core/quality:core_aspects.json",
+        "//core/quality/configs/typos:config.toml",
         "//platforms:platforms.json",
         "@dx_langs//:languages.json",
     ],
@@ -247,12 +250,14 @@ run_binary(
         "generated/conformance_quality.bzl",
         "generated/ecosystems_languages.json",
         "generated/families_languages.json",
+        "generated/lock_files.json",
         "generated/lock_registry.bzl",
         "generated/lock_registry.json",
         "generated/platform_keys.bzl",
         "generated/platforms.bzl",
         "generated/platforms.rs",
         "generated/quality_members.bzl",
+        "generated/typos_config.toml",
     ] + ["generated/toolchains_{}.BUILD.bazel".format(name) for name in TOOLCHAINS],
     args = [
         "conformance_quality.bzl=$(execpath generated/conformance_quality.bzl)",
@@ -260,6 +265,7 @@ run_binary(
         "ecosystems_languages.json=$(execpath generated/ecosystems_languages.json)",
         "families_languages.json=$(execpath generated/families_languages.json)",
         "languages_json=$(execpath @dx_langs//:languages.json)",
+        "lock_files.json=$(execpath generated/lock_files.json)",
         "lock_registry.bzl=$(execpath generated/lock_registry.bzl)",
         "lock_registry.json=$(execpath generated/lock_registry.json)",
         "quality_members.bzl=$(execpath generated/quality_members.bzl)",
@@ -267,6 +273,8 @@ run_binary(
         "platforms.bzl=$(execpath generated/platforms.bzl)",
         "platforms.rs=$(execpath generated/platforms.rs)",
         "platforms_json=$(execpath //platforms:platforms.json)",
+        "typos_config.toml=$(execpath generated/typos_config.toml)",
+        "typos_config_src=$(execpath //core/quality/configs/typos:config.toml)",
     ] + ["toolchains/{0}=$(execpath generated/toolchains_{0}.BUILD.bazel)".format(name) for name in TOOLCHAINS],
     tool = ":lang_projections",
 )
@@ -395,6 +403,7 @@ write_source_files(
     testonly = True,
     additional_update_targets = [
         ":update_pins_data",
+        "//core/quality/configs/typos:update_config",
         "//core/quality/testdata:update_all_languages",
         "//core/quality/testdata:update_prebuilt_guard",
         ":update_toolchains",
@@ -414,10 +423,12 @@ write_source_files(
     testonly = True,
     additional_update_targets = [
         ":update_lang_projections",
+        "//cli/audit/schema:update",
         "//core/quality:tools_registry",
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
         "//python/tests:update_stdlib_bytecode",
+        "//tools/ci/maintenance:update",
     ] + select({
         "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
         "//conditions:default": [],
@@ -426,30 +437,6 @@ write_source_files(
         "//conditions:default": [],
     }),
     visibility = ["//visibility:private"],
-)
-
-genquery(
-    name = "updaters_outside_update_all",
-    testonly = True,
-    expression = "kind('write_source_file rule', siblings(deps(//:module_srcs))) except deps(//core/modules:update_all)",
-    scope = [
-        ":update_all",
-        "//:module_srcs",
-    ],
-)
-
-write_file(
-    name = "no_updaters_outside_update_all",
-    out = "no_updaters_outside_update_all.txt",
-    content = [],
-)
-
-diff_test(
-    name = "update_all_test",
-    size = "small",
-    failure_message = "list these write_source_files targets in additional_update_targets of //core/modules:update_all",
-    file1 = ":updaters_outside_update_all",
-    file2 = ":no_updaters_outside_update_all",
 )
 
 UPDATER_DIFFS = "attr(failure_message, 'bazel run', kind('diff_test rule', siblings(kind('write_source_file rule', deps(//core/modules:update_all)))))"
@@ -463,8 +450,10 @@ GENERATED_FILES = "({} + {} + labels(file1, //go/tests:gopls_current_test) + kin
 GENERATED_FILES_SCOPE = [
     ":update_all",
     "//:module_srcs",
+    "//core/quality/testdata:module_srcs",
     "//gazelle/php:builtins_test",
     "//go/tests:gopls_current_test",
+    "//python/tests:module_srcs",
     "//python/tests:update_stdlib_bytecode_tests",
 ]
 

@@ -28,6 +28,7 @@ pub struct Dependency {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Pin {
     pub dev: bool,
+    pub origin: Option<String>,
     pub version: String,
 }
 
@@ -100,6 +101,7 @@ pub fn is_toolchain(name: &str) -> bool {
 pub fn pins(text: &str) -> Result<BTreeMap<String, Pin>, Error> {
     let all = tokens(text)?;
     let list = field(&all, "depends")?.ok_or_else(|| Error::new("has no depends field"))?;
+    let origins = origins(field(&all, "pin-depends")?.unwrap_or_default())?;
     let mut out = BTreeMap::new();
     for Entry { filter, name } in entries(list, false)? {
         let version = version(filter)
@@ -108,7 +110,11 @@ pub fn pins(text: &str) -> Result<BTreeMap<String, Pin>, Error> {
         let dev = is_dev(filter);
         match out.entry(name.text.clone()) {
             btree_map::Entry::Vacant(slot) => {
-                let _pin = slot.insert(Pin { dev, version });
+                let _pin = slot.insert(Pin {
+                    dev,
+                    origin: origins.get(&name.text).cloned(),
+                    version,
+                });
             }
             btree_map::Entry::Occupied(slot) if slot.get().version != version => {
                 return Err(Error::at(
@@ -121,6 +127,23 @@ pub fn pins(text: &str) -> Result<BTreeMap<String, Pin>, Error> {
                 ));
             }
             btree_map::Entry::Occupied(mut slot) => slot.get_mut().dev &= dev,
+        }
+    }
+    Ok(out)
+}
+
+fn origins(value: &[Token]) -> Result<BTreeMap<String, String>, Error> {
+    let mut out = BTreeMap::new();
+    let mut package: Option<&Token> = None;
+    for token in value {
+        match (token.kind, package.take()) {
+            (Kind::Str, Some(pinned)) => {
+                let name = pinned.text.split('.').next().unwrap_or(&pinned.text);
+                let _earlier = out.insert(name.to_owned(), token.text.clone());
+            }
+            (Kind::Str, None) => package = Some(token),
+            (Kind::Close | Kind::Open, None) if matches!(&*token.text, "[" | "]") => {}
+            _ => return Err(token.unexpected()),
         }
     }
     Ok(out)
@@ -732,6 +755,36 @@ mod tests {
                     .map_err(String::as_str);
                 assert_eq!(found, expected.map(<[_]>::to_vec), "{case}");
             }
+        }
+    }
+
+    #[test]
+    fn a_pin_depends_entry_names_the_origin_of_its_package() {
+        let depends = "depends: [\n  \"a\" {= \"1.2\"}\n  \"b\" {= \"2\"}\n]\n";
+        for (origins, expected) in [
+            ("", Ok(None)),
+            ("pin-depends: []\n", Ok(None)),
+            (
+                "pin-depends: [\n  [\"a.1.2\" \"git+https://example.com/a#0123\"]\n  [\"c.1\" \"https://example.com/c.tgz\"]\n]\n",
+                Ok(Some("git+https://example.com/a#0123")),
+            ),
+            ("pin-depends: [\"a.1.2\" \"../a\"]\n", Ok(Some("../a"))),
+            (
+                "pin-depends: [\n  [\"a.1.2\"]\n]\n",
+                Err("has an unexpected ] on line 6"),
+            ),
+            (
+                "pin-depends: [\n  [\"a.1.2\" name]\n]\n",
+                Err("has an unexpected name on line 6"),
+            ),
+        ] {
+            let read = pins(&format!("{depends}{origins}")).map_err(|error| error.to_string());
+            let found = read
+                .as_ref()
+                .map(|found| found.get("a").and_then(|pin| pin.origin.as_deref()))
+                .map_err(String::as_str);
+            assert_eq!(found, expected, "{origins}");
+            assert!(read.iter().all(|pinned| pinned["b"].origin.is_none()));
         }
     }
 

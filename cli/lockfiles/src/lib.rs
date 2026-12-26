@@ -18,6 +18,7 @@ pub mod gemfile;
 pub mod gemfile_lock;
 pub mod hub;
 pub mod julia;
+pub mod npm_registries;
 pub mod opam;
 pub mod package_resolved;
 pub mod paket;

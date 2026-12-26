@@ -4,8 +4,6 @@ load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//apple/tests:cell_config_tests.bzl", "apple_cell_config_test")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
 load("//cc:defs.bzl", "cc_library")
-
-# gazelle:ignore
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")

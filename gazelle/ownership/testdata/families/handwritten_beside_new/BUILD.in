@@ -1,0 +1,51 @@
+load(
+    "@rules_dx//core:defs.bzl",
+    "cue_library",
+    "gherkin_library",
+    "jsonnet_library",
+    "jupyter_library",
+    "latex_library",
+    "nix_library",
+    "pkl_library",
+    "typst_library",
+)
+
+cue_library(
+    name = "own_cue",
+    srcs = ["a.cue"],
+)
+
+gherkin_library(
+    name = "own_gherkin",
+    srcs = ["a.feature"],
+)
+
+jsonnet_library(
+    name = "own_jsonnet",
+    srcs = ["a.jsonnet"],
+)
+
+jupyter_library(
+    name = "own_jupyter",
+    srcs = ["a.ipynb"],
+)
+
+latex_library(
+    name = "own_latex",
+    srcs = ["a.tex"],
+)
+
+nix_library(
+    name = "own_nix",
+    srcs = ["a.nix"],
+)
+
+pkl_library(
+    name = "own_pkl",
+    srcs = ["a.pkl"],
+)
+
+typst_library(
+    name = "own_typst",
+    srcs = ["a.typ"],
+)

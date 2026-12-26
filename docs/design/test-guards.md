@@ -6,6 +6,7 @@ The guards check the rules of `docs/design/tests.md`.
 
 - `@dx_test_tags_sources//:sources.json` snapshots every `BUILD`, `BUILD.bazel` and `.bzl` file. Its repository rule links the files and lists the directories, so a BUILD edit reruns only the snapshot action. Where Bazel copies files instead of linking them, as on Windows without symlinks, the rule watches them all in one call and a BUILD edit fetches it again.
 - `@dx_test_tags_sources//:files.json` snapshots `MODULE.bazel`, `.dx/.gitattributes`, `.dx/bazelrc`, `<lang>/lang.json`, `<lang>/README.md` and repository `*.BUILD` and `*.BUILD.bazel` files.
+- `BUILD_FILES` in `@dx_test_tags_sources//:packages.bzl` holds the label of every package's BUILD file, for a `genquery` over the whole module. Only a package that consumers never load may load it.
 - `@dx_consumer_fixtures//:<lang>.json` snapshots the text files under `<lang>/tests/consumer`, and `@dx_consumer_fixtures//:consumer.json` those of every language. Its repository rule walks only those directories, so a fixture edit reruns only the tests that read its language.
 - A test that walks the module tree declares the snapshots and sets `DX_SOURCES_JSON`, `DX_FILES_JSON` and `DX_PATHS_JSON`. A Python test writes them into a scratch tree.
 
@@ -32,6 +33,8 @@ The guards check the rules of `docs/design/tests.md`.
 
 ## Fetch limits
 
-- `//tools/testing/consumer:cold_start_test` follows the `load` statements of `<lang>/defs.bzl` (the `build` scope) and of the `quality.bzl` and `docs.bzl` files that `<lang>/lang.json` names (`check` and `docs`), and of the BUILD files of the targets that dx adds to a command (`COMMAND_TARGETS`). It fails when a scope loads a repository of another language that `tools/testing/consumer/cold_start/limits.txt` does not list for it. An unused entry passes.
+- `//tools/testing/consumer:cold_start_test` follows the `load` statements of `<lang>/defs.bzl` (the `build` scope) and of the `quality.bzl` and `docs.bzl` files that `<lang>/lang.json` names (`check` and `docs`), of the BUILD files of the targets that dx adds to a command (`COMMAND_TARGETS`), of the packages with a setting that the llvm runtime transitions reset in every C++ build (`reset`), and of the packages with the types and settings of the toolchains that `<lang>/lang.json` registers (`toolchains`). It fails when a scope loads a repository of another language that `tools/testing/consumer/cold_start/limits.txt` does not list for it. An unused entry passes.
 - A repository belongs to the language whose module extension or pin file declares it in `MODULE.bazel`, else to the language its name holds.
-- The test does not see a repository that only a toolchain or a label fetches. `prebuilt_guard_consumer_test` measures those for its languages against `lazy_repos.txt`.
+- A setting in `RUNTIME_RESET_SETTINGS` and a toolchain type live in a package that loads no rule set, such as `//cuda/private/settings` and `//rust/private/toolchain/types`, because every build loads that package.
+- The test does not see a repository that only a toolchain, a label or a BUILD file of another module fetches. `prebuilt_guard_consumer_test` measures those for its languages against `lazy_repos.txt`.
+- `prebuilt_guard_consumer_test` also queries the `deps` of a rule that carries the check aspects of its languages and has no sources to check. It fails when that query fetches a repository that loading the rule does not.

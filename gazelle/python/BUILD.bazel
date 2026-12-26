@@ -1,7 +1,7 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
-load("//python:defs.bzl", "python_binary", "python_test")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -21,6 +21,7 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "programs.go",
         "ruff.go",
         "stdlib.go",
     ],
@@ -37,6 +38,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//grammars/python",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//repo",
         "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
@@ -45,10 +47,17 @@ go_library(
 
 language_generation_test(name = "generation_test")
 
-python_binary(
+python_library(
     name = "stdlib_dump",
     srcs = ["stdlib_dump.py"],
+    imports = ["."],
+)
+
+python_binary(
+    name = "stdlib_dump_bin",
+    imports = ["."],
     main = "stdlib_dump.py",
+    deps = [":stdlib_dump"],
 )
 
 python_test(
@@ -70,6 +79,7 @@ go_test(
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
+        "programs_test.go",
         "ruff_test.go",
     ],
     embed = [":python"],
@@ -82,7 +92,11 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/uv_hubs/MODULE.bazel",
+        "testdata/uv_optional_two_hubs/MODULE.bazel",
+    ],
     tags = ["corpus"],
     toml_srcs = [
         "testdata/pyproject_ruff_ignored/pyproject.toml",

@@ -1,0 +1,7 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "app",
+    srcs = ["src/main.rs"],
+    compile_data = ["fixtures/src/main.rs"],
+)

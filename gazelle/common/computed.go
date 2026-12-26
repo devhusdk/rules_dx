@@ -18,6 +18,11 @@ import (
 
 const computedKey = "dx_computed_attrs"
 
+const (
+	dependedKey = "dx_depended_labels"
+	settledKey  = "dx_settled_imports"
+)
+
 var globs sync.Map
 
 func callsNamed(call *build.CallExpr, names ...string) bool {
@@ -41,15 +46,26 @@ func ExprSources(file *rule.File, expr build.Expr) []string {
 }
 
 func ExprStrings(file *rule.File, expr build.Expr) []*build.StringExpr {
+	if file == nil || file.File == nil {
+		return exprStrings(file, nil, expr)
+	}
+	return exprStrings(file, file.File.Stmt, expr)
+}
+
+func exprStrings(file *rule.File, stmts []build.Expr, expr build.Expr) []*build.StringExpr {
 	var out []*build.StringExpr
 	add := func(exprs ...build.Expr) {
 		for _, x := range exprs {
-			out = append(out, ExprStrings(file, x)...)
+			out = append(out, exprStrings(file, stmts, x)...)
 		}
 	}
 	switch e := expr.(type) {
 	case *build.StringExpr:
 		return []*build.StringExpr{e}
+	case *build.Ident:
+		if value, before := constant(stmts, e.Name); value != nil {
+			return exprStrings(file, before, value)
+		}
 	case *build.ListExpr:
 		add(e.List...)
 	case *build.ParenExpr:
@@ -381,6 +397,20 @@ func keepWrittenDeps(args language.GenerateArgs, gen []*rule.Rule) {
 	}
 }
 
+func rememberDepended(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
+	for r, old := range regenerated(args.File, gen) {
+		from := label.New(args.Config.RepoName, args.Rel, r.Name())
+		depended := make(map[string]map[label.Label]bool)
+		for attr := range kinds[r.Kind()].ResolveAttrs {
+			depended[attr] = make(map[label.Label]bool)
+			for _, dep := range ExprSources(args.File, old.Attr(attr)) {
+				depended[attr][CanonicalLabel(from, dep)] = true
+			}
+		}
+		r.SetPrivateAttr(dependedKey, depended)
+	}
+}
+
 type computedAttrs struct {
 	file     *rule.File
 	resolved map[string]bool
@@ -427,11 +457,21 @@ func KeepComputed(r *rule.Rule, from label.Label) {
 }
 
 func KeepListed(from label.Label, file *rule.File, attr string, generated build.Expr) rule.Merger {
-	return listAdder{listMerger{from: from, file: file, resolved: attr, generated: generated}}
+	return KeepListedExcept(from, file, attr, generated, nil)
 }
 
-type listAdder struct{ listMerger }
+func KeepListedExcept(from label.Label, file *rule.File, attr string, generated build.Expr, dropped map[label.Label]bool) rule.Merger {
+	return listAdder{listMerger{from: from, file: file, resolved: attr, generated: generated}, dropped}
+}
+
+type listAdder struct {
+	listMerger
+	dropped map[label.Label]bool
+}
 
 func (a listAdder) Merge(old build.Expr) build.Expr {
-	return a.addMissing(old, ListStrings(a.generated))
+	return a.addMissing(dropItems(old, func(item build.Expr) bool {
+		s, ok := item.(*build.StringExpr)
+		return ok && !rule.ShouldKeep(s) && a.dropped[a.label(s.Value)]
+	}), ListStrings(a.generated))
 }

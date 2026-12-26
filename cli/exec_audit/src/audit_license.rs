@@ -13,10 +13,12 @@ use crate::audit_locks::{
     parse_locked_for_configured,
 };
 use crate::audit_thresholds::{load_license_policy, meets_audit_threshold, tier_for_roots};
+use crate::audit_uncovered::FoundFiles;
 use alloc::collections::BTreeMap;
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::ResolvedSet;
+use dx_audit::AuditFamily;
 use dx_audit::license_expr;
 use dx_audit::license_expr::IdClass;
 use dx_audit::license_expr::Tier;
@@ -49,6 +51,7 @@ type CrateKey = (String, String);
 
 pub(super) struct CrateLicenseBuild<'input> {
     pub bazel_options: &'input [String],
+    pub list_all: bool,
     pub nonce: u64,
     pub offline: bool,
     pub pid: u32,
@@ -121,6 +124,7 @@ struct Collected {
     bazel_seen: BTreeSet<(String, String)>,
     incomplete: Option<DxError>,
     licensed_all: Vec<Licensed>,
+    licensed_seen: BTreeSet<[String; 4]>,
     lock_paths: BTreeMap<String, LockPaths>,
     notice_present: BTreeMap<(String, String, String), bool>,
 }
@@ -161,7 +165,7 @@ impl Collected {
     ) {
         let ecosystem = set.ecosystem.name();
         let parsed = lock_texts_for_configured(workspace, set).and_then(|locks| {
-            parse_locked_for_configured(set, &locks).map(|parsed| (locks, parsed))
+            parse_locked_for_configured(workspace, set, &locks).map(|parsed| (locks, parsed))
         });
         let (locks, (locked, paths)) = match parsed {
             Err(error) => {
@@ -224,12 +228,16 @@ impl Collected {
         for item in licensed {
             let probe =
                 LockedPackage::new(item.set.clone(), item.name.clone(), item.version.clone());
-            let key = (item.set.clone(), item.name.clone(), item.version.clone());
-            if self.notice_present.contains_key(&key) {
+            if !self.licensed_seen.insert([
+                item.set.clone(),
+                item.name.clone(),
+                item.version.clone(),
+                item.license.clone(),
+            ]) {
                 continue;
             }
             self.notice_present.extend([(
-                key,
+                (item.set.clone(), item.name.clone(), item.version.clone()),
                 locks::inventory_text_present(&probe, &policy.inventory),
             )]);
             self.licensed_all.push(item);
@@ -287,6 +295,7 @@ fn incomplete_result(error: &DxError) -> LicenseResult {
         licensed: Vec::new(),
         location: error.location().cloned(),
         status: FamilyStatus::Incomplete,
+        unchecked: None,
     }
 }
 
@@ -498,6 +507,7 @@ fn exception_problems(
 pub(super) fn run_license(
     workspace: &Path,
     sets: &[AuditTarget<'_>],
+    found: &FoundFiles,
     roots: &[String],
     fail_on: Threshold,
     today: &str,
@@ -514,31 +524,60 @@ pub(super) fn run_license(
     let mut collected = Collected::collect(workspace, sets, &policy, build);
     let Evaluation {
         candidates,
-        diagnostics,
+        mut diagnostics,
     } = evaluate_licenses(&policy, &collected, tier, fail_on, today);
     let finding_count = diagnostics.len();
-    let problems = exception_problems(&policy, sets, &collected.licensed_all, today);
+    let uncovered_count = found.uncovered.len();
+    diagnostics.extend(
+        found
+            .uncovered
+            .iter()
+            .map(|item| item.diagnostic(AuditFamily::License)),
+    );
+    let problems: Vec<DxError> = found
+        .broken
+        .iter()
+        .cloned()
+        .chain(exception_problems(
+            &policy,
+            sets,
+            &collected.licensed_all,
+            today,
+        ))
+        .collect();
     let incomplete = joined(&problems).or_else(|| collected.incomplete.take());
     let status = if incomplete.is_some() {
         FamilyStatus::Incomplete
-    } else if finding_count > 0 {
+    } else if finding_count > 0 || uncovered_count > 0 {
         FamilyStatus::Findings
     } else {
         FamilyStatus::Clean
     };
-    let detail = match incomplete {
+    let base_detail = match incomplete {
         Some(ref error) => error.message().to_owned(),
+        None if uncovered_count > 0 => format!(
+            "{}, {}",
+            counted(finding_count, "license finding", "license findings"),
+            counted(
+                uncovered_count,
+                "uncovered file or hub",
+                "uncovered files or hubs"
+            )
+        ),
         None if finding_count > 0 => counted(finding_count, "license finding", "license findings"),
         None => "clean".to_owned(),
     };
     LicenseResult {
         candidates,
         code: ErrorCode::AuditFailed,
-        detail,
+        detail: found
+            .unchecked
+            .detail(&base_detail, status == FamilyStatus::Clean, build.list_all),
         diagnostics,
         licensed: collected.licensed_all,
         location: incomplete.and_then(|error| error.location().cloned()),
         status,
+        unchecked: found.unchecked.note(),
     }
 }
 

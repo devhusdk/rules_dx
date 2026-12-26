@@ -4,6 +4,7 @@ load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
 load("@rules_dx//tools/testing:javac_lint.bzl", "javac_lint_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
+load("@rules_java//java:defs.bzl", "java_plugin")
 load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load(":toolchain_tests.bzl", "kotlin_binary_coverage_runner_test", "kotlin_compile_locale_test", "kotlin_jvm_level_tests", "kotlin_report_unused_deps_off_test")
 
@@ -15,6 +16,19 @@ package(
 kotlin_library(
     name = "hello_lib",
     srcs = ["Hello.kt"],
+)
+
+java_plugin(
+    name = "processor",
+    processor_class = "hello.Processor",
+    tags = ["manual"],
+)
+
+kotlin_library(
+    name = "processor_lib",
+    srcs = ["Hello.kt"],
+    plugins = [":processor"],
+    tags = ["manual"],
 )
 
 kt_kotlinc_options(

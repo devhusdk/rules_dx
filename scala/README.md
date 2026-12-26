@@ -50,6 +50,10 @@ or an ignored test, does not. The same holds for a `main_class` of
 | Lint | `scalafix`, `typos` |
 | Typecheck | `scalac` |
 
+`dx typecheck` runs no `javac` check with Error Prone on the Java files of a
+Scala target, and prints a note that names them. To check them, move them to a
+`java_library`.
+
 `scalafmt` runs the shipped config. To change it, put your own `.scalafmt.conf`
 at the workspace root. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).

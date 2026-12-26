@@ -29,7 +29,7 @@ _built_test = target_test(_built_impl)
 def _bootstrap_impl(env, target):
     asserts.equals(env, [False], target[_CompilersInfo].built)
 
-_bootstrap_test = target_test(_bootstrap_impl, config_settings = {str(Label("//d/private/toolchain:bootstrap")): True})
+_bootstrap_test = target_test(_bootstrap_impl, config_settings = {str(Label("//d/private/settings:bootstrap")): True})
 
 def d_compiler_tests(name, size):
     """Declares the tests of the compiler that the D toolchain of this host starts, with and without the bootstrap setting."""

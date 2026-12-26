@@ -2,7 +2,7 @@ use dx_error::{DxError, Location};
 use dx_lockfiles::Pin;
 use dx_lockfiles::cabal::Package;
 
-use super::{Fetch, Findings, Latest, compare_declared, semver_cmp};
+use super::{Fetch, Findings, Latest, Scope, compare_declared, semver_cmp};
 use alloc::collections::BTreeSet;
 use serde_json::Value;
 use std::fs;
@@ -30,7 +30,7 @@ pub fn outdated(
         .flatten()
         .filter(|pin| declared.contains(pin.name.as_str()))
         .map(|pin| (pin.name.clone(), pin.version.clone()));
-    compare_declared(set, pinned, only, semver_cmp, |name| {
+    compare_declared(set, pinned, Scope::public(only), semver_cmp, |name| {
         let url = format!("{base}/package/{name}/preferred.json");
         let latest = fetch.get(&url).and_then(|body| newest(&body))?;
         Ok(Some(Latest {

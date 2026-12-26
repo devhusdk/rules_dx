@@ -1,6 +1,5 @@
-load("//cli:rust.bzl", "rust_binary", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_TOOLS")
@@ -53,7 +52,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
-        "//cli/lock:dx_conflict",
+        "//cli/lock/conflict:dx_conflict",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/path:dx_path",
         "//cli/semver:dx_semver",
@@ -151,7 +150,7 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
-        "//cli/lock:dx_conflict",
+        "//cli/lock/conflict:dx_conflict",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",

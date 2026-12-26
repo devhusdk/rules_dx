@@ -63,10 +63,86 @@ pub struct GoReplacement {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
 pub enum GoReplacementTarget {
     FilePath(String),
     Module { module: String, version: String },
+}
+
+const PRIVATE_MODULE_SETTINGS: [&str; 3] = ["GONOPROXY", "GONOSUMDB", "GOPRIVATE"];
+const PROXY: &str = "GOPROXY";
+const PUBLIC_PROXIES: [&str; 3] = [
+    "https://goproxy.cn",
+    "https://goproxy.io",
+    "https://proxy.golang.org",
+];
+const PUBLIC_SUM_DATABASES: [&str; 2] = ["sum.golang.google.cn", "sum.golang.org"];
+const SUM_DATABASE: &str = "GOSUMDB";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoSetting {
+    pub name: String,
+    pub value: Option<String>,
+}
+
+impl GoSetting {
+    #[must_use]
+    #[inline]
+    pub fn hides_registry(&self) -> bool {
+        let name = self.name.as_str();
+        match self.value.as_deref() {
+            None => self.lists_private_modules() || matches!(name, PROXY | SUM_DATABASE),
+            Some(value) if name == SUM_DATABASE => value
+                .split([' ', '+'])
+                .next()
+                .is_some_and(|host| !host.is_empty() && !PUBLIC_SUM_DATABASES.contains(&host)),
+            Some(_) => false,
+        }
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn lists_private_modules(&self) -> bool {
+        PRIVATE_MODULE_SETTINGS.contains(&self.name.as_str())
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn proxies(&self) -> Vec<&str> {
+        self.value
+            .as_deref()
+            .filter(|_| self.name == PROXY)
+            .into_iter()
+            .flat_map(|value| value.split([',', '|']))
+            .map(str::trim)
+            .filter(|proxy| !proxy.is_empty())
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn needs_more_than_the_public_proxy(&self) -> bool {
+        let proxies = self.proxies();
+        let mut servers = proxies.iter().filter(|proxy| is_server(proxy)).peekable();
+        self.lists_private_modules()
+            || self.hides_registry()
+            || (!proxies.is_empty() && servers.peek().is_none())
+            || servers.any(|proxy| !is_public_proxy(proxy))
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn is_server(proxy: &str) -> bool {
+    !matches!(proxy, "direct" | "off")
+}
+
+#[must_use]
+#[inline]
+pub fn is_public_proxy(proxy: &str) -> bool {
+    let address = proxy.trim_end_matches('/');
+    PUBLIC_PROXIES
+        .iter()
+        .any(|public| address.eq_ignore_ascii_case(public))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,7 +195,9 @@ struct VersionSpan {
     start: usize,
 }
 
-fn compare_go_versions(left: &str, right: &str) -> Ordering {
+#[inline]
+#[must_use]
+pub fn compare_go_versions(left: &str, right: &str) -> Ordering {
     match (parse_go_version(left), parse_go_version(right)) {
         (None, None) => left.cmp(right),
         (None, Some(_)) => Ordering::Less,
@@ -613,6 +691,25 @@ fn unquote(token: &str) -> String {
         }
     }
     token.to_owned()
+}
+
+#[must_use]
+#[inline]
+pub fn repository_name(module: &str) -> String {
+    let (host, rest) = module.split_once('/').unwrap_or((module, ""));
+    let mut parts: Vec<&str> = host.rsplit('.').collect();
+    parts.extend(rest.split_terminator('/'));
+    parts
+        .join("_")
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                ch.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 #[must_use]

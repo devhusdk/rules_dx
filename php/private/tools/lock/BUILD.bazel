@@ -8,7 +8,7 @@ lock_tool(
     all_crate_deps = all_crate_deps,
     path_args = {"--php-version": "//php:php_version"},
     test_deps = [
-        "//cli/archive:dx_archive_testing",
+        "//cli/archive/testing:dx_archive_testing",
         "//cli/version_order:dx_version_order",
         "//tools/testing:dx_testing",
     ],

@@ -1,4 +1,4 @@
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
 
 flatbuffers_library(
     name = "multi",
@@ -19,4 +19,10 @@ flatbuffers_java_library(
     name = "multi_java",
     visibility = ["//visibility:public"],
     deps = [":multi"],
+)
+
+flatbuffers_rust_library(
+    name = "multi_rust",
+    library = ":multi",
+    visibility = ["//visibility:public"],
 )

@@ -1,6 +1,4 @@
 # gazelle:ignore
-# gazelle:exclude *.cjs
-# gazelle:exclude *.mjs
 
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("//core/quality:fixtures.bzl", "real_source_target")

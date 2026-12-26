@@ -1,8 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@dx_crates//dx_ecosystems:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
@@ -17,6 +16,7 @@ rust_library(
     compile_data = [
         "ecosystems.json",
         "languages.json",
+        "lock_files.json",
     ],
     deps = all_crate_deps(normal = True) + ["//cli/families:dx_families"],
 )
@@ -31,6 +31,7 @@ rust_test(
     compile_data = [
         "ecosystems.json",
         "languages.json",
+        "lock_files.json",
     ],
     coverage_lib = ":dx_ecosystems",
     crate_name = "dx_ecosystems",
@@ -49,17 +50,9 @@ real_source_target(
 
 exports_files(
     [
-        "Cargo.toml",
         "ecosystems.json",
     ],
     visibility = ["//visibility:public"],
-)
-
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")
@@ -68,5 +61,12 @@ copy_file(
     name = "languages_json",
     src = "//core/modules:generated/ecosystems_languages.json",
     out = "languages.json",
+    visibility = ["//visibility:public"],
+)
+
+copy_file(
+    name = "lock_files_json",
+    src = "//core/modules:generated/lock_files.json",
+    out = "lock_files.json",
     visibility = ["//visibility:public"],
 )

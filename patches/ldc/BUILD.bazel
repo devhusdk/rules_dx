@@ -7,14 +7,9 @@ exports_files(glob(
 ))
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = glob([
-        "*.patch",
-    ]) + ["BUILD.bazel"],
-)
+module_srcs(name = "module_srcs")

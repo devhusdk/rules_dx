@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package billing;
+
+message Bill {
+  string id = 1;
+}

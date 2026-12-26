@@ -1,0 +1,21 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust_prost//:defs.bzl", "rust_prost_library", "rust_prost_transform")
+
+rust_prost_transform(
+    name = "naming",
+    crate_name = "invoices",
+)
+
+proto_library(
+    name = "billing_proto",
+    srcs = ["bill.proto"],
+    data = [":naming"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+rust_prost_library(
+    name = "billing_proto_rs",
+    proto = ":billing_proto",
+    visibility = ["//visibility:public"],
+)

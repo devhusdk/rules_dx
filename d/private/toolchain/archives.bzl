@@ -188,7 +188,7 @@ def _ldc_impl(rctx):
 
 def d_compiler(repo):
     """Renders the d_compiler of a toolchain on the host whose LDC is in repo: ours, or upstream's to build ours."""
-    return render_select([(str(Label(":bootstrapping")), repo + "//:bootstrap_dmd")], repo + "//:dmd")
+    return render_select([(str(Label("//d/private/settings:bootstrapping")), repo + "//:bootstrap_dmd")], repo + "//:dmd")
 
 def _driver(cell, name, ldmd2, data):
     """Renders the target that runs ldmd2, which starts the ldc2 beside it."""

@@ -1,78 +1,57 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "elixir",
-  "title": "Elixir",
-  "family": "core",
-  "ecosystems": [
-    "hex"
-  ],
-  "semver": false,
-  "manifests": [
-    "mix.exs"
-  ],
-  "lockfiles": [
-    "hex.lock.json"
-  ],
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "hex",
-        "manifest": "mix.exs",
-        "lock": "hex.lock.json",
-        "state": "mix.lock",
-        "extension": "@rules_dx//elixir:extensions.bzl",
-        "tag": "lock",
-        "hub": "hex",
-        "resolver": "@rules_dx//elixir/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "commands": {
-    "mix": "@rules_dx//elixir/private/tools:mix"
-  },
-  "tools": [
-    "credo",
-    "dialyzer",
-    "elixirc",
-    "mix_format"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "toolchains": {
-    "type": "@rules_dx//elixir:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "windows_arm64",
-      "windows_x86_64"
-    ],
-    "target": "@dx_elixir//:toolchain"
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "erlang/private/quality:beam.bzl",
-    "file_extensions": [
-      ".ex",
-      ".exs"
-    ],
-    "capabilities": [
-      "format",
-      "lint"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/beam:aspect.bzl",
-    "aspects": [
-      "real_beam_docs_aspect"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "elixir",
+	"title": "Elixir",
+	"family": "core",
+	"ecosystems": ["hex"],
+	"semver": false,
+	"manifests": ["mix.exs"],
+	"lockfiles": ["hex.lock.json"],
+	"setup": {
+		"hubs": [
+			{
+				"ecosystem": "hex",
+				"manifest": "mix.exs",
+				"lock": "hex.lock.json",
+				"state": "mix.lock",
+				"extension": "@rules_dx//elixir:extensions.bzl",
+				"tag": "lock",
+				"hub": "hex",
+				"resolver": "@rules_dx//elixir/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"commands": {
+		"mix": "@rules_dx//elixir/private/tools:mix"
+	},
+	"tools": ["credo", "dialyzer", "elixirc", "mix_format"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"toolchains": {
+		"type": "@rules_dx//elixir:toolchain_type",
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"windows_arm64",
+			"windows_x86_64"
+		],
+		"target": "@dx_elixir//:toolchain"
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "erlang/private/quality:beam.bzl",
+		"file_extensions": [".ex", ".exs"],
+		"capabilities": ["format", "lint"]
+	},
+	"docs": {
+		"bzl": "tools/docs/beam:aspect.bzl",
+		"aspects": ["real_beam_docs_aspect"]
+	}
 }

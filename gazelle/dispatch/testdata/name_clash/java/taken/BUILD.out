@@ -1,0 +1,17 @@
+load("@rules_dx//java:defs.bzl", "java_library")
+
+filegroup(
+    name = "Tool",
+    srcs = ["notes.txt"],
+)
+
+filegroup(
+    name = "Tool_bin",
+    srcs = ["notes.txt"],
+)
+
+java_library(
+    name = "taken",
+    srcs = ["Tool.java"],
+    visibility = ["//visibility:public"],
+)

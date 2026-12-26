@@ -113,6 +113,7 @@ def run_plain(script: Path) -> subprocess.CompletedProcess[str]:
     """Run script the way the plain runner does."""
     return subprocess.run(
         [sys.executable, "-B", "-I", "-Werror", "-Xdx_plain_runner", str(script)],
+        cwd=script.parent,
         capture_output=True,
         text=True,
         check=False,

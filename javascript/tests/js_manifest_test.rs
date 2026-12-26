@@ -115,6 +115,59 @@ fn a_program_that_another_program_starts_runs_from_the_inherited_manifest() {
     );
 }
 
+fn from_the_enclosing_tree(program: &str, envs: &[(&str, &str)]) -> Run {
+    let tree = env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
+    let program = env::var(program).expect("program");
+    let data = env::var("DX_JS_SPACED_DATA").expect("DX_JS_SPACED_DATA");
+    run_command(
+        Command::new(Path::new(&tree).join(program))
+            .args(["read", &data])
+            .env_remove("RUNFILES_DIR")
+            .env_remove("RUNFILES_MANIFEST_FILE")
+            .env_remove("RUNFILES_MANIFEST_ONLY")
+            .env_remove("TEST_SRCDIR")
+            .envs(envs.iter().copied()),
+    )
+    .expect("launcher starts")
+}
+
+fn assert_uses_the_enclosing_tree(program: &str) {
+    let tree = env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
+    let run = from_the_enclosing_tree(program, &[]);
+    assert_success(&run);
+    let (root, text) = run.stdout.split_once('\n').expect("root line");
+    assert_eq!(root.replace('\\', "/"), tree.replace('\\', "/"));
+    let expected = fs::read_to_string(env_rlocation("DX_JS_SPACED_DATA")).expect("data file");
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn a_data_dependency_without_a_runfiles_environment_uses_the_tree_it_is_in() {
+    assert_uses_the_enclosing_tree("DX_JS_SOURCE_PROGRAM");
+}
+
+#[test]
+fn a_directory_that_is_only_named_like_a_runfiles_tree_is_passed_over() {
+    assert_uses_the_enclosing_tree("DX_JS_SOURCE_NESTED_PROGRAM");
+}
+
+#[test]
+fn an_unusable_runfiles_environment_is_an_error_that_names_the_value() {
+    let scratch = dx_test_scratch::tempdir("js-unusable-");
+    let missing = path_text(&scratch.path().join("missing"));
+    for name in ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE"] {
+        let run = from_the_enclosing_tree("DX_JS_SOURCE_PROGRAM", &[(name, &missing)]);
+        assert!(!run.status.success(), "{name}: {}", run.combined());
+        let named = format!("{name}={missing}");
+        assert!(
+            run.combined().contains(&named),
+            "{named}: {}",
+            run.combined()
+        );
+    }
+    scratch.close().expect("cleanup");
+}
+
 #[test]
 fn a_program_that_the_inherited_manifest_does_not_list_fails_and_names_the_missing_file() {
     let scratch = dx_test_scratch::tempdir("js-foreign-");

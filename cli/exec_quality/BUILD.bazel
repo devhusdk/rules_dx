@@ -1,7 +1,6 @@
 load("@dx_crates//dx_exec_quality:data.bzl", "all_crate_deps")
-load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -37,6 +36,7 @@ rust_library(
         "//cli/exec_reports:dx_exec_reports",
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -91,8 +91,16 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_quality",
     crate_name = "dx_exec_quality",
-    data = ["@dx_tools//:lychee"],
-    env = {"DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)"},
+    data = [
+        "//zig/tests:greet_notes",
+        "//zig/tests:greet_test_results",
+        "@dx_tools//:lychee",
+    ],
+    env = {
+        "DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)",
+        "DX_TEST_ZIG_NOTES": "$(rootpaths //zig/tests:greet_notes)",
+        "DX_TEST_ZIG_RESULTS": "$(rootpaths //zig/tests:greet_test_results)",
+    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -110,6 +118,7 @@ rust_test(
         "//cli/exec_reports:dx_exec_reports",
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
@@ -128,14 +137,6 @@ rust_test(
     ],
 )
 
-filegroup(
-    name = "rust_srcs",
-    srcs = glob(
-        ["src/**/*.rs"],
-        exclude = ["src/testing.rs"],
-    ),
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
@@ -144,13 +145,6 @@ real_source_target(
         "Cargo.toml",
     ],
     visibility = ["//tools/ci:__pkg__"],
-)
-
-exports_files(
-    [
-        "Cargo.toml",
-    ],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

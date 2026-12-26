@@ -1,7 +1,7 @@
 use super::advisory;
 use crate::vuln::{
-    LockedPackage, REASON_VERSION_SYNTAX, VersionScope, VulnFinding, interval_to_scope,
-    match_packages, version_assess,
+    LockedPackage, UnassessedReason, VersionScope, VulnFinding, interval_to_scope, match_packages,
+    version_assess,
 };
 
 #[test]
@@ -105,7 +105,7 @@ fn malformed_advisories_mark_packages_unassessed_not_clean() {
     assert!(
         unassessed
             .iter()
-            .all(|entry| entry.reason == REASON_VERSION_SYNTAX)
+            .all(|entry| entry.reason == UnassessedReason::VersionSyntax)
     );
 
     let mixed = vec![LockedPackage::new("npm", "lodash", "1.0.0")];
@@ -117,7 +117,7 @@ fn malformed_advisories_mark_packages_unassessed_not_clean() {
     assert_eq!(findings_3.len(), 1);
     assert_eq!(findings_3[0].advisory, "GHSA-npm-good");
     assert_eq!(unassessed_3.len(), 1);
-    assert_eq!(unassessed_3[0].reason, REASON_VERSION_SYNTAX);
+    assert_eq!(unassessed_3[0].reason, UnassessedReason::VersionSyntax);
 }
 
 #[test]

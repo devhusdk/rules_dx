@@ -5,7 +5,7 @@ use std::path::Path;
 use super::proto::build_event::Payload;
 use super::proto::build_event_id::Id;
 use super::proto::file::File as FileKind;
-use super::proto::{BuildEvent, NamedSetOfFiles, OutputGroup, TargetComplete};
+use super::proto::{BuildEvent, BuildEventId, NamedSetOfFiles, OutputGroup, TargetComplete};
 use super::{
     ArtifactReader, BepError, CollectedArtifact, CollectorConfig, EventGap, EventLedger, Events,
     TargetOutput, configured_test, file_uri_to_path, finished_test, is_bytestream_uri,
@@ -59,11 +59,21 @@ pub struct OutputAccount {
     pub targets: Vec<TargetOutput>,
 }
 
+impl OutputAccount {
+    #[inline]
+    pub fn missing_events(&self) -> impl Iterator<Item = &EventGap> {
+        self.gaps
+            .iter()
+            .filter(|gap| !gap.is_skipped() && gap.aborted.as_deref() != Some("NO_BUILD"))
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct OutputEvents {
     completions: Vec<RawCompletion>,
     ended: bool,
     error: Option<BepError>,
+    expanded: Option<BTreeSet<String>>,
     gaps: Vec<EventGap>,
     sets: BTreeMap<String, RawSet>,
     tail: Option<(u64, String)>,
@@ -101,6 +111,14 @@ impl OutputEvents {
 
     #[inline]
     #[must_use]
+    pub fn filtered_out(&self, target: &str) -> bool {
+        self.expanded
+            .as_ref()
+            .is_some_and(|expanded| !expanded.contains(target))
+    }
+
+    #[inline]
+    #[must_use]
     pub fn unbuilt_tests(&self) -> BTreeSet<String> {
         self.completions
             .iter()
@@ -132,7 +150,7 @@ impl OutputEvents {
                 && !mentions_group(&completion.output_groups, config.output_group())
             {
                 no_work.push(TargetOutput {
-                    label: completion.label.clone(),
+                    label: config.owner_of(&completion.label).to_owned(),
                     aspect: completion.aspect.clone(),
                     configuration: completion.configuration.clone(),
                     success: completion.success,
@@ -148,7 +166,7 @@ impl OutputEvents {
                 declared: !set_ids.is_empty(),
                 incomplete,
                 event: completion.event,
-                label: completion.label.clone(),
+                label: config.owner_of(&completion.label).to_owned(),
                 set_ids,
                 success: completion.success,
             });
@@ -177,7 +195,13 @@ impl OutputEvents {
                 .gaps
                 .iter()
                 .filter(|gap| !config.is_foreign(gap.label.as_deref(), gap.aspect.as_deref()))
-                .cloned()
+                .map(|gap| EventGap {
+                    label: gap
+                        .label
+                        .as_deref()
+                        .map(|label| config.owner_of(label).to_owned()),
+                    ..gap.clone()
+                })
                 .collect(),
             no_work,
             problem: self
@@ -232,6 +256,12 @@ where
                 };
                 read_named_set(files, set.id, number, events);
             }
+            (Some(Id::Pattern(_)), Some(Payload::Expanded(_))) => {
+                events
+                    .expanded
+                    .get_or_insert_default()
+                    .extend(event.children.into_iter().filter_map(expanded_target));
+            }
             (completed_id, Some(Payload::Completed(completed))) => {
                 read_completion(completed_id, completed, number, events)?;
             }
@@ -239,6 +269,13 @@ where
         }
     }
     Ok(())
+}
+
+fn expanded_target(child: BuildEventId) -> Option<String> {
+    match child.id? {
+        Id::TargetConfigured(target) => target_key(&target.label),
+        _ => None,
+    }
 }
 
 fn read_named_set(named: NamedSetOfFiles, set_id: String, number: u64, events: &mut OutputEvents) {
@@ -499,6 +536,33 @@ mod tests {
     }
 
     #[test]
+    fn a_check_target_is_accounted_under_its_owner() {
+        let lines = [
+            completed("@@//a:x.lint", true, ""),
+            completed("//a:y", true, ""),
+        ];
+        let mut owned = config();
+        drop(
+            owned
+                .foreign
+                .owners
+                .insert("//a:x.lint".to_owned(), "//a:x".to_owned()),
+        );
+        let artifacts = FakeArtifacts {
+            files: HashMap::new(),
+        };
+        let account = read_output_events(events(&lines.join("\n")))
+            .account(&owned, &artifacts, None)
+            .expect("account");
+        let labels: Vec<&str> = account
+            .no_work
+            .iter()
+            .map(|target| target.label.as_str())
+            .collect();
+        assert_eq!(labels, ["//a:x", "//a:y"]);
+    }
+
+    #[test]
     fn foreign_aspects_drop_their_outputs_and_gaps_but_keep_the_rest() {
         let aspect_event = |aspect: &str, success: bool| {
             format!(
@@ -506,7 +570,7 @@ mod tests {
             )
         };
         let stream = [
-            aspect_event(r#"@@rules_dx+//q:f.bzl%real_lint_aspect[unsafe_fixes=\"false\"]"#, false),
+            aspect_event(r#"@@rules_dx+//q:f.bzl%real_lint_aspect[mode=\"fast\"]"#, false),
             aspect_event("@@rules_dx+//q:f.bzl%real_format_aspect", false),
             completed("//a:x", true, ""),
             r#"{"id": {"targetCompleted": {"label": "//a:y", "aspect": "//q:f.bzl%real_lint_aspect"}}, "aborted": {"reason": "ANALYSIS_FAILURE"}}"#.to_owned(),

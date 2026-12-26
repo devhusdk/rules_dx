@@ -1,144 +1,118 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "python",
-  "title": "Python",
-  "family": "python",
-  "ecosystems": [
-    "uv"
-  ],
-  "semver": false,
-  "manifests": [
-    "pyproject.toml"
-  ],
-  "lockfiles": [
-    "uv.lock"
-  ],
-  "unmanaged_lockfiles": {
-    "poetry.lock": "pypi",
-    "Pipfile.lock": "pypi",
-    "pdm.lock": "pypi"
-  },
-  "unmanaged_manifests": {
-    "requirements*.txt": "pypi"
-  },
-  "setup": {
-    "build_settings": true,
-    "flags": [
-      "common --modify_execution_info=PySdist.*=+block-network",
-      "build --test_env=PYTHONWARNINGS=error"
-    ],
-    "hubs": [
-      {
-        "ecosystem": "uv",
-        "manifest": "pyproject.toml",
-        "lock": "uv.lock",
-        "state": null,
-        "extension": "@rules_dx//python:extensions.bzl",
-        "tag": "project",
-        "hub": "pypi",
-        "resolver": null,
-        "imports": "name"
-      }
-    ]
-  },
-  "commands": {
-    "python_interpreter": "@rules_dx//python:interpreter",
-    "python_tool": "@rules_dx//python/private/ide:python_tool"
-  },
-  "tools": [
-    "pydoclint",
-    "ruff",
-    "ty"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "toolchains": {
-    "type": "@rules_dx//python/private/toolchain:toolchain_type",
-    "side": "target",
-    "target": "@dx_python_toolchains//:runtime_{platform}",
-    "target_settings": [
-      "@rules_dx//config:toolchains_on"
-    ],
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "macos_x86_64",
-      "windows_arm64",
-      "windows_x86_64"
-    ],
-    "extra": [
-      {
-        "name": "cc",
-        "type": "@rules_dx//python/private/toolchain:cc_toolchain_type",
-        "side": "target",
-        "target": "@dx_python_toolchains//:py_cc_{platform}"
-      },
-      {
-        "name": "exec_tools",
-        "type": "@rules_dx//python/private/toolchain:exec_tools_toolchain_type",
-        "target": "@dx_python_toolchains//:rules_python_exec_tools"
-      },
-      {
-        "name": "native_build",
-        "type": "@rules_dx//python/private/toolchain:native_build_toolchain_type",
-        "side": "both",
-        "target": "@rules_py//py/private/toolchain:empty",
-        "target_settings": []
-      },
-      {
-        "name": "rules_py_exec_tools",
-        "type": "@rules_dx//python/private/toolchain:rules_py_exec_tools_toolchain_type",
-        "target": "@dx_python_toolchains//:runtime_{platform}"
-      }
-    ]
-  },
-  "limits": {
-    "python_fuzz": {
-      "title": "python_fuzz_test",
-      "platforms": [
-        "linux_x86_64"
-      ],
-      "reason": "Atheris, the Python fuzzing engine, ships wheels for Linux x86_64 only"
-    }
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "python/private/quality:python.bzl",
-    "classes": [
-      "python",
-      "python_stub"
-    ],
-    "defaults": {
-      "format": [
-        "ruff"
-      ],
-      "lint": [
-        "ruff",
-        "typos"
-      ],
-      "typecheck": [
-        "ty"
-      ]
-    },
-    "file_extensions": [
-      ".py",
-      ".pyi"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/python:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "python",
+	"title": "Python",
+	"family": "python",
+	"ecosystems": ["uv"],
+	"semver": false,
+	"manifests": ["pyproject.toml"],
+	"lockfiles": ["uv.lock"],
+	"unmanaged_lockfiles": {
+		"poetry.lock": "pypi",
+		"Pipfile.lock": "pypi",
+		"pdm.lock": "pypi"
+	},
+	"unmanaged_manifests": {
+		"requirements*.txt": "pypi"
+	},
+	"setup": {
+		"build_settings": true,
+		"flags": [
+			"common --modify_execution_info=PySdist.*=+block-network",
+			"build --test_env=PYTHONWARNINGS=error"
+		],
+		"hubs": [
+			{
+				"ecosystem": "uv",
+				"manifest": "pyproject.toml",
+				"lock": "uv.lock",
+				"state": null,
+				"extension": "@rules_dx//python:extensions.bzl",
+				"tag": "project",
+				"hub": "pypi",
+				"resolver": null,
+				"imports": "name"
+			}
+		]
+	},
+	"commands": {
+		"python_interpreter": "@rules_dx//python:interpreter",
+		"python_tool": "@rules_dx//python/private/ide:python_tool"
+	},
+	"tools": ["pydoclint", "ruff", "ty"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"toolchains": {
+		"type": "@rules_dx//python/private/toolchain:toolchain_type",
+		"side": "target",
+		"target": "@dx_python_toolchains//:runtime_{platform}",
+		"target_settings": ["@rules_dx//config:toolchains_on"],
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"macos_x86_64",
+			"windows_arm64",
+			"windows_x86_64"
+		],
+		"extra": [
+			{
+				"name": "cc",
+				"type": "@rules_dx//python/private/toolchain:cc_toolchain_type",
+				"side": "target",
+				"target": "@dx_python_toolchains//:py_cc_{platform}"
+			},
+			{
+				"name": "exec_tools",
+				"type": "@rules_dx//python/private/toolchain:exec_tools_toolchain_type",
+				"target": "@dx_python_toolchains//:rules_python_exec_tools"
+			},
+			{
+				"name": "native_build",
+				"type": "@rules_dx//python/private/toolchain:native_build_toolchain_type",
+				"side": "both",
+				"target": "@rules_py//py/private/toolchain:empty",
+				"target_settings": []
+			},
+			{
+				"name": "rules_py_exec_tools",
+				"type": "@rules_dx//python/private/toolchain:rules_py_exec_tools_toolchain_type",
+				"target": "@dx_python_toolchains//:runtime_{platform}"
+			}
+		]
+	},
+	"limits": {
+		"python_fuzz": {
+			"title": "python_fuzz_test",
+			"platforms": ["linux_x86_64"],
+			"reason": "Atheris, the Python fuzzing engine, ships wheels for Linux x86_64 only"
+		}
+	},
+	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_py//py/private:py_library.bzl",
+		"@rules_py//py/private/py_venv:py_venv_exec.bzl",
+		"@rules_python//python/private:py_binary_rule.bzl",
+		"@rules_python//python/private:py_library_rule.bzl",
+		"@rules_python//python/private:py_test_rule.bzl"
+	],
+	"quality": {
+		"bzl": "python/private/quality:python.bzl",
+		"classes": ["python", "python_stub"],
+		"defaults": {
+			"format": ["ruff"],
+			"lint": ["ruff", "typos"],
+			"typecheck": ["ty"]
+		},
+		"file_extensions": [".py", ".pyi"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/python:aspect.bzl"
+	}
 }

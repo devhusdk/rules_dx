@@ -1,5 +1,4 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -13,9 +12,4 @@ real_source_target(
         "cjson.BUILD.bazel",
     ],
     tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["cjson.BUILD.bazel"],
 )

@@ -7,3 +7,11 @@ edition = "2024"
 [lib]
 name = "dx_preset"
 path = "src/lib.rs"
+
+[[test]]
+name = "action_clock_test"
+path = "action_clock_test.rs"
+
+[[test]]
+name = "remote_cache_rc_test"
+path = "remote_cache_rc_test.rs"

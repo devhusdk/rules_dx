@@ -42,6 +42,10 @@ func IsEunitSource(src string) bool {
 	return common.IsLocalPath(src) && path.Dir(src) == TestDir && strings.HasSuffix(src, "_tests.erl")
 }
 
+func IsTestHeader(src string) bool {
+	return common.IsLocalPath(src) && strings.HasPrefix(src, TestDir+"/") && strings.HasSuffix(src, ".hrl")
+}
+
 func IsNifSource(src string) bool {
 	if !common.IsLocalPath(src) || !strings.HasPrefix(src, NifDir+"/") {
 		return false

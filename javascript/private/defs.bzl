@@ -8,7 +8,7 @@ load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_cand
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_inputs", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "SCHEMAS_ATTRS", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
@@ -37,6 +37,7 @@ _javascript_library_forward = dx_library_forward_rule(
         provides = _DX_JS_LIBRARY_PROVIDES,
         required_providers = [(_JsInfo, "JsInfo")],
         upstream_providers = [[_JsInfo]],
+        extra_attrs = SCHEMAS_ATTRS,
     ),
 )
 
@@ -45,19 +46,20 @@ _javascript_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         upstream_providers = [[DefaultInfo]],
+        extra_attrs = SCHEMAS_ATTRS,
     ),
 )
 
-def _javascript_wrap_library(name, srcs, visibility = None, **kwargs):
-    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, **kwargs)
+def _javascript_wrap_library(name, srcs, visibility = None, schemas = None, **kwargs):
+    dx_wrap(name, _js_library, _javascript_library_forward, srcs, visibility = visibility, extra_forward_kwargs = {"schemas": schemas}, **kwargs)
 
 def javascript_binary_upstream_data(srcs, data):
     """Computes the upstream data inputs for one javascript_binary."""
     return list(srcs or []) + list(data or [])
 
-def javascript_library(name, srcs, visibility = None, **kwargs):
-    """Minimal wrapper over js_library."""
-    _javascript_wrap_library(name, srcs, visibility = visibility, **kwargs)
+def javascript_library(name, srcs, visibility = None, schemas = None, **kwargs):
+    """Minimal wrapper over js_library. schemas lists the JSON Schemas that the .jsonc files in srcs name."""
+    _javascript_wrap_library(name, srcs, visibility = visibility, schemas = schemas, **kwargs)
 
 def _javascript_wasm_bindgen_library_impl(ctx):
     """Adapts one browser rust_binary to JsInfo without rerunning bindgen."""
@@ -141,8 +143,8 @@ def javascript_binary_rejection(kwargs):
 def _javascript_main(kind, name, main, srcs, srcs_only = False):
     return dx_infer_main(kind, name, main, srcs, [c for ext in _JS_ENTRY_EXTS for c in dx_main_candidates(name, ext)], srcs_only = srcs_only)
 
-def javascript_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data."""
+def javascript_binary(name, *, srcs = None, main = None, visibility = None, schemas = None, **kwargs):
+    """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data. schemas lists the JSON Schemas that the .jsonc files in srcs name."""
     rejection = javascript_binary_rejection(kwargs)
     if rejection != None:
         fail(rejection)
@@ -151,7 +153,7 @@ def javascript_binary(name, *, srcs = None, main = None, visibility = None, **kw
     upstream_kwargs.pop("aspect_hints", None)
     if srcs:
         upstream_kwargs["data"] = javascript_binary_upstream_data(srcs, kwargs.get("data"))
-    dx_wrap_binary(name, _js_binary, _javascript_binary_forward, None, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _js_binary, _javascript_binary_forward, None, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = dx_entry_quality_srcs(main, srcs), extra_forward_kwargs = {"schemas": schemas}, **kwargs)
 
 _javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, JS_SOURCE_SPECS)
 

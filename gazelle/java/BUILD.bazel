@@ -1,6 +1,6 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//gazelle:generation.bzl", "language_generation_test")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -45,6 +45,11 @@ language_generation_test(
     testdata_visibility = ["//gazelle/java/tests:__pkg__"],
 )
 
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
+)
+
 go_test(
     name = "java_test",
     size = "small",
@@ -64,7 +69,17 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/external_maven_ambiguous_hubs/MODULE.bazel",
+        "testdata/external_maven_default_hub/MODULE.bazel",
+        "testdata/external_maven_default_without_lock/MODULE.bazel",
+        "testdata/external_maven_missing_lock/MODULE.bazel",
+        "testdata/external_maven_not_imported/MODULE.bazel",
+        "testdata/external_maven_tags/MODULE.bazel",
+        "testdata/external_maven_two_locks/MODULE.bazel",
+        "testdata/external_maven_unreadable_lock/MODULE.bazel",
+    ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
 )

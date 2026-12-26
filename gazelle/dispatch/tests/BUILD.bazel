@@ -6,6 +6,7 @@ load("//dart:defs.bzl", "dart_test")
 load("//elixir:defs.bzl", "elixir_test")
 load("//erlang:defs.bzl", "erlang_test")
 load("//flutter:defs.bzl", "flutter_test")
+load("//fortran:defs.bzl", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_test")
 load("//java:defs.bzl", "java_test")
@@ -24,7 +25,6 @@ load("//ruby:defs.bzl", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_build_script", "rust_test")
 load("//scala:defs.bzl", "scala_test")
 load("//swift:defs.bzl", "swift_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 load("//zig:defs.bzl", "zig_test")
 load(":defs.bzl", "default_attrs")
@@ -81,6 +81,11 @@ default_attrs(
             "flutter_test",
             flutter_test,
             {"srcs": ["demo_test.dart"]},
+        ),
+        (
+            "fortran_test",
+            fortran_test,
+            {"srcs": ["demo_test.f90"]},
         ),
         (
             "fsharp_test",
@@ -236,8 +241,6 @@ default_attrs(
         },
     },
 )
-
-module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_sources",

@@ -27,7 +27,6 @@
       "audit": true,
       "advisory_family": "npm",
       "uses_repository": false,
-      "lockfiles": ["pnpm-lock.yaml", "yarn.lock", "package-lock.json"],
       "osv_source": "https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip",
       "lock_required": false
     },
@@ -44,7 +43,6 @@
       "audit": true,
       "advisory_family": null,
       "uses_repository": false,
-      "lockfiles": [],
       "osv_source": null,
       "lock_required": false
     },
@@ -150,7 +148,7 @@
       "audit": true,
       "advisory_family": "cpan",
       "uses_repository": false,
-      "lockfiles": ["cpanfile.snapshot"],
+      "native_lock": true,
       "osv_source": "https://github.com/briandfoy/cpan-security-advisory/releases/latest/download/cpan-security-advisory.json",
       "lock_required": false
     },
@@ -181,14 +179,13 @@
       "audit": true,
       "advisory_family": "julia",
       "uses_repository": false,
-      "lockfiles": ["Manifest.toml", "Manifest.bazel.json"],
+      "native_lock": true,
       "osv_source": "https://osv-vulnerabilities.storage.googleapis.com/Julia/all.zip",
       "lock_required": false
     },
     {
       "name": "hex",
       "alt_manifests": ["rebar.config"],
-      "alt_lockfiles": ["rebar.lock"],
       "shared_manifest": false,
       "plan_backend": "hex",
       "check_backend": "hex",
@@ -213,7 +210,7 @@
       "audit": true,
       "advisory_family": "packagist",
       "uses_repository": false,
-      "lockfiles": ["composer.lock"],
+      "native_lock": true,
       "osv_source": "https://osv-vulnerabilities.storage.googleapis.com/Packagist/all.zip",
       "lock_required": false
     },
@@ -230,7 +227,6 @@
       "audit": true,
       "advisory_family": "opam",
       "uses_repository": false,
-      "lockfiles": [],
       "osv_source": "https://osv-vulnerabilities.storage.googleapis.com/opam/all.zip",
       "lock_required": false
     },
@@ -246,7 +242,7 @@
       "audit": true,
       "advisory_family": "swifturl",
       "uses_repository": false,
-      "lockfiles": ["Package.resolved"],
+      "native_lock": true,
       "osv_source": "https://osv-vulnerabilities.storage.googleapis.com/SwiftURL/all.zip",
       "lock_required": true
     },
@@ -262,7 +258,7 @@
       "audit": true,
       "advisory_family": "hackage",
       "uses_repository": false,
-      "lockfiles": ["cabal.project.freeze", "stack.yaml.lock"],
+      "native_lock": true,
       "osv_source": "https://osv-vulnerabilities.storage.googleapis.com/Hackage/all.zip",
       "lock_required": false
     },

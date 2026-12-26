@@ -488,16 +488,21 @@ fn spdx_id(kind: &str, name: &str, version: &str) -> String {
 #[inline]
 pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<SbomEntry>, SbomError> {
     use dx_audit::locks;
+    use dx_audit::vuln::PackageSource;
     let (set, packages) = match kind {
         "npm" => return pnpm_entries(text),
-        "go" => (
-            "go",
-            locks::go_locked_packages(text).map_err(SbomError::Lock)?,
-        ),
-        "maven" => (
-            "maven",
-            locks::parse_maven_install(text).map_err(SbomError::Lock)?,
-        ),
+        "go" => {
+            let mut packages = locks::go_locked_packages(text, &[]).map_err(SbomError::Lock)?;
+            packages.retain(|package| package.source == PackageSource::Registry);
+            ("go", packages)
+        }
+        "maven" => {
+            let mut packages = locks::parse_maven_install(text).map_err(SbomError::Lock)?;
+            packages.dedup_by(|later, earlier| {
+                (&later.name, &later.version) == (&earlier.name, &earlier.version)
+            });
+            ("maven", packages)
+        }
         "pip" => ("pip", locks::parse_uv_lock(text).map_err(SbomError::Lock)?),
         other => {
             return Err(SbomError::LockKind {

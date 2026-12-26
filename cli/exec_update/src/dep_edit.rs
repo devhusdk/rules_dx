@@ -1,6 +1,6 @@
 use super::guard::{FileGuard, Rollback};
+use super::julia_targets::julia_closure;
 use super::step;
-use core::slice;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -88,7 +88,8 @@ enum RefreshPlan {
 pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
     let mut names: Vec<String> = match dependency_sets::load(workspace) {
         Ok(Some(registry)) => registry.names().into_iter().map(String::from).collect(),
-        _ => Vec::new(),
+        Ok(None) => Vec::new(),
+        Err(error) => return format!("cannot look up dependency set \"{head}\": {error}"),
     };
     names.sort();
     names.extend(UpdateSet::builtin_names().into_iter().map(String::from));
@@ -299,7 +300,10 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<DxError> {
     ) {
         return None;
     }
-    let registry = dependency_sets::load(workspace).ok()??;
+    let registry = match dependency_sets::load(workspace) {
+        Ok(found) => found?,
+        Err(error) => return Some((&error).into()),
+    };
     let set = registry.find(&configured.name)?;
     let set_next = ResolvedSet::of(set);
     let checked = dependency_sets::check_files(workspace, &set_next, false)
@@ -365,15 +369,26 @@ pub(crate) fn write_and_refresh(
         .iter()
         .map(|(target, bytes, _)| (target.as_path(), *bytes))
         .collect();
-    let pins_guard = (request.set == UpdateSet::Pins).then(|| {
+    let pins_guard = if request.set == UpdateSet::Pins {
         let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
-        let data = pins::data_files(workspace);
+        let data = match pins::data_files(workspace) {
+            Ok(data) => data,
+            Err(error) => {
+                let failure = error.reworded(format!(
+                    "failed to {} {}: {error}",
+                    verb.noun, edit.selector
+                ));
+                return report_dx_error(invocation.output, out, err, verb.failure_code, &failure);
+            }
+        };
         let generated = data.iter().map(String::as_str);
-        FileGuard::take(
+        Some(FileGuard::take(
             workspace,
             manifests.chain([pins::QUALITY_LOCK]).chain(generated),
-        )
-    });
+        ))
+    } else {
+        None
+    };
     if let Err((failed, error)) = dx_atomic_fs::write_atomic_all(&batch) {
         let manifest = targets
             .iter()
@@ -475,7 +490,7 @@ pub(crate) fn regenerate_pins(
     if let (pins::QUALITY_FILE, Some(tool)) = pins::split(package) {
         generators.push(vec![pins::QUALITY_LOCK_TARGET, "--", "--tool", tool]);
     }
-    if workspace.join(pins::DATA_FILE).is_file() {
+    if pins::has_file(workspace, pins::DATA_FILE)? {
         generators.push(vec![pins::DATA_TARGET]);
         generators.push(vec![pins::GENERATED_TARGET]);
     }
@@ -592,7 +607,7 @@ fn report_plan_failure(
             ErrorCode::UpdateFailed,
             &DxError::failure(unavailable.coded()).with_location(unavailable.location().cloned()),
         ),
-        unread @ BackendError::Read { .. } => refresh_failed(
+        unread @ (BackendError::Graph { .. } | BackendError::Read { .. }) => refresh_failed(
             edit,
             invocation,
             out,
@@ -635,7 +650,13 @@ fn run_refresh(
         RefreshPlan::InDir(ref run) => Some(in_dir_lock(request, &run.dir)),
         RefreshPlan::Backend(_) => None,
     };
-    let guard = guard_locks(workspace, update_name, dir_lock.as_deref());
+    let guard = match guard_locks(workspace, update_name, dir_lock.as_deref()) {
+        Ok(guard) => guard,
+        Err(error) => {
+            let code = ErrorCode::UpdateFailed;
+            return refresh_failed(edit, invocation, out, err, manifest, code, &error);
+        }
+    };
     let mut finish = |result: Result<(), DxError>, message: String| match result {
         Ok(()) => emit_refreshed(
             edit,
@@ -733,18 +754,18 @@ fn run_refresh(
     }
 }
 
-fn guard_locks(workspace: &Path, name: &str, dir_lock: Option<&str>) -> FileGuard {
-    let registry = dependency_sets::load(workspace).ok().flatten();
+fn guard_locks(workspace: &Path, name: &str, dir_lock: Option<&str>) -> Result<FileGuard, DxError> {
+    let registry = dependency_sets::load(workspace).map_err(|error| DxError::from(&error))?;
     let locks = registry
         .as_ref()
         .and_then(|sets| sets.find(name))
         .map(|set| set.locks.as_slice())
         .unwrap_or_default();
     let paths = locks.iter().map(String::as_str);
-    FileGuard::take(
+    Ok(FileGuard::take(
         workspace,
         paths.chain([root_lock::ROOT_LOCK]).chain(dir_lock),
-    )
+    ))
 }
 
 fn with_rollback(failure: DxError, rollback: &Rollback) -> DxError {
@@ -953,14 +974,14 @@ fn refresh_plan(
         set: name.clone(),
         reason: "the dependency set is no longer in MODULE.bazel",
     };
-    let resolved = match dependency_sets::load(workspace) {
-        Ok(Some(registry)) => dependency_sets::resolve(&registry, slice::from_ref(&name)),
-        _ => return Some((name.clone(), Err(gone()))),
+    let registry = match dependency_sets::load(workspace) {
+        Ok(registry) => registry,
+        Err(error) => return Some((name, Err(error.into()))),
     };
-    let Some(set) = resolved
-        .ok()
-        .and_then(|mut all| all.pop())
-        .map(|item| item.set)
+    let Some(set) = registry
+        .as_ref()
+        .and_then(|sets| sets.find(&name))
+        .map(ResolvedSet::of)
     else {
         return Some((name.clone(), Err(gone())));
     };
@@ -979,10 +1000,21 @@ fn refresh_plan(
         | ConfiguredKind::Composer
         | ConfiguredKind::SwiftPm
         | ConfiguredKind::Opam
-        | ConfiguredKind::Hex
-        | ConfiguredKind::Julia => (
+        | ConfiguredKind::Hex => (
             Selection::Packages(vec![target.package.clone()]),
             UvClosure::default(),
+        ),
+        ConfiguredKind::Julia => (
+            Selection::Packages(vec![target.package.clone()]),
+            match tools {
+                Some((_, query_runner)) if !invocation.offline => julia_closure(
+                    workspace,
+                    query_runner,
+                    &invocation.bazel_startup_options,
+                    &set,
+                ),
+                _ => UvClosure::default(),
+            },
         ),
         ConfiguredKind::Cargo => (
             Selection::Full,
@@ -1064,9 +1096,7 @@ fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
 mod tests {
     mod pins_regeneration {
         use super::*;
-        use crate::test_env::{
-            CannotStart, ExitZero, LAUNCH_ERRORS, NoQuery, TestEnv, generator_of,
-        };
+        use crate::test_env::{CannotStart, LAUNCH_ERRORS, generator_of};
         use core::cell::RefCell;
         use std::fs;
 
@@ -1316,6 +1346,24 @@ mod tests {
             }
         }
 
+        #[cfg(unix)]
+        #[test]
+        fn pins_data_dx_cannot_read_fails_the_bump() {
+            use std::os::unix::fs::symlink;
+            for path in ["core/pins", pins::DATA_FILE] {
+                let env = TestEnv::new("pins-data-loop");
+                dx_test_scratch::write_file(&env.workspace, "pins.json", "{}\n");
+                let link = env.workspace.join(path);
+                fs::create_dir_all(link.parent().unwrap()).unwrap();
+                symlink(link.file_name().unwrap(), &link).unwrap();
+                let (exit, err) = bump_with_errors(&env.workspace, &ExitZero, "php");
+                assert_ne!(exit, 0i32, "{path}");
+                assert!(err.contains(&format!("cannot read {path}: ")), "{err}");
+                let kept = fs::read_to_string(env.workspace.join("pins.json")).unwrap();
+                assert_eq!(kept, "{}\n", "{path}");
+            }
+        }
+
         const PINS_DATA: [&str; 3] = [
             "core/pins/dx_php.bzl",
             pins::DATA_FILE,
@@ -1389,8 +1437,10 @@ mod tests {
         }
     }
     use super::*;
+    use crate::test_env::{ExitZero, NoQuery, TestEnv};
     use dx_plan::args;
     use dx_testing::cli;
+    use dx_update::edit::ConfiguredSet;
     use std::io::ErrorKind;
 
     const VERB: EditVerb = EditVerb {
@@ -1429,6 +1479,96 @@ mod tests {
             edited: "widened cargo:anyhow to 1.2.3 in the manifest".to_owned(),
             kept: "widen kept in the manifest".to_owned(),
         }
+    }
+
+    fn unreadable_module() -> TestEnv {
+        let env = TestEnv::new("dep-edit-unreadable-module");
+        std::fs::create_dir_all(env.workspace.join("MODULE.bazel")).unwrap();
+        env
+    }
+
+    fn configured(kind: ConfiguredKind) -> DepTarget {
+        DepTarget {
+            configured: Some(ConfiguredSet {
+                kind,
+                manifests: vec!["Cargo.toml".to_owned()],
+                name: "crates".to_owned(),
+                repository: None,
+            }),
+            ..target()
+        }
+    }
+
+    #[test]
+    fn preflight_reports_a_module_file_it_cannot_read() {
+        let env = unreadable_module();
+        for kind in [
+            ConfiguredKind::Cargo,
+            ConfiguredKind::Maven,
+            ConfiguredKind::Go,
+        ] {
+            let mut out = Vec::new();
+            let result = preflight(
+                &VERB,
+                &json_invocation(),
+                &mut out,
+                &mut Vec::new(),
+                &env.workspace,
+                &configured(kind),
+                "cargo:anyhow",
+            );
+            let said = String::from_utf8(out).unwrap();
+            assert_eq!(result, Err(dx_error::EXIT_INFRA), "{said}");
+            assert!(said.contains("could not read MODULE.bazel"), "{said}");
+            assert!(said.contains("no widen performed"), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_refresh_stops_before_it_runs_when_the_module_file_is_unreadable() {
+        let env = unreadable_module();
+        let target = configured(ConfiguredKind::Cargo);
+        let mut out = Vec::new();
+        let io = EditIo {
+            workspace: &env.workspace,
+            runner: &ExitZero,
+            query_runner: &NoQuery,
+            out: &mut out,
+            err: &mut Vec::new(),
+        };
+        let plan = RefreshPlan::Backend(BackendPlan::Noop);
+        let code = run_refresh(
+            &edit(&target),
+            &json_invocation(),
+            io,
+            "Cargo.toml",
+            "crates",
+            plan,
+            false,
+        );
+        let said = String::from_utf8(out).unwrap();
+        assert_eq!(code, dx_error::EXIT_INFRA, "{said}");
+        assert!(said.contains("could not read MODULE.bazel"), "{said}");
+    }
+
+    #[test]
+    fn a_plan_tells_an_unreadable_module_file_from_a_missing_set() {
+        let plan = |env: &TestEnv| {
+            let target = configured(ConfiguredKind::Cargo);
+            let (_, planned) =
+                refresh_plan(&env.workspace, &json_invocation(), &target, None).unwrap();
+            planned.err().unwrap()
+        };
+        let unread = plan(&unreadable_module());
+        assert!(matches!(unread, BackendError::Read { .. }), "{unread}");
+        let gone = plan(&TestEnv::new("dep-edit-no-module"));
+        assert!(matches!(gone, BackendError::Unsupported { .. }), "{gone}");
+    }
+
+    #[test]
+    fn an_unknown_set_names_the_module_file_dx_cannot_read() {
+        let said = unknown_set_error(&unreadable_module().workspace, "crates");
+        assert!(said.contains("could not read MODULE.bazel"), "{said}");
     }
 
     #[test]

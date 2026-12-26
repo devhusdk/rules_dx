@@ -1,73 +1,50 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "dotnet",
-  "title": ".NET",
-  "family": "core",
-  "ecosystems": [
-    "nuget"
-  ],
-  "manifests": [
-    "paket.dependencies"
-  ],
-  "lockfiles": [
-    "paket.lock"
-  ],
-  "tools": [],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "limits": {
-    "dotnet_fuzz": {
-      "title": ".NET fuzzing",
-      "platforms": [
-        "linux_arm64",
-        "linux_x86_64",
-        "macos_arm64"
-      ],
-      "reason": "rules_dx builds the libfuzzer-dotnet driver for Linux and macOS only"
-    }
-  },
-  "toolchains": {
-    "type": "@rules_dx//dotnet:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "macos_x86_64",
-      "windows_arm64",
-      "windows_x86_64"
-    ],
-    "target": "@dotnet_toolchains//:{dotnet}",
-    "extra": [
-      {
-        "name": "bootstrap",
-        "type": "@rules_dx//dotnet:bootstrap_toolchain_type",
-        "target": "@dotnet_bootstrap_toolchains//:{dotnet}"
-      }
-    ]
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "dotnet/private/quality:dotnet.bzl",
-    "classes": [],
-    "file_extensions": [],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/dotnet:aspect.bzl",
-    "file_extensions": [
-      ".cs",
-      ".fs"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "dotnet",
+	"title": ".NET",
+	"family": "core",
+	"ecosystems": ["nuget"],
+	"manifests": ["paket.dependencies"],
+	"lockfiles": ["paket.lock"],
+	"tools": [],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"limits": {
+		"dotnet_fuzz": {
+			"title": ".NET fuzzing",
+			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+			"reason": "rules_dx builds the libfuzzer-dotnet driver for Linux and macOS only"
+		}
+	},
+	"toolchains": {
+		"type": "@rules_dx//dotnet:toolchain_type",
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"macos_x86_64",
+			"windows_arm64",
+			"windows_x86_64"
+		],
+		"target": "@dotnet_toolchains//:{dotnet}",
+		"extra": [
+			{
+				"name": "bootstrap",
+				"type": "@rules_dx//dotnet:bootstrap_toolchain_type",
+				"target": "@dotnet_bootstrap_toolchains//:{dotnet}"
+			}
+		]
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "dotnet/private/quality:dotnet.bzl",
+		"classes": [],
+		"file_extensions": [],
+		"capabilities": ["format", "lint", "typecheck"]
+	}
 }

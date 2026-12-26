@@ -8,7 +8,7 @@ load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_conform_te
 load("//flatbuffers/private:conform.bzl", "flatbuffers_conform")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":failure_tests.bzl", "flatbuffers_cc_path_mapping_test", "flatbuffers_chain_stage_test", "flatbuffers_java_path_mapping_test", "flatbuffers_stage_args_test", "flatbuffers_undeclared_rust_test")
 
@@ -69,9 +69,74 @@ codegen_shard_argv_test(
 )
 
 flatbuffers_rust_library(
+    name = "base_rs",
+    library = "//flatbuffers/tests/fixtures/base",
+)
+
+flatbuffers_rust_library(
     name = "shapes_rs",
     library = "//flatbuffers/tests/fixtures/api",
+    deps = [":base_rs"],
 )
+
+flatbuffers_library(
+    name = "points",
+    visibility = ["//flatbuffers/tests/fixtures/track:__pkg__"],
+    deps = ["//flatbuffers/tests/fixtures/base"],
+)
+
+flatbuffers_rust_library(
+    name = "points_rs",
+    library = ":points",
+    deps = [":base_rs"],
+)
+
+flatbuffers_rust_library(
+    name = "track_rs",
+    library = "//flatbuffers/tests/fixtures/track",
+    deps = [
+        ":points_rs",
+        "@dx_crates//serde_json",
+    ],
+)
+
+flatbuffers_rust_library(
+    name = "chain_a_rs",
+    library = ":chain_a",
+)
+
+flatbuffers_library(
+    name = "chain_bc",
+    srcs = [
+        "fixtures/chain/b.fbs",
+        "fixtures/chain/c.fbs",
+    ],
+    deps = [":chain_a"],
+)
+
+flatbuffers_rust_library(
+    name = "chain_rs",
+    library = ":chain_bc",
+    deps = [":chain_a_rs"],
+)
+
+flatbuffers_rust_library(
+    name = "shapes_rs_nodep",
+    library = "//flatbuffers/tests/fixtures/api",
+    tags = ["manual"],
+)
+
+[failure_test(
+    name = name,
+    expected_failure_substring = substring,
+    target = target,
+) for name, (target, substring) in {
+    "conform_foreign_root_test": (":foreign_root_conform_conform", "is not owned by"),
+    "conform_multi_baseline_test": (":multi_baseline_conform_conform", "root is required because"),
+    "external_library_test": (":external_fbs", "is in another Bazel repository"),
+    "rust_hyphen_root_test": (":hyphen_rs_generated", "which is not a Rust identifier"),
+    "rust_missing_crate_dep_test": (":shapes_rs_nodep_generated", "has no flatbuffers_rust_library in deps"),
+}.items()]
 
 codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",
@@ -124,19 +189,6 @@ flatbuffers_conform_test(
     visibility = ["//flatbuffers/tests/conformance:__pkg__"],
 )
 
-flatbuffers_rust_library(
-    name = "no_root_rs",
-    library = "//flatbuffers/tests/fixtures/multi",
-    tags = ["manual"],
-)
-
-flatbuffers_rust_library(
-    name = "foreign_root_rs",
-    library = "//flatbuffers/tests/fixtures/api",
-    root = "//flatbuffers/tests/fixtures/base:common.fbs",
-    tags = ["manual"],
-)
-
 flatbuffers_conform(
     name = "foreign_root_conform_conform",
     testonly = True,
@@ -154,52 +206,16 @@ flatbuffers_conform(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "conform_foreign_root_test",
-    expected_failure_substring = "is not owned by",
-    target = ":foreign_root_conform_conform",
-)
-
-failure_test(
-    name = "conform_multi_baseline_test",
-    expected_failure_substring = "root is required because",
-    target = ":multi_baseline_conform_conform",
-)
-
-failure_test(
-    name = "rust_missing_root_test",
-    expected_failure_substring = "root is required because",
-    target = ":no_root_rs_generated",
-)
-
-failure_test(
-    name = "rust_foreign_root_test",
-    expected_failure_substring = "is not owned by",
-    target = ":foreign_root_rs_generated",
-)
-
 flatbuffers_rust_library(
     name = "hyphen_rs",
     library = "//flatbuffers/tests/fixtures/hyphen",
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rust_hyphen_root_test",
-    expected_failure_substring = "which is not a Rust identifier",
-    target = ":hyphen_rs_generated",
-)
-
 flatbuffers_library(
     name = "external_fbs",
     srcs = ["//flatbuffers:reflection_fbs_schema"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "external_library_test",
-    expected_failure_substring = "is in another Bazel repository",
-    target = ":external_fbs",
 )
 
 flatbuffers_stage_args_test(
@@ -262,6 +278,7 @@ rust_test(
     srcs = ["rs_roundtrip_test.rs"],
     visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [
+        ":base_rs",
         ":shapes_rs",
         "//flatbuffers:runtime_rust",
     ],
@@ -293,9 +310,24 @@ rust_test(
     env = {"CONFORM_DIR": "$(rootpath :conform_added_field_test_conform)"},
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
+rust_test(
+    name = "rust_shared_types_test",
+    srcs = ["rs_shared_types_test.rs"],
+    aliases = {
+        "//flatbuffers/tests/fixtures/same/a/v1:v1_rust": "same_a",
+        "//flatbuffers/tests/fixtures/same/b/v1:v1_rust": "same_b",
+    },
+    deps = [
+        ":base_rs",
+        ":chain_a_rs",
+        ":chain_rs",
+        ":shapes_rs",
+        ":track_rs",
+        "//flatbuffers:runtime_rust",
+        "//flatbuffers/tests/fixtures/same:same_rs",
+        "//flatbuffers/tests/fixtures/same/a/v1:v1_rust",
+        "//flatbuffers/tests/fixtures/same/b/v1:v1_rust",
+    ],
 )
 
 flatbuffers_library(
@@ -383,3 +415,5 @@ java_test(
     use_testrunner = False,
     deps = [":group_java"],
 )
+
+module_srcs(name = "module_srcs")

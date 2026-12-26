@@ -185,6 +185,7 @@ dx_conformance_suite(
             "DxDocsYard",
             "GemInstall",
         ],
+        "given_toolchains": ["cc"],
         "targets": [
             ":lock_hello",
             "//tools/docs/ruby/fixture:geometry_ext_docs",

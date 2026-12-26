@@ -82,36 +82,33 @@ alias(
     alias(
         name = "llvm_" + tool,
         actual = select({
-            "//swift/private/platforms:is_linux_aarch64": "@dx_swift_linux_aarch64//:usr/bin/llvm-" + tool.replace("_", ""),
-            "//swift/private/platforms:is_linux_x86_64": "@dx_swift_linux_x86_64//:usr/bin/llvm-" + tool.replace("_", ""),
-            "//swift/private/platforms:is_windows_aarch64": "@dx_swift_windows_aarch64//:usr/bin/llvm-%s.exe" % tool.replace("_", ""),
-            "//swift/private/platforms:is_windows_x86_64": "@dx_swift_windows_x86_64//:usr/bin/llvm-%s.exe" % tool.replace("_", ""),
-            "@platforms//os:macos": ":llvm_%s_macos" % tool,
-            "//conditions:default": "@llvm//tools:llvm-" + tool.replace("_", ""),
+            "//swift/private/platforms:is_linux_aarch64": "@dx_swift_linux_aarch64//:usr/bin/llvm-" + tool,
+            "//swift/private/platforms:is_linux_x86_64": "@dx_swift_linux_x86_64//:usr/bin/llvm-" + tool,
+            "//swift/private/platforms:is_windows_aarch64": "@dx_swift_windows_aarch64//:usr/bin/llvm-%s.exe" % tool,
+            "//swift/private/platforms:is_windows_x86_64": "@dx_swift_windows_x86_64//:usr/bin/llvm-%s.exe" % tool,
+            "@platforms//os:macos": macos,
+            "//conditions:default": "@llvm//tools:llvm-" + tool,
         }),
     )
-    for tool in [
-        "cov",
-        "profdata",
-    ]
+    for tool, macos in {
+        "cov": "@dx_swift_macos_aarch64//:usr/bin/llvm-cov",
+        "profdata": ":llvm_profdata_macos",
+    }.items()
 ]
 
 swift_xcode_launcher(
     name = "swift_macos",
+    data = ["@dx_swift_macos_aarch64//:files"],
     target_compatible_with = ["@platforms//os:macos"],
+    tool = "@dx_swift_macos_aarch64//:usr/bin/swift",
 )
 
-[
-    swift_xcode_launcher(
-        name = "%s_macos" % tool.replace("-", "_"),
-        target_compatible_with = ["@platforms//os:macos"],
-        tool = tool,
-    )
-    for tool in [
-        "llvm-cov",
-        "llvm-profdata",
-    ]
-]
+# Why: Xcode's clang links its own profile runtime, and only the llvm-profdata of the same Xcode is sure to read what that runtime writes.
+swift_xcode_launcher(
+    name = "llvm_profdata_macos",
+    target_compatible_with = ["@platforms//os:macos"],
+    xcode_tool = "llvm-profdata",
+)
 
 swift_host_launcher(
     name = "swift_linux",

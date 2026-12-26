@@ -16,7 +16,7 @@ def _cross_labels(name):
     """Returns the compilers, upstream's while ours is built and ours otherwise, and the runtime a cross cell called <host>_to_<target> must use."""
     host, _, target = name.partition("_to_")
     compilers = {
-        str(Label("//d/private/toolchain:bootstrapping")): "@{}//:bootstrap_dmd".format(ldc_repository_name(host)),
+        str(Label("//d/private/settings:bootstrapping")): "@{}//:bootstrap_dmd".format(ldc_repository_name(host)),
         "//conditions:default": "@{}//:dmd".format(ldc_repository_name(host)),
     }
     return compilers, "@{}//:druntime".format(ldc_repository_name(target))

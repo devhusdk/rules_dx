@@ -1,9 +1,58 @@
+use crate::aspects::splice;
 use crate::manifests::{pretty, str_at};
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
 pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
+
+pub(super) const LOCK_FILES_BEGIN: &str = "  # BEGIN GENERATED LOCK FILES\n";
+
+pub(super) const LOCK_FILES_END: &str = "  # END GENERATED LOCK FILES\n";
+
+pub(super) fn lock_files(manifests: &BTreeMap<String, Value>) -> Result<BTreeSet<&str>, String> {
+    let mut found = BTreeSet::new();
+    for manifest in manifests.values() {
+        let hubs = manifest
+            .get("setup")
+            .and_then(|setup| setup.get("hubs"))
+            .and_then(Value::as_array);
+        for lock in hubs
+            .into_iter()
+            .flatten()
+            .flat_map(|hub| [&hub["lock"], &hub["state"]])
+            .filter(|lock| !lock.is_null())
+        {
+            let _new = found.insert(str_at(lock, "setup.hubs lock")?);
+        }
+        for lock in manifest["lockfiles"].as_array().into_iter().flatten() {
+            let _new = found.insert(str_at(lock, "lockfiles")?);
+        }
+        let unmanaged = manifest["unmanaged_lockfiles"].as_object();
+        found.extend(
+            unmanaged
+                .into_iter()
+                .flat_map(Map::keys)
+                .map(String::as_str),
+        );
+    }
+    Ok(found)
+}
+
+pub(super) fn lock_files_json(manifests: &BTreeMap<String, Value>) -> Result<String, String> {
+    pretty(&serde_json::json!(lock_files(manifests)?))
+}
+
+pub(super) fn typos_config_toml(
+    manifests: &BTreeMap<String, Value>,
+    current: &str,
+) -> Result<String, String> {
+    let mut names = String::new();
+    for name in lock_files(manifests)? {
+        writeln!(names, "  {},", Value::from(name)).map_err(|error| error.to_string())?;
+    }
+    splice(current, LOCK_FILES_BEGIN, LOCK_FILES_END, &names)
+}
 
 pub(super) fn lock_registry_entries(
     manifests: &BTreeMap<String, Value>,
@@ -23,6 +72,8 @@ pub(super) fn lock_registry_entries(
                 ecosystem.clone(),
                 serde_json::json!({
                     "ecosystem": ecosystem,
+                    "extension": hub["extension"],
+                    "tag": hub["tag"],
                     "manifest": hub["manifest"],
                     "lock": hub["lock"],
                     "hub": hub["hub"],
@@ -114,6 +165,12 @@ pub(super) fn ecosystems_languages_json(
                 let _previous = row.insert(key.to_owned(), value.clone());
             }
         }
+        if let Some(locks) = manifest["lockfiles"]
+            .as_array()
+            .filter(|locks| !locks.is_empty())
+        {
+            let _previous = row.insert("lockfiles".to_owned(), locks.clone().into());
+        }
         rows.push((
             str_at(&manifest["name"], "name")?.to_owned(),
             Value::Object(row),
@@ -141,7 +198,14 @@ pub(super) fn families_languages_json(
     for manifest in manifests.values() {
         let mut row = Map::new();
         let _previous_1 = row.insert("name".to_owned(), manifest["name"].clone());
-        for key in ["quality", "docs", "setup", "commands"] {
+        for key in [
+            "rule_files",
+            "shared_rule_files",
+            "quality",
+            "docs",
+            "setup",
+            "commands",
+        ] {
             if !manifest[key].is_null() {
                 let _previous_2 = row.insert(key.to_owned(), manifest[key].clone());
             }

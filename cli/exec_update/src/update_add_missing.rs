@@ -3,8 +3,9 @@ use alloc::collections::BTreeMap;
 use core::slice;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
 use dx_error::DxError;
+use dx_exec_audit::origin_of_addition;
 use dx_plan::resolve::QueryRunner;
-use dx_update::discover::{Fetch, cargo, npm, pypi, ruby};
+use dx_update::discover::{Fetch, Origin, cargo, npm, pypi, ruby};
 use dx_update::edit::{AddError, AddRequest, ConfiguredKind, UpdateRequest};
 use std::fs;
 use std::path::Path;
@@ -134,6 +135,11 @@ fn plan(
         Err(error) => return Err(DxError::failure(error.to_string())),
         Ok(_) => {}
     }
+    let origin =
+        origin_of_addition(workspace, set, &item.name).map_err(|error| DxError::from(&error))?;
+    if let Origin::Withheld(reason) = origin {
+        return Err(DxError::failure(reason));
+    }
     let version = latest(set.ecosystem, &item.name, fetch)?;
     let inserted = request_for(&version)?
         .plan_insert(&texts[&manifest])
@@ -241,7 +247,8 @@ fn declare(
 mod tests {
     use super::*;
     use crate::test_env::NoBazel;
-    use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
+    use core::cell::RefCell;
+    use dx_adopt::dependency_sets::{DependencySet, RepoHub, ResolvedSet};
     use dx_test_scratch::write_file;
 
     fn target(set: &str, ecosystem: Ecosystem, manifest: &str, lock: &str) -> ResolvedTarget {
@@ -254,6 +261,7 @@ mod tests {
                 scopes: Vec::new(),
                 repository: None,
                 unread: None,
+                hub: RepoHub::default(),
             }),
             request: Selection::Full,
         }
@@ -308,7 +316,7 @@ mod tests {
         write_file(
             root,
             &format!("rs/{cargo_lock}"),
-            "[[package]]\nname = \"regex\"\nversion = \"1.5.0\"\nsource = \"registry+https://x\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://x\"\n",
+            "[[package]]\nname = \"regex\"\nversion = \"1.5.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         );
         write_file(
             root,
@@ -366,6 +374,206 @@ mod tests {
                 .expect("again")
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_missing_package_from_a_private_registry_is_not_looked_up() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let manifest = Ecosystem::Cargo.manifest_name();
+        let lock = Ecosystem::Cargo.lockfiles()[0].as_str();
+        write_file(
+            root,
+            manifest,
+            "[package]\nname = \"x\"\n\n[dependencies]\n",
+        );
+        write_file(root, "src/lib.rs", "use own_crate::Thing;\n");
+        write_file(
+            root,
+            lock,
+            "[[package]]\nname = \"own-crate\"\nversion = \"1.5.0\"\nsource = \"sparse+https://own.example.com/index/\"\n",
+        );
+        let mut resolved = [target("crates", Ecosystem::Cargo, manifest, lock)];
+        let fetch = |url: &str| -> Result<String, DxError> { panic!("looked up {url}") };
+        let missing = add_missing(root, &resolved, &fetch, &NoBazel, &[]);
+        resolved[0].request = Selection::Packages(vec!["own_crate".to_owned()]);
+        let named = add_named(root, &resolved, &fetch);
+        for result in [missing, named] {
+            let error = result.expect_err("private");
+            assert!(
+                error
+                    .message()
+                    .contains("the private registry https://own.example.com"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_new_package_is_looked_up_only_when_the_project_gets_it_from_the_public_registry() {
+        const CARGO: &str = "[package]\nname = \"x\"\n\n[dependencies]\n";
+        const NPM: &str = "{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n";
+        const UV: &str =
+            "[project]\nname = \"x\"\nversion = \"0.1.0\"\ndependencies = [\n  \"idna==3.0\",\n]\n";
+        let own_uv = |settings: &str| format!("{UV}\n{settings}\n");
+        let gems = |source: &str| format!("{source}\ngem \"rack\", \"3.0.0\"\n");
+        let npm = |name: &'static str, rel: &'static str, text: &'static str, looked: bool| {
+            (Ecosystem::Npm, name, NPM.to_owned(), rel, text, looked)
+        };
+        let cargo = |rel: &'static str, text: &'static str, looked: bool| {
+            (Ecosystem::Cargo, "own", CARGO.to_owned(), rel, text, looked)
+        };
+        let ruby = |source: &str, rel: &'static str, text: &'static str, looked: bool| {
+            (Ecosystem::Ruby, "own", gems(source), rel, text, looked)
+        };
+        let uv = |manifest: String, rel: &'static str, text: &'static str, looked: bool| {
+            (Ecosystem::Uv, "own", manifest, rel, text, looked)
+        };
+        for (ecosystem, name, text, rel, config, looked) in [
+            npm("@own/new", "app/.npmrc", "", true),
+            npm(
+                "@own/new",
+                "app/.npmrc",
+                "@own:registry=https://own.example.com/\n",
+                false,
+            ),
+            npm(
+                "new",
+                "app/.npmrc",
+                "@own:registry=https://own.example.com/\n",
+                true,
+            ),
+            npm(
+                "new",
+                "app/.npmrc",
+                "registry=https://own.example.com/\n",
+                false,
+            ),
+            npm(
+                "@own/new",
+                "app/pnpm-workspace.yaml",
+                "registries:\n  '@own': https://own.example.com/\n",
+                false,
+            ),
+            npm(
+                "new",
+                "app/.npmrc",
+                "registry=https://mirror.example.com/npm\n",
+                true,
+            ),
+            cargo("app/.cargo/config.toml", "[build]\njobs = 1\n", true),
+            cargo(
+                "app/.cargo/config.toml",
+                "[registries.own]\nindex = \"sparse+https://own.example.com/\"\n",
+                true,
+            ),
+            cargo(
+                ".cargo/config.toml",
+                "[registry]\ndefault = \"own\"\n[registries.own]\nindex = \"sparse+https://own.example.com/\"\n",
+                false,
+            ),
+            cargo(
+                "app/.cargo/config",
+                "[registry]\ndefault = \"own\"\n",
+                false,
+            ),
+            cargo(
+                "app/.cargo/config.toml",
+                "[registry]\ndefault = \"crates-io\"\n",
+                true,
+            ),
+            cargo(
+                "app/.cargo/config.toml",
+                "[source.crates-io]\nreplace-with = \"own\"\n[source.own]\nregistry = \"sparse+https://own.example.com/\"\n",
+                false,
+            ),
+            cargo(
+                "app/.cargo/config.toml",
+                "[source.crates-io]\nreplace-with = \"own\"\n[source.own]\nregistry = \"sparse+https://mirror.example.com/\"\n",
+                true,
+            ),
+            cargo(
+                "app/.cargo/config.toml",
+                "[source.crates-io]\nreplace-with = \"vendor\"\n[source.vendor]\ndirectory = \"vendor\"\n",
+                false,
+            ),
+            cargo("app/.cargo/config.toml", "[registry\n", false),
+            ruby(
+                "source \"https://rubygems.org\"",
+                "app/.bundle/config",
+                "",
+                true,
+            ),
+            ruby(
+                "source \"https://own.example.com\"",
+                "app/.bundle/config",
+                "",
+                false,
+            ),
+            ruby(
+                "source \"https://rubygems.org\"\nsource \"https://own.example.com\"",
+                "app/.bundle/config",
+                "",
+                false,
+            ),
+            ruby("source ENV[\"OWN\"]", "app/.bundle/config", "", false),
+            ruby(
+                "source \"https://rubygems.org\"\nsource \"https://own.example.com\" do\n  gem \"b\"\nend",
+                "app/.bundle/config",
+                "",
+                true,
+            ),
+            ruby(
+                "source \"https://rubygems.org\"",
+                "app/.bundle/config",
+                "---\nBUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/: \"https://own.example.com\"\n",
+                false,
+            ),
+            uv(UV.to_owned(), "app/README.md", "", true),
+            uv(
+                own_uv("[[tool.uv.index]]\nurl = \"https://own.example.com/simple\""),
+                "app/README.md",
+                "",
+                false,
+            ),
+            uv(
+                own_uv("[tool.uv]\nextra-index-url = [\"https://own.example.com/simple\"]"),
+                "app/README.md",
+                "",
+                false,
+            ),
+            uv(
+                UV.to_owned(),
+                "uv.toml",
+                "index-url = \"https://own.example.com/simple\"\n",
+                false,
+            ),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let root = dir.path();
+            let manifest = format!("app/{}", ecosystem.manifest_name());
+            write_file(root, &manifest, &text);
+            write_file(root, rel, config);
+            write_file(
+                root,
+                "security.toml",
+                "registry_mirrors = [\"https://mirror.example.com\"]\n",
+            );
+            let lock = format!("app/{}", ecosystem.lockfiles()[0].as_str());
+            let mut resolved = [target("deps", ecosystem, &manifest, &lock)];
+            resolved[0].request = Selection::Packages(vec![name.to_owned()]);
+            let urls = RefCell::new(Vec::new());
+            let fetch = |url: &str| -> Result<String, DxError> {
+                urls.borrow_mut().push(url.to_owned());
+                Err(DxError::failure("HTTP 404"))
+            };
+            let error = add_named(root, &resolved, &fetch).expect_err("no version");
+            let case = format!("{ecosystem:?} {name} {text}{config}: {error}");
+            assert_eq!(urls.borrow().len(), usize::from(looked), "{case}");
+            assert_eq!(error.message().contains("HTTP 404"), looked, "{case}");
+            let after = fs::read_to_string(root.join(&manifest)).expect("manifest");
+            assert_eq!(after, text, "{case}");
+        }
     }
 
     #[test]

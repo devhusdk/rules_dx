@@ -12,6 +12,14 @@ exports_files(
     ],
 )
 
+exports_files(
+    [
+        "mod_clean/go.mod",
+        "mod_dirty/go.mod",
+    ],
+    visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
+)
+
 real_source_target(
     name = "typst_clean",
     typst_srcs = ["clean.typ"],

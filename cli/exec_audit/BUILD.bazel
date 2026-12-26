@@ -1,7 +1,6 @@
 load("@dx_crates//dx_exec_audit:data.bzl", "all_crate_deps")
-load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -17,25 +16,31 @@ rust_library(
         "src/audit_families.rs",
         "src/audit_images.rs",
         "src/audit_license.rs",
+        "src/audit_lock_files.rs",
         "src/audit_locks.rs",
         "src/audit_reports.rs",
         "src/audit_secrets.rs",
         "src/audit_security.rs",
         "src/audit_spdx.rs",
         "src/audit_thresholds.rs",
+        "src/audit_unchecked.rs",
         "src/audit_uncovered.rs",
         "src/lib.rs",
+        "src/npm_advice.rs",
+        "src/package_origins.rs",
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
+        "//cli/audit/schema:dx_audit_schema",
         "//cli/depcheck:depcheck_lib",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
@@ -63,6 +68,8 @@ rust_test(
         "src/audit_images.rs",
         "src/audit_images_tests.rs",
         "src/audit_license.rs",
+        "src/audit_lock_files.rs",
+        "src/audit_lock_files_tests.rs",
         "src/audit_locks.rs",
         "src/audit_reports.rs",
         "src/audit_secrets.rs",
@@ -70,8 +77,11 @@ rust_test(
         "src/audit_spdx.rs",
         "src/audit_tests.rs",
         "src/audit_thresholds.rs",
+        "src/audit_unchecked.rs",
         "src/audit_uncovered.rs",
         "src/lib.rs",
+        "src/npm_advice.rs",
+        "src/package_origins.rs",
     ],
     coverage_lib = ":dx_exec_audit",
     crate_name = "dx_exec_audit",
@@ -82,12 +92,14 @@ rust_test(
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
+        "//cli/audit/schema:dx_audit_schema",
         "//cli/depcheck:depcheck_lib",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
@@ -106,11 +118,6 @@ rust_test(
     ],
 )
 
-filegroup(
-    name = "rust_srcs",
-    srcs = glob(["src/**/*.rs"]),
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
@@ -119,13 +126,6 @@ real_source_target(
         "Cargo.toml",
     ],
     visibility = ["//tools/ci:__pkg__"],
-)
-
-exports_files(
-    [
-        "Cargo.toml",
-    ],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

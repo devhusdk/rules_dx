@@ -1,7 +1,6 @@
 load("@dx_crates//dx_gomod:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
 
@@ -13,10 +12,6 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
-
-exports_files([
-    "src/lib.rs",
-])
 
 rust_library(
     name = "dx_gomod",
@@ -36,11 +31,6 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + ["//cli/families:dx_families"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

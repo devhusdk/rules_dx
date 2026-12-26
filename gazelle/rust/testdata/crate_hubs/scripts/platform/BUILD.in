@@ -1,0 +1,11 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "platform",
+    srcs = ["src/lib.rs"],
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:linux": ["@dx_tools//serde_json"],
+        "//conditions:default": ["@third_party//serde_json"],
+    }),
+)

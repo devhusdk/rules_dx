@@ -49,8 +49,8 @@ func discoverPackageTests(args language.GenerateArgs, files []string, crates Cra
 			return nil, nil
 		}
 	}
-	declared := declaredModules(args.Config, enclosingPackage(args))
-	if args.File == nil && declaredFromOutside(declared, args.Rel) {
+	declared := fileRefsIn(args.Config, enclosingPackage(args)).modules
+	if args.File == nil && usedFromOutside(declared, args.Rel) {
 		return nil, nil
 	}
 	taken := sourcesOfOtherRules(args, candidates, crates)
@@ -91,31 +91,41 @@ func enclosingPackage(args language.GenerateArgs) string {
 	return top
 }
 
-func declaredFromOutside(declared map[string][]string, dir string) bool {
+func usedFromOutside(users map[string][]string, dir string) bool {
 	inside := func(file string) bool { return strings.HasPrefix(file, dir+"/") }
-	for module, by := range declared {
-		if inside(module) && slices.ContainsFunc(by, func(file string) bool { return !inside(file) }) {
+	for used, by := range users {
+		if inside(used) && slices.ContainsFunc(by, func(file string) bool { return !inside(file) }) {
 			return true
 		}
 	}
 	return false
 }
 
-func declaredModules(c *config.Config, pkg string) map[string][]string {
-	return common.Cached(c, "rust-modules", pkg, func() map[string][]string {
+type fileRefs struct {
+	modules  map[string][]string
+	includes map[string][]string
+}
+
+func fileRefsIn(c *config.Config, pkg string) fileRefs {
+	return common.Cached(c, "rust-file-refs", pkg, func() fileRefs {
 		files, err := sourceFiles(c, pkg, func(func(string) bool) bool { return false })
 		if err != nil {
-			return nil
+			return fileRefs{}
 		}
 		known := setOf(files)
 		sources := newCrateSources(func(name string) ([]byte, error) {
 			return os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(name)))
 		})
-		declared := make(map[string][]string)
+		refs := fileRefs{modules: make(map[string][]string), includes: make(map[string][]string)}
 		for _, file := range files {
 			facts, factsErr := sources.facts(file, file)
 			if factsErr != nil {
 				continue
+			}
+			for _, ref := range facts.Includes {
+				if name := path.Join(path.Dir(file), ref.Path); !path.IsAbs(ref.Path) && common.IsFile(c, name) {
+					refs.includes[name] = append(refs.includes[name], file)
+				}
 			}
 			for _, m := range facts.Modules {
 				if m.Inline {
@@ -124,7 +134,7 @@ func declaredModules(c *config.Config, pkg string) map[string][]string {
 				for _, dir := range moduleDirs(file) {
 					found := slices.DeleteFunc(m.candidates(file, dir), func(name string) bool { return !known[name] || name == file })
 					for _, name := range found {
-						declared[name] = append(declared[name], file)
+						refs.modules[name] = append(refs.modules[name], file)
 					}
 					if len(found) > 0 {
 						break
@@ -132,7 +142,7 @@ func declaredModules(c *config.Config, pkg string) map[string][]string {
 				}
 			}
 		}
-		return declared
+		return refs
 	})
 }
 
@@ -150,10 +160,8 @@ func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool,
 		return taken
 	}
 	regenerated := make(map[string]bool)
-	for _, root := range append([]string{crates.LibRoot, crates.BinRoot}, crates.TestRoots...) {
-		if root != "" {
-			regenerated[relativeTo(args.Rel, root)] = true
-		}
+	for _, root := range crates.all() {
+		regenerated[relativeTo(args.Rel, root)] = true
 	}
 	take := func(src string) {
 		if name, local := common.LocalSource(args.Rel, src); local {

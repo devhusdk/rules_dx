@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata")
 
 dart_package_metadata(
@@ -11,4 +12,10 @@ dart_library(
     package = ":pubspec-metadata",
     visibility = ["//visibility:public"],
     deps = ["@pub_deps//:collection"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
 )

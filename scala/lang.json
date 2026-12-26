@@ -1,64 +1,40 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "scala",
-  "title": "Scala",
-  "family": "core",
-  "ecosystems": [
-    "maven"
-  ],
-  "semver": false,
-  "manifests": [
-    "libs.versions.toml"
-  ],
-  "lockfiles": [
-    "maven_install.json"
-  ],
-  "tools": [
-    "scalac",
-    "scalafix",
-    "scalafmt"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "setup": {
-    "build_settings": true
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "scala/private/quality:scala.bzl",
-    "defaults": {
-      "format": [
-        "scalafmt"
-      ],
-      "lint": [
-        "scalafix",
-        "typos"
-      ],
-      "typecheck": [
-        "scalac"
-      ]
-    },
-    "file_extensions": [
-      ".sc",
-      ".scala"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/scala:aspect.bzl",
-    "file_extensions": [
-      ".scala"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "scala",
+	"title": "Scala",
+	"family": "core",
+	"ecosystems": ["maven"],
+	"semver": false,
+	"manifests": ["libs.versions.toml"],
+	"lockfiles": ["maven_install.json"],
+	"tools": ["scalac", "scalafix", "scalafmt"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"setup": {
+		"build_settings": true
+	},
+	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_scala//scala/private:rules/scala_binary.bzl",
+		"@rules_scala//scala/private:rules/scala_library.bzl",
+		"@rules_scala//scala/private:rules/scala_test.bzl"
+	],
+	"quality": {
+		"bzl": "scala/private/quality:scala.bzl",
+		"defaults": {
+			"format": ["scalafmt"],
+			"lint": ["scalafix", "typos"],
+			"typecheck": ["scalac"]
+		},
+		"file_extensions": [".sc", ".scala"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/scala:aspect.bzl"
+	}
 }

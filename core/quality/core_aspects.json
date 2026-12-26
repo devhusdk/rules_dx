@@ -8,11 +8,16 @@
     ]
   },
   "carriers": [
+    "//ansible/private:library.bzl",
     "//api_spec/private:codegen.bzl",
+    "//api_spec/private:library.bzl",
     "//apple/private/ios:app.bzl",
     "//apple/private/macos:app.bzl",
     "//avro/private:codegen.bzl",
+    "//avro/private:library.bzl",
+    "//bicep/private:library.bzl",
     "//capnproto/private:codegen.bzl",
+    "//capnproto/private:library.bzl",
     "//core/quality/testdata:attribute_shapes.bzl",
     "//core/quality/testdata:consumer_forward.bzl",
     "//core/quality/testdata:real_aspect_subject.bzl",
@@ -41,8 +46,11 @@
     "//erlang/private:compile.bzl",
     "//flatbuffers/private:codegen.bzl",
     "//flatbuffers/private:conform.bzl",
+    "//flatbuffers/private:library.bzl",
     "//fortran/private/toolchain:toolchain.bzl",
+    "//helm/private:library.bzl",
     "//javascript/private:web.bzl",
+    "//kubernetes/private:library.bzl",
     "//ocaml/private/rules:binary.bzl",
     "//ocaml/private/rules:import.bzl",
     "//ocaml/private/rules:module.bzl",
@@ -51,12 +59,16 @@
     "//platforms/tests:linted_library.bzl",
     "//qt/private:generate.bzl",
     "//qt/private:rust_bridge.bzl",
+    "//rego/private:library.bzl",
     "//rust/private:probe.bzl",
     "//rust/private:upstream.bzl",
     "//rust/private:wasm_bindgen.bzl",
     "//rust/tests/fixtures/native_call:build_script_tests.bzl",
     "//rust/tests/fixtures/wasm_bindgen:js_parity.bzl",
+    "//sql/private:library.bzl",
+    "//terraform/private:library.bzl",
     "//thrift/private:codegen.bzl",
+    "//thrift/private:library.bzl",
     "//tools/coverage:sh_test.bzl"
   ],
   "inert": {
@@ -137,7 +149,9 @@
           "actionlint",
           "zizmor"
         ],
-        "typecheck": []
+        "typecheck": [
+          "schema_check"
+        ]
       },
       "file_extensions": [
         ".yaml",
@@ -412,6 +426,11 @@
         ".bash",
         ".sh"
       ],
+      "aspect_rule_kinds": [
+        "sh_binary",
+        "sh_test",
+        "shell_library"
+      ],
       "aspects": {
         "format": [
           "real_shell_format_aspect"
@@ -502,7 +521,9 @@
         "lint": [
           "yamllint"
         ],
-        "typecheck": []
+        "typecheck": [
+          "schema_check"
+        ]
       },
       "file_extensions": [
         ".yaml",
@@ -609,7 +630,9 @@
         "lint": [
           "biome"
         ],
-        "typecheck": []
+        "typecheck": [
+          "schema_check"
+        ]
       },
       "file_extensions": [
         ".json"
@@ -731,7 +754,9 @@
           "tombi",
           "typos"
         ],
-        "typecheck": []
+        "typecheck": [
+          "schema_check"
+        ]
       },
       "file_extensions": [
         ".toml"

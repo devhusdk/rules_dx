@@ -35,6 +35,15 @@ fn near_candidates_look_through_aliases_and_include_the_whole_package() {
 }
 
 #[test]
+fn a_check_target_owns_no_file() {
+    let graph = graph(&[
+        rule("//a:lib", &["//a:a.rs"], &[]),
+        rule("//a:lib.lint", &["//a:a.rs"], &["manual", "dx-check"]),
+    ]);
+    assert_eq!(graph.file_owners(&strings(&["//a:a.rs"])), ["//a:lib"]);
+}
+
+#[test]
 fn file_owners_drop_manual_rules_that_carry_the_file_only_through_an_aspect() {
     let driver = "//tool:driver.escript";
     let graph = graph(&[

@@ -1,8 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive")
 
-# gazelle:dx_external hex erlang/tests/conformance/lock/hex.lock.json erlang_lock_deps
-
 package(
     default_testonly = True,
     default_visibility = ["//erlang/tests/conformance:__pkg__"],

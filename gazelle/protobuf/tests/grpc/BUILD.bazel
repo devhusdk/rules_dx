@@ -6,7 +6,6 @@ load("//go:defs.bzl", "go_binary")
 load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//python/tests:dep_group_tests.bzl", "dep_group_reset_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load(":package_tests.bzl", "proto_package_tests")
 load(":protoc_flag_tests.bzl", "protoc_flag_tests")
 
@@ -141,12 +140,4 @@ real_source_target(
     name = "corpus_sources",
     tags = ["corpus"],
     toml_srcs = ["pyproject.toml"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + [
-        "pyproject.toml",
-        "uv.lock",
-    ],
 )

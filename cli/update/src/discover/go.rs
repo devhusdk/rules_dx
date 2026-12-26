@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
+use super::{Candidate, Fetch, Findings, LookupError, Scope, github_repo, wanted};
 use semver::Version;
 use serde_json::Value;
 
@@ -10,7 +10,7 @@ pub const DEFAULT_BASE: &str = "https://proxy.golang.org";
 pub fn outdated(
     set: &str,
     go_mods: &[String],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -24,7 +24,8 @@ pub fn outdated(
             let module = requirement.module.as_str();
             if requirement.indirect
                 || file.replacement_for(module, &requirement.version).is_some()
-                || !wanted(only, module)
+                || !wanted(scope.only, module)
+                || !scope.may_look_up(set, module, &mut found)
             {
                 continue;
             }
@@ -161,7 +162,7 @@ mod tests {
         outdated(
             "go",
             &[GO_MOD.to_owned()],
-            only,
+            Scope::public(only),
             false,
             DEFAULT_BASE,
             &proxy,
@@ -173,7 +174,7 @@ mod tests {
         let found = outdated(
             "go",
             &[GO_MOD.to_owned()],
-            &["github.com/fresh/lib".to_owned()],
+            Scope::public(&["github.com/fresh/lib".to_owned()]),
             true,
             DEFAULT_BASE,
             &proxy,
@@ -295,7 +296,7 @@ mod tests {
         let found = outdated(
             "go",
             &[GO_MOD.to_owned()],
-            &["github.com/old/inc".to_owned()],
+            Scope::public(&["github.com/old/inc".to_owned()]),
             false,
             DEFAULT_BASE,
             &proxy,

@@ -236,6 +236,7 @@ cc_objc_library(
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests:__pkg__",
+        "//tools/testing/hermetic:__pkg__",
     ],
 )
 

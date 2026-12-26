@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "xml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -8,4 +9,9 @@ real_source_target(
     markdown_srcs = ["README.md"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["pom.xml"],
 )

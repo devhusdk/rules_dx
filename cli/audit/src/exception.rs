@@ -8,11 +8,11 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::base::base_text;
-use crate::vuln::{AdvisoryKind, VersionScope};
+use crate::registry::RegistryMirror;
+use crate::vuln::{AdvisoryKind, Unassessed, UnassessedReason, VersionScope, same_package};
 use chrono::{Datelike as _, NaiveDate};
 use dx_error::line_at;
 use dx_path::pattern::is_valid_pattern;
-use globset::{Glob, GlobBuilder};
 use toml::de;
 
 pub use exception_apply::*;
@@ -66,20 +66,35 @@ impl ExceptionTarget {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum UncoveredTarget {
-    Path(String),
-    Set(String),
+pub struct PackageTarget {
+    pub package: String,
+    pub revision: Option<String>,
+    pub set: String,
+    pub source: String,
 }
 
-impl UncoveredTarget {
+impl PackageTarget {
     #[must_use]
     #[inline]
-    pub const fn entry(&self) -> (&'static str, &str) {
-        match self {
-            Self::Path(path) => ("path", path.as_str()),
-            Self::Set(set) => ("set", set.as_str()),
-        }
+    pub fn fields(&self) -> Vec<(&'static str, &str)> {
+        let revision = self.revision.as_deref().map(|value| ("revision", value));
+        let named = [
+            ("set", self.set.as_str()),
+            ("package", self.package.as_str()),
+            ("source", self.source.as_str()),
+        ];
+        named.into_iter().chain(revision).collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn label(&self) -> String {
+        let values: Vec<&str> = self
+            .fields()
+            .into_iter()
+            .map(|(_, value)| or_unknown(value))
+            .collect();
+        values.join(":")
     }
 }
 
@@ -109,35 +124,28 @@ impl RiskException {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
-pub struct UncoveredAcceptance {
+pub struct PackageException {
     pub expires: String,
     pub line: usize,
     pub reason: String,
-    pub target: UncoveredTarget,
+    pub target: PackageTarget,
 }
 
-impl UncoveredAcceptance {
+impl PackageException {
     #[must_use]
     #[inline]
-    pub fn covers_file(&self, path: &str) -> bool {
-        let UncoveredTarget::Path(pattern) = &self.target else {
-            return false;
-        };
-        pattern == path
-            || path_glob(pattern)
-                .is_some_and(|glob| glob.is_ok_and(|found| found.compile_matcher().is_match(path)))
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn covers_set(&self, name: &str) -> bool {
-        matches!(&self.target, UncoveredTarget::Set(set) if set == name)
+    pub fn covers_package(&self, name: &str, unassessed: &Unassessed) -> bool {
+        let target = &self.target;
+        target.set == name
+            && matches!(&unassessed.reason, UnassessedReason::Source(found) if found.acceptable_address().as_ref() == Some(&target.source))
+            && target.revision == unassessed.revision
+            && same_package(&unassessed.set, &target.package, &unassessed.package)
     }
 
     #[must_use]
     #[inline]
     pub fn entry_label(&self) -> String {
-        or_unknown(self.target.entry().1).to_owned()
+        self.target.label()
     }
 }
 
@@ -146,7 +154,8 @@ impl UncoveredAcceptance {
 pub struct SecurityPolicy {
     pub exceptions: Vec<RiskException>,
     pub fail_on: Vec<AdvisoryKind>,
-    pub uncovered: Vec<UncoveredAcceptance>,
+    pub packages: Vec<PackageException>,
+    pub registry_mirrors: Vec<RegistryMirror>,
 }
 
 impl SecurityPolicy {
@@ -154,6 +163,14 @@ impl SecurityPolicy {
     #[inline]
     pub fn fails_on(&self, kind: AdvisoryKind) -> bool {
         self.fail_on.contains(&kind)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn is_mirror(&self, registry: &str) -> bool {
+        self.registry_mirrors
+            .iter()
+            .any(|mirror| mirror.covers(registry))
     }
 }
 
@@ -184,99 +201,110 @@ pub enum ExceptionProblem {
     InvalidDate { value: String },
     #[error("risk exception missing {field}")]
     MissingField { field: &'static str },
-    #[error("uncovered acceptance missing {field}")]
-    MissingUncoveredField { field: &'static str },
+    #[error("registry mirror matches no locked package; remove it explicitly")]
+    MirrorObsolete,
     #[error("risk exception for {advisory} on {package} matches no finding; remove it explicitly")]
     Obsolete { advisory: String, package: String },
     #[error(
-        "uncovered acceptance for {target} expired {expires} (audit date {today}); renewal needs review"
+        "risk exception for {target} matches no package from outside a registry; remove it explicitly"
     )]
-    UncoveredExpired {
-        expires: String,
-        target: String,
-        today: String,
-    },
-    #[error("uncovered acceptance for {target} is not a valid path pattern: {detail}")]
-    UncoveredBadPattern { detail: String, target: String },
-    #[error("uncovered acceptance for {target} has invalid expiration {value:?}; want YYYY-MM-DD")]
-    UncoveredInvalidDate { target: String, value: String },
-    #[error(
-        "uncovered acceptance for {target} matches no uncovered set, hub or file; remove it explicitly"
-    )]
-    UncoveredObsolete { target: String },
+    PackageObsolete { target: String },
     #[error(
         "risk exception set {set:?} is no audited dependency set; use path for an image label pattern or scanner for a scanner's findings"
     )]
     UnknownSet { set: String },
 }
 
+enum Accepted {
+    Advisory(RiskException),
+    Package(PackageException),
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("oneOf" = [{"required": ["set"]}, {"required": ["path"]}, {"required": ["scanner"]}]))]
+#[schemars(extend("oneOf" = [
+    {
+        "required": ["advisory", "versions"],
+        "properties": {"source": false, "revision": false},
+        "oneOf": [{"required": ["set"]}, {"required": ["path"]}, {"required": ["scanner"]}],
+    },
+    {
+        "required": ["set", "source"],
+        "properties": {"advisory": false, "versions": false, "path": false, "scanner": false},
+    },
+]))]
 pub(crate) struct ExceptionEntry {
-    advisory: String,
+    advisory: Option<String>,
     expires: String,
     package: String,
     path: Option<String>,
     reason: String,
+    revision: Option<String>,
     scanner: Option<Scanner>,
     set: Option<String>,
-    versions: String,
+    source: Option<String>,
+    versions: Option<String>,
 }
 
 impl ExceptionEntry {
-    fn build(self, line: usize) -> Result<RiskException, SecurityProblem> {
-        let target = match (self.set, self.path, self.scanner) {
-            (Some(set), None, None) => ExceptionTarget::Set(set),
-            (None, Some(path), None) => ExceptionTarget::Path(path),
-            (None, None, Some(scanner)) => ExceptionTarget::Scanner(scanner),
-            _ => {
-                return Err(entry_error(
+    fn build(self, line: usize) -> Result<Accepted, SecurityProblem> {
+        let Self {
+            advisory,
+            expires,
+            package,
+            path,
+            reason,
+            revision,
+            scanner,
+            set,
+            source,
+            versions,
+        } = self;
+        match (advisory, versions, source, revision) {
+            (Some(advisory), Some(versions), None, None) => {
+                let target = match (set, path, scanner) {
+                    (Some(set), None, None) => ExceptionTarget::Set(set),
+                    (None, Some(path), None) => ExceptionTarget::Path(path),
+                    (None, None, Some(scanner)) => ExceptionTarget::Scanner(scanner),
+                    _ => {
+                        return Err(entry_error(
+                            line,
+                            "[[exception]] needs exactly one of `set`, `path` or `scanner`",
+                        ));
+                    }
+                };
+                Ok(Accepted::Advisory(RiskException {
+                    advisory,
+                    expires,
                     line,
-                    "[[exception]] needs exactly one of `set`, `path` or `scanner`",
-                ));
+                    package,
+                    reason,
+                    target,
+                    versions,
+                }))
             }
-        };
-        Ok(RiskException {
-            advisory: self.advisory,
-            expires: self.expires,
-            line,
-            package: self.package,
-            reason: self.reason,
-            target,
-            versions: self.versions,
-        })
-    }
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(extend("oneOf" = [{"required": ["set"]}, {"required": ["path"]}]))]
-pub(crate) struct UncoveredEntry {
-    expires: String,
-    path: Option<String>,
-    reason: String,
-    set: Option<String>,
-}
-
-impl UncoveredEntry {
-    fn build(self, line: usize) -> Result<UncoveredAcceptance, SecurityProblem> {
-        let target = match (self.set, self.path) {
-            (Some(set), None) => UncoveredTarget::Set(set),
-            (None, Some(path)) => UncoveredTarget::Path(path),
-            _ => {
-                return Err(entry_error(
+            (None, None, Some(source), revision) => match (set, path, scanner) {
+                (Some(set), None, None) => Ok(Accepted::Package(PackageException {
+                    expires,
                     line,
-                    "[[uncovered]] needs exactly one of `set` or `path`",
-                ));
-            }
-        };
-        Ok(UncoveredAcceptance {
-            expires: self.expires,
-            line,
-            reason: self.reason,
-            target,
-        })
+                    reason,
+                    target: PackageTarget {
+                        package,
+                        revision,
+                        set,
+                        source,
+                    },
+                })),
+                _ => Err(entry_error(
+                    line,
+                    "[[exception]] with `source` needs `set`, without `path` or `scanner`",
+                )),
+            },
+            _ => Err(entry_error(
+                line,
+                "[[exception]] needs either `advisory` and `versions`, or `source` with an optional `revision`",
+            )),
+        }
     }
 }
 
@@ -296,8 +324,8 @@ pub(crate) struct SecurityFile {
     #[serde(default)]
     fail_on: Option<Vec<AdvisoryKind>>,
     #[serde(default)]
-    #[schemars(with = "Vec<UncoveredEntry>")]
-    uncovered: Vec<toml::Spanned<UncoveredEntry>>,
+    #[schemars(with = "Vec<String>")]
+    registry_mirrors: Vec<toml::Spanned<String>>,
 }
 
 #[cfg(test)]
@@ -310,18 +338,8 @@ impl ExceptionEntry {
             path,
             scanner,
             versions,
-            reason,
-            expires
-        })
-    }
-}
-
-#[cfg(test)]
-impl UncoveredEntry {
-    pub(crate) fn key_names() -> Vec<&'static str> {
-        key_names!(Self {
-            set,
-            path,
+            source,
+            revision,
             reason,
             expires
         })
@@ -333,8 +351,8 @@ impl SecurityFile {
     pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self {
             exception,
-            uncovered,
-            fail_on
+            fail_on,
+            registry_mirrors
         })
     }
 }
@@ -382,54 +400,15 @@ pub fn live_exceptions_for_scanner<'a>(
         .collect()
 }
 
-fn path_glob(pattern: &str) -> Option<Result<Glob, globset::Error>> {
-    pattern
-        .contains(['*', '{'])
-        .then(|| GlobBuilder::new(pattern).literal_separator(true).build())
-}
-
 #[inline]
-pub fn validate_uncovered(
-    acceptance: &UncoveredAcceptance,
-    today: &str,
-) -> Result<(), ExceptionProblem> {
-    let (key, name) = acceptance.target.entry();
-    for (field, value) in [(key, name), ("reason", acceptance.reason.as_str())] {
+pub fn validate_package(exception: &PackageException, today: &str) -> Result<(), ExceptionProblem> {
+    let reason = ("reason", exception.reason.as_str());
+    for (field, value) in exception.target.fields().into_iter().chain([reason]) {
         if value.trim().is_empty() {
-            return Err(ExceptionProblem::MissingUncoveredField { field });
+            return Err(ExceptionProblem::MissingField { field });
         }
     }
-    if let UncoveredTarget::Path(pattern) = &acceptance.target
-        && let Some(Err(error)) = path_glob(pattern)
-    {
-        return Err(ExceptionProblem::UncoveredBadPattern {
-            detail: error.kind().to_string(),
-            target: name.to_owned(),
-        });
-    }
-    check_expiry(&acceptance.expires, today).map_err(|problem| match problem {
-        ExceptionProblem::Expired {
-            expires,
-            today: expired_today,
-        } => ExceptionProblem::UncoveredExpired {
-            expires,
-            target: name.to_owned(),
-            today: expired_today,
-        },
-        ExceptionProblem::InvalidDate { value } => ExceptionProblem::UncoveredInvalidDate {
-            target: name.to_owned(),
-            value,
-        },
-        other @ (ExceptionProblem::BadLabelPattern { .. }
-        | ExceptionProblem::MissingField { .. }
-        | ExceptionProblem::MissingUncoveredField { .. }
-        | ExceptionProblem::Obsolete { .. }
-        | ExceptionProblem::UncoveredBadPattern { .. }
-        | ExceptionProblem::UncoveredExpired { .. }
-        | ExceptionProblem::UncoveredInvalidDate { .. }
-        | ExceptionProblem::UncoveredObsolete { .. }
-        | ExceptionProblem::UnknownSet { .. }) => other,
-    })
+    check_expiry(&exception.expires, today)
 }
 
 fn parse_date(value: &str) -> Result<NaiveDate, ExceptionProblem> {
@@ -519,22 +498,30 @@ fn build_policy(
     file: SecurityFile,
     base: Vec<AdvisoryKind>,
 ) -> Result<SecurityPolicy, SecurityProblem> {
+    let mut exceptions = Vec::new();
+    let mut packages = Vec::new();
+    for entry in file.exception {
+        let line = line_at(text, entry.span().start);
+        match entry.into_inner().build(line)? {
+            Accepted::Advisory(exception) => exceptions.push(exception),
+            Accepted::Package(exception) => packages.push(exception),
+        }
+    }
     Ok(SecurityPolicy {
-        exceptions: file
-            .exception
-            .into_iter()
-            .map(|entry| {
-                let line = line_at(text, entry.span().start);
-                entry.into_inner().build(line)
-            })
-            .collect::<Result<_, _>>()?,
+        exceptions,
         fail_on: file.fail_on.unwrap_or(base),
-        uncovered: file
-            .uncovered
-            .into_iter()
+        packages,
+        registry_mirrors: file
+            .registry_mirrors
+            .iter()
             .map(|entry| {
                 let line = line_at(text, entry.span().start);
-                entry.into_inner().build(line)
+                RegistryMirror::parse(line, entry.get_ref()).ok_or_else(|| {
+                    entry_error(
+                        line,
+                        "`registry_mirrors` needs URLs such as https://host/path, without a user, a query or a fragment",
+                    )
+                })
             })
             .collect::<Result<_, _>>()?,
     })

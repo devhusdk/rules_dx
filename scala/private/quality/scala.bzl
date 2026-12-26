@@ -2,10 +2,10 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
-load(":scalac_check.bzl", "scalac_check_aspect")
+load(":scalac_check.bzl", "ScalacCheckInfo", "scalac_check_aspect")
 
 visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -49,7 +49,7 @@ def _scalafix_context(target, what):
 
 def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
     if JavaInfo not in target:
-        return without(resolved, "scalafix")
+        return without(resolved, "scalafix", LISTED_ONLY)
     owned = _scalafix_context(target, what)
     tool_files = []
     inputs = []
@@ -61,7 +61,7 @@ HOOK_ORDER = ["scalafix", "scalac"]
 
 HOOKS = {
     "scalafix": _scalafix_hook,
-    "scalac": jvm_check_hook("scalac"),
+    "scalac": jvm_check_hook("scalac", ScalacCheckInfo),
 }
 
 _CFG = real_config(

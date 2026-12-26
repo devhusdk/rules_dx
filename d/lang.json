@@ -1,107 +1,77 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "d",
-  "title": "D",
-  "family": "core",
-  "ecosystems": [
-    "dub"
-  ],
-  "semver": false,
-  "manifests": [
-    "dub.json"
-  ],
-  "lockfiles": [
-    "dub.selections.json"
-  ],
-  "setup": {
-    "cc_toolchains": true,
-    "hubs": [
-      {
-        "ecosystem": "dub",
-        "manifest": "dub.json",
-        "lock": "dub.lock.json",
-        "state": "dub.selections.json",
-        "extension": "@rules_dx//d:extensions.bzl",
-        "tag": "lock",
-        "hub": "dub",
-        "resolver": "@rules_dx//d/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "tools": [
-    "ldc"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "toolchains": {
-    "type": "@rules_dx//d:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "windows_arm64",
-      "windows_x86_64"
-    ],
-    "side": "both",
-    "cross": [
-      [
-        "linux_arm64",
-        "linux_x86_64"
-      ],
-      [
-        "linux_x86_64",
-        "linux_arm64"
-      ],
-      [
-        "macos_arm64",
-        "linux_arm64"
-      ],
-      [
-        "windows_arm64",
-        "windows_x86_64"
-      ],
-      [
-        "windows_x86_64",
-        "windows_arm64"
-      ]
-    ],
-    "target": "@dx_d_toolchains//:{platform}",
-    "constraints": {
-      "os": {
-        "windows": [
-          "@llvm//constraints/windows/abi:msvc"
-        ]
-      }
-    }
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "d/private/quality:d.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "dscanner",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".d"
-    ],
-    "capabilities": [
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/d:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "d",
+	"title": "D",
+	"family": "core",
+	"ecosystems": ["dub"],
+	"semver": false,
+	"manifests": ["dub.json"],
+	"lockfiles": ["dub.selections.json"],
+	"setup": {
+		"cc_toolchains": true,
+		"hubs": [
+			{
+				"ecosystem": "dub",
+				"manifest": "dub.json",
+				"lock": "dub.lock.json",
+				"state": "dub.selections.json",
+				"extension": "@rules_dx//d:extensions.bzl",
+				"tag": "lock",
+				"hub": "dub",
+				"resolver": "@rules_dx//d/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"tools": ["ldc"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"toolchains": {
+		"type": "@rules_dx//d:toolchain_type",
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"windows_arm64",
+			"windows_x86_64"
+		],
+		"side": "both",
+		"cross": [
+			["linux_arm64", "linux_x86_64"],
+			["linux_x86_64", "linux_arm64"],
+			["macos_arm64", "linux_arm64"],
+			["windows_arm64", "windows_x86_64"],
+			["windows_x86_64", "windows_arm64"]
+		],
+		"target": "@dx_d_toolchains//:{platform}",
+		"constraints": {
+			"os": {
+				"windows": ["@llvm//constraints/windows/abi:msvc"]
+			}
+		}
+	},
+	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_d//d/private/rules:binary.bzl",
+		"@rules_d//d/private/rules:library.bzl",
+		"@rules_d//d/private/rules:test.bzl"
+	],
+	"quality": {
+		"bzl": "d/private/quality:d.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["dscanner", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".d"],
+		"capabilities": ["lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/d:aspect.bzl"
+	}
 }

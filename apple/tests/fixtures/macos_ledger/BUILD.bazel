@@ -1,6 +1,4 @@
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-
-# gazelle:ignore
 load("//core:platform_key.bzl", "platform_constraints")
 
 _MACOS_ARM64 = platform_constraints("macos_arm64")

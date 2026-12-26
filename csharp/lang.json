@@ -1,55 +1,50 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "csharp",
-  "title": "C#",
-  "family": "core",
-  "ecosystems": [
-    "nuget"
-  ],
-  "semver": false,
-  "manifests": [
-    "paket.dependencies"
-  ],
-  "lockfiles": [
-    "nuget.lock.json",
-    "paket.lock"
-  ],
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "nuget",
-        "manifest": "paket.dependencies",
-        "lock": "nuget.lock.json",
-        "state": "paket.lock",
-        "extension": "@rules_dx//csharp:extensions.bzl",
-        "tag": "lock",
-        "hub": "nuget",
-        "resolver": "@rules_dx//csharp/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "commands": {
-    "dotnet_tool": "@rules_dx//csharp/private/ide:dotnet_tool"
-  },
-  "tools": [
-    "csc",
-    "csharpier",
-    "roslyn"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "dotnet/private/quality:dotnet.bzl",
-    "file_extensions": [
-      ".cs",
-      ".csproj"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "csharp",
+	"title": "C#",
+	"family": "core",
+	"ecosystems": ["nuget"],
+	"semver": false,
+	"manifests": ["paket.dependencies"],
+	"lockfiles": ["nuget.lock.json", "paket.lock"],
+	"setup": {
+		"hubs": [
+			{
+				"ecosystem": "nuget",
+				"manifest": "paket.dependencies",
+				"lock": "nuget.lock.json",
+				"state": "paket.lock",
+				"extension": "@rules_dx//csharp:extensions.bzl",
+				"tag": "lock",
+				"hub": "nuget",
+				"resolver": "@rules_dx//csharp/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"commands": {
+		"dotnet_tool": "@rules_dx//csharp/private/ide:dotnet_tool"
+	},
+	"tools": ["csc", "csharpier", "roslyn"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"rule_files": [
+		"@rules_dotnet//dotnet/private/rules/csharp:binary.bzl",
+		"@rules_dotnet//dotnet/private/rules/csharp:library.bzl",
+		"@rules_dotnet//dotnet/private/rules/csharp:test.bzl"
+	],
+	"quality": {
+		"bzl": "dotnet/private/quality:dotnet.bzl",
+		"file_extensions": [".cs", ".csproj"]
+	},
+	"docs": {
+		"bzl": "tools/docs/dotnet:aspect.bzl",
+		"aspects": ["real_dotnet_docs_aspect"]
+	}
 }

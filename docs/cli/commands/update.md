@@ -91,6 +91,18 @@ dx: update_pruned: <set>: <name> (removed from <manifest>:<line>)
 dx: update_added: <set>: <name> <version> (added to <manifest>)
 ```
 
+`--add-missing` takes the names from your imports. dx looks up each name in the public registry of the language, even when neither the manifest nor the lock file knows it. This sends the name to that registry. If a public package has the same name as your private one, dx adds the public package. Declare your private packages by hand before you run `--add-missing`. The same applies to `dx update --apply <set>:<package>` for a package that you have not declared.
+
+dx does not look up a new package, and fails for it, when:
+
+- The lock file has the package from another registry.
+- `cargo`: `.cargo/config.toml` in the set directory or a folder above it sets another default registry or replaces crates.io.
+- `npm`: `.npmrc` or `pnpm-workspace.yaml` in the set directory sets another registry for its scope or for all packages.
+- `ruby`: a `source` line of the `Gemfile` outside a block names another registry or an address that dx cannot read, or `.bundle/config` sets a mirror for rubygems.org.
+- `uv`: `uv.toml` exists, or `[tool.uv]` names an index.
+
+dx does not read your own settings outside the workspace.
+
 ## Output
 
 JSON emits these events:
@@ -130,6 +142,8 @@ When a manifest has merge conflict markers, the lookup of its set fails and name
 
 Each set is checked against the public registry of its language. `ansible`, `bicep`, `fpm` and `zig` sets are not checked: text prints `<set>: --outdated does not cover this set yet`, and JSON emits an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
 
+dx does not send the name of a private package to a public registry. For `cargo`, `composer`, `hex`, `julia`, `maven`, `npm`, `nuget`, `pub`, `ruby` and `uv` sets it reads the registry of each package from the lock file. For `go` sets it reads the [Go settings](dependency-sets.md#go) of the project. A package from another registry or from Git, or one that the lock file does not list, prints `<set>:<package>: unknown (<reason>)`. For a `go` set that `dx update` does not support, such as one with `GOPRIVATE`, dx looks up nothing and reports the reason as an error. A package that neither the manifest nor the lock file lists is different: when you add it by name or with [`--add-missing`](#prune-and-add-missing), dx looks its name up in the public registry. Declare private packages by hand first. If your registry only mirrors the public one, list it under [Registry mirrors](audit.md#registry-mirrors).
+
 This table says what dx reads and skips where that is not obvious:
 
 | Set | What dx compares |
@@ -159,7 +173,7 @@ Built-in selectors also run with no selector, except `bcr:newest`:
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull.
 - `pins` checks the versions and downloads in `pins.json` files. See [Pins](#pins).
 - `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
-- Pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, quality tools released elsewhere, and `pins.json` entries and keys dx cannot follow print `<set>:<package>: unknown (<reason>)`, or emit an `update_outdated_unknown` warning in JSON, with `--outdated` and with `--pr`. The exit code is unchanged.
+- Private packages, pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, quality tools released elsewhere, and `pins.json` entries and keys dx cannot follow print `<set>:<package>: unknown (<reason>)`, or emit an `update_outdated_unknown` warning in JSON, with `--outdated` and with `--pr`. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
 Text prints one line per package: `<set>:<package> <current> -> <latest> (published <time>): <command>`. `dub` and `luarocks` sets, and packages or versions that `dx update` does not accept, such as `RELEASE230`, have no apply command, so the line says `edit the dependencies in <manifest>, then run dx update`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent when there is no apply command), the warnings this section names, one `update_outdated_lookup_failed` error per failed lookup, `update_unused` and `update_missing` notices, and `command_finished`. A failed lookup is also printed on stderr.

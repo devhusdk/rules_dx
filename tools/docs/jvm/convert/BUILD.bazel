@@ -1,7 +1,6 @@
 load("@dx_crates//jvm_convert:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
@@ -23,10 +22,14 @@ rust_library(
     deps = all_crate_deps(normal = True) + ["//tools/docs/ir/ir:documentation_ir"],
 )
 
-subcommand_binary(
+rust_binary(
     name = "jvm_convert",
-    entry = "dx_docs_jvm_convert::run_process",
-    lib = ":dx_docs_jvm_convert",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_docs_jvm_convert",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(

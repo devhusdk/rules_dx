@@ -3,14 +3,13 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_julia//julia:julia_sysimage.bzl", "julia_sysimage")
 load("@rules_julia//julia/pkg/private:pkg.bzl", "artifact_selects")
 load("//core:pins_data.bzl", "ARCHIVES")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "fake_file", "starlark_test")
 load("//julia:defs.bzl", "julia_binary", "julia_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/quality:julia.bzl", "jet_project_line", "jet_source_line")
-load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH", "source_exec_compatible_with")
+load("//julia/private/runtime:defs.bzl", "SOURCE_COMPATIBLE_WITH", "SOURCE_EXEC_COMPATIBLE_WITH", "SOURCE_PLATFORMS", "source_exec_compatible_with")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "julia_entrypoint_depot_test", "julia_listed_runfiles_test", "julia_shared_directories_test", "julia_wrapper_contract_tests")
@@ -28,8 +27,6 @@ _BRANCHES = {
 _REQUIRED = artifact_selects(_BRANCHES, False)
 
 _LAZY = artifact_selects(_BRANCHES, True)
-
-_LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 _WINDOWS = ["@platforms//os:windows"]
 
@@ -164,19 +161,30 @@ starlark_test(
     size = "small",
     checks = [
         expect_equal(
-            "two downloaded libraries leave the exec platform open",
-            source_exec_compatible_with(
-                {
-                    "julia_codegen": ["linux_x86_64"],
-                    "julia_internal": ["linux_x86_64"],
-                },
-                _SOURCE_EXEC,
-            ),
-            [],
+            "two downloaded libraries leave the exec platform open, on their platform only",
+            {
+                platform: source_exec_compatible_with(
+                    platform,
+                    {
+                        "julia_codegen": ["linux_x86_64"],
+                        "julia_internal": ["linux_x86_64"],
+                    },
+                    _SOURCE_EXEC,
+                )
+                for platform in [
+                    "linux_arm64",
+                    "linux_x86_64",
+                ]
+            },
+            {
+                "linux_arm64": ["@platforms//os:linux"],
+                "linux_x86_64": [],
+            },
         ),
         expect_equal(
             "one library built from source needs a linux exec host",
             source_exec_compatible_with(
+                "linux_x86_64",
                 {"julia_internal": ["linux_x86_64"]},
                 _SOURCE_EXEC,
             ),
@@ -184,12 +192,13 @@ starlark_test(
         ),
         expect_equal(
             "with no downloads the source build needs a linux exec host",
-            source_exec_compatible_with({}, _SOURCE_EXEC),
+            source_exec_compatible_with("linux_x86_64", {}, _SOURCE_EXEC),
             ["@platforms//os:linux"],
         ),
         expect_equal(
             "another tool's download keeps the constraint",
             source_exec_compatible_with(
+                "linux_x86_64",
                 {"pcov": ["linux_x86_64"]},
                 _SOURCE_EXEC,
             ),
@@ -224,6 +233,13 @@ julia_test(
     target_compatible_with = JULIA_COMPATIBLE_WITH,
 )
 
+julia_test(
+    name = "nested_preserve_test",
+    size = "small",
+    srcs = ["nested_preserve_test.jl"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
+)
+
 julia_entrypoint_depot_test(
     name = "cached_entrypoint_depot_test",
     expected = True,
@@ -254,28 +270,31 @@ rust_test(
 
 julia_runtime_choice_tests(
     name = "runtime_choice_tests",
-    downloaded = not SOURCE_EXEC_COMPATIBLE_WITH,
+    downloaded = [platform for platform in SOURCE_PLATFORMS if not SOURCE_EXEC_COMPATIBLE_WITH[platform]],
 )
 
 resolved_source_julia_toolchain(
     name = "source_toolchain_resolved",
     testonly = True,
-    target_compatible_with = _LINUX_X86_64,
+    target_compatible_with = SOURCE_COMPATIBLE_WITH,
 )
 
-platform_transition_filegroup(
-    name = "source_toolchain_linux_x86_64",
-    testonly = True,
-    srcs = [":source_toolchain_resolved"],
-    target_compatible_with = SOURCE_EXEC_COMPATIBLE_WITH,
-    target_platform = "//tools/platforms:linux_x86_64",
-)
+[
+    platform_transition_filegroup(
+        name = "source_toolchain_" + platform,
+        testonly = True,
+        srcs = [":source_toolchain_resolved"],
+        target_compatible_with = SOURCE_EXEC_COMPATIBLE_WITH[platform],
+        target_platform = "//tools/platforms:" + platform,
+    )
+    for platform in SOURCE_PLATFORMS
+]
 
 build_test(
     name = "source_toolchain_cross_test",
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
-    targets = [":source_toolchain_linux_x86_64"],
+    targets = [":source_toolchain_" + platform for platform in SOURCE_PLATFORMS],
 )
 
 rust_test(
@@ -296,7 +315,8 @@ rust_test(
         "DX_PACKAGE_IMAGE": "$(rootpath package_image.jl)",
         "DX_TOOLCHAIN_JULIA": "$(JULIA_RLOCATIONPATH)",
     },
-    target_compatible_with = _LINUX_X86_64,
+    shard_count = 4,
+    target_compatible_with = SOURCE_COMPATIBLE_WITH,
     toolchains = ["@rules_julia//julia:current_julia_toolchain"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -311,14 +331,16 @@ rust_test(
     data = [
         "launcher.jl",
         "@rules_julia//julia:current_julia_toolchain",
+        "@rules_julia//julia/private:image_parts",
         "@rules_julia//julia/private:rules_julia_common.jl",
     ],
     env = {
+        "DX_IMAGE_PARTS": "$(rlocationpath @rules_julia//julia/private:image_parts)",
         "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
         "DX_LAUNCHER": "$(rlocationpath launcher.jl)",
         "DX_RULES_JULIA_COMMON": "$(rlocationpath @rules_julia//julia/private:rules_julia_common.jl)",
     },
-    target_compatible_with = _LINUX_X86_64,
+    target_compatible_with = SOURCE_COMPATIBLE_WITH,
     toolchains = ["@rules_julia//julia:current_julia_toolchain"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -330,27 +352,27 @@ julia_depots(
     name = "commonmark_depots",
     testonly = True,
     library = "@dx_julia_tools//:CommonMark",
-    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
 )
 
 julia_depots(
     name = "working_directory_depots",
     testonly = True,
     library = "//julia/tests/fixtures/hello:WorkingDirectory",
-    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
 )
 
 julia_depots(
     name = "entrypoint_depot",
     testonly = True,
     library = "@rules_julia//julia/private:RulesJuliaInit",
-    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
 )
 
 rebuilt_identical_test(
     name = "precompile_identical_test",
     size = "small",
-    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
     targets = [
         ":commonmark_depots",
         ":entrypoint_depot",
@@ -363,8 +385,40 @@ julia_sysimage(
     testonly = True,
     cpu_target = "generic",
     tags = ["manual"],
-    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
     deps = ["//julia/tests/fixtures/hello:Greet"],
+)
+
+filegroup(
+    name = "greet_sysimage_archive",
+    testonly = True,
+    srcs = [":greet_sysimage"],
+    output_group = "archive",
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
+)
+
+rust_test(
+    name = "system_image_test",
+    srcs = ["system_image_test.rs"],
+    data = [
+        "system_image.jl",
+        ":greet_sysimage",
+        ":greet_sysimage_archive",
+        "@rules_julia//julia:current_julia_toolchain",
+    ],
+    env = {
+        "DX_ARCHIVE": "$(rlocationpath :greet_sysimage_archive)",
+        "DX_IMAGE": "$(rlocationpath :greet_sysimage)",
+        "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
+        "DX_SCRIPT": "$(rlocationpath system_image.jl)",
+    },
+    target_compatible_with = SOURCE_COMPATIBLE_WITH,
+    toolchains = ["@rules_julia//julia:current_julia_toolchain"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//object",
+    ],
 )
 
 julia_precompile_cpu_target_test(
@@ -396,7 +450,7 @@ rebuilt_identical_test(
     name = "sysimage_identical_test",
     size = "small",
     given_toolchains = ["julia"],
-    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
     targets = [":greet_sysimage"],
 )
 

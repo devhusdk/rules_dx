@@ -2,7 +2,7 @@
 
 Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `security.toml` and `license.toml`.
 
-`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required. The exceptions are `set`, `path` and `scanner` in `security.toml`: an entry has exactly one of them.
+`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]` or `[[inventory]]` entry, every key whose default is `none` is required. The one difference is an [`[[exception]]` in `security.toml`](#securitytoml-exception), which takes one of two sets of keys.
 
 ## Root files
 
@@ -33,7 +33,7 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 
 ### Config in a subfolder
 
-`sub/ruff.toml` or `sub/biome.json` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. dx never changes it. To start from the rules of the repo, extend the root file. In `sub/ruff.toml`:
+`sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:
 
 ```toml
 extend = "../ruff.toml"
@@ -222,7 +222,7 @@ Write this line in the `BUILD.bazel` file of the folder:
 # dx:exclude
 ```
 
-dx then leaves out every target in that folder and below it. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
+dx then leaves out every target in that folder and below it. `dx security` and `dx license` still check the package lists there that `MODULE.bazel` uses. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
 
 ## security.toml
 
@@ -234,39 +234,35 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `exception` | array of tables | none | Accepted advisories. |
-| `uncovered` | array of tables | none | Accepted dependency sets, hubs and files that dx cannot check. |
+| `exception` | array of tables | none | Accepted advisories, and accepted packages from outside a registry. |
 | `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
+| `registry_mirrors` | array of strings | `[]` | URLs of registries that only mirror the public one. See [Registry mirrors](audit.md#registry-mirrors). |
 
 ### security.toml `[[exception]]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `advisory` | string | none | Advisory id, such as `GHSA-aaaa-bbbb-cccc`. |
-| `package` | string | none | Package the advisory hits. |
+| `package` | string | none | Package the advisory hits, or the package you accept. |
 | `set` | string | none | Dependency set that owns the package. |
 | `path` | string | none | Label pattern of the `oci_deploy` targets whose image scan finds the package, such as `//app/...`. |
 | `scanner` | string | none | Scanner that reports the finding: `oci`, `trivy_config` or `trivy_image_config`. |
 | `versions` | string | none | Affected version range. |
+| `source` | string | none | Where a package from outside a registry comes from, as the message of `dx security` prints it. |
+| `revision` | string | none | Locked commit, hash or version of that package, as the message prints it. Leave it out only when the message has none. |
 | `reason` | string | none | Why you accept the risk. |
 | `expires` | string | none | Date the exception ends. |
 
-Set exactly one of `set`, `path` and `scanner`. The scanners:
+An entry accepts one of two things:
+
+- An advisory: set `advisory`, `versions` and exactly one of `set`, `path` and `scanner`.
+- A [package from outside a registry](audit.md#packages-outside-a-registry), such as a Git dependency: set `set`, `source` and maybe `revision`.
+
+The scanners:
 
 - `scanner = "oci"` covers a finding from the image scan of every `oci_deploy` target. `package` is the image package. `versions` is `*` or a range that holds the installed version.
 - `scanner = "trivy_config"` covers a `trivy_config` lint finding. `advisory` is the trivy ID, such as `DS-0002`. `package` is the workspace-relative file, or `*` for every file. `versions` must be `*`. `dx lint` drops covered findings until `expires`.
 - `scanner = "trivy_image_config"` covers a `trivy_image_config` lint finding. `package` is the workspace-relative `BUILD.bazel` of the image, or `*`. The other fields work as for `trivy_config`.
-
-### security.toml `[[uncovered]]`
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `set` | string | none | Dependency set with no advisory source, or a hub without a lock file. |
-| `path` | string | none | File without a dependency set, or a pattern of such files, such as `**/testdata/**`. |
-| `reason` | string | none | Why you accept the gap. |
-| `expires` | string | none | Date the acceptance ends. |
-
-Set exactly one of `set` and `path`.
 
 ## license.toml
 

@@ -15,6 +15,7 @@ var grammar = sync.OnceValue(func() *ts.Language { return erlang.Language() })
 
 type Refs struct {
 	Modules     []string
+	Includes    []string
 	IncludeLibs []string
 	NifNames    []string
 }
@@ -22,7 +23,7 @@ type Refs struct {
 func ParseRefs(content []byte) Refs {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	modules, includeLibs, nifs := set{}, set{}, set{}
+	modules, includes, includeLibs, nifs := set{}, set{}, set{}, set{}
 	if tree.Root != nil {
 		tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 			switch tree.Type(n) {
@@ -46,12 +47,10 @@ func ParseRefs(content []byte) Refs {
 					}
 					return true
 				})
+			case "pp_include":
+				addStrings(tree, n, includes)
 			case "pp_include_lib":
-				for _, c := range n.Children() {
-					if tree.Type(c) == "string" {
-						includeLibs[strings.Trim(tree.Text(c), `"`)] = struct{}{}
-					}
-				}
+				addStrings(tree, n, includeLibs)
 			case "remote":
 				remote(tree, n, modules, nifs)
 			case "external_fun":
@@ -64,7 +63,15 @@ func ParseRefs(content []byte) Refs {
 			return true
 		})
 	}
-	return Refs{Modules: modules.sorted(), IncludeLibs: includeLibs.sorted(), NifNames: nifs.sorted()}
+	return Refs{Modules: modules.sorted(), Includes: includes.sorted(), IncludeLibs: includeLibs.sorted(), NifNames: nifs.sorted()}
+}
+
+func addStrings(tree *treesitter.Tree, n *treesitter.Node, found set) {
+	for _, c := range n.Children() {
+		if tree.Type(c) == "string" {
+			found[strings.Trim(tree.Text(c), `"`)] = struct{}{}
+		}
+	}
 }
 
 func remote(tree *treesitter.Tree, n *treesitter.Node, modules, nifs set) {

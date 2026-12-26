@@ -12,6 +12,12 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 - A second run changes no file.
 - In an existing Bazel repo it adds what is missing. It never rewrites a stanza that names the same lockfile, SDK or toolchain.
 
+## BUILD files
+
+- A source file belongs to a normal `<name>_library`, `<name>_binary` or `<name>_test`. A home-made kind exists only where no normal rule fits. Both hold in rules_dx too.
+- `dx generate` writes the targets, from `MODULE.bazel`, the locks and the files. When these don't give one answer, it fails with a clear error.
+- A `# gazelle:` line, in the narrowest package, says only what they can't: which of several answers, a name no lock gives, or a setting such as `dx_cuda_gpu_archs`. Gazelle's `map_kind`, `alias_kind` and `lang`, its test data and deliberately broken fixtures stay.
+
 ## Consumer MODULE.bazel
 
 - A consumer has one `bazel_dep`: `rules_dx`. A rule-set user writes `bazel_dep(name = "rules_<lang>")` and needs no dx setup.

@@ -1,0 +1,33 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+rust_library(
+    name = "tools",
+    srcs = ["src/lib.rs"],
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "greet",
+    srcs = ["src/bin/greet.rs"],
+    deps = [":tools"],
+)
+
+rust_binary(
+    name = "serve",
+    srcs = [
+        "src/bin/serve/main.rs",
+        "src/bin/serve/routes.rs",
+    ],
+    crate_root = "src/bin/serve/main.rs",
+)
+
+rust_test(
+    name = "serve_bin_test",
+    crate = ":serve",
+)
+
+rust_binary(
+    name = "tools_bin",
+    srcs = ["src/bin/tools.rs"],
+    crate_name = "tools",
+)

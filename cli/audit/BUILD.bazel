@@ -1,19 +1,10 @@
 load("@dx_crates//dx_audit:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_binary", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
-
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-    ],
-    visibility = ["//visibility:public"],
-)
 
 rust_library(
     name = "dx_audit",
@@ -40,8 +31,10 @@ rust_library(
         "src/locks_cpan.rs",
         "src/locks_dub.rs",
         "src/locks_dx.rs",
+        "src/locks_go.rs",
         "src/locks_julia.rs",
         "src/locks_licenses.rs",
+        "src/locks_maven.rs",
         "src/locks_opam.rs",
         "src/locks_paket.rs",
         "src/locks_pnpm.rs",
@@ -51,8 +44,10 @@ rust_library(
         "src/locks_uv.rs",
         "src/notice_manifest.rs",
         "src/outcome.rs",
+        "src/registry.rs",
         "src/secrets.rs",
         "src/vuln.rs",
+        "src/vuln_address.rs",
         "src/vuln_go.rs",
         "src/vuln_match.rs",
         "src/vuln_maven.rs",
@@ -70,6 +65,7 @@ rust_library(
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
+        "//deploy/private/release/notice:__pkg__",
         "//tools/prebuilt:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -121,8 +117,10 @@ rust_test(
         "src/locks_cpan.rs",
         "src/locks_dub.rs",
         "src/locks_dx.rs",
+        "src/locks_go.rs",
         "src/locks_julia.rs",
         "src/locks_licenses.rs",
+        "src/locks_maven.rs",
         "src/locks_opam.rs",
         "src/locks_paket.rs",
         "src/locks_pnpm.rs",
@@ -135,11 +133,14 @@ rust_test(
         "src/locks_tests/licenses.rs",
         "src/locks_tests/malformed.rs",
         "src/locks_tests/mod.rs",
+        "src/locks_tests/sources.rs",
         "src/locks_uv.rs",
         "src/notice_manifest.rs",
         "src/outcome.rs",
+        "src/registry.rs",
         "src/secrets.rs",
         "src/vuln.rs",
+        "src/vuln_address.rs",
         "src/vuln_go.rs",
         "src/vuln_match.rs",
         "src/vuln_maven.rs",
@@ -165,10 +166,41 @@ rust_test(
         "base/security.toml",
         "//:license.toml",
         "//:security.toml",
+        "//docs:cli/commands/audit.md",
         "//docs:cli/commands/config.md",
     ],
     coverage_lib = ":dx_audit",
     crate_name = "dx_audit",
+    data = [
+        "//d/tests/fixtures/dub:dub.selections.json",
+        "//dart/private/deps:pubspec.lock",
+        "//deploy/private/sbom_demo:go.mod",
+        "//dotnet/private/deps:paket.lock",
+        "//haskell/tests/fixtures/stack:stack.yaml.lock",
+        "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
+        "//julia/tests/fixtures/julia_app/third_party:Manifest.toml",
+        "//ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked",
+        "//php/tests/fixtures/composer:composer.lock",
+        "//python/tests/fixtures/hello:uv.lock",
+        "//ruby/private/deps:Gemfile.lock",
+        "//rust/tests/fixtures/hello:Cargo.lock",
+        "//swift/tests/fixtures/swift_app:Package.resolved",
+    ],
+    env = {
+        "CARGO_LOCK": "$(rootpath //rust/tests/fixtures/hello:Cargo.lock)",
+        "COMPOSER_LOCK": "$(rootpath //php/tests/fixtures/composer:composer.lock)",
+        "DUB_SELECTIONS": "$(rootpath //d/tests/fixtures/dub:dub.selections.json)",
+        "GEMFILE_LOCK": "$(rootpath //ruby/private/deps:Gemfile.lock)",
+        "GO_MOD": "$(rootpath //deploy/private/sbom_demo:go.mod)",
+        "JULIA_MANIFEST": "$(rootpath //julia/tests/fixtures/julia_app/third_party:Manifest.toml)",
+        "OPAM_LOCKED": "$(rootpath //ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked)",
+        "PACKAGE_RESOLVED": "$(rootpath //swift/tests/fixtures/swift_app:Package.resolved)",
+        "PAKET_LOCK": "$(rootpath //dotnet/private/deps:paket.lock)",
+        "PNPM_LOCK": "$(rootpath //javascript/tests/fixtures/node_app:pnpm-lock.yaml)",
+        "PUBSPEC_LOCK": "$(rootpath //dart/private/deps:pubspec.lock)",
+        "STACK_LOCK": "$(rootpath //haskell/tests/fixtures/stack:stack.yaml.lock)",
+        "UV_LOCK": "$(rootpath //python/tests/fixtures/hello:uv.lock)",
+    },
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
@@ -198,22 +230,12 @@ rust_test(
 
 rust_binary(
     name = "config_schemas",
-    srcs = ["src/bin_config_schemas.rs"],
+    srcs = ["src/bin/config_schemas.rs"],
+    visibility = ["//cli/audit/schema:__pkg__"],
     deps = [
         ":dx_audit",
         "//cli/atomic_fs:dx_atomic_fs",
     ],
-)
-
-genrule(
-    name = "schemas",
-    outs = [
-        "schema/license.schema.json",
-        "schema/security.schema.json",
-    ],
-    cmd = "$(execpath :config_schemas) $(RULEDIR)/schema",
-    tools = [":config_schemas"],
-    visibility = ["//visibility:public"],
 )
 
 real_source_target(
@@ -225,18 +247,6 @@ real_source_target(
         "base/licenses.toml",
         "base/security.toml",
     ],
-)
-
-exports_files(
-    [
-        "src/bin_config_schemas.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
-exports_files(
-    ["src/image_scan.rs"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

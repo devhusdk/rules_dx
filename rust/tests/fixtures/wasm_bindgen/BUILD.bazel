@@ -12,10 +12,6 @@ load("//typescript:defs.bzl", "typescript_library")
 load(":js_parity.bzl", "synthetic_bindgen", "wasm_js_parity_subject", "wasm_js_parity_tests")
 load(":raw_transition.bzl", "raw_wasm_proxy")
 
-# gazelle:dx_ignore_import typescript wasm_nodejs_types
-# gazelle:resolve rust wasm_bindgen @rules_rs//rs/private/wasm_bindgen:wasm_bindgen
-# gazelle:resolve rust wasm_bindgen_test @rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
@@ -220,22 +216,23 @@ rust_wasm_bindgen_toolchain(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "wasm_hello_partial_toolchain_test",
-    expected_failure_substring = "Not all webdriver attributes provided",
-    target = ":wasm_hello_partial_toolchain",
-)
+[failure_test(
+    name = name,
+    expected_failure_substring = substring,
+    target = target,
+) for name, (target, substring) in {
+    "wasm_hello_bare_declarations_test": (":wasm_hello_bare_js", "produces no TypeScript declarations"),
+    "wasm_hello_partial_toolchain_test": (":wasm_hello_partial_toolchain", "Not all webdriver attributes provided"),
+    "wasm_hello_raw_browser_rejected_test": (":wasm_hello_raw_browser_crate", "to be a rust_wasm_bindgen_binary"),
+    "wasm_hello_raw_shape_test": (":wasm_hello_raw_js", "requires bindgen to provide RustWasmBindgenInfo"),
+    "wasm_missing_snippets_test": (":wasm_missing_snippets_js", "produces no snippets directory"),
+    "wasm_missing_wasm_test": (":wasm_missing_wasm_js", "produces no Wasm output"),
+}.items()]
 
 rust_browser_crate(
     name = "wasm_hello_raw_browser_crate",
     crate = ":wasm_hello_bin",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "wasm_hello_raw_browser_rejected_test",
-    expected_failure_substring = "to be a rust_wasm_bindgen_binary",
-    target = ":wasm_hello_raw_browser_crate",
 )
 
 javascript_wasm_bindgen_library(
@@ -244,22 +241,10 @@ javascript_wasm_bindgen_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "wasm_hello_bare_declarations_test",
-    expected_failure_substring = "produces no TypeScript declarations",
-    target = ":wasm_hello_bare_js",
-)
-
 javascript_wasm_bindgen_library(
     name = "wasm_hello_raw_js",
     bindgen = ":wasm_hello_raw",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "wasm_hello_raw_shape_test",
-    expected_failure_substring = "requires bindgen to provide RustWasmBindgenInfo",
-    target = ":wasm_hello_raw_js",
 )
 
 synthetic_bindgen(
@@ -273,12 +258,6 @@ javascript_wasm_bindgen_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "wasm_missing_wasm_test",
-    expected_failure_substring = "produces no Wasm output",
-    target = ":wasm_missing_wasm_js",
-)
-
 synthetic_bindgen(
     name = "wasm_missing_snippets",
     flavor = "missing_snippets",
@@ -288,12 +267,6 @@ javascript_wasm_bindgen_library(
     name = "wasm_missing_snippets_js",
     bindgen = ":wasm_missing_snippets",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "wasm_missing_snippets_test",
-    expected_failure_substring = "produces no snippets directory",
-    target = ":wasm_missing_snippets_js",
 )
 
 rust_library(

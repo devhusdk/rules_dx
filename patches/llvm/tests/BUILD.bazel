@@ -29,7 +29,7 @@ load(
     "msvc_llvm_shared_instrumented_test",
     "msvc_llvm_shared_not_instrumented_test",
 )
-load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
+load(":crt1_runtime_configuration_test.bzl", "crt1_copy", "crt1_runtime_configuration_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
 load(":glibc_include_order_test.bzl", "glibc_include_order_test")
 load(
@@ -250,12 +250,19 @@ glibc_include_order_test(
     target_under_test = "@glibc//:glibc_Scrt1.object",
 )
 
+crt1_copy(
+    name = "crt1_copy",
+    crt1 = "@llvm//runtimes/glibc:glibc_crt1.object",
+    runtime = "@llvm//runtimes/glibc:glibc_Scrt1.object",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 crt1_runtime_configuration_test(
     name = "crt1_runtime_configuration_test",
     size = "small",
-    runtime = "@llvm//runtimes/glibc:glibc_Scrt1.object",
     target_compatible_with = ["@platforms//os:linux"],
-    target_under_test = "@llvm//runtimes/glibc:glibc_crt1.object",
+    target_under_test = ":crt1_copy",
 )
 
 rust_test(

@@ -4,7 +4,44 @@ load(":runner_matrix_tests.bzl", "matrix_case")
 
 visibility("private")
 
-DATA_CASES = [
+_SCHEMA_FORMATS = {
+    "json": '{{"$schema": "{schema}", "a": {value}}}\n',
+    "jsonc": '// a comment\n{{"$schema": "{schema}", "a": {value}}}\n',
+    "toml": "#:schema {schema}\na = {value}\n",
+    "yaml": "# yaml-language-server: $schema={schema}\na: {value}\n",
+}
+
+def _schema_case(source_class, kind, schema, value = '"x"', resolves = [], file = None):
+    rel = "../core/quality/testdata/schema_check/" + schema if resolves else schema
+    return matrix_case(
+        name = "matrix_%s_typecheck_%s" % (source_class, kind),
+        capability = "typecheck",
+        tool = "schema_check",
+        binary = "//core/quality/schema_check:quality_schema_check",
+        source_class = source_class,
+        generated = {
+            "matrix/%s.%s" % (file or "%s_schema_%s" % (source_class, kind), source_class): _SCHEMA_FORMATS[source_class].format(schema = rel, value = value),
+        },
+        platforms = ["linux_x86_64", "windows_x86_64"],
+        resolves = [":schema_check/" + name for name in resolves],
+    )
+
+SCHEMA_CASES = [
+    case
+    for source_class in _SCHEMA_FORMATS
+    for case in [
+        _schema_case(source_class, "pass", "schema.json", value = "1", resolves = ["schema.json"]),
+        _schema_case(source_class, "fail", "schema.json", resolves = ["schema.json"]),
+        _schema_case(source_class, "missing_schema_fail", "./never-staged.json"),
+        _schema_case(source_class, "remote_schema_fail", "https://schemas.invalid/never-fetched.json"),
+        _schema_case(source_class, "outer_ref_pass", "outer_ref.schema.json", value = "1", resolves = ["inner_ref.schema.json", "outer_ref.schema.json"]),
+        _schema_case(source_class, "outer_ref_fail", "outer_ref.schema.json", resolves = ["inner_ref.schema.json", "outer_ref.schema.json"]),
+        _schema_case(source_class, "unlisted_ref_fail", "outer_ref.schema.json", value = "1", resolves = ["outer_ref.schema.json"]),
+        _schema_case(source_class, "glob_name_fail", "schema.json", resolves = ["schema.json"], file = "[id]"),
+    ]
+]
+
+DATA_CASES = SCHEMA_CASES + [
     matrix_case(
         name = "matrix_starlark_lint_pass",
         capability = "lint",
@@ -117,59 +154,6 @@ DATA_CASES = [
         toolfile_tools = ["taplo"],
         toolfile_srcs = ["//core/quality/schema:taplo_lint.schema.json"],
         toolfile_rels = ["dx-taplo-lint/schema.json"],
-    ),
-    matrix_case(
-        name = "matrix_toml_typecheck_pass",
-        capability = "typecheck",
-        tool = "taplo",
-        binary = "//core/quality/tools/taplo:taplo",
-        source_class = "toml",
-        generated = {
-            "matrix/toml_typed_clean.toml": "#:schema ./toml_schema.json\na = 1\n",
-        },
-        platforms = ["linux_x86_64"],
-        toolfile_tools = ["taplo"],
-        toolfile_srcs = [":taplo_cfg/schema.json"],
-        toolfile_rels = ["matrix/toml_schema.json"],
-    ),
-    matrix_case(
-        name = "matrix_toml_typecheck_remote_schema_offline",
-        capability = "typecheck",
-        tool = "taplo",
-        binary = "//core/quality/tools/taplo:taplo",
-        source_class = "toml",
-        generated = {
-            "matrix/toml_remote_schema.toml": "#:schema https://schemas.invalid/never-fetched.json\na = 1\n",
-        },
-        platforms = ["linux_x86_64"],
-    ),
-    matrix_case(
-        name = "matrix_toml_typecheck_remote_schema_stand_in_fail",
-        capability = "typecheck",
-        tool = "taplo",
-        binary = "//core/quality/tools/taplo:taplo",
-        source_class = "toml",
-        generated = {
-            "matrix/toml_remote_typed_dirty.toml": "#:schema https://schemas.invalid/never-fetched.json\na = \"x\"\n",
-        },
-        platforms = ["linux_x86_64"],
-        toolfile_tools = ["taplo", "taplo"],
-        toolfile_srcs = [":taplo_cfg/remote.schemas.json", ":taplo_cfg/schema.json"],
-        toolfile_rels = ["dx-taplo-schemas/schemas.json", "dx-taplo-schemas/stand_in/schema.json"],
-    ),
-    matrix_case(
-        name = "matrix_toml_typecheck_fail",
-        capability = "typecheck",
-        tool = "taplo",
-        binary = "//core/quality/tools/taplo:taplo",
-        source_class = "toml",
-        generated = {
-            "matrix/toml_typed_dirty.toml": "#:schema ./toml_schema.json\na = \"x\"\n",
-        },
-        platforms = ["linux_x86_64"],
-        toolfile_tools = ["taplo"],
-        toolfile_srcs = [":taplo_cfg/schema.json"],
-        toolfile_rels = ["matrix/toml_schema.json"],
     ),
     matrix_case(
         name = "matrix_toml_format_pass",

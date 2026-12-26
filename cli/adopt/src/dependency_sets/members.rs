@@ -13,6 +13,12 @@ use std::path::Path;
 const CABAL_FILES: &str = "*.cabal";
 
 #[inline]
+#[must_use]
+pub fn cabal_packages(set: &DependencySet) -> Option<String> {
+    (set.ecosystem == Ecosystem::Cabal).then(|| in_dir(&set.dir(), CABAL_FILES))
+}
+
+#[inline]
 pub fn locked_members(
     workspace: &Path,
     set: &DependencySet,

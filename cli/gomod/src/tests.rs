@@ -485,3 +485,19 @@ fn proxy_escape_marks_each_capital() {
         assert_eq!(proxy_escape(module), want);
     }
 }
+
+#[test]
+fn a_repository_is_named_the_way_gazelle_names_it() {
+    for (module, name) in [
+        ("github.com/pkg/errors", "com_github_pkg_errors"),
+        (
+            "github.com/Azure/go-autorest",
+            "com_github_azure_go_autorest",
+        ),
+        ("gopkg.in/yaml.v3", "in_gopkg_yaml_v3"),
+        ("golang.org/x/text", "org_golang_x_text"),
+        ("example.com", "com_example"),
+    ] {
+        assert_eq!(repository_name(module), name, "{module}");
+    }
+}

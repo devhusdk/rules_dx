@@ -25,8 +25,10 @@ const (
 )
 
 type ScopeElement struct {
-	Element string   `json:"element"`
-	Dirs    []string `json:"dirs"`
+	Element   string   `json:"element"`
+	Dirs      []string `json:"dirs"`
+	Recursive bool     `json:"recursive"`
+	Excluded  []string `json:"excluded"`
 }
 
 type IntendedEdit struct {
@@ -71,13 +73,17 @@ const (
 )
 
 type IntendedManifest struct {
-	Mode           string                  `json:"mode"`
-	Result         IntendedResult          `json:"result"`
-	Scopes         []IntendedScope         `json:"scopes"`
-	Files          []IntendedFile          `json:"files"`
-	IgnoredImports []IntendedIgnoredImport `json:"ignored_imports"`
-	AncestorOwned  []AncestorOwnedNotice   `json:"ancestor_owned"`
-	Errors         []IntendedError         `json:"errors,omitempty"`
+	Mode             string                  `json:"mode"`
+	Result           IntendedResult          `json:"result"`
+	Scopes           []IntendedScope         `json:"scopes"`
+	Files            []IntendedFile          `json:"files"`
+	IgnoredImports   []IntendedIgnoredImport `json:"ignored_imports"`
+	AncestorOwned    []AncestorOwnedNotice   `json:"ancestor_owned"`
+	NamesTaken       []NameTakenNotice       `json:"names_taken"`
+	MissingMains     []BuildNotice           `json:"missing_mains"`
+	LostDeps         []BuildNotice           `json:"lost_deps"`
+	UnusedDirectives []UnusedDirective       `json:"unused_directives"`
+	Errors           []IntendedError         `json:"errors,omitempty"`
 }
 
 type IntendedError struct {
@@ -108,6 +114,7 @@ type ManifestRecorder struct {
 	Scopes          []ScopeElement
 	ApparentLoads   func(func(string) string) []rule.LoadInfo
 	Visited         []PackageRecord
+	Directives      []*DirectiveLine
 }
 
 func LoadManifestRecorder(prefix string) (*ManifestRecorder, error) {
@@ -124,7 +131,7 @@ func LoadManifestRecorder(prefix string) (*ManifestRecorder, error) {
 		return nil, rec.Errorf("%s must be \"check\" or \"default\", got %q", EnvGenerateMode, mode)
 	}
 	rec.Mode = mode
-	scopes := []ScopeElement{{Element: "//...", Dirs: []string{""}}}
+	scopes := []ScopeElement{{Element: "//...", Dirs: []string{""}, Recursive: true}}
 	if raw := os.Getenv(EnvGenerateScope); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &scopes); err != nil {
 			return nil, rec.Errorf("malformed %s: %v", EnvGenerateScope, err)
@@ -205,11 +212,15 @@ func (r *ManifestRecorder) ScopeIndex(rel string) int {
 
 func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 	manifest := IntendedManifest{
-		Mode:           r.Mode,
-		Scopes:         []IntendedScope{},
-		Files:          []IntendedFile{},
-		IgnoredImports: []IntendedIgnoredImport{},
-		AncestorOwned:  TakeAncestorOwned(),
+		Mode:             r.Mode,
+		Scopes:           []IntendedScope{},
+		Files:            []IntendedFile{},
+		IgnoredImports:   []IntendedIgnoredImport{},
+		AncestorOwned:    TakeAncestorOwned(),
+		NamesTaken:       TakeNamesTaken(),
+		MissingMains:     TakeMissingMains(),
+		LostDeps:         TakeLostDeps(),
+		UnusedDirectives: r.unusedDirectives(),
 	}
 	for _, scope := range r.Scopes {
 		manifest.Scopes = append(manifest.Scopes, IntendedScope{
@@ -293,12 +304,16 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 
 func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 	manifest := IntendedManifest{
-		Mode:           r.Mode,
-		Result:         IntendedResultFailed,
-		Scopes:         []IntendedScope{},
-		Files:          []IntendedFile{},
-		IgnoredImports: []IntendedIgnoredImport{},
-		AncestorOwned:  []AncestorOwnedNotice{},
+		Mode:             r.Mode,
+		Result:           IntendedResultFailed,
+		Scopes:           []IntendedScope{},
+		Files:            []IntendedFile{},
+		IgnoredImports:   []IntendedIgnoredImport{},
+		AncestorOwned:    []AncestorOwnedNotice{},
+		NamesTaken:       []NameTakenNotice{},
+		MissingMains:     []BuildNotice{},
+		LostDeps:         []BuildNotice{},
+		UnusedDirectives: []UnusedDirective{},
 	}
 	for _, scope := range r.Scopes {
 		manifest.Scopes = append(manifest.Scopes, IntendedScope{Value: scope.Element})

@@ -140,6 +140,8 @@ pub fn empty_git_repo(dir: &Path) {
         fs::create_dir_all(git.join(sub)).expect("git dir");
     }
     fs::write(git.join("HEAD"), "ref: refs/heads/main\n").expect("git HEAD");
+    // Why: Git starts one more process for upkeep after every commit.
+    fs::write(git.join("config"), "[maintenance]\n\tauto = false\n").expect("git config");
 }
 
 #[cfg(unix)]

@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//swift:defs.bzl", "swift_library")
 

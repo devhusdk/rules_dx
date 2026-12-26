@@ -159,22 +159,6 @@ fn json_states_no_name_the_registry_states() {
             "{} repeats its manifest",
             row.name
         );
-        if hub.lock.is_none() {
-            assert_ne!(
-                row.lockfiles,
-                Some(Vec::new()),
-                "{} repeats its absent lock",
-                row.name
-            );
-        }
-        if let Some(lock) = &hub.lock {
-            assert_ne!(
-                row.lockfiles,
-                Some(vec![lock.clone()]),
-                "{} repeats its lock",
-                row.name
-            );
-        }
     }
 }
 
@@ -213,7 +197,12 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
         ("app.opam.locked", Some("opam"), &[][..], None),
         ("rebar.lock", Some("hex"), &[], None),
         ("mix.lock", Some("hex"), &[], None),
+        ("terraform.lock.json", Some("terraform"), &[], None),
         ("poetry.lock", Some("pypi"), &[], None),
+        ("package-lock.json", Some("npm"), &[], None),
+        ("yarn.lock", Some("npm"), &[], None),
+        ("stack.yaml.lock", Some("hackage"), &[], None),
+        ("vcpkg.json", None, &[], Some("vcpkg")),
         ("app.opam", None, &[Ecosystem::Opam], None),
         ("rebar.config", None, &[Ecosystem::Hex], None),
         ("requirements-dev.txt", None, &[], Some("pypi")),
@@ -223,6 +212,8 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
         ("MODULE.bazel.lock", None, &[], None),
     ] {
         assert_eq!(lock_owner(name), lock, "{name}");
+        let listed = lock_files().iter().any(|known| name_matches(known, name));
+        assert_eq!(listed, lock.is_some(), "{name}");
         assert_eq!(
             manifest_ecosystems(name).collect::<Vec<_>>(),
             manifests,

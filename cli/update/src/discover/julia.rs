@@ -1,7 +1,7 @@
 use dx_error::DxError;
 use dx_lockfiles::julia::{Package, Project, Release};
 
-use super::{Fetch, Findings, Latest, compare_declared, release_cmp, strip_build};
+use super::{Fetch, Findings, Latest, Scope, compare_declared, release_cmp, strip_build};
 use core::cmp::Ordering;
 use toml_edit::Item;
 
@@ -12,7 +12,7 @@ pub fn outdated(
     set: &str,
     projects: &[Project],
     manifests: &[Vec<Package>],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -29,7 +29,7 @@ pub fn outdated(
             Release::Version(ref version) => Some((package.name.clone(), strip_build(version))),
             Release::Git | Release::Path | Release::Stdlib => None,
         });
-    compare_declared(set, declared, only, release_cmp, |name| {
+    compare_declared(set, declared, scope, release_cmp, |name| {
         let first = name.chars().next().unwrap_or('_');
         let url = format!("{base}/{first}/{name}/Versions.toml");
         let latest = fetch
@@ -114,7 +114,7 @@ version = "0.1.0"
             "julia",
             &[julia::project(PROJECT).expect("project")],
             &[julia::packages(MANIFEST).expect("manifest")],
-            only,
+            Scope::public(only),
             prereleases,
             DEFAULT_BASE,
             &registry,
@@ -148,7 +148,7 @@ version = "0.1.0"
             "julia",
             &[julia::project(PROJECT).expect("project")],
             &[julia::packages(MANIFEST).expect("manifest")],
-            &["JSON".to_owned()],
+            Scope::public(&["JSON".to_owned()]),
             false,
             DEFAULT_BASE,
             &|_: &str| Err(DxError::failure("offline")),

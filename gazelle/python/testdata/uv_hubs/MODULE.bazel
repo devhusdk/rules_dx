@@ -1,0 +1,12 @@
+uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(
+    hub_name = "tools",
+    lock = "//third_party/tools:uv.lock",
+    pyproject = "//third_party/tools:pyproject.toml",
+)
+uv.project(
+    hub_name = "app",
+    lock = "//third_party/app:uv.lock",
+    pyproject = "//third_party/app:pyproject.toml",
+)
+use_repo(uv, "tools", pypi = "app")

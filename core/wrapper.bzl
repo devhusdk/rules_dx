@@ -8,9 +8,8 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
-load("//core/quality:carried_tools.bzl", "carried_tool_attrs", "carried_tool_providers")
-load("//core/quality:pipeline.bzl", "upstream_tags")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target", "spec_source_files")
+load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
+load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "quality_sources_info", "single_target", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -342,9 +341,9 @@ def _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs = No
     else:
         fail("dx wrapper: unknown runtime '" + runtime + "': want \"mandatory\" or \"besteffort\"")
 
-def dx_language_spec(what, quality_specs, allow_files, quality_tools = None, toolchains = [], validate = None, wasm = False):
+def dx_language_spec(what, quality_specs, allow_files, toolchains = [], validate = None, wasm = False):
     """Returns the struct of facts shared by every forward rule of one language. wasm says that the language builds for the WebAssembly platforms."""
-    return struct(what = what, quality_specs = quality_specs, allow_files = allow_files, quality_tools = quality_tools, toolchains = toolchains, validate = validate, wasm = wasm)
+    return struct(what = what, quality_specs = quality_specs, allow_files = allow_files, toolchains = toolchains, validate = validate, wasm = wasm)
 
 def dx_forward_spec(
         *,
@@ -420,7 +419,6 @@ def _dx_forward_rule_attrs(language, spec, platforms_attrs):
         upstream_aspects = spec.upstream_aspects,
         upstream_allow_files = spec.upstream_allow_files,
     )
-    attrs.update(carried_tool_attrs(language.quality_tools))
     attrs.update(platforms_attrs)
     attrs["_wasm"] = attr.bool(default = language.wasm)
     return attrs
@@ -432,7 +430,6 @@ def dx_library_forward_rule(language, spec):
         fail(error)
     what = language.what
     quality_specs = language.quality_specs
-    quality_tools = language.quality_tools
     runtime = spec.runtime or "mandatory"
     validate = spec.validate
     required_providers = spec.required_providers
@@ -451,7 +448,6 @@ def dx_library_forward_rule(language, spec):
             [upstream[DefaultInfo]] +
             _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, instrument_srcs) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            carried_tool_providers(ctx, quality_tools) +
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
 
@@ -564,7 +560,6 @@ def dx_executable_forward_rule(language, kind, spec):
         fail(error)
     what = language.what
     quality_specs = language.quality_specs
-    quality_tools = language.quality_tools
     runtime = spec.runtime or "besteffort"
     validate = spec.validate
     required_providers = spec.required_providers
@@ -608,7 +603,6 @@ def dx_executable_forward_rule(language, kind, spec):
             dx_forwarded_quiet(upstream, quiet_providers) +
             _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, coverage) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            carried_tool_providers(ctx, quality_tools) +
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
         if launcher_info != None:
@@ -794,7 +788,58 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
         out = dx_append_flags(out, "target_compatible_with", TEST_RUNNER_COMPATIBLE_WITH)
     return out
 
-def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, **kwargs):
+def dx_with_tag(tags, tag):
+    """Returns a new tag list with tag appended once; never mutates tags."""
+    out = list(tags or [])
+    if tag not in out:
+        out.append(tag)
+    return out
+
+_CHECK_OWN_TAGS = [DX_UPSTREAM_TAG, HAS_CHECKS_TAG, "dx-manual-owner"]
+
+def _check_tags(kind, owner_tags):
+    """Returns the tags of a check target: those of its owner, so that tag filters treat both alike, and those that dx finds checks by."""
+    copied = [tag for tag in owner_tags or [] if tag not in _CHECK_OWN_TAGS]
+    manual_owner = ["dx-manual-owner"] if DX_UPSTREAM_TAG in (owner_tags or []) else []
+    return copied + [DX_UPSTREAM_TAG, "dx-check", "dx-" + kind] + manual_owner
+
+def dx_owner_tags_error(name, tags):
+    """Returns the error for a hand-written dx-has-checks tag, or None. The tag turns off the checks of a target that has no check targets."""
+    if HAS_CHECKS_TAG in (tags or []):
+        return name + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
+    return None
+
+def _checked_owner_kwargs(name, checks, kwargs):
+    """Returns the kwargs of an owner, tagged when it has checks."""
+    error = dx_owner_tags_error(name, kwargs.get("tags"))
+    if error != None:
+        fail(error)
+    if checks == None:
+        return kwargs
+    return kwargs | {"tags": dx_with_tag(kwargs.get("tags"), HAS_CHECKS_TAG)}
+
+def _declare_checks(owner, target, checks, kwargs):
+    """Declares the check targets of an owner from the kwargs its user gave, without the kinds that a no-<kind> tag turns off. They are testonly, because a test rule is testonly without saying so and nothing depends on them."""
+    if checks == None:
+        return
+    tags = kwargs.get("tags") or []
+    for kind in CAPABILITIES:
+        if "no-" + kind not in tags:
+            checks[kind](
+                name = owner + "." + kind,
+                owner = owner,
+                target = ":" + target,
+                tags = _check_tags(kind, tags),
+                testonly = True,
+                visibility = ["//visibility:private"],
+            )
+
+def dx_declare_checked(owner_rule, name, checks = None, **kwargs):
+    """Declares a target and, when checks maps each kind to its check rule, the <name>.<kind> check targets of its sources."""
+    owner_rule(name = name, **_checked_owner_kwargs(name, checks, kwargs))
+    _declare_checks(name, name, checks, kwargs)
+
+def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""
     effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs)
     upstream_rule(
@@ -804,8 +849,10 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
     forward_kwargs = dx_binary_forward_kwargs(kwargs)
     if extra_forward_kwargs:
         forward_kwargs.update(extra_forward_kwargs)
-    forward_rule(
+    dx_declare_checked(
+        forward_rule,
         name = name,
+        checks = checks,
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs or []),
         visibility = visibility,
@@ -814,14 +861,7 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
 
 DX_NO_COVERAGE_COLLECTOR_TAG = "dx-no-coverage-collector"
 
-def dx_with_tag(tags, tag):
-    """Returns a new tag list with tag appended once; never mutates tags."""
-    out = list(tags or [])
-    if tag not in out:
-        out.append(tag)
-    return out
-
-def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, **kwargs):
+def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, checks = None, **kwargs):
     """Instantiates one private upstream test plus its public forwarder."""
     base = dict(upstream_kwargs) if upstream_kwargs != None else dict(kwargs)
     effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_env = upstream_env)
@@ -835,8 +875,10 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         name = name + "_upstream",
         **effective,
     )
-    forward_rule(
+    dx_declare_checked(
+        forward_rule,
         name = name,
+        checks = checks,
         testonly = True,
         upstream = name + "_upstream",
         srcs = forward_srcs,
@@ -844,14 +886,18 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         **forward_kwargs,
     )
 
-def dx_declare_library(forward_rule, name, **kwargs):
-    """Declares the public target of a wrapped library. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //...."""
-    if "min_os" in kwargs:
-        forward_rule(name = name + LIBRARY_MIN_OS_SUFFIX, sets_min_os = True, **(kwargs | {"visibility": ["//visibility:private"]}))
-        kwargs = kwargs | {"tags": dx_with_tag(kwargs.get("tags"), "manual")}
-    forward_rule(name = name, **kwargs)
+def dx_declare_library(forward_rule, name, checks = None, **kwargs):
+    """Declares the public target of a wrapped library. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //... and in the check targets."""
+    if "min_os" not in kwargs:
+        dx_declare_checked(forward_rule, name = name, checks = checks, **kwargs)
+        return
+    built = name + LIBRARY_MIN_OS_SUFFIX
+    owner_kwargs = _checked_owner_kwargs(name, checks, kwargs)
+    forward_rule(name = built, sets_min_os = True, **(owner_kwargs | {"visibility": ["//visibility:private"]}))
+    forward_rule(name = name, **(owner_kwargs | {"tags": dx_with_tag(owner_kwargs.get("tags"), "manual")}))
+    _declare_checks(name, built, checks, kwargs)
 
-def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, **kwargs):
+def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, **kwargs):
     """Instantiates one private upstream library target plus its public forwarder."""
     upstream_rule(
         name = name + "_upstream",
@@ -863,6 +909,7 @@ def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, u
     dx_declare_library(
         forward_rule,
         name = name,
+        checks = checks,
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else []),
         visibility = visibility,
@@ -921,43 +968,47 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
                 return "%s: args names %s, which is only in %s; add it to data" % (name, label, attr_name)
     return None
 
-def dx_source_library(language, extensions, noun, tools = {}):
-    """Defines a rule that owns the source files of one language for dx quality."""
+SCHEMAS_ATTRS = {
+    "schemas": attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the checked files name, each by its path relative to the file."),
+}
+
+def dx_source_library(language, extensions, noun, schemas = False, variants = {}, links = False, folders = {}):
+    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas, variants maps further file classes to their extensions, links adds the attribute that lists the files the sources link to, and folders maps a file class to the folder of the main repository whose files have that class instead."""
+    specs = [(language, extensions)] + variants.items()
+    allowed = ["." + ext for _, exts in specs for ext in exts]
 
     def _impl(ctx):
-        providers = [
+        if links:
+            error = links_error(language + "_library " + str(ctx.label), ctx.files.links, ctx.files.srcs, "srcs")
+            if error != "":
+                fail(error)
+        by_folder = {folder: [] for folder in folders.values()}
+        others = []
+        for f in ctx.files.srcs:
+            by_folder.get(f.short_path.rpartition("/")[0], others).append(f)
+        return [
             DefaultInfo(files = depset(
                 ctx.files.srcs,
                 transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps],
             )),
-            dx_quality_sources(ctx.files.srcs, [(language, extensions)], str(ctx.label)),
+            dx_quality_sources(
+                others,
+                specs + [(class_id, extensions, [], by_folder[folder]) for class_id, folder in folders.items()],
+                str(ctx.label),
+            ),
         ]
-        if tools:
-            providers.append(QualityToolsInfo(
-                tools = {
-                    tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].files_to_run
-                    for tool_id in tools
-                },
-                files = {
-                    tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].files
-                    for tool_id in tools
-                },
-                runfiles = {
-                    tool_id: getattr(ctx.attr, "_" + tool_id)[DefaultInfo].default_runfiles.files
-                    for tool_id in tools
-                },
-            ))
-        return providers
 
     attrs = {
-        "srcs": attr.label_list(allow_files = ["." + ext for ext in extensions], doc = noun + " files of this package."),
+        "srcs": attr.label_list(allow_files = allowed, doc = noun + " files of this package."),
         "deps": attr.label_list(providers = [DefaultInfo], doc = noun + " libraries this package depends on."),
     }
-    for tool_id, label in tools.items():
-        attrs["_" + tool_id] = attr.label(default = label, cfg = "exec", executable = True)
+    if schemas:
+        attrs.update(SCHEMAS_ATTRS)
+    if links:
+        attrs.update(LINKS_ATTRS)
     return rule(
         implementation = _impl,
         doc = "Owns the " + noun + " files of one package for dx quality.",
         attrs = attrs,
-        provides = [DefaultInfo, QualityToolsInfo] if tools else [DefaultInfo],
+        provides = [DefaultInfo],
     )

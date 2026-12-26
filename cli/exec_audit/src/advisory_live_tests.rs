@@ -1,7 +1,7 @@
 use super::load_yanked;
 use crate::AuditError;
 use dx_audit::advisory;
-use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::{LockedPackage, PackageSource};
 use dx_error::code::ErrorCode;
 use dx_update::discover::cargo;
 use dx_update::discover::cargo::DEFAULT_BASE;
@@ -36,7 +36,7 @@ fn yanked_versions_are_fetched_per_missing_package() {
         b"{\"name\":\"serde\",\"vers\":\"1.0.100\",\"yanked\":true}\n{\"name\":\"serde\",\"vers\":\"1.0.101\",\"yanked\":false}\n",
     );
     let mut git = LockedPackage::new("cargo", "private-thing", "0.1.0");
-    git.is_git = true;
+    git.source = PackageSource::Git("https://example.com/private-thing".to_owned());
     let packages = [
         LockedPackage::new("cargo", "serde", "1.0.100"),
         LockedPackage::new("other", "serde", "1.0.101"),

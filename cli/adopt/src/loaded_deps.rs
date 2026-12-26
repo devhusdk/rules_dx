@@ -51,6 +51,12 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
             .iter()
             .any(|lock| loaded.contains(lock.name))
     });
+    let repo_of_module = |name: &'static str| {
+        modules
+            .iter()
+            .find_map(|module| module.repo_name(name))
+            .unwrap_or(name)
+    };
     let defined = |repo: &str| modules.iter().any(|module| module.defines_repo(repo));
     let needs_prost = loaded.contains(PROST_REPO) && !defined(PROST_REPO);
     let needs_ts_compiler =
@@ -72,11 +78,7 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         ));
     }
     if needs_ts_compiler {
-        let ts_repo = ModuleFile::parse(&new)
-            .map_err(refuse)?
-            .repo_name(TS_MODULE)
-            .unwrap_or(TS_MODULE)
-            .to_owned();
+        let ts_repo = repo_of_module(TS_MODULE);
         let deps = NewTag {
             args: vec![
                 (
@@ -108,7 +110,7 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     if needs_prost {
         new = ModuleFile::parse(&new)
             .and_then(|file| {
-                let rs_repo = file.repo_name(RS_MODULE).unwrap_or(RS_MODULE).to_owned();
+                let rs_repo = repo_of_module(RS_MODULE);
                 file.insert_extension_block(
                     PROST_REPO,
                     &format!("@{rs_repo}//rs:{PROST_REPO}.bzl"),

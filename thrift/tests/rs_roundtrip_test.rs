@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
+    use base_rs::common::Point;
     use shapes_rs::color::Color;
-    use shapes_rs::common::Point;
     use shapes_rs::shape::Shape;
     use thrift::protocol::{TBinaryInputProtocol, TBinaryOutputProtocol, TSerializable as _};
     use thrift::transport::TBufferChannel;

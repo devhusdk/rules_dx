@@ -15,7 +15,7 @@ load("//qt/private:platform.bzl", "QT_PLATFORMS")
 load("//qt/private/toolchain:sdk.bzl", "QT_VERSION")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cell_tests.bzl", "qt_cell_tests")
 load(":rules_tests.bzl", "qt_rules_tests")
 load(":toolchain_tests.bzl", "qt_metadata_tests")
@@ -643,11 +643,6 @@ qt_cc_test(
     ]
 ]
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
-
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
@@ -681,3 +676,5 @@ dx_wrapper_contract_tests(
     ],
     file_classes = [file_class for file_class, _ in QT_SOURCE_SPECS],
 )
+
+module_srcs(name = "module_srcs")

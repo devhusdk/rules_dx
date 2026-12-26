@@ -19,11 +19,17 @@ mod locks_dub;
 #[path = "locks_dx.rs"]
 mod locks_dx;
 
+#[path = "locks_go.rs"]
+mod locks_go;
+
 #[path = "locks_julia.rs"]
 mod locks_julia;
 
 #[path = "locks_licenses.rs"]
 mod locks_licenses;
+
+#[path = "locks_maven.rs"]
+mod locks_maven;
 
 #[path = "locks_opam.rs"]
 mod locks_opam;
@@ -50,9 +56,7 @@ mod locks_tests;
 #[path = "locks_uv.rs"]
 mod locks_uv;
 
-use crate::vuln::LockedPackage;
-use dx_error::DxError;
-use dx_gomod::GoReplacementTarget;
+use crate::vuln::{LockedPackage, PackageSource};
 
 pub use locks_bazel::*;
 pub use locks_cabal::*;
@@ -61,8 +65,10 @@ pub use locks_composer::*;
 pub use locks_cpan::*;
 pub use locks_dub::*;
 pub use locks_dx::*;
+pub use locks_go::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;
+pub use locks_maven::*;
 pub use locks_opam::*;
 pub use locks_paket::*;
 pub use locks_pnpm::*;
@@ -71,74 +77,26 @@ pub use locks_ruby::*;
 pub use locks_swift::*;
 pub use locks_uv::*;
 
-#[inline]
-pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let file = dx_gomod::parse_mod(text).map_err(DxError::failure)?;
-    if file.module.is_empty() {
-        return Err(DxError::failure("invalid lock: missing module directive"));
-    }
-    let mut out = Vec::new();
-    for requirement in &file.require {
-        match file
-            .replacement_for(&requirement.module, &requirement.version)
-            .map(|replacement| &replacement.target)
-        {
-            Some(GoReplacementTarget::Module { module, version }) => {
-                out.push(LockedPackage::new("go", module, version));
-            }
-            Some(GoReplacementTarget::FilePath(_) | _) => {}
-            None => out.push(LockedPackage::new(
-                "go",
-                &requirement.module,
-                &requirement.version,
-            )),
-        }
-    }
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
-    Ok(out)
-}
-
-#[inline]
-pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = strip_bom(input);
-    let value: serde_json::Value = serde_json::from_str(text)
-        .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
-    let artifacts = value
-        .get("artifacts")
-        .and_then(|json| json.as_object())
-        .ok_or_else(|| DxError::failure("invalid lock: missing artifacts"))?;
-    let mut out = Vec::new();
-    for (key, detail) in artifacts {
-        let version = detail
-            .get("version")
-            .and_then(|json| json.as_str())
-            .unwrap_or("")
-            .trim();
-        if key.trim().is_empty() || version.is_empty() {
-            return Err(DxError::failure(format!(
-                "invalid lock: artifact {key:?} without a version"
-            )));
-        }
-        out.push(LockedPackage::new("maven", key.as_str(), version));
-    }
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    Ok(out)
-}
-
 pub(crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
 #[inline]
 pub fn sort_unique(out: &mut Vec<LockedPackage>) {
-    fn identity(package: &LockedPackage) -> (&str, &str, bool, bool, Option<&str>) {
+    type Identity<'package> = (
+        &'package str,
+        &'package str,
+        &'package PackageSource,
+        Option<&'package str>,
+        Option<&'package str>,
+    );
+    fn identity(package: &LockedPackage) -> Identity<'_> {
         (
             &package.name,
             &package.version,
-            package.is_git,
-            package.is_private,
+            &package.source,
             package.platform.as_deref(),
+            package.revision.as_deref(),
         )
     }
     out.sort_by(|left, right| identity(left).cmp(&identity(right)));

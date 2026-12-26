@@ -62,9 +62,9 @@ dx worktree release
 
 ## What CI runs
 
-A pull request runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. The merge queue and a push to `main` run the same jobs. A newer push to a pull request cancels its older run. The docs publish also runs on a push to `main`.
+A push to `main` runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. A newer push never stops a run: it waits for the run to end, and replaces an older push that still waits. A pull request starts no check. The docs publish also runs on a push to `main`.
 
-To run the same jobs on a branch without a pull request, dispatch `ci.yml`:
+To run the same jobs on a branch, dispatch `ci.yml`:
 
 ```sh
 gh workflow run ci.yml --ref <branch>
@@ -208,6 +208,48 @@ These suites each run one part of them:
 bazel test //core/quality/testdata:real_results
 bazel test //core/quality/testdata:tool_overrides
 bazel test //core/quality/testdata:runner_matrix
+```
+
+## Show that no file lost a check
+
+Before you change how `dx check` finds files, or move a rule to check targets, record which target checks which file. Record again after the change, on the same platform, and compare:
+
+```sh
+bazel run //tools/quality/check_coverage -- --record before.txt
+bazel run //tools/quality/check_coverage -- --record after.txt
+bazel run //tools/quality/check_coverage -- --lost before.txt after.txt
+```
+
+To check only some directories, name them after the list. Use the same directories for every list you compare:
+
+```sh
+bazel run //tools/quality/check_coverage -- --record before.txt python/tests rust/tests
+```
+
+`--record` builds the checks of these directories, and those of every target tagged `manual`. The lines of a list start with:
+
+- `scope`: the platform and the directories of this list. No directories means the whole repo.
+- `checked`: a file, a tool, the kind of check, and the target that owns the check.
+- `manual`: the same, for a target tagged `manual`.
+- `skipped`: a target, or a tool on a target, that does not run on this platform.
+- `unbuilt`: a `manual` target whose checks fail to build, and the cause: the action that failed or the analysis error, and the target it belongs to.
+- `unchecked`: a file that dx has a tool family for but that no target checks.
+
+`--lost` starts each line with the list it is about. It refuses lists whose `scope` lines do not match. It fails when it prints one of these:
+
+- `lost`: no target runs this tool on this file any more, only `manual` targets do, or a target lost the check and no new target got it.
+- `unchecked`: a file that has no check now, and was not `unchecked` before.
+- `skipped` or `unbuilt`: a target in either list that has no result, so a check could be lost there without a trace.
+
+These lines do not fail:
+
+- `owner`: the file still has the check, but a new target owns it.
+- `still unbuilt`: a target that fails to build for the same cause in both lists, as some fixtures do on purpose. Name these in the pull request.
+
+To cover the `skipped` and `unbuilt` targets, record both lists on another platform that builds them, and add that pair:
+
+```sh
+bazel run //tools/quality/check_coverage -- --lost linux-before.txt linux-after.txt windows-before.txt windows-after.txt
 ```
 
 ## File an issue

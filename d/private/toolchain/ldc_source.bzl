@@ -6,7 +6,7 @@ _PLATFORMS = "//command_line_option:platforms"
 
 _SETTINGS = {
     "//command_line_option:compilation_mode": "opt",
-    str(Label(":bootstrap")): True,
+    str(Label("//d/private/settings:bootstrap")): True,
     str(Label("@llvm-project//third-party:llvm_enable_libxml2")): False,
     str(Label("@llvm-project//third-party:llvm_enable_zlib")): False,
     str(Label("@llvm-project//third-party:llvm_enable_zstd")): False,

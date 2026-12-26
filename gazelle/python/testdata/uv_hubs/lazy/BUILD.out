@@ -1,0 +1,11 @@
+load("@rules_dx//python:defs.bzl", "python_test")
+
+python_test(
+    name = "test_lazy",
+    srcs = ["test_lazy.py"],
+    imports = ["."],
+    deps = [
+        "@pypi//coverage",
+        "@tools//pytest",
+    ],
+)

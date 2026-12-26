@@ -469,6 +469,15 @@ pub struct Spec {
 }
 
 impl Spec {
+    #[inline]
+    pub fn digests(
+        &self,
+        sources: &[String],
+        dir: &Path,
+    ) -> Result<BTreeMap<String, String>, Error> {
+        Inputs::of(self, sources, dir)?.digests(dir, &[])
+    }
+
     #[must_use]
     #[inline]
     pub fn lock_name(&self) -> String {

@@ -103,9 +103,9 @@ examples/   tested examples
 - There is one tool hub, `@dx_npm_tools`. Its `package.json`, `pnpm-lock.yaml` and launcher live in `javascript/private/quality/`.
 - No other directory holds a tool `package.json`, a tool lockfile or a second `npm_translate_lock` for tools.
 - Every Node tool has one target in `javascript/private/quality/bin/`.
-- `javascript/private/quality/js.bzl` defines one shard per Node tool, plus the `js` shard for `tsc`: the `real_js_*` aspects. A check resolves only the Node tools its targets run.
+- `javascript/private/quality/js.bzl` defines one shard per Node tool, plus the `js` shard for `tsc`: the `real_js_*` aspects. It takes the Prettier and Redocly shards from `prettier_redocly.bzl`, whose member loads no JavaScript rules, so other languages can use it. A check resolves only the Node tools its targets run.
 - `javascript/private/quality/js_tools.bzl` holds the rows of Biome, ESLint, remark, Stylelint and `tsc`. The rows of the other Node tools are in `core/quality/families/core_tools.bzl`.
-- `typescript/private/quality/` holds the `tsc` aspect and its report. Its tool defaults point at the hub.
+- `javascript/private/quality/tsc.bzl` holds the `tsc` aspect. It loads no TypeScript rules, so a check of JavaScript fetches none. `typescript/private/quality/` holds the gate and the report over it.
 - Another directory uses a hub tool through `//javascript/private/quality/bin:<tool>` as an attribute default and copies no entry point.
 
 ## Language manifest
@@ -119,7 +119,9 @@ examples/   tested examples
 - Its `quality` entry names the aspect file and, in `capabilities`, what it checks: `format`, `lint` or `typecheck`. The aspect of a capability is `real_<family>_<capability>_aspect`; `quality.aspects` lists the aspects of a capability with other names. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
 - `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`. Without it, the one class is that key. An empty list means no row.
 - `quality.source_edges` maps an attribute to the rule kinds that compile the sources of the target it names, such as `crate` of `rust_test`. A check of one file follows them to those rules.
-- `docs.file_extensions` defaults to `quality.file_extensions`, and `docs.aspects` to `real_<name>_docs_aspect`.
+- `rule_files` lists the `.bzl` files of other modules whose rules belong to the language. dx reads the language of a target from the file that defines its rule; a rule from `<lang>/` of rules_dx needs no entry.
+- `shared_rule_files` lists rule files that belong to another language. A rule from one also counts for this language when its `srcs` has a file with an extension in `file_extensions`, such as a `js_library` with a `.vue` file. A language whose docs aspect accepts rules of other modules must fill one of the two lists.
+- `docs.aspects` defaults to `real_<name>_docs_aspect`.
 - `core/modules/lang_data.bzl` fills in the defaults. A manifest writes only the exceptions.
 - The `dx_langs` extension reads the `lang.json` of every top-level directory that has one. Starlark gets them from `@dx_langs//:langs.bzl`, and the generators from `@dx_langs//:languages.json`.
 - Its `commands` entry maps a tool name to the `@rules_dx` label a dx command runs for the language.

@@ -1,4 +1,4 @@
-use super::{Fetch, Findings, Latest, list_outdated};
+use super::{Fetch, Findings, Latest, Scope, list_outdated};
 use dx_error::DxError;
 use nodejs_semver::{Range, Version};
 use serde_json::Value;
@@ -25,7 +25,7 @@ type Release = Option<(Version, Option<String>)>;
 pub fn outdated(
     set: &str,
     manifests: &[String],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -53,7 +53,7 @@ pub fn outdated(
     list_outdated(
         set,
         declared,
-        only,
+        scope,
         |latest: &Version, current| {
             let range = Range::parse(current)
                 .map_err(|_error| DxError::failure(format!("invalid range {current}")))?;
@@ -184,7 +184,7 @@ mod tests {
         outdated(
             "npm",
             &[MANIFEST.to_owned()],
-            only,
+            Scope::public(only),
             prereleases,
             DEFAULT_BASE,
             &|url: &str| {

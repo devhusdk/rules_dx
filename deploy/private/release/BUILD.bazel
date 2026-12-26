@@ -1,6 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_crates//dx_release_tools:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -51,7 +50,6 @@ rust_library(
         "src/tool.rs",
     ],
     deps = all_crate_deps(normal = True) + [
-        ":dx_release_notice",
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -65,61 +63,14 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//deploy/private:dx_deploy_tools",
-    ],
-)
-
-rust_library(
-    name = "dx_release_notice",
-    srcs = [
-        "src/notice/args.rs",
-        "src/notice/inventory.rs",
-        "src/notice/lib.rs",
-        "src/notice/runtimes.rs",
-        "src/notice/tool.rs",
-    ],
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/audit:dx_audit",
-        "//cli/digest:dx_digest",
-        "//cli/ecosystems:dx_ecosystems",
-        "//cli/error:dx_error",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
-    ],
-)
-
-rust_test(
-    name = "dx_release_notice_test",
-    srcs = [
-        "src/notice/args.rs",
-        "src/notice/inventory.rs",
-        "src/notice/lib.rs",
-        "src/notice/runtimes.rs",
-        "src/notice/tests.rs",
-        "src/notice/tool.rs",
-    ],
-    coverage_lib = ":dx_release_notice",
-    crate_name = "dx_release_notice",
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/audit:dx_audit",
-        "//cli/digest:dx_digest",
-        "//cli/ecosystems:dx_ecosystems",
-        "//cli/error:dx_error",
-        "//cli/families:dx_families",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
+        "//deploy/private/release/notice:dx_release_notice",
     ],
 )
 
 rust_binary(
     name = "notice_tool",
-    srcs = ["src/bin_notice_tool.rs"],
-    deps = [":dx_release_notice"],
+    srcs = ["src/bin/notice_tool.rs"],
+    deps = ["//deploy/private/release/notice:dx_release_notice"],
 )
 
 binary_exit_test(
@@ -134,7 +85,7 @@ binary_exit_test(
 
 rust_binary(
     name = "release_tool",
-    srcs = ["src/bin_release_tool.rs"],
+    srcs = ["src/bin/release_tool.rs"],
     deps = [":dx_release_tools"],
 )
 
@@ -148,13 +99,14 @@ binary_exit_test(
     output = "usage: release_tool spdx",
 )
 
-subcommand_binary(
+rust_binary(
     name = "release_tool_subcommand",
-    args_as = "named",
-    entry = "dx_release_tools::release_tool_run",
-    lib = ":dx_release_tools",
-    stderr = "usage: release_tool",
-    subcommand = "release_tool",
+    srcs = ["src/bin/release_tool_subcommand.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_release_tools",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(
@@ -197,7 +149,6 @@ rust_test(
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     deps = [
-        ":dx_release_notice",
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -214,6 +165,7 @@ rust_test(
         "//cli/sbom/schema:dx_sbom_schema",
         "//cli/test_scratch:dx_test_scratch",
         "//deploy/private:dx_deploy_tools",
+        "//deploy/private/release/notice:dx_release_notice",
         "//tools/testing:dx_testing",
         "@dx_crates//base64",
         "@dx_crates//serde",
@@ -225,7 +177,8 @@ rust_test(
 rust_binary(
     name = "host_exe_fixture",
     testonly = True,
-    srcs = ["host_exe_fixture.rs"],
+    srcs = ["src/bin/host_exe_fixture.rs"],
+    deps = [],
 )
 
 rust_test(
@@ -324,7 +277,7 @@ rust_test(
 
 rust_binary(
     name = "publish_dry_run_check",
-    srcs = ["src/bin_publish_dry_run_check.rs"],
+    srcs = ["src/bin/publish_dry_run_check.rs"],
     deps = [":dx_release_tools"],
 )
 
@@ -340,7 +293,7 @@ binary_exit_test(
 
 rust_binary(
     name = "release_cell",
-    srcs = ["src/bin_release_cell.rs"],
+    srcs = ["src/bin/release_cell.rs"],
     deps = [
         ":dx_release_tools",
         "//cli/process_core:dx_process_core",
@@ -359,7 +312,7 @@ binary_exit_test(
 
 rust_binary(
     name = "bcr_ledger",
-    srcs = ["src/bin_bcr_ledger.rs"],
+    srcs = ["src/bin/bcr_ledger.rs"],
     deps = [":dx_release_tools"],
 )
 
@@ -387,7 +340,7 @@ binary_exit_test(
 
 rust_binary(
     name = "release_driver",
-    srcs = ["src/bin_release_driver.rs"],
+    srcs = ["src/bin/release_driver.rs"],
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
@@ -410,7 +363,7 @@ binary_exit_test(
 
 rust_binary(
     name = "source_archive",
-    srcs = ["src/bin_source_archive.rs"],
+    srcs = ["src/bin/source_archive.rs"],
     deps = [
         ":dx_release_tools",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -430,7 +383,7 @@ binary_exit_test(
 
 rust_binary(
     name = "docs_archive",
-    srcs = ["src/bin_docs_archive.rs"],
+    srcs = ["src/bin/docs_archive/main.rs"],
     data = ["//tools/api:starlark_docs"],
     env = {"DX_STARLARK_DOCS": "$(rootpaths //tools/api:starlark_docs)"},
     deps = [
@@ -454,11 +407,11 @@ binary_exit_test(
 rust_test(
     name = "docs_archive_bin_test",
     srcs = [
-        "src/bin_docs_archive.rs",
-        "src/bin_docs_archive_tests.rs",
+        "src/bin/docs_archive/main.rs",
+        "src/bin/docs_archive/tests.rs",
     ],
     crate_name = "docs_archive",
-    crate_root = "src/bin_docs_archive.rs",
+    crate_root = "src/bin/docs_archive/main.rs",
     deps = [
         ":dx_release_tools",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -470,7 +423,7 @@ rust_test(
 
 rust_binary(
     name = "bump_version",
-    srcs = ["src/bin_bump_version.rs"],
+    srcs = ["src/bin/bump_version.rs"],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
@@ -691,6 +644,12 @@ sbom_file_tests(
 
 tool_notices(name = "tool_notices")
 
+build_test(
+    name = "tool_notices_test",
+    size = "small",
+    targets = [":tool_notices"],
+)
+
 notice_bundle(
     name = "notice_demo",
     inventory = ":notice_demo_inventory.txt",
@@ -739,7 +698,6 @@ filegroup(
         ":notice_demo",
         ":sbom_demo",
         "//:audit_curator",
-        "//cli/audit:schemas",
         "//cli/cli:man_pages",
         "//cli/output:schema/events.schema.json",
     ],
@@ -803,7 +761,7 @@ real_source_target(
 
 rust_binary(
     name = "release_deploy_tool",
-    srcs = ["src/bin_release_deploy_tool.rs"],
+    srcs = ["src/bin/release_deploy_tool.rs"],
     visibility = ["//visibility:public"],
     deps = [":dx_release_tools"],
 )

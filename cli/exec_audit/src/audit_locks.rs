@@ -1,9 +1,10 @@
 use crate::audit_error::AuditError;
+use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
+use dx_adopt::cargo_paths::cargo_path_crates;
 use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::DependencySet;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::Registry;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -11,13 +12,18 @@ use dx_adopt::dependency_sets::STACK_LOCK;
 use dx_audit::locks;
 use dx_audit::locks::BazelInventory;
 use dx_audit::vuln::LockedPackage;
+use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
+use dx_families::Hub;
+use dx_lock::{Lock, Spec};
+use dx_lockfiles::cargo;
+use dx_lockfiles::npm_registries::{self, NpmRegistry};
 use dx_output::DiagnosticEvent;
 use dx_output::PackageRef;
 use dx_output::Severity;
-use dx_plan::resolve::exclude;
+use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -29,12 +35,6 @@ impl AuditTarget<'_> {
     pub(crate) fn advisory_covered(&self) -> bool {
         match *self {
             AuditTarget::Configured(set) => set.ecosystem.advisory_family().is_some(),
-        }
-    }
-
-    pub(crate) fn ecosystem_name(&self) -> &str {
-        match *self {
-            AuditTarget::Configured(set) => set.ecosystem.name(),
         }
     }
 
@@ -61,22 +61,10 @@ impl LockPaths {
 
 type ExpectedLock = Option<(&'static str, Option<&'static str>)>;
 
-fn set_package(set: &DependencySet) -> String {
-    match set.dir().as_str() {
-        "." => "//:all".to_owned(),
-        dir => format!("//{dir}:all"),
-    }
-}
-
-pub(crate) fn is_excluded(set: &DependencySet, excludes: &[String]) -> bool {
-    exclude::covered(excludes, &set_package(set))
-}
-
 #[inline]
 pub fn resolve_configured_audit_sets(
     registry: &Registry,
     scopes: &[String],
-    excludes: &[String],
 ) -> Result<Vec<ResolvedSet>, AuditError> {
     let mut union: BTreeSet<String> = BTreeSet::new();
     for scope in scopes {
@@ -91,14 +79,7 @@ pub fn resolve_configured_audit_sets(
                 sets: registry.name_list(),
             });
         }
-        for name in owners {
-            let is_covered = registry
-                .find(name)
-                .is_some_and(|set| is_excluded(set, excludes));
-            if !is_covered {
-                union.extend([name.to_owned()]);
-            }
-        }
+        union.extend(owners.into_iter().map(str::to_owned));
     }
     let mut ordered = Vec::new();
     for set in &registry.sets {
@@ -160,14 +141,44 @@ fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     })
 }
 
-fn parse_one_lock(
+pub(crate) fn beside(folder: &str, name: &str) -> String {
+    match folder {
+        "" | "." => name.to_owned(),
+        _ => format!("{folder}/{name}"),
+    }
+}
+
+pub(crate) fn npm_registries(
+    workspace: &Path,
+    folder: &str,
+) -> Result<Vec<NpmRegistry>, AuditError> {
+    let npmrc = audit_policy::read_policy_text(workspace, &beside(folder, ".npmrc"))?;
+    let mut found = npmrc
+        .as_deref()
+        .map_or_else(Vec::new, npm_registries::npmrc);
+    let settings = beside(folder, dependency_sets::PNPM_WORKSPACE);
+    if let Some(text) = audit_policy::read_policy_text(workspace, &settings)? {
+        let listed =
+            npm_registries::pnpm_workspace(&text).map_err(|error| AuditError::LockParse {
+                rel: settings,
+                detail: DxError::failure(error.to_string()),
+            })?;
+        found.extend(listed);
+    }
+    Ok(found)
+}
+
+pub(crate) fn parse_one_lock(
+    workspace: &Path,
     ecosystem: Ecosystem,
     rel: &str,
     text: &str,
 ) -> Result<Vec<LockedPackage>, AuditError> {
     match ecosystem {
-        Ecosystem::Uv => locks::parse_uv_lock(text),
-        Ecosystem::Npm => locks::parse_pnpm_lock(text),
+        Ecosystem::Uv => locks::parse_uv_lock_with_members(text),
+        Ecosystem::Npm => {
+            locks::parse_pnpm_lock(text, &npm_registries(workspace, lock_folder(rel))?)
+        }
         Ecosystem::Ruby => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::gemfile_lock()? => {
                 locks::parse_gemfile_lock(text)
@@ -185,8 +196,8 @@ fn parse_one_lock(
         | Ecosystem::Zig
         | Ecosystem::Ansible
         | Ecosystem::Bicep
-        | Ecosystem::Hex
         | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
+        Ecosystem::Hex => locks::parse_hex_lock(text),
         Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
@@ -229,7 +240,7 @@ fn parse_one_lock(
             }
             _ => Ok(Vec::new()),
         },
-        Ecosystem::Go => locks::go_locked_packages(text),
+        Ecosystem::Go => locks::go_locked_packages(text, &dependency_sets::go_settings(workspace)?),
         Ecosystem::Maven => match rel.rsplit('/').next() {
             Some(name)
                 if Path::new(name)
@@ -255,7 +266,102 @@ fn parse_one_lock(
     })
 }
 
+pub(crate) fn lock_folder(lock: &str) -> &str {
+    lock.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn is_in_workspace(
+    workspace: &Path,
+    lock: &str,
+    package: &str,
+    directory: &str,
+) -> Result<bool, AuditError> {
+    let resolve = |path: &Path| {
+        fs::canonicalize(path).map_err(|error| AuditError::Unresolved {
+            directory: directory.to_owned(),
+            error,
+            package: package.to_owned(),
+            rel: lock.to_owned(),
+        })
+    };
+    let found = workspace
+        .join(lock_folder(lock))
+        .join(directory.replace('\\', "/"));
+    Ok(resolve(&found)?.starts_with(resolve(workspace)?))
+}
+
+fn relative_path(from: &Path, to: &Path) -> String {
+    let shared = from
+        .components()
+        .zip(to.components())
+        .take_while(|(left, right)| left == right)
+        .count();
+    if shared == 0 {
+        return dx_path::manifest(to);
+    }
+    let ups = from.components().skip(shared).map(|_| "..".into());
+    let downs = to
+        .components()
+        .skip(shared)
+        .map(|part| part.as_os_str().to_string_lossy());
+    let parts: Vec<Cow<'_, str>> = ups.chain(downs).collect();
+    if parts.is_empty() {
+        return ".".to_owned();
+    }
+    parts.join("/")
+}
+
+fn cargo_path_packages(
+    workspace: &Path,
+    set: &ResolvedSet,
+    rel: &str,
+    text: &str,
+) -> Result<Vec<LockedPackage>, AuditError> {
+    let unreadable = |detail: String| AuditError::LockParse {
+        rel: rel.to_owned(),
+        detail: DxError::failure(detail),
+    };
+    let mut local =
+        cargo::packages(text).map_err(|error| unreadable(format!("invalid lock: {error}")))?;
+    local.retain(|package| matches!(package.source, None | Some(cargo::Source::Path)));
+    if local.is_empty() {
+        return Ok(Vec::new());
+    }
+    let crates = cargo_path_crates(workspace, &set.manifests)?;
+    let folder = workspace.join(lock_folder(rel));
+    let base = fs::canonicalize(&folder).map_err(|error| AuditError::Read {
+        rel: rel.to_owned(),
+        error,
+    })?;
+    let mut out = Vec::new();
+    for package in local {
+        let known = out.len();
+        out.extend(
+            crates
+                .iter()
+                .filter(|found| found.name == package.name)
+                .map(|found| LockedPackage {
+                    license: found.license.clone(),
+                    source: PackageSource::Directory(relative_path(&base, &found.dir)),
+                    ..LockedPackage::new(
+                        set.ecosystem.name(),
+                        package.name.as_str(),
+                        package.version.as_str(),
+                    )
+                }),
+        );
+        if out.len() == known {
+            return Err(unreadable(format!(
+                "no Cargo.toml of {} declares the path crate {}",
+                set.name, package.name
+            )));
+        }
+    }
+    Ok(out)
+}
+
 pub(crate) fn parse_locked_for_configured(
+    workspace: &Path,
     set: &ResolvedSet,
     locks: &[(String, String)],
 ) -> Result<(Vec<LockedPackage>, LockPaths), AuditError> {
@@ -283,15 +389,30 @@ pub(crate) fn parse_locked_for_configured(
     let mut by_package: BTreeMap<(String, String), String> = BTreeMap::new();
     for entry in locks {
         let (rel, text) = (&entry.0, &entry.1);
-        let mut packages = parse_one_lock(set.ecosystem, rel, text)?;
-        for package in &packages {
+        let mut packages = parse_one_lock(workspace, set.ecosystem, rel, text)?;
+        if set.ecosystem == Ecosystem::Cargo && set.unread.is_none() {
+            packages.append(&mut cargo_path_packages(workspace, set, rel, text)?);
+        }
+        let mut outside = Vec::new();
+        for package in packages {
+            let is_first_party = match package.source {
+                PackageSource::Directory(ref path) => {
+                    is_in_workspace(workspace, rel, &package.name, path)?
+                }
+                _ => false,
+            };
+            if !is_first_party {
+                outside.push(package);
+            }
+        }
+        for package in &outside {
             for version in [package.displayed_version(), package.version.clone()] {
                 let _path = by_package
                     .entry((package.name.clone(), version))
                     .or_insert_with(|| rel.clone());
             }
         }
-        all.append(&mut packages);
+        all.append(&mut outside);
     }
     locks::sort_unique(&mut all);
     let fallback = locks
@@ -334,6 +455,56 @@ pub(crate) fn lock_texts_for_configured(
         }
     }
     Ok(out)
+}
+
+pub(crate) fn check_is_current(
+    workspace: &Path,
+    set: &ResolvedSet,
+    texts: &[(String, String)],
+) -> Result<(), AuditError> {
+    let Some(((rel, text), state)) = texts.split_first() else {
+        return Ok(());
+    };
+    let file_name = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let spec = Spec {
+        ecosystem: set.ecosystem.name().to_owned(),
+        manifest: set.manifests.iter().map(file_name).collect(),
+        state: state.iter().map(|entry| file_name(&entry.0)).collect(),
+    };
+    current_lock(workspace, rel, text, &spec, &[]).map(|_| ())
+}
+
+fn current_lock(
+    workspace: &Path,
+    rel: &str,
+    text: &str,
+    spec: &Spec,
+    sources: &[String],
+) -> Result<Lock, AuditError> {
+    let lock = Lock::from_json(text).map_err(|error| AuditError::LockParse {
+        rel: rel.to_owned(),
+        detail: DxError::failure(error.to_string()),
+    })?;
+    let inputs = spec
+        .digests(sources, &workspace.join(lock_folder(rel)))
+        .map_err(|error| AuditError::LockUnchecked {
+            rel: rel.to_owned(),
+            detail: DxError::failure(error.to_string()),
+        })?;
+    if lock.is_fresh(&spec.ecosystem, &inputs) {
+        Ok(lock)
+    } else {
+        Err(AuditError::LockStale {
+            rel: rel.to_owned(),
+        })
+    }
+}
+
+pub(crate) fn count_hub_lock(workspace: &Path, hub: &Hub, rel: &str) -> Result<usize, AuditError> {
+    let text = read_workspace_text(workspace, rel)?;
+    let mut spec = Spec::from(hub);
+    spec.manifest.extend(hub.sources.iter().cloned());
+    current_lock(workspace, rel, &text, &spec, &hub.sources).map(|lock| lock.packages.len())
 }
 
 pub(crate) fn bazel_inputs_for_configured(

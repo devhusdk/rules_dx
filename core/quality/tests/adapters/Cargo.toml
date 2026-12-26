@@ -4,6 +4,9 @@ name = "quality_tests"
 version = "0.0.0"
 edition = "2024"
 
+[dev-dependencies]
+serde_json = "1"
+
 [[test]]
 name = "column_units_test"
 path = "column_units_test.rs"

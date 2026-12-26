@@ -1,10 +1,9 @@
 """The targets of one language's lock tool package."""
 
-load("//cli:rust.bzl", "rust_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 visibility("//...")
@@ -17,6 +16,7 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
     rust_library(
         name = lib,
         srcs = native.glob(["src/**/*.rs"]),
+        clippy_config = Label("//cli:clippy.toml"),
         crate_name = name,
         crate_root = "src/resolve.rs",
         visibility = ["//cli/lock_tools:__pkg__"],
@@ -27,7 +27,6 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
         name = name,
         entry = name + "::run_process",
         lib = ":" + lib,
-        stderr = list(path_args)[0] + " is missing" if path_args else None,
     )
     dx_subcommand(
         name = "lock",
@@ -51,7 +50,7 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
             ":" + lib,
             Label("//cli/families:dx_families"),
             Label("//cli/lock:dx_lock"),
-            Label("//cli/lock:dx_lock_testing"),
+            Label("//cli/lock/testing:dx_lock_testing"),
         ] + test_deps + (all_crate_deps(
             normal = True,
             normal_dev = True,

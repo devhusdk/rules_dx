@@ -4,8 +4,8 @@ load("//core:stage.bzl", "check_schema_imports", "schema_out_dir", "schema_root"
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
-load("//core/codegen:schema_rust.bzl", "schema_rust_library", "schema_rust_module")
-load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
+load("//core/codegen:schema_rust.bzl", "SCHEMA_RUST_ATTRS", "schema_rust_crate_info", "schema_rust_crates", "schema_rust_includes", "schema_rust_library", "schema_rust_module", "schema_rust_modules", "schema_rust_reexports")
+load(":providers.bzl", "FlatBuffersInfo")
 
 visibility(["//flatbuffers", "//flatbuffers/tests"])
 
@@ -15,11 +15,15 @@ _COMPILER_ATTRS = {
 
 _JAVA_RUNTIME = Label("//flatbuffers:runtime_java")
 
-def _run_flatc(ctx, schemas, flags, own, outputs, mnemonic, progress_message, include_root = []):
+def _extern_module(include):
+    return include.staged.path + "=" + include.module
+
+def _run_flatc(ctx, schemas, flags, own, outputs, mnemonic, progress_message, include_root = [], extern_modules = []):
     args = ctx.actions.args()
     args.add_all(schemas.transitive_imports, map_each = schema_root, uniquify = True, before_each = "-I")
     args.add_all(flags)
     args.add_all("--include-root", include_root, map_each = schema_root, uniquify = True)
+    args.add_all(extern_modules, map_each = _extern_module, before_each = "--rust-extern-module")
     args.add_all("-o", outputs[:1], map_each = schema_out_dir, expand_directories = False)
     args.add_all([entry.staged for entry in own])
     ctx.actions.run(
@@ -86,36 +90,43 @@ flatbuffers_java_library = schema_java_library(
     doc = "Java classes and runtime for flatbuffers_library schemas. Each library is generated and compiled once, by its own aspect.",
 )
 
+def _rust_module(path):
+    return schema_rust_module("flatbuffers_rust_library", path, path.rpartition("/")[2].removesuffix(".fbs") + "_generated")
+
 def _rust_srcs_impl(ctx):
     info = ctx.attr.library[FlatBuffersInfo]
-    root = resolve_root("flatbuffers_rust_library", ctx.label, ctx.attr.library, ctx.file.root)
-    module = schema_rust_module("flatbuffers_rust_library", root.path, root.file.basename.removesuffix("." + root.file.extension) + "_generated")
     check_schema_imports(ctx, "flatbuffers", [info])
-    generated = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/" + module + ".rs")
-    _run_flatc(ctx, info, ["--rust", "--gen-all"], [root], [generated], "FlatcRust", "flatc --rust " + root.path)
-    lib = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/lib.rs")
-    ctx.actions.write(lib, "pub mod {0};\npub use {0}::*;\n".format(module))
+    crates = schema_rust_crates(ctx, "flatbuffers_rust_library", info)
+    modules = schema_rust_modules(ctx, "flatbuffers_rust_library", info, _rust_module)
+    if not modules and not crates:
+        fail("flatbuffers_rust_library " + str(ctx.label) + ": " + str(ctx.attr.library.label) + " owns no schemas")
+    out_subdir = ctx.label.name + "_fbs_rs"
+    generated = [ctx.actions.declare_file(out_subdir + "/" + module + ".rs") for module in modules.values()]
+    if generated:
+        extern_modules = [
+            struct(staged = include.staged, module = include.crate + "::" + _rust_module(include.path))
+            for include in schema_rust_includes(info, crates, modules)
+        ] + [
+            struct(staged = schema.staged, module = "crate::" + modules[schema.path])
+            for schema in info.direct_imports
+        ]
+        _run_flatc(ctx, info, ["--rust"], info.direct_imports, generated, "FlatcRust", "flatc --rust " + str(ctx.attr.library.label), extern_modules = extern_modules)
+    lib = ctx.actions.declare_file(out_subdir + "/lib.rs")
+    ctx.actions.write(lib, "".join(["pub mod {0};\npub use {0}::*;\n".format(module) for module in modules.values()]) + schema_rust_reexports(crates))
     return [
-        DefaultInfo(files = depset([lib, generated])),
+        DefaultInfo(files = depset([lib] + generated)),
         dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, "flatbuffers", "rust", [codegen_tree_file(generated)])
+        schema_rust_crate_info(ctx, modules, crates),
+    ] + codegen_library_providers(ctx, "flatbuffers", "rust", [codegen_tree_file(f) for f in generated])
 
 _flatbuffers_rust_srcs = rule(
     implementation = _rust_srcs_impl,
-    doc = "Runs flatc --rust --gen-all on one root schema and writes the crate root.",
+    doc = "Runs flatc --rust over the schemas a library owns and writes the crate root.",
     attrs = {
-        "library": attr.label(
-            providers = [FlatBuffersInfo],
-            mandatory = True,
-            doc = "flatbuffers_library owning the root schema.",
-        ),
-        "root": attr.label(
-            allow_single_file = [".fbs"],
-            doc = "Root schema, one of the library's srcs. Optional when the library owns exactly one.",
-        ),
-    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
+        "library": attr.label(providers = [FlatBuffersInfo], mandatory = True, doc = "flatbuffers_library whose schemas the crate owns."),
+    } | SCHEMA_RUST_ATTRS | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
 )
 
-def flatbuffers_rust_library(name, library, crate_name = None, deps = None, root = None, codegen_path = None, **kwargs):
-    """Rust crate for one root schema and its include closure."""
-    schema_rust_library(_flatbuffers_rust_srcs, Label("//flatbuffers:runtime_rust"), name, library, crate_name, deps, codegen_path, kwargs, {"root": root})
+def flatbuffers_rust_library(name, library, crate_name = None, deps = None, codegen_path = None, **kwargs):
+    """Rust crate for one flatbuffers_library, with a module per schema. deps has the flatbuffers_rust_library of each dep of library."""
+    schema_rust_library(_flatbuffers_rust_srcs, {"flatbuffers": Label("//flatbuffers:runtime_rust")}, name, library, crate_name, deps, codegen_path, kwargs)

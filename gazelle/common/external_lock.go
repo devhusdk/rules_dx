@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -14,12 +15,35 @@ import (
 //go:embed lock_registry.json
 var lockRegistryJSON []byte
 
+//go:embed lock_files.json
+var lockFilesJSON []byte
+
+var lockFiles = func() []string {
+	var patterns []string
+	if err := json.Unmarshal(lockFilesJSON, &patterns); err != nil {
+		panic("lock_files.json: " + err.Error())
+	}
+	return patterns
+}()
+
+func IsLockFile(name string) bool {
+	return slices.ContainsFunc(lockFiles, func(pattern string) bool {
+		matched, err := path.Match(pattern, name)
+		if err != nil {
+			panic("lock_files.json: " + pattern + ": " + err.Error())
+		}
+		return matched
+	})
+}
+
 type lockRegistryEntry struct {
 	Ecosystem string `json:"ecosystem"`
 	Manifest  string `json:"manifest"`
 	Lock      string `json:"lock"`
 	Hub       string `json:"hub"`
 	Imports   string `json:"imports"`
+	Extension string `json:"extension"`
+	Tag       string `json:"tag"`
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {
@@ -74,6 +98,7 @@ func init() {
 			Discover:    e.Lock,
 			DefaultRepo: e.Hub,
 			HubPerSet:   true,
+			Tag:         &lockTag{Ecosystem: e.Ecosystem, Hub: "name", Lock: "lock"},
 			Parse:       parseLockManifest(e),
 		}
 	}

@@ -1,6 +1,4 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
 load("//rust:defs.bzl", "rust_test")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 load("//rust/tests:unstable_features_tests.bzl", "unstable_features_tests")

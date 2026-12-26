@@ -93,7 +93,12 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 			t.Fatalf("refusals = %#v, want none", got)
 		}
 		CheckUnedited(t, lang, args, result.Gen)
+		after := args
+		after.OtherGen, after.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
+		common.NoticeMissingMains(after)
+		noticeLostDeps := common.DeletedPrograms(after)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		noticeLostDeps()
 		return file
 	}
 	merged := run(build)
@@ -189,6 +194,8 @@ type Step struct {
 	Remove       []string
 	Replace, New string
 	Want         map[string]string
+	Broken       []string
+	Lost         []string
 }
 
 func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
@@ -232,7 +239,22 @@ func Rerun(t *testing.T, newLanguage func() language.Language, build string, ste
 				args.RegularFiles = append(args.RegularFiles, entry.Name())
 			}
 		}
+		common.TakeMissingMains()
+		common.TakeLostDeps()
 		merged = Merge(t, newLanguage, args, build)
+		for _, check := range []struct {
+			name    string
+			notices []common.BuildNotice
+			want    []string
+		}{{"broken targets", common.TakeMissingMains(), step.Broken}, {"lost deps", common.TakeLostDeps(), step.Lost}} {
+			var got []string
+			for _, notice := range check.notices {
+				got = append(got, notice.Message)
+			}
+			if !slices.Equal(got, check.want) {
+				t.Errorf("step %d: %s = %q, want %q", i, check.name, got, check.want)
+			}
+		}
 		build = string(merged.Format())
 		got := map[string]string{}
 		for _, r := range merged.Rules {
@@ -406,6 +428,18 @@ func ResolverConfig(t testing.TB, directives []rule.Directive) *config.Config {
 	}
 	resolver.Configure(cfg, "app", &rule.File{Directives: directives})
 	return cfg
+}
+
+func RulesDxNames() map[string]func(string) string {
+	return map[string]func(string) string{
+		"rules_dx": nil,
+		"dx": func(module string) string {
+			if module == "rules_dx" {
+				return "dx"
+			}
+			return ""
+		},
+	}
 }
 
 func DirectivesFile(t testing.TB, directives string) *rule.File {

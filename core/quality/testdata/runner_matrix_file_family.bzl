@@ -1696,7 +1696,7 @@ FILE_FAMILY_CASES = [
         binary = "//javascript/private/quality/bin:gplint",
         source_class = "gherkin",
         generated = {
-            "matrix/gplint_clean.feature": "Feature: sample\n\n  Scenario: hello\n    Given a greeting\n",
+            "matrix/gplint_clean.feature": "Feature: sample\n\n  Scenario: hello\n    Given a greeting\n\n  Scenario Outline: pay\n    Given card <ID>\n\n    Examples:\n      | ID   |\n      | 4000 |\n",
         },
     ),
     matrix_case(

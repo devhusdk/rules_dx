@@ -647,13 +647,22 @@
         "xml"
       ],
       "defaults": {
-        "format": [],
+        "format": [
+          "prettier"
+        ],
         "lint": [
           "typos",
           "xml_check"
         ],
         "typecheck": []
       },
+      "file_extensions": [
+        ".wsdl",
+        ".xml",
+        ".xsd",
+        ".xsl",
+        ".xslt"
+      ],
       "aspect_file_extensions": [
         ".wsdl",
         ".xml",
@@ -732,6 +741,19 @@
       "family": "gherkin",
       "classes": [
         "gherkin"
+      ],
+      "defaults": {
+        "format": [
+          "prettier"
+        ],
+        "lint": [
+          "gplint",
+          "typos"
+        ],
+        "typecheck": []
+      },
+      "file_extensions": [
+        ".feature"
       ],
       "aspect_file_extensions": [
         ".feature"

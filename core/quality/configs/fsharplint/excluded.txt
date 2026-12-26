@@ -10,6 +10,5 @@ trailingNewLineInFile: formatter conflict, Fantomas owns layout
 trailingWhitespaceOnLine: formatter conflict, Fantomas owns layout
 tupleCommaSpacing: formatter conflict, Fantomas owns layout
 tupleIndentation: formatter conflict, Fantomas owns layout
-tupleParentheses: formatter conflict, Fantomas owns layout
 typedItemSpacing: formatter conflict, Fantomas owns layout
 unionDefinitionIndentation: formatter conflict, Fantomas owns layout

@@ -165,7 +165,6 @@ const typescript = {
 	"no-dupe-class-members": "off",
 	"@typescript-eslint/no-dupe-class-members": "error",
 	"no-redeclare": "off",
-	"@typescript-eslint/no-redeclare": "error",
 	"no-undef": "off",
 	"prefer-rest-params": "error",
 	"prefer-spread": "error",

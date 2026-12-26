@@ -1,4 +1,5 @@
 *.svelte no-inner-declarations: contradicting pair, the Svelte parser nests top-level declarations, which this rule rejects
 *.svelte no-self-assign: contradicting pair, Svelte updates reactive values by self-assignment, which this rule rejects
+*.ts no-redeclare: contradicting pair, it and @typescript-eslint/no-redeclare reject a const and a type that share a name, which TypeScript allows; the compiler reports real redeclarations
 *.ts no-throw-literal: contradicting pair, @typescript-eslint/only-throw-error replaces it
 *.ts no-undef: project input, only the type checker knows the project's declared globals

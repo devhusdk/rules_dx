@@ -5,7 +5,6 @@ CP03: formatter conflict, sqlfluff format sets the case of function names
 CP04: formatter conflict, sqlfluff format sets the case of literals
 CP05: formatter conflict, sqlfluff format sets the case of data types
 CV09: project input, it does nothing until the project lists blocked words
-CV13: contradicting pair, it asks for SELECT * and AM04 rejects it
 JJ01: formatter conflict, sqlfluff format pads Jinja tags
 LT01: formatter conflict, sqlfluff format owns layout
 LT02: formatter conflict, sqlfluff format owns layout

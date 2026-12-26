@@ -8,6 +8,8 @@ mod tests {
     use dx_path::state::{LOCAL_DIR, PRESET, REMOTE_CACHE_RC, USER_BAZELRC};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
+    use hcl_edit::expr::Expression;
+    use hcl_edit::structure::{Block, Body};
     use starlark_syntax as _;
     use std::path::Path;
     use toml as _;
@@ -700,34 +702,51 @@ mod tests {
     }
 
     fn mentions(line: &str, rule: &str) -> bool {
-        line.split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-')))
+        line.split(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-' | '/')))
             .any(|token| token.trim_matches('-') == rule.trim_matches('-'))
     }
 
-    fn names_reason_class(comment: &str) -> bool {
-        REASON_CLASSES.iter().any(|class| comment.contains(class))
+    fn has_words(text: &str) -> bool {
+        text.contains(char::is_alphanumeric)
     }
 
-    fn comment_above_names_reason_class(lines: &[&str], at: usize) -> bool {
+    fn gives_reason(comment: &str) -> bool {
+        REASON_CLASSES
+            .iter()
+            .filter_map(|class| comment.split_once(class))
+            .filter_map(|(_, rest)| rest.strip_prefix([':', ',']))
+            .any(has_words)
+    }
+
+    fn comments_for<'a>(lines: &[&'a str], at: usize) -> Vec<&'a str> {
         lines
             .iter()
             .take(at)
             .rev()
             .map(|line| line.trim_start())
             .take_while(|line| line.starts_with(['#', ';', '%']))
-            .any(names_reason_class)
+            .chain(lines.get(at).map(|line| comment_of(line)))
+            .collect()
     }
 
     fn undocumented(text: &str, rules: &[String]) -> Vec<String> {
         let lines: Vec<&str> = text.lines().collect();
+        let documented = |at: usize, line: &str, rule: &str| {
+            let shared = rules
+                .iter()
+                .any(|other| other != rule && mentions(line, other));
+            comments_for(&lines, at)
+                .into_iter()
+                .any(|comment| gives_reason(comment) && (!shared || mentions(comment, rule)))
+        };
         rules
             .iter()
             .filter(|rule| {
-                !lines.iter().enumerate().any(|(at, line)| {
-                    mentions(line, rule)
-                        && (names_reason_class(comment_of(line))
-                            || comment_above_names_reason_class(&lines, at))
-                })
+                !lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, line)| !line.trim_start().starts_with(['#', ';', '%']))
+                    .any(|(at, line)| mentions(line, rule) && documented(at, line, rule))
             })
             .cloned()
             .collect()
@@ -751,35 +770,49 @@ mod tests {
         ini_value(text, INI_GLOBAL, "filter")
             .split(',')
             .filter_map(|entry| entry.strip_prefix('-'))
-            .filter_map(|rule| rule.rsplit('/').next())
             .map(str::to_owned)
             .collect()
     }
 
     fn detekt_disabled(text: &str) -> Vec<String> {
+        let inactive = |active: Option<&yaml_serde::Value>| {
+            active.and_then(yaml_serde::Value::as_bool) == Some(false)
+        };
         let sets: BTreeMap<String, BTreeMap<String, yaml_serde::Value>> =
             yaml_serde::from_str(text).unwrap();
-        sets.into_values()
-            .flatten()
-            .filter(|(_, rule)| {
-                rule.get("active").and_then(yaml_serde::Value::as_bool) == Some(false)
+        sets.into_iter()
+            .flat_map(|(set, entries)| {
+                let off = inactive(entries.get("active"));
+                let rules = entries
+                    .into_iter()
+                    .filter(move |(_, rule)| inactive(rule.get("active")))
+                    .map(|(name, _)| name);
+                off.then_some(set).into_iter().chain(rules)
             })
-            .map(|(name, _)| name)
             .collect()
     }
 
     fn tflint_disabled(text: &str) -> Vec<String> {
-        let mut rule = "";
-        let mut disabled = Vec::new();
-        for line in text.lines() {
-            match line.split_whitespace().collect::<Vec<_>>().as_slice() {
-                ["rule", name, "{"] => rule = name.trim_matches('"'),
-                ["enabled", "=", "false"] => disabled.push(rule.to_owned()),
-                [key @ "call_module_type", "=", "\"none\""] => disabled.push((*key).to_owned()),
-                _ => {}
-            }
-        }
-        disabled
+        let body: Body = text
+            .parse()
+            .unwrap_or_else(|error| panic!("not HCL: {error}"));
+        let value = |block: &Block, key: &str| -> Option<Expression> {
+            Some(block.body.get_attribute(key)?.value.clone())
+        };
+        body.blocks()
+            .filter_map(|block| {
+                if value(block, "enabled")?.as_bool()? {
+                    return None;
+                }
+                Some(block.labels.first()?.as_str().to_owned())
+            })
+            .chain(
+                body.get_blocks("config")
+                    .filter_map(|block| value(block, "call_module_type"))
+                    .filter(|kind| kind.as_str() == Some("none"))
+                    .map(|_| "call_module_type".to_owned()),
+            )
+            .collect()
     }
 
     fn fsharplint_disabled(text: &str) -> BTreeSet<String> {
@@ -817,7 +850,8 @@ mod tests {
                 Some((rule, reason))
                     if REASON_CLASSES
                         .iter()
-                        .any(|class| reason.starts_with(&format!("{class}, "))) =>
+                        .filter_map(|class| reason.strip_prefix(class)?.strip_prefix(", "))
+                        .any(has_words) =>
                 {
                     Ok(rule.to_owned())
                 }
@@ -844,8 +878,8 @@ mod tests {
             let missing = undocumented(&text, &rules);
             assert!(
                 missing.is_empty(),
-                "{path} disables {missing:?} without a reason class from \
-                 docs/design/quality-config.md: {REASON_CLASSES:?}"
+                "{path} disables {missing:?} without `<class>, <reason>` next to it; \
+                 docs/design/quality-config.md names the classes: {REASON_CLASSES:?}"
             );
         }
     }
@@ -884,6 +918,10 @@ mod tests {
             Err("B2: too noisy".to_owned())
         );
         assert_eq!(recorded("C3\n"), Err("C3".to_owned()));
+        assert_eq!(
+            recorded("D4: project input, \n"),
+            Err("D4: project input, ".to_owned())
+        );
     }
 
     #[test]
@@ -892,36 +930,51 @@ mod tests {
             checkmake_disabled("[a]\ndisabled=true\n[b]\ndisabled=false\n"),
             ["a"]
         );
-        assert_eq!(cmakelint_disabled("filter=-a,+b,-c/d\n"), ["a", "d"]);
+        assert_eq!(cmakelint_disabled("filter=-a,+b,-c/d\n"), ["a", "c/d"]);
         assert_eq!(
-            detekt_disabled("set:\n  A:\n    active: false\n  B:\n    active: true\n"),
-            ["A"]
+            detekt_disabled(
+                "kept:\n  active: true\n  A:\n    active: false\n  B:\n    active: true\n\
+                 dropped:\n  active: false\n  C:\n    active: true\n"
+            ),
+            ["dropped", "A"]
         );
         assert_eq!(
             tflint_disabled(
                 "config {\n  call_module_type = \"none\"\n}\nrule \"a\" {\n  enabled = true\n}\n\
-                 rule \"b\" {\n  enabled = false\n}\n"
+                 rule \"b\" {\n  enabled=false\n}\nplugin \"c\" { enabled = false }\n"
             ),
-            ["call_module_type", "b"]
+            ["b", "c", "call_module_type"]
         );
     }
 
     #[test]
-    fn a_disable_without_a_reason_class_is_found() {
-        let text = "ignore = [\n  \"A1\", # project input\n  \"B2\",\n]\n";
-        assert_eq!(
-            undocumented(text, &["A1".to_owned(), "B2".to_owned()]),
-            ["B2"]
-        );
-    }
-
-    #[test]
-    fn a_reason_class_on_the_comment_line_above_documents_the_disable() {
-        let text =
-            "ignore = [\n  # project input\n  \"A1\",\n  \"B2\",\n  # preview\n  \"C3\",\n]\n";
-        assert_eq!(
-            undocumented(text, &["A1".to_owned(), "B2".to_owned(), "C3".to_owned()]),
-            ["B2"]
-        );
+    fn a_disable_without_its_own_reason_is_found() {
+        let cases: [(&str, &[&str], &[&str]); 5] = [
+            (
+                "\"A1\", # project input, a list\n\"B2\",\n",
+                &["A1", "B2"],
+                &["B2"],
+            ),
+            ("# project input: a list\nA1\nB2\n", &["A1", "B2"], &["B2"]),
+            (
+                "# project input\nA1\n# preview, \nB2\n",
+                &["A1", "B2"],
+                &["A1", "B2"],
+            ),
+            (
+                "# a/b: preview, it moves\nfilter=-a/b,-a/c\n",
+                &["a/b", "a/c"],
+                &["a/c"],
+            ),
+            (
+                "# a/b: preview, it moves\n# a/c: deprecated, a/d replaces it\nfilter=-a/b,-a/c\n",
+                &["a/b", "a/c"],
+                &[],
+            ),
+        ];
+        for (text, rules, missing) in cases {
+            let rules: Vec<String> = rules.iter().map(|rule| (*rule).to_owned()).collect();
+            assert_eq!(undocumented(text, &rules), missing, "{text}");
+        }
     }
 }

@@ -224,7 +224,7 @@ TS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "typescript",
         generated = {
-            "core/quality/testdata/eslint_shipped/clean.ts": "export function add(first: number, second: number): number {\n\treturn first + second;\n}\n",
+            "core/quality/testdata/eslint_shipped/clean.ts": "export function add(first: number, second: number): number {\n\treturn first + second;\n}\n\nexport const Role = { admin: \"admin\" } as const;\nexport type Role = (typeof Role)[keyof typeof Role];\n",
         },
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [

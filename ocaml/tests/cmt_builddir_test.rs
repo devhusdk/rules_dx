@@ -28,14 +28,19 @@ mod tests {
             "let () = Array.iteri (fun i f -> if i > 0 then print_endline (Cmt_format.read_cmt f).Cmt_format.cmt_builddir) Sys.argv\n",
         );
         let stdlib = bin.join("../lib/ocaml");
+        let ocaml = bin.join(format!("ocaml{}", std::env::consts::EXE_SUFFIX));
         let mut command =
-            command_for(&bin.join("ocaml"), &[("OCAMLLIB", &path_text(&stdlib))]).expect("command");
+            command_for(&ocaml, &[("OCAMLLIB", &path_text(&stdlib))]).expect("command");
         let _unused = command
             .args(["-I", "+compiler-libs", "ocamlcommon.cma"])
             .arg(&script)
             .args(&trees);
         let run = run_command(&mut command).expect("ocaml runs");
         assert!(run.status.success(), "ocaml failed: {}", run.combined());
-        assert_eq!(run.stdout, "/dx/root\n".repeat(trees.len()), "{trees:?}");
+        assert_eq!(
+            run.stdout.replace('\r', ""),
+            "/dx/root\n".repeat(trees.len()),
+            "{trees:?}"
+        );
     }
 }

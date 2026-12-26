@@ -49,8 +49,8 @@ TOOLS = [
                 platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"],
                 transport = "single",
                 unsupported = {
-                    "windows_arm64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
-                    "windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
+                    "windows_arm64": "no zanuda prebuilt is published for Windows",
+                    "windows_x86_64": "no zanuda prebuilt is published for Windows",
                 },
             ),
         ],

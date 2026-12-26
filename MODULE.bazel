@@ -1272,10 +1272,7 @@ dx_pins.data(
 dx_pins.pin(
     name = "dx_fortran_toolchains",
     build = "//fortran/private:flang.BUILD.bazel",
-    exec_aliases = [
-        "compiler_files",
-        "flang",
-    ],
+    exec_aliases = ["flang"],
     pins = "//fortran:pins.json",
 )
 dx_pins.pin(
@@ -2139,6 +2136,10 @@ dx_pins.archive(
         "test",
     ],
     key = "dune",
+    patches = [
+        "//patches/dune:msvc_fd_io.patch",
+        "//patches/dune:msvc_inline_asm.patch",
+    ],
     pins = "//ocaml:pins.json",
 )
 dx_pins.archive(
@@ -3110,6 +3111,7 @@ use_repo(
     "dx_ocaml_toolchains__linux_arm64",
     "dx_ocaml_toolchains__linux_x86_64",
     "dx_ocaml_toolchains__macos_arm64",
+    "dx_ocaml_toolchains__windows_x86_64",
     "dx_ocaml_tools_duniverse",
 )
 

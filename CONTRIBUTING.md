@@ -141,7 +141,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
 
    With a read-only key in `BUILDBUDDY_API_KEY`, `DX_REMOTE_CACHE_READ_ONLY=1` in the environment and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. Without the remote cache, on 4 CPUs and 8 GB of memory, the first build takes about 9 minutes. It uses up to 4.5 GB of memory and about 7 GB of disk.
 
-   With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first build takes about 3 minutes.
+   With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first build takes about 70 seconds.
 
    The first run needs these hosts: `github.com` and `release-assets.githubusercontent.com` for the Bazel downloads, and `bcr.bazel.build`, the Bazel module registry. If the network blocks one, `dx` stops with a line that names the host; allow it in the container's network settings.
 

@@ -11,6 +11,7 @@ load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
+load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
@@ -164,7 +165,7 @@ def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = [
     runfiles = ctx.runfiles(files).merge_all(
         [info.default_runfiles] + runtime_runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )
-    launcher = ctx.actions.declare_file(ctx.label.name)
+    launcher = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
     ctx.actions.symlink(output = launcher, target_file = ctx.executable._bisect_collect, is_executable = True)
     instrumented = _instrumented_files(ctx, native.metadata)
     sources = [f for f in instrumented.instrumented_files.to_list() if f.extension == "ml" and not f.short_path.startswith("../")]
@@ -192,7 +193,7 @@ def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = [
 def _bytecode_coverage_launcher(ctx, upstream, bytecode):
     runtime = ctx.attr._ocamlrun[DefaultInfo]
     ocamlrun = runtime.files.to_list()[0]
-    inner = ctx.actions.declare_file(ctx.label.name + ".run")
+    inner = ctx.actions.declare_file(exe_name(ctx.label.name + ".run", target_is_windows(ctx)))
     descriptor = ctx.actions.declare_file(ctx.label.name + ".run.launch")
     ctx.actions.write(descriptor, launcher_descriptor(runfiles_path(ctx.workspace_name, ocamlrun.short_path), runfiles_path(ctx.workspace_name, bytecode.short_path)))
     ctx.actions.symlink(output = inner, target_file = ctx.executable._exec_launcher, is_executable = True)
@@ -210,7 +211,7 @@ def _launcher_impl(ctx):
             return _coverage_launcher(ctx, upstream, bytecode, [bytecode], _native_coverage(ctx, upstream, bytecode))
         return _bytecode_coverage_launcher(ctx, upstream, bytecode)
     if sys:
-        launcher = ctx.actions.declare_file(ctx.label.name)
+        launcher = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
         ctx.actions.symlink(output = launcher, target_file = bytecode, is_executable = True)
         runfiles = ctx.runfiles([launcher, bytecode]).merge_all(
             [info.default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],

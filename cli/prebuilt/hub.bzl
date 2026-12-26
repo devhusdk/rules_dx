@@ -127,6 +127,7 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
             "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),
             "dx/BUILD.bazel": dx_subcommand_build(not plan.root, assets),
+            "jvm/BUILD.bazel": jvm_build(jars),
             "prebuilt.bzl": prebuilt_bzl(prebuilt.entries),
         },
     )
@@ -215,8 +216,7 @@ def _source_actual(source):
     return '"{}"'.format(source)
 
 def with_jars(build, jars):
-    """Returns the hub BUILD text build plus `<tool>_jvm`, `<tool>` and `<tool>_deploy.jar` per jar tool."""
-    loads = []
+    """Returns the hub BUILD text build plus `<tool>` and `<tool>_deploy.jar` per jar tool."""
     lines = []
     for jar in jars:
         if not jar.repo:
@@ -235,23 +235,9 @@ def with_jars(build, jars):
                 ")",
             ]
             continue
-        loads = ['load("@rules_java//java:defs.bzl", "java_binary", "java_import")']
-        source = render_select([(FROM_SOURCE, jar.source)], ":{}_jvm".format(jar.tool))
+        source = render_select([(FROM_SOURCE, jar.source)], "//jvm:" + jar.tool)
         deploy = render_select([(FROM_SOURCE, "@rules_dx" + deploy_jar(jar.tool))], "@{}//file:{}".format(jar.repo, jar.asset))
-        flags = ["    jvm_flags = {},".format(json.encode(jar.jvm_flags))] if jar.jvm_flags else []
         lines += [
-            "",
-            "java_import(",
-            '    name = "{}_jar",'.format(jar.tool),
-            '    jars = ["@{}//file:{}"],'.format(jar.repo, jar.asset),
-            ")",
-            "",
-            "java_binary(",
-            '    name = "{}_jvm",'.format(jar.tool),
-            '    main_class = "{}",'.format(jar.main_class),
-        ] + flags + [
-            '    runtime_deps = [":{}_jar"],'.format(jar.tool),
-            ")",
             "",
             "alias(",
             '    name = "{}",'.format(jar.tool),
@@ -265,7 +251,32 @@ def with_jars(build, jars):
             '    visibility = ["//visibility:public"],',
             ")",
         ]
-    return "\n".join(loads + [build.rstrip("\n")] + lines + [""])
+    return "\n".join([build.rstrip("\n")] + lines + [""])
+
+def jvm_build(jars):
+    """Returns the hub jvm/BUILD.bazel text: a java_binary per pinned jar tool, apart from the root package so that only a build that runs one loads @rules_java."""
+    lines = []
+    for jar in jars:
+        if not jar.repo:
+            continue
+        flags = ["    jvm_flags = {},".format(json.encode(jar.jvm_flags))] if jar.jvm_flags else []
+        lines += [
+            "",
+            "java_import(",
+            '    name = "{}_jar",'.format(jar.tool),
+            '    jars = ["@{}//file:{}"],'.format(jar.repo, jar.asset),
+            ")",
+            "",
+            "java_binary(",
+            '    name = "{}",'.format(jar.tool),
+            '    main_class = "{}",'.format(jar.main_class),
+        ] + flags + [
+            '    runtime_deps = [":{}_jar"],'.format(jar.tool),
+            '    visibility = ["//:__pkg__"],',
+            ")",
+        ]
+    loads = ['load("@rules_java//java:defs.bzl", "java_binary", "java_import")'] if lines else []
+    return "\n".join(loads + lines + [""])
 
 def plan_native_tools(version, pins, url_template, overrides, prebuilt_urls = {}):
     """Returns {tool: plan_assets of tool} for every native tool of the registry; prebuilt_urls holds the URL templates of each prebuilt tool."""

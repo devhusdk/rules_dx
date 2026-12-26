@@ -4,7 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "archive_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "archive_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
@@ -116,7 +116,7 @@ def _checks():
     source_jars = with_jars(alias_build(SOURCE_LABEL), plan_jars("1.2.3", {}, URL_TEMPLATE))
     pinned_jars = plan_jars("1.2.3", {"javac_check": {"any": _HASH}}, URL_TEMPLATE)
     pinned_jars_build = with_jars(pinned_build, pinned_jars)
-    all_jars_build = with_jars(pinned_build, plan_jars("1.2.3", {t: {"any": _HASH} for t in JAR_TOOLS}, URL_TEMPLATE))
+    all_jars = plan_jars("1.2.3", {t: {"any": _HASH} for t in JAR_TOOLS}, URL_TEMPLATE)
     javac = [j for j in pinned_jars if j.tool == "javac_check"][0]
     jar_root = plan_root([_mod("app", True, assets = [_tag(name = "javac_check", os = "any", cpu = "any")])], tools = ["dx"] + JAR_TOOLS)
     jar_linux = plan_root([_mod("app", True, assets = [_tag(name = "javac_check")])], tools = ["dx"] + JAR_TOOLS)
@@ -154,7 +154,9 @@ def _checks():
     native_targets = build_targets(native_build)
     source_jars_targets = build_targets(source_jars)
     pinned_jars_targets = build_targets(pinned_jars_build)
-    all_jars_targets = build_targets(all_jars_build)
+    all_jars_targets = build_targets(with_jars(pinned_build, all_jars))
+    pinned_jvm_targets = build_targets(jvm_build(pinned_jars))
+    all_jvm_targets = build_targets(jvm_build(all_jars))
     launcher_targets = build_targets(launcher_build)
     go_targets = build_targets(go_build)
     consumer_dx_targets = build_targets(consumer_dx)
@@ -209,15 +211,14 @@ def _checks():
         expect_equal("a pinned jar downloads its release", javac.urls, ["https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-javac-check-any.jar"]),
         expect_equal("unpinned jars download nothing", [j.tool for j in pinned_jars if j.tool != "javac_check" and j.repo], []),
         expect_equal("an unpinned jar tool and its deploy jar build from source", [t for t in JAR_TOOLS if (_actual(source_jars_targets, t), _actual(source_jars_targets, t + "_deploy.jar")) != (TOOLS[t].source, "@rules_dx" + deploy_jar(t))], []),
-        expect_equal("a source hub loads no java rules", [label for label in _loads(source_jars) if label.startswith("@rules_java//")], []),
+        expect_equal("the root package of a hub with every jar pinned loads what the hub loads without jars", _loads(with_jars(pinned_build, all_jars)), _loads(pinned_build)),
+        expect_equal("an unpinned jar has no java target", [kind for kind in ["java_binary", "java_import"] if _of_kind(build_targets(jvm_build(plan_jars("1.2.3", {}, URL_TEMPLATE))), kind)], []),
         expect_equal("a pinned jar tool aliases its download as the deploy jar", _prebuilt_mode(_actual(pinned_jars_targets, "javac_check_deploy.jar")), "@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"),
-        expect_equal("a pinned jar hub loads the java rules first", _loads(pinned_jars_build)[0], "@rules_java//java:defs.bzl"),
-        expect_equal("a pinned jar is imported", (pinned_jars_targets["javac_check_jar"].kind, pinned_jars_targets["javac_check_jar"].kwargs["jars"]), ("java_import", ["@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"])),
-        expect_equal("a pinned jar runs its main class", (pinned_jars_targets["javac_check_jvm"].kind, pinned_jars_targets["javac_check_jvm"].kwargs["main_class"]), ("java_binary", TOOLS["javac_check"].main_class)),
-        expect_equal("a pinned jar writes its jvm flags", pinned_jars_targets["javac_check_jvm"].kwargs["jvm_flags"], TOOLS["javac_check"].jvm_flags),
-        expect_equal("a pinned jar tool aliases its java_binary", _prebuilt_mode(_actual(pinned_jars_targets, "javac_check")), ":javac_check_jvm"),
-        expect_equal("every pinned jar tool runs a suffixed java_binary", [t for t in JAR_TOOLS if t + "_jvm" not in all_jars_targets or all_jars_targets[t + "_jvm"].kind != "java_binary"], []),
-        expect_equal("no pinned jar tool declares a deploy jar for its java_binary", [t for t in JAR_TOOLS if t + "_jvm_deploy.jar" in all_jars_targets], []),
+        expect_equal("a pinned jar is imported", (pinned_jvm_targets["javac_check_jar"].kind, pinned_jvm_targets["javac_check_jar"].kwargs["jars"]), ("java_import", ["@dx_prebuilt_javac_check//file:dx-javac-check-any.jar"])),
+        expect_equal("a pinned jar runs its main class", (pinned_jvm_targets["javac_check"].kind, pinned_jvm_targets["javac_check"].kwargs["main_class"]), ("java_binary", TOOLS["javac_check"].main_class)),
+        expect_equal("a pinned jar writes its jvm flags", pinned_jvm_targets["javac_check"].kwargs["jvm_flags"], TOOLS["javac_check"].jvm_flags),
+        expect_equal("every pinned jar tool aliases its java_binary", [t for t in JAR_TOOLS if _prebuilt_mode(_actual(all_jars_targets, t)) != "//jvm:" + t or all_jvm_targets[t].kind != "java_binary"], []),
+        expect_equal("no pinned jar tool declares a deploy jar for its java_binary", [t for t in JAR_TOOLS if t + "_deploy.jar" in all_jvm_targets], []),
         expect_equal("a pinned jar reaches its source only in source mode", _aliases_reaching(pinned_jars_targets, [TOOLS["javac_check"].source, "@rules_dx" + deploy_jar("javac_check")]), []),
         expect_equal("pins name only registry tools and platforms", [(t, k) for t, by_key in PINS.items() for k in by_key if t not in TOOLS or k not in TOOLS[t].platforms], []),
         expect_equal("pins are empty or a sha256", [(t, k) for t, by_key in PINS.items() for k, v in by_key.items() if not is_sha256(v)], []),

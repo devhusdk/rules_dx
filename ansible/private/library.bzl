@@ -1,7 +1,6 @@
 """The ansible_library rule."""
 
-load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
-load("//core/quality:sources.bzl", "quality_sources_info")
+load("//core/quality:sources.bzl", "SCHEMAS_ATTRS", "quality_sources_info")
 load(":layout.bzl", "ansible_layout_class")
 
 visibility("private")

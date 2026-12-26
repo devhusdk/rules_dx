@@ -1,6 +1,7 @@
 """The api_spec_library rule."""
 
-load("//core:wrapper.bzl", "SCHEMAS_ATTRS", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core/quality:sources.bzl", "SCHEMAS_ATTRS")
 load(":providers.bzl", "ApiSpecInfo")
 
 visibility("private")

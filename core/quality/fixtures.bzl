@@ -1,8 +1,7 @@
 """Source fixtures for real aspects."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
-load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "LINKS_ATTRS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "links_error", "named_source_class_error")
+load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "LINKS_ATTRS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "QualityToolsInfo", "SCHEMAS_ATTRS", "check_direct_sources", "links_error", "named_source_class_error")
 
 visibility("public")
 

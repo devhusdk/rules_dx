@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: extracts RubyInstaller with the rules_dx 7-Zip, downloading every archive before it unpacks one)
+Why: a C library that clang-cl or MSVC compiled asks the linker for `oldnames`, the POSIX names of the C runtime. llvm-mingw has these names in `libmoldname.a`, which its clang always links, but no `liboldnames.a`, so on Windows arm64 a native gem did not link to a library of the build. The empty `liboldnames.a` satisfies that request
 diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
 index 416dd94..0e97d10 100644
 --- a/ruby/private/download.bzl
@@ -47,7 +48,7 @@ index 416dd94..0e97d10 100644
          return False
      if version == "system" or version.startswith("truffleruby"):
          return False
-@@ -355,47 +361,90 @@ def _install_jruby(repository_ctx, version):
+@@ -355,47 +361,92 @@ def _install_jruby(repository_ctx, version):
  
      return sha256
  
@@ -139,6 +140,8 @@ index 416dd94..0e97d10 100644
 +        "dist/msys64/.BUILDINFO",
 +    ):
 +        repository_ctx.delete(path)
++    if arch == "arm":
++        repository_ctx.file(toolchain_dir + "/aarch64-w64-mingw32/lib/liboldnames.a", "!<arch>\n", executable = False)
 +    repository_ctx.report_progress("Extracting RubyInstaller " + version)
 +    if seven_zip:
 +        _execute_command(repository_ctx, [
@@ -173,7 +176,7 @@ index 416dd94..0e97d10 100644
  
  def _install_via_ruby_build(repository_ctx, version):
      repository_ctx.report_progress("Downloading ruby-build %s" % repository_ctx.attr.ruby_build_version)
-@@ -551,6 +600,7 @@ auto-detection and is used to select the right portable Ruby download. Used by
+@@ -551,6 +602,7 @@ auto-detection and is used to select the right portable Ruby download. Used by
  """,
              values = [""] + MULTI_PLATFORM_RUBY_PLATFORMS,
          ),

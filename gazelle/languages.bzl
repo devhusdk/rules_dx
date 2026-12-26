@@ -47,6 +47,7 @@ GAZELLE_SUPPORT_PACKAGES = [
     "common",
     "dispatch",
     "dotnetplatform",
+    "generation_tests",
 ]
 
 def gazelle_languages_test_source(name):

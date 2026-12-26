@@ -1,1 +1,2 @@
-- ansible.builtin.ping:
+---
+- ansible.builtin.ping: {}

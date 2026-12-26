@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "testdata_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -21,7 +22,7 @@ copy_file(
 
 copy_file(
     name = "lock_files",
-    src = "//core/modules:generated/lock_files.json",
+    src = "@dx_langs//:lock_files.json",
     out = "lock_files.json",
 )
 
@@ -206,6 +207,11 @@ go_test(
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",
     ],
+)
+
+testdata_files(
+    name = "testdata_files",
+    dir = "testdata",
 )
 
 real_source_target(

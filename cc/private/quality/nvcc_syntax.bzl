@@ -139,7 +139,7 @@ def _nvcc_syntax_impl(target, ctx):
             mnemonic = "NvccSyntax",
             progress_message = "CUDA front-end check %{label}: " + src,
             executable = helper_target(ctx.attr._capture).files_to_run,
-            arguments = ["capture", "--stderr", log.path, "--status", status.path, "--"] + rewritten.argv,
+            arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--relativize", "--"] + rewritten.argv,
             inputs = all_inputs,
             outputs = [log, status],
             env = action.env,

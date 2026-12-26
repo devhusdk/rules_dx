@@ -1,0 +1,47 @@
+name: security
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security
+  cancel-in-progress: false
+
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+jobs:
+  audit:
+    name: audit (vulnerabilities, secrets and licenses)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          build-dx: true
+          free-disk: true
+          local-repo-contents-cache: false
+      - name: Use the BuildBuddy remote cache
+        run: bash tools/ci/remote_cache_rc.sh
+      - name: Look for vulnerable dependencies and leaked secrets
+        id: security
+        run: dx security //...
+      - name: Look for licenses that are not allowed
+        if: ${{ !cancelled() && steps.security.conclusion != 'skipped' }}
+        run: dx license //...
+      - name: Report the background disk cleanup
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/free-disk-report

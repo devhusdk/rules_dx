@@ -1,7 +1,7 @@
 """Unit tests for the data of @dx_langs."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":lang_data.bzl", "core_families", "core_families_error", "names_error", "starlark_langs", "with_defaults")
+load(":lang_data.bzl", "core_families", "core_families_error", "lock_files", "names_error", "starlark_langs", "with_defaults")
 
 visibility("private")
 
@@ -63,6 +63,21 @@ def lang_data_tests(name):
                 "langs_are_keyed_by_name_with_the_keys_starlark_reads",
                 starlark_langs({"dir": {"$schema": "s", "depcheck": "python", "name": "py", "platforms": ["linux_x86_64"], "rule_files": ["@r//:py.bzl"], "title": "Py"}}),
                 {"py": {"platforms": ["linux_x86_64"], "rule_files": ["@r//:py.bzl"], "title": "Py"}},
+            ),
+            expect_equal(
+                "lock_files_come_from_hubs_and_both_lock_keys",
+                lock_files({
+                    "bare": {"name": "bare"},
+                    "ml": {
+                        "lockfiles": ["uv.lock"],
+                        "name": "ml",
+                        "setup": {"hubs": [{"lock": "ml.lock.json", "state": "*.ml.locked"}, {"lock": None, "state": None}]},
+                        "unmanaged_lockfiles": {"old.lock": "pip"},
+                        "unmanaged_manifests": {"old.json": "pip"},
+                    },
+                    "py": {"lockfiles": ["uv.lock"], "name": "py", "setup": {"hubs": [{"lock": "req.txt"}]}},
+                }),
+                ["*.ml.locked", "ml.lock.json", "old.lock", "req.txt", "uv.lock"],
             ),
             expect_equal(
                 "core_families_keep_classes_defaults_and_file_marks",

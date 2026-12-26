@@ -1,4 +1,5 @@
 use crate::dune::*;
+use alloc::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -158,6 +159,43 @@ fn prefix_map_encodes_separators() {
     );
 }
 
+#[test]
+fn the_msvc_env_prefers_static_zstd_and_maps_paths_of_c_code() {
+    let mut env = BTreeMap::from(
+        [
+            ("DX_OCAML_MSVC_CL", "clang-cl"),
+            ("LIB", "sdk"),
+            ("PATH", "C:\\r/a;C:\\r/b"),
+            ("TMP", "old"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    );
+    msvc_env(
+        &mut env,
+        &[("/dx/root".to_owned(), "C:\\r".into())],
+        Path::new("scratch"),
+        "cmd.exe",
+        Path::new("static"),
+    );
+    let expected = [
+        ("COMSPEC", "cmd.exe"),
+        (
+            "DX_OCAML_MSVC_CL",
+            "clang-cl /clang:-ffile-prefix-map=C:\\r=/dx/root",
+        ),
+        ("LIB", "static;sdk"),
+        ("PATH", "C:\\r\\a;C:\\r\\b"),
+        ("TEMP", "scratch"),
+        ("TMP", "scratch"),
+    ];
+    assert!(
+        env.iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .eq(expected),
+        "{env:?}"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
@@ -179,7 +217,7 @@ fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
     )
     .unwrap();
     assert_eq!(
-        c_prefix_flags(&prefixes),
+        c_prefix_flags("-ffile-prefix-map", &prefixes),
         format!(
             " -ffile-prefix-map=/scratch=/dx/scratch -ffile-prefix-map={}=/dx/root -ffile-prefix-map={}=/dx/root/external/ocaml",
             root.display(),

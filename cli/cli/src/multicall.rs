@@ -70,6 +70,7 @@ pub enum Tool {
 
 const ALL: &[Os] = &[Os::Linux, Os::Macos, Os::Windows];
 const UNIX: &[Os] = &[Os::Linux, Os::Macos];
+const WINDOWS: &[Os] = &[Os::Windows];
 
 type Table = &'static [(&'static str, Tool, &'static [Os])];
 
@@ -82,6 +83,9 @@ const TOOLS: Table = &[
     ("conda-ocaml-mkexe", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-ranlib", Tool::OcamlCcDriver, ALL),
     ("dx-ocaml-compile", Tool::OcamlCcDriver, ALL),
+    ("cl", Tool::OcamlCcDriver, WINDOWS),
+    ("link", Tool::OcamlCcDriver, WINDOWS),
+    ("ml64", Tool::OcamlCcDriver, WINDOWS),
     ("msvc_lib", Tool::MsvcLib, ALL),
     ("ghc", Tool::GhcMusl, ALL),
     ("ghc-iserv", Tool::GhcMusl, ALL),

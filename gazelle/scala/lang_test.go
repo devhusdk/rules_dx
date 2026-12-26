@@ -198,9 +198,150 @@ func TestTopLevelFunctionResolvesToPackage(t *testing.T) {
 	if lang.Failed() || strings.Join(r.AttrStrings("deps"), ",") != "//grades" {
 		t.Fatalf("grades.BuildInfo: deps = %v", r.AttrStrings("deps"))
 	}
-	r, lang = resolveImports(t, "", srcs, "grades.shout")
+	r, lang = resolveImports(t, "", srcs, "grades.whisper")
 	if !lang.Failed() || len(r.AttrStrings("deps")) != 0 {
-		t.Fatalf("grades.shout: deps = %v", r.AttrStrings("deps"))
+		t.Fatalf("grades.whisper: deps = %v", r.AttrStrings("deps"))
+	}
+}
+
+func resolveSource(t *testing.T, pkg, directives string, srcs map[string]string, source string) (string, []string) {
+	t.Helper()
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	parsed := Parse([]byte(source))
+	r := fixture.ResolveSet(t, lang, LibraryKind, pkg, directives, srcs, common.ImportSet{Names: parsed.Imports, Origins: parsed.Origins})
+	return strings.Join(r.AttrStrings("deps"), " "), lang.Errors()
+}
+
+func checkResolved(t *testing.T, deps string, errs []string, wantDeps, wantErr string) {
+	t.Helper()
+	if deps != wantDeps {
+		t.Errorf("deps = %q, want %q", deps, wantDeps)
+	}
+	if wantErr == "" && len(errs) > 0 || wantErr != "" && (len(errs) != 1 || !strings.Contains(errs[0], wantErr)) {
+		t.Errorf("errors = %q, want %q", errs, wantErr)
+	}
+}
+
+func TestResolveImportsOfDefinitions(t *testing.T) {
+	const other = "package com.acme\n\nclass Unrelated\n"
+	for _, tc := range []struct{ name, definition, imported string }{
+		{"object", "object Kinds", "com.acme.Kinds._"},
+		{"case class", "case class Kinds(n: Int)", "com.acme.Kinds"},
+		{"trait", "sealed trait Kinds", "com.acme.Kinds"},
+		{"enum", "enum Kinds { case A }", "com.acme.Kinds.A"},
+		{"type", "type Kinds = Int", "com.acme.Kinds"},
+		{"function", "def kinds(n: Int): Int = n", "com.acme.kinds"},
+		{"value", "val kinds = 1", "com.acme.kinds"},
+		{"given", "given kinds: Ordering[Kinds] = ???", "com.acme.kinds"},
+		{"extension", "extension (n: Int) def kinds: Int = n", "com.acme.kinds"},
+		{"package block", "package inner { object Kinds }", "com.acme.inner.Kinds"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srcs := map[string]string{"defs/All.scala": "package com.acme\n\n" + tc.definition + "\n", "other/Other.scala": other}
+			deps, errs := resolveSource(t, "consumer", "", srcs, "package demo\n\nimport "+tc.imported+"\n")
+			checkResolved(t, deps, errs, "//defs", "")
+		})
+	}
+}
+
+func TestResolveRelativeImports(t *testing.T) {
+	srcs := map[string]string{
+		"acme/util/Strings.scala": "package com.acme.util\n\nobject Strings\n",
+		"acme/app/All.scala":      "package com.acme.app\n\nobject Kinds\n",
+		"acme/Acme.scala":         "package com.acme\n\nobject Root\n",
+		"abs/Client.scala":        "package util\n\nclass Client\n",
+	}
+	for _, tc := range []struct{ name, directives, source, deps, err string }{
+		{"own package", "", "package com.acme.app\nimport Kinds._\n", "//acme/app", ""},
+		{"enclosing clause", "", "package com.acme\npackage app\nimport util.Strings\n", "//acme/util", ""},
+		{"enclosing block", "", "package com.acme {\n package app {\n  import util.Strings\n }\n}\n", "//acme/util", ""},
+		{"one clause opens one package", "", "package com.acme.app\nimport Root._\n", "", `unresolved import "Root.*"`},
+		{"enclosing before absolute", "", "package com.acme\nimport util._\n", "//acme/util", ""},
+		{"absolute", "", "package com.other\nimport util.Client\n", "//abs", ""},
+		{"rooted", "", "package com.acme\nimport _root_.util.Client\n", "//abs", ""},
+		{"rooted is not relative", "", "package com.acme\nimport _root_.Root._\n", "", `unresolved import "Root.*"`},
+		{"rooted and relative", "", "package com.acme\nimport util._\nimport _root_.util._\n", "//abs //acme/util", ""},
+		{"directive", "# gazelle:resolve scala util.Strings //third_party:strings\n", "package com.acme\nimport util.Strings\n", "//third_party:strings", ""},
+		{"unknown object", "", "package com.acme.app\nimport Missing._\n", "", `unresolved import "Missing.*"`},
+		{"unknown member path", "", "package com.acme.app\nimport Missing.Inner\n", "", `unresolved import "Missing.Inner"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, errs := resolveSource(t, "consumer", tc.directives, srcs, tc.source)
+			checkResolved(t, deps, errs, tc.deps, tc.err)
+		})
+	}
+}
+
+func TestResolveImportsThroughAnImport(t *testing.T) {
+	srcs := map[string]string{
+		"acme/util/Strings.scala": "package com.acme.util\n\nobject Strings\n",
+		"acme/app/All.scala":      "package com.acme.app\n\nobject Kinds { val inner = 1 }\n",
+	}
+	for _, tc := range []struct{ name, source, deps, err string }{
+		{"object", "import com.acme.app.Kinds\nimport Kinds._\n", "//acme/app", ""},
+		{"value of an object", "import com.acme.app.Kinds.inner\nimport inner.deep._\n", "//acme/app", ""},
+		{"rename", "import com.acme.{util => u}\nimport u.Strings\n", "//acme/util", ""},
+		{"unknown", "import com.missing.Kinds\nimport Kinds._\n", "", `unresolved import "com.missing.Kinds"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, errs := resolveSource(t, "consumer", "", srcs, "package demo\n"+tc.source)
+			checkResolved(t, deps, errs, tc.deps, tc.err)
+		})
+	}
+}
+
+func TestResolveImportsInScalaPackage(t *testing.T) {
+	for _, tc := range []struct{ name, source, err string }{
+		{"class", "import collection.Seq\n", ""},
+		{"package", "import collection.mutable\n", ""},
+		{"wildcard", "import concurrent.duration._\n", ""},
+		{"nested package", "import collection.mutable.ListBuffer\n", ""},
+		{"alias of the package object", "import Ordering.Implicits._\n", ""},
+		{"function", "import math.max\n", ""},
+		{"language feature", "import language.implicitConversions\n", ""},
+		{"rooted", "import _root_.collection.Seq\n", `unresolved import "collection.Seq"`},
+		{"unknown class", "import util.Strings\n", `unresolved import "util.Strings"`},
+		{"unknown object", "import Missing._\n", `unresolved import "Missing.*"`},
+		{"another root package", "import io.circe\n", `unresolved import "io.circe"`},
+		{"a class of another root package", "import io.circe.Json\n", `unresolved import "io.circe.Json"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, errs := resolveSource(t, "consumer", "", nil, "package demo\n"+tc.source)
+			checkResolved(t, deps, errs, "", tc.err)
+		})
+	}
+}
+
+func TestResolveSourceSets(t *testing.T) {
+	const source = "package com.acme\n\nobject Platform\n"
+	all := []string{"lib/js/src/main", "lib/jvm/src/main", "lib/native/src/main", "lib/shared/src/main"}
+	for _, tc := range []struct {
+		name, from string
+		in         []string
+		deps, err  string
+	}{
+		{"js", "lib/js/src/test", all, "//lib/js/src/main //lib/shared/src/main", ""},
+		{"native", "lib/native/src/test", all, "//lib/native/src/main //lib/shared/src/main", ""},
+		{"jvm", "lib/jvm/src/test", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"shared", "lib/shared/src/test", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"js of another project", "app/js/src/main", all, "//lib/js/src/main //lib/shared/src/main", ""},
+		{"no cross project", "app", all, "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"platform library itself", "lib/js/src/main", all, "//lib/shared/src/main", ""},
+		{"shared library itself", "lib/shared/src/main", all, "", ""},
+		{"only platforms", "lib/shared/src/test", all[:3], "//lib/jvm/src/main", ""},
+		{"no set for the platform", "lib/js/src/test", all[1:3], "", "ambiguous import"},
+		{"two shared libraries", "app", append([]string{"lib/shared/src/other"}, all...), "", "ambiguous import"},
+		{"two projects", "app", []string{"one/shared/src/main", "two/jvm/src/main"}, "", "ambiguous import"},
+		{"unrelated folders", "app", []string{"js/lib", "jvm/lib"}, "", "ambiguous import"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srcs := make(map[string]string)
+			for _, dir := range tc.in {
+				srcs[dir+"/Platform.scala"] = source
+			}
+			deps, errs := resolveSource(t, tc.from, "", srcs, "package demo\nimport com.acme._\n")
+			checkResolved(t, strings.ReplaceAll(deps, ":main", ""), errs, tc.deps, tc.err)
+		})
 	}
 }
 

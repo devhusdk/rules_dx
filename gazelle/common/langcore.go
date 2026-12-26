@@ -633,6 +633,9 @@ type ParsedSource struct {
 	API        SourceAPI
 	Facade     bool
 	FacadeName string
+
+	Origins     map[string][]ImportOrigin
+	Definitions []string
 }
 
 type SingleDirSpec struct {
@@ -703,11 +706,16 @@ func (spec SingleDirSpec) libraryImports(args language.GenerateArgs, raw []strin
 	}), android
 }
 
-func (spec SingleDirSpec) wrap(files, imports []string) any {
+func (spec SingleDirSpec) wrap(files, imports []string, origins map[string][]ImportOrigin) any {
 	if spec.WrapFiles != nil {
 		return spec.WrapFiles(files, imports)
 	}
-	return spec.Wrap(imports)
+	wrapped := spec.Wrap(imports)
+	if set, ok := wrapped.(ImportSet); ok {
+		set.Origins = origins
+		return set
+	}
+	return wrapped
 }
 
 type plannedRule struct {
@@ -869,7 +877,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			continue
 		}
 		named = append(named, r)
-		imports := spec.wrap([]string{main.src}, names)
+		imports := spec.wrap([]string{main.src}, names, main.parsed.Origins)
 		if set, ok := imports.(ImportSet); ok {
 			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name), spec.Binaries.Implicit)
 			imports = set
@@ -915,7 +923,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				src:     src,
 				rule:    r,
 				kinds:   append([]string{spec.Tests.Kind}, spec.Tests.AltKinds...),
-				imports: spec.wrap([]string{src}, spec.unresolvedImports(args, parsed.Imports, spec.Tests.IsImplicit)),
+				imports: spec.wrap([]string{src}, spec.unresolvedImports(args, parsed.Imports, spec.Tests.IsImplicit), parsed.Origins),
 			})
 		}
 	}
@@ -949,7 +957,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			MarkProgramLibrary(lib.rule)
 		}
 		result.Gen = append(result.Gen, lib.rule)
-		result.Imports = append(result.Imports, spec.wrap(lib.sources, lib.imports))
+		result.Imports = append(result.Imports, spec.wrap(lib.sources, lib.imports, lib.origins))
 	}
 	for i, p := range plans {
 		if i < planned {
@@ -1022,6 +1030,7 @@ type dirLibrary struct {
 	rule    *rule.Rule
 	sources []string
 	imports []string
+	origins map[string][]ImportOrigin
 	mains   []mainSource
 	empty   bool
 
@@ -1075,6 +1084,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	packages := make(map[string]bool)
 	seen := make(map[string]bool)
 	launchable := make(map[string]bool)
+	origins := make(map[string][]ImportOrigin)
 	contents := make(map[string][]byte, len(sources))
 	parsedSources := make(map[string]ParsedSource, len(sources))
 	var raw []string
@@ -1119,6 +1129,9 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 			if spec.Parsed != nil {
 				spec.Parsed[filepath.Join(args.Dir, file)] = parsed
 			}
+		}
+		for name, more := range parsed.Origins {
+			origins[name] = MergeOrigins(origins[name], more...)
 		}
 		for _, root := range parsed.Imports {
 			if seen[root] {
@@ -1176,7 +1189,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 	if android {
 		lib.SetAttr("platforms", []string{"android"})
 	}
-	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, sources: sources, imports: imports, mains: mains, launchable: launchable}, true
+	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, sources: sources, imports: imports, origins: origins, mains: mains, launchable: launchable}, true
 }
 
 type ResolveSpec struct {
@@ -1184,6 +1197,9 @@ type ResolveSpec struct {
 	WantKind            string
 	Attr                string
 	CompileDeps         []string
+	Origins             map[string][]ImportOrigin
+	DefaultImport       func(name string) string
+	SourceSets          func(from label.Label, providers []label.Label) []label.Label
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Fallback            []string
@@ -1219,6 +1235,23 @@ type ambiguousImport struct {
 type ownMatches struct {
 	first []resolve.FindResult
 	peers [][]resolve.FindResult
+}
+
+func (m ownMatches) groups() [][]resolve.FindResult {
+	if len(m.first) == 0 {
+		return m.peers
+	}
+	return append([][]resolve.FindResult{m.first}, m.peers...)
+}
+
+func (m ownMatches) found() bool { return len(m.groups()) > 0 }
+
+func matchedLabels(matches []resolve.FindResult) []label.Label {
+	labels := make([]label.Label, 0, len(matches))
+	for _, m := range matches {
+		labels = append(labels, m.Label)
+	}
+	return labels
 }
 
 func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw any, from label.Label, spec ResolveSpec) {
@@ -1278,15 +1311,44 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	var ambiguous []ambiguousImport
 	place := func(ref ImportRef, groups ...[]resolve.FindResult) {
 		for _, matches := range groups {
-			if len(matches) == 1 {
-				add(matches[0].Label)
-			} else {
+			chosen := matchedLabels(matches)
+			if len(matches) > 1 {
+				chosen = nil
+				if spec.SourceSets != nil {
+					chosen = spec.SourceSets(from, matchedLabels(matches))
+				}
+			}
+			for _, dep := range chosen {
+				add(dep)
+			}
+			if len(chosen) == 0 {
 				ambiguous = append(ambiguous, ambiguousImport{ref: ref, matches: matches})
 			}
 		}
 	}
+	addExternal := func(dep label.Label) {
+		if dep != from {
+			dep := dep.Rel(from.Repo, from.Pkg).String()
+			deps[dep] = true
+			locked = append(locked, dep)
+		}
+	}
 	for _, ref := range refs {
 		name := ref.Root
+		outside, relative := true, false
+		if origins := spec.Origins[name]; len(origins) > 0 && !mappedByOverride(c, spec.LanguageName, nil, name) {
+			outside = false
+			for _, origin := range origins {
+				if own, done := lookupEnclosing(c, ix, spec, ref, origin.Packages, from, add); done || own.found() {
+					place(ref, own.groups()...)
+					continue
+				}
+				outside, relative = true, relative || !origin.Rooted
+			}
+		}
+		if !outside {
+			continue
+		}
 		var matches []resolve.FindResult
 		var peers [][]resolve.FindResult
 		found := ""
@@ -1349,11 +1411,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			ext, hint = spec.External(name)
 			switch {
 			case len(ext) == 1:
-				if ext[0] != from {
-					dep := ext[0].Rel(from.Repo, from.Pkg).String()
-					deps[dep] = true
-					locked = append(locked, dep)
-				}
+				addExternal(ext[0])
 				continue
 			case len(ext) > 1:
 				placed = false
@@ -1367,6 +1425,21 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		if len(peers) > 0 {
 			place(ref, peers...)
 			continue
+		}
+		if relative && spec.DefaultImport != nil {
+			if full := spec.DefaultImport(name); full != "" {
+				own, done := lookupOwn(c, ix, spec, ImportRef{Spec: full, Root: full}, from, add)
+				if done || own.found() {
+					place(ref, own.groups()...)
+					continue
+				}
+				if spec.External != nil {
+					if ext, _ := spec.External(full); len(ext) == 1 {
+						addExternal(ext[0])
+						continue
+					}
+				}
+			}
 		}
 		hint = cmp.Or(found, hint)
 		if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
@@ -1505,6 +1578,22 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		}
 		if len(own) > 0 || len(peers) > 0 {
 			return ownMatches{first: own, peers: peers}, false
+		}
+	}
+	return ownMatches{}, false
+}
+
+func lookupEnclosing(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref ImportRef, packages []string, from label.Label, add func(label.Label)) (ownMatches, bool) {
+	candidates := spec.Candidates
+	for _, pkg := range packages {
+		if candidates != nil {
+			spec.Candidates = func(name string) []string {
+				return slices.DeleteFunc(candidates(name), func(key string) bool { return !strings.HasPrefix(key, pkg+".") })
+			}
+		}
+		full := pkg + "." + ref.Root
+		if own, done := lookupOwn(c, ix, spec, ImportRef{Spec: full, Root: full}, from, add); done || own.found() {
+			return own, done
 		}
 	}
 	return ownMatches{}, false

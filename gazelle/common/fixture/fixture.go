@@ -565,23 +565,28 @@ func DirectivesFile(t testing.TB, directives string) *rule.File {
 
 func ResolveImports(t testing.TB, lang *common.SingleLang, kind, directives string, srcs map[string]string, imports ...string) *rule.Rule {
 	t.Helper()
+	return ResolveSet(t, lang, kind, "consumer", directives, srcs, common.ImportSet{Names: imports})
+}
+
+func ResolveSet(t testing.TB, lang *common.SingleLang, kind, consumer, directives string, srcs map[string]string, imports common.ImportSet) *rule.Rule {
+	t.Helper()
 	root := t.TempDir()
 	lang.Before(context.Background())
 	f := DirectivesFile(t, directives)
 	cfg := ResolverConfig(t, f.Directives)
-	lang.Configure(cfg, "consumer", f)
-	lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "consumer"), Rel: "consumer"})
+	lang.Configure(cfg, consumer, f)
+	lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, filepath.FromSlash(consumer)), Rel: consumer})
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for file, content := range srcs {
 		Write(t, root, file, content)
-		pkg, src := filepath.Dir(file), filepath.Base(file)
-		r := rule.NewRule(kind, pkg)
+		pkg, src := path.Dir(file), path.Base(file)
+		r := rule.NewRule(kind, path.Base(pkg))
 		r.SetAttr("srcs", []string{src})
 		index.AddRule(cfg, r, rule.EmptyFile(filepath.Join(root, pkg, "BUILD.bazel"), pkg))
 	}
 	index.Finish()
-	r := rule.NewRule(kind, "consumer")
-	lang.Resolve(cfg, index, nil, r, common.WrapImportSet(imports), label.New("", "consumer", "consumer"))
+	r := rule.NewRule(kind, path.Base(consumer))
+	lang.Resolve(cfg, index, nil, r, imports, label.New("", consumer, path.Base(consumer)))
 	return r
 }
 

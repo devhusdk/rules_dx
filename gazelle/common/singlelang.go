@@ -21,7 +21,13 @@ const rulesDxModule = "rules_dx"
 
 type ImportSet struct {
 	Names    []string
+	Origins  map[string][]ImportOrigin
 	Optional bool
+}
+
+func (s ImportSet) implied(name string) bool {
+	origins := s.Origins[name]
+	return len(origins) > 0 && !slices.ContainsFunc(origins, func(o ImportOrigin) bool { return !o.Implied })
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -77,6 +83,8 @@ type SingleLangSpec struct {
 	Peers               []string
 	ImplicitDeps        []string
 	CompileDeps         []string
+	DefaultImport       func(name string) string
+	SourceSets          func(from label.Label, providers []label.Label) []label.Label
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
@@ -373,8 +381,14 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
 		names := set.Names
 		spec.Optional = func(string) bool { return set.Optional }
+		spec.Origins = set.Origins
+		spec.Derived = make(map[string]bool)
+		for _, name := range names {
+			if set.implied(name) {
+				spec.Derived[name] = true
+			}
+		}
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
-			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
 				spec.Derived[name] = true
 			}
@@ -431,6 +445,8 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		WantKind:            want,
 		Attr:                depsAttr(l.spec.Kinds[want]),
 		CompileDeps:         l.spec.CompileDeps,
+		DefaultImport:       l.spec.DefaultImport,
+		SourceSets:          l.spec.SourceSets,
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Fallback:            l.spec.Fallback,

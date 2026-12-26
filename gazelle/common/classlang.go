@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"path/filepath"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
@@ -33,6 +34,8 @@ type ClassLangSpec struct {
 	SharedNames    bool
 	Peers          []string
 	CompileDeps    []string
+	DefaultImport  func(name string) string
+	SourceSets     func(from label.Label, providers []label.Label) []label.Label
 	FileClass      func(stem string) string
 }
 
@@ -85,6 +88,8 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SharedNames:    s.SharedNames,
 		Peers:          s.Peers,
 		CompileDeps:    s.CompileDeps,
+		DefaultImport:  s.DefaultImport,
+		SourceSets:     s.SourceSets,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{
@@ -150,6 +155,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			ids := []string{src.Package, src.Package + "." + identity(filepath.Base(path))}
 			if src.Facade {
 				ids = append(ids, src.Package+"."+cmp.Or(src.FacadeName, s.FileClass(stemOf(filepath.Base(path)))))
+			}
+			for _, name := range src.Definitions {
+				ids = append(ids, src.Package+"."+name)
 			}
 			return ids, src.API, nil
 		}

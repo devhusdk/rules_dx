@@ -1,6 +1,7 @@
 use super::unloaded::{broken_packages, names_main_package};
 use crate::resolve::QueryRunner;
 use alloc::collections::BTreeSet;
+use dx_tool_sys::text::plain_stderr;
 use std::io::{self, Write as _};
 use std::path::Path;
 
@@ -21,7 +22,7 @@ pub(crate) fn unfetched(workspace: &Path, stderr: &[u8]) -> Unfetched {
             .collect(),
         ..Unfetched::default()
     };
-    let text = String::from_utf8_lossy(stderr);
+    let text = plain_stderr(stderr);
     for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
         for (marker, end) in [
             ("no such package '@@", "//"),

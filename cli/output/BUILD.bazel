@@ -36,6 +36,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/output/clap_errors:dx_clap_errors",
         "//cli/path:dx_path",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -72,6 +73,7 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/output/clap_errors:dx_clap_errors",
         "//cli/path:dx_path",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )

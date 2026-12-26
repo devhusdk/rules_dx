@@ -36,6 +36,8 @@ write_file(
     visibility = ["//helm/tests/fixtures/chart:__pkg__"],
 )
 
+_FOREIGN_CHART = "'../" + package_relative_label("@dx_api_fixtures//helm/tests/consumer").repo_name + "/helm/tests/consumer/Chart.yaml' is in another Bazel repository"
+
 failure_tests(
     name = "chart_failure_tests",
     cases = {
@@ -44,8 +46,14 @@ failure_tests(
         "bad_release_fails": ("//helm/tests/fixtures/chart:bad_release", "release_name 'Bad_Name' must be dot-separated DNS-1123 labels"),
         "duplicate_file_fails": ("//helm/tests/fixtures/chart:duplicate_file", "duplicate file 'helm/tests/fixtures/chart/values.yaml'"),
         "empty_label_release_fails": ("//helm/tests/fixtures/chart:empty_label_release", "release_name 'a..b' must be dot-separated DNS-1123 labels"),
-        "foreign_repo_src_fails": ("//helm/tests/fixtures/chart:foreign_repo_src", "dx_api_fixtures/helm/tests/consumer/Chart.yaml' is in another Bazel repository"),
-        "foreign_repo_values_fails": ("//helm/tests/fixtures/chart:foreign_repo_values", "dx_api_fixtures/helm/tests/consumer/Chart.yaml' is in another Bazel repository"),
+        "foreign_repo_src_fails": (
+            "//helm/tests/fixtures/chart:foreign_repo_src",
+            "src " + _FOREIGN_CHART,
+        ),
+        "foreign_repo_values_fails": (
+            "//helm/tests/fixtures/chart:foreign_repo_values",
+            "values file " + _FOREIGN_CHART,
+        ),
         "foreign_src_fails": ("//helm/tests/fixtures/chart:foreign_src", "src 'helm/tests/foreign.yaml' must be under the chart package 'helm/tests/fixtures/chart'"),
         "long_namespace_fails": ("//helm/tests/fixtures/chart:long_namespace", "must be at most 63 characters"),
         "long_release_fails": ("//helm/tests/fixtures/chart:long_release", "must be at most 53 characters (Helm limit)"),

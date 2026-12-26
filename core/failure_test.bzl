@@ -41,6 +41,8 @@ def failure_test(name, target, expected_failure_substring, **kwargs):
 
 def failure_tests(name, cases, **shared):
     """Declares a failure_test per case and a suite; cases maps each test name to (target, expected substring)."""
+    if not cases:
+        fail("failure_tests " + name + ": cases must name at least one test")
     for test, (target, substring) in cases.items():
         failure_test(
             name = test,

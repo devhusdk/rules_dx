@@ -533,8 +533,8 @@ fn check_writes_a_coverage_report_only_with_coverage() {
         let report = format!("--report={format}=out");
         assert_eq!(
             parse(&strings(&["check", "--report=sarif=out.sarif", &report])),
-            Err(ArgsError::ReportNeedsCoverage {
-                format: format.to_owned(),
+            Err(ArgsError::NeedsCoverage {
+                option: format!("--report={format}"),
             }),
             "{format}"
         );

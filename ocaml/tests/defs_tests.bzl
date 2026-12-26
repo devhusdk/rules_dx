@@ -3,7 +3,9 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private/quality:cc.bzl", "real_cc_lint_aspect")
 load("//cc/tests:resource_dir.bzl", "assert_resource_dir_declared")
+load("//core/quality:compile_check.bzl", "CompileCheckInfo", "compile_check_aspect")
 load("//core/testing:defs.bzl", "coverage_subject_settings")
+load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
 visibility(["//ocaml/tests/fixtures/bench", "//ocaml/tests/fixtures/dune_lib", "//ocaml/tests/fixtures/native", "//ocaml/tests/fixtures/ocaml_app/lexer", "//ocaml/tests/fixtures/runtime"])
 
@@ -25,6 +27,25 @@ _coverage_files_test = analysistest.make(
 def ocaml_coverage_files_test(name, target_under_test, source):
     """Asserts coverage lists the OCaml source and none of the bisect runtime sources."""
     _coverage_files_test(name = name, size = "small", target_under_test = target_under_test, source = source)
+
+def _coverage_checks_source_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    asserts.true(env, CompileCheckInfo in target, "no typecheck of the target under coverage")
+    instrumented = target[DefaultInfo].files.to_list()[0].root.path
+    read = [entry.cmt for entry in target[OCamlCmtInfo].owned] + (target[CompileCheckInfo].diagnostics if CompileCheckInfo in target else [])
+    asserts.equals(env, [], [f.path for f in read if f.root.path == instrumented], "a quality tool reads code that bisect_ppx rewrote")
+    return analysistest.end(env)
+
+_coverage_checks_source_test = analysistest.make(
+    _coverage_checks_source_impl,
+    config_settings = coverage_subject_settings(),
+    extra_target_under_test_aspects = [compile_check_aspect],
+)
+
+def ocaml_coverage_checks_source_test(name, target_under_test):
+    """Asserts the quality tools check a target's source as written, not as bisect_ppx rewrites it, in a build with coverage."""
+    _coverage_checks_source_test(name = name, size = "small", target_under_test = target_under_test)
 
 def _manifest_impl(ctx):
     env = analysistest.begin(ctx)

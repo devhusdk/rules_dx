@@ -94,7 +94,7 @@ In the `sources` report, `owned` gives each source file one of these values:
 | `unsupported` | dx does not measure this kind of file. |
 | `absent` | It should count, but no test reported it. |
 
-`absent` lists the absent files again. `orphans` lists the tracked files no target owns. `errors` has the messages. `candidate` has the Git commit and whether there were uncommitted changes.
+`absent` lists the absent files again. `orphans` lists the tracked files no target owns. `errors` has the messages. `candidate` has the Git commit and whether there were uncommitted changes. `covered_lines` and `eligible_lines` are the totals, and `lines` has both numbers for each measured file. `minimum` is `coverage_min`, and `status` is `pass` or `fail`, as in the `coverage` event.
 
 ## Exit codes
 
@@ -112,7 +112,7 @@ See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 ## Coverage minimums
 
-Set the minimums in `MODULE.bazel`. No flag sets them. `dx coverage` and [`dx check --coverage`](check.md) both read them:
+Set the minimums in `MODULE.bazel`. No flag sets them. `dx coverage` and [`dx check --coverage`](check.md) both read them, and `dx check --no-coverage-min` reports `coverage_min` without failing on it:
 
 ```starlark
 dx.settings(
@@ -158,7 +158,7 @@ An unreported source is a problem when it is in a package of your scope. With `/
 Some tests have no coverage tool on some platforms. rules_dx tags them `dx-no-coverage-collector`, and `dx coverage` then fails with `no_coverage_collector`. You can:
 
 - Accept them all with `--fail-on error`. dx prints one line per language with the number of tests.
-- Tag one test `no-coverage`. The `.dx/bazelrc` preset leaves tests with this tag out.
+- Tag one test `no-coverage`. The `.dx/bazelrc` preset leaves tests with this tag out. `dx check --coverage` runs them without coverage.
 - Leave them all out with this line in `.bazelrc`:
 
 ```text

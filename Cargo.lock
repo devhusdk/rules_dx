@@ -2185,6 +2185,7 @@ dependencies = [
  "line-index",
  "quick-junit",
  "quick-xml",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",

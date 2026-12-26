@@ -14,6 +14,8 @@ pub use crate::args::WorkflowVerb;
 pub const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
 
 pub const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
+pub(crate) const COVERAGE_BUILT_GROUP_FLAG: &str = "--output_groups=+dx_built";
+
 pub const COVERAGE_ALL_TARGETS_FLAG: &str = "--build_tests_only=false";
 
 pub const TEST_TARGETS_ONLY_FLAG: &str = "--build_tests_only";
@@ -52,6 +54,34 @@ const fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     }
 }
 
+pub(crate) fn coverage_options() -> [String; 4] {
+    [
+        COVERAGE_COMBINED_REPORT_FLAG.to_owned(),
+        COVERAGE_ALL_TARGETS_FLAG.to_owned(),
+        coverage_sources_aspect_flag(),
+        COVERAGE_SOURCES_GROUP_FLAG.to_owned(),
+    ]
+}
+
+pub(crate) fn coverage_guards() -> [ProtectedFlag; 2] {
+    [
+        ProtectedFlag::new(
+            Vec::new(),
+            "combined_report".to_owned(),
+            Some(COVERAGE_COMBINED_REPORT_FLAG.to_owned()),
+        ),
+        ProtectedFlag::new(
+            vec![
+                "--build_tests_only=false".to_owned(),
+                "--build_tests_only=0".to_owned(),
+                "--build_tests_only=no".to_owned(),
+            ],
+            "build_tests_only".to_owned(),
+            None,
+        ),
+    ]
+}
+
 #[inline]
 pub fn workflow_options(
     verb: WorkflowVerb,
@@ -60,10 +90,7 @@ pub fn workflow_options(
 ) -> Vec<String> {
     let mut required = Vec::new();
     if verb == WorkflowVerb::Coverage {
-        required.push(COVERAGE_COMBINED_REPORT_FLAG.to_owned());
-        required.push(COVERAGE_ALL_TARGETS_FLAG.to_owned());
-        required.push(coverage_sources_aspect_flag());
-        required.push(COVERAGE_SOURCES_GROUP_FLAG.to_owned());
+        required.extend(coverage_options());
     }
     if verb == WorkflowVerb::Bench {
         required.extend(BENCH_FLAGS.map(ToOwned::to_owned));
@@ -83,20 +110,7 @@ pub fn workflow_options(
 pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     let mut protected = Vec::new();
     if verb == WorkflowVerb::Coverage {
-        protected.push(ProtectedFlag::new(
-            Vec::new(),
-            "combined_report".to_owned(),
-            Some(COVERAGE_COMBINED_REPORT_FLAG.to_owned()),
-        ));
-        protected.push(ProtectedFlag::new(
-            vec![
-                "--build_tests_only=false".to_owned(),
-                "--build_tests_only=0".to_owned(),
-                "--build_tests_only=no".to_owned(),
-            ],
-            "build_tests_only".to_owned(),
-            None,
-        ));
+        protected.extend(coverage_guards());
     }
     if verb == WorkflowVerb::Bench {
         for (name, required) in [

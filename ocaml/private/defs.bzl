@@ -13,7 +13,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
-load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//ocaml/private/rules:binary.bzl", _ocaml_binary = "ocaml_binary")
 load("//ocaml/private/rules:lex.bzl", _ocaml_lex = "ocaml_lex")
 load("//ocaml/private/rules:library.bzl", _ocaml_library = "ocaml_library")
@@ -76,7 +76,8 @@ _native = moved_platform_transition(
 )
 
 def _cmt_providers(ctx, upstream):
-    groups = upstream[OutputGroupInfo]
+    checked = single_target(getattr(ctx.attr, "checked_upstream", None)) or upstream
+    groups = checked[OutputGroupInfo]
     cmts = groups.cmt.to_list() if hasattr(groups, "cmt") else []
     cmtis = groups.cmti.to_list() if hasattr(groups, "cmti") else []
     return [OCamlCmtInfo(owned = cmt_entries(ctx.files.srcs, cmts, cmtis))]
@@ -88,7 +89,17 @@ def _library_cmt_providers(ctx, _upstream):
             owned += member[OCamlCmtInfo].owned
     return [OCamlCmtInfo(owned = owned)]
 
-_INSTRUMENT_ATTRS = {"instrument_coverage": attr.bool(doc = "Whether to instrument the source for coverage.", default = True)}
+def _source_attrs(provider):
+    """Returns the attrs of a wrapper that compiles its own source."""
+    return {
+        "checked_upstream": attr.label(
+            cfg = no_coverage_transition,
+            doc = "The upstream built without coverage, for the quality tools: bisect_ppx rewrites the code they read.",
+            mandatory = True,
+            providers = [provider],
+        ),
+        "instrument_coverage": attr.bool(doc = "Whether to instrument the source for coverage.", default = True),
+    }
 
 _OCAML_LANGUAGE = dx_language_spec(what = "ocaml_*", quality_specs = _OCAML, allow_files = _SOURCE_EXTS)
 
@@ -108,7 +119,7 @@ def _library_forward_rule(provider, name, extra_providers = None, extra_attrs = 
         ),
     )
 
-_module_forward = _library_forward_rule(_OCamlModuleInfo, "OCamlModuleInfo", _cmt_providers, _INSTRUMENT_ATTRS)
+_module_forward = _library_forward_rule(_OCamlModuleInfo, "OCamlModuleInfo", _cmt_providers, _source_attrs(_OCamlModuleInfo))
 
 _signature_forward = _library_forward_rule(_OCamlSignatureInfo, "OCamlSignatureInfo", _cmt_providers)
 
@@ -228,7 +239,7 @@ def _launcher_attrs(extra = None, upstream_aspects = None):
     attrs.update(dx_run_env_attrs())
     attrs.update(NATIVE_LAUNCHER_ATTRS)
     attrs.update(PLATFORMS_ATTRS)
-    attrs.update(_INSTRUMENT_ATTRS)
+    attrs.update(_source_attrs(_OCamlExecutableInfo))
     attrs["_emitter"] = attr.label(default = OCAML_EMITTER_FLAG, providers = [BuildSettingInfo], doc = "The emitter flag: sys links native executables, vm bytecode.")
     attrs["_ocamlrun"] = attr.label(default = "@dx_ocaml_toolchains//:ocamlrun", allow_files = True)
     return attrs
@@ -316,7 +327,7 @@ def ocaml_module(name, src, sig = None, visibility = None, instrument_coverage =
         if module_name != None:
             kwargs["module_name"] = module_name
     kwargs = _compile_kwargs("ocaml_module", name, kwargs, src, sig, instrument_coverage, coverage_ppx)
-    _library_shape(name, _ocaml_module, _module_forward, owned_sources(src, sig), visibility, dict(kwargs, src = src), {"instrument_coverage": instrument_coverage})
+    _library_shape(name, _ocaml_module, _module_forward, owned_sources(src, sig), visibility, dict(kwargs, src = src), {"checked_upstream": ":" + name + "_upstream", "instrument_coverage": instrument_coverage})
 
 def ocaml_signature(name, src, visibility = None, **kwargs):
     """One OCaml interface that modules name in sig."""
@@ -336,6 +347,7 @@ def ocaml_binary(name, *, main = None, sig = None, visibility = None, instrument
     _ocaml_forward_binary(
         name = name,
         upstream = ":" + name + "_upstream",
+        checked_upstream = ":" + name + "_upstream",
         srcs = owned_sources(main, sig),
         instrument_coverage = instrument_coverage,
         visibility = visibility,
@@ -355,6 +367,7 @@ def _test_shape(kind, name, forward_rule, main, sig = None, visibility = None, i
         name = name,
         testonly = True,
         upstream = ":" + name + "_upstream",
+        checked_upstream = ":" + name + "_upstream",
         srcs = owned_sources(main, sig),
         instrument_coverage = instrument_coverage,
         visibility = visibility,
@@ -364,7 +377,7 @@ def _test_shape(kind, name, forward_rule, main, sig = None, visibility = None, i
 def ocaml_fuzz_test(name, *, main = None, visibility = None, tags = None, **kwargs):
     """A Crowbar test plus a `<name>_run` runner for `dx fuzz`."""
     _test_shape("ocaml_fuzz_test", name, _ocaml_forward_test, main, visibility = visibility, tags = merge_tags(tags, "dx-fuzz"), **with_default_size(kwargs))
-    dx_fuzz_runner(name, ":" + name, engine = "crowbar", args = kwargs.get("args"), env = kwargs.get("env"), data = kwargs.get("data"), toolchains = kwargs.get("toolchains"), visibility = visibility)
+    dx_fuzz_runner(name, ":" + name, engine = "crowbar", args = kwargs.get("args"), env = kwargs.get("env"), data = kwargs.get("data"), toolchains = kwargs.get("toolchains"), tags = tags, visibility = visibility)
 
 _ocaml_benchmark_lib = dx_private_dep_rule(
     Label("//ocaml/private/bench:dx_bench"),

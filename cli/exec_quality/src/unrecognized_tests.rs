@@ -51,7 +51,8 @@ fn the_files_of_two_targets_of_one_rule_are_joined() {
             &read_output_events(&bep).expect("events"),
             &dx_bep::Foreign::default(),
             dir.path(),
-        ),
+        )
+        .expect("read"),
         found(&[
             ("js_library", &["b/b.js"]),
             ("perl_binary", &["a/a.pl", "b/b.pl"]),

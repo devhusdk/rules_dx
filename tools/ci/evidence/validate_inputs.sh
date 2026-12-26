@@ -21,7 +21,14 @@ one_of() {
   reject "${name} must be one of: $*; got '${value}'"
 }
 
+task="${DX_TASK-}"
+one_of task "${task}" test build coverage build_scripts check check_list
+
 scope=
+if [[ "${task}" == check && "${DX_SCOPE-}" == "--coverage --no-coverage-min //..." ]]; then
+  scope="--coverage --no-coverage-min"
+  DX_SCOPE=//...
+fi
 for pattern in ${DX_SCOPE-}; do
   [[ "${pattern}" =~ ${target} ]] \
     || reject "scope holds '${pattern}', which is not a target pattern; write patterns such as //pkg/... or //pkg:target"
@@ -29,8 +36,6 @@ for pattern in ${DX_SCOPE-}; do
 done
 [[ -n "${scope}" ]] || reject "scope must name at least one target pattern"
 
-task="${DX_TASK-}"
-one_of task "${task}" test build coverage build_scripts check check_list
 if [[ "${task}" == check_list ]]; then
   for pattern in ${scope}; do
     [[ "${pattern}" == //*/... && "${pattern}" != *:* || "${scope}" == //... ]] \

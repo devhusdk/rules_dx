@@ -1,5 +1,6 @@
 """Typed native-configuration targets for adapters."""
 
+load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
 load(
     "//core/quality/private:native_config_impl.bzl",
     "native_config_error",
@@ -53,7 +54,7 @@ def native_config_impl(ctx, tool_id):
         ),
     ] + _owned_config(config, ctx.label)
 
-NATIVE_CONFIG_ATTRS = {
+NATIVE_CONFIG_ATTRS = SCHEMAS_ATTRS | {
     "allow_generated": attr.bool(
         doc = "Accepts generated config and data files, not only checked-in sources.",
         default = False,

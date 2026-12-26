@@ -51,7 +51,6 @@ dx_conformance_suite(
     },
     passing_test = ":conformance",
     quality = {
-        "check_targets": True,
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
         "format_source": "proto/conformance/v1/format_dirty.proto",

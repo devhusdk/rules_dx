@@ -35,5 +35,6 @@ Each library also declares its checks as targets: `<name>.format`, `<name>.lint`
 with one of them, Bazel stops with an error that the name is already used. Rename your
 target, or turn that check off with its tag.
 
-dx does not check a `proto_library` that you load from `@protobuf`. Change its load and
-its kind to `protobuf_library` to check its files.
+dx also checks a `proto_library` that you load from `@protobuf`, but it has no `.format`,
+`.lint` and `.typecheck` targets. To get them, change its load and its kind to
+`protobuf_library`.

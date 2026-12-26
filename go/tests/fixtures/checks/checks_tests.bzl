@@ -1,6 +1,6 @@
 """Tests that every public Go macro declares check targets that run the tools of its sources."""
 
-load("//core/testing:check_targets.bzl", "check_results_tests", "declared_check_kinds")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
 load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
@@ -53,6 +53,7 @@ def go_checks_tests(name):
         (name + "_bench_bin", name + "_bench_bin", _GO_SHARDS),
     ]:
         tests += check_results_tests(name = owner, families = shards, target = target)
+    tests += check_tools_tests(name = name + "_mixed", owner = name + "_mixed", only_families = ["cc", "go", "go_module"])
     tests.append(name + "_typecheck_error")
     dx_typecheck_error_test(
         name = tests[-1],

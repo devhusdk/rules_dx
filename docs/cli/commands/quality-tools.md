@@ -302,7 +302,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `pkl` | Format and typecheck Pkl | |
 | `pkl_lsp` | Lint Pkl | |
 | `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet | |
-| `redocly` | Lint OpenAPI and AsyncAPI | |
+| `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
 | `ast_grep` | Flag lint suppression comments such as `# noqa` and `eslint-disable` in CSS, JavaScript, JSON, Python, Ruby and TypeScript. Off by default. See [Block lint suppression comments](../../ast-grep.md) | |

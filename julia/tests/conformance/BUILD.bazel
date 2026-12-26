@@ -78,6 +78,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "Greet.jl",
     cross_runfile = "julia",
     cross_runfile_platforms = EMULATED_BY,

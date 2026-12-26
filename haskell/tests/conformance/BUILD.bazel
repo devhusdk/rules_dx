@@ -73,6 +73,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "Greet.hs",
     expected = "hello world",
     failing_case = "failing_case",

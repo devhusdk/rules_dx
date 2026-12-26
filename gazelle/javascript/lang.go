@@ -299,8 +299,8 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 			if jest.HasCustomRunner(p) {
 				continue
 			}
-			r, ok := jest.Rule(p, languageName, rep)
-			if !ok {
+			r, generated := jest.Rule(p, languageName, rep)
+			if !generated {
 				return language.GenerateResult{}
 			}
 			result.Gen = append(result.Gen, r)

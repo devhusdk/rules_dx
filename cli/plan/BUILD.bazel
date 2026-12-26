@@ -117,6 +117,7 @@ rust_library(
         "//cli/worktree:dx_worktree",
         "//core/modules:dx_platform_names",
         "//core/modules:dx_platforms",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/bazelrc:dx_preset",
     ],
 )
@@ -267,6 +268,7 @@ rust_test(
         "//cli/worktree:dx_worktree",
         "//core/modules:dx_platform_names",
         "//core/modules:dx_platforms",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],

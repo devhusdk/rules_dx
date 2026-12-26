@@ -41,7 +41,7 @@ fn explain(stderr: &str, workspace: &Path) -> Option<Hint> {
 }
 
 fn no_package(stderr: &str, workspace: &Path) -> Option<Hint> {
-    let error = no_targets(&strip_ansi(stderr).replace('\r', "\n"), workspace)?;
+    let error = no_targets(stderr, workspace)?;
     Some(Hint {
         code: ErrorCode::InvalidScope,
         next: format!(

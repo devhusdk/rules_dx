@@ -13,12 +13,14 @@ fn a_target_is_found_by_its_rule_class() {
         graph_rule_of_kind("//a:npm", "deployment", &[], &[]),
         graph_rule_of_kind("//a:deployment", "filegroup", &["//a:stray.bzl"], &[]),
     ];
+    let coloured = FakeQuery::coloured(ALL_BROKEN);
     for (code, stderr, class, want) in [
         (0, "", "deployment", Ok(Some("//a:npm"))),
         (0, "", "julia_pkg_resolve", Ok(None)),
         (3, BROKEN, "deployment", Ok(Some("//a:npm"))),
         (3, BROKEN, "julia_pkg_resolve", Err(())),
         (3, ALL_BROKEN, "julia_pkg_resolve", Err(())),
+        (3, coloured.as_str(), "julia_pkg_resolve", Err(())),
     ] {
         let query = FakeQuery::new(vec![QueryResult {
             code: Some(code),

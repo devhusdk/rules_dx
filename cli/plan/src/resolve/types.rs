@@ -234,33 +234,35 @@ mod tests {
 
     #[test]
     fn a_folder_whose_package_does_not_load_keeps_the_error_from_bazel() {
-        let stderr = "ERROR: error loading package 'app': cannot load '//:no.bzl': no such file\nERROR: no targets found beneath 'app'\n";
+        let plain = "ERROR: error loading package 'app': cannot load '//:no.bzl': no such file\nERROR: no targets found beneath 'app'\n";
         let argv = strings(&["bazel", "query"]);
-        let answer = |code| QueryResult {
-            code: Some(code),
-            ..FakeQuery::failed(stderr)
-        };
-        let failed = ResolveError::run(
-            &FakeQuery::new(vec![answer(7)]),
-            &argv,
-            Path::new("/ws"),
-            "q",
-        )
-        .expect_err("a broken package");
-        assert!(
-            failed.with_cause().contains("cannot load '//:no.bzl'"),
-            "{failed:?}"
-        );
-        assert_eq!(
-            ResolveError::run_partial(
-                &FakeQuery::new(vec![answer(KEEP_GOING_PARTIAL)]),
+        for stderr in [plain.to_owned(), FakeQuery::coloured(plain)] {
+            let answer = |code| QueryResult {
+                code: Some(code),
+                ..FakeQuery::failed(&stderr)
+            };
+            let failed = ResolveError::run(
+                &FakeQuery::new(vec![answer(7)]),
                 &argv,
                 Path::new("/ws"),
                 "q",
             )
-            .map(|result| result.code),
-            Ok(Some(KEEP_GOING_PARTIAL))
-        );
+            .expect_err("a broken package");
+            assert!(
+                failed.with_cause().contains("cannot load '//:no.bzl'"),
+                "{failed:?}"
+            );
+            assert_eq!(
+                ResolveError::run_partial(
+                    &FakeQuery::new(vec![answer(KEEP_GOING_PARTIAL)]),
+                    &argv,
+                    Path::new("/ws"),
+                    "q",
+                )
+                .map(|result| result.code),
+                Ok(Some(KEEP_GOING_PARTIAL))
+            );
+        }
     }
 
     #[test]
@@ -282,6 +284,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::no_targets;
+use super::rule_graph::plain_stderr;
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_error::{DxError, Location};
@@ -474,10 +477,9 @@ impl ResolveError {
                         ..
                     },
                 ..
-            } => excerpt
-                .text
+            } => plain_stderr(excerpt.text.as_bytes())
                 .lines()
-                .find_map(|line| line.strip_prefix(ERROR)),
+                .find_map(|line| line.strip_prefix(ERROR).map(str::to_owned)),
             _ => None,
         };
         cause.map_or_else(|| self.to_string(), |cause| format!("{self}: {cause}"))

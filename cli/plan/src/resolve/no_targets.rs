@@ -1,5 +1,5 @@
 use super::ResolveError;
-use super::rule_graph::broken_packages;
+use super::rule_graph::{broken_packages, plain_stderr};
 use std::path::Path;
 
 const MARKER: &str = "no targets found beneath '";
@@ -7,23 +7,27 @@ const MARKER: &str = "no targets found beneath '";
 #[inline]
 #[must_use]
 pub fn no_targets(stderr: &str, workspace: &Path) -> Option<ResolveError> {
-    let path = empty_folders(stderr, workspace).find(|path| !path.is_empty())?;
+    let path = empty_folders(stderr, workspace)
+        .into_iter()
+        .find(|path| !path.is_empty())?;
     Some(ResolveError::NoTargets {
         scope: format!("//{path}/..."),
-        suggestions: suggest_packages(path, workspace),
+        suggestions: suggest_packages(&path, workspace),
     })
 }
 
 pub(super) fn has_no_packages(stderr: &str, workspace: &Path) -> bool {
-    empty_folders(stderr, workspace).any(str::is_empty)
+    empty_folders(stderr, workspace)
+        .iter()
+        .any(String::is_empty)
 }
 
-fn empty_folders<'a>(stderr: &'a str, workspace: &Path) -> impl Iterator<Item = &'a str> {
+fn empty_folders(stderr: &str, workspace: &Path) -> Vec<String> {
     let broken = broken_packages(workspace, stderr.as_bytes());
-    stderr
+    plain_stderr(stderr.as_bytes())
         .lines()
         .filter_map(|line| line.split_once(MARKER)?.1.split('\'').next())
-        .filter(move |folder| {
+        .filter(|folder| {
             broken.as_ref().is_none_or(|packages| {
                 !packages.is_empty()
                     && !packages
@@ -31,6 +35,8 @@ fn empty_folders<'a>(stderr: &'a str, workspace: &Path) -> impl Iterator<Item = 
                         .any(|package| Path::new(package).starts_with(folder))
             })
         })
+        .map(str::to_owned)
+        .collect()
 }
 
 fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
@@ -102,6 +108,7 @@ fn edit_distance(source: &str, target: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolve::FakeQuery;
     use dx_test_scratch::write;
 
     #[test]
@@ -126,7 +133,7 @@ mod tests {
         write(workspace, "cli/worktree/BUILD.bazel", "").unwrap();
         write(workspace, "cli/plan/BUILD", "").unwrap();
         write(workspace, "cli/notes/file.txt", "x").unwrap();
-        for (stderr, want) in [
+        for (plain, want) in [
             (
                 "Loading:\nERROR: no targets found beneath 'cli/worktre'\n",
                 Some(("//cli/worktre/...", &["//cli/worktree"][..])),
@@ -163,7 +170,9 @@ mod tests {
                 scope: scope.to_owned(),
                 suggestions: suggestions.iter().map(|&name| name.to_owned()).collect(),
             });
-            assert_eq!(no_targets(stderr, workspace), want, "{stderr}");
+            for stderr in [plain.to_owned(), FakeQuery::coloured(plain)] {
+                assert_eq!(no_targets(&stderr, workspace), want, "{stderr}");
+            }
         }
     }
 }

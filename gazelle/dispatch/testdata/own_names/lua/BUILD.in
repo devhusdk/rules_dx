@@ -1,0 +1,20 @@
+load("@rules_dx//lua:defs.bzl", "lua_library", "lua_test")
+
+lua_library(
+    name = "models",
+    srcs = [
+        "gone.lua",
+        "model.lua",
+    ],
+)
+
+lua_library(
+    name = "views",
+    srcs = ["view.lua"],
+)
+
+lua_test(
+    name = "suite",
+    srcs = ["view_test.lua"],
+    main = "view_test.lua",
+)

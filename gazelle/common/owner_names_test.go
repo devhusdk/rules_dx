@@ -1,7 +1,6 @@
 package common
 
 import (
-	"maps"
 	"slices"
 	"testing"
 
@@ -66,32 +65,6 @@ go_library(name = "y", srcs = ["a.go", "b.go", "gone.go"])`, want: []string{"x",
 			args := ownerArgs(t, load+tc.build+"\n", nil)
 			got := FileOwners(args, ownedKinds).AppTargets(args.File, "go_library", "app", "pkg", []string{"a.go", "b.go"}, func(r *rule.Rule) string { return r.AttrString("app_name") })
 			if !slices.Equal(got, tc.want) {
-				t.Errorf("got %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestLibrarySplits(t *testing.T) {
-	const load = "load(\"@rules_dx//go:defs.bzl\", \"go_library\")\n"
-	for _, tc := range []struct {
-		name, build string
-		want        map[string][]string
-	}{
-		{name: "none", want: map[string][]string{"pkg": {"a.go", "b.go"}}},
-		{name: "one library has every file", build: `go_library(name = "x", srcs = ["b.go", "a.go"])`, want: map[string][]string{"x": {"a.go", "b.go"}}},
-		{name: "two libraries share a file", build: `go_library(name = "x", srcs = ["a.go"])
-go_library(name = "y", srcs = ["a.go"])`, want: map[string][]string{"x": {"a.go"}, "y": {"a.go"}, "pkg": {"b.go"}}},
-		{name: "a deleted file leaves its library", build: `go_library(name = "x", srcs = ["a.go", "gone.go"])`, want: map[string][]string{"x": {"a.go"}, "pkg": {"b.go"}}},
-		{name: "a library with a file of another role stays as written", build: `go_library(name = "x", srcs = ["a.go", "c.go"])`, want: map[string][]string{"pkg": {"b.go"}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			args := ownerArgs(t, load+tc.build+"\n", map[string]string{"c.go": "package a\n"})
-			got := make(map[string][]string)
-			for _, split := range LibrarySplits(args, ownedKinds, "go_library", "pkg", []string{"a.go", "b.go"}) {
-				got[split.Name] = split.Srcs
-			}
-			if !maps.EqualFunc(got, tc.want, slices.Equal) {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})

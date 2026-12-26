@@ -154,32 +154,65 @@ func (known syncStateFiles) extended(c *config.Config, file string, refs []commo
 	if err != nil || found {
 		return found, err
 	}
-	// Why: only a search that found nothing has read every import of these files, also through a cycle.
+	known.settle(c, seen)
+	return false, nil
+}
+
+// Why: only a search that found nothing has read every import of these files, also through a cycle.
+func (known syncStateFiles) settle(c *config.Config, seen map[string]bool) {
 	for file := range seen {
 		known[filepath.Join(c.RepoRoot, filepath.FromSlash(file))] = false
 	}
-	return false, nil
+}
+
+func (known syncStateFiles) placeable(c *config.Config, refs []common.ImportRef) ([]common.ImportRef, error) {
+	var out []common.ImportRef
+	for _, ref := range refs {
+		if ref.Relative && strings.HasPrefix(ref.Root, syncState) {
+			continue
+		}
+		seen := map[string]bool{}
+		reaches, err := known.reached(c, ref, seen)
+		if err != nil {
+			return nil, err
+		}
+		if !reaches {
+			known.settle(c, seen)
+		}
+		ref.Optional = ref.Optional || reaches
+		out = append(out, ref)
+	}
+	return out, nil
 }
 
 func (known syncStateFiles) search(c *config.Config, file string, refs []common.ImportRef, seen map[string]bool) (bool, error) {
 	seen[file] = true
 	for _, ref := range refs {
-		if !ref.Relative {
-			continue
-		}
-		found := strings.HasPrefix(ref.Root, syncState)
-		for _, next := range importedFiles(c, ref) {
-			if found || seen[next] {
-				continue
-			}
-			var err error
-			if found, err = known.reads(c, next, seen); err != nil {
-				return false, err
-			}
+		found, err := known.reached(c, ref, seen)
+		if err != nil {
+			return false, err
 		}
 		if found {
 			known[filepath.Join(c.RepoRoot, filepath.FromSlash(file))] = true
 			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (known syncStateFiles) reached(c *config.Config, ref common.ImportRef, seen map[string]bool) (bool, error) {
+	if !ref.Relative {
+		return false, nil
+	}
+	if strings.HasPrefix(ref.Root, syncState) {
+		return true, nil
+	}
+	for _, next := range importedFiles(c, ref) {
+		if seen[next] {
+			continue
+		}
+		if found, err := known.reads(c, next, seen); err != nil || found {
+			return found, err
 		}
 	}
 	return false, nil

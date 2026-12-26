@@ -1,8 +1,13 @@
 """Real-result cases for Java, Kotlin and Scala tools."""
 
+load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 load(":real_result_case_kinds.bzl", "split_case")
 
 visibility("private")
+
+def _scala_dialect_case(name, source):
+    """Returns the case that scalafmt reads a source with the right dialect in a target of the versions fixture."""
+    return split_case("scalafmt", "format", "scala", name + "_clean", "//scala/tests/fixtures/versions:" + name, "scala/tests/fixtures/versions/" + source, "file is not formatted", config = "default")
 
 JVM_CASES = [
     {
@@ -120,4 +125,16 @@ JVM_CASES = [
     split_case("scalafmt", "format", "scala", "clean", "//scala/tests/conformance:conformance", "scala/tests/conformance/Greet.scala", "file is not formatted", config = "default"),
     split_case("scalafmt", "format", "scala", "unformatted", "//scala/tests/conformance:format_dirty", "scala/tests/conformance/FormatDirty.scala", "file is not formatted", config = "default"),
     split_case("detekt", "lint", "kotlin", "dirty", "//kotlin/tests/conformance:lint_dirty", "kotlin/tests/conformance/LintDirty.kt", "UnusedImports"),
+] + [
+    _scala_dialect_case("syntax" + version_suffix(version), "Scala%s.scala" % version.split(".")[0])
+    for version in SCALA_RELEASES
+] + [
+    _scala_dialect_case(name, source)
+    for name, source in {
+        "braces": "Scala3.scala",
+        "shared_2": "Shared.scala",
+        "shared_3": "Shared.scala",
+        "sources": "Scala2.scala",
+        "syntax_source3": "Source3.scala",
+    }.items()
 ]

@@ -116,6 +116,66 @@ fn shfmt_and_fantomas_read_one_root_editorconfig_on_check_and_fix() {
 }
 
 #[test]
+fn scalafmt_reads_the_dialect_of_the_user_then_of_the_target_then_of_the_shipped_config() {
+    const USER: &str = "cfg/.scalafmt.conf";
+    const SHIPPED: &str = "core/quality/configs/scalafmt/config.conf";
+    const FETCHED: &str = "_external/rules_dx+/core/quality/configs/scalafmt/config.conf";
+    for (rel, config, written) in [
+        (
+            USER,
+            "runner.dialect = scala213\n",
+            "runner.dialect = scala3\nrunner.dialect = scala213\n",
+        ),
+        (
+            USER,
+            "maxColumn = 90",
+            "runner.dialect = scala3\nmaxColumn = 90",
+        ),
+        (
+            USER,
+            "\u{feff}maxColumn = 90\n",
+            "\u{feff}runner.dialect = scala3\nmaxColumn = 90\n",
+        ),
+        (
+            USER,
+            "{\n  maxColumn = 90\n}\n",
+            "{runner.dialect = scala3\n\n  maxColumn = 90\n}\n",
+        ),
+        (
+            USER,
+            "# {\n\n// b\r\n{ maxColumn = 90 }\n# after\n",
+            "# {\n\n// b\r\n{runner.dialect = scala3\n maxColumn = 90 }\n# after\n",
+        ),
+        (
+            SHIPPED,
+            "runner.dialect = scala213\n",
+            "runner.dialect = scala213\nrunner.dialect = scala3\n",
+        ),
+        (
+            FETCHED,
+            "runner.dialect = scala213\n",
+            "runner.dialect = scala213\nrunner.dialect = scala3\n",
+        ),
+    ] {
+        let planned = Shard {
+            capability: "format",
+            class: "scala",
+            config: Some((rel, config)),
+            files: &[("a.scala", "object A\n")],
+            id: "scalafmt",
+            ..LINT
+        }
+        .planned_with(|_, doc| {
+            doc["tools"]["scalafmt"]["dialect"] = json!("scala3");
+        });
+        for command in [planned.check(), &planned.fix().command] {
+            assert_eq!(made_file(command, &format!("{SCRATCH}/{rel}")), written);
+        }
+        assert!(!planned.tool_files().contains(&rel));
+    }
+}
+
+#[test]
 fn selene_reads_the_shipped_std_unless_the_user_ships_one() {
     assert_eq!(
         SELENE.planned().tool_files(),

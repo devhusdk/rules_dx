@@ -1951,13 +1951,13 @@ rust_test(
     srcs = ["scalafmt_errors_test.rs"],
     data = [
         "scalafmt_bad_cfg/.scalafmt.conf",
-        "scalafmt_cfg/.scalafmt.conf",
+        "//core/quality/configs/scalafmt:config.conf",
         "@dx_tools//:scalafmt",
     ],
     env = {
         "BAD_CONFIG": "$(rootpath scalafmt_bad_cfg/.scalafmt.conf)",
-        "GOOD_CONFIG": "$(rootpath scalafmt_cfg/.scalafmt.conf)",
         "SCALAFMT": "$(rootpath @dx_tools//:scalafmt)",
+        "SHIPPED_CONFIG": "$(rootpath //core/quality/configs/scalafmt:config.conf)",
     },
     tags = ["no-coverage"],
     deps = [

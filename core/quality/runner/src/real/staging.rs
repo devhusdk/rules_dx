@@ -32,6 +32,8 @@ pub(crate) const BASE_TOOLS: &[&str] = &[
     "tflint",
 ];
 
+const SCALAFMT_SHIPPED_REL: &str = "core/quality/configs/scalafmt/config.conf";
+
 const SHFMT_CONFIG_REL: &str = ".editorconfig";
 
 const SHFMT_EDITORCONFIG: &[u8] = b"root = true\n\n[*]\nsimplify = true\n";
@@ -240,11 +242,11 @@ impl RealBackend {
     }
 }
 
-pub(super) fn written_config(
+pub(super) fn written_config<'tool>(
     tool_id: &str,
-    tool: &RealTool,
+    tool: &'tool RealTool,
     root: &Path,
-) -> Option<(&'static str, Vec<u8>)> {
+) -> Option<(&'tool str, Vec<u8>)> {
     let bound = tool.bound_config();
     match tool_id {
         "bicep" => Some((
@@ -252,9 +254,44 @@ pub(super) fn written_config(
             pin_bicep_cache(bound.map(<[u8]>::to_vec), root),
         )),
         "fantomas" => Some((FANTOMAS_CONFIG_REL, FANTOMAS_EDITORCONFIG.to_vec())),
+        "scalafmt" => {
+            let rel = tool.config_rel.as_deref()?;
+            Some((rel, scalafmt_config(rel, bound?, tool.dialect.as_deref()?)))
+        }
         "shfmt" => Some((SHFMT_CONFIG_REL, shfmt_editorconfig(bound))),
         _ => None,
     }
+}
+
+fn scalafmt_config(rel: &str, bound: &[u8], dialect: &str) -> Vec<u8> {
+    let at = if Path::new(rel).ends_with(SCALAFMT_SHIPPED_REL) {
+        bound.len()
+    } else {
+        first_setting(bound)
+    };
+    let (before, settings) = bound.split_at(at);
+    [
+        before,
+        format!("runner.dialect = {dialect}\n").as_bytes(),
+        settings,
+    ]
+    .concat()
+}
+
+fn first_setting(hocon: &[u8]) -> usize {
+    let mut rest = hocon.strip_prefix("\u{feff}".as_bytes()).unwrap_or(hocon);
+    loop {
+        rest = rest.trim_ascii_start();
+        if !rest.starts_with(b"#") && !rest.starts_with(b"//") {
+            break;
+        }
+        let line = rest
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .unwrap_or(rest.len());
+        rest = rest.split_at(line).1;
+    }
+    hocon.len() - rest.strip_prefix(b"{").unwrap_or(rest).len()
 }
 
 fn shfmt_editorconfig(bound: Option<&[u8]>) -> Vec<u8> {

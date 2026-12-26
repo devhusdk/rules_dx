@@ -128,3 +128,10 @@ kubernetes_library(
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
+
+kubernetes_library(
+    name = "dirty_without_schemas",
+    srcs = ["fixtures/manifests/dirty.yaml"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)

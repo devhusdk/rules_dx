@@ -18,10 +18,9 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//core/quality:policy.bzl", "quality_family")
+load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
-load("//core/testing:config_subject.bzl", "config_subject")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/testing:test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
 load("//dockerfile:defs.bzl", "dockerfile_library")
@@ -55,6 +54,7 @@ load(":real_typecheck_tests.bzl", "real_rust_lint_harness_tests", "real_typechec
 load(":request_pair.bzl", "request_pair_test")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
+load(":setup_skip_notes_tests.bzl", "setup_skip_notes_tests")
 load(":steady_captures.bzl", "steady_capture_tests")
 load(":target_tool_runfiles.bzl", "target_tool_runfiles_test")
 load(":test_configs_test.bzl", "test_configs_test")
@@ -802,6 +802,32 @@ joined_sources(
     targets = [":asciidoc_clean"],
 )
 
+joined_sources(
+    name = "fixture_real_markdown_asciidoc_no_converter",
+    aspect_hints = [":vale_cfg"],
+    tags = ["manual"],
+    targets = [
+        ":asciidoc_clean",
+        ":fixture_real_markdown",
+    ],
+)
+
+joined_sources(
+    name = "helm_files_beside_manifest",
+    aspect_hints = ["//helm/tests/fixtures/dirty:dirty_schemas"],
+    tags = ["manual"],
+    targets = [
+        "//helm/tests/fixtures/dirty",
+        "//kubernetes/tests:dirty",
+    ],
+)
+
+joined_sources(
+    name = "helm_files_without_chart",
+    tags = ["manual"],
+    targets = ["//helm/tests/fixtures/dirty"],
+)
+
 rst_library(
     name = "rst_clean",
     srcs = ["real_clean.rst"],
@@ -1066,42 +1092,6 @@ real_aspect_subject(
 
 real_aspect_subject(
     target = ":fixture_real_markdown",
-)
-
-real_aspect_subject(
-    tags = ["manual"],
-    target = ":fixture_real_asciidoc_no_converter",
-)
-
-config_subject(
-    name = "fixture_real_asciidoc_no_converter_config_subject",
-    config = "shared",
-    tags = ["manual"],
-    target = ":fixture_real_asciidoc_no_converter_subject",
-)
-
-failure_test(
-    name = "fixture_real_asciidoc_no_converter_test",
-    expected_failure_substring = "vale: asciidoc files need asciidoctor; own them with asciidoc_library from @rules_dx//asciidoc:defs.bzl",
-    target = ":fixture_real_asciidoc_no_converter_config_subject",
-)
-
-real_aspect_subject(
-    tags = ["manual"],
-    target = ":fixture_real_rst_no_converter",
-)
-
-config_subject(
-    name = "fixture_real_rst_no_converter_config_subject",
-    config = "shared",
-    tags = ["manual"],
-    target = ":fixture_real_rst_no_converter_subject",
-)
-
-failure_test(
-    name = "fixture_real_rst_no_converter_test",
-    expected_failure_substring = "vale: rst files need rst2html; own them with rst_library from @rules_dx//rst:defs.bzl",
-    target = ":fixture_real_rst_no_converter_config_subject",
 )
 
 real_aspect_subject(
@@ -1521,6 +1511,29 @@ tool_override_subject(
     target = ":fixture_real_python",
 )
 
+[quality_family(
+    name = "vale_%s_family" % family,
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = family,
+    lint = ["vale"],
+) for family in [
+    "asciidoc",
+    "markdown",
+    "rst",
+]]
+
+workspace_policy(
+    name = "vale_policy",
+    families = [
+        ":vale_asciidoc_family",
+        ":vale_markdown_family",
+        ":vale_rst_family",
+    ],
+)
+
 quality_family(
     name = "qml_family",
     disabled = ["typecheck"],
@@ -1865,6 +1878,11 @@ lua_typecheck_capture_test(
 
 jvm_typecheck_tests(
     name = "jvm_typecheck_test",
+    size = "small",
+)
+
+setup_skip_notes_tests(
+    name = "setup_skip_notes_test",
     size = "small",
 )
 

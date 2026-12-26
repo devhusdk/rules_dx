@@ -191,6 +191,29 @@ fn a_chart_that_does_not_render_is_reported_without_checking_documents() {
 }
 
 #[test]
+fn helm_without_schemas_lints_and_renders_the_chart() {
+    let planned = Shard {
+        config: None,
+        ..HELM
+    }
+    .planned();
+    assert_eq!(verbs(&planned), ["lint", "template"]);
+    let clean = planned.checked(&[CLEAN, RENDERED]).unwrap();
+    assert_eq!(clean.initial_diagnostics, []);
+    let broken = exit(
+        1,
+        "",
+        "Error: template: renamed/templates/deploy.yaml:3:7: executing \"renamed/templates/deploy.yaml\" at <.Values.a.b>: nil pointer evaluating interface {}.b\n",
+    );
+    let result = planned.checked(&[CLEAN, broken]).unwrap();
+    let [found] = result.initial_diagnostics.as_slice() else {
+        panic!("{result:?}");
+    };
+    assert_eq!(found.path, DEPLOY.0);
+    assert!(found.message.contains("nil pointer"), "{}", found.message);
+}
+
+#[test]
 fn helm_without_all_it_needs_or_with_an_unknown_exit_is_never_clean() {
     let escaping: Texts = &[
         SCHEMA,
@@ -200,13 +223,6 @@ fn helm_without_all_it_needs_or_with_an_unknown_exit_is_never_clean() {
         ),
     ];
     for (shard, wanted) in [
-        (
-            Shard {
-                config: None,
-                ..HELM
-            },
-            "kubernetes_schemas",
-        ),
         (
             Shard {
                 tool_files: &[SCHEMA],
@@ -285,4 +301,26 @@ fn weeder_reads_the_directory_of_the_staged_hie_files() {
     }
     .refused();
     assert!(error.contains("compile replay"), "{error}");
+}
+
+#[test]
+fn a_note_on_rendered_documents_stays_out_of_a_library_chart() {
+    const NOTE: &str = "kubeconform on Chart.yaml: skipped, no schemas\n";
+    let dir = dx_test_scratch::tempdir("rendered_chart_note");
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    fs::write(path("note.txt"), NOTE).unwrap();
+    let written = |chart: &str| {
+        fs::write(path("Chart.yaml"), chart).unwrap();
+        crate::split::plan_args(&[
+            "--rendered-chart-note".to_owned(),
+            path("Chart.yaml"),
+            path("note.txt"),
+            path("skips.txt"),
+        ])
+        .unwrap();
+        fs::read_to_string(path("skips.txt")).unwrap()
+    };
+    assert_eq!(written("name: app\nversion: 0.1.0\n"), NOTE);
+    assert_eq!(written("name: app\ntype: application\n"), NOTE);
+    assert_eq!(written("name: app\ntype: library\n"), "");
 }

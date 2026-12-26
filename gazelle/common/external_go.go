@@ -78,11 +78,12 @@ func goWorkModules(c *config.Config, dir string) ([]string, error) {
 			if !filepath.IsAbs(root) {
 				root = filepath.Join(absPath(c, workDir), root)
 			}
-			content, err := ReadSource(filepath.Join(root, goModFile))
+			var used []byte
+			used, err = ReadSource(filepath.Join(root, goModFile))
 			if err != nil {
 				return goWork{err: &ManifestError{Path: file, Err: err}}
 			}
-			modules = append(modules, modfile.ModulePath(content))
+			modules = append(modules, modfile.ModulePath(used))
 		}
 		return goWork{modules: modules}
 	})

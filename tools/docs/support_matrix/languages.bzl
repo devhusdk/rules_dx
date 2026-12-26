@@ -310,7 +310,7 @@ LANGUAGES = [
     ),
     _language(
         "css",
-        dead_code = gap("`stylelint` has no rule for an unused selector, which only the pages can show"),
+        dead_code = {"stylelint": ["scss/no-unused-private-members"]},
     ),
     _language(
         "cuda",
@@ -394,7 +394,7 @@ LANGUAGES = [
     ),
     _language(
         "github_workflow",
-        dead_code = gap("`actionlint` and `zizmor` have no rule for unused code"),
+        dead_code = {"actionlint": ["SC2034", "anchor defined but not used"]},
     ),
     _language(
         "go",
@@ -422,7 +422,7 @@ LANGUAGES = [
     ),
     _language(
         "html_template",
-        dead_code = gap("`djlint` has no rule for unused code"),
+        dead_code = {"djlint": ["T042"]},
     ),
     _language(
         "java",
@@ -648,7 +648,7 @@ LANGUAGES = [
     ),
     _language(
         "typst",
-        dead_code = gap("`tinymist` has no rule for unused code"),
+        dead_code = {"tinymist": ["statement doesn't take effect", "implicitly discarded by function return"]},
     ),
     _language(
         "vue",

@@ -281,6 +281,14 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
         "language": "python",
         "message": "pkg/a.py gets no python_binary",
     }]);
+    intended["missing_mains"] = serde_json::json!([{
+        "path": "pkg/BUILD.bazel",
+        "message": "python_binary \"b\" in pkg/BUILD.bazel is broken",
+    }]);
+    intended["lost_deps"] = serde_json::json!([{
+        "path": "pkg/BUILD.bazel",
+        "message": "python_binary \"old\" is deleted from pkg/BUILD.bazel",
+    }]);
     intended["unused_directives"] = serde_json::json!([{
         "path": "pkg/BUILD.bazel",
         "line": 1i32,
@@ -304,7 +312,13 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
     let codes: Vec<_> = first_notices.iter().map(|event| &event["code"]).collect();
     assert_eq!(
         codes,
-        ["ignored_import", "name_taken", "unused_directive"],
+        [
+            "ignored_import",
+            "name_taken",
+            "missing_main",
+            "lost_deps",
+            "unused_directive"
+        ],
         "{first_out}"
     );
     let (second_code, second_out, second_err) = harness.run(&["generate", "--output=json"]);

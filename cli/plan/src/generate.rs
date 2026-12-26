@@ -252,6 +252,8 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             .len()
             .saturating_add(manifest.ancestor_owned.len())
             .saturating_add(manifest.names_taken.len())
+            .saturating_add(manifest.missing_mains.len())
+            .saturating_add(manifest.lost_deps.len())
             .saturating_add(manifest.unused_directives.len()),
     );
     for ignored in &manifest.ignored_imports {
@@ -277,6 +279,16 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         notice.path = Some(taken.path.clone());
         notice.language = Some(taken.language.clone());
         notices.push(notice);
+    }
+    for (code, items) in [
+        (NoticeCode::MissingMain, &manifest.missing_mains),
+        (NoticeCode::LostDeps, &manifest.lost_deps),
+    ] {
+        for item in items {
+            let mut notice = NoticeEvent::info(code, item.message.clone());
+            notice.path = Some(item.path.clone());
+            notices.push(notice);
+        }
     }
     for unused in &manifest.unused_directives {
         let effect = if unused.depends_on_files {
@@ -379,7 +391,10 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         }
         if matches!(
             notice.code,
-            NoticeCode::NameTaken | NoticeCode::UnusedDirective
+            NoticeCode::LostDeps
+                | NoticeCode::MissingMain
+                | NoticeCode::NameTaken
+                | NoticeCode::UnusedDirective
         ) {
             lines.push(notice.message.clone());
             continue;
@@ -425,6 +440,8 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
             unused_directives: vec![],
         }
     }
@@ -512,6 +529,8 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
             unused_directives: vec![],
         }
     }
@@ -619,6 +638,8 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
             unused_directives: vec![],
         };
         let projected = project(&manifest).unwrap();
@@ -642,6 +663,8 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
             unused_directives: vec![],
         };
         let projected = project(&manifest).unwrap();
@@ -694,6 +717,8 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
             unused_directives: vec![],
         };
         let success = project(&success_manifest).unwrap();
@@ -708,6 +733,8 @@ mod tests {
             errors: vec![],
             ancestor_owned: vec![],
             names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
             unused_directives: vec![],
         };
         let check_empty = project(&check_empty_manifest).unwrap();
@@ -903,6 +930,39 @@ mod tests {
         assert_eq!(notice.path.as_deref(), Some("pkg/tool.cc"));
         assert_eq!(notice.language.as_deref(), Some("cc"));
         assert_eq!(notice.message, message);
+    }
+
+    #[test]
+    fn project_turns_build_notices_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        let broken = "python_binary \"tool\" in pkg/BUILD.bazel is broken";
+        let lost = "python_binary \"old\" is deleted from pkg/BUILD.bazel";
+        let item = |message: &str| proto::BuildNotice {
+            path: "pkg/BUILD.bazel".into(),
+            message: message.into(),
+        };
+        manifest.missing_mains = vec![item(broken)];
+        manifest.lost_deps = vec![item(lost)];
+        let projected = project(&manifest).unwrap();
+        assert_eq!(text_lines(&projected), [broken, lost]);
+        let found: Vec<_> = projected
+            .notices
+            .iter()
+            .map(|notice| {
+                drop(notice_event(notice).unwrap());
+                (notice.code, notice.path.as_deref(), &*notice.message)
+            })
+            .collect();
+        let path = Some("pkg/BUILD.bazel");
+        assert_eq!(
+            found,
+            [
+                (NoticeCode::MissingMain, path, broken),
+                (NoticeCode::LostDeps, path, lost)
+            ]
+        );
     }
 
     #[test]

@@ -4,11 +4,13 @@ csharp/taken/Tool.cs gets no csharp_binary "Tool_bin" and is in no other target:
 dart/bin/tool.dart gets no dart_binary "tool" and is in no other target: existing filegroup "tool" in dart/BUILD.bazel has that name; rename or delete it to get the target
 go/taken/main.go gets no go_binary "taken" and is in no other target: existing filegroup "taken" in go/taken/BUILD.bazel has that name; rename or delete it to get the target
 java/taken/Tool.java gets no java_binary "Tool_bin": existing filegroup "Tool_bin" in java/taken/BUILD.bazel has that name; rename or delete it to get the target
+javascript/compiled/main.ts gets no typescript_binary "main_bin": existing javascript_binary "main_bin" in javascript/compiled/BUILD.bazel has that name; rename or delete it to get the target
 javascript/planned/main.js gets no javascript_binary "main_bin": generated javascript_library "main_bin" (main_bin.js) has that name; rename one of the files
 javascript/taken/main.js gets no javascript_binary "main_bin": existing filegroup "main_bin" in javascript/taken/BUILD.bazel has that name; rename or delete it to get the target
 python/other_main/main.py gets no python_binary "main_bin": existing python_binary "main_bin" in python/other_main/BUILD.bazel has that name; rename or delete it to get the target
 python/planned/main.py gets no python_binary "main_bin": generated python_library "main_bin" (main_bin.py) has that name; rename one of the files
 python/taken/main.py gets no python_binary "main_bin": existing filegroup "main_bin" in python/taken/BUILD.bazel has that name; rename or delete it to get the target
+python/two_mains/two_mains.py gets no python_binary "two_mains_bin": generated python_binary "two_mains_bin" (python/two_mains/main.py) has that name; rename one of the files
 rust/src/bin/tool.rs gets no rust_binary "tool" and no rust_test "tool_bin_test" and is in no other target: existing filegroup "tool" in rust/BUILD.bazel has that name; rename or delete it to get the target
 rust_without_manifest/src/bin/tool.rs gets no rust_binary "tool" and no rust_test "tool_bin_test" and is in no other target: existing filegroup "tool" in rust_without_manifest/BUILD.bazel has that name; rename or delete it to get the target
 rust_without_manifest/src/bin/twice/main.rs gets no rust_binary "twice" and is in no other target: generated rust_binary "twice" (rust_without_manifest/src/bin/twice.rs) has that name; rename one of the files
@@ -16,3 +18,4 @@ typescript/library_taken/main.ts gets no typescript_binary "main_bin": existing 
 typescript/library_taken/main.ts gets no typescript_library "main" and is in no other target: existing filegroup "main" in typescript/library_taken/BUILD.bazel has that name; rename or delete it to get the target
 typescript/planned/main.ts gets no typescript_binary "main_bin": generated typescript_library "main_bin" (main_bin.ts) has that name; rename one of the files
 typescript/taken/main.ts gets no typescript_binary "main_bin": existing filegroup "main_bin" in typescript/taken/BUILD.bazel has that name; rename or delete it to get the target
+python_binary "tool_bin" in python/gone_main/BUILD.bazel is broken: main file python/gone_main/tool.py does not exist; fix or delete the target

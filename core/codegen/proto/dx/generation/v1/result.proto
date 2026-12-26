@@ -99,6 +99,14 @@ message NameTaken {
   string message = 3;
 }
 
+// Something to look at in one BUILD file.
+message BuildNotice {
+  // Workspace-relative path of the BUILD file.
+  string path = 1;
+  // Human-readable text that names the target and what to do.
+  string message = 2;
+}
+
 // One generation failure reported by a language extension.
 message GenerationError {
   // Language extension that reported the failure.
@@ -153,4 +161,8 @@ message GenerationManifest {
   repeated UnusedDirective unused_directives = 7;
   // Targets not created because their name is taken, sorted by path.
   repeated NameTaken names_taken = 8;
+  // Binary targets whose main file does not exist, sorted by path.
+  repeated BuildNotice missing_mains = 9;
+  // Deleted binary targets whose deps no generated program has, sorted by path.
+  repeated BuildNotice lost_deps = 10;
 }

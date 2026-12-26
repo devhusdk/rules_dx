@@ -83,6 +83,7 @@ type dispatchLang struct {
 	manifest *common.ManifestRecorder
 	configs  []*config.Config
 	snapshot common.BuildSnapshot
+	deleted  []func()
 }
 
 func NewLanguage() language.Language { return &dispatchLang{} }
@@ -96,6 +97,9 @@ func (l *dispatchLang) Before(context.Context) {
 	l.errors = nil
 	common.Errors.Reset()
 	common.TakeNamesTaken()
+	common.TakeMissingMains()
+	common.TakeLostDeps()
+	l.deleted = nil
 	l.snapshot.Reset()
 	l.configs = nil
 	l.manifest = nil
@@ -247,6 +251,11 @@ func (l *dispatchLang) collectUsedIgnores() []common.IgnoredImport {
 func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 	common.Errors.Add(l.errors...)
 	all := common.Errors.Take()
+	if len(all) == 0 {
+		for _, noticeLostDeps := range l.deleted {
+			noticeLostDeps()
+		}
+	}
 	if len(all) == 0 && l.manifest != nil {
 		if err := l.manifest.Emit(l.collectUsedIgnores()); err != nil {
 			common.Errors.Add(common.GenerationError{Language: languageName, Package: common.UnknownPackage, Message: err.Error()})
@@ -268,6 +277,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 	if l.manifest == nil {
 		for _, taken := range common.TakeNamesTaken() {
 			log.New(stderr, "", 0).Print(taken.Message)
+		}
+		for _, notice := range slices.Concat(common.TakeMissingMains(), common.TakeLostDeps()) {
+			log.New(stderr, "", 0).Print(notice.Message)
 		}
 	}
 }
@@ -316,6 +328,8 @@ func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.Genera
 		args.OtherGen = slices.Concat(args.OtherGen, finished.Gen)
 		args.OtherEmpty = slices.Concat(args.OtherEmpty, finished.Empty)
 	}
+	common.NoticeMissingMains(args)
+	l.deleted = append(l.deleted, common.DeletedPrograms(args))
 	if len(args.OtherGen) > 0 {
 		common.MarkPackage(args.Config, args.Rel)
 	}

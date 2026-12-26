@@ -599,7 +599,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`, "main_bin.data": `[":cli",":main"]`}},
 				{Replace: `main = "cli.js"`, New: `main = "//x:made.js"`, Want: files{"main_bin.main": `"//x:made.js"`, "main_bin.data": `[":cli",":main"]`}},
 				{Replace: `main = "//x:made.js"`, New: `main = "src/main.js"`, Write: files{"src/main.js": "export {};\n"}, Want: files{"main_bin.main": `"src/main.js"`, "main_bin.data": `[":cli",":main"]`}},
-				{Remove: []string{"src/main.js"}, Want: files{"main_bin.main": `"src/main.js"`}},
+				{Remove: []string{"src/main.js"}, Want: files{"main_bin.main": `"src/main.js"`}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/src/main.js does not exist; fix or delete the target"}},
 			},
 		},
 		{
@@ -615,7 +615,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n\njavascript_binary(\n    name = \"other_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin": "", "other_bin": "javascript_binary"}},
+				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin": "", "other_bin": "javascript_binary"}, Broken: []string{"javascript_binary \"other_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}},
 			},
 		},
 		{
@@ -623,7 +623,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\", \":main\"],\n    args = [\"--port=1\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`, "main_bin.args": `["--port=1"]`}},
+				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`, "main_bin.args": `["--port=1"]`}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}},
 			},
 		},
 		{
@@ -646,6 +646,177 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a program gets its binary and takes it along", lang: "python",
+			steps: []fixture.Step{
+				{
+					Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "util.py": "X = 1\n"},
+					Want:  files{"tool_bin.main": `"tool.py"`, "tool_bin.deps": `[":tool"]`, "util_bin": ""},
+				},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin": "", "util": "python_library"}},
+			},
+		},
+		{
+			name: "a program of a package gets its binary and takes it along", lang: "python",
+			steps: []fixture.Step{
+				{
+					Write: files{"__init__.py": "", "tool.py": "import sys\n\n\ndef main():\n    return 0\n\n\nsys.exit(main())\n"},
+					Want:  files{"tool_bin.main": `"tool.py"`, "tool_bin.deps": `[":demo"]`},
+				},
+				{Remove: []string{"tool.py"}, Want: files{"tool_bin": "", "demo": "python_library"}},
+			},
+		},
+		{
+			name: "a changed binary of a program stays as written", lang: "python",
+			build: "python_binary(\n    name = \"tool_bin\",\n    main = \"tool.py\",\n    deps = [\":tool\", \"//x\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool": "python_library", "tool_bin.deps": `[":tool","//x"]`}},
+			},
+		},
+		{
+			name: "a file that stops being a program keeps its binary until it goes", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"tool": "python_library", "tool_bin.main": `"tool.py"`}},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "main.py takes the binary of a program that goes", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"__init__.py": "", "demo.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"demo_bin.main": `"demo.py"`}},
+				{Write: files{"demo.py": "X = 1\n", "main.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"demo_bin.main": `"demo.py"`}},
+				{Remove: []string{"demo.py"}, Want: files{"demo_bin.main": `"main.py"`, "demo_bin.deps": `[":demo"]`}},
+				{Remove: []string{"main.py"}, Want: files{"demo": "python_library", "demo_bin": ""}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
+				{Replace: `main = "tool.py"`, New: "args = [\"--fast\"],\n    main = \"tool.py\"", Want: files{"tool_bin.args": `["--fast"]`}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"tool_bin.args": `["--fast"]`, "tool_bin.main": `"tool.py"`}},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin.args": `["--fast"]`}, Broken: []string{"python_binary \"tool_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.py does not exist; fix or delete the target"}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"tool": "python_library", "tool_bin.args": `["--fast"]`}},
+			},
+		},
+		{
+			name: "a changed binary with other sources outlives its main file", lang: "python",
+			build: "python_binary(\n    name = \"srv\",\n    srcs = [\"srv.py\", \"helper.py\"],\n    args = [\"--port=80\"],\n    main = \"srv.py\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"srv.py": "print(1)\n", "helper.py": "X = 1\n"}, Want: files{"srv.main": `"srv.py"`}},
+				{
+					Write: files{"server.py": "print(1)\n"}, Remove: []string{"srv.py"},
+					Want:   files{"srv": "python_binary", "srv.args": `["--port=80"]`, "srv.main": `"srv.py"`},
+					Broken: []string{"python_binary \"srv\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/srv.py does not exist; fix or delete the target"},
+				},
+				{Replace: `main = "srv.py"`, New: `main = "server.py"`, Want: files{"srv.args": `["--port=80"]`, "srv.main": `"server.py"`}},
+			},
+		},
+		{
+			name: "a public binary goes with its program", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
+				{Replace: `main = "tool.py"`, New: "main = \"tool.py\",\n    visibility = [\"//visibility:public\"]", Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "written deps of a deleted binary are named once", lang: "python",
+			build: "python_binary(\n    name = \"server\",\n    main = \"srv.py\",\n    deps = [\"//lib:cfg\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"srv.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"server.deps": `["//lib:cfg"]`}},
+				{
+					Write: files{"web.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Remove: []string{"srv.py"},
+					Want: files{"server": "", "web_bin.main": `"web.py"`},
+					Lost: []string{"python_binary \"server\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:cfg; add them to the new target if it needs them"},
+				},
+				{Want: files{"server": "", "web_bin.main": `"web.py"`}},
+			},
+		},
+		{
+			name: "a main file that TypeScript compiles is there", lang: "javascript",
+			build: "typescript_library(\n    name = \"app\",\n    srcs = [\"app.ts\", \"job.mts\", \"old.cts\", \"view.tsx\"],\n)\n\n" +
+				"javascript_binary(\n    name = \"app_bin\",\n    data = [\":app\"],\n    main = \"app.js\",\n)\n\n" +
+				"javascript_binary(\n    name = \"job_bin\",\n    data = [\":app\"],\n    main = \"job.mjs\",\n)\n\n" +
+				"javascript_binary(\n    name = \"old_bin\",\n    args = [\"--port=1\"],\n    data = [\":app\"],\n    main = \"old.cjs\",\n)\n\n" +
+				"javascript_binary(\n    name = \"view_bin\",\n    args = [\"--port=1\"],\n    data = [\":app\"],\n    main = \"view.js\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"app.ts": "", "job.mts": "", "old.cts": "", "view.tsx": ""},
+					Want:  files{"app_bin.main": `"app.js"`, "job_bin.main": `"job.mjs"`, "old_bin.main": `"old.cjs"`, "view_bin.main": `"view.js"`},
+				},
+				{
+					Remove: []string{"view.tsx"}, Want: files{"app_bin.main": `"app.js"`, "view_bin.main": `"view.js"`},
+					Broken: []string{"javascript_binary \"view_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/view.js does not exist; fix or delete the target"},
+				},
+			},
+		},
+		{
+			name: "only written deps of a program beside its library are named", lang: "d",
+			steps: []fixture.Step{
+				{Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "void main() {}\n"}, Want: files{"run.deps": `[":demo"]`}},
+				{Replace: `deps = [":demo"]`, New: `deps = [":demo", "//lib:cfg"]`, Want: files{"run.deps": `[":demo","//lib:cfg"]`}},
+				{
+					Remove: []string{"run.d"}, Want: files{"demo": "d_library", "run": ""},
+					Lost: []string{"d_binary \"run\" is deleted from pkg/demo/BUILD.bazel, and no program generated there has its deps //lib:cfg; add them to the new target if it needs them"},
+				},
+			},
+		},
+		{
+			name: "a renamed binary stays until its program goes", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.main": `"tool.py"`}},
+				{Replace: `name = "tool_bin"`, New: `name = "server_bin"`, Want: files{"server_bin.main": `"tool.py"`, "tool_bin": ""}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"server_bin.main": `"tool.py"`, "tool_bin": ""}},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "server_bin": ""}},
+			},
+		},
+		{
+			name: "a renamed library keeps the binary named after it until the program goes", lang: "python",
+			build: "python_library(\n    name = \"server\",\n    srcs = [\"tool.py\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"server_bin.main": `"tool.py"`, "server_bin.deps": `[":server"]`, "tool_bin": ""}},
+				{Write: files{"tool.py": "X = 1\n"}, Want: files{"server": "python_library", "server_bin.main": `"tool.py"`}},
+				{Remove: []string{"tool.py"}, Want: files{"server_bin": ""}},
+			},
+		},
+		{
+			name: "a written binary of a file that is no program stays", lang: "python",
+			build: "python_binary(\n    name = \"job_bin\",\n    main = \"job.py\",\n    deps = [\":job\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"job.py": "print(1)\n"}, Want: files{"job": "python_library", "job_bin.main": `"job.py"`}},
+			},
+		},
+		{
+			name: "a written binary with imports of a file that is no program stays", lang: "python",
+			build: "python_binary(\n    name = \"tool_bin\",\n    imports = [\".\"],\n    main = \"tool.py\",\n    deps = [\":tool\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "print(1)\n"}, Want: files{"tool": "python_library", "tool_bin.main": `"tool.py"`}},
+			},
+		},
+		{
+			name: "the binary of main.py goes with it when the library no longer lists it", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"__init__.py": "", "main.py": "print(1)\n", "util.py": "X = 1\n"}, Want: files{"demo_bin.main": `"main.py"`}},
+				{Replace: "        \"main.py\",\n", Remove: []string{"main.py"}, Want: files{"demo": "python_library", "demo_bin": ""}},
+			},
+		},
+		{
+			name: "the binary of main.py goes with it when the library has a glob", lang: "python",
+			build: "python_library(\n    name = \"demo\",\n    srcs = glob([\"*.py\"]),\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"__init__.py": "", "main.py": "print(1)\n", "util.py": "X = 1\n"}, Want: files{"demo_bin.main": `"main.py"`}},
+				{Remove: []string{"main.py"}, Want: files{"demo": "python_library", "demo_bin": ""}},
+			},
+		},
+		{
+			name: "a written binary that depends on another library stays", lang: "python",
+			build: "python_binary(\n    name = \"tool_bin\",\n    main = \"tool.py\",\n    deps = [\":wrapper\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "wrapper.py": "X = 1\n"}, Want: files{"wrapper": "python_library", "tool_bin.deps": `[":wrapper"]`}},
+				{Want: files{"tool_bin.deps": `[":wrapper"]`}},
+			},
+		},
+		{
 			name: "a source goes beside a macro that writes other files", lang: "javascript",
 			build: "load(\"//x:defs.bzl\", \"bundle\")\n\nbundle(name = \"b\")\n",
 			steps: []fixture.Step{
@@ -661,7 +832,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "# Used by release.sh\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`}},
+				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`}, Broken: []string{"javascript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.js does not exist; fix or delete the target"}},
 			},
 		},
 		{
@@ -757,7 +928,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n", "cli.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": `"cli.ts"`}},
 				{Replace: `main = "cli.ts"`, New: `visibility = []`, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
-				{Remove: []string{"cli.ts"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
+				{Remove: []string{"cli.ts"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}, Broken: []string{"typescript_binary \"main_bin\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/cli.ts does not exist; fix or delete the target"}},
 			},
 		},
 		{
@@ -889,13 +1060,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{
 					Replace: "    name = \"demo\",\n", New: "    name = \"demo\",\n    pure = \"on\",\n",
 					Remove: []string{"main.go"}, Want: files{"demo.pure": `"on"`},
+					Broken: []string{"go_binary \"demo\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/main.go does not exist; fix or delete the target"},
 				},
 			},
 		},
 		{
 			name: "a binary with a name of its own outlives its files", lang: "go",
 			build: "go_binary(\n    name = \"tool\",\n    srcs = [\"tool.go\"],\n)\n",
-			steps: []fixture.Step{{Want: files{"tool": "go_binary"}}},
+			steps: []fixture.Step{{Want: files{"tool": "go_binary"}, Broken: []string{"go_binary \"tool\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.go does not exist; fix or delete the target"}}},
 		},
 		{
 			name: "the app of a directory goes with app.d", lang: "d",
@@ -905,7 +1077,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "a changed app outlives app.d", lang: "d",
 			build: "d_binary(\n    name = \"demo\",\n    srcs = [\"app.d\"],\n    linkopts = [\"-lm\"],\n)\n",
-			steps: []fixture.Step{{Want: files{"demo": "d_binary"}}},
+			steps: []fixture.Step{{Want: files{"demo": "d_binary"}, Broken: []string{"d_binary \"demo\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/app.d does not exist; fix or delete the target"}}},
 		},
 		{
 			name: "a library goes with its module, not with its stub", lang: "python",
@@ -1088,10 +1260,17 @@ func TestDeletedSources(t *testing.T) {
 		{"rust", "plain", "rust_test", `srcs = ["tests/plain.rs"], edition = "2021", use_libtest_harness = False`, `srcs = ["tests/plain.rs"], rustc_flags = ["-g"], use_libtest_harness = False`},
 		{"elixir", "demo", "elixir_app", `srcs = ["lib/gone.ex"], app_version = "1"`, `srcs = ["lib/gone.ex"], priv = ["a.txt"]`},
 	} {
-		for _, state := range []struct{ attrs, want string }{{tc.attrs, ""}, {tc.changed, tc.kind}} {
+		var broken []string
+		if tc.kind == "haskell_binary" {
+			broken = []string{"haskell_binary \"Gone\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/Gone.hs does not exist; fix or delete the target"}
+		}
+		for _, state := range []struct {
+			attrs, want string
+			broken      []string
+		}{{attrs: tc.attrs}, {tc.changed, tc.kind, broken}} {
 			t.Run(tc.lang+"/"+state.attrs, func(t *testing.T) {
 				build := tc.kind + "(name = \"" + tc.name + "\", " + state.attrs + ")\n"
-				fixture.Rerun(t, composedByName()[tc.lang], build, fixture.Step{Want: map[string]string{tc.name: state.want}})
+				fixture.Rerun(t, composedByName()[tc.lang], build, fixture.Step{Want: map[string]string{tc.name: state.want}, Broken: state.broken})
 			})
 		}
 	}
@@ -1099,6 +1278,10 @@ func TestDeletedSources(t *testing.T) {
 
 func TestRulesThatGazelleCouldNotWriteStay(t *testing.T) {
 	julia := map[string]string{"Project.toml": "[deps]\n"}
+	broken := map[string][]string{
+		"go/another name": {"go_binary \"mine\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/gone.go does not exist; fix or delete the target"},
+		"d/another name":  {"d_binary \"mine\" in pkg/demo/BUILD.bazel is broken: main files pkg/demo/app.d, pkg/demo/gone.d do not exist; fix or delete the target"},
+	}
 	for _, tc := range []struct {
 		lang, name, rule string
 		present          map[string]string
@@ -1129,7 +1312,7 @@ func TestRulesThatGazelleCouldNotWriteStay(t *testing.T) {
 				}
 			}
 			maps.Copy(present, tc.present)
-			fixture.Rerun(t, composedByName()[tc.lang], tc.rule+"\n", fixture.Step{Write: present, Want: map[string]string{name: kind}})
+			fixture.Rerun(t, composedByName()[tc.lang], tc.rule+"\n", fixture.Step{Write: present, Want: map[string]string{name: kind}, Broken: broken[tc.lang+"/"+tc.name]})
 		})
 	}
 }

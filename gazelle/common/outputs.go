@@ -29,16 +29,34 @@ var registeredKinds = sync.OnceValue(func() map[string]rule.KindInfo {
 func MayBeOutput(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(name string) bool {
 	known := make(map[string]bool)
 	if args.File != nil {
+		known = packageOutputs(args, args.File.Rules)
 		for _, r := range args.File.Rules {
-			for _, name := range append(declaredOutputs(r), r.Name()) {
-				known[name] = true
-			}
+			known[r.Name()] = true
 		}
 	}
 	undeclared := sync.OnceValue(func() *macroOutputs { return undeclaredOutputs(args, kinds) })
 	return func(name string) bool {
 		return (known[name] || undeclared().mayWrite(name)) && !IsFile(args.Config, path.Join(args.Rel, name))
 	}
+}
+
+func packageOutputs(args language.GenerateArgs, rules []*rule.Rule) map[string]bool {
+	declared := RuleOutputs(rules...)
+	outputs := maps.Clone(declared)
+	for _, r := range rules {
+		if !slices.Contains(typescriptKinds, r.Kind()) {
+			continue
+		}
+		for _, src := range LocalSources(args.File, r, "srcs") {
+			if !declared[src] && !IsFile(args.Config, path.Join(args.Rel, src)) {
+				continue
+			}
+			for _, name := range compiledNames(src) {
+				outputs[name] = true
+			}
+		}
+	}
+	return outputs
 }
 
 func declaredOutputs(r *rule.Rule) []string {

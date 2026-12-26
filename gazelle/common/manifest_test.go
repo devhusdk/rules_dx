@@ -724,6 +724,10 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 	TakeNamesTaken()
 	taken := language.GenerateArgs{Rel: "a/pkg", Dir: "/repo/a/pkg", File: changed, Config: cfg, OtherGen: []*rule.Rule{rule.NewRule("filegroup", "tool")}}
 	YieldClaims(taken, "cc", []Claimant{{Name: "tool", Source: "a/pkg/tool.cc", Kind: "cc_binary", Yield: func() {}}})
+	TakeMissingMains()
+	missingMains.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_binary \"app\" is broken"})
+	TakeLostDeps()
+	lostDeps.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_binary \"old\" is deleted"})
 	if err := rec.Emit(ignores); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}

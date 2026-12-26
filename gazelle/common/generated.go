@@ -269,8 +269,31 @@ func (e *Entries) EditedAttrs(r *rule.Rule) []string {
 
 func (e *Entries) Unedited(r *rule.Rule) bool { return !e.editedAttrs(r, e.written(r)) }
 
+func programFiles(file *rule.File, r *rule.Rule) []string {
+	main := r.Attr("main")
+	if main == nil {
+		return ExprSources(file, r.Attr("srcs"))
+	}
+	if _, literal := main.(*build.StringExpr); !literal {
+		return nil
+	}
+	return ExprSources(file, main)
+}
+
+func LostProgram(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	return func(r *rule.Rule) bool {
+		files := programFiles(args.File, r)
+		return len(files) > 0 && AllMatch(files, entries.Gone) && !entries.writtenByHand(r)
+	}
+}
+
+func (e *Entries) writtenByHand(r *rule.Rule) bool {
+	return e.namesLabel(e.ownSources(r)) || !e.Unedited(r)
+}
+
 func (e *Entries) outlivesSources(r *rule.Rule) bool {
-	return !HasSourceOnDisk(e.args, r) && (e.namesLabel(e.ownSources(r)) || !e.Unedited(r))
+	return !HasSourceOnDisk(e.args, r) && e.writtenByHand(r)
 }
 
 func (e *Entries) ownSources(r *rule.Rule) []string {

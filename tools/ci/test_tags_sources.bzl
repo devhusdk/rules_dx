@@ -33,7 +33,7 @@ test_tags_sources = rule(
         "paths": attr.string_list(doc = "Every file path of the root module, written to all_paths.json."),
         "sources": attr.label_list(allow_files = True, doc = "BUILD and .bzl files whose text sources.json holds."),
         "_snapshot": attr.label(
-            default = "//tools/ci:snapshot",
+            default = "//tools/ci:snapshot_bin",
             executable = True,
             cfg = "exec",
         ),

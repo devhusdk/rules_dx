@@ -101,23 +101,12 @@ type NameTakenNotice struct {
 	Message  string `json:"message"`
 }
 
-var (
-	nameTakenMu      sync.Mutex
-	nameTakenNotices []NameTakenNotice
-)
+var namesTaken noticeQueue[NameTakenNotice]
 
 func TakeNamesTaken() []NameTakenNotice {
-	nameTakenMu.Lock()
-	out := nameTakenNotices
-	nameTakenNotices = nil
-	nameTakenMu.Unlock()
-	if out == nil {
-		out = []NameTakenNotice{}
-	}
-	slices.SortFunc(out, func(a, b NameTakenNotice) int {
+	return namesTaken.take(func(a, b NameTakenNotice) int {
 		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Language, b.Language), cmp.Compare(a.Message, b.Message))
 	})
-	return slices.Compact(out)
 }
 
 func YieldClaims(args language.GenerateArgs, languageName string, claimants []Claimant) []Claimant {
@@ -131,9 +120,7 @@ func YieldClaims(args language.GenerateArgs, languageName string, claimants []Cl
 	for _, c := range claimants {
 		if c.Yield != nil {
 			if holder := nameHolder(args, c, planned); holder != "" {
-				nameTakenMu.Lock()
-				nameTakenNotices = append(nameTakenNotices, NameTakenNotice{Path: c.Source, Language: languageName, Message: c.lost() + ": " + holder})
-				nameTakenMu.Unlock()
+				namesTaken.add(NameTakenNotice{Path: c.Source, Language: languageName, Message: c.lost() + ": " + holder})
 				c.Yield()
 				continue
 			}
@@ -202,14 +189,18 @@ func RunsOther(args language.GenerateArgs, kind, name, src string) *rule.Rule {
 	return hold(existing)
 }
 
+func BinaryMain(file *rule.File, r *rule.Rule) []string {
+	if main := LocalSources(file, r, "main"); len(main) > 0 {
+		return main
+	}
+	return LocalSources(file, r, "srcs")
+}
+
 func OwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, src string, isEntry func(name string) bool) (holder *rule.Rule, covered bool) {
 	if !HasOwnMain(args, kinds, r, isEntry) {
 		return nil, false
 	}
-	srcs := LocalSources(args.File, r, "main")
-	if len(srcs) == 0 {
-		srcs = LocalSources(args.File, r, "srcs")
-	}
+	srcs := BinaryMain(args.File, r)
 	if len(srcs) == 0 || slices.Contains(srcs, src) {
 		return nil, true
 	}
@@ -895,6 +886,9 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	result := language.GenerateResult{}
 	if hasLib {
 		MarkFixtureTestonly(args, lib.rule)
+		if spec.Binaries != nil {
+			MarkProgramLibrary(lib.rule)
+		}
 		result.Gen = append(result.Gen, lib.rule)
 		result.Imports = append(result.Imports, spec.Wrap(lib.imports))
 	}

@@ -158,7 +158,7 @@ func chooseProviders(found []resolve.FindResult, module string, from label.Label
 	if len(listed) > 0 {
 		return listed
 	}
-	subject, tests := strings.CutSuffix(from.Name, testSuffix)
+	subject, tests := strings.CutSuffix(strings.TrimSuffix(from.Name, clashSuffix), testSuffix)
 	if compilers && (len(found) != 1 || !tests || ModuleName(subject) != module) {
 		return nil
 	}

@@ -662,6 +662,20 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a binary that names its program as a label covers it", lang: "julia",
+			build: "julia_binary(\n    name = \"server\",\n    srcs = [\":tool.jl\"],\n    main = \":tool.jl\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"server.main": `":tool.jl"`, "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a binary of a file that is no program stays", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+				{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+			},
+		},
+		{
 			name: "a binary for a script without an entry point stays", lang: "julia",
 			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    deps = [\"//lib:Lib\"],\n)\n",
 			steps: []fixture.Step{{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.deps": `["//lib:Lib"]`}}},

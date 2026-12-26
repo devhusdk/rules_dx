@@ -1,3 +1,1 @@
-from conftest import token
-
-TOKEN = token()
+TOKEN = "unit"

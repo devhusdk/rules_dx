@@ -86,7 +86,7 @@ func newLang() *pythonLang {
 	})}
 }
 
-func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != libraryKind {
 		return nil
 	}
@@ -107,9 +107,8 @@ func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			continue
 		}
 		p := path.Join(pkg, src)
-		if IsConftest(src) {
+		if IsConftest(src) && !inPythonPackage(c, path.Dir(p)) {
 			specs = append(specs, conftestSpec(path.Dir(p)))
-			continue
 		}
 		if root != "" {
 			var ok bool
@@ -118,7 +117,7 @@ func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			}
 		}
 		module := strings.ReplaceAll(strings.TrimSuffix(p, ".py"), "/", ".")
-		if module == "__init__" {
+		if module == "__init__" || module == conftestImport {
 			continue
 		}
 		module = strings.TrimSuffix(module, ".__init__")
@@ -132,7 +131,7 @@ func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
 		found := findModule(c, ix, ref)
 		if importsConftest(ref) && !found.HasOverride && len(found.Matches) == 0 {
-			found.Matches = nearestConftest(c, ix, from)
+			found.Matches = nearestConftest(c, ix, r, from)
 		}
 		return found
 	}
@@ -211,21 +210,28 @@ func conftestSpec(dir string) resolve.ImportSpec {
 	return resolve.ImportSpec{Lang: languageName, Imp: "//" + strings.TrimPrefix(dir, ".") + ":" + conftestImport}
 }
 
-func nearestConftest(c *config.Config, ix *resolve.RuleIndex, from label.Label) []resolve.FindResult {
+func nearestConftest(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) []resolve.FindResult {
 	for dir := range common.Ancestors(from.Pkg) {
-		matches := slices.DeleteFunc(ix.FindRulesByImportWithConfig(c, conftestSpec(dir), languageName), func(match resolve.FindResult) bool {
-			return match.Label.Equal(from)
-		})
-		if len(matches) > 0 {
-			return matches
+		matches := ix.FindRulesByImportWithConfig(c, conftestSpec(dir), languageName)
+		if len(matches) == 0 {
+			continue
 		}
+		importsItself := matches[0].Label.Equal(from) && !slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return !IsConftest(src) })
+		if importsItself {
+			return nil
+		}
+		return matches
 	}
 	return nil
 }
 
+func inPythonPackage(c *config.Config, dir string) bool {
+	return common.IsFile(c, path.Join(dir, "__init__.py"))
+}
+
 func packageDepth(c *config.Config, rel string) int {
 	depth := 0
-	for dir := rel; dir != "" && dir != "." && common.IsFile(c, path.Join(dir, "__init__.py")); dir = path.Dir(dir) {
+	for dir := rel; dir != "" && dir != "." && inPythonPackage(c, dir); dir = path.Dir(dir) {
 		depth++
 	}
 	return depth
@@ -594,18 +600,23 @@ func conftestLabels(c *config.Config, rel string, sources []string) []string {
 }
 
 func usesConftest(c *config.Config, rel string, refs []common.ImportRef) bool {
-	if !slices.ContainsFunc(refs, importsConftest) {
-		return false
-	}
-	if _, mapped := common.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: conftestImport}, languageName); mapped {
-		return false
-	}
-	for dir := range common.Ancestors(rel) {
-		if common.IsFile(c, path.Join(dir, "conftest.py")) {
-			return true
+	return slices.ContainsFunc(refs, func(ref common.ImportRef) bool {
+		parts := strings.Split(ref.Spec, ".")
+		last := slices.Index(parts, conftestImport)
+		if last < 0 {
+			return false
 		}
-	}
-	return false
+		module := parts[:last+1]
+		if _, mapped := common.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: strings.Join(module, ".")}, languageName); mapped {
+			return false
+		}
+		for root := range common.Ancestors(rel) {
+			if !inPythonPackage(c, root) && common.IsFile(c, path.Join(root, path.Join(module...)+".py")) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 func keptSources(args language.GenerateArgs, existing *rule.Rule, held map[string]bool, srcs []string) []string {

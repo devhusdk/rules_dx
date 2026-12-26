@@ -1,8 +1,9 @@
 load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 
 # gazelle:exclude Greet.cs
@@ -133,11 +134,16 @@ rid_tests(
     deps = [":greet"],
 )
 
+csharp_library(
+    name = "typecheck_dirty",
+    srcs = ["quality/TypecheckDirty.cs"],
+    tags = ["manual"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    checks_pending = True,
     covered_source = "Greet.cs",
     cross_runfile = "dotnet",
     empty = {"subject": ":empty_subject_test"},
@@ -173,6 +179,32 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": [],
+            "lint": [],
+            "typecheck": [],
+        },
+        owner = owner,
+    )
+    for owner in [
+        "greet",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "csharp",
+    line = 7,
+    rule = "CS8603",
+    source = "quality/TypecheckDirty.cs",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

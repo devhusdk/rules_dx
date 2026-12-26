@@ -27,7 +27,10 @@ def erlang_nif_min_os_test(name, size):
     starlark_test(
         name = name,
         size = size,
-        checks = [expect_equal("//... builds the nif and its C library for min_os", sorted(built), ["_" + nif + "_c_min_os", nif + "_min_os"])],
+        checks = [
+            expect_equal("//... builds the nif and its C library for min_os", sorted(built), ["_" + nif + "_c_min_os", nif + "_min_os"]),
+            expect_equal("dx finds the C library by the name of the nif", "dx-public-" + nif in native.existing_rule("_" + nif + "_c")["tags"], True),
+        ],
         mode = "unit",
     )
     needs_newer = name + "_needs_newer"

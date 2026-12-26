@@ -147,6 +147,23 @@ For the whole repository, add this line to `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:kv
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Erlang target that takes `srcs`, except `erlang_nif`, also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Bench and fuzz
 
 `erlang_bench` is an `erlang_ct_test` that `dx bench` runs. rules_dx brings

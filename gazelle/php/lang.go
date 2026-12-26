@@ -185,6 +185,7 @@ func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds 
 			continue
 		}
 		library := p.plan(args, name, nil, nil, parseTestImports)
+		result.Empty = slices.DeleteFunc(result.Empty, generated)
 		result.Gen = append(result.Gen, library.Rule)
 		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, library.Reads, library.Parse, rep)))
 	}
@@ -383,9 +384,9 @@ func (p packageSources) plan(args language.GenerateArgs, name string, srcs, adde
 	if len(srcs) == 0 {
 		library.Rule.DelAttr("srcs")
 	}
-	autoload, listed := p.autoload[name]
-	if listed || len(added) > 0 {
-		library.Rule.SetAttr("autoload_files", common.KeepSelects(label.New(args.Config.RepoName, args.Rel, name), slices.Concat(autoload.entries, added)))
+	autoload := p.autoload[name]
+	if files := slices.Concat(autoload.entries, added); len(files) > 0 {
+		library.Rule.SetAttr("autoload_files", common.KeepSelects(label.New(args.Config.RepoName, args.Rel, name), files))
 		library.Reads = slices.Concat(srcs, autoload.reads, added)
 	}
 	return library

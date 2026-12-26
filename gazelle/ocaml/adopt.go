@@ -55,7 +55,7 @@ func adoption(args language.GenerateArgs, rep common.Reporter, stubs func() stub
 					continue
 				}
 				written := r.Attr("sig") != nil
-				setSignature(args, r, file.Name, slices.Contains(args.RegularFiles, file.Name+"i"))
+				setSignature(args, r, file.Name, common.IsFile(args.Config, path.Join(args.Rel, file.Name+"i")))
 				module, unread, err := readModule(args, file.Name, !written && r.Attr("sig") != nil, prelude)
 				if err != nil {
 					common.FailRead(rep.Fail, languageName, args.Rel, unread, err)

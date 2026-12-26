@@ -78,6 +78,31 @@ func TestElixirTargetsWithTheirOwnNames(t *testing.T) {
 				{Write: files{"test/c_test.exs": suite}, Want: files{"fast.srcs": `["test/a_test.exs"]`, "slow.srcs": `["test/b_test.exs"]`, "demo_test.srcs": `["test/c_test.exs","test/test_helper.exs"]`}},
 			},
 		},
+		{
+			name:  "a new test gets the helper that another test lists",
+			build: loadElixir + erlangTarget("elixir_test", "fast", `srcs = ["test/a_test.exs", "test/test_helper.exs"]`) + erlangTarget("elixir_test", "slow", `srcs = ["test/b_test.exs"]`),
+			steps: []fixture.Step{
+				{Write: files{"mix.exs": mixProject, "test/a_test.exs": suite, "test/b_test.exs": suite, "test/c_test.exs": suite, "test/test_helper.exs": "ExUnit.start()\n"}, Want: files{"fast.srcs": `["test/a_test.exs","test/test_helper.exs"]`, "slow.srcs": `["test/b_test.exs"]`, "demo_test.srcs": `["test/c_test.exs","test/test_helper.exs"]`}},
+				{Remove: []string{"test/c_test.exs"}, Want: files{"fast.srcs": `["test/a_test.exs","test/test_helper.exs"]`, "slow.srcs": `["test/b_test.exs"]`, "demo_test": ""}},
+			},
+		},
+		{
+			name:  "a test left with only the helper goes",
+			build: loadElixir + erlangTarget("elixir_test", "fast", `srcs = ["test/a_test.exs", "test/test_helper.exs"]`),
+			steps: []fixture.Step{
+				{Write: files{"mix.exs": mixProject, "lib/a.ex": module, "test/a_test.exs": suite, "test/test_helper.exs": "ExUnit.start()\n"}, Want: files{"fast.srcs": `["test/a_test.exs","test/test_helper.exs"]`, "demo_test": ""}},
+				{Remove: []string{"test/a_test.exs"}, Want: files{"fast": "", "demo_test": ""}},
+			},
+		},
+		{
+			name:  "an app named after the folder keeps its files beside the app of the project",
+			build: loadElixir + erlangTarget("elixir_app", "shop", `srcs = ["lib/a.ex"]`) + erlangTarget("elixir_app", "demo", `srcs = ["lib/b.ex"]`),
+			steps: []fixture.Step{
+				{Write: files{"mix.exs": mixProject, "lib/a.ex": module, "lib/b.ex": module}, Want: files{"shop.srcs": `["lib/a.ex"]`, "demo.srcs": `["lib/b.ex"]`}},
+				{Write: files{"lib/c.ex": module}, Want: files{"shop.srcs": `["lib/a.ex","lib/c.ex"]`, "demo.srcs": `["lib/b.ex"]`}},
+				{Remove: []string{"lib/b.ex"}, Want: files{"shop.srcs": `["lib/a.ex","lib/c.ex"]`, "demo": ""}},
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture.Rerun(t, composedByName()["elixir"], tc.build, tc.steps...)

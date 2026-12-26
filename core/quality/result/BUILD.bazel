@@ -36,13 +36,6 @@ rust_test(
     ],
 )
 
-exports_files([
-    "Cargo.toml",
-    "src/build_deps.rs",
-    "src/lib.rs",
-    "src/print.rs",
-])
-
 rust_binary(
     name = "print_result",
     srcs = ["src/print.rs"],

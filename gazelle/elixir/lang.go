@@ -2,7 +2,7 @@ package elixir
 
 import (
 	"cmp"
-	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -75,9 +75,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	rep.Adopt(adoption())
-	owns := func(names ...string) func(*rule.Rule) bool {
+	ownsNothingBut := func(placed ...string) func(*rule.Rule) bool {
 		return func(r *rule.Rule) bool {
-			return Owns(r) && (slices.Contains(names, r.Name()) || !common.HasSourceOnDisk(args, r))
+			return Owns(r) && common.AllMatch(common.LocalSources(args.File, r, "srcs"), func(src string) bool {
+				return isTestHelper(src) || slices.Contains(placed, src) || !common.IsFile(args.Config, path.Join(args.Rel, src))
+			})
 		}
 	}
 	if !slices.Contains(args.RegularFiles, MixFile) {
@@ -93,7 +95,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	mix := ParseMix(manifest)
 	if mix.Umbrella {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns())
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut())
 	}
 	lib, err := common.ProjectFiles(args, LibDir, MixFile, IsLibSource)
 	if err != nil {
@@ -105,14 +107,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	lib, tests = common.Placeable(args, kinds, lib), common.Placeable(args, kinds, tests)
 	if len(lib) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns())
-	}
-	if len(tests) > 0 {
-		helper := TestDir + "/" + TestHelper
-		if _, statErr := os.Stat(filepath.Join(args.Dir, helper)); statErr == nil {
-			tests = append(tests, helper)
-			sort.Strings(tests)
-		}
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut())
 	}
 	if mix.App == "" {
 		return fail("%s has no literal app: atom; set app: :name in project/0", MixFile)
@@ -147,8 +142,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return cmp.Or(r.AttrString("app_name"), r.Name())
 	})
 	lib, tests = owners.NotHeld(lib, AppKind, names...), owners.NotHeld(tests, TestKind, testName)
-	if !slices.ContainsFunc(tests, IsTestSource) {
-		tests = nil
+	helper := TestDir + "/" + TestHelper
+	if len(tests) > 0 && common.IsFile(args.Config, path.Join(args.Rel, helper)) {
+		tests = append(tests, helper)
+		sort.Strings(tests)
 	}
 	var claimants []common.Claimant
 	if len(lib) > 0 {
@@ -195,7 +192,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
-	return common.MergeStaleOwned(args, result, kinds, owns(name, name+testSuffix))
+	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...))
 }
 
 func underTestDir(r *rule.Rule) bool {

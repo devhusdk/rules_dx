@@ -13,7 +13,7 @@ use dx_worktree::host::same_path;
 use dx_worktree::pool::main_checkout;
 
 use crate::protocol::LaunchError;
-use crate::spec::{Flags, Spec};
+use crate::spec::Spec;
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
 const SERVER_IDLE: &str = "--max_idle_secs=600";
@@ -99,7 +99,7 @@ impl SharedBuild {
             .arg(work_tree)
             .args(["read-tree", "--reset", "-u", tree]))?;
         let spec = Spec::read(&src)?;
-        let flags = Flags::new(vec![SERVER_IDLE.to_owned()], Vec::new());
+        let flags = spec.first_flags(&src, &[SERVER_IDLE.to_owned()]);
         build(&src, &spec.build_args(&flags), "cannot build dx from HEAD")?;
         dx_atomic_fs::copy_atomic(&spec.binary(&src), bin)
             .map_err(|error| io_failure("write", bin, &error))

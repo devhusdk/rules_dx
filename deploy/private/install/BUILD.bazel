@@ -98,8 +98,6 @@ rust_test(
     ],
 )
 
-exports_files(["Cargo.toml"])
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [

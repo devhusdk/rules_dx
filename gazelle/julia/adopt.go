@@ -186,6 +186,9 @@ func (a *adopter) adoption() common.Adoption {
 				r.SetAttr(entryAttr, entry)
 			}
 			if joined := a.joins[r.Name()]; len(joined) > 0 {
+				if r.Kind() != LibraryKind && r.Attr("main") == nil && len(names) == 1 && len(a.mainOf(r)) == 0 {
+					r.SetAttr("main", names[0])
+				}
 				common.JoinSources(a.args, a.kinds, r, joined)
 				for _, name := range joined {
 					names = append(names, name)

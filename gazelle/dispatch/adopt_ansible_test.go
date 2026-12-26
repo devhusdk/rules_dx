@@ -12,7 +12,10 @@ const loadAnsible = "load(\"@rules_dx//ansible:defs.bzl\", \"ansible_library\")\
 
 func TestAnsibleTargetsWithTheirOwnNames(t *testing.T) {
 	type files = map[string]string
-	const play = "- hosts: all\n  tasks: []\n"
+	const (
+		play     = "- hosts: all\n  tasks: []\n"
+		resolved = loadAnsible + "# gazelle:resolve ansible community.general //ufw\n\n"
+	)
 	for _, tc := range []struct {
 		name, build string
 		steps       []fixture.Step
@@ -51,6 +54,41 @@ ansible_library(
     visibility = ["//visibility:public"],
 )
 `},
+			},
+		},
+		{
+			name:  "a file that the playbook of a library includes joins the conventional one",
+			build: resolved + erlangTarget("ansible_library", "site", `srcs = ["site.yml"]`),
+			steps: []fixture.Step{
+				{Write: files{"site.yml": play}, Want: files{"site.srcs": `["site.yml"]`, "ansible": ""}},
+				{
+					Write: files{
+						"site.yml":  "- hosts: all\n  tasks:\n    - import_tasks: setup.yml\n",
+						"setup.yml": "- include_tasks: more.yml\n",
+						"more.yml":  "- community.general.ufw:\n",
+					},
+					Resolved: resolved + `ansible_library(
+    name = "site",
+    srcs = ["site.yml"],
+    deps = [
+        ":ansible",
+        "//ufw",
+    ],
+)
+
+ansible_library(
+    name = "ansible",
+    srcs = [
+        "more.yml",
+        "setup.yml",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//ufw"],
+)
+`,
+				},
+				{Remove: []string{"more.yml"}, Write: files{"setup.yml": "- ansible.builtin.ping:\n"}, Want: files{"site.srcs": `["site.yml"]`, "ansible.srcs": `["setup.yml"]`}},
+				{Remove: []string{"setup.yml"}, Write: files{"site.yml": play}, Want: files{"site.srcs": `["site.yml"]`, "ansible": ""}},
 			},
 		},
 		{

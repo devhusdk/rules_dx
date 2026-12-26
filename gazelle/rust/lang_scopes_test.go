@@ -524,10 +524,10 @@ func TestGenerateCargoClaimFailuresNameTheLanguageOnce(t *testing.T) {
 		want     string
 	}{
 		{
-			name:     "required features",
+			name:     "undeclared required feature",
 			manifest: "[package]\nname = \"app\"\n[[test]]\nname = \"slow\"\npath = \"tests/slow.rs\"\nrequired-features = [\"net\"]\n",
 			files:    []string{"tests/slow.rs"},
-			want:     `rust: Cargo.toml: the Cargo target slow(rust_test) requires features "net"; required-features stay opt-in: keep a handwritten testonly target selecting them`,
+			want:     `rust: Cargo.toml: the Cargo target slow(rust_test) requires the feature "net", which the manifest does not declare; fix the name or add it to [features]`,
 		},
 		{
 			name:     "libtest bench",

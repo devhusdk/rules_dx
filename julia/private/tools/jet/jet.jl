@@ -40,15 +40,22 @@ function json_string(s::AbstractString)
     return String(take!(io))
 end
 
-function report_line(report)
+one_line(text) = join(filter(!isempty, strip.(eachsplit(text, '\n'))), ' ')
+
+function toplevel_message(report)
+    report isa JET.ActualErrorWrapped && return one_line(sprint(showerror, report.err))
+    text = sprint(JET.print_report, report; context = :summary_line => true)
+    return first(eachsplit(text, '\n'))
+end
+
+function report_line(report, scratch)
     kind = replace(String(nameof(typeof(report))), r"Report$" => "")
     if report isa JET.InferenceErrorReport
         frames = [(String(frame.file), Int(frame.line)) for frame in report.vst]
         message = sprint(JET.print_report_message, report)
     else
         frames = [(report.file, report.line)]
-        text = sprint(JET.print_report, report; context = :summary_line => true)
-        message = first(eachsplit(text, '\n'))
+        message = replace(toplevel_message(report), joinpath(scratch, "") => "")
     end
     message = replace(message, r"Main\.var\"##JETVirtualModule#\d+\"\." => "")
     parts = String[]
@@ -66,6 +73,9 @@ end
 function main(config, scratch, report)
     settings = TOML.parsefile(config)
     foreach(inc -> add_include(scratch, inc), get(settings, "includes", String[]))
+    for depot in get(settings, "depots", String[])
+        push!(DEPOT_PATH, joinpath(scratch, "dx-jet", "rf", depot))
+    end
     lines = String[]
     for root in get(settings, "roots", String[])
         result = JET.report_file(
@@ -74,7 +84,7 @@ function main(config, scratch, report)
             toplevel_logger = nothing,
         )
         for found in JET.get_reports(result)
-            push!(lines, report_line(found))
+            push!(lines, report_line(found, scratch))
         end
     end
     write(report, join(lines, "\n") * (isempty(lines) ? "" : "\n"))

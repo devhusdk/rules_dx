@@ -48,11 +48,4 @@ real_source_target(
     tags = ["corpus"],
 )
 
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 module_srcs(name = "module_srcs")

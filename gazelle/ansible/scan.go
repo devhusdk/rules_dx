@@ -1,6 +1,7 @@
 package ansible
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
@@ -67,7 +68,7 @@ type scanner struct {
 	srcs        map[string]bool
 	refs        map[string]common.ImportRef
 	hints       map[string]string
-	files       map[fileVisit]bool
+	files       map[fileVisit]scope
 	nodes       map[nodeVisit]bool
 	expressions map[expressionVisit]bool
 	broken      map[string]bool
@@ -86,7 +87,7 @@ func newScanner(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep 
 		srcs:        map[string]bool{},
 		refs:        map[string]common.ImportRef{},
 		hints:       map[string]string{},
-		files:       map[fileVisit]bool{},
+		files:       map[fileVisit]scope{},
 		nodes:       map[nodeVisit]bool{},
 		expressions: map[expressionVisit]bool{},
 		broken:      map[string]bool{},
@@ -224,6 +225,25 @@ func (s *scanner) discover() {
 	}
 }
 
+func (s *scanner) followListed() {
+	from := newScanner(s.args, s.kinds, s.rep)
+	from.listed = nil
+	for _, name := range slices.Sorted(maps.Keys(s.listed)) {
+		if file := path.Join(s.args.Rel, name); !common.Excluded(s.args.Config, file) {
+			from.start(file)
+		}
+	}
+	s.failed = s.failed || from.failed
+	visits := slices.SortedFunc(maps.Keys(from.files), func(a, b fileVisit) int {
+		return cmp.Or(cmp.Compare(a.file, b.file), cmp.Compare(a.kind, b.kind), cmp.Compare(a.scope, b.scope))
+	})
+	for _, visit := range visits {
+		if s.owns(visit.file) {
+			s.read(visit.file, visit.kind, from.files[visit])
+		}
+	}
+}
+
 func (s *scanner) playbooks() []string {
 	if slices.Contains(strings.Split(s.args.Rel, "/"), templatesDir) {
 		return nil
@@ -334,10 +354,10 @@ func (s *scanner) owns(file string) bool {
 func (s *scanner) read(file string, kind fileKind, sc scope) {
 	sc.file = file
 	visit := fileVisit{file, kind, sc.key()}
-	if s.files[visit] {
+	if _, seen := s.files[visit]; seen {
 		return
 	}
-	s.files[visit] = true
+	s.files[visit] = sc
 	c := s.args.Config
 	content, err := common.ReadOptional(repoPath(c, file))
 	if err != nil {

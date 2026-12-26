@@ -50,6 +50,15 @@ func TestOCamlTargetsWithTheirOwnNames(t *testing.T) {
 			},
 		},
 		{
+			name:  "a module below the package follows its interface",
+			build: loadOCaml + target("ocaml_module", "prices", `src = "sub/core.ml"`, `sig = "sub/core.mli"`),
+			steps: []fixture.Step{
+				{Write: files{"sub/core.ml": "let tax = 1\n", "sub/core.mli": "val tax : int\n"}, Want: files{"prices.src": `"sub/core.ml"`, "prices.sig": `"sub/core.mli"`}},
+				{Remove: []string{"sub/core.mli"}, Want: files{"prices.src": `"sub/core.ml"`, "prices.sig": ""}},
+				{Write: files{"sub/core.mli": "val tax : int\n"}, Want: files{"prices.src": `"sub/core.ml"`, "prices.sig": `"sub/core.mli"`}},
+			},
+		},
+		{
 			name:  "a module gets the C library its externals need",
 			build: loadOCaml + "load(\"@rules_dx//cc:defs.bzl\", \"cc_library\")\n\n" + target("cc_library", "fast_c", `srcs = ["fast_c.c"]`) + target("ocaml_module", "prices", `src = "core.ml"`),
 			steps: []fixture.Step{

@@ -361,14 +361,6 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 	})
 }
 
-func GeneratedBinary(r *rule.Rule, attr string) bool {
-	target, ok := strings.CutSuffix(r.Name(), BinaryName(""))
-	main := path.Base(r.AttrString("main"))
-	return ok && target != "" && slices.ContainsFunc(r.AttrStrings(attr), func(library string) bool {
-		return library == ":"+target || library == ":"+strings.TrimSuffix(main, path.Ext(main))
-	})
-}
-
 func CoveredBinary(file *rule.File, kind, want string, covers func(*rule.Rule) bool) bool {
 	if file == nil {
 		return false

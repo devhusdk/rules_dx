@@ -102,7 +102,7 @@ func goneMain(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*
 			main = r.Attr("srcs")
 		}
 		files := ExprSources(args.File, main)
-		if len(files) == 0 || !AllMatch(files, entries.Gone) {
+		if len(files) == 0 || !AllMatch(files, entries.Gone) || compiledHere(args, files[0]) {
 			return ""
 		}
 		return files[0]

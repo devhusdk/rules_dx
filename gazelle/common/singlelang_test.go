@@ -1132,34 +1132,6 @@ func TestResolveSingleLetsAMappingBeatStdLib(t *testing.T) {
 	}
 }
 
-func TestGeneratedBinary(t *testing.T) {
-	for _, tc := range []struct {
-		name, main string
-		deps       []string
-		want       bool
-	}{
-		{"main_bin", "", []string{":main"}, true},
-		{"main_bin", "", []string{":greet", ":main"}, true},
-		{"main_bin", "", nil, false},
-		{"main_bin", "", []string{":other"}, false},
-		{"main_bin", "main.py", []string{":other"}, false},
-		{"main_bin", "cli.py", []string{":cli"}, true},
-		{"hello", "", []string{":main"}, false},
-		{"_bin", "", []string{":"}, false},
-	} {
-		r := rule.NewRule("bin", tc.name)
-		if tc.main != "" {
-			r.SetAttr("main", tc.main)
-		}
-		if tc.deps != nil {
-			r.SetAttr("deps", tc.deps)
-		}
-		if got := GeneratedBinary(r, "deps"); got != tc.want {
-			t.Errorf("GeneratedBinary(%s %q %v) = %v, want %v", tc.name, tc.main, tc.deps, got, tc.want)
-		}
-	}
-}
-
 func TestCoveredBinary(t *testing.T) {
 	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`bin(name = "main_bin", main = "main.py")
 

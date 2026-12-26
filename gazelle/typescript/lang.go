@@ -50,6 +50,7 @@ func configKindInfo() rule.KindInfo {
 func binaryKindInfo() rule.KindInfo {
 	info := common.LibraryKindInfo("main", "library")
 	info.NonEmptyAttrs["library"] = true
+	info.SubstituteAttrs = map[string]bool{"library": true}
 	return info
 }
 
@@ -192,6 +193,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	sort.Strings(sources)
+	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
+	if common.FailLostMains(left, typescriptKinds, languageName, binaryKind, rep) {
+		return language.GenerateResult{}
+	}
 	var result language.GenerateResult
 	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
 		parents, err := common.TSConfigParents(args.Config, args.Rel)
@@ -208,7 +213,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
 	if len(sources) == 0 {
-		return mergeStale(args, result, naming.Programs(nil, nil))
+		return mergeStale(args, result)
 	}
 	modules := make(map[string]bool, len(sources))
 	for _, src := range sources {
@@ -228,27 +233,34 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	programs := naming.Programs(sources, plans)
-	keepsLibrary := importedEntries(args.Rel, plans)
+	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
+	imported := importedEntries(args.Rel, plans)
+	keepsLibrary := make(map[string]bool)
 	runs, yielded, dropped := make(map[string]bool), make(map[string]bool), make(map[string]bool)
 	holders := make(map[string]*rule.Rule)
 	for _, p := range plans {
-		binary := common.BinaryName(p.Name)
-		if !p.Entry || common.CoveredBinary(args.File, binaryKind, binary, servesEntry(args.File, p.Src)) {
+		if p.Test || IsDeclaration(p.Src) {
 			continue
 		}
-		existing := common.ExistingRule(args.File, binaryKind, binary)
-		holder, covered := common.OwnMain(args, typescriptKinds, existing, p.Src, runBy(args.File, programs, existing))
-		if runs[p.Src] = !covered; !covered {
-			holders[p.Src] = cmp.Or(holder, common.RunsOther(args, binaryKind, binary, p.Src))
+		binary, own := common.BinaryName(p.Name), manages(args.File, p)
+		// Why: two targets of one package cannot both compile the file.
+		if listedBy(left.File, p.Src, binaryKind, func(r *rule.Rule) bool { return !p.Entry || r.Name() != binary || !own(r) }) {
+			keepsLibrary[p.Src] = listedBy(args.File, p.Src, libraryKind, func(*rule.Rule) bool { return true })
+			continue
+		}
+		keepsLibrary[p.Src] = true
+		if !p.Entry || common.CoveredBinary(left.File, binaryKind, binary, servesEntry(left.File, p.Src)) {
+			continue
+		}
+		holder, covered := common.JSBinaryHolder(left, binaryKind, binary, p.Src, own)
+		if covered {
+			continue
+		}
+		runs[p.Src], holders[p.Src] = true, holder
+		if IsEntryFile(p.Src) {
+			keepsLibrary[p.Src] = imported[p.Src] && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
 		}
 	}
-	for _, p := range plans {
-		if p.Entry && !IsEntryFile(p.Src) && (runs[p.Src] || !inBinary(args.File, p.Src)) {
-			keepsLibrary[p.Src] = true
-		}
-	}
-	left := common.WithoutStale(args, typescriptKinds, staleRules(args, programs))
 	claim := func() []Claimant {
 		claimants := make([]Claimant, 0, len(plans)*2)
 		for _, p := range plans {
@@ -260,7 +272,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				library.Source, library.Sole = path.Join(args.Rel, p.Src), true
 				library.Yield = func() { dropped[p.Src] = true }
 			}
-			if (!p.Entry || keepsLibrary[p.Src] || yielded[p.Src]) && !dropped[p.Src] {
+			if (p.Test || IsDeclaration(p.Src) || keepsLibrary[p.Src] || yielded[p.Src]) && !dropped[p.Src] {
 				claimants = append(claimants, library)
 			}
 			if runs[p.Src] {
@@ -283,7 +295,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
 	if tsconfig == "" && !hasDefaultConfig(args) && !allHaveTSConfig(args, plans) {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
@@ -308,26 +319,23 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			continue
 		}
-		if p.Entry {
-			if runs[p.Src] {
-				bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
-				bin.SetAttr("main", p.Src)
-				refs := p.Refs
-				if keepsLibrary[p.Src] {
-					// Why: two targets of one package cannot both compile the file.
-					bin.SetAttr("library", ":"+p.Name)
-					refs = nil
-					dropCompileSettings(args.File, bin)
-				} else {
-					bin.SetAttr("srcs", []string{p.Src})
-					setTSConfig(args.File, bin, tsconfig)
-				}
-				result.Gen = append(result.Gen, bin)
-				result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
+		if runs[p.Src] {
+			bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
+			bin.SetAttr("main", p.Src)
+			refs := p.Refs
+			if keepsLibrary[p.Src] {
+				bin.SetAttr("library", ":"+p.Name)
+				refs = nil
+				dropCompileSettings(args.File, bin)
+			} else {
+				bin.SetAttr("srcs", []string{p.Src})
+				setTSConfig(args.File, bin, tsconfig)
 			}
-			if !keepsLibrary[p.Src] && !yielded[p.Src] {
-				continue
-			}
+			result.Gen = append(result.Gen, bin)
+			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
+		}
+		if !IsDeclaration(p.Src) && !keepsLibrary[p.Src] && !yielded[p.Src] {
+			continue
 		}
 		r := rule.NewRule(libraryKind, p.Name)
 		if IsDeclaration(p.Src) {
@@ -350,22 +358,36 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return mergeStale(args, result, programs)
+	return mergeStale(args, result)
+}
+
+func compilesItsOwnWay(args language.GenerateArgs, r *rule.Rule, tsconfig string) bool {
+	if r == nil || r.Attr("srcs") == nil {
+		return false
+	}
+	return common.KeptAttr(r, "srcs") || slices.ContainsFunc([]string{"extends", "transpiler", "declaration", "tsconfig"}, func(attr string) bool {
+		if r.Attr(attr) == nil || common.OmittedDefault(r, attr) {
+			return false
+		}
+		return attr != "tsconfig" || common.KeptAttr(r, attr) || !usesGoneConfig(args, r) && !sameConfig(args, r.AttrString(attr), tsconfig)
+	})
+}
+
+func sameConfig(args language.GenerateArgs, written, generated string) bool {
+	from := label.New(args.Config.RepoName, args.Rel, "")
+	return written != "" && common.CanonicalLabel(from, written) == common.CanonicalLabel(from, cmp.Or(generated, common.RootTSConfig))
 }
 
 func dropCompileSettings(file *rule.File, bin *rule.Rule) {
 	if existing := common.ExistingRule(file, bin.Kind(), bin.Name()); existing != nil {
-		for _, attr := range []string{"tsconfig", "extends", "transpiler", "declaration"} {
-			if !common.KeptAttr(existing, attr) {
-				existing.DelAttr(attr)
-			}
-		}
+		existing.DelAttr("tsconfig")
+		existing.DelAttr("declaration")
 	}
 }
 
-func inBinary(file *rule.File, src string) bool {
+func listedBy(file *rule.File, src, kind string, counts func(*rule.Rule) bool) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == binaryKind && slices.Contains(common.LocalSources(file, r, "srcs"), src)
+		return r.Kind() == kind && counts(r) && slices.Contains(common.LocalSources(file, r, "srcs"), src)
 	})
 }
 
@@ -464,13 +486,19 @@ func importedEntries(rel string, plans []common.JSSource) map[string]bool {
 	return out
 }
 
-func runBy(file *rule.File, programs common.JSPrograms, r *rule.Rule) func(src string) bool {
-	return programs.RunBy(r, func(src string) bool {
-		return generatedBinary(r) && servesEntry(file, src)(r)
-	})
+func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool {
+		if !common.RunsMain(r, p.Src) {
+			return false
+		}
+		if r.Attr("library") != nil {
+			return r.Attr("srcs") == nil && common.IsLibraryLabel(file, libraryKind, p, r.AttrString("library"))
+		}
+		return IsEntryFile(p.Src) && (r.Attr("srcs") == nil || slices.Equal(r.AttrStrings("srcs"), []string{p.Src}))
+	}
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult, programs common.JSPrograms) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	if tsconfig := common.NearestTSConfig(args.Config, args.Rel); tsconfig != "" && args.File != nil {
 		for _, r := range args.File.Rules {
 			if _, managed := typescriptKinds[r.Kind()]; !managed || !usesGoneConfig(args, r) {
@@ -483,10 +511,11 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, prog
 		}
 	}
 	result = common.DropPackageWithoutManifest(args, typescriptKinds, result, packageKind, packageName)
-	return common.MergeStaleOwned(args, result, typescriptKinds, staleRules(args, programs))
+	return common.MergeStaleOwned(args, result, typescriptKinds, staleRules(args))
 }
 
-func staleRules(args language.GenerateArgs, programs common.JSPrograms) func(*rule.Rule) bool {
+func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
+	lost := common.LostProgram(args, typescriptKinds)
 	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case configKind:
@@ -496,18 +525,10 @@ func staleRules(args language.GenerateArgs, programs common.JSPrograms) func(*ru
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return generatedBinary(r) && !common.HasOwnMain(args, typescriptKinds, r, runBy(args.File, programs, r))
+			return lost(r)
 		}
 		return true
 	}
-}
-
-func generatedBinary(r *rule.Rule) bool {
-	target, ok := strings.CutSuffix(r.Name(), common.BinaryName(""))
-	if !ok || target == "" {
-		return false
-	}
-	return len(r.AttrStrings("srcs")) == 1 || r.AttrString("library") == ":"+target
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

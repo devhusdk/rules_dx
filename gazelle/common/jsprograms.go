@@ -62,32 +62,42 @@ func (n JSNaming) isProgram(args language.GenerateArgs, src string, content []by
 	return inPackageBin(args.Config, path.Join(args.Rel, src))
 }
 
-type JSPrograms struct {
-	naming   JSNaming
-	binaries map[string]string
-}
-
-func (n JSNaming) Programs(files []string, sources []JSSource) JSPrograms {
-	p := JSPrograms{naming: n, binaries: make(map[string]string, len(files))}
-	for _, file := range files {
-		p.binaries[file] = ""
+func compiledHere(args language.GenerateArgs, file string) bool {
+	name, local := LocalSource(args.Rel, file)
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	if !local {
+		return false
 	}
-	for _, source := range sources {
-		if source.Entry {
-			p.binaries[source.Src] = BinaryName(source.Name)
+	for source, compiled := range compiledExts {
+		if compiled == ext && sourceOnDisk(args.Dir, stem+source) {
+			return true
 		}
 	}
-	return p
+	return (ext == ".js" || ext == ".jsx") && sourceOnDisk(args.Dir, stem+".tsx")
 }
 
-func (p JSPrograms) RunBy(r *rule.Rule, asWritten func(src string) bool) func(src string) bool {
-	return func(src string) bool {
-		binary, onDisk := p.binaries[src]
-		if !onDisk && p.naming.CanRun(src) {
-			if target, err := p.naming.TargetName(src); err == nil {
-				binary = BinaryName(target)
-			}
-		}
-		return r != nil && binary == r.Name() && (p.naming.IsEntry(src) || asWritten(src))
+func JSBinaryHolder(args language.GenerateArgs, kind, binary, src string, manages func(*rule.Rule) bool) (holder *rule.Rule, covered bool) {
+	existing := ExistingRule(args.File, kind, binary)
+	if existing == nil || manages(existing) {
+		return nil, false
 	}
+	srcs := BinaryMain(args.File, existing)
+	if len(srcs) == 0 || slices.Contains(srcs, src) {
+		return nil, true
+	}
+	return hold(existing), false
+}
+
+func RunsMain(r *rule.Rule, src string) bool {
+	return r.Attr("main") == nil || r.AttrString("main") == src
+}
+
+func IsLibraryLabel(file *rule.File, libraryKind string, source JSSource, value string) bool {
+	if value == ":"+source.Name {
+		return true
+	}
+	return ExistingRule(file, libraryKind, source.Name) == nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		return r.Kind() == libraryKind && value == ":"+r.Name() && slices.Contains(r.AttrStrings("srcs"), source.Src)
+	})
 }

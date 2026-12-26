@@ -604,7 +604,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`, "main_bin.data": `[":cli",":main"]`}},
 				{Replace: `main = "cli.js"`, New: `main = "//x:made.js"`, Want: files{"main_bin.main": `"//x:made.js"`, "main_bin.data": `[":cli",":main"]`}},
 				{Replace: `main = "//x:made.js"`, New: `main = "src/main.js"`, Write: files{"src/main.js": "export {};\n"}, Want: files{"main_bin.main": `"src/main.js"`, "main_bin.data": `[":cli",":main"]`}},
-				{Remove: []string{"src/main.js"}, Want: files{"main_bin.main": `"src/main.js"`}},
+				{Remove: []string{"src/main.js"}, Want: files{"main_bin.main": `"main.js"`, "main_bin.data": `[":main"]`}},
 			},
 		},
 		{
@@ -620,7 +620,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n\njavascript_binary(\n    name = \"other_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin": "", "other_bin": "javascript_binary"}},
+				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin": "", "other_bin": ""}},
 			},
 		},
 		{
@@ -628,7 +628,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\", \":main\"],\n    args = [\"--port=1\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`, "main_bin.args": `["--port=1"]`}},
+				{Remove: []string{"cli.js"}, Refusal: lostMain("javascript", "javascript_binary", "main_bin", "cli.js"), Want: files{"main_bin.main": `"cli.js"`, "main_bin.args": `["--port=1"]`}},
 			},
 		},
 		{
@@ -689,14 +689,92 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		},
 		{
 			name: "an entry point that another file imports is compiled once", lang: "typescript",
-			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = \"main.ts\",\n    tsconfig = \"//x:tsconfig\",\n)\n",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = \"main.ts\",\n    tsconfig = \"//:tsconfig\",\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`}},
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`}},
 				{
 					Write: files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
 					Want:  files{"main.srcs": `["main.ts"]`, "main_bin.library": `":main"`, "main_bin.srcs": "", "main_bin.tsconfig": ""},
 				},
 				{Remove: []string{"use.ts"}, Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`}},
+			},
+		},
+		{
+			name: "an entry point with compile settings of its own keeps them when another file imports it", lang: "typescript",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = \"main.ts\",\n    tsconfig = \"//x:tsconfig\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`}},
+				{
+					Write: files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
+					Want:  files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`},
+				},
+				{Replace: "tsconfig = \"//x:tsconfig\"", New: "transpiler = \"tsc\"", Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`, "main_bin.transpiler": `"tsc"`}},
+			},
+		},
+		{
+			name: "a written binary of a program keeps its compile settings", lang: "typescript",
+			build: "typescript_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.ts\"],\n    declaration = False,\n    extends = \"//x:base\",\n    transpiler = \"//x:swc\",\n    tsconfig = \"//x:custom\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"},
+					Want:  files{"tool": "", "tool_bin.srcs": `["tool.ts"]`, "tool_bin.library": "", "tool_bin.declaration": "False", "tool_bin.extends": `"//x:base"`, "tool_bin.transpiler": `"//x:swc"`, "tool_bin.tsconfig": `"//x:custom"`},
+				},
+			},
+		},
+		{
+			name: "a program in a kept library of another name runs from it", lang: "typescript",
+			build: "typescript_library(\n    name = \"lib\",\n    srcs = [\n        \"tool.ts\",  # keep\n    ],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"}, Want: files{"tool": "", "lib.srcs": `["tool.ts",#keep]`, "tool_bin.library": `":lib"`, "tool_bin.main": `"tool.ts"`}},
+				{Remove: []string{"tool.ts"}, Want: files{"lib": "typescript_library", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a program in a kept library of another name runs from it", lang: "javascript",
+			build: "javascript_library(\n    name = \"lib\",\n    srcs = [\n        \"tool.js\",  # keep\n    ],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"tool": "", "lib.srcs": `["tool.js",#keep]`, "tool_bin.data": `[":lib"]`, "tool_bin.main": `"tool.js"`}},
+				{Remove: []string{"tool.js"}, Want: files{"lib": "javascript_library", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a renamed binary stays until its program goes", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"serve.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "serve.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "serve_bin": ""}},
+				{Write: files{"serve.ts": "export const s = 1;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": ""}},
+				{Write: files{"use.ts": "import { s } from \"./serve\";\nexport const t = s;\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve": "", "use": "typescript_library"}},
+				{Remove: []string{"serve.ts"}, Want: files{"server": "", "use": "typescript_library"}},
+			},
+		},
+		{
+			name: "an imported program that a binary compiles gets no library", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"main.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n", "use.ts": "import { a } from \"./main\";\nexport const b = a;\n"}, Want: files{"server.srcs": `["main.ts"]`, "main": "", "main_bin": "", "use": "typescript_library"}},
+			},
+		},
+		{
+			name: "a written library of a file that a binary compiles stays", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"serve.ts\"],\n)\n\ntypescript_library(\n    name = \"serve\",\n    srcs = [\"serve.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "serve.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["serve.ts"]`, "serve.srcs": `["serve.ts"]`, "serve_bin": ""}},
+			},
+		},
+		{
+			name: "a binary with a glob outlives its program", lang: "typescript",
+			build: "typescript_binary(\n    name = \"tool_bin\",\n    srcs = glob([\"*.ts\"]),\n    main = \"tool.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "util.ts": "export {};\n"}, Want: files{"tool_bin.srcs": `glob(["*.ts"])`, "tool": "", "util": ""}},
+				{Remove: []string{"tool.ts"}, Refusal: lostMain("typescript", "typescript_binary", "tool_bin", "tool.ts"), Want: files{"tool_bin.srcs": `glob(["*.ts"])`}},
+			},
+		},
+		{
+			name: "a binary of a file that TypeScript compiles stays", lang: "javascript",
+			build: "typescript_library(\n    name = \"lib\",\n    srcs = [\"tool.ts\"],\n)\n\njavascript_binary(\n    name = \"tool_bin\",\n    data = [\":lib\"],\n    main = \"tool.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.ts": "export {};\n"}, Want: files{"tool_bin.main": `"tool.js"`, "tool_bin.data": `[":lib"]`}},
+				{Remove: []string{"tool.ts"}, Want: files{"tool_bin": ""}},
 			},
 		},
 		{
@@ -710,7 +788,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "a changed binary of a program stays as written", lang: "typescript",
 			build: "typescript_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.ts\", \"util.ts\"],\n    main = \"tool.ts\",\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "util.ts": "export {};\n"}, Want: files{"tool_bin.srcs": `["tool.ts","util.ts"]`}},
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "util.ts": "export {};\n"}, Want: files{"tool_bin.srcs": `["tool.ts","util.ts"]`, "tool": "", "util": ""}},
 			},
 		},
 		{
@@ -974,7 +1052,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			build: "# Used by release.sh\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n",
 			steps: []fixture.Step{
 				{Write: files{"cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
-				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`}},
+				{Remove: []string{"cli.js"}, Refusal: lostMain("javascript", "javascript_binary", "main_bin", "cli.js"), Want: files{"main_bin.main": `"cli.js"`}},
 			},
 		},
 		{
@@ -1070,7 +1148,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n", "cli.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": `"cli.ts"`}},
 				{Replace: `main = "cli.ts"`, New: `visibility = []`, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
-				{Remove: []string{"cli.ts"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
+				{Remove: []string{"cli.ts"}, Refusal: lostMain("typescript", "typescript_binary", "main_bin", "cli.ts"), Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
 			},
 		},
 		{

@@ -1,7 +1,7 @@
 """Unit tests for the data of @dx_langs."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":lang_data.bzl", "core_families", "core_families_error", "lock_files", "names_error", "starlark_langs", "with_defaults")
+load(":lang_data.bzl", "cc_langs", "core_families", "core_families_error", "lock_files", "names_error", "starlark_langs", "with_defaults")
 
 visibility("private")
 
@@ -63,6 +63,11 @@ def lang_data_tests(name):
                 "langs_are_keyed_by_name_with_the_keys_starlark_reads",
                 starlark_langs({"dir": {"$schema": "s", "depcheck": "python", "name": "py", "platforms": ["linux_x86_64"], "rule_files": ["@r//:py.bzl"], "title": "Py"}}),
                 {"py": {"platforms": ["linux_x86_64"], "rule_files": ["@r//:py.bzl"], "title": "Py"}},
+            ),
+            expect_equal(
+                "a_language_needs_cc_only_when_its_manifest_says_so",
+                cc_langs({"dir": {"name": "c", "setup": {"cc_toolchains": True}}, "go": {"name": "go", "setup": {}}, "java": {"name": "java"}}),
+                {"c": True, "go": False, "java": False},
             ),
             expect_equal(
                 "lock_files_come_from_hubs_and_both_lock_keys",

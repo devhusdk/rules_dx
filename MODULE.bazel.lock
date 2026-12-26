@@ -856,11 +856,12 @@
     },
     "@@rules_flutter+//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "uNdss1cdZXzsMOR5+ToSO1zUinBCMljuN/UVF7KzD2Y=",
+        "bzlTransitiveDigest": "aO7pEepxvWCRCHOAWV4rOVYA+lGco+zV6cNXinGQT5Q=",
         "usagesDigest": "vR/jMlLkEgrAy3URWLQ7PAcbL4OgGyU6d8mNgtUMuIg=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",
           "REPO_MAPPING:,dx_lang_settings +dx_lang_settings+dx_lang_settings",
+          "REPO_MAPPING:,dx_langs +dx_langs+dx_langs",
           "REPO_MAPPING:apple_support+,bazel_features bazel_features+",
           "REPO_MAPPING:apple_support+,bazel_skylib bazel_skylib+",
           "REPO_MAPPING:apple_support+,platforms platforms",

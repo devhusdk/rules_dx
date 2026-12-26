@@ -1,6 +1,7 @@
 package ownership
 
 import (
+	"bytes"
 	_ "embed"
 	"io/fs"
 	"os"
@@ -39,10 +40,21 @@ func isShell(name string) bool { return isLeftover("shell")(name) || !strings.Co
 
 const starlarkKind = "starlark_library"
 
+var isHTML = isLeftover("html")
+
+var templateTags = [][]byte{[]byte("{{"), []byte("{%"), []byte("<%")}
+
+func hasTemplateTag(text []byte) bool {
+	return slices.ContainsFunc(templateTags, func(tag []byte) bool { return bytes.Contains(text, tag) })
+}
+
 var corpusFamilies = []family{
-	{kind: "html_template_library", target: "html_template_files", defs: "core:defs.bzl", isSource: isHTMLTemplate},
-	{kind: "xml_library", target: "xml_files", defs: "core:defs.bzl", isSource: hasExtension("xml")},
-	{kind: "yaml_library", target: "yaml_files", defs: "core:defs.bzl", isSource: isYAML, schemas: true},
+	{kind: "css_library", target: "css_files", defs: "core:defs.bzl", isSource: isLeftover("css")},
+	{kind: "graphql_library", target: "graphql_files", defs: "core:defs.bzl", isSource: isLeftover("graphql")},
+	{kind: "html_library", target: "html_files", defs: "core:defs.bzl", isSource: isHTML, sniff: func(page []byte) bool { return !hasTemplateTag(page) }, sniffAll: true},
+	{kind: "html_template_library", target: "html_template_files", defs: "core:defs.bzl", isSource: isHTMLTemplate, isCertain: func(name string) bool { return !isHTML(name) }, sniff: hasTemplateTag, sniffAll: true},
+	{kind: "xml_library", target: "xml_files", defs: "core:defs.bzl", isSource: hasExtension("xml"), topOfCorpus: true},
+	{kind: "yaml_library", target: "yaml_files", defs: "core:defs.bzl", isSource: isYAML, schemas: true, topOfCorpus: true},
 }
 
 var leftoverFamilies = slices.Concat([]family{
@@ -61,15 +73,15 @@ type leftovers struct {
 	kinds    map[string]rule.KindInfo
 	rep      common.Reporter
 	families []family
-	nested   bool
+	corpus   bool
 	ignored  *common.IgnoredDirs
 	locks    map[string]bool
 }
 
 func newLeftovers(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *leftovers {
-	l := &leftovers{args: args, kinds: kinds, rep: rep, families: leftoverFamilies, nested: true}
-	if common.CorpusEnabled(args.Config) {
-		l.families, l.nested = corpusFamilies, false
+	l := &leftovers{args: args, kinds: kinds, rep: rep, families: leftoverFamilies, corpus: common.CorpusEnabled(args.Config)}
+	if l.corpus {
+		l.families = corpusFamilies
 	}
 	l.ignored = common.Cached(args.Config, "bazelignored", "", func() *common.IgnoredDirs {
 		return common.BazelIgnored(args.Config, languageName, rep.Fail)
@@ -94,7 +106,7 @@ func (l *leftovers) rules(entries *common.Entries) ([]*rule.Rule, []common.Claim
 		var srcs, open []string
 		for _, name := range free {
 			switch {
-			case !f.matches(name, heads):
+			case !l.reaches(f, name) || !f.matches(name, heads):
 			case f.besideUpstream && owners.OnlyUpstream(name):
 				srcs = append(srcs, name)
 			default:
@@ -143,9 +155,6 @@ func (l *leftovers) buildFile() string {
 
 func (l *leftovers) files() []string {
 	files := slices.DeleteFunc(slices.Clone(l.args.RegularFiles), func(name string) bool { return strings.Contains(name, "/") })
-	if !l.nested {
-		return files
-	}
 	err := common.WalkDir(l.args.Config, l.args.Rel, func(rel string, d fs.DirEntry, err error) error {
 		name := strings.TrimPrefix(strings.TrimPrefix(rel, l.args.Rel), "/")
 		switch {
@@ -162,6 +171,10 @@ func (l *leftovers) files() []string {
 		common.NoteSkipped(languageName, l.args.Rel, err)
 	}
 	return files
+}
+
+func (l *leftovers) reaches(f family, name string) bool {
+	return !l.corpus || !f.topOfCorpus || !strings.Contains(name, "/")
 }
 
 func (l *leftovers) closed(rel string) bool {
@@ -204,7 +217,7 @@ func (l *leftovers) linked(name string) bool {
 
 func (l *leftovers) couldWrite(f family, entry string) bool {
 	name, local := common.LocalSource(l.args.Rel, entry)
-	if !local || !f.isSource(path.Base(name)) || !l.nested && strings.Contains(name, "/") {
+	if !local || !f.isSource(path.Base(name)) || !l.reaches(f, name) {
 		return false
 	}
 	if l.excludedAnywhere(name) {

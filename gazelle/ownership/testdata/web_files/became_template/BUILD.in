@@ -1,0 +1,7 @@
+load("@rules_dx//core:defs.bzl", "html_library")
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    visibility = ["//visibility:public"],
+)

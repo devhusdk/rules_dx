@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//mdx:defs.bzl", "mdx_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_library")
@@ -30,5 +30,11 @@ typescript_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["app.css"],
     visibility = ["//visibility:public"],
 )

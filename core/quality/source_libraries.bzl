@@ -25,9 +25,15 @@ SOURCE_EXTENSIONS = {
 def _extensions(family):
     return [extension.removeprefix(".") for extension in CORE_FAMILIES[family]["file_extensions"]]
 
+_CSS_EXTENSIONS = ["css"]
+
 _JSON_EXTENSIONS = ["json"]
 
 _JSONC_EXTENSIONS = ["jsonc"]
+
+_JSON5_EXTENSIONS = ["json5"]
+
+_CSS_VARIANTS = {"less": ["less"], "scss": ["scss"]}
 
 _TOML_EXTENSIONS = ["toml"]
 
@@ -35,11 +41,12 @@ def _suffixes(extensions):
     return {"names": [], "suffixes": ["." + extension for extension in extensions]}
 
 LEFTOVER_NAMES = {
-    "json": _suffixes(_JSON_EXTENSIONS + _JSONC_EXTENSIONS),
+    "css": _suffixes(_CSS_EXTENSIONS + [extension for extensions in _CSS_VARIANTS.values() for extension in extensions]),
+    "json": _suffixes(_JSON_EXTENSIONS + _JSON5_EXTENSIONS + _JSONC_EXTENSIONS),
     "toml": _suffixes(_TOML_EXTENSIONS),
 } | {
     family: _suffixes(_extensions(family))
-    for family in ["markdown", "shell"]
+    for family in ["graphql", "html", "markdown", "shell"]
 } | {
     family: NAMED_SOURCE_CLASSES[family]
     for family in ["go_module", "starlark"]
@@ -52,6 +59,7 @@ def shell_name_error(basename):
         return ""
     return "'%s' is not a shell file name; accepted names: %s, a name without an extension" % (basename, ", ".join(["*" + suffix for suffix in suffixes]))
 
+css_library = dx_source_library("css", _CSS_EXTENSIONS, "CSS, SCSS and Less", variants = _CSS_VARIANTS)
 cue_library = dx_source_library("cue", SOURCE_EXTENSIONS["cue"], "CUE")
 gherkin_library = dx_source_library("gherkin", SOURCE_EXTENSIONS["gherkin"], "Gherkin")
 go_module_library = named_source_library(
@@ -59,8 +67,10 @@ go_module_library = named_source_library(
     doc = "Owns the go.mod files of one package for dx quality.",
     srcs_doc = "go.mod files of this package.",
 )
+graphql_library = dx_source_library("graphql", _extensions("graphql"), "GraphQL")
+html_library = dx_source_library("html", _extensions("html"), "HTML")
 html_template_library = dx_source_library("html_template", SOURCE_EXTENSIONS["html_template"], "HTML template")
-json_library = dx_source_library("json", _JSON_EXTENSIONS, "JSON", schemas = True, variants = {"jsonc": _JSONC_EXTENSIONS})
+json_library = dx_source_library("json", _JSON_EXTENSIONS, "JSON", schemas = True, variants = {"json5": _JSON5_EXTENSIONS, "jsonc": _JSONC_EXTENSIONS})
 jsonnet_library = dx_source_library("jsonnet", SOURCE_EXTENSIONS["jsonnet"], "Jsonnet")
 jupyter_library = dx_source_library("jupyter", SOURCE_EXTENSIONS["jupyter"], "Jupyter notebook")
 latex_library = dx_source_library("latex", SOURCE_EXTENSIONS["latex"], "LaTeX")

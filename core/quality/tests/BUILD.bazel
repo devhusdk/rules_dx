@@ -25,7 +25,7 @@ load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:settings_tests.bzl", "settings_unit_tests")
 load("//core/quality:skip_notes_tests.bzl", "skip_notes_unit_tests")
-load("//core/quality:sources_tests.bzl", "links_unit_tests", "schema_library_analysis_tests", "sources_registry_tests", "workflow_class_analysis_test")
+load("//core/quality:sources_tests.bzl", "file_class_analysis_tests", "links_unit_tests", "schema_library_analysis_tests", "sources_registry_tests")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
 load("//core/quality:unavailable_tool_tests.bzl", "unavailable_tool_tests")
@@ -185,8 +185,8 @@ sources_registry_tests(name = "sources_registry")
 
 links_unit_tests(name = "links_unit")
 
-workflow_class_analysis_test(
-    name = "workflow_class_analysis_test",
+file_class_analysis_tests(
+    name = "file_class_analysis",
     size = "small",
 )
 

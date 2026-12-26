@@ -328,25 +328,45 @@ def links_unit_tests(name):
         ],
     )
 
-def _workflow_classes_impl(env, target):
-    asserts.equals(
-        env,
-        {
-            "github_workflow": [".github/workflows/dx-update.yml"],
-            "yaml": ["core/quality/testdata/file_libraries/.github/workflows/nested.yaml", ".github/actions/setup-check/action.yml"],
-        },
-        {name: [f.short_path for f in files.to_list()] for name, files in target[QualitySourcesInfo].direct_sources.items()},
-    )
+def _classes_test(classes):
+    def _impl(env, target):
+        asserts.equals(
+            env,
+            classes,
+            {name: [f.short_path for f in files.to_list()] for name, files in target[QualitySourcesInfo].direct_sources.items()},
+        )
 
-_workflow_classes_test = target_test(_workflow_classes_impl)
+    return target_test(_impl)
 
-def workflow_class_analysis_test(name, **kwargs):
-    """Tests that yaml_library gives only the files of the root workflow folder the workflow class."""
-    _workflow_classes_test(
-        name = name,
-        target_under_test = "//core/quality/testdata/file_libraries:workflows",
-        **kwargs,
-    )
+_FILE_LIBRARIES = "core/quality/testdata/file_libraries"
+
+_css_classes_test = _classes_test({name: ["%s/clean.%s" % (_FILE_LIBRARIES, name)] for name in ["css", "less", "scss"]})
+
+_graphql_classes_test = _classes_test({"graphql": ["%s/clean.%s" % (_FILE_LIBRARIES, extension) for extension in ["gql", "graphql"]]})
+
+_html_classes_test = _classes_test({"html": ["%s/clean.%s" % (_FILE_LIBRARIES, extension) for extension in ["htm", "html"]]})
+
+_json_classes_test = _classes_test({name: ["%s/clean.%s" % (_FILE_LIBRARIES, name)] for name in ["json", "json5", "jsonc"]})
+
+_workflow_classes_test = _classes_test({
+    "github_workflow": [".github/workflows/dx-update.yml"],
+    "yaml": [_FILE_LIBRARIES + "/.github/workflows/nested.yaml", ".github/actions/setup-check/action.yml"],
+})
+
+def file_class_analysis_tests(name, **kwargs):
+    """Tests the class each file library gives its files; only the files of the root workflow folder are workflows."""
+    for target, test in {
+        "css_clean": _css_classes_test,
+        "graphql_clean": _graphql_classes_test,
+        "html_clean": _html_classes_test,
+        "json_clean": _json_classes_test,
+        "workflows": _workflow_classes_test,
+    }.items():
+        test(
+            name = "%s_%s" % (name, target),
+            target_under_test = "//%s:%s" % (_FILE_LIBRARIES, target),
+            **kwargs,
+        )
 
 def _schema_library_test(classes, unchecked = [], owns_outputs = True):
     def _impl(env, target):

@@ -1,7 +1,7 @@
 """Rules that run the quality checks of one target, for the languages to declare next to it."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:real_core.bzl", "real_make_bundle_aspect", "real_merged_output_groups")
+load("//core/quality:real_core.bzl", "DxCheckToolsInfo", "real_make_bundle_aspect", "real_merged_output_groups")
 
 visibility(["//core/...", "//deploy/...", "//tools/coverage/..."] + ["//" + lang + "/..." for lang in LANGS])
 
@@ -12,7 +12,8 @@ def dx_check_aspect(kind, members):
 def _check_impl(ctx):
     target = ctx.attr.target
     checked = [target[OutputGroupInfo]] if OutputGroupInfo in target else []
-    return [DefaultInfo(), OutputGroupInfo(**real_merged_output_groups(checked))]
+    tools = [target[DxCheckToolsInfo]] if DxCheckToolsInfo in target else []
+    return [DefaultInfo(), OutputGroupInfo(**real_merged_output_groups(checked))] + tools
 
 def dx_check_rule(kind, check_aspect):
     """Makes the rule whose targets give the results of check_aspect on another target."""

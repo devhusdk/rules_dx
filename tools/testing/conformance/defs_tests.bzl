@@ -1,12 +1,19 @@
 """Tests for the conformance suite definitions."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":defs.bzl", "empty_error", "identical_error", "identical_targets", "quality_config")
+load(":defs.bzl", "check_targets_error", "empty_error", "identical_error", "identical_targets", "quality_config")
 
 visibility("private")
 
+_QUALITY = {"clean": ":conformance", "lint_dirty": ":lint_dirty"}
+
 def _checks():
     return [
+        expect_equal("fixtures without check targets pass", check_targets_error(_QUALITY, {"clean": ["manual"], "lint_dirty": None}), ""),
+        expect_equal("fixtures with check targets pass", check_targets_error(_QUALITY, {"clean": ["dx-has-checks"], "lint_dirty": ["dx-has-checks", "manual"]}), ""),
+        expect_equal("a clean fixture below the suite fails", check_targets_error(_QUALITY, {"clean": None, "lint_dirty": []}), "declare the clean fixture :conformance in this package, above the suite, which reads from it whether the language has check targets"),
+        expect_equal("a dirty fixture below the suite fails", check_targets_error(_QUALITY, {"clean": ["dx-has-checks"], "lint_dirty": None}), "declare the lint_dirty fixture :lint_dirty in this package, above the suite, which tests its check targets"),
+        expect_equal("a dirty fixture without check targets fails", check_targets_error(_QUALITY, {"clean": ["dx-has-checks"], "lint_dirty": []}), "the lint_dirty fixture :lint_dirty has no check targets, but the clean fixture has; declare it with a macro that passes checks"),
         expect_equal("string config covers lint", quality_config("haskell", "lint"), "shared"),
         expect_equal("string config covers format", quality_config("haskell", "format"), "shared"),
         expect_equal("per-kind config sets lint", quality_config("scala", "lint"), "shared"),

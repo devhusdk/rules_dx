@@ -67,7 +67,6 @@ dx_conformance_suite(
     },
     passing_test = ":conformance",
     quality = {
-        "check_targets": True,
         "clean": ":conformance",
         "lint_dirty": ":lint_dirty",
         "lint_line": 6,

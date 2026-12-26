@@ -59,7 +59,6 @@ module_srcs(
 real_source_target(
     name = "corpus_sources",
     links = [
-        "//android/tests/fixtures/adopt_android:README.md",
         "//platforms:README.md",
     ],
     markdown_srcs = ["README.md"],
@@ -67,13 +66,6 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
-        "//android/tests/fixtures/android_library:BUILD.bazel",
-        "//android/tests/fixtures/android_library:android_library_tests.bzl",
-        "//android/tests/fixtures/consumer_android:BUILD.bazel",
-        "//android/tests/fixtures/rust_starter:BUILD.bazel",
-        "//android/tests/fixtures/testonly_apk:BUILD.bazel",
-        "//android/tests:aar_import_tests.bzl",
-        "//android/tests:ndk_runtime_libs_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__subpackages__"],

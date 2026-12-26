@@ -1,4 +1,5 @@
+---
+allowBuilds: {}
 packages:
   - .
   - registry
-allowBuilds: {}

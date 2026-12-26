@@ -9,12 +9,13 @@ load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_inputs", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript:defs.bzl", "javascript_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
+load("//javascript/private/quality:checks.bzl", "WEB_CHECKS")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
@@ -178,6 +179,7 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
     dx_declare_library(
         _typescript_library_forward,
         name = name,
+        checks = WEB_CHECKS,
         upstream = name + "_upstream",
         srcs = list(srcs or []),
         visibility = visibility,
@@ -287,8 +289,10 @@ def typescript_binary(name, *, srcs = None, main = None, library = None, deps = 
         name = name + "_upstream",
         **upstream_kwargs,
     )
-    _typescript_binary_forward(
+    dx_declare_checked(
+        _typescript_binary_forward,
         name = name,
+        checks = WEB_CHECKS,
         upstream = name + "_upstream",
         srcs = srcs,
         ts_project = name + "_ts_upstream" if library == None else None,
@@ -357,7 +361,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + list(deps or []) + list(data or []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
+    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, checks = WEB_CHECKS, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
 
 def typescript_entry_rejection(rule, main):
     """Returns the rejection for an entry that is not a .ts, .mts or .cts file of the package, or None."""
@@ -444,4 +448,4 @@ def typescript_playwright_test(name, *, srcs, config, node_modules = ROOT_NODE_M
         "no_copy_to_bin": _PLAYWRIGHT_BROWSER,
     }
     a = node_test_wrap_args(name, srcs, upstream_data, package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, _js_test, _playwright_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, _js_test, _playwright_test, None, visibility = visibility, checks = WEB_CHECKS, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)

@@ -3,10 +3,11 @@
 load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWasmBindgenInfo")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:resources.bzl", "dx_bundler_resources")
-load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "display_label")
 load("//deploy/private:validate_resources.bzl", "resource_mapping_error", "resource_path_error")
+load("//javascript/private/quality:checks.bzl", "WEB_CHECKS")
 
 visibility(["//..."])
 
@@ -151,8 +152,10 @@ _javascript_web_app = rule(
 
 def javascript_web_app(name, html, bindgen, assets = None, threads = False, visibility = None, **kwargs):
     """Stages one relocatable browser directory from HTML, bindgen, and assets."""
-    _javascript_web_app(
+    dx_declare_checked(
+        _javascript_web_app,
         name = name,
+        checks = WEB_CHECKS,
         html = html,
         bindgen = bindgen,
         assets = assets or {},

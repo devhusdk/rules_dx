@@ -709,6 +709,34 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a binary that names its program as a label covers it", lang: "javascript",
+			build: "javascript_binary(\n    name = \"server\",\n    data = [\":tool\"],\n    main = \":tool.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"tool": "javascript_library", "server.main": `":tool.js"`, "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a binary of a file that is no program stays", lang: "javascript",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"tool_bin.main": `"tool.js"`}},
+				{Write: files{"tool.js": "export {};\n"}, Want: files{"tool": "javascript_library", "tool_bin.main": `"tool.js"`}},
+			},
+		},
+		{
+			name: "a binary that names its program as a label covers it", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\":tool.ts\"],\n    main = \":tool.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"}, Want: files{"server.main": `":tool.ts"`, "tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a binary of a file that is no program stays", lang: "typescript",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"}, Want: files{"tool_bin.library": `":tool"`}},
+				{Write: files{"tool.ts": "export {};\n"}, Want: files{"tool": "typescript_library", "tool_bin.library": `":tool"`}},
+			},
+		},
+		{
 			name: "a source goes beside a macro that writes other files", lang: "javascript",
 			build: "load(\"//x:defs.bzl\", \"bundle\")\n\nbundle(name = \"b\")\n",
 			steps: []fixture.Step{

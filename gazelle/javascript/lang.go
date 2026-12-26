@@ -268,7 +268,7 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 			kind = testKind
 		}
 		binary := common.BinaryName(p.Name)
-		p.Entry = p.Entry && !common.CoveredBinary(args.File, binaryKind, binary, servesEntry(p.Src))
+		p.Entry = p.Entry && !common.CoveredBinary(args.File, binaryKind, binary, servesEntry(args.File, p.Src))
 		claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
 		if p.Entry {
 			existing := common.ExistingRule(args.File, binaryKind, binary)
@@ -335,8 +335,8 @@ func hasTypeScript(files []string) bool {
 	return false
 }
 
-func servesEntry(entry string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool { return r.AttrString("main") == entry }
+func servesEntry(file *rule.File, entry string) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool { return slices.Contains(common.LocalSources(file, r, "main"), entry) }
 }
 
 func runBy(programs common.JSPrograms, r *rule.Rule) func(src string) bool {

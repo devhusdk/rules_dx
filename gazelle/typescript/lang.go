@@ -234,11 +234,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	holders := make(map[string]*rule.Rule)
 	for _, p := range plans {
 		binary := common.BinaryName(p.Name)
-		if !p.Entry || common.CoveredBinary(args.File, binaryKind, binary, servesEntry(p.Src)) {
+		if !p.Entry || common.CoveredBinary(args.File, binaryKind, binary, servesEntry(args.File, p.Src)) {
 			continue
 		}
 		existing := common.ExistingRule(args.File, binaryKind, binary)
-		holder, covered := common.OwnMain(args, typescriptKinds, existing, p.Src, runBy(programs, existing))
+		holder, covered := common.OwnMain(args, typescriptKinds, existing, p.Src, runBy(args.File, programs, existing))
 		if runs[p.Src] = !covered; !covered {
 			holders[p.Src] = cmp.Or(holder, common.RunsOther(args, binaryKind, binary, p.Src))
 		}
@@ -365,7 +365,7 @@ func dropCompileSettings(file *rule.File, bin *rule.Rule) {
 
 func inBinary(file *rule.File, src string) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == binaryKind && slices.Contains(r.AttrStrings("srcs"), src)
+		return r.Kind() == binaryKind && slices.Contains(common.LocalSources(file, r, "srcs"), src)
 	})
 }
 
@@ -442,16 +442,8 @@ func allHaveTSConfig(args language.GenerateArgs, plans []common.JSSource) bool {
 	return true
 }
 
-func servesEntry(entry string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool {
-		main := r.AttrString("main")
-		if main == "" {
-			if srcs := r.AttrStrings("srcs"); len(srcs) == 1 {
-				main = srcs[0]
-			}
-		}
-		return main == entry
-	}
+func servesEntry(file *rule.File, entry string) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool { return slices.Equal(common.BinaryMain(file, r), []string{entry}) }
 }
 
 func importedEntries(rel string, plans []common.JSSource) map[string]bool {
@@ -472,9 +464,9 @@ func importedEntries(rel string, plans []common.JSSource) map[string]bool {
 	return out
 }
 
-func runBy(programs common.JSPrograms, r *rule.Rule) func(src string) bool {
+func runBy(file *rule.File, programs common.JSPrograms, r *rule.Rule) func(src string) bool {
 	return programs.RunBy(r, func(src string) bool {
-		return generatedBinary(r) && servesEntry(src)(r)
+		return generatedBinary(r) && servesEntry(file, src)(r)
 	})
 }
 
@@ -504,7 +496,7 @@ func staleRules(args language.GenerateArgs, programs common.JSPrograms) func(*ru
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return generatedBinary(r) && !common.HasOwnMain(args, typescriptKinds, r, runBy(programs, r))
+			return generatedBinary(r) && !common.HasOwnMain(args, typescriptKinds, r, runBy(args.File, programs, r))
 		}
 		return true
 	}

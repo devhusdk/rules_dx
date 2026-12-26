@@ -85,9 +85,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Test: func(src string) (common.PlannedRule, error) {
 			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)
 		},
-		Programs: func() ([]common.PlannedRule, error) {
-			programs, err := packagePrograms(args)
-			return planPrograms(args, programs), err
+		Programs: func() (common.ProgramPlan, error) {
+			programs, err := findPrograms(args)
+			return common.ProgramPlan{Kind: BinaryKind, Rules: programs.plan(), Stale: programs.stale}, err
 		},
 	})
 }

@@ -30,12 +30,18 @@ func PlanTest(kind, src string, targetName func(src string) (string, error), par
 	return PlanSources(kind, name, src, []string{src}, parse), nil
 }
 
+type ProgramPlan struct {
+	Kind  string
+	Rules []PlannedRule
+	Stale func(*rule.Rule) bool
+}
+
 type PackagePlan struct {
 	Language  string
 	Sources   func() (srcs, tests []string, err error)
 	Libraries func(libName string, srcs []string) []PlannedRule
 	Test      func(src string) (PlannedRule, error)
-	Programs  func() ([]PlannedRule, error)
+	Programs  func() (ProgramPlan, error)
 }
 
 func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter, plan PackagePlan) language.GenerateResult {
@@ -47,14 +53,24 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if err != nil {
 		return fail(err)
 	}
-	var programs []PlannedRule
+	var written ProgramPlan
 	if plan.Programs != nil {
-		if programs, err = plan.Programs(); err != nil {
+		if written, err = plan.Programs(); err != nil {
 			return fail(err)
 		}
 	}
+	programs := written.Rules
+	owns := func(libName string) func(*rule.Rule) bool {
+		byName := OwnsByName(args, libName)
+		return func(r *rule.Rule) bool {
+			if written.Stale != nil && r.Kind() == written.Kind {
+				return written.Stale(r)
+			}
+			return byName(r)
+		}
+	}
 	if len(srcs) == 0 && len(tests) == 0 && len(programs) == 0 {
-		return MergeStaleOwned(args, language.GenerateResult{}, kinds, OwnsByName(args, ""))
+		return MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(""))
 	}
 	libName, err := PackageTargetName(args)
 	if err != nil {
@@ -78,7 +94,7 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	for _, p := range programs {
 		claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind(), Holder: p.Holder, Sole: true, Yield: func() { yielded[p.Source] = true }})
 	}
-	left := WithoutStale(args, kinds, OwnsByName(args, libName))
+	left := WithoutStale(args, kinds, owns(libName))
 	if claimErr := CheckClaims(left.File, args.OtherGen, YieldClaims(left, plan.Language, claimants)); claimErr != nil {
 		return fail(claimErr)
 	}
@@ -92,5 +108,5 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		return language.GenerateResult{}
 	}
 	MarkFixtureTestonly(args, result.Gen...)
-	return MergeStaleOwned(args, result, kinds, OwnsByName(args, libName))
+	return MergeStaleOwned(args, result, kinds, owns(libName))
 }

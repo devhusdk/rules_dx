@@ -5,15 +5,16 @@ load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
-load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test", "dx_public_tags")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:platform.bzl", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
+load("//erlang/private/quality:checks.bzl", "ERLANG_CHECKS")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
 load(":app.bzl", _erlang_app = "erlang_app", _erlang_test_app = "erlang_test_app")
 load(":compile.bzl", "DEFAULT_TEST_ERLC_OPTS", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts", _module_name = "module_name")
@@ -243,6 +244,7 @@ def _declare_app(upstream_macro, defaults, name, testonly, visibility, kwargs):
     dx_declare_library(
         _erlang_app_forward,
         name = name,
+        checks = ERLANG_CHECKS,
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
@@ -340,7 +342,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         copts = copts,
         alwayslink = True,
         visibility = ["//visibility:private"],
-        **{key: value for key, value in kwargs.items() if key != "platforms"},
+        **({key: value for key, value in kwargs.items() if key != "platforms"} | {"tags": dx_public_tags(name, tags)}),
     )
     _cc_binary(
         name = so_name,
@@ -482,7 +484,7 @@ def erlang_bytecode(name, srcs, visibility = None, **kwargs):
         visibility = ["//visibility:private"],
     )
     kwargs["erlc_opts"] = ":" + name + "_erlc_opts"
-    dx_wrap(name, _erlang_bytecode, _erlang_bytecode_forward, srcs, visibility = visibility, **kwargs)
+    dx_wrap(name, _erlang_bytecode, _erlang_bytecode_forward, srcs, checks = ERLANG_CHECKS, visibility = visibility, **kwargs)
 
 def erlang_escript_archive(name, visibility = None, **kwargs):
     """Packs srcs, hdrs, beam and app into an escript archive that runs on the resolved OTP runtime."""
@@ -490,8 +492,10 @@ def erlang_escript_archive(name, visibility = None, **kwargs):
     srcs = kwargs.get("srcs", [])
     data = kwargs.pop("data", None)
     _escript_archive(name = name + "_upstream", **dx_binary_upstream_kwargs(kwargs, srcs))
-    _escript_binary(
+    dx_declare_checked(
+        _escript_binary,
         name = name,
+        checks = ERLANG_CHECKS,
         upstream = ":" + name + "_upstream",
         apps = [kwargs["app"]] if kwargs.get("app") else [],
         srcs = srcs,
@@ -551,8 +555,10 @@ def _test(upstream_rule, name, srcs, app, visibility, kwargs, data = []):
         compiled_suites = compiled,
         **(upstream | {"data": data + (upstream.get("data") or []), "deps": deps}),
     )
-    _erlang_forward_test(
+    dx_declare_checked(
+        _erlang_forward_test,
         name = name,
+        checks = ERLANG_CHECKS,
         testonly = True,
         upstream = ":" + name + "_upstream",
         srcs = srcs,

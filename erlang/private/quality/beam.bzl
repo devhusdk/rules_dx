@@ -2,7 +2,7 @@
 
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
 load("//erlang/private/quality:elixirc.bzl", "ELIXIRC_KINDS", "ElixircInfo", "elixirc_aspect")
 load("//erlang/private/quality:erlc.bzl", "ERLC_KINDS", "ErlcInfo", "erlc_aspect")
@@ -44,13 +44,6 @@ TOOLS = {
         "kind": "setting",
         "resources": "medium",
         "shard": "elixir",
-    },
-}
-
-SHARD_SPECS = {
-    "real_erlang_typecheck": {
-        "replayed_kinds": ERLC_KINDS + ELIXIRC_KINDS,
-        "requires": [erlc_aspect, elixirc_aspect],
     },
 }
 
@@ -119,15 +112,33 @@ HOOKS = {
     "elixirc": _compiler_log_hook("elixirc", ElixircInfo),
 }
 
-_CFG = real_config(
-    tools = TOOLS,
-    shard_specs = SHARD_SPECS,
-    shard = "erlang",
-    hook_order = HOOK_ORDER,
-    context_hooks = HOOKS,
-)
+_REPLAYS = {
+    "erlc": (ERLC_KINDS, erlc_aspect),
+    "elixirc": (ELIXIRC_KINDS, elixirc_aspect),
+}
+
+def _config(tools):
+    replays = [replay for tool, replay in _REPLAYS.items() if tool in tools]
+    return real_config(
+        tools = tools,
+        shard_specs = {
+            "real_erlang_typecheck": {
+                "replayed_kinds": [kind for kinds, _ in replays for kind in kinds],
+                "requires": [compile_aspect for _, compile_aspect in replays],
+            },
+        },
+        shard = "erlang",
+        hook_order = [tool for tool in HOOK_ORDER if tool in tools],
+        context_hooks = {tool: hook for tool, hook in HOOKS.items() if tool in tools},
+    )
+
+_CFG = _config(TOOLS)
 
 MEMBER = real_member(_CFG)
+
+ELIXIR_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["elixir"])))
+
+ERLANG_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["erlang"])))
 
 real_elixir_format_aspect = real_make_aspect(_CFG, "real_elixir_format")
 

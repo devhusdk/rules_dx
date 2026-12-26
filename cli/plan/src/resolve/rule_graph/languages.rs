@@ -39,7 +39,7 @@ impl RuleGraph {
             .filter(|input| input.starts_with("//") && !self.inputs.contains_key(*input))
     }
 
-    fn require_scope(&self, excluded: &[String]) -> Result<(), ResolveError> {
+    pub(super) fn require_scope(&self, excluded: &[String]) -> Result<(), ResolveError> {
         match &self.unloaded {
             Some(unloaded)
                 if unloaded.packages.is_empty()

@@ -5,6 +5,11 @@ package(default_visibility = ["//flatbuffers:__subpackages__"])
 
 exports_files(["defs.bzl"])
 
+exports_files(
+    ["library.bzl"],
+    visibility = ["//tools/api:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
@@ -12,6 +17,7 @@ real_source_target(
         "codegen.bzl",
         "conform.bzl",
         "defs.bzl",
+        "library.bzl",
         "bitflags.BUILD.bazel",
         "java_runtime.BUILD.bazel",
         "providers.bzl",

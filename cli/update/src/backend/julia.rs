@@ -1,6 +1,6 @@
 use super::{
-    BackendError, BackendPlan, CheckPlan, Request, Run, Selection, bazel, dependency_sets,
-    julia_env, lang_command, set_dir,
+    BackendError, BackendPlan, CheckPlan, Request, Run, Selection, bazel, julia_env, lang_command,
+    set_dir,
 };
 
 pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
@@ -9,11 +9,11 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         set,
         selection,
         head,
+        closure,
         ..
     } = *request;
     request.online()?;
-    let Some(resolve) = dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve")?
-    else {
+    let Some(resolve) = closure.julia.readable()?.resolve.as_deref() else {
         return Err(BackendError::Unsupported {
             set: set.name.clone(),
             reason: "add a julia_pkg_resolve from @rules_dx//julia:defs.bzl next to the lock JSON; it keeps the lock JSON in step with the Pkg manifest",
@@ -31,7 +31,7 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
             env: julia_env(set)?,
         },
         Run {
-            argv: bazel(head, "run", &[resolve.as_str()]),
+            argv: bazel(head, "run", &[resolve]),
             env: julia_env(set)?,
         },
     ]))
@@ -39,25 +39,23 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
 
 pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
     let Request {
-        workspace,
         set,
         selection,
         head,
+        closure,
         ..
     } = *request;
     match *selection {
         Selection::Full => {
             request.online()?;
-            let Some(test) =
-                dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve_test")?
-            else {
+            let Some(test) = closure.julia.readable()?.resolve_test.as_deref() else {
                 return Err(BackendError::Unsupported {
                     set: set.name.clone(),
                     reason: "add a julia_pkg_resolve_test from @rules_dx//julia:defs.bzl next to the lock JSON; dx checks the set by running it",
                 });
             };
             Ok(CheckPlan::Run {
-                argv: bazel(head, "test", &[test.as_str()]),
+                argv: bazel(head, "test", &[test]),
                 env: Vec::new(),
             })
         }

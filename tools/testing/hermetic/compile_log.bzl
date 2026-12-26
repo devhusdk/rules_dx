@@ -1,6 +1,7 @@
 """Tests for sources that must not compile: they run the real compile action of a target and check its message."""
 
 load("//cc/private/toolchain:select.bzl", "toolchain_transition")
+load("//cc/private/toolchain:xcode.bzl", "XCODE_REPLAY_ATTRS", "xcode_replay")
 load("//rust:defs.bzl", "rust_test")
 
 visibility(["//cc/tests/...", "//cli/subcommand", "//core/tests/fixtures/warnings", "//flutter/tests/...", "//haskell/tests/...", "//java/tests/...", "//julia/tests/...", "//ocaml/tests/...", "//rust/tests/..."])
@@ -38,12 +39,14 @@ def _compile_log_impl(ctx):
     args.add(log)
     args.add_all(action.outputs, expand_directories = False, map_each = _output_dir, uniquify = True)
     args.add("--")
+    replay = xcode_replay(ctx, action, action.env | {"LC_ALL": "C"})
     ctx.actions.run(
         executable = ctx.executable._capture,
         arguments = [args] + action.args,
         inputs = inputs,
         outputs = [log],
-        env = action.env | {"LC_ALL": "C"},
+        env = replay.env,
+        execution_requirements = replay.execution_requirements,
         mnemonic = "CompileLog",
     )
     return [
@@ -54,7 +57,7 @@ def _compile_log_impl(ctx):
 compile_log = rule(
     implementation = _compile_log_impl,
     doc = "Runs one action of a target and records its exit code and output, without building the target.",
-    attrs = {
+    attrs = XCODE_REPLAY_ATTRS | {
         "absent": attr.label_list(doc = "Source files the target names that do not exist, left out of the inputs.", allow_files = True),
         "compiler": attr.string(doc = "C++ compiler flag value to build with, or empty to keep the command line value."),
         "mnemonic": attr.string(doc = "Mnemonic of the action to run.", mandatory = True),

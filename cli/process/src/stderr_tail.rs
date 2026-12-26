@@ -63,9 +63,14 @@ pub(crate) fn start(cwd: &Path) {
 
 #[inline]
 #[must_use]
+pub fn last_bazel_cwd() -> PathBuf {
+    CWD.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+#[inline]
+#[must_use]
 pub fn last_bazel_error() -> Option<Location> {
-    let cwd = CWD.lock().unwrap_or_else(PoisonError::into_inner);
-    bazel_place::first_error(&last_bazel_stderr(), &cwd)
+    bazel_place::first_error(&last_bazel_stderr(), &last_bazel_cwd())
 }
 
 #[inline]
@@ -179,7 +184,8 @@ mod tests {
             last_bazel_error(),
             Some(Location::new("app/BUILD").with_line(Some(3)))
         );
-        start(Path::new("/w"));
+        start(Path::new("/v"));
+        assert_eq!(last_bazel_cwd(), Path::new("/v"));
         assert_eq!(last_bazel_stderr(), "");
         assert_eq!(last_bazel_error(), None);
     }

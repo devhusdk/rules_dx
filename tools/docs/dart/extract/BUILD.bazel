@@ -1,24 +1,72 @@
-# gazelle:ignore
-
 load("@dx_crates//dart_extract:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
-load("//tools/docs/ir:extractor.bzl", "docs_extractor")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
-docs_extractor(
+rust_library(
     name = "dx_docs_dart_extract",
-    all_crate_deps = all_crate_deps,
-    test_deps = ["//cli/test_scratch:dx_test_scratch"],
-    deps = [
+    srcs = [
+        "src/doc.rs",
+        "src/lib.rs",
+    ],
+    visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/process_core:dx_process_core",
+        "//tools/docs/ir/ir:documentation_ir",
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "dart_doc",
-    entry = "dx_docs_dart_extract::doc::run_process",
-    lib = ":dx_docs_dart_extract",
+    srcs = ["src/bin/dart_doc.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_docs_dart_extract",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
+
+rust_binary(
+    name = "dart_extract",
+    srcs = ["src/bin/dart_extract.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_docs_dart_extract",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+rust_test(
+    name = "dx_docs_dart_extract_test",
+    size = "small",
+    srcs = [
+        "src/doc.rs",
+        "src/doc_tests.rs",
+        "src/lib.rs",
+        "src/lib_tests.rs",
+    ],
+    coverage_lib = ":dx_docs_dart_extract",
+    crate_name = "dx_docs_dart_extract",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/process_core:dx_process_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/docs/ir/ir:documentation_ir",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

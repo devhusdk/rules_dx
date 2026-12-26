@@ -2753,19 +2753,19 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	fixture.Write(t, root, ".bazelignore", "# comment\nlisted\n")
 	fixture.Write(t, root, "REPO.bazel", "repo()\n\nignore_directories([\n    \"ignored\",\n    \"**/repo\",\n])\n")
 	fixture.Write(t, root, "fixtures/loose.bzl", "")
-	fixture.Write(t, root, "fixtures/app/BUILD.bazel", "real_source_target(\n    name = \"own\",\n    starlark_srcs = [\"owned.bzl\"],\n)\n")
+	fixture.Write(t, root, "fixtures/app/BUILD.bazel", "exports_files(\n    [\n        \"defs.bzl\",\n        \"sub/data.bzl\",\n        \"sub/owned.bzl\",\n    ],\n    visibility = [\"//:__pkg__\"],\n)\n\nreal_source_target(\n    name = \"own\",\n    starlark_srcs = [\"owned.bzl\"],\n)\n")
 	fixture.Write(t, root, "fixtures/app/defs.bzl", "")
 	fixture.Write(t, root, "fixtures/app/owned.bzl", "")
 	fixture.Write(t, root, "fixtures/app/sub/owned.bzl", "")
 	fixture.Write(t, root, "fixtures/app/sub/data.bzl", "")
 	fixture.Write(t, root, "fixtures/app/node_modules/BUILD.bazel", "")
 	fixture.Write(t, root, "fixtures/app/nested/BUILD.bazel", "")
-	fixture.Write(t, root, "fixtures/globbed/BUILD.bazel", "real_source_target(\n    name = \"corpus_sources\",\n    starlark_srcs = glob(\n        [\"*.bzl\", \"deep/**/*.bzl\"],\n        exclude = [\"fixture.bzl\"],\n    ) + [\"BUILD.bazel\"],\n)\n")
+	fixture.Write(t, root, "fixtures/globbed/BUILD.bazel", "exports_files(glob([\"**/*.bzl\"]))\n\nreal_source_target(\n    name = \"corpus_sources\",\n    starlark_srcs = glob(\n        [\"*.bzl\", \"deep/**/*.bzl\"],\n        exclude = [\"fixture.bzl\"],\n    ) + [\"BUILD.bazel\"],\n)\n")
 	fixture.Write(t, root, "fixtures/globbed/new.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/fixture.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/deep/a/b/rule.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/sub/loose.bzl", "")
-	fixture.Write(t, root, "fixtures/library/BUILD.bazel", "starlark_library(\n    name = \"own\",\n    srcs = [\"owned.bzl\"],\n)\n\nfilegroup(\n    name = \"files\",\n    srcs = [\"grouped.bzl\"],\n)\n")
+	fixture.Write(t, root, "fixtures/library/BUILD.bazel", "exports_files(\n    srcs = [\"grouped.bzl\"],\n    visibility = [\"//:__subpackages__\"],\n)\n\nstarlark_library(\n    name = \"own\",\n    srcs = [\"owned.bzl\"],\n)\n\nfilegroup(\n    name = \"files\",\n    srcs = [\"grouped.bzl\"],\n)\n")
 	fixture.Write(t, root, "fixtures/library/owned.bzl", "")
 	fixture.Write(t, root, "fixtures/library/grouped.bzl", "")
 	fixture.Write(t, root, "fixtures/app/repo/BUILD.bazel", "")
@@ -2802,6 +2802,41 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	}
 	if starlark == nil || !reflect.DeepEqual(starlark.AttrStrings("starlark_srcs"), want) {
 		t.Errorf("corpus_sources = %+v, want %v", starlark, want)
+	}
+}
+
+func TestCorpusLeavesStarlarkItsPackageKeepsPrivate(t *testing.T) {
+	for name, text := range map[string]string{
+		"a macro lists it":            "check_tests(name = \"tests\")\n",
+		"exported to another package": "exports_files([\"private.bzl\"], visibility = [\"//other:__pkg__\", \"//other:__subpackages__\"])\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			build := "# gazelle:exclude fixtures\n"
+			fixture.Write(t, root, "BUILD.bazel", build)
+			fixture.Write(t, root, "fixtures/app/BUILD.bazel", text)
+			fixture.Write(t, root, "fixtures/app/private.bzl", "")
+			file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte(build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan := planCorpus(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
+				Dir:          root,
+				File:         file,
+				RegularFiles: []string{"BUILD.bazel"},
+			})
+			if len(plan.gen) != 1 {
+				t.Fatalf("generated %d rules, want 1", len(plan.gen))
+			}
+			want := []string{"//fixtures/app:BUILD.bazel", "BUILD.bazel"}
+			if got := plan.gen[0].AttrStrings("starlark_srcs"); !reflect.DeepEqual(got, want) {
+				t.Errorf("starlark_srcs = %v, want %v", got, want)
+			}
+			if len(plan.errs) != 1 || plan.errs[0].Package != common.InPackage("fixtures/app") || !strings.Contains(plan.errs[0].Message, "private.bzl") {
+				t.Errorf("errors = %+v, want one that names private.bzl in fixtures/app", plan.errs)
+			}
+		})
 	}
 }
 

@@ -412,8 +412,40 @@ func (o *starlarkOwner) owns(target string) bool {
 	return false
 }
 
-func starlarkSrcs(repoRoot, pkg string, fail common.FailFunc) *starlarkOwner {
-	owner := &starlarkOwner{files: map[string]bool{}}
+type starlarkPackage struct {
+	exported *starlarkOwner
+	listed   *starlarkOwner
+	unread   bool
+}
+
+func exportedTo(expr bzl.Expr, rel string) bool {
+	list, ok := expr.(*bzl.ListExpr)
+	if !ok {
+		return true
+	}
+	return slices.ContainsFunc(list.List, func(item bzl.Expr) bool {
+		value, literal := item.(*bzl.StringExpr)
+		if !literal {
+			return true
+		}
+		pkg, group, _ := strings.Cut(strings.TrimPrefix(value.Value, "//"), ":")
+		switch {
+		case pkg == "visibility":
+			return group == "public"
+		case group == "__pkg__":
+			return pkg == rel
+		case group == "__subpackages__":
+			return pkg == "" || pkg == rel || strings.HasPrefix(rel, pkg+"/")
+		}
+		return true
+	})
+}
+
+func readStarlarkPackage(repoRoot, pkg, rel string, fail common.FailFunc) *starlarkPackage {
+	found := &starlarkPackage{
+		exported: &starlarkOwner{files: map[string]bool{"BUILD": true, "BUILD.bazel": true}},
+		listed:   &starlarkOwner{files: map[string]bool{}},
+	}
 	dir := filepath.Join(repoRoot, filepath.FromSlash(pkg))
 	for _, name := range []string{"BUILD.bazel", "BUILD"} {
 		if !common.RegularFile(filepath.Join(dir, name)) {
@@ -421,22 +453,33 @@ func starlarkSrcs(repoRoot, pkg string, fail common.FailFunc) *starlarkOwner {
 		}
 		data, ok := common.ReadReported(fail, languageName, dir, pkg, name)
 		if !ok {
+			found.unread = true
 			continue
 		}
 		file, err := rule.LoadData(name, "", data)
 		if err != nil {
+			found.unread = true
 			continue
 		}
 		for _, r := range file.Rules {
 			if srcs := r.Attr("starlark_srcs"); srcs != nil {
-				owner.add(srcs)
+				found.listed.add(srcs)
 			}
-			if r.Kind() == "starlark_library" {
-				owner.add(r.Attr("srcs"))
+			switch r.Kind() {
+			case "starlark_library":
+				found.listed.add(r.Attr("srcs"))
+			case "exports_files":
+				if !exportedTo(r.Attr("visibility"), rel) {
+					continue
+				}
+				found.exported.add(r.Attr("srcs"))
+				for _, arg := range r.Args() {
+					found.exported.add(arg)
+				}
 			}
 		}
 	}
-	return owner
+	return found
 }
 
 func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string {
@@ -455,7 +498,7 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 		packages[dir] = pkg
 		return pkg
 	}
-	owned := map[string]*starlarkOwner{}
+	read := map[string]*starlarkPackage{}
 	for _, directive := range args.File.Directives {
 		if directive.Key != "exclude" || strings.ContainsAny(directive.Value, "*?[{") {
 			continue
@@ -496,13 +539,18 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 			if foreignCorpusFiles(args.Config, path.Join(args.Rel, pkg))[target] {
 				return nil
 			}
-			if owned[pkg] == nil {
-				owned[pkg] = starlarkSrcs(args.Config.RepoRoot, path.Join(args.Rel, pkg), fail)
+			pkgRel := path.Join(args.Rel, pkg)
+			if read[pkg] == nil {
+				read[pkg] = readStarlarkPackage(args.Config.RepoRoot, pkgRel, args.Rel, fail)
 			}
-			if owned[pkg].owns(target) {
+			if read[pkg].listed.owns(target) {
 				return nil
 			}
-			labels = append(labels, "//"+path.Join(args.Rel, pkg)+":"+target)
+			if !read[pkg].unread && !read[pkg].exported.owns(target) {
+				fail(common.InPackage(pkgRel), "no target that dx can read lists %s, and //%s does not export it to //%s: list it in the srcs of a starlark_library written in the BUILD file of //%s, not in one that a macro makes", target, pkgRel, args.Rel, pkgRel)
+				return nil
+			}
+			labels = append(labels, "//"+pkgRel+":"+target)
 			return nil
 		})
 		if walkErr != nil {

@@ -58,7 +58,11 @@ impl Symbol {
         self.rest = None;
         let own = mem::replace(&mut self.params, rule.params);
         for param in own {
-            if let Some(shown) = self.params.iter_mut().find(|shown| shown.name == param.name) {
+            if let Some(shown) = self
+                .params
+                .iter_mut()
+                .find(|shown| shown.name == param.name)
+            {
                 shown.default = param.default;
                 shown.required = param.required;
                 if !param.doc.is_empty() {

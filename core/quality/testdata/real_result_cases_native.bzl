@@ -26,16 +26,16 @@ def _msvc_case(name, target, contains, absent, tool = "clang_syntax", capability
     case["name"] = "real_result_" + tool + "_cc_msvc_" + name
     case["config"] = config + "_msvc"
     case["target_compatible_with"] = platform_constraints("windows_x86_64")
-    return case
+    return case | {"linux_x86_64": False, "windows_x86_64": True}
 
-def _cc_case(tool, capability, name, target, contains, absent, config = "cc_syntax"):
+def _cc_case(tool, capability, name, target, contains, absent, config = "cc_syntax", cls = "c"):
     return {
         "name": "real_result_" + tool + "_cc_" + name,
         "target": "//core/quality/testdata/clang_syntax:" + target,
         "config": config,
         "tool": tool,
         "capability": capability,
-        "class": "c",
+        "class": cls,
         "contains": contains,
         "absent": absent,
         "linux_arm64": True,
@@ -55,6 +55,7 @@ def _objc_case(name, contains, absent):
         "contains": contains,
         "absent": absent,
         "target_compatible_with": _MACOS_ONLY,
+        "linux_x86_64": False,
         "macos_arm64": True,
     }
 
@@ -69,6 +70,7 @@ def _objc_default_case(name, contains, absent):
         "contains": contains,
         "absent": absent,
         "target_compatible_with": _MACOS_ONLY,
+        "linux_x86_64": False,
         "macos_arm64": True,
     }
 
@@ -83,6 +85,7 @@ def _objc_tidy_case(name, target, contains, absent):
         "contains": contains,
         "absent": absent,
         "target_compatible_with": _MACOS_ONLY,
+        "linux_x86_64": False,
         "macos_arm64": True,
     }
 
@@ -97,6 +100,15 @@ def _nvcc_case(name, contains, absent):
         "contains": contains,
         "absent": absent,
         "linux_arm64": True,
+    }
+
+def _nvcc_msvc_case(name, contains, absent):
+    return _nvcc_case(name, contains, absent) | {
+        "name": "real_result_nvcc_syntax_msvc_" + name,
+        "config": "cc_syntax_msvc",
+        "target_compatible_with": ["@platforms//os:windows"],
+        "linux_x86_64": False,
+        "linux_arm64": False,
         "windows_x86_64": True,
         "windows_arm64": True,
     }
@@ -120,6 +132,8 @@ NATIVE_CASES = [
     _cc_case("clang_syntax", "typecheck", "two_sources", "two_sources", ["core/quality/testdata/clang_syntax/clean.c", "undeclared identifier 'undeclared_name'"], []),
     _cc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _cc_case("clang_tidy", "lint", "dirty", "tidy_dirty", ["readability-else-after-return"], [], "cc_tidy"),
+    _cc_case("clang_syntax", "typecheck", "cpp_dirty", "dirty_cpp", ["dirty.cc", "undeclared identifier 'undeclared_name'"], [], cls = "cpp"),
+    _cc_case("clang_tidy", "lint", "cpp_dirty", "tidy_dirty_cpp", ["tidy_dirty.cc", "readability-else-after-return"], [], "cc_tidy", cls = "cpp"),
     _gcc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),
     _gcc_case("clang_syntax", "typecheck", "dirty", "dirty", [], []) | {
         "diagnostics": [{"path": "core/quality/testdata/clang_syntax/dirty.c", "start_byte": 98, "tool": "clang_syntax"}],
@@ -138,10 +152,15 @@ NATIVE_CASES = [
     _objc_default_case("clean", ["clean.m"], ["undeclared_name", "Fatal error"]),
     _objc_default_case("dirty", ["undeclared identifier 'undeclared_name'"], []),
     _objc_tidy_case("clean", "clean_objc", ["clean.m"], ["readability-else-after-return", "clang-diagnostic-error", "file not found"]),
+    _objc_case("cpp_dirty", ["dirty.mm", "undeclared identifier 'undeclared_name'"], []) | {"class": "objcpp", "target": "//core/quality/testdata/clang_syntax:dirty_objcpp"},
+    _objc_tidy_case("cpp_dirty", "tidy_dirty_objcpp", ["tidy_dirty.mm", "readability-else-after-return"], ["file not found"]) | {"class": "objcpp"},
     _objc_tidy_case("dirty", "tidy_dirty_objc", ["readability-else-after-return"], ["file not found"]),
     _nvcc_case("clean", ["nvcc_syntax/clean.cu"], ["__host__", "undefined", "declared but never", "launch_bounds"]),
     _nvcc_case("dirty", ["nvcc_syntax/dirty.cu", "__host__ function"], []),
     _nvcc_case("two_archs", ["nvcc_syntax/two_archs.cu", "177-D"], []),
+    _nvcc_msvc_case("clean", ["nvcc_syntax/clean.cu"], ["__host__", "undefined", "declared but never", "launch_bounds"]),
+    _nvcc_msvc_case("dirty", ["nvcc_syntax/dirty.cu", "__host__ function"], []),
+    _nvcc_msvc_case("two_archs", ["nvcc_syntax/two_archs.cu", "177-D"], []),
     _cuda_tidy_case("clean", "clean", ["nvcc_syntax/clean.cu"], ["readability-else-after-return", "clang-diagnostic-error"]),
     _cuda_tidy_case("dirty", "tidy_dirty", ["nvcc_syntax/tidy_dirty.cu", "readability-else-after-return"], ["clang-diagnostic-error"]),
     _cuda_tidy_case("unchecked_malloc", "unchecked_malloc", ["nvcc_syntax/unchecked_malloc.cu", "bugprone-unused-return-value"], ["clang-diagnostic-error"]),

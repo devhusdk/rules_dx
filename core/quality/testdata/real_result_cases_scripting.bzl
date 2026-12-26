@@ -117,12 +117,14 @@ SCRIPTING_CASES = [
     split_case("prettier", "format", lang, lang + "_unformatted", "//%s/tests/conformance:format_dirty" % lang, "%s/tests/conformance/%s" % (lang, file), "file is not formatted") | EVERY_PLATFORM
     for lang, file in {"astro": "format_dirty.astro", "vue": "FormatDirty.vue"}.items()
 ] + [
-    split_case("tsc", "typecheck", lang, "typecheck_%s_dirty" % lang, "//%s/tests/fixtures/typecheck:%s" % (lang, target), "%s/tests/fixtures/typecheck/%s" % (lang, file), "TS2345", config = config) | EVERY_PLATFORM | {"typecheck_subject": True}
-    for lang, target, file, config in [
-        ("astro", "bad", "bad.astro", "default"),
-        ("javascript", "ts_dep", "use_typed.js", "opt_in"),
-        ("mdx", "bad", "bad.mdx", "default"),
-        ("svelte", "bad", "bad.svelte", "default"),
-        ("vue", "bad", "bad.vue", "default"),
+    split_case("tsc", "typecheck", cls, "typecheck_%s_dirty" % cls, "//%s/tests/fixtures/typecheck:%s" % (lang, target), "%s/tests/fixtures/typecheck/%s" % (lang, file), "TS2345", config = config) | EVERY_PLATFORM | {"typecheck_subject": True}
+    for cls, lang, target, file, config in [
+        ("astro", "astro", "bad", "bad.astro", "default"),
+        ("javascript", "javascript", "ts_dep", "use_typed.js", "opt_in"),
+        ("jsx", "javascript", "jsx_dirty", "ParsedJs.jsx", "opt_in"),
+        ("mdx", "mdx", "bad", "bad.mdx", "default"),
+        ("svelte", "svelte", "bad", "bad.svelte", "default"),
+        ("tsx", "javascript", "tsx_dirty", "ParsedTs.tsx", "default"),
+        ("vue", "vue", "bad", "bad.vue", "default"),
     ]
 ]

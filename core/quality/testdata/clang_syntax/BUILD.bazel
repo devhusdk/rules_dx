@@ -32,7 +32,10 @@ quality_family(
 
 workspace_policy(
     name = "cc_syntax_policy",
-    families = [":cc_syntax_family"],
+    families = [
+        ":cc_syntax_family",
+        "//core/quality/testdata/nvcc_syntax:cuda_family",
+    ],
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests:__pkg__",
@@ -219,6 +222,19 @@ cc_library(
 )
 
 cc_library(
+    name = "dirty_cpp",
+    srcs = ["dirty.cc"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "tidy_dirty_cpp",
+    srcs = ["tidy_dirty.cc"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
+)
+
+cc_library(
     name = "two_sources",
     srcs = [
         "clean.c",
@@ -258,6 +274,20 @@ cc_objc_library(
 cc_objc_library(
     name = "tidy_dirty_objc",
     srcs = ["tidy_dirty.m"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+cc_objc_library(
+    name = "dirty_objcpp",
+    srcs = ["dirty.mm"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+cc_objc_library(
+    name = "tidy_dirty_objcpp",
+    srcs = ["tidy_dirty.mm"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )

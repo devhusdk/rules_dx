@@ -1542,6 +1542,26 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_api_spec_ref_prettier_pass",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "api_spec_ref",
+        generated = {
+            "matrix/api_spec_ref_prettier_clean.yaml": "type: string\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_api_spec_ref_prettier_fail",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "api_spec_ref",
+        generated = {
+            "matrix/api_spec_ref_prettier_dirty.yaml": "type:   string\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_xml_format_pass",
         capability = "format",
         tool = "prettier",

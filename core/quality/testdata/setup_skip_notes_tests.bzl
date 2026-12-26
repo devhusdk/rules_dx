@@ -44,6 +44,7 @@ def _setup_test(aspect, flags):
 
 _kubernetes_setup_test = _setup_test(real_kubernetes_lint_aspect, TEST_CONFIGS["default"])
 _nvcc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["shared"])
+_nvcc_msvc_setup_test = _setup_test(real_cc_typecheck_aspect, TEST_CONFIGS["cc_syntax_msvc"])
 _vale_setup_test = _setup_test(real_vale_lint_aspect, {"//config:workspace": str(Label(":vale_policy"))})
 
 _CHART = ["helm/tests/fixtures/dirty/" + name for name in ["Chart.yaml", "templates/configmap.yaml", "values.yaml"]]
@@ -63,6 +64,11 @@ _NVCC_CASES = {
     "cuda_with_options_file": dict(target = "//core/quality/testdata/nvcc_syntax:options_file", tool = "nvcc_syntax", skipped = ["nvcc_syntax on core/quality/testdata/nvcc_syntax/clean.cu"], fix = "--options-file=nvcc.opts"),
 }
 
+_NVCC_MSVC_CASES = {
+    "msvc_" + case: attrs | {"target_compatible_with": ["@platforms//os:windows"]}
+    for case, attrs in _NVCC_CASES.items()
+}
+
 _ASCIIDOC = "vale on core/quality/testdata/real_clean.adoc"
 
 _VALE_CASES = {
@@ -74,7 +80,7 @@ _VALE_CASES = {
 def setup_skip_notes_tests(name, **kwargs):
     """Declares one test per target that has or lacks the setup of its tool."""
     tests = []
-    for rule, cases in [(_kubernetes_setup_test, _KUBERNETES_CASES), (_nvcc_setup_test, _NVCC_CASES), (_vale_setup_test, _VALE_CASES)]:
+    for rule, cases in [(_kubernetes_setup_test, _KUBERNETES_CASES), (_nvcc_setup_test, _NVCC_CASES), (_nvcc_msvc_setup_test, _NVCC_MSVC_CASES), (_vale_setup_test, _VALE_CASES)]:
         for case, attrs in cases.items():
             tests.append(name + "_" + case)
             rule(
@@ -82,6 +88,7 @@ def setup_skip_notes_tests(name, **kwargs):
                 checked = attrs.get("checked", []),
                 fix = attrs.get("fix", ""),
                 skipped = attrs.get("skipped", []),
+                target_compatible_with = attrs.get("target_compatible_with", []),
                 target_under_test = attrs["target"],
                 tool = attrs["tool"],
                 **kwargs,

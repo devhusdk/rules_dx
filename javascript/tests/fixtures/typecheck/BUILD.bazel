@@ -129,6 +129,36 @@ javascript_library(
     deps = [":typed"],
 )
 
+typescript_config(
+    name = "jsx_config",
+    src = "jsx.tsconfig.json",
+    deps = ["typed.tsconfig.json"],
+)
+
+javascript_library(
+    name = "jsx_dirty",
+    srcs = ["ParsedJs.jsx"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+    deps = [
+        ":jsx_config",
+        ":typed",
+        "//:node_modules/preact",
+    ],
+)
+
+typescript_library(
+    name = "tsx_dirty",
+    srcs = ["ParsedTs.tsx"],
+    tags = ["manual"],
+    tsconfig = ":jsx_config",
+    visibility = ["//core/quality/testdata:__pkg__"],
+    deps = [
+        ":typed",
+        "//:node_modules/preact",
+    ],
+)
+
 [
     tsc_report(
         name = "%s_%s_report" % (case, kind),

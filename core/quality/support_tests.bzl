@@ -50,31 +50,28 @@ def unpinned_platforms(tool, claimed, pinned, fallbacks = PLATFORM_FALLBACKS, em
         missing.append(platform)
     return missing
 
-def _case_proves(case, record, platform):
-    """Reports whether one matrix case is evidence for one (record, platform) claim."""
-    if case.get("capability") != record["capability"] or record["tool"] not in matrix_case_tools(case):
-        return False
-    if platform not in matrix_case_platforms(case):
-        return False
-    for stage in case["stages"]:
-        fields = stage.split(";")
-        if len(fields) > 1 and fields[1] in record["classes"]:
-            return True
-    return False
+def _proven_claims(cases):
+    """Returns a set of the tool, capability, class and platform keys the cases run."""
+    proven = {}
+    for case in cases:
+        for tool in matrix_case_tools(case):
+            for stage in case["stages"]:
+                fields = stage.split(";")
+                if len(fields) > 1:
+                    for platform in matrix_case_platforms(case):
+                        proven[":".join([tool, case.get("capability", ""), fields[1], platform])] = True
+    return proven
 
 def unproven_claims(records, cases):
-    """Returns the sorted claim keys of records no matrix case proves on the claimed platform."""
-    unproven = []
-    for record in records:
-        for platform in record["platforms"]:
-            proven = False
-            for case in cases:
-                if _case_proves(case, record, platform):
-                    proven = True
-                    break
-            if not proven:
-                unproven.append(":".join([record["tool"], record["capability"], record["family"], platform]))
-    return sorted(unproven)
+    """Returns the sorted tool, capability, class and platform keys the records claim and no case runs."""
+    proven = _proven_claims(cases)
+    claimed = [
+        ":".join([record["tool"], record["capability"], class_id, platform])
+        for record in records
+        for class_id in record["classes"]
+        for platform in record["platforms"]
+    ]
+    return sorted([key for key in claimed if key not in proven])
 
 def _evidence_checks():
     """Checks the evidence gate with synthetic cases and the real data."""
@@ -115,6 +112,16 @@ def _evidence_checks():
             "a windows_arm64 flag proves a windows_arm64 claim",
             unproven_claims([dict(record, platforms = ["windows_arm64"])], [dict(case, windows_x86_64 = True, windows_arm64 = True)]),
             [],
+        ),
+        expect_equal(
+            "a case of one class does not prove another class of the record",
+            unproven_claims([dict(record, classes = ["yaml", "helm"], platforms = ["linux_x86_64"])], [case]),
+            ["yamlfmt:format:helm:linux_x86_64"],
+        ),
+        expect_equal(
+            "a case that Linux cannot run proves no Linux claim",
+            unproven_claims([dict(record, platforms = ["linux_x86_64", "windows_x86_64"])], [dict(case, linux_x86_64 = False, windows_x86_64 = True)]),
+            ["yamlfmt:format:yaml:linux_x86_64"],
         ),
         expect_equal(
             "matrix_case_platforms without flags is linux_x86_64",
@@ -234,7 +241,7 @@ def _toolchain_platforms():
         "qmllint": [name for name, cell in QT_CELLS.items() if not getattr(cell, "blocker", "")],
     }
 
-_COMPILER_AND_MARKUP_TOOLS = ["dscanner", "flang", "fortitude", "fsc", "ghc", "graphql_eslint", "jet", "ldc", "luals", "markdown_check", "mbake", "ocaml", "prettier", "stylelint", "swiftc", "tsc", "zig", "zig_ast_check"]
+_COMPILER_AND_MARKUP_TOOLS = ["dscanner", "eslint", "flang", "fortitude", "fsc", "ghc", "graphql_eslint", "jet", "ldc", "luals", "markdown_check", "mbake", "ocaml", "prettier", "stylelint", "swiftc", "tsc", "zig", "zig_ast_check"]
 
 _CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "asciidoctor", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
 

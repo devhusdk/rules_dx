@@ -238,12 +238,12 @@ _QUALITY_STEPS = ["DxQualityParse", "DxQualityPlan", "DxRealQualityLint"]
 _DEPENDENCY_BUNDLE = real_make_bundle_aspect("lint", [_JVM_MEMBER, _PROTOBUF_MEMBER, _TEXT_MEMBER])
 
 def _dependency_reads_impl(env, target):
-    dependency = env.ctx.attr.dependency.label
+    makers = [f.owner for f in env.ctx.files.dependency]
     readers = {}
     for action in target.actions:
         if action.mnemonic not in _QUALITY_STEPS:
             continue
-        reads = any([f.owner == dependency for f in action.inputs.to_list()])
+        reads = any([f.owner in makers for f in action.inputs.to_list()])
         for f in action.outputs.to_list():
             for shard in env.ctx.attr.shards:
                 if f.basename.startswith("%s-real-lint-%s" % (target.label.name, shard)):

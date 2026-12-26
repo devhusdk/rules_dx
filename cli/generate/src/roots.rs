@@ -41,6 +41,12 @@ impl From<BTreeSet<String>> for Detected {
 
 #[inline]
 #[must_use]
+pub fn is_clippy_name(name: &str) -> bool {
+    crate::CLIPPY_FILES.contains(&name)
+}
+
+#[inline]
+#[must_use]
 pub fn is_config_name(name: &str) -> bool {
     name == MANIFEST || root_config_names().any(|own| own == name)
 }
@@ -170,14 +176,12 @@ impl Roots {
                     .find(|name| self.owned.contains(*name))
                     .map(str::to_owned),
             );
-            if !config.root_text.is_empty() {
-                listed.extend(
-                    self.owned
-                        .iter()
-                        .filter(|path| nested_in(config, path))
-                        .cloned(),
-                );
-            }
+            listed.extend(
+                self.owned
+                    .iter()
+                    .filter(|path| nested_in(config, path))
+                    .cloned(),
+            );
         }
         for path in listed {
             if path
@@ -308,22 +312,27 @@ fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncE
     Ok(found)
 }
 
+fn is_clippy(config: &ToolConfig) -> bool {
+    config.kind == "flags"
+}
+
 fn read_names(config: &'static ToolConfig) -> impl Iterator<Item = &'static str> {
-    let flags = (config.kind == "flags").then_some(crate::CLIPPY_FILES);
+    let flags = is_clippy(config).then_some(crate::CLIPPY_FILES);
     own_files(config).chain(flags.into_iter().flatten())
 }
 
 #[inline]
 #[must_use]
 pub fn is_nested_config(path: &str) -> bool {
-    with_root_text().any(|config| nested_in(config, path))
+    TOOL_CONFIGS.iter().any(|config| nested_in(config, path))
 }
 
-fn nested_in(config: &ToolConfig, path: &str) -> bool {
-    !config.root_only
+fn nested_in(config: &'static ToolConfig, path: &str) -> bool {
+    (is_clippy(config) || !config.root_text.is_empty())
+        && !config.root_only
         && path
             .rsplit_once('/')
-            .is_some_and(|(_, base)| own_files(config).any(|name| name == base))
+            .is_some_and(|(_, base)| read_names(config).any(|name| name == base))
 }
 
 #[derive(Debug, Default)]

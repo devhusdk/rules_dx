@@ -8,7 +8,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs_tests.bzl", "thrift_library_tests")
 load(":failure_tests.bzl", "thrift_undeclared_rust_test")
 
@@ -195,11 +195,6 @@ failure_test(
     target = "//thrift/tests/fixtures/ids:clash_rs_generated",
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
-
 thrift_library(
     name = "group",
     deps = [
@@ -239,3 +234,5 @@ java_test(
     use_testrunner = False,
     deps = [":group_java"],
 )
+
+module_srcs(name = "module_srcs")

@@ -1432,21 +1432,21 @@ func TestDropListedCrates(t *testing.T) {
 		devDeps:    map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
 	}
 	used := map[string]bool{"serde_json": true, "quick_xml": true, "tempfile": true, "dx_testing": true}
-	dropListedCrates(used, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest, hubCrates{})
+	dropListedCrates(used, nil, rule.ExprFromValue([]string{":dx_testing", "@crates//:serde_json", "@crates//:quick-xml"}), manifest, hubCrates{})
 	if strings.Join(slices.Sorted(maps.Keys(used)), ",") != "dx_testing,tempfile" {
 		t.Errorf("used = %v, want the listed crates dropped", slices.Sorted(maps.Keys(used)))
 	}
-	dropListedCrates(used, nil, manifest, hubCrates{})
+	dropListedCrates(used, nil, nil, manifest, hubCrates{})
 	if len(used) != 2 {
 		t.Errorf("used = %v, want no change without deps", slices.Sorted(maps.Keys(used)))
 	}
-	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest, hubCrates{})
+	dropListedCrates(used, nil, rule.ExprFromValue([]string{"@crates//tempfile"}), manifest, hubCrates{})
 	if strings.Join(slices.Sorted(maps.Keys(used)), ",") != "dx_testing" {
 		t.Errorf("used = %v, want the package-form hub label dropped", slices.Sorted(maps.Keys(used)))
 	}
 	libName := &cargoManifest{normalDeps: map[string]cargoDependency{"md_5": {external: true, label: "md-5"}}}
 	used = map[string]bool{"md5": true}
-	dropListedCrates(used, rule.ExprFromValue([]string{"@crates//md-5"}), libName, hubCrates{})
+	dropListedCrates(used, nil, rule.ExprFromValue([]string{"@crates//md-5"}), libName, hubCrates{})
 	if len(used) != 0 {
 		t.Errorf("used = %v, want the crate imported under its lib name dropped", slices.Sorted(maps.Keys(used)))
 	}
@@ -1465,7 +1465,7 @@ func unversioned(manifest *cargoManifest) lockedCrates {
 }
 
 func TestHubCratesOwnManifestLabels(t *testing.T) {
-	owned := manifestHubCrates("crates", &cargoManifest{
+	owned := manifestHubCrates([]string{"crates", "old"}, &cargoManifest{
 		normalDeps: map[string]cargoDependency{"rand": {external: true, label: "rand"}, "dx_local": {label: "dx_local"}},
 		devDeps:    map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
 		buildDeps:  map[string]cargoDependency{"cc": {external: true, label: "cc"}},
@@ -1480,6 +1480,7 @@ func TestHubCratesOwnManifestLabels(t *testing.T) {
 		"@crates//rand_core":           false,
 		"@crates//rand-core":           false,
 		"@crates//dx_local":            false,
+		"@old//rand":                   true,
 		"@other//rand":                 false,
 		"//tools:rand":                 false,
 		"@crates//rand-0.8":            false,
@@ -1554,7 +1555,7 @@ func TestLockedCrateLabelUsesBareAliasWhenMembersAgree(t *testing.T) {
 }
 
 func TestCargoDepsMergeDropsStaleHubLabels(t *testing.T) {
-	owned := hubCrates{hub: "crates", packages: map[string]bool{"rand": true, "serde": true}}
+	owned := hubCrates{hubs: []string{"crates"}, packages: map[string]bool{"rand": true, "serde": true}}
 	old := rule.ExprFromValue([]string{"//tools:helper", "@crates//rand-0.8.5", "@crates//serde", "@other//x"})
 	exact := depsConcatExpr{extra: []string{"@crates//rand-0.9.1"}, policy: cargoDeps{owned: owned, dropCall: true}}
 	if got := exprString(exact.Merge(old)); got != `["//tools:helper", "@crates//rand-0.9.1", "@other//x"]` {
@@ -1714,7 +1715,7 @@ func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
 			if tc.crates != "" {
 				files["src/lib.rs"] += "use log::info;\n"
 			}
-			build := tc.top + "# gazelle:resolve rust dep //lib/dep\n# gazelle:resolve rust win //lib/win\n\n" +
+			build := tc.top + "# gazelle:dx_rust_crates_hub crates\n# gazelle:resolve rust dep //lib/dep\n# gazelle:resolve rust win //lib/win\n\n" +
 				"rust_library(\n    name = \"app\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    deps = " + tc.deps + ",\n)\n"
 			merged := fixture.CheckMergedDeps(t, NewLanguage, files, build, tc.want)
 			if strings.HasPrefix(tc.top, hub) && !strings.Contains(merged, `"all_crate_deps"`) {

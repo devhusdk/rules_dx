@@ -1,6 +1,46 @@
-use crate::parse::extension_arg;
+use alloc::collections::BTreeSet;
+
+use crate::includes::label_path;
+use crate::parse::{extension_arg, required};
 use crate::types::{Call, ModuleError, Str, Value};
-use crate::{DART_MODULE, JS_MODULE, ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE};
+use crate::{ModuleFile, RUBY_MODULE, UPSTREAM_HUBS};
+
+fn collect_strings<'value>(value: &'value Value, found: &mut Vec<&'value str>) {
+    match *value {
+        Value::Dict(ref entries) => {
+            for entry in entries {
+                collect_strings(&entry.0, found);
+                collect_strings(&entry.1, found);
+            }
+        }
+        Value::List(ref items) => {
+            for item in items {
+                collect_strings(item, found);
+            }
+        }
+        Value::Str(ref literal) => found.push(&literal.value),
+        Value::Computed { .. } | Value::Ident(_) | Value::Int(_) => {}
+    }
+}
+
+fn main_repo_path(text: &str, own: Option<&str>) -> Option<String> {
+    let label = if let Some(named) = text.strip_prefix('@') {
+        let (repo, rest) = named.split_once("//")?;
+        if !matches!(repo, "" | "@") && Some(repo) != own {
+            return None;
+        }
+        format!("//{rest}")
+    } else if text.starts_with("//") {
+        text.to_owned()
+    } else {
+        format!("//:{}", text.strip_prefix(':').unwrap_or(text))
+    };
+    label_path(&label).ok()
+}
+
+fn is_marked_label(text: &str) -> bool {
+    text.starts_with(['@', '/', ':'])
+}
 
 impl ModuleFile {
     #[inline]
@@ -92,6 +132,39 @@ impl ModuleFile {
         })
     }
 
+    #[must_use]
+    #[inline]
+    pub fn main_repo_files(
+        &self,
+        own: Option<&str>,
+        is_file: &dyn Fn(&str) -> bool,
+    ) -> BTreeSet<String> {
+        let mut texts = Vec::new();
+        for call in &self.calls {
+            for value in &call.positional {
+                collect_strings(value, &mut texts);
+            }
+            for entry in &call.named {
+                collect_strings(&entry.1, &mut texts);
+            }
+        }
+        texts
+            .into_iter()
+            .filter_map(|text| {
+                main_repo_path(text, own).filter(|path| is_marked_label(text) || is_file(path))
+            })
+            .collect()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn own_repo_name(&self) -> Option<&str> {
+        let call = self.calls_named("module").next()?;
+        call.str("repo_name")
+            .filter(|name| !name.is_empty())
+            .or_else(|| call.str("name"))
+    }
+
     pub(crate) fn dx_tags<'life_a>(
         &'life_a self,
         lang: &str,
@@ -144,18 +217,38 @@ impl ModuleFile {
         let dx = self.repo_name(RUBY_MODULE).unwrap_or(RUBY_MODULE);
         let mut found = self.extension_bindings(&format!("@{dx}//{lang}:extensions.bzl"), name);
         found.extend(self.extension_bindings(&format!("//{lang}:extensions.bzl"), name));
-        let upstream = match (lang, name) {
-            ("rust", "cargo") => Some((RS_MODULE, "rs:extensions.bzl", "crate")),
-            ("python", "uv") => Some((PY_MODULE, "uv:extensions.bzl", "uv")),
-            ("javascript", "npm" | "pnpm") => Some((JS_MODULE, "npm:extensions.bzl", name)),
-            ("dart", "pub") => Some((DART_MODULE, "dart/pub:extensions.bzl", "pub")),
-            _ => None,
-        };
-        if let Some((module, file, ext)) = upstream {
-            let repo = self.repo_name(module).unwrap_or(module);
-            found.extend(self.extension_bindings(&format!("@{repo}//{file}"), ext));
+        let upstream = UPSTREAM_HUBS
+            .iter()
+            .find(|hub| (hub.language, hub.name) == (lang, name));
+        if let Some(hub) = upstream {
+            let repo = self.repo_name(hub.module).unwrap_or(hub.module);
+            found.extend(self.extension_bindings(&format!("@{repo}//{}", hub.file), hub.extension));
         }
         found
+    }
+
+    #[inline]
+    pub fn hub_locks(
+        &self,
+        extension: &str,
+        name: &str,
+        tag: &str,
+        own: Option<&str>,
+    ) -> Result<Vec<(&str, String)>, ModuleError> {
+        const TAG: &str = "a hub lock tag";
+        let tags: Vec<String> = self
+            .hub_bindings(extension, name)
+            .iter()
+            .map(|found| format!("{}.{tag}", found.0))
+            .collect();
+        let mut locks = Vec::new();
+        for call in self.calls.iter().filter(|call| tags.contains(&call.name)) {
+            let lock = required(call, TAG, "lock")?;
+            if let Some(path) = main_repo_path(lock, own) {
+                locks.push((required(call, TAG, "name")?, path));
+            }
+        }
+        Ok(locks)
     }
 
     #[inline]
@@ -181,9 +274,7 @@ impl ModuleFile {
     #[must_use]
     #[inline]
     pub fn repo_name(&self, name: &str) -> Option<&str> {
-        self.calls_named("bazel_dep")
-            .find(|call| call.str("name") == Some(name))
-            .and_then(|call| call.str("repo_name").or_else(|| call.str("name")))
+        self.repos.get(name)
     }
 
     #[inline]

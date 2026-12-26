@@ -1,109 +1,79 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "go",
-  "title": "Go",
-  "family": "core",
-  "ecosystems": [
-    "go"
-  ],
-  "semver": true,
-  "manifests": [
-    "go.mod"
-  ],
-  "lockfiles": [
-    "go.sum"
-  ],
-  "setup": {
-  "build_settings": true,
-  "hubs": [
-   {
-    "ecosystem": "go",
-    "manifest": "go.mod",
-    "lock": "go.sum",
-    "state": null,
-    "extension": "@rules_dx//go:extensions.bzl",
-    "tag": "from_file",
-    "hub": "*",
-    "resolver": null,
-    "imports": "name"
-   }
-  ]
- },
- "commands": {
-  "go": "@rules_dx//go/private/tools:go",
-  "gopackagesdriver": "@rules_dx//go/private/ide:gopackagesdriver"
- },
- "tools": [
-    "errcheck",
-    "gofumpt",
-    "gotype",
-    "govet",
-    "staticcheck"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "toolchains": {
-    "type": "@rules_dx//go:toolchain_type",
-    "target": "@go_toolchains//:exec_{go}",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "macos_x86_64",
-      "windows_arm64",
-      "windows_x86_64"
-    ]
-  },
-  "limits": {
-    "go_cgo": {
-      "title": "cgo",
-      "platforms": [
-        "linux_arm64",
-        "linux_x86_64",
-        "macos_arm64"
-      ],
-      "reason": "cgo needs the MinGW (GNU) ABI on Windows, and the Windows toolchains of rules_dx use the MSVC ABI"
-    }
-  },
-  "pins": [],
-  "quality": {
-    "bzl": "go/private/quality:go.bzl",
-    "defaults": {
-      "format": [
-        "gofumpt"
-      ],
-      "lint": [
-        "errcheck",
-        "govet",
-        "staticcheck",
-        "typos"
-      ],
-      "typecheck": [
-        "gotype"
-      ]
-    },
-    "file_extensions": [
-      ".go"
-    ],
-    "source_edges": {
-      "embed": [
-        "go_binary",
-        "go_library",
-        "go_test"
-      ]
-    },
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/go:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "go",
+	"title": "Go",
+	"family": "core",
+	"ecosystems": ["go"],
+	"semver": true,
+	"manifests": ["go.mod"],
+	"lockfiles": ["go.sum"],
+	"setup": {
+		"build_settings": true,
+		"hubs": [
+			{
+				"ecosystem": "go",
+				"manifest": "go.mod",
+				"lock": "go.sum",
+				"state": null,
+				"extension": "@rules_dx//go:extensions.bzl",
+				"tag": "from_file",
+				"hub": "*",
+				"resolver": null,
+				"imports": "name"
+			}
+		]
+	},
+	"commands": {
+		"go": "@rules_dx//go/private/tools:go",
+		"gopackagesdriver": "@rules_dx//go/private/ide:gopackagesdriver"
+	},
+	"tools": ["errcheck", "gofumpt", "gotype", "govet", "staticcheck"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"toolchains": {
+		"type": "@rules_dx//go:toolchain_type",
+		"target": "@go_toolchains//:exec_{go}",
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"macos_x86_64",
+			"windows_arm64",
+			"windows_x86_64"
+		]
+	},
+	"limits": {
+		"go_cgo": {
+			"title": "cgo",
+			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+			"reason": "cgo needs the MinGW (GNU) ABI on Windows, and the Windows toolchains of rules_dx use the MSVC ABI"
+		}
+	},
+	"pins": [],
+	"rule_files": [
+		"@rules_go//go/private/rules:binary.bzl",
+		"@rules_go//go/private/rules:library.bzl",
+		"@rules_go//go/private/rules:test.bzl"
+	],
+	"quality": {
+		"bzl": "go/private/quality:go.bzl",
+		"defaults": {
+			"format": ["gofumpt"],
+			"lint": ["errcheck", "govet", "staticcheck", "typos"],
+			"typecheck": ["gotype"]
+		},
+		"file_extensions": [".go"],
+		"source_edges": {
+			"embed": ["go_binary", "go_library", "go_test"]
+		},
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/go:aspect.bzl"
+	}
 }

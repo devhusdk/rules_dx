@@ -536,9 +536,7 @@ pub fn should_watch_path(relative: &Path) -> bool {
         .map(|component| component.as_os_str().to_string_lossy().into_owned())
         .collect();
     let root_ignored = names.first().is_some_and(|name| name.starts_with("bazel-"))
-        || state::RENDERED
-            .iter()
-            .any(|file| relative == Path::new(file))
+        || state::is_rendered(relative)
         || relative.starts_with(state::LOCAL_DIR);
     let probe = names.last().is_some_and(|name| {
         let lowered = name.to_lowercase();
@@ -1315,6 +1313,9 @@ mod tests {
         for file in state::RENDERED {
             assert!(!should_watch_path(Path::new(file)), "{file}");
         }
+        assert!(!should_watch_path(Path::new(
+            ".dx/schema/security.schema.json"
+        )));
         assert!(should_watch_path(Path::new(".dx/config/ruff/extra.toml")));
     }
 

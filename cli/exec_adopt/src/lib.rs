@@ -98,9 +98,7 @@ fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) 
     match invocation.command {
         Command::Init => init::execute_init(invocation, env, patches),
         Command::Upgrade => upgrade::execute_upgrade(invocation, env, patches),
-        Command::Status => {
-            status::execute_status(invocation, env.workspace, env.runner, env.out, env.err)
-        }
+        Command::Status => status::execute_status(invocation, env),
         Command::Config => config::execute_config(invocation, env.workspace, env.out, env.err),
         Command::Completion => completion::execute_completion(invocation, env.out, env.err),
         Command::Explain => explain::execute_explain(invocation, env.out, env.err),

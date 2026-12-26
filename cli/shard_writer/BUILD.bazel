@@ -1,13 +1,10 @@
 load("@dx_crates//dx_shard_writer:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_ENV_GENERATION_QUALITY")
 
 package(default_visibility = VIS_CLI_ENV_GENERATION_QUALITY)
-
-exports_files(["src/lib.rs"])
 
 real_source_target(
     name = "corpus_sources",
@@ -41,11 +38,6 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
     ],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

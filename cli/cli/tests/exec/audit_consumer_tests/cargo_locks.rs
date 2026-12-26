@@ -58,15 +58,9 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     let (code, out, err) = run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
     let lock = format!("apps/rs/{}", Ecosystem::Cargo.lockfile());
-    let unowned = Ecosystem::Cargo.lockfile();
-    let mut found = findings(&out);
-    found.sort_unstable();
     assert_eq!(
-        found,
-        [
-            ("vuln/RUSTSEC-2021-0003".to_owned(), lock),
-            ("vuln/unowned-lock".to_owned(), unowned.to_owned()),
-        ],
+        findings(&out),
+        [("vuln/RUSTSEC-2021-0003".to_owned(), lock)],
         "{out}"
     );
     harness.write_source(
@@ -75,20 +69,6 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
          package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
          reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
     );
-    let spec = format!("uncovered:{unowned}");
-    let accept = [
-        "security",
-        "--output=json",
-        "crates",
-        "--accept",
-        &spec,
-        "--reason",
-        "reviewed",
-        "--expires",
-        "2999-01-01",
-    ];
-    let (accepted, accepted_out, accepted_err) = run_with(&accept, &runner, &harness);
-    assert_eq!(accepted, 0i32, "{accepted_out}{accepted_err}");
     let (code_10, out_10, err_8) =
         run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code_10, 0i32, "{out_10}{err_8}");
@@ -194,7 +174,7 @@ fn consumer_cargo_license_of_an_outside_path_crate_comes_from_its_manifest() {
         harness.write_source(
             &format!("{set}/Cargo.toml"),
             &format!(
-                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[dependencies]\nown = {{ path = \"{}\" }}\n",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[dependencies]\nown = {{ path = '{}' }}\n",
                 outside.display()
             ),
         );

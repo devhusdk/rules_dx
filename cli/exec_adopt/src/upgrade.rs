@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use dx_error::code::ErrorCode;
-use dx_error::{DxError, ErrorKind, Location};
+use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, emit_started};
 use dx_output::{
     FinishedCounts, NoticeEvent, StatusEvent, command_finished, command_started, notice_event,
@@ -29,7 +29,7 @@ use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_merge::merge3::Merge3;
-use dx_module_bazel::{ModuleFile, rules_dx_repo};
+use dx_module_bazel::{ModuleFile, workspace_label};
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
@@ -176,17 +176,16 @@ fn hand_off(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let repo = match rules_dx_repo(workspace) {
-        Ok(repo) => repo,
+    let label = match workspace_label(workspace, dx_families::DX) {
+        Ok(label) => label,
         Err(error) => {
             let message = format!("upgrade refused: {error}; rules_dx is at {to}");
             let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code())
-                .with_location(Some(Location::within(workspace, error.path())));
+                .with_location(error.location().cloned());
             return fail(invocation, out, err, &failure);
         }
     };
     let mut argv = with_program(bazel, invocation.bazel_head().argv("run"));
-    let label = dx_families::DX.replacen("rules_dx", &repo, 1);
     argv.extend([label.as_str(), "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
     if invocation.output == OutputMode::Json {
         argv.push("--output=json".to_owned());

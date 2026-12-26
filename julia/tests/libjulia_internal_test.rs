@@ -272,23 +272,37 @@ mod tests {
         assert!(short == long, "package images differ");
     }
 
-    #[test]
-    fn package_images_do_not_depend_on_addresses() {
+    fn assert_independent_of_addresses(package: &str, one: &str, other: &str) {
         let scratch = dx_test_scratch::tempdir("package_image");
-        for (package, up, down) in [
-            ("Placed", "1", "-64"),
-            ("Listed", "1", "2"),
-            ("Cloned", "-90000", "1"),
-        ] {
-            let (many, ascending) = package_image(scratch.path(), package, "4M", up);
-            let (few, mixed) = package_image(scratch.path(), package, "4M", down);
-            assert!(
-                many > few,
-                "{package}: neighbours in address order: {many} and {few}"
-            );
-            assert!(!ascending.is_empty(), "{package}: no package image written");
-            assert!(ascending == mixed, "{package}: package images differ");
-        }
+        let (one_order, one_image) = package_image(scratch.path(), package, "4M", one);
+        let (other_order, other_image) = package_image(scratch.path(), package, "4M", other);
+        let moved = (one_order ^ other_order).count_ones();
+        assert!(
+            moved >= 16,
+            "only {moved} of 63 neighbours swap their order"
+        );
+        assert!(!one_image.is_empty(), "no package image written");
+        assert!(one_image == other_image, "package images differ");
+    }
+
+    #[test]
+    fn package_images_do_not_depend_on_addresses_of_constants() {
+        assert_independent_of_addresses("Placed", "1", "-64");
+    }
+
+    #[test]
+    fn package_images_do_not_depend_on_addresses_of_code_instances() {
+        assert_independent_of_addresses("Listed", "1", "2");
+    }
+
+    #[test]
+    fn package_images_do_not_depend_on_addresses_of_cloned_functions() {
+        assert_independent_of_addresses("Cloned", "-90000", "1");
+    }
+
+    #[test]
+    fn package_images_do_not_depend_on_addresses_of_basic_blocks() {
+        assert_independent_of_addresses("Ended", "-90000", "1");
     }
 
     #[test]

@@ -4,9 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//fortran:__subpackages__"])
 
 exports_files([
-    "defs.bzl",
-    "flang.BUILD.bazel",
-    "flang_rt.BUILD.bazel",
     "kwargs.bzl",
 ])
 

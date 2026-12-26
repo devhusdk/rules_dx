@@ -8,7 +8,7 @@ load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_conform_te
 load("//flatbuffers/private:conform.bzl", "flatbuffers_conform")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":failure_tests.bzl", "flatbuffers_cc_path_mapping_test", "flatbuffers_chain_stage_test", "flatbuffers_java_path_mapping_test", "flatbuffers_stage_args_test", "flatbuffers_undeclared_rust_test")
 
@@ -126,11 +126,17 @@ flatbuffers_rust_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rust_missing_crate_dep_test",
-    expected_failure_substring = "has no flatbuffers_rust_library in deps",
-    target = ":shapes_rs_nodep_generated",
-)
+[failure_test(
+    name = name,
+    expected_failure_substring = substring,
+    target = target,
+) for name, (target, substring) in {
+    "conform_foreign_root_test": (":foreign_root_conform_conform", "is not owned by"),
+    "conform_multi_baseline_test": (":multi_baseline_conform_conform", "root is required because"),
+    "external_library_test": (":external_fbs", "is in another Bazel repository"),
+    "rust_hyphen_root_test": (":hyphen_rs_generated", "which is not a Rust identifier"),
+    "rust_missing_crate_dep_test": (":shapes_rs_nodep_generated", "has no flatbuffers_rust_library in deps"),
+}.items()]
 
 codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",
@@ -200,40 +206,16 @@ flatbuffers_conform(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "conform_foreign_root_test",
-    expected_failure_substring = "is not owned by",
-    target = ":foreign_root_conform_conform",
-)
-
-failure_test(
-    name = "conform_multi_baseline_test",
-    expected_failure_substring = "root is required because",
-    target = ":multi_baseline_conform_conform",
-)
-
 flatbuffers_rust_library(
     name = "hyphen_rs",
     library = "//flatbuffers/tests/fixtures/hyphen",
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rust_hyphen_root_test",
-    expected_failure_substring = "which is not a Rust identifier",
-    target = ":hyphen_rs_generated",
-)
-
 flatbuffers_library(
     name = "external_fbs",
     srcs = ["//flatbuffers:reflection_fbs_schema"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "external_library_test",
-    expected_failure_substring = "is in another Bazel repository",
-    target = ":external_fbs",
 )
 
 flatbuffers_stage_args_test(
@@ -348,11 +330,6 @@ rust_test(
     ],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
-
 flatbuffers_library(
     name = "chain_a",
     srcs = ["fixtures/chain/a.fbs"],
@@ -438,3 +415,5 @@ java_test(
     use_testrunner = False,
     deps = [":group_java"],
 )
+
+module_srcs(name = "module_srcs")

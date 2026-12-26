@@ -1,11 +1,12 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:exclude BenchMain.fs
+
 package(default_visibility = ["//fsharp:__subpackages__"])
 
 exports_files([
     "BenchMain.fs",
-    "defs.bzl",
 ])
 
 real_source_target(

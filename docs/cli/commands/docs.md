@@ -165,6 +165,8 @@ These libraries in scope get a shard automatically when they have none:
 - A `proto_library`.
 - An `avro_library`.
 
+dx reads the languages in scope from the rules of your targets, also when your own macro makes them. A file that no target lists adds no language. A target of a rule you wrote yourself in Starlark has no language, so it gets no automatic shard: declare one. If Bazel cannot read the targets in scope, `dx docs` fails and names the reason.
+
 ### Language notes
 
 - Elixir and Erlang: only `@doc` and `%% @doc` text is read. Elixir modules marked `@moduledoc false`, functions marked `@doc false`, and Erlang functions that are not exported are skipped. Windows execution platforms get no Elixir or Erlang API docs.

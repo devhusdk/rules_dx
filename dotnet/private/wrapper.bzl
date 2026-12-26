@@ -72,7 +72,7 @@ def dotnet_with_defaults(kwargs):
 
 def dotnet_test_with_defaults(kwargs):
     """Returns dotnet_with_defaults(kwargs) with the startup hook that fails an xUnit or NUnit test without a test case."""
-    return dx_setdefaults(dotnet_with_defaults(kwargs), {"startup_hook": Label("//dotnet/private/empty_test:dx_empty_test_hook")})
+    return dx_setdefaults(dotnet_with_defaults(kwargs), {"startup_hook": Label("//dotnet/private/empty_test_hook:dx_empty_test_hook")})
 
 def dotnet_tfm_forward_kwargs(name, kwargs):
     """Returns the forwarder kwargs that check the upstream once per declared target framework."""

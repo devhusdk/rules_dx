@@ -1573,26 +1573,6 @@ fn ty_places_a_cell_script_finding_in_the_notebook_text() {
 }
 
 #[test]
-fn taplo_names_each_offline_schema_that_no_run_checked() {
-    let staged = staged();
-    let declared = "#:schema https://example.com/s.json\na = 1\n";
-    let files = texts(&[
-        ("checked.toml", declared),
-        ("offline.toml", declared),
-        ("plain.toml", "a = 1\n"),
-    ]);
-    let run = Run {
-        batch: batch(&["checked.toml"]),
-        code: Some(0),
-        ..Run::default()
-    };
-    let found = staged.diagnosed(&["taplo"], &[run], &files).unwrap();
-    let placed: Vec<(&str, Option<u64>)> =
-        found.iter().map(|each| (each.0.as_str(), each.1)).collect();
-    assert_eq!(placed, [("offline.toml", None)]);
-}
-
-#[test]
 fn helm_places_rendered_findings_on_templates_and_subcharts_on_chart_yaml() {
     let staged = staged();
     let files = texts(&[

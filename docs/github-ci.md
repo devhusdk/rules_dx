@@ -86,7 +86,7 @@ Per platform, `checks (<platform>)` builds dx once, then runs these in order. A 
 | `license-audit` | `dx license //...` | none |
 | `build` | `dx build --timings` | `failures.json` |
 
-`check --coverage` runs the tests and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
+`check --coverage` runs every test once, under coverage, and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
 
 `check` runs the `generate`, `format`, `lint` and `typecheck` phases in one dx run, and `format`, `lint` and `typecheck` share one Bazel build. Each phase keeps its own findings and exit code, and a phase with findings does not stop the next. See [`dx check`](cli/commands/check.md).
 
@@ -201,6 +201,7 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | `bench_max_regression` | Default `20`. Whole number 0 to 100. Percent a benchmark may be slower than the base branch before a pull request fails. |
 | `deploy_dry_run` | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` outside folders with [`# dx:exclude`](cli/commands/config.md#leave-out-a-folder), on Linux x86_64. |
 | `remote_cache` | REAPI cache URL. `dx init --apply` sets it to the `DX_REMOTE_CACHE` Actions variable. |
+| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `ci.yml` it creates. |
 | `invocation_id` | 1 to 40 letters, digits, underscores or hyphens. Set a different one per call when a run has several calls. |
 
 | Secret | Meaning |
@@ -266,6 +267,7 @@ jobs:
 | `forbid` | Text the site must not contain, one per line. |
 | `landing` | Require a landing page. Default `false`. |
 | `smoke_test` | Test label run with `DX_PAGES_URL` set and sandbox network allowed, after the deploy. |
+| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. |
 
 ## Dependency updates
 
@@ -329,6 +331,7 @@ A `pypi_deploy` through this workflow uploads with `PYPI_API_TOKEN` and without 
 | `platforms` | JSON array of platforms for the dry run. Default `["linux_x86_64"]`. |
 | `publish` | Default `true`. Publish after the dry run. |
 | `runner` | Runner label for the `release` job. Default `ubuntu-latest`. |
+| `rules_dx_repo` | Default `rules_dx`. The `repo_name` your `MODULE.bazel` gives rules_dx. `dx init --apply` sets it in a `release.yml` it creates. |
 
 ## Repository settings
 

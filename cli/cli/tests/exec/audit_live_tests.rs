@@ -354,24 +354,29 @@ crate.from_cargo(
     cargo_lock = "//cc/private/tools/context:{cargo_lock}",
     cargo_toml = "//cc/private/tools/context:{cargo_manifest}",
 )
+use_repo(crate, "cargo")
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "maven",
     lock_file = "//third_party/jvm:{maven_lock}",
 )
+use_repo(maven, "maven")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "npm", pnpm_lock = "//:{npm_lock}")
 npm.npm_translate_lock(name = "npm-adopt", pnpm_lock = "//javascript/tests/fixtures/adopt_js_ts:{npm_lock}")
 npm.npm_translate_lock(name = "npm-adopt-polyglot", pnpm_lock = "//examples/adopt-polyglot:{npm_lock}")
 npm.npm_translate_lock(name = "npm-tools", pnpm_lock = "//javascript/private/quality:{npm_lock}")
+use_repo(npm, "npm", "npm-adopt", "npm-adopt-polyglot", "npm-tools")
 
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//third_party/go:{go_mod}")
+use_repo(go_deps, "com_github_google_go_cmp")
 
 nuget = use_extension("//csharp:extensions.bzl", "nuget")
 nuget.lock(name = "nuget", lock = "//third_party/dotnet:{nuget_lock}")
+use_repo(nuget, "nuget")
 "#,
         cargo_lock = Ecosystem::Cargo.lockfile(),
         cargo_manifest = manifest_of(Ecosystem::Cargo),
@@ -384,6 +389,22 @@ nuget.lock(name = "nuget", lock = "//third_party/dotnet:{nuget_lock}")
 
 pub(super) fn write_hubs(harness: &Harness) {
     harness.write_source("MODULE.bazel", &hubs_module());
+    harness.query.stand_repo_mapping(&[
+        ("cargo", "rules_rs++crate+cargo"),
+        (
+            "com_github_google_go_cmp",
+            "gazelle++go_deps+com_github_google_go_cmp",
+        ),
+        ("maven", "rules_jvm_external++maven+maven"),
+        ("npm", "aspect_rules_js++npm+npm"),
+        ("npm-adopt", "aspect_rules_js++npm+npm-adopt"),
+        (
+            "npm-adopt-polyglot",
+            "aspect_rules_js++npm+npm-adopt-polyglot",
+        ),
+        ("npm-tools", "aspect_rules_js++npm+npm-tools"),
+        ("nuget", "+nuget+nuget"),
+    ]);
 }
 
 fn run_on(
@@ -741,7 +762,7 @@ fn unresolved_gitleaks(detail: &str) -> Reported {
         ErrorCode::AuditFailed,
         &format!(
             "audit security: secrets auditor unavailable: could not resolve {TOOL_LABEL} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
-            secrets::resolve_command()
+            secrets::resolve_command(TOOL_LABEL)
         ),
         &[],
     )
@@ -765,7 +786,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
             ErrorCode::AuditFailed,
             &format!(
                 "audit security: secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {TOOL_LABEL} artifact; ambient PATH lookup is rejected; set it with: {}",
-                secrets::resolve_command()
+                secrets::resolve_command(TOOL_LABEL)
             ),
             &[]
         )
@@ -817,6 +838,26 @@ pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset()
 }
 
 #[test]
+fn audit_live_asks_for_gitleaks_under_the_name_the_workspace_gives_rules_dx() {
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (_, calls, _) = run_unpinned("audit-renamed-tool", &runner, &|harness| {
+        let path = harness.workspace.join("MODULE.bazel");
+        let module = fs::read_to_string(&path)
+            .expect("module")
+            .replace("@rules_dx//", "@dx//");
+        harness.write_source(
+            "MODULE.bazel",
+            &format!(
+                "{module}bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n"
+            ),
+        );
+        script_cquery(harness, 1, "", "ERROR: stop here\n");
+    });
+    let want = TOOL_LABEL.replace("@rules_dx//", "@dx//");
+    assert!(calls[0].contains(&want), "{want}: {calls:?}");
+}
+
+#[test]
 pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
     let base = dx_test_scratch::tempdir("dx-exec-test-audit-gitleaks-missing-");
     let base_text = base.path().to_string_lossy().into_owned();
@@ -854,7 +895,7 @@ pub(super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
         reported,
         Reported::failed(
             ErrorCode::AuditFailed,
-            "audit security: incomplete assessment: git-dep in cargo comes from the Git repository https://github.com/example/git-dep at abc123\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'uncovered:cargo:git-dep:https://github.com/example/git-dep:abc123' --reason '<reason>' --expires <YYYY-MM-DD>",
+            "audit security: incomplete assessment: git-dep in cargo comes from the Git repository https://github.com/example/git-dep at abc123\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'package:cargo:git-dep:https://github.com/example/git-dep:abc123' --reason '<reason>' --expires <YYYY-MM-DD>",
             &[]
         )
     );
@@ -879,7 +920,7 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
         reported,
         Reported::failed(
             ErrorCode::AuditFailed,
-            "audit security: incomplete assessment: git-dep in npm comes from the Git repository https://github.com/user/repo.git at abc123\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'uncovered:npm:git-dep:https://github.com/user/repo.git:abc123' --reason '<reason>' --expires <YYYY-MM-DD>",
+            "audit security: incomplete assessment: git-dep in npm comes from the Git repository https://github.com/user/repo.git at abc123\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'package:npm:git-dep:https://github.com/user/repo.git:abc123' --reason '<reason>' --expires <YYYY-MM-DD>",
             &[]
         )
     );
@@ -1431,7 +1472,7 @@ pub(super) fn audit_live_consumer_with_a_lock_and_no_dependency_sets_is_an_input
     let harness = Harness::new("audit-live-no-sets");
     fs::write(
         harness.workspace.join("MODULE.bazel"),
-        "module(name = \"app\")\n",
+        "module(name = \"app\")\ntool.lock(file = \"//cc/private/tools/context:Cargo.lock\")\n",
     )
     .expect("write MODULE.bazel");
     write_cargo_lock(&harness);

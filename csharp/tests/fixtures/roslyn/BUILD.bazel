@@ -1,19 +1,13 @@
+load("@dx_crates//csharp_roslyn_fixture:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//csharp:defs.bzl", "csharp_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
-
-exports_files([
-    "Sample.cs",
-    "net8.sarif",
-    "net10.sarif",
-    "aggregated.sarif",
-])
 
 real_source_target(
     name = "corpus_sources",
@@ -51,13 +45,10 @@ rust_test(
         "DX_NET10_SARIF": "$(rootpath :net10.sarif)",
     },
     tags = ["no-coverage"],
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

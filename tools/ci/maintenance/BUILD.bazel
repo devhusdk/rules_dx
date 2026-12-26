@@ -1,5 +1,7 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
@@ -8,6 +10,35 @@ package(default_visibility = VIS_TOOLS)
 filegroup(
     name = "scripts",
     srcs = glob(["*.sh"]),
+)
+
+rust_binary(
+    name = "update_set_files",
+    srcs = ["update_set_files.rs"],
+    visibility = ["//visibility:private"],
+    deps = ["//cli/adopt:dx_adopt"],
+)
+
+rust_test(
+    name = "update_set_files_test",
+    crate = ":update_set_files",
+)
+
+run_binary(
+    name = "update_set_files_generated",
+    srcs = ["//:MODULE.bazel"],
+    outs = ["generated/update_set_files.txt"],
+    args = [
+        "$(execpath //:MODULE.bazel)",
+        "$(execpath generated/update_set_files.txt)",
+    ],
+    tool = ":update_set_files",
+)
+
+write_source_files(
+    name = "update",
+    files = {"update_set_files.txt": "generated/update_set_files.txt"},
+    visibility = ["//core/modules:__pkg__"],
 )
 
 rust_test(
@@ -33,6 +64,7 @@ rust_test(
         "start_round.sh",
         "unlabelled_issues.sh",
         "update_paths.sh",
+        "update_set_files.txt",
         "//:MODULE.bazel",
     ],
     env = {

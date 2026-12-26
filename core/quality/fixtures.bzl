@@ -1,25 +1,10 @@
 """Source fixtures for real aspects."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "named_source_class_error")
+load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
+load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "LINKS_ATTRS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "links_error", "named_source_class_error")
 
 visibility("public")
-
-_GO_MOD = LOCK_REGISTRY["go"]["manifest"]
-
-def markdown_sibling_error(what, siblings, markdown_srcs):
-    """Returns the validation error for markdown_siblings, or "" when valid."""
-    generated = [sibling.short_path for sibling in siblings if not sibling.is_source]
-    if len(generated) > 0:
-        return ("real_source_target (" + what + "): markdown_siblings holds " +
-                "generated files, which are missing when the source is read on " +
-                "GitHub; link to the page's site URL instead of " + ", ".join(generated))
-    if len(siblings) > 0 and len(markdown_srcs) == 0:
-        return ("real_source_target (" + what + "): markdown_siblings needs " +
-                "markdown_srcs; siblings are link targets for checked markdown, " +
-                "never sources")
-    return ""
 
 _CLASS_EXTENSIONS = {
     "c": [".c", ".h"],
@@ -122,25 +107,21 @@ def _real_source_target_impl(ctx):
     for class_id in FIXTURE_EXTENSIONS:
         files = getattr(ctx.files, class_id + "_srcs")
         for source in files:
-            if class_id in NAMED_SOURCE_CLASSES:
-                error = named_source_class_error(class_id, source.basename)
-            elif class_id == "go_module" and source.basename != _GO_MOD:
-                error = "'%s' is not a go_module file name; accepted names: %s" % (source.basename, _GO_MOD)
-            else:
-                error = ""
+            error = named_source_class_error(class_id, source.basename) if class_id in NAMED_SOURCE_CLASSES else ""
             if error != "":
                 fail("real_source_target %s: %s" % (ctx.label, error))
         if len(files) > 0:
             direct_sources[class_id] = depset(files)
             all_files.extend(files)
     check_direct_sources(direct_sources, str(ctx.label))
-    sibling_error = markdown_sibling_error(
-        str(ctx.label),
-        ctx.files.markdown_siblings,
+    link_error = links_error(
+        "real_source_target " + str(ctx.label),
+        ctx.files.links,
         ctx.files.markdown_srcs,
+        "markdown_srcs",
     )
-    if sibling_error != "":
-        fail(sibling_error)
+    if link_error != "":
+        fail(link_error)
     providers = [
         DefaultInfo(files = depset(all_files)),
         QualitySourcesInfo(direct_sources = direct_sources),
@@ -168,12 +149,7 @@ _real_source_target = rule(
             default = [],
         )
         for class_id, extensions in FIXTURE_EXTENSIONS.items()
-    }, **{
-        "markdown_siblings": attr.label_list(
-            doc = "Link target files referenced by markdown sources, never checked as sources.",
-            allow_files = True,
-            default = [],
-        ),
+    }, **(SCHEMAS_ATTRS | LINKS_ATTRS | {
         "rst2html": attr.label(
             doc = "Converter that rst_srcs carry for Vale, as rst_library does.",
             cfg = "exec",
@@ -184,7 +160,7 @@ _real_source_target = rule(
             cfg = "exec",
             executable = True,
         ),
-    }),
+    })),
 )
 
 _CONVERTERS = [

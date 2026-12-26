@@ -1,6 +1,5 @@
-load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -41,8 +40,3 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
-
-exports_files(
-    ["src/lib.rs"],
-    visibility = ["//core/quality:__pkg__"],
-)

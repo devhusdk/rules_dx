@@ -1,30 +1,12 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "toml_library", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:dx_fixture_testonly true
-# gazelle:resolve rust build_event_stream_proto //cli/bep/proto:build_event_stream_rs
-# gazelle:resolve rust doc_ir_proto //tools/docs/ir/proto:doc_ir_proto_rs
-# gazelle:resolve rust marker_proto //core/env/private/proto:marker_proto_rs
-# gazelle:resolve rust proto //core/quality/result/proto:result_proto_rs
-# gazelle:resolve rust result_proto //core/quality/result/proto:result_proto_rs
-# gazelle:resolve rust chrono @dx_crates//chrono
-# gazelle:resolve rust serde @dx_crates//serde
-# gazelle:resolve rust serde_json @dx_crates//serde_json
-# gazelle:resolve rust thiserror @dx_crates//thiserror
-# gazelle:resolve rust similar @dx_crates//similar
-# gazelle:resolve rust tar @dx_crates//tar
-# gazelle:resolve rust tempfile @dx_crates//tempfile
-# gazelle:resolve rust yaml_serde @dx_crates//yaml_serde
-# gazelle:resolve rust zip @dx_crates//zip
-# gazelle:resolve rust object @dx_crates//object
-# gazelle:resolve rust starlark_syntax @dx_crates//starlark_syntax
 # gazelle:dx_rust_corpus true
 # gazelle:dx_module_srcs true
-# gazelle:dx_rust_crates_hub dx_crates
 # gazelle:exclude gazelle/*/testdata
 # gazelle:exclude gazelle/protobuf/tests
 # gazelle:exclude tools/docs/components/fixture
@@ -33,7 +15,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude apple/tests/fixtures
 # gazelle:exclude tools/testing/hermetic/consumers/cc_fixture
 # gazelle:exclude flutter/tests/fixtures/flutter_app/ios/Runner
-# gazelle:exclude tools/api/entry_macros/ios/Runner
+# gazelle:exclude tools/api/entry_macros_test/ios/Runner
 # gazelle:exclude go/tests/fixtures
 # gazelle:exclude javascript/tests/fixtures
 # gazelle:exclude rust/tests/fixtures
@@ -82,7 +64,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude svelte/tests/fixtures/typecheck
 # gazelle:exclude typescript/tests/tags
 # gazelle:exclude typescript/tests/fixtures/declarations
-# gazelle:exclude typescript/tests/fixtures/hello
 # gazelle:exclude vue/tests/fixtures/app
 # gazelle:exclude vue/tests/fixtures/typecheck
 # gazelle:exclude haskell/tests/fixtures/coverage
@@ -103,10 +84,8 @@ npm_link_all_packages(name = "node_modules")
 exports_files([
     "AGENTS.md",
     ".claude/settings.json",
-    "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "LICENSE",
-    "RELEASING.md",
     "SECURITY.md",
     ".bazelrc",
     ".bazelversion",
@@ -114,14 +93,12 @@ exports_files([
     ".gitignore",
     "BUILD.bazel",
     "Cargo.lock",
-    "Cargo.toml",
     "MODULE.bazel",
     "MODULE.bazel.lock",
     "README.md",
     "REPO.bazel",
     "package.json",
     "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
 ])
@@ -130,53 +107,6 @@ filegroup(
     name = "audit_curator",
     srcs = ["license.toml"],
 )
-
-_MODULE_SRCS_TEST_PACKAGES = [
-    "api_spec/tests",
-    "appimage/tests",
-    "apple/tests",
-    "capnproto/tests",
-    "cc/tests",
-    "cc/tests/fixtures/c_app",
-    "cc/tests/fixtures/cpp_app",
-    "cc/tests/fixtures/hello_main",
-    "cc/tests/gcc_linux_arm64",
-    "cc/tests/gcc_linux_x86_64",
-    "cc/tests/msvc_x86_64",
-    "cli/tests/entrypoint",
-    "core/quality/artifacts/tests",
-    "core/quality/artifacts/tests/hub",
-    "core/quality/testdata",
-    "core/quality/tests",
-    "core/quality/tests/adapters",
-    "core/quality/tests/all_languages",
-    "core/quality/tests/testdata",
-    "core/quality/tests/testdata/scalafix_aux",
-    "core/quality/tests/testdata/spotbugs_owned",
-    "core/tests",
-    "core/tests/fixtures/fuzz",
-    "core/tests/negative",
-    "csharp/tests/fixtures/roslyn",
-    "cuda/tests",
-    "deploy/tests/cross",
-    "deploy/tests/runfiles",
-    "flatbuffers/tests",
-    "gazelle/protobuf/tests/grpc",
-    "java/tests",
-    "java/tests/fixtures/java_app/cli",
-    "julia/private/package_test",
-    "kotlin/tests/fixtures/kotlin_app/cli",
-    "platforms/tests",
-    "python/tests",
-    "qt/tests",
-    "rego/tests",
-    "rust/tests",
-    "rust/tests/tonic",
-    "scala/tests",
-    "thrift/tests",
-    "typescript/tests",
-    "typescript/tests/fixtures/scoped",
-]
 
 module_srcs(
     name = "module_srcs",
@@ -191,7 +121,7 @@ module_srcs(
         "license.toml",
         "security.toml",
         "//core/modules:lang_json",
-    ] + ["//{}:module_srcs".format(package) for package in _MODULE_SRCS_TEST_PACKAGES],
+    ],
 )
 
 filegroup(
@@ -205,8 +135,7 @@ filegroup(
 
 real_source_target(
     name = "corpus_sources",
-    aspect_hints = [":json_schemas"],
-    markdown_siblings = [
+    links = [
         "//docs:README.md",
         "//docs:adopting-existing-bazel.md",
         "//docs:adopting-without-bazel.md",
@@ -298,6 +227,7 @@ real_source_target(
         "//core/quality/testdata/ruff_shipped:BUILD.bazel",
         "//core/quality/testdata/rust_generated:BUILD.bazel",
         "//core/quality/testdata/rust_owned:BUILD.bazel",
+        "//core/quality/testdata/schema_dirty:BUILD.bazel",
         "//core/quality/testdata/shipped_clean:BUILD.bazel",
         "//core/quality/testdata/shipped_dirty:BUILD.bazel",
         "//core/quality/testdata/split_sources:BUILD.bazel",
@@ -374,9 +304,16 @@ real_source_target(
         "//gazelle/protobuf:testdata/grpc_py/MODULE.bazel",
         "//gazelle/protobuf:testdata/grpc_rust/MODULE.bazel",
         "//gazelle/protobuf:testdata/grpc_rust_dx/MODULE.bazel",
+        "//gazelle/protobuf:testdata/grpc_rust_renamed/MODULE.bazel",
         "//gazelle/protobuf:testdata/roundtrip/MODULE.bazel",
         "//gazelle/python:testdata/proto_import/MODULE.bazel",
         "//gazelle/rust:testdata/consumer_root/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_hub_not_imported/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_hubs/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_hubs_ambiguous/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_other_workspace/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_versions_ambiguous/MODULE.bazel",
+        "//gazelle/rust:testdata/proto_ambiguous/MODULE.bazel",
         "//gazelle/rust:testdata/proto_import/MODULE.bazel",
         "//gazelle/scala/tests:BUILD.bazel",
         "//gazelle/thrift:BUILD.bazel",
@@ -441,36 +378,18 @@ real_source_target(
         "//core/quality/testdata/steady_sources:families.bzl",
     ],
     tags = ["corpus"],
-    toml_srcs = [
-        "license.toml",
-        "security.toml",
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
         "Cargo.toml",
-    ],
-)
-
-json_schema(
-    name = "security_schema",
-    src = "//cli/audit:schema/security.schema.json",
-    files = [
+        "license.toml",
         "security.toml",
     ],
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
-)
-
-json_schema(
-    name = "licenses_schema",
-    src = "//cli/audit:schema/license.schema.json",
-    files = [
-        "license.toml",
-    ],
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json",
-)
-
-json_schemas(
-    name = "json_schemas",
     schemas = [
-        ":licenses_schema",
-        ":security_schema",
+        "//cli/audit/schema:license.schema.json",
+        "//cli/audit/schema:security.schema.json",
     ],
 )
 

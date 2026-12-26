@@ -26,7 +26,6 @@ const (
 	rustSuffix   = "_rs"
 	rustRepo     = "rules_rust_prost"
 	rustDefs     = "@rules_rust_prost//:defs.bzl"
-	tonicRuntime = "@rules_dx//rust:tonic_runtime"
 	tsKind       = "typescript_proto_library"
 	tsSuffix     = "_ts"
 	tsModule     = "aspect_rules_ts"
@@ -86,7 +85,10 @@ func extraKindDefs() map[string]string {
 	return defs
 }
 
-const writtenKey = "dx_written_library"
+const (
+	writtenKey = "dx_written_library"
+	protoKey   = "dx_proto_library"
+)
 
 type writtenLibrary struct {
 	file *rule.File
@@ -172,7 +174,7 @@ func (l *protoLang) keepUnreadOptionDeps(c *config.Config, r *rule.Rule, from la
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() == rustKind {
-		return []resolve.ImportSpec{{Lang: "rust", Imp: r.Name()}}
+		return rustImports(r, f)
 	}
 	if r.Kind() == tsKind {
 		return tsImports(r, f)
@@ -185,7 +187,11 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 			return l.bindingImports(c, r, f)
 		}
 	}
-	return l.SingleLang.Imports(c, r, f)
+	specs := l.SingleLang.Imports(c, r, f)
+	if len(specs) > 0 {
+		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyLibrary, protoLabel(c, f.Pkg, r.Name()))})
+	}
+	return specs
 }
 
 func (l *protoLang) source(c *config.Config, pkg, src string) File {
@@ -203,6 +209,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	}
 	defer common.KeepComputed(r, from)
 	spec := l.ResolveSpecFor(c, r, from)
+	proto := common.MustAs[*rule.Rule](r.PrivateAttr(protoKey))
 	deps := map[string]bool{}
 	for _, dep := range base {
 		deps[dep] = true
@@ -211,15 +218,21 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		if strings.HasPrefix(name, "google/protobuf/") {
 			continue
 		}
-		owners := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
-		if len(owners) != 1 {
+		owner, chosen := common.ChosenProvider(c, ix, proto, label.New(from.Repo, from.Pkg, proto.Name()), languageName, name)
+		if !chosen {
 			continue
 		}
-		own := bindingKey(key, owners[0].Label.String())
+		if owner = common.CanonicalLabel(from, owner.String()); owner.Repo == "" {
+			owner.Repo = c.RepoName
+		}
+		own := bindingKey(key, owner.String())
 		found := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: own}, languageName)
 		switch len(found) {
 		case 0:
-			spec.FailUnresolved(from, name, hint)
+			library := resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyLibrary, owner.String())}
+			if len(ix.FindRulesByImportWithConfig(c, library, languageName)) > 0 {
+				spec.FailUnresolved(from, name, hint)
+			}
 		case 1:
 			if found[0].Label != from {
 				deps[found[0].Label.Rel(from.Repo, from.Pkg).String()] = true
@@ -278,6 +291,7 @@ func addRustLibraries(args language.GenerateArgs, result language.GenerateResult
 
 func setLibraryData(args language.GenerateArgs, result language.GenerateResult, files fileCache) {
 	tonic := common.ModuleRepos(args.Config.RepoRoot)[rustRepo] && common.ModuleDeps(args.Config.RepoRoot)["rules_dx"]
+	tonicRuntime := common.RulesDxLabel(args.Config, "rust", "tonic_runtime").String()
 	entries := common.NewEntries(args, kinds)
 	for _, lib := range result.Gen {
 		if lib.Kind() != LibraryKind {
@@ -317,6 +331,7 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 		}
 		r := rule.NewRule(kind, lib.Name()+suffix)
 		r.SetAttr("proto", ":"+lib.Name())
+		r.SetPrivateAttr(protoKey, lib)
 		switch kind {
 		case tsKind:
 			r.SetAttr("deps", []string{tsRuntime})
@@ -343,6 +358,46 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 		}
 	}
 	return result
+}
+
+func rustImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	proto, err := label.Parse(r.AttrString("proto"))
+	if err != nil {
+		return nil
+	}
+	crate := strings.NewReplacer("-", "_", "/", "_").Replace(proto.Name)
+	if name := transformedCrate(f, proto); name != "" {
+		crate = name
+	}
+	return []resolve.ImportSpec{{Lang: "rust", Imp: crate}}
+}
+
+func transformedCrate(f *rule.File, proto label.Label) string {
+	if f == nil {
+		return ""
+	}
+	local := func(target label.Label) string {
+		if target = target.Abs("", f.Pkg); target.Repo != "" || target.Pkg != f.Pkg {
+			return ""
+		}
+		return target.Name
+	}
+	names := map[string]string{}
+	data := map[string][]string{}
+	for _, r := range f.Rules {
+		switch r.Kind() {
+		case "rust_prost_transform":
+			names[r.Name()] = r.AttrString("crate_name")
+		case LibraryKind:
+			data[r.Name()] = r.AttrStrings("data")
+		}
+	}
+	for _, dep := range data[local(proto)] {
+		if target, err := label.Parse(dep); err == nil && names[local(target)] != "" {
+			return names[local(target)]
+		}
+	}
+	return ""
 }
 
 func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {

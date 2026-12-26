@@ -6,11 +6,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    ["include/shapes.h"],
-    visibility = VIS_TOOLS,
-)
-
 cc_library(
     name = "shapes",
     hdrs = ["include/shapes.h"],

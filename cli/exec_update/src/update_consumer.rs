@@ -2,6 +2,7 @@ use super::{
     RunMode, SetDetail, record_backend_error, record_named, runner_status, unavailable_message,
 };
 use crate::guard::{self, ApplyGuard, FileGuard};
+use crate::julia_targets::julia_closure;
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
@@ -15,6 +16,7 @@ use dx_exec_core::common::{
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
 use dx_plan::args::Invocation;
+use dx_plan::resolve::QueryRunner;
 use dx_process::root_lock;
 use dx_process_core::shell;
 use dx_update::backend;
@@ -63,7 +65,10 @@ pub(super) fn execute_configured(
     } = env;
     let resolved = match dependency_sets::resolve(registry, &invocation.targets) {
         Ok(resolved) => resolved,
-        Err(error) => return dependency_sets_failed(invocation.output, out, err, &error),
+        Err(error) => {
+            let code = dependency_sets_failed(invocation.output, out, err, &error);
+            return abandon(err, guard, workspace, code);
+        }
     };
     let summary = offline_summary(display_summary(&resolved, mode), invocation.offline);
     if invocation.output == dx_output::OutputMode::Json {
@@ -71,10 +76,10 @@ pub(super) fn execute_configured(
             out,
             dx_output::command_started(invocation.command.name(), mode.mode_text()),
         ) {
-            return exit;
+            return abandon(err, guard, workspace, exit);
         }
     } else if verbose && let Err(exit) = check_stdout_write(writeln!(out, "{summary}")) {
-        return exit;
+        return abandon(err, guard, workspace, exit);
     }
     let mut outcomes = Outcomes::default();
     let bazel = QueryBazel {
@@ -82,12 +87,12 @@ pub(super) fn execute_configured(
         workspace,
         startup: &invocation.bazel_startup_options,
     };
-    let mut tools = UvTools::new(runner, &bazel, invocation.offline);
+    let mut tools = UvTools::new(runner, &bazel, workspace, invocation.offline);
     for target in &resolved {
         run_configured_target(
             &mut outcomes,
             target,
-            runner,
+            (runner, query_runner),
             &mut tools,
             workspace,
             invocation,
@@ -95,6 +100,9 @@ pub(super) fn execute_configured(
         if let Some(apply) = guard {
             roll_back_failed(&mut outcomes, apply, workspace, &target.set.name);
         }
+    }
+    if let Some(apply) = guard {
+        settle_shared(&mut outcomes, apply, workspace);
     }
     let refresh_failure = guard
         .and_then(|apply| settle_root_lock(&outcomes, apply, runner, workspace, invocation, err));
@@ -130,18 +138,59 @@ pub(super) fn execute_configured(
     })
 }
 
+impl Outcomes {
+    fn failed(&self, name: &str) -> bool {
+        self.attempted.iter().any(|outcome| {
+            outcome.set == name
+                && matches!(outcome.status, SetStatus::Failed | SetStatus::Unsupported)
+        })
+    }
+
+    fn note(&mut self, name: &str, text: &str) {
+        if let Some(detail) = self.details.get_mut(name) {
+            detail.message.push_str("; ");
+            detail.message.push_str(text);
+        }
+    }
+}
+
+fn abandon(err: &mut dyn Write, guard: Option<&ApplyGuard>, workspace: &Path, code: i32) -> i32 {
+    if let Some(apply) = guard {
+        super::report_restored(err, &apply.restore_all(workspace));
+    }
+    code
+}
+
 fn roll_back_failed(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Path, name: &str) {
-    let failed = outcomes.attempted.iter().any(|outcome| {
-        outcome.set == name && matches!(outcome.status, SetStatus::Failed | SetStatus::Unsupported)
-    });
-    if !failed {
+    if !outcomes.failed(name) {
         return;
     }
-    if let Some(summary) = guard.restore_set(workspace, name).summary()
-        && let Some(detail) = outcomes.details.get_mut(name)
-    {
-        detail.message.push_str("; ");
-        detail.message.push_str(&summary);
+    if let Some(summary) = guard.restore_set(workspace, name).summary() {
+        outcomes.note(name, &summary);
+    }
+}
+
+fn settle_shared(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Path) {
+    let changed = guard.shared_changed(workspace);
+    let failed: Vec<&str> = guard
+        .sharing()
+        .filter(|name| outcomes.failed(name))
+        .collect();
+    if changed.is_empty() || failed.is_empty() {
+        return;
+    }
+    let summary = if failed.len() == guard.sharing().count() {
+        guard.restore_shared(workspace).summary()
+    } else {
+        Some(format!(
+            "{} (keeps this run's edits for the updated sets; check it with `git diff`)",
+            changed.join(", ")
+        ))
+    };
+    if let Some(text) = summary {
+        for name in failed {
+            outcomes.note(name, &text);
+        }
     }
 }
 
@@ -189,7 +238,7 @@ fn lock_refresh_head(invocation: &Invocation) -> dx_process::BazelHead {
 fn run_configured_target(
     outcomes: &mut Outcomes,
     target: &ResolvedTarget,
-    runner: &dyn dx_process::Runner,
+    (runner, query_runner): (&dyn dx_process::Runner, &dyn QueryRunner),
     tools: &mut UvTools<'_>,
     workspace: &Path,
     invocation: &Invocation,
@@ -219,7 +268,7 @@ fn run_configured_target(
         return;
     }
     let rejected = mode == RunMode::Update && invocation.offline;
-    let closure = closure_for(set.ecosystem, tools, rejected, workspace, invocation);
+    let closure = closure_for(set, tools, query_runner, rejected, workspace, invocation);
     let planned = plan_target(workspace, target, invocation, mode, &closure);
     let runs = match planned {
         Err(error) => {
@@ -457,17 +506,22 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
 }
 
 fn closure_for(
-    ecosystem: Ecosystem,
+    set: &ResolvedSet,
     tools: &mut UvTools<'_>,
+    query_runner: &dyn QueryRunner,
     rejected: bool,
     workspace: &Path,
     invocation: &Invocation,
 ) -> UvClosure {
-    match ecosystem {
+    match set.ecosystem {
         Ecosystem::Uv if !rejected => tools.closure(),
-        Ecosystem::Cargo if !rejected => {
-            tools.cargo_closure(workspace, &invocation.bazel_startup_options)
-        }
+        Ecosystem::Cargo if !rejected => tools.cargo_closure(&invocation.bazel_startup_options),
+        Ecosystem::Julia if !invocation.offline => julia_closure(
+            workspace,
+            query_runner,
+            &invocation.bazel_startup_options,
+            set,
+        ),
         Ecosystem::Uv
         | Ecosystem::Npm
         | Ecosystem::Bazel

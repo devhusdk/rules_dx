@@ -1,0 +1,103 @@
+load("@dx_crates//quality_schema_check:data.bzl", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY_ENV")
+
+package(default_visibility = VIS_QUALITY_ENV)
+
+rust_library(
+    name = "quality_schema_check_lib",
+    srcs = [
+        "src/check.rs",
+        "src/entry.rs",
+        "src/json.rs",
+        "src/lib.rs",
+        "src/lookalike.rs",
+        "src/node.rs",
+        "src/schemas.rs",
+        "src/toml.rs",
+        "src/yaml.rs",
+    ],
+    crate_name = "quality_schema_check",
+    deps = all_crate_deps(normal = True) + [
+        "//cli/output/clap_errors:dx_clap_errors",
+        "//core/quality/file_list:quality_file_list",
+    ],
+)
+
+rust_binary(
+    name = "quality_schema_check",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [":quality_schema_check_lib"],
+)
+
+binary_exit_test(
+    name = "quality_schema_check_exit_test",
+    args = ["--bogus"],
+    binary = ":quality_schema_check",
+    exit_code = 2,
+    output = "--bogus",
+)
+
+crate_allowlist_test(
+    name = "crate_allowlist_test",
+    size = "small",
+    allowed = [
+        "dx_clap_errors",
+        "quality_file_list",
+        "quality_schema_check",
+    ],
+    required = [
+        "dx_clap_errors",
+        "quality_file_list",
+        "quality_schema_check",
+    ],
+    target_under_test = ":quality_schema_check",
+)
+
+exports_files([
+    "Cargo.toml",
+    "src/lib.rs",
+])
+
+rust_test(
+    name = "quality_schema_check_test",
+    srcs = [
+        "src/check.rs",
+        "src/entry.rs",
+        "src/json.rs",
+        "src/lib.rs",
+        "src/lib_tests.rs",
+        "src/lookalike.rs",
+        "src/node.rs",
+        "src/schemas.rs",
+        "src/toml.rs",
+        "src/yaml.rs",
+    ],
+    coverage_lib = ":quality_schema_check_lib",
+    crate_name = "quality_schema_check",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/output/clap_errors:dx_clap_errors",
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/file_list:quality_file_list",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")

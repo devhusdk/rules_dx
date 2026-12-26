@@ -91,9 +91,9 @@ func TestResolveDeferred(t *testing.T) {
 	}
 }
 
-func TestLookupOverrideNilConfig(t *testing.T) {
-	if _, ok := lookupOverride(nil, "anything"); ok {
-		t.Error("lookupOverride(nil, ...) = ok, want not ok")
+func TestOverrideNilConfig(t *testing.T) {
+	if _, ok := peekOverride(nil, "anything"); ok {
+		t.Error("peekOverride(nil, ...) = ok, want not ok")
 	}
 }
 
@@ -268,6 +268,38 @@ func TestLocalExampleBuildImports(t *testing.T) {
 	}
 }
 
+func TestMappedPathsOfEveryTargetWithAManifest(t *testing.T) {
+	external := func(name string) map[string]cargoDependency {
+		return map[string]cargoDependency{name: {label: name, external: true}}
+	}
+	manifest := &cargoManifest{packageName: "demo", normalDeps: external("normal"), devDeps: external("dev"), buildDeps: external("build")}
+	c := fixture.ResolverConfig(t, []rule.Directive{
+		{Key: "resolve", Value: "rust exact @tools//rand"},
+		{Key: "resolve_regexp", Value: "rust ^(pattern|normal|dev|build|module)$ @tools//rand"},
+	})
+	refs := []string{"build", "dev", "exact", "module", "normal", "pattern", "unknown"}
+	imports := targetImports{pathRefs: refs, pathRefsTest: refs, declared: map[string]bool{"module": true}}
+	for name, tc := range map[string]struct {
+		got            targetImports
+		want, wantTest string
+	}{
+		"library": {got: localCargoImports(c, manifest, imports, false), want: "build,dev,exact,pattern"},
+		"test":    {got: localCargoImports(c, manifest, imports, true), want: "build,exact,pattern", wantTest: "build,exact,pattern"},
+		"example": {got: localCargoExampleImports(c, manifest, imports), want: "build,exact,pattern"},
+		"script":  {got: localCargoBuildImports(c, manifest, imports), want: "dev,exact,normal,pattern", wantTest: "dev,exact,normal,pattern"},
+	} {
+		if got := strings.Join(tc.got.pathRefs, ","); got != tc.want {
+			t.Errorf("%s paths = %q, want %q", name, got, tc.want)
+		}
+		if got := strings.Join(tc.got.pathRefsTest, ","); got != tc.wantTest {
+			t.Errorf("%s test paths = %q, want %q", name, got, tc.wantTest)
+		}
+		if !slices.Contains(tc.got.shadowedRefs, "module") {
+			t.Errorf("%s shadowed paths = %q, want module", name, tc.got.shadowedRefs)
+		}
+	}
+}
+
 func TestImportOverrideScopes(t *testing.T) {
 	manifest := &cargoManifest{
 		packageName: "demo",
@@ -316,7 +348,7 @@ func TestSetScriptAttrsScopes(t *testing.T) {
 		},
 	}
 	r := rule.NewRule(scriptKind, "demo_build_script")
-	setScriptAttrs(r, manifest)
+	setScriptAttrs(r, manifest, hubCrates{})
 	if got := exprString(r.Attr("deps")); got != `all_crate_deps(build = True)` {
 		t.Errorf("script deps = %s", got)
 	}
@@ -342,6 +374,7 @@ func TestSiblingLibFlavorFallback(t *testing.T) {
 
 func TestGenerateCargoBuildScript(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"scripted\"\nversion = \"0.5.0\"\nedition = \"2021\"\nbuild = \"build/script.rs\"\n[dependencies]\nserde_json = \"1\"\n[build-dependencies]\ncc = \"1\"\n[lib]\nname = \"scripted_lib\"\npath = \"source/lib.rs\"\n")
 	fixture.Write(t, root, "source/lib.rs", "use serde_json::Value;\npub fn value() -> Value {\n    Value::Null\n}\n")
 	fixture.Write(t, root, "build/script.rs", "use cc::Build;\nfn main() {\n    let _ = Build::new();\n}\n")
@@ -386,6 +419,7 @@ func TestGenerateCargoBuildScript(t *testing.T) {
 	}
 
 	badRoot := t.TempDir()
+	fixture.Write(t, badRoot, "MODULE.bazel", cratesModule)
 	fixture.Write(t, badRoot, "Cargo.toml", "[package]\nname = \"bad\"\nbuild = \"build.rs\"\n[dependencies]\nserde_json = \"1\"\n")
 	fixture.Write(t, badRoot, "build.rs", "use serde_json::Value;\nfn main() {\n    let _ = Value::Null;\n}\n")
 	bad := &rustLang{}
@@ -402,6 +436,7 @@ func TestBuildScriptUserAttrsPreserved(t *testing.T) {
 		}
 	}
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"scripted\"\nversion = \"0.5.0\"\nedition = \"2021\"\nbuild = \"build/script.rs\"\n[build-dependencies]\ncc = \"1\"\n[lib]\nname = \"scripted_lib\"\npath = \"source/lib.rs\"\n")
 	fixture.Write(t, root, "source/lib.rs", "pub fn value() {}\n")
 	fixture.Write(t, root, "build/script.rs", "fn main() {}\n")
@@ -433,6 +468,7 @@ func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 		language.GenerateArgs{Config: &config.Config{}},
 		"Cargo.toml",
 		&cargoManifest{packageName: "---"},
+		hubCrates{},
 		map[string]bool{},
 		newCrateSources(func(string) ([]byte, error) { return nil, nil }),
 		map[string]sourceOwner{},
@@ -548,6 +584,7 @@ func TestGenerateCargoSliceFailures(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
 			fixture.Write(t, root, "Cargo.toml", tc.manifest)
 			for name, content := range tc.files {
 				fixture.Write(t, root, name, content)
@@ -563,6 +600,7 @@ func TestGenerateCargoSliceFailures(t *testing.T) {
 
 func TestGenerateCargoExampleScopes(t *testing.T) {
 	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"app\"\n[dev-dependencies]\nhelper = { path = \"helpers\" }\n[[example]]\nname = \"demo\"\npath = \"examples/demo.rs\"\ntest = true\n")
 	fixture.Write(t, root, "helpers/Cargo.toml", "[package]\nname = \"helper\"\n")
 	fixture.Write(t, root, "helpers/src/lib.rs", "")
@@ -623,6 +661,7 @@ func TestGenerateCargoReportsUnreadableFiles(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
+			fixture.Write(t, root, "MODULE.bazel", cratesModule)
 			fixture.Write(t, root, "app/Cargo.toml", tc.manifest)
 			fixture.Write(t, root, "app/src/lib.rs", "pub fn run() {}\n")
 			fixture.WriteAll(t, root, tc.files)

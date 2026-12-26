@@ -8,6 +8,10 @@ edition = "2024"
 name = "qt_rust_bridge"
 path = "src/lib.rs"
 
+[[bin]]
+name = "qt_rust_bridge_subcommand"
+path = "src/main.rs"
+
 [dependencies]
 cxx-gen = "0.7.205"
 cxx-qt-gen = "=0.10.0"

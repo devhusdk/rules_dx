@@ -12,7 +12,6 @@ erlang_app(
 
 erlang_test(
     name = "my_project_test",
-    size = "small",
     srcs = ["test/consumer_tests.erl"],
     app = ":my_project",
 )

@@ -1,33 +1,27 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "apple",
-  "title": "Apple",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [],
-  "lockfiles": [],
-  "setup": {
-    "cc_toolchains": true,
-    "licenses": [
-      {
-        "id": "apple-xcode-license",
-        "platforms": [
-          "macos_arm64"
-        ]
-      }
-    ]
-  },
-  "tools": [],
-  "platforms": [
-    "macos_arm64"
-  ],
-  "unsupported": {
-    "linux_arm64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
-    "linux_x86_64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
-    "windows_arm64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
-    "windows_x86_64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS"
-  },
-  "pins": [
-    "pins.json"
-  ]
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "apple",
+	"title": "Apple",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"setup": {
+		"cc_toolchains": true,
+		"licenses": [
+			{
+				"id": "apple-xcode-license",
+				"platforms": ["macos_arm64"]
+			}
+		]
+	},
+	"tools": [],
+	"platforms": ["macos_arm64"],
+	"unsupported": {
+		"linux_arm64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+		"linux_x86_64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+		"windows_arm64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS",
+		"windows_x86_64": "Apple toolchains (Xcode, codesign, iOS SDKs) run only on macOS"
+	},
+	"pins": ["pins.json"]
 }

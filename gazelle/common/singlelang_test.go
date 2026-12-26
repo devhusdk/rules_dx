@@ -488,7 +488,7 @@ func TestGenerateExtendSkipsHandwrittenMainFiles(t *testing.T) {
 			dotFile(t, root, "pkg/demo/Demo.dot", "graph\n")
 			dotFile(t, root, "pkg/demo/Tool.dot", "main embeds tool.txt\n")
 			dotFile(t, root, "pkg/demo/tool.txt", "payload\n")
-			file, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(binary+"\n"))
+			file, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte("load(\"@rules_dx//dot:defs.bzl\", \"dot_binary\")\n\n"+binary+"\n"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1132,63 +1132,37 @@ func TestResolveSingleLetsAMappingBeatStdLib(t *testing.T) {
 	}
 }
 
-func TestGeneratedBinary(t *testing.T) {
-	for _, tc := range []struct {
-		name, main string
-		deps       []string
-		want       bool
-	}{
-		{"main_bin", "", []string{":main"}, true},
-		{"main_bin", "", []string{":greet", ":main"}, true},
-		{"main_bin", "", nil, false},
-		{"main_bin", "", []string{":other"}, false},
-		{"main_bin", "main.py", []string{":other"}, false},
-		{"main_bin", "cli.py", []string{":cli"}, true},
-		{"hello", "", []string{":main"}, false},
-		{"_bin", "", []string{":"}, false},
-	} {
-		r := rule.NewRule("bin", tc.name)
-		if tc.main != "" {
-			r.SetAttr("main", tc.main)
-		}
-		if tc.deps != nil {
-			r.SetAttr("deps", tc.deps)
-		}
-		if got := GeneratedBinary(r, "deps"); got != tc.want {
-			t.Errorf("GeneratedBinary(%s %q %v) = %v, want %v", tc.name, tc.main, tc.deps, got, tc.want)
-		}
-	}
-}
-
 func TestCoveredBinary(t *testing.T) {
-	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`bin(name = "main_bin", main = "main.py")
+	kinds := map[string]rule.KindInfo{"bin": LibraryKindInfo(), "lib": LibraryKindInfo()}
+	args := ownerArgs(t, `bin(name = "main_bin", main = "main.py")
 
 bin(name = "hello", main = "main.py")
 
+bin(name = "by_srcs", srcs = ["only.py"])
+
 lib(name = "tool", main = "tool.py")
-`))
-	if err != nil {
-		t.Fatal(err)
+`, nil)
+	for _, tc := range []struct {
+		name, want, src string
+		covered         bool
+	}{
+		{"another binary has it", "main_bin", "main.py", true},
+		{"another binary has it as its only source", "only_bin", "only.py", true},
+		{"only the binary itself has it", "by_srcs", "only.py", false},
+		{"only a library has it", "tool_bin", "tool.py", false},
+		{"nothing has it", "x_bin", "x.py", false},
+	} {
+		if got := CoveredBinary(args, kinds, "bin", tc.want, tc.src); got != tc.covered {
+			t.Errorf("%s: covered = %v, want %v", tc.name, got, tc.covered)
+		}
 	}
-	covers := func(main string) func(*rule.Rule) bool {
-		return func(r *rule.Rule) bool { return r.AttrString("main") == main }
+	args.File.Rules = args.File.Rules[:1]
+	if CoveredBinary(args, kinds, "bin", "main_bin", "main.py") {
+		t.Error("a removed binary covers main.py")
 	}
-	if !CoveredBinary(file, "bin", "main_bin", covers("main.py")) {
-		t.Error("hello serves main.py, want covered")
-	}
-	if CoveredBinary(file, "bin", "hello", covers("tool.py")) {
-		t.Error("only a lib serves tool.py, want uncovered")
-	}
-	if CoveredBinary(file, "bin", "x_bin", covers("x.py")) {
-		t.Error("nothing serves x.py, want uncovered")
-	}
-	only := rule.EmptyFile("BUILD.bazel", "pkg")
-	only.Rules = append(only.Rules, file.Rules[0])
-	if CoveredBinary(only, "bin", "main_bin", covers("main.py")) {
-		t.Error("the generated binary itself must not count")
-	}
-	if CoveredBinary(nil, "bin", "main_bin", covers("main.py")) {
-		t.Error("nil file covers nothing")
+	args.File = nil
+	if CoveredBinary(args, kinds, "bin", "main_bin", "main.py") {
+		t.Error("no BUILD file covers main.py")
 	}
 }
 
@@ -1951,6 +1925,8 @@ func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
     sysroot = "/opt/sysroot",
     deps = ["//suite:labelled/x.rb", "//tools/lint", "@other//docs/api"],
 )
+
+exports_files(["bin/tool.rb"])
 `)
 	dotFile(t, root, "suite/src/deep/a.rb", "")
 	dotFile(t, root, "suite/src/text/a.txt", "")
@@ -1958,13 +1934,12 @@ func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
 		if cached {
 			CacheDirs(cfg)
 		}
-		for rel, want := range map[string]bool{
-			"suite/lib": true, "suite/labelled": true, "suite/src": true, "suite/src/deep": true,
-			"suite/src/text": false, "suite/tools": false, "suite/docs": false, "suite/other": false,
+		for rel, want := range map[string]string{
+			"suite/lib": "//suite:conformance", "suite/labelled": "//suite:conformance", "suite/src": "//suite:conformance", "suite/src/deep": "//suite:conformance",
+			"suite/bin": "//suite:bin/tool.rb", "suite/src/text": "", "suite/tools": "", "suite/docs": "", "suite/other": "",
 		} {
-			owner, ok := AncestorOwner(cfg, rel)
-			if ok != want || ok && owner != "//suite:conformance" {
-				t.Errorf("cached=%v: AncestorOwner(%s) = %q, %v; want owned %v by //suite:conformance", cached, rel, owner, ok, want)
+			if owner, ok := AncestorOwner(cfg, rel); ok != (want != "") || owner != want {
+				t.Errorf("cached=%v: AncestorOwner(%s) = %q, %v; want %q", cached, rel, owner, ok, want)
 			}
 		}
 	}

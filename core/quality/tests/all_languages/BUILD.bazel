@@ -1,8 +1,8 @@
 load("//core/quality:consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:member_coverage_tests.bzl", "member_coverage_unit_tests")
 load("//core/quality:real_pipeline_tests.bzl", "real_pipeline_unit_tests", "rustc_request_analysis_tests", "unsupported_platform_analysis_tests")
 load("//core/quality:support_tests.bzl", "support_unit_tests")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 real_pipeline_unit_tests(name = "real_pipeline_unit")
 
@@ -11,6 +11,8 @@ rustc_request_analysis_tests(name = "rustc_request_analysis")
 unsupported_platform_analysis_tests(name = "unsupported_platform_analysis")
 
 support_unit_tests(name = "support_unit")
+
+member_coverage_unit_tests(name = "member_coverage_unit")
 
 policy_config_tests(name = "policy_config")
 
@@ -433,5 +435,3 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

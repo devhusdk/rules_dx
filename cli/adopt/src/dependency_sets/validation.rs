@@ -1,6 +1,6 @@
 use super::MODULE_BAZEL;
 use super::file_checks::in_dir;
-use super::types::{DependencySet, DependencySetsError};
+use super::types::{DependencySet, DependencySetsError, RepoHub};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::slice;
 use dx_ecosystems::Ecosystem;
@@ -49,6 +49,7 @@ pub(super) fn hub_set(
     }
     let set = DependencySet {
         ecosystem,
+        hub: RepoHub::default(),
         locks,
         manifests,
         name: name.to_owned(),

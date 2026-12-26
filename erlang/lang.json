@@ -1,73 +1,51 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "erlang",
-  "title": "Erlang",
-  "family": "core",
-  "ecosystems": [
-    "hex"
-  ],
-  "semver": false,
-  "manifests": [
-    "mix.exs"
-  ],
-  "lockfiles": [
-    "mix.lock"
-  ],
-  "commands": {
-    "rebar3": "@rules_dx//erlang/private/tools:rebar3"
-  },
-  "tools": [
-    "dialyzer",
-    "elvis",
-    "erlc",
-    "erlfmt"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "toolchains": {
-    "type": "@rules_dx//erlang:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "windows_arm64",
-      "windows_x86_64"
-    ],
-    "target": "@dx_erlang_toolchains__{platform}//:toolchain",
-    "side": "target",
-    "extra": [
-      {
-        "name": "otp",
-        "type": "@rules_dx//erlang:exec_toolchain_type",
-        "target": "@dx_erlang_toolchains__{platform}//:toolchain",
-        "side": "exec"
-      }
-    ]
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "erlang/private/quality:beam.bzl",
-    "file_extensions": [
-      ".erl",
-      ".hrl"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/beam:aspect.bzl",
-    "aspects": [
-      "real_beam_docs_aspect"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "erlang",
+	"title": "Erlang",
+	"family": "core",
+	"ecosystems": ["hex"],
+	"semver": false,
+	"manifests": ["mix.exs"],
+	"lockfiles": ["mix.lock", "rebar.lock"],
+	"commands": {
+		"rebar3": "@rules_dx//erlang/private/tools:rebar3"
+	},
+	"tools": ["dialyzer", "elvis", "erlc", "erlfmt"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"toolchains": {
+		"type": "@rules_dx//erlang:toolchain_type",
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"windows_arm64",
+			"windows_x86_64"
+		],
+		"target": "@dx_erlang_toolchains__{platform}//:toolchain",
+		"side": "target",
+		"extra": [
+			{
+				"name": "otp",
+				"type": "@rules_dx//erlang:exec_toolchain_type",
+				"target": "@dx_erlang_toolchains__{platform}//:toolchain",
+				"side": "exec"
+			}
+		]
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "erlang/private/quality:beam.bzl",
+		"file_extensions": [".erl", ".hrl"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/beam:aspect.bzl",
+		"aspects": ["real_beam_docs_aspect"]
+	}
 }

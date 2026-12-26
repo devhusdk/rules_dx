@@ -1,11 +1,13 @@
 """Typed native-configuration targets for adapters."""
 
+load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
 load(
     "//core/quality/private:native_config_impl.bzl",
     "native_config_error",
     _DxClangTidyProfileInfo = "DxClangTidyProfileInfo",
     _DxNativeConfigInfo = "DxNativeConfigInfo",
 )
+load(":sources.bzl", "config_source_class", "is_workspace_file", "quality_sources_info")
 
 visibility(["//..."])
 
@@ -19,8 +21,15 @@ def _package(target, folders):
         fail("native_config: %s does not link an npm package" % target.label)
     return struct(files = target[DefaultInfo].default_runfiles.files, folders = folders.split(","), link = links[0])
 
+def _owned_config(config, label):
+    """Returns the quality sources of a checked-in config in the target's own package, or none for a config that another package or no check owns."""
+    class_id = config_source_class(config.extension)
+    if class_id == "" or not config.is_source or not is_workspace_file(config) or config.owner.package != label.package:
+        return []
+    return [quality_sources_info({class_id: [config]}, str(label))]
+
 def native_config_impl(ctx, tool_id):
-    """Checks one native config target of tool_id and returns its files and DxNativeConfigInfo."""
+    """Checks one native config target of tool_id and returns its files, DxNativeConfigInfo and the quality sources it owns."""
     config = ctx.file.src
     config_path = config.path if config else ""
     config_is_source = config.is_source if config else False
@@ -43,9 +52,9 @@ def native_config_impl(ctx, tool_id):
             packages = [_package(target, folders) for target, folders in ctx.attr.packages.items()],
             tool_id = tool_id,
         ),
-    ]
+    ] + _owned_config(config, ctx.label)
 
-NATIVE_CONFIG_ATTRS = {
+NATIVE_CONFIG_ATTRS = SCHEMAS_ATTRS | {
     "allow_generated": attr.bool(
         doc = "Accepts generated config and data files, not only checked-in sources.",
         default = False,

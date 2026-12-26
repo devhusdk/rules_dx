@@ -1,6 +1,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_exec_core::common::read_output_events;
+use dx_lcov::SOURCES_ASPECT;
 use dx_output::OutputMode;
 use dx_plan::args::Command;
 use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources};
@@ -40,6 +41,7 @@ fn labels(targets: &[&str]) -> ResolvedScope {
 
 fn member(command: Command, aspects: &[&str], resolved: ResolvedScope) -> super::Member {
     super::Member {
+        checks: BTreeMap::new(),
         command,
         aspects: aspects.iter().map(|name| (*name).to_owned()).collect(),
         resolved,
@@ -230,11 +232,43 @@ fn each_phase_leaves_out_the_targets_only_other_phases_selected() {
     );
     let format = build.foreign(Command::Format);
     assert_eq!(format.labels, ["//a:l".to_owned()].into());
-    assert_eq!(format.aspects, ["q:f.bzl%lint".to_owned()].into());
+    assert_eq!(
+        format.aspects,
+        [SOURCES_ASPECT.to_owned(), "q:f.bzl%lint".to_owned()].into()
+    );
     let lint = build.foreign(Command::Lint);
     assert_eq!(lint.labels, ["//a:g".to_owned()].into());
     let same = shared_build([labels(&["//..."]), labels(&["//..."])], None);
     assert!(same.foreign(Command::Format).labels.is_empty());
+}
+
+fn build_with_checks(failing: Option<&[(Option<&str>, Option<&str>)]>) -> super::SharedBuild {
+    let mut build = shared_build([labels(&["//..."]), labels(&["//..."])], failing);
+    for (member, check) in build.members.iter_mut().zip(["//a:x.format", "//a:x.lint"]) {
+        member.checks = BTreeMap::from([(check.to_owned(), "//a:x".to_owned())]);
+    }
+    build
+}
+
+#[test]
+fn each_phase_sees_its_own_checks_under_their_owner_and_no_other() {
+    let lint = build_with_checks(None).foreign(Command::Lint);
+    assert_eq!(lint.labels, ["//a:x.format".to_owned()].into());
+    assert_eq!(lint.owner_of("@@//a:x.lint"), "//a:x");
+    assert_eq!(lint.owner_of("//a:y"), "//a:y");
+}
+
+#[test]
+fn a_failed_check_target_fails_only_its_own_phase() {
+    let mut build = build_with_checks(Some(&[(Some("@@//a:x.lint"), None)]));
+    assert_eq!(build.phase_code(Command::Format), 0i32);
+    assert_eq!(build.phase_code(Command::Lint), 1i32);
+    let scratch = dx_test_scratch::tempdir("dx-joined-checks-");
+    let bep = scratch.path().join("events.bin");
+    let passed = r#"{"id": {"testSummary": {"label": "//a:t"}}, "testSummary": {"overallStatus": "PASSED"}}"#;
+    std::fs::write(&bep, dx_bep_testing::encode_stream(passed).expect("encode")).expect("bep");
+    build.events = Some(Rc::new(read_output_events(&bep).expect("events")));
+    assert_eq!(build.tests_code(), 0i32);
 }
 
 #[test]

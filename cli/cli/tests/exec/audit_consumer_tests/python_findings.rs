@@ -206,10 +206,10 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
     for (case, source, kind, address, revision) in [
         (
             "git",
-            "{ git = \"https://github.com/o/x.git?rev=main#abc\" }",
+            "{ git = \"https://github.com/o/x.git?rev=main#4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e\" }",
             "Git repository",
             "https://github.com/o/x.git",
-            "abc",
+            "4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e",
         ),
         (
             "path",
@@ -229,14 +229,14 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
             "url",
             "{ url = \"https://made:up@example.com/made-up/x-1.0.tar.gz?sig=made-up\" }",
             "URL",
-            "https://example.com",
+            "https://example.com#5366eddf90639c8e305a690dda504bf8",
             "1.0",
         ),
         (
             "private",
             "{ registry = \"https://pypi.corp.example/made-up/simple\" }",
             "private registry",
-            "https://pypi.corp.example",
+            "https://pypi.corp.example#e3ce0dd6b47fb71e0516607684cc9134",
             "1.0",
         ),
     ] {
@@ -256,7 +256,7 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
             (
                 "audit_failed".to_owned(),
                 format!(
-                    "audit security: incomplete assessment: x in pypi-frontend comes from the {kind} {address} at {revision}\nadvisories cover only registry releases; use a release from the registry,{mirror} or accept a package you have reviewed: dx security --accept 'uncovered:pypi-frontend:x:{address}:{revision}' --reason '<reason>' --expires <YYYY-MM-DD>"
+                    "audit security: incomplete assessment: x in pypi-frontend comes from the {kind} {address} at {revision}\nadvisories cover only registry releases; use a release from the registry,{mirror} or accept a package you have reviewed: dx security --accept 'package:pypi-frontend:x:{address}:{revision}' --reason '<reason>' --expires <YYYY-MM-DD>"
                 )
             ),
             "{case}: {out}"
@@ -285,30 +285,30 @@ fn consumer_local_packages_inside_the_workspace_are_left_out() {
 fn git_package(name: &str) -> String {
     format!(
         "[[package]]\nname = \"{name}\"\nversion = \"1.0\"\n\
-         source = {{ git = \"https://github.com/o/{name}.git?rev=main#abc\" }}\n\n"
+         source = {{ git = \"https://github.com/o/{name}.git?rev=main#4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e\" }}\n\n"
     )
 }
 
 fn accept_entry(package: &str, expires: &str) -> String {
     format!(
-        "[[uncovered]]\nset = \"pypi-frontend\"\npackage = \"{package}\"\nsource = \"https://github.com/o/{package}.git\"\nrevision = \"abc\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n"
+        "[[exception]]\nset = \"pypi-frontend\"\npackage = \"{package}\"\nsource = \"https://github.com/o/{package}.git\"\nrevision = \"4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n"
     )
 }
 
 #[test]
-fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
+fn a_package_exception_accepts_that_package_until_it_expires() {
     let live = "2999-01-01";
     let git = git_package("x");
     let two = [git.clone(), git_package("y")].concat();
     let quoted = git_package("it's");
     let fixed = registry_package("x", "1.0");
     let accepted_x = accept_entry("x", live);
-    let set_only = format!(
-        "[[uncovered]]\nset = \"pypi-frontend\"\nreason = \"Reviewed.\"\nexpires = \"{live}\"\n"
+    let moved = git.replace(
+        "#4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e",
+        "#0e9d8c7b6a5f4e3d2c1b6a8f5e3c9d7a0b1e2c4f",
     );
-    let moved = git.replace("#abc", "#def");
     let forked = git.replace("/o/x", "/other/x");
-    let obsolete = "matches no uncovered set, package, hub or file; remove it explicitly";
+    let obsolete = "matches no package from outside a registry; remove it explicitly";
     for (case, packages, policy, problem) in [
         ("accepted", &git, accepted_x.clone(), None),
         (
@@ -316,28 +316,32 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
             &git,
             accept_entry("x", "2000-01-01"),
             Some(
-                "uncovered acceptance for pypi-frontend:x:https://github.com/o/x.git:abc expired 2000-01-01",
+                "pypi-frontend:x:https://github.com/o/x.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e: risk exception expired 2000-01-01",
             ),
         ),
         (
             "second",
             &two,
             accepted_x.clone(),
-            Some("dx security --accept 'uncovered:pypi-frontend:y:https://github.com/o/y.git:abc'"),
+            Some(
+                "dx security --accept 'package:pypi-frontend:y:https://github.com/o/y.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e'",
+            ),
         ),
         (
             "quoted",
             &quoted,
             accepted_x.clone(),
             Some(
-                "dx security --accept 'uncovered:pypi-frontend:it'\\''s:https://github.com/o/it'\\''s.git:abc'",
+                "dx security --accept 'package:pypi-frontend:it'\\''s:https://github.com/o/it'\\''s.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e'",
             ),
         ),
         (
             "other_commit",
             &moved,
             accepted_x.clone(),
-            Some("dx security --accept 'uncovered:pypi-frontend:x:https://github.com/o/x.git:def'"),
+            Some(
+                "dx security --accept 'package:pypi-frontend:x:https://github.com/o/x.git:0e9d8c7b6a5f4e3d2c1b6a8f5e3c9d7a0b1e2c4f'",
+            ),
         ),
         ("stale_commit", &moved, accepted_x.clone(), Some(obsolete)),
         (
@@ -345,17 +349,11 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
             &forked,
             accepted_x.clone(),
             Some(
-                "dx security --accept 'uncovered:pypi-frontend:x:https://github.com/other/x.git:abc'",
+                "dx security --accept 'package:pypi-frontend:x:https://github.com/other/x.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e'",
             ),
         ),
         ("stale_source", &forked, accepted_x.clone(), Some(obsolete)),
         ("obsolete", &fixed, accepted_x, Some(obsolete)),
-        (
-            "set",
-            &git,
-            set_only,
-            Some("incomplete assessment: x in pypi-frontend comes from"),
-        ),
     ] {
         let harness = consumer_harness(case, &uv_module(), true);
         harness.write_source(&frontend_lock(), &lock_with(packages));
@@ -373,6 +371,65 @@ fn an_uncovered_package_entry_accepts_that_package_until_it_expires() {
             }
         }
     }
+}
+
+#[test]
+fn a_package_exception_fits_only_the_exact_private_registry() {
+    let from = |address: &str| {
+        lock_with(&registry_package("x", "1.0").replace("https://pypi.org/simple", address))
+    };
+    let accepted = "https://nexus.example.com/team-a/simple";
+    let harness = consumer_harness("exact-registry", &uv_module(), true);
+    harness.write_source(&frontend_lock(), &from(accepted));
+    write_advisory(&harness, "pypi", NO_ADVISORIES);
+    let audit = || run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    let (code, out, err) = audit();
+    assert_eq!(code, 1i32, "{out}{err}");
+    let (_, message) = error_event(&out);
+    let spec = message
+        .split_once("--accept '")
+        .and_then(|(_, rest)| rest.split_once('\''))
+        .map(|(spec, _)| spec)
+        .expect("a line to paste");
+    let accept = [
+        "security",
+        "--output=json",
+        "--accept",
+        spec,
+        "--reason",
+        "Reviewed.",
+        "--expires",
+        "2999-01-01",
+    ];
+    let (accept_code, accept_out, accept_err) = run_with(&accept, &clean_runner(), &harness);
+    assert_eq!(accept_code, 0i32, "{accept_out}{accept_err}");
+    let policy = fs::read_to_string(harness.workspace.join("security.toml")).expect("policy");
+    for text in [&message, &policy] {
+        assert!(!text.contains("team-a"), "{text}");
+    }
+    for (address, exit) in [
+        (accepted, 0i32),
+        ("https://ci:made-up@nexus.example.com/team-a/simple", 0i32),
+        ("https://nexus.example.com/team-b/simple", 1i32),
+    ] {
+        harness.write_source(&frontend_lock(), &from(address));
+        let (found, found_out, found_err) = audit();
+        assert_eq!(found, exit, "{address}: {found_out}{found_err}");
+    }
+}
+
+#[test]
+fn a_package_from_an_unreadable_address_cannot_be_accepted() {
+    let git = git_package("x").replace("https://github.com/o/x.git", "https://[::1]:80a/made-up");
+    let harness = consumer_harness("unreadable", &uv_module(), true);
+    harness.write_source(&frontend_lock(), &lock_with(&git));
+    write_advisory(&harness, "pypi", NO_ADVISORIES);
+    let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(
+        error_event(&out).1,
+        "audit security: incomplete assessment: x in pypi-frontend comes from the Git repository an unreadable address at 4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e"
+    );
 }
 
 #[test]
@@ -394,22 +451,22 @@ fn accept_writes_an_entry_for_an_unassessed_package_and_renews_it() {
         run_with(&argv, &clean_runner(), &harness)
     };
     let policy = harness.workspace.join("security.toml");
-    let (missed, missed_out, _) = accept("uncovered:pypi-frontend:x", "2999-01-01");
+    let (missed, missed_out, _) = accept("package:pypi-frontend:x", "2999-01-01");
     assert_eq!(missed, 2i32, "{missed_out}");
     assert!(!policy.exists());
     for expires in ["2998-01-01", "2999-01-01"] {
         let (code, out, err) = accept(
-            "uncovered:pypi-frontend:x:https://github.com/o/x.git:abc",
+            "package:pypi-frontend:x:https://github.com/o/x.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e",
             expires,
         );
         assert_eq!(code, 0i32, "{out}{err}");
         let written = fs::read_to_string(&policy).expect("security.toml");
-        assert_eq!(written.matches("[[uncovered]]").count(), 1, "{written}");
+        assert_eq!(written.matches("[[exception]]").count(), 1, "{written}");
         for line in [
             "set = \"pypi-frontend\"",
             "package = \"x\"",
             "source = \"https://github.com/o/x.git\"",
-            "revision = \"abc\"",
+            "revision = \"4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e\"",
             &format!("expires = \"{expires}\""),
         ] {
             assert!(written.contains(line), "{line}: {written}");
@@ -438,7 +495,7 @@ fn consumer_one_version_from_two_sources_is_assessed_for_each() {
         );
         assert!(
             out.contains(
-                "django in pypi-frontend comes from the private registry https://pypi.corp.example at 3.2.0"
+                "django in pypi-frontend comes from the private registry https://pypi.corp.example#33af5c167627ef8c994721e2118716ca at 3.2.0"
             ),
             "{order}: {out}"
         );
@@ -757,9 +814,8 @@ fn configured_and_builtin_selection_agree_on_names_and_scopes() {
     ] {
         let update =
             dependency_sets::resolve(&registry, &[selector.to_owned()]).expect("update resolves");
-        let audit =
-            dx_exec_audit::resolve_configured_audit_sets(&registry, &[selector.to_owned()], &[])
-                .expect("audit resolves");
+        let audit = dx_exec_audit::resolve_configured_audit_sets(&registry, &[selector.to_owned()])
+            .expect("audit resolves");
         let mut update_names: Vec<&str> = update
             .iter()
             .map(|target| target.set.name.as_str())
@@ -772,20 +828,7 @@ fn configured_and_builtin_selection_agree_on_names_and_scopes() {
 }
 
 #[test]
-fn excluded_sets_and_secret_paths_are_skipped_unless_named() {
-    let registry = dependency_sets::discover(&uv_module(), &|_| Err(ErrorKind::NotFound.into()))
-        .expect("registry")
-        .expect("present");
-    let excludes = vec!["//services/...".to_owned()];
-    let names = |selector: &str| -> Vec<String> {
-        dx_exec_audit::resolve_configured_audit_sets(&registry, &[selector.to_owned()], &excludes)
-            .expect("audit resolves")
-            .into_iter()
-            .map(|set| set.name)
-            .collect()
-    };
-    assert_eq!(names("//..."), ["pypi-frontend"]);
-    assert_eq!(names("pypi-worker"), ["pypi-worker"]);
+fn secret_scans_leave_out_only_whole_excluded_trees() {
     assert_eq!(
         dx_exec_audit::excluded_dirs(&[
             "//...".to_owned(),

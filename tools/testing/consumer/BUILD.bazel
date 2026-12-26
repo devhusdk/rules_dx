@@ -1,15 +1,15 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_crates//:packages.bzl", CARGO_MEMBERS = "PACKAGES")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:linters_gen.bzl", "linters_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
-
-exports_files(["consumer_module.tmpl"])
 
 rust_test(
     name = "runner",
@@ -65,6 +65,7 @@ rust_binary(
     testonly = True,
     srcs = ["guard_inputs.rs"],
     deps = [
+        "//cli/families:dx_families",
         "//cli/plan:dx_plan",
         "@dx_crates//serde_json",
     ],
@@ -192,6 +193,7 @@ rust_test(
     srcs = ["cold_start_test.rs"],
     data = COLD_START_LISTS + [
         "cold_start/limits.txt",
+        "//config/tests:shared_reset_packages",
         "@dx_test_tags_sources//:files.json",
         "@dx_test_tags_sources//:sources.json",
     ],
@@ -199,6 +201,7 @@ rust_test(
         "DX_COLD_START_LIMITS": "$(rlocationpath cold_start/limits.txt)",
         "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
         "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
+        "DX_SHARED_RESET_PACKAGES": "$(rlocationpath //config/tests:shared_reset_packages)",
         "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
     },
     deps = [
@@ -215,7 +218,7 @@ rust_test(
 analysis_srcs(
     name = "guard_module_srcs",
     testonly = True,
-    srcs = ["//:module_srcs"],
+    srcs = ["//:module_srcs"] + ["//{}:module_srcs".format(member) for member in CARGO_MEMBERS],
     visibility = ANALYSIS_TEST_PACKAGES + ["//patches/llvm/tests:__pkg__"],
 )
 
@@ -227,12 +230,19 @@ filegroup(
     visibility = ANALYSIS_TEST_PACKAGES,
 )
 
+linters_gen(
+    name = "linters",
+    out = "generated/linters.json",
+)
+
 PREBUILT_GUARD_DATA = [
     "generated/guard_consumer.json",
+    "generated/linters.json",
     "lazy_repos.txt",
     "prebuilt_guard_allowlist.txt",
     ":guard_module_srcs",
     ":guard_placeholder",
+    "//core/quality/testdata:module_srcs",
     "//cli/prebuilt:dx_hub_targets",
     "//cli/prebuilt:go_hub_targets",
     "//cli/prebuilt:python_hub_targets",
@@ -246,6 +256,7 @@ PREBUILT_GUARD_ENV = {
     "DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath :guard_placeholder)",
     "DX_GUARD_CONSUMER": "$(rlocationpath generated/guard_consumer.json)",
     "DX_LAZY_REPOS": "$(rlocationpath lazy_repos.txt)",
+    "DX_LINTERS": "$(rlocationpath generated/linters.json)",
     "DX_PREBUILT_DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
     "DX_PREBUILT_GO_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:go_hub_targets)",
     "DX_PREBUILT_GUARD_ALLOWLIST": "$(rlocationpath prebuilt_guard_allowlist.txt)",

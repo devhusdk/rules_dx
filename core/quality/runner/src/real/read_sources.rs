@@ -17,7 +17,6 @@ const READERS: &[&str] = &[
     "shellcheck",
     "shfmt",
     "sqlfluff",
-    "taplo",
     "ty",
 ];
 

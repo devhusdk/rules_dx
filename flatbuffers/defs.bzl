@@ -12,8 +12,11 @@ load(
 )
 load(
     "//flatbuffers/private:defs.bzl",
-    _FlatBuffersInfo = "FlatBuffersInfo",
     _flatbuffers_library = "flatbuffers_library",
+)
+load(
+    "//flatbuffers/private:providers.bzl",
+    _FlatBuffersInfo = "FlatBuffersInfo",
 )
 
 FlatBuffersInfo = _FlatBuffersInfo

@@ -23,6 +23,7 @@ rust_library(
         "src/notebook_outputs.rs",
         "src/prettier.rs",
         "src/remark.rs",
+        "src/schema_check.rs",
         "src/stylelint.rs",
         "src/taplo.rs",
         "src/tinymist.rs",
@@ -45,14 +46,6 @@ rust_library(
 rust_test(
     name = "quality_parsers_markup_test",
     crate = ":quality_parsers_markup",
-    data = [
-        "//core/quality/artifacts:pins.json",
-        "//core/quality/testdata:biome_cfg/biome.json",
-    ],
-    env = {
-        "DX_BIOME_CFG_JSON": "$(rootpath //core/quality/testdata:biome_cfg/biome.json)",
-        "DX_PINS_JSON": "$(rootpath //core/quality/artifacts:pins.json)",
-    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -62,7 +55,6 @@ rust_test(
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/host:dx_host",
         "//core/quality/tools/xml:quality_xml_check",
-        "//tools/testing:dx_testing",
     ],
 )
 

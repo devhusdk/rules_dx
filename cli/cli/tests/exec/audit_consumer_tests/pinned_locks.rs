@@ -1,12 +1,14 @@
 use super::{
-    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
-    manifest_of, named, package_licenses, results_complete, run_with,
+    MANIFEST, MANIFEST_DIGEST, NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness,
+    error_event, findings, hub_lock, manifest_of, named, notices, package_licenses,
+    results_complete, run_with,
 };
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
+use dx_testing::cli::graph_rule;
 
 const GEMFILE_LOCK: &str = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.2.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  rack\n";
 const RACK_ADVISORY: &str = r#"[{
@@ -104,7 +106,9 @@ fn a_private_registry_is_assessed_only_when_the_policy_calls_it_a_mirror() {
             vec![mirror],
             String::new(),
             false,
-            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+            Some(
+                "rack in gems comes from the private registry https://gems.example.com#fde8c7acfe4cf558c3cc57966458240e at 2.2.0",
+            ),
         ),
         ("mirror", vec![mirror], listed(&[mirror]), true, None),
         (
@@ -112,14 +116,18 @@ fn a_private_registry_is_assessed_only_when_the_policy_calls_it_a_mirror() {
             vec![mirror, own],
             listed(&[mirror]),
             true,
-            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+            Some(
+                "rack in gems comes from the private registry https://gems.example.com#f3a16b67e3999844f59746c7075022a8 at 2.2.0",
+            ),
         ),
         (
             "public-and-own",
             vec!["https://rubygems.org/", own],
             String::new(),
             true,
-            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+            Some(
+                "rack in gems comes from the private registry https://gems.example.com#f3a16b67e3999844f59746c7075022a8 at 2.2.0",
+            ),
         ),
         (
             "unnamed",
@@ -214,7 +222,7 @@ fn a_private_composer_repository_is_assessed_only_as_a_mirror() {
     let (code, out, err) = run();
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(findings(&out), [], "{out}");
-    let wanted = "psr/http-message in vendor comes from the private registry https://composer.example.com at 402d35bc";
+    let wanted = "psr/http-message in vendor comes from the private registry https://composer.example.com#e48f4a4732a741d9604e47d0a036c40d at 402d35bc";
     assert!(out.contains(wanted), "{out}");
     harness.write_source(
         "security.toml",
@@ -358,7 +366,10 @@ fn dub_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, DUB_MODULE, false);
     for (path, text) in [
         ("d/dub.sdl", "dependency \"vibe-d\" version=\"0.9.6\"\n"),
-        ("d/dub.lock.json", "{}"),
+        (
+            "d/dub.lock.json",
+            r#"{"schema": 1, "ecosystem": "dub", "inputs": {"dub.sdl": "3961987a7e2f19b5d265e0de3c077784f9cb2bae3681399135bd76feda8a4489", "dub.selections.json": "db47f7ef1427266a98a36ca626251968d89b97d1d15569157adb77de4d028fad"}, "packages": []}"#,
+        ),
         (
             "d/dub.selections.json",
             r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6"}}"#,
@@ -369,69 +380,345 @@ fn dub_harness(name: &str) -> Harness {
     harness
 }
 
-const DUB_SET: (&str, &str) = ("set", "dub_deps");
-
-fn security_accepting(
-    harness: &Harness,
-    scope: &str,
-    targets: &[(&str, &str)],
-) -> (i32, String, String) {
-    let entries: Vec<String> = targets
-        .iter()
-        .map(|(key, name)| {
-            format!(
-                "[[uncovered]]\n{key} = \"{name}\"\nreason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n"
-            )
-        })
-        .collect();
-    harness.write_source("security.toml", &entries.concat());
-    run_with(
-        &["security", "--output=json", scope],
-        &clean_runner(),
-        harness,
-    )
+fn assert_used_is_reported(harness: &Harness, rule: &str, path: &str) {
+    for (family, tool) in [("security", "vuln"), ("license", "license")] {
+        let argv = [family, "--output=json"];
+        let (code, out, _) = run_with(&argv, &clean_runner(), harness);
+        assert_eq!(code, 1i32, "{path}: {out}");
+        let reported: Vec<(String, String)> = findings(&out)
+            .into_iter()
+            .filter(|finding| finding.0.contains("/un"))
+            .collect();
+        assert_eq!(
+            reported,
+            [(format!("{tool}/{rule}"), path.to_owned())],
+            "{out}"
+        );
+        assert!(
+            error_event(&out).1.contains("1 uncovered file or hub"),
+            "{out}"
+        );
+    }
 }
 
 #[test]
-fn a_powershell_lock_beside_a_set_is_reported_until_accepted() {
+fn a_lock_beside_a_set_that_module_bazel_does_not_use_is_named() {
     let harness = dub_harness("powershell-lock");
     let lock = format!("ps/{}", Ecosystem::PowerShell.lockfile());
     harness.write_source(&lock, "{}");
-    let (open, open_out, _) = security_accepting(&harness, "//...", &[DUB_SET]);
-    assert_eq!(open, 1i32, "{open_out}");
-    assert_eq!(
-        findings(&open_out),
-        [("vuln/unowned-lock".to_owned(), lock.clone())],
-        "{open_out}"
-    );
-    let (code, out, err) = security_accepting(&harness, "//...", &[DUB_SET, ("path", &lock)]);
+    let argv = ["security", "--output=json"];
+    let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
     assert_eq!(code, 0i32, "{out}{err}");
-}
-
-#[test]
-fn an_uncovered_entry_must_match_a_set_or_a_file_in_a_whole_run() {
-    let harness = dub_harness("stale-entry");
-    let (clean, clean_out, clean_err) = security_accepting(&harness, "//...", &[DUB_SET]);
-    assert_eq!(clean, 0i32, "{clean_out}{clean_err}");
-    let stale = [DUB_SET, ("path", "gone/*")];
-    let (failed, failed_out, _) = security_accepting(&harness, "//...", &stale);
-    assert_eq!(failed, 1i32, "{failed_out}");
-    assert!(
-        error_event(&failed_out).1.contains("gone/* matches no"),
-        "{failed_out}"
+    assert_eq!(
+        notices(&out),
+        [(
+            "audit_not_checked".to_owned(),
+            format!(
+                "no findings; not checked: dub, 1 package; not used by MODULE.bazel: {lock} (powershell)"
+            )
+        )],
+        "{out}"
     );
-    let (named_scope, named_out, named_err) = security_accepting(&harness, "dub_deps", &stale);
-    assert_eq!(named_scope, 0i32, "{named_out}{named_err}");
+}
+
+fn gallery_lock(inputs: &serde_json::Value) -> String {
+    hub_lock(Ecosystem::PowerShell, inputs, ("Pester", "5.7.1"))
+}
+
+fn gallery_inputs() -> serde_json::Value {
+    serde_json::json!({manifest_of(Ecosystem::PowerShell): MANIFEST_DIGEST})
+}
+
+fn gallery_harness(name: &str) -> Harness {
+    let harness = dub_harness(name);
+    let lock = Ecosystem::PowerShell.lockfile();
+    harness.write_source(
+        "MODULE.bazel",
+        &format!(
+            "{DUB_MODULE}powershell = use_extension(\"@rules_dx//powershell:extensions.bzl\", \"powershell\")\npowershell.lock(name = \"gallery\", lock = \"//ps:{lock}\")\n"
+        ),
+    );
+    harness.write_source(
+        &format!("ps/{}", manifest_of(Ecosystem::PowerShell)),
+        MANIFEST,
+    );
+    harness.write_source(&format!("ps/{lock}"), &gallery_lock(&gallery_inputs()));
+    harness
 }
 
 #[test]
-fn an_uncovered_package_of_a_set_that_is_not_assessed_is_reported() {
+fn a_lock_file_the_scope_uses_but_does_not_select_is_named_in_every_output() {
+    let harness = gallery_harness("used-not-selected");
+    let module = harness.workspace.join("MODULE.bazel");
+    let mut text = std::fs::read_to_string(&module).expect("MODULE.bazel");
+    text.push_str("use_repo(dub, \"dub_deps\")\nuse_repo(powershell, \"gallery\")\n");
+    harness.write_source("MODULE.bazel", &text);
+    let note = format!(
+        "not checked: dub, 1 package; used but not selected (add the set name as a scope): ps/{} (set gallery, used by //d:app)",
+        Ecosystem::PowerShell.lockfile()
+    );
+    assert_named_in_every_output(&harness, "//d:app", &GALLERY_USE, &note);
+}
+
+#[test]
+fn a_scope_that_matches_no_target_is_named_in_every_output() {
+    assert_named_in_every_output(
+        &gallery_harness("scope-without-target"),
+        "//d:gone",
+        &GALLERY_USE,
+        "not checked: scopes that match no target: //d:gone; dub, 1 package",
+    );
+}
+
+#[test]
+fn a_package_pinned_beside_a_lock_file_is_named_in_every_output() {
+    let manifest = manifest_of(Ecosystem::Go);
+    let harness = consumer_harness(
+        "pinned-beside-lock",
+        &format!(
+            r#"go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//g:{manifest}")
+go_deps.module(path = "github.com/rhysd/actionlint", sum = "h1:abc=", version = "v1.7.12")
+use_repo(go_deps, "com_github_rhysd_actionlint")
+"#
+        ),
+        false,
+    );
+    harness.write_source(
+        &format!("g/{manifest}"),
+        "module example.com/m\n\ngo 1.22\n\nrequire github.com/example/lib v1.1.0\n",
+    );
+    harness.write_source(
+        &format!("g/{}", Ecosystem::Go.lockfile()),
+        "github.com/example/lib v1.1.0 h1:abc=\n",
+    );
+    write_advisory(&harness, "go", NO_ADVISORIES);
+    assert_named_in_every_output(
+        &harness,
+        "//g:app",
+        &Use {
+            input: "@com_github_rhysd_actionlint//cmd/actionlint",
+            mapping: r#"{"com_github_rhysd_actionlint": "gazelle++go_deps+com_github_rhysd_actionlint"}"#,
+            target: "//g:app",
+        },
+        "not checked: no dependency set: @com_github_rhysd_actionlint (used by //g:app)",
+    );
+}
+
+struct Use {
+    input: &'static str,
+    mapping: &'static str,
+    target: &'static str,
+}
+
+const GALLERY_USE: Use = Use {
+    input: "@gallery//:Pester",
+    mapping: r#"{"dub_deps": "rules_dx++dub+dub_deps", "gallery": "rules_dx++powershell+gallery"}"#,
+    target: "//d:app",
+};
+
+fn assert_named_in_every_output(harness: &Harness, scope: &str, used: &Use, note: &str) {
+    let line = format!("audit security: no findings; {note}\n");
+    let run = |options: &[&str]| {
+        harness.query.script_stdout(used.mapping);
+        harness
+            .query
+            .script_graph(&[graph_rule(used.target, &[used.input], &[])]);
+        let argv = [&["security", scope][..], options].concat();
+        let (code, out, err) = run_with(&argv, &clean_runner(), harness);
+        assert_eq!(code, 0i32, "{options:?}: {out}{err}");
+        (out, err)
+    };
+    let (json, _) = run(&["--output=json"]);
+    assert_eq!(
+        notices(&json),
+        [(
+            "audit_not_checked".to_owned(),
+            format!("no findings; {note}")
+        )]
+    );
+    assert!(run(&[]).0.contains(&line));
+    assert_eq!(run(&["--quiet"]), (String::new(), line.clone()));
+    let (sarif, err) = run(&["--report=sarif=-"]);
+    assert_eq!(err, line);
+    assert!(sarif.contains(note), "{sarif}");
+}
+
+#[test]
+fn sets_without_advisories_are_named_as_not_checked() {
+    let harness = gallery_harness("not-checked");
+    let checked = "no findings; not checked: dub, 1 package; powershell, 1 package";
+    let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        notices(&out),
+        [("audit_not_checked".to_owned(), checked.to_owned())],
+        "{out}"
+    );
+    let (text_code, text, text_err) = run_with(&["security"], &clean_runner(), &harness);
+    assert_eq!(
+        (text_code, text.as_str(), text_err.as_str()),
+        (
+            0i32,
+            format!(
+                "Running audit security for //...\naudit security: {checked}\ndx security/license: 1 partly checked, 0 failed\n"
+            )
+            .as_str(),
+            ""
+        )
+    );
+    let argv = ["security", "--report=sarif=-"];
+    let (sarif_code, sarif, sarif_err) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(sarif_code, 0i32, "{sarif}{sarif_err}");
+    let document: serde_json::Value = serde_json::from_str(&sarif).expect("SARIF");
+    let noted: Vec<(&str, &str)> = document["runs"]
+        .as_array()
+        .expect("runs")
+        .iter()
+        .filter_map(|run| {
+            let note = &run["invocations"][0]["toolExecutionNotifications"][0]["message"]["text"];
+            Some((run["tool"]["driver"]["name"].as_str()?, note.as_str()?))
+        })
+        .collect();
+    assert_eq!(
+        noted,
+        [("vuln", "not checked: dub, 1 package; powershell, 1 package")],
+        "{sarif}"
+    );
+}
+
+#[test]
+fn a_failed_run_still_names_what_it_did_not_check() {
+    let harness = gallery_harness("not-checked-failed");
+    harness.write_source("tools/requirements.txt", "requests==2.32.0\n");
+    let module = harness.workspace.join("MODULE.bazel");
+    let used = format!(
+        "{}tool.lock(file = \"//tools:requirements.txt\")\n",
+        std::fs::read_to_string(module).expect("module")
+    );
+    harness.write_source("MODULE.bazel", &used);
+    let (code, out, _) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 1i32, "{out}");
+    let (_, message) = error_event(&out);
+    assert!(
+        message.ends_with("; not checked: dub, 1 package; powershell, 1 package"),
+        "{message}"
+    );
+    assert_eq!(notices(&out), [], "{out}");
+}
+
+#[test]
+fn a_set_without_advisories_still_needs_a_current_lock() {
+    use std::fs;
+    let lock = format!("ps/{}", Ecosystem::PowerShell.lockfile());
+    let manifest = format!("ps/{}", manifest_of(Ecosystem::PowerShell));
+    let current = gallery_lock(&gallery_inputs());
+    let empty = gallery_lock(&serde_json::json!({}));
+    let unrecorded = current.replace("\"inputs\"", "\"unknown\"");
+    let cases: [(&str, Option<&str>, Option<&str>, String); 7] = [
+        (
+            "missing",
+            None,
+            Some(MANIFEST),
+            format!("could not read {lock}: no such file"),
+        ),
+        (
+            "unreadable",
+            Some("{"),
+            Some(MANIFEST),
+            format!("could not parse {lock}: "),
+        ),
+        (
+            "conflicted",
+            Some("<<<<<<< HEAD\n"),
+            Some(MANIFEST),
+            format!("could not parse {lock}: "),
+        ),
+        (
+            "empty inputs",
+            Some(&empty),
+            Some(MANIFEST),
+            format!("could not parse {lock}: inputs is empty"),
+        ),
+        (
+            "no inputs",
+            Some(&unrecorded),
+            Some(MANIFEST),
+            format!("could not parse {lock}: "),
+        ),
+        (
+            "edited",
+            Some(&current),
+            Some("@{\n    Pester = '5.8.0'\n}\n"),
+            format!("{lock} is stale: its input files changed; run `dx generate --apply`"),
+        ),
+        (
+            "no manifest",
+            Some(&current),
+            None,
+            format!("could not check {lock}: "),
+        ),
+    ];
+    for (case, text, source, problem) in cases {
+        let harness = gallery_harness("lock-state");
+        for (path, content) in [(&lock, text), (&manifest, source)] {
+            match content {
+                Some(content) => {
+                    harness.write_source(path, content);
+                }
+                None => fs::remove_file(harness.workspace.join(path)).expect("remove"),
+            }
+        }
+        for scope in ["//...", "gallery"] {
+            let argv = ["security", "--output=json", scope];
+            let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
+            assert_eq!(code, 1i32, "{case} {scope}: {out}{err}");
+            let (name, message) = error_event(&out);
+            assert_eq!(name, "audit_failed", "{case} {scope}: {out}");
+            assert!(message.contains(&problem), "{case} {scope}: {message}");
+            assert_eq!(notices(&out), [], "{case} {scope}: {out}");
+        }
+    }
+}
+
+#[test]
+fn a_manifest_the_lock_does_not_record_makes_the_lock_stale() {
+    let harness = dub_harness("second-rockspec");
+    let lock = format!("rocks/{}", Ecosystem::LuaRocks.lockfile());
+    harness.write_source(
+        "MODULE.bazel",
+        &format!(
+            "{DUB_MODULE}luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//{}\")\n",
+            lock.replace('/', ":")
+        ),
+    );
+    harness.write_source("rocks/app-1.0-1.rockspec", MANIFEST);
+    harness.write_source(
+        &lock,
+        &hub_lock(
+            Ecosystem::LuaRocks,
+            &serde_json::json!({"app-1.0-1.rockspec": MANIFEST_DIGEST}),
+            ("inspect", "3.1.3-0"),
+        ),
+    );
+    let argv = ["security", "--output=json", "rocks"];
+    let (current, current_out, err) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(current, 0i32, "{current_out}{err}");
+    harness.write_source("rocks/tool-1.0-1.rockspec", MANIFEST);
+    let (stale, stale_out, _) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(stale, 1i32, "{stale_out}");
+    let (_, message) = error_event(&stale_out);
+    assert!(message.contains(&format!("{lock} is stale: ")), "{message}");
+}
+
+#[test]
+fn a_package_exception_of_a_set_that_is_not_assessed_is_reported() {
     let harness = dub_harness("stale-package");
     let accepted = "reason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n";
     harness.write_source(
         "security.toml",
         &format!(
-            "[[uncovered]]\nset = \"dub_deps\"\n{accepted}[[uncovered]]\nset = \"dub_deps\"\npackage = \"vibe-d\"\nsource = \"https://github.com/o/vibe-d\"\n{accepted}"
+            "[[exception]]\nset = \"dub_deps\"\npackage = \"vibe-d\"\nsource = \"https://github.com/o/vibe-d\"\n{accepted}"
         ),
     );
     for scope in ["//...", "dub_deps"] {
@@ -447,36 +734,16 @@ fn an_uncovered_package_of_a_set_that_is_not_assessed_is_reported() {
     }
 }
 
-fn assert_reported_until_accepted(harness: &Harness, rule: &str, path: &str, target: (&str, &str)) {
-    let (_, name) = target;
-    let (open, open_out, _) = security_accepting(harness, "//...", &[DUB_SET]);
-    assert_eq!(open, 1i32, "{name}: {open_out}");
-    assert_eq!(
-        findings(&open_out),
-        [(rule.to_owned(), path.to_owned())],
-        "{name}: {open_out}"
-    );
-    assert!(open_out.contains(name), "{name}: {open_out}");
-    let (code, out, err) = security_accepting(harness, "//...", &[DUB_SET, target]);
-    assert_eq!(code, 0i32, "{name}: {out}{err}");
-    assert_eq!(findings(&out), [], "{name}: {out}");
-}
-
 #[test]
-fn a_hub_without_a_lock_beside_a_set_is_reported_until_accepted() {
+fn a_hub_without_a_lock_beside_a_set_is_reported() {
     let harness = dub_harness("unlocked-hub");
     let maven = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jars\", artifacts = [\"junit:junit:4.13.2\"])\n";
     harness.write_source("MODULE.bazel", &format!("{DUB_MODULE}{maven}"));
-    assert_reported_until_accepted(
-        &harness,
-        "vuln/unlocked-hub",
-        "MODULE.bazel",
-        ("set", "jars"),
-    );
+    assert_used_is_reported(&harness, "unlocked-hub", "MODULE.bazel");
 }
 
 #[test]
-fn a_manifest_beside_a_set_is_reported_until_accepted() {
+fn a_used_manifest_beside_a_set_is_reported() {
     for (path, text) in [
         ("tools/requirements.txt", "requests==2.32.0\n"),
         (
@@ -487,32 +754,33 @@ fn a_manifest_beside_a_set_is_reported_until_accepted() {
     ] {
         let harness = dub_harness("unowned-manifest");
         harness.write_source(path, text);
-        assert_reported_until_accepted(&harness, "vuln/unowned-manifest", path, ("path", path));
+        harness.write_source(
+            "MODULE.bazel",
+            &format!(
+                "{DUB_MODULE}tool.lock(file = \"//{}\")\n",
+                path.replace('/', ":")
+            ),
+        );
+        assert_used_is_reported(&harness, "unowned-manifest", path);
     }
     let harness = dub_harness("empty-manifest");
     harness.write_source("tools/requirements.txt", "# nothing yet\n");
-    let (code, out, err) = security_accepting(&harness, "//...", &[DUB_SET]);
+    let argv = ["security", "--output=json"];
+    let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
     assert_eq!(code, 0i32, "{out}{err}");
+    assert!(!out.contains("requirements.txt"), "{out}");
 }
 
 #[test]
-fn members_of_an_excluded_set_are_reported_until_accepted() {
-    let harness = dub_harness("excluded-members");
-    let npm = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n";
-    harness.write_source("MODULE.bazel", &format!("{DUB_MODULE}{npm}"));
-    harness.write_source("web/BUILD.bazel", "# dx:exclude\n");
-    harness.write_source(
-        "web/pnpm-lock.yaml",
-        "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  ../shared: {}\n",
-    );
-    for dir in ["web", "shared"] {
-        harness.write_source(
-            &format!("{dir}/package.json"),
-            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-        );
+fn a_set_in_an_excluded_folder_is_audited() {
+    let harness = consumer_harness("excluded-set", DUB_MODULE, false);
+    harness.write_source("d/BUILD.bazel", "# dx:exclude\n");
+    harness.write_source("d/dub.sdl", "dependency \"vibe-d\" version=\"0.9.6\"\n");
+    for family in ["security", "license"] {
+        let (code, out, _) = run_with(&[family, "--output=json"], &clean_runner(), &harness);
+        assert_eq!(code, 1i32, "{family}: {out}");
+        assert!(out.contains("d/dub.lock.json"), "{family}: {out}");
     }
-    let path = "shared/package.json";
-    assert_reported_until_accepted(&harness, "vuln/unowned-manifest", path, ("path", path));
 }
 
 #[cfg(unix)]
@@ -527,13 +795,16 @@ fn a_link_is_reported_unless_its_target_is_audited_or_reported() {
     };
     link("d/dub.selections.json", "dub.selections.json");
     link("locks/rust.lock", lock);
-    assert_reported_until_accepted(&harness, "vuln/unowned-lock", lock, ("path", lock));
+    let use_label = |label: &str| {
+        harness.write_source(
+            "MODULE.bazel",
+            &format!("{DUB_MODULE}tool.lock(file = \"{label}\")\n"),
+        );
+    };
+    use_label(&format!("//:{lock}"));
+    assert_used_is_reported(&harness, "unowned-lock", lock);
     harness.write_source(&format!("app/{lock}"), "");
     link(&format!("app/{lock}"), &format!("locks/{lock}"));
-    let (_, out, _) = security_accepting(&harness, "//...", &[DUB_SET, ("path", lock)]);
-    assert_eq!(
-        findings(&out),
-        [("vuln/unowned-lock".to_owned(), format!("app/{lock}"))],
-        "{out}"
-    );
+    use_label(&format!("//locks:{lock}"));
+    assert_used_is_reported(&harness, "unowned-lock", &format!("app/{lock}"));
 }

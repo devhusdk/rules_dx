@@ -1,5 +1,6 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//gazelle:languages.bzl", "GAZELLE_LANGUAGES", "gazelle_languages_test_source")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -23,6 +24,13 @@ go_library(
     ],
 )
 
+language_generation_test(name = "generation_test")
+
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
+)
+
 gazelle_languages_test_source(name = "all_languages_test_go")
 
 go_test(
@@ -33,7 +41,9 @@ go_test(
         "build_loads_test.go",
         "conformance_test.go",
         "default_attrs_test.go",
+        "directiveuse_test.go",
         "lang_test.go",
+        "owner_test.go",
         "rerun_test.go",
         "test_names_test.go",
         ":all_languages_test_go",
@@ -56,6 +66,7 @@ go_test(
         "@gazelle//resolve",
         "@gazelle//rule",
         "@gazelle//v2/label",
+        "@gazelle//walk",
         "@rules_go//go/runfiles",
     ],
 )
@@ -64,6 +75,10 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = [
+        "testdata/name_clash/rust/Cargo.toml",
+        "testdata/programs/julia/shop/Project.toml",
+    ],
 )
 
 module_srcs(name = "module_srcs")

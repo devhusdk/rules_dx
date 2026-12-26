@@ -70,3 +70,31 @@ path = "tool_policy_test.rs"
 [[test]]
 name = "setup_bazel_startup_test"
 path = "setup_bazel_startup_test.rs"
+
+[[test]]
+name = "ci_layout_test"
+path = "ci_layout_test.rs"
+
+[[test]]
+name = "disk_watch_test"
+path = "disk_watch_test.rs"
+
+[[test]]
+name = "memory_budget_test"
+path = "memory_budget_test.rs"
+
+[[test]]
+name = "release_archive_test"
+path = "release_archive_test.rs"
+
+[[test]]
+name = "setup_bazel_scripts_test"
+path = "setup_bazel_scripts_test.rs"
+
+[[test]]
+name = "setup_bazel_windows_test"
+path = "setup_bazel_windows_test.rs"
+
+[[test]]
+name = "test_timings_test"
+path = "test_timings_test.rs"

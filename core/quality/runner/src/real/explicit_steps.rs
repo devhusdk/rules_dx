@@ -49,6 +49,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     row("redocly"),
     row("regal"),
     row("scalafix"),
+    row("schema_check"),
     row("spotbugs"),
     row("sqlfluff"),
     row("tflint"),
@@ -204,7 +205,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
                 | "opa"
                 | "pkl"
                 | "qmllint"
-                | "taplo"
+                | "schema_check"
                 | "terraform"
                 | "thrift"
                 | "ty"
@@ -243,10 +244,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
 }
 
 pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
-    matches!(
-        tool_id,
-        "fsharplint" | "helm" | "sqlfluff" | "taplo" | "trivy_config"
-    )
+    matches!(tool_id, "fsharplint" | "helm" | "sqlfluff" | "trivy_config")
 }
 
 pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
@@ -299,7 +297,6 @@ pub(super) fn plan(
         "cue" => return cue(input, files, around),
         "opa" => vec![opa_check_step(input, files, around.resolves)],
         "pkl" => pkl_steps(input, files, around.sources)?,
-        "taplo" => return taplo(input, files, around.sources),
         "credo" => {
             let owned: Vec<PathBuf> = files
                 .iter()
@@ -342,7 +339,7 @@ pub(super) fn plan(
         "tflint" => return tflint(input, files),
         "ty" => ty_steps(input, files, around, root, &mut made)?,
         "redocly" => redocly_steps(input, files)?,
-        "markdown_check" => vec![markdown_step(input, files)?],
+        "markdown_check" => vec![markdown_step(input, files, root, &mut made)?],
         "scalafix" => scalafix_steps(input, files, root, &mut made)?,
         "weeder" => weeder_step(input, root, &mut made)?,
         "dialyzer" => dialyzer_steps(input, root, &mut made)?,
@@ -353,6 +350,17 @@ pub(super) fn plan(
             input.scratch_root,
             input.config,
         )?],
+        "schema_check" => {
+            let groups = serde_json::json!({"schemas": around.resolves, "sources": files});
+            vec![listed_files_step(
+                tool_id,
+                input,
+                &groups,
+                &[],
+                root,
+                &mut made,
+            )?]
+        }
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
         "helm" => return super::helm::plan(input, around.sources, root),
@@ -423,27 +431,6 @@ fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Expl
         }
     }
     Ok(explicit)
-}
-
-fn taplo(
-    input: &CheckInput<'_>,
-    files: &[String],
-    sources: &[FileInput],
-) -> Result<Explicit, RunnerError> {
-    const TOOL: &str = "taplo";
-    let mut read = Vec::with_capacity(files.len());
-    for name in files {
-        read.push((name.clone(), source(TOOL, name, sources)?.to_vec()));
-    }
-    let (checked, invocations) = super::web::taplo_typecheck_invocations(input, &read)?
-        .into_iter()
-        .map(|(names, invocation)| (Some(names), invocation))
-        .unzip();
-    Ok(Explicit {
-        checked,
-        invocations,
-        ..Explicit::default()
-    })
 }
 
 fn regal_steps(
@@ -957,28 +944,24 @@ fn pkl_steps(
     Ok(spawns)
 }
 
-fn markdown_step(input: &CheckInput<'_>, files: &[String]) -> Result<Invocation, RunnerError> {
+fn markdown_step(
+    input: &CheckInput<'_>,
+    files: &[String],
+    root: &str,
+    made: &mut Made,
+) -> Result<Invocation, RunnerError> {
+    const TOOL: &str = "markdown_check";
     let kind_text = match input.tool.bound_config() {
-        Some(bytes) => text("markdown_check", "config", bytes)?,
+        Some(bytes) => text(TOOL, "config", bytes)?,
         None => super::web::MARKDOWN_CHECK_DEFAULT_KINDS.to_owned(),
     };
-    let kinds: Vec<&str> = kind_text
+    let options: Vec<&str> = kind_text
         .lines()
         .filter(|line| !line.trim().is_empty())
+        .flat_map(|kind| ["--kind", kind])
         .collect();
-    let owned_documents: Vec<(String, PathBuf)> = files
-        .iter()
-        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
-        .collect();
-    let documents: Vec<(&str, &Path)> = owned_documents
-        .iter()
-        .map(|entry| (entry.0.as_str(), entry.1.as_path()))
-        .collect();
-    Ok(commands::markdown_check(
-        &input.tool.binary,
-        &documents,
-        &kinds,
-    ))
+    let groups = serde_json::json!({"sources": files});
+    listed_files_step(TOOL, input, &groups, &options, root, made)
 }
 
 fn dialyzer_steps(
@@ -997,6 +980,27 @@ fn dialyzer_steps(
         tokenized(TOOL, root, OsStr::new(&setup.input_text))?,
     ));
     Ok(vec![setup.invocation])
+}
+
+fn listed_files_step(
+    tool_id: &str,
+    input: &CheckInput<'_>,
+    groups: &Value,
+    options: &[&str],
+    root: &str,
+    made: &mut Made,
+) -> Result<Invocation, RunnerError> {
+    let list = staged_path(input.scratch_root, &format!(".dx-file-list/{tool_id}.json"));
+    made.files.push((
+        tokenized(tool_id, root, list.as_os_str())?,
+        groups.to_string(),
+    ));
+    Ok(commands::listed_files_check(
+        &input.tool.binary,
+        input.scratch_root,
+        &list,
+        options,
+    ))
 }
 
 pub(super) fn scalafix_extracts(

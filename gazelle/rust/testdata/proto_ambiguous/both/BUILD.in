@@ -1,0 +1,11 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "both",
+    srcs = ["src/lib.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//v1/api:api_proto_rs",
+        "//v2/api:api_proto_rs",
+    ],
+)

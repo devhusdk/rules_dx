@@ -83,6 +83,7 @@ type dispatchLang struct {
 	manifest *common.ManifestRecorder
 	configs  []*config.Config
 	snapshot common.BuildSnapshot
+	deleted  []func()
 }
 
 func NewLanguage() language.Language { return &dispatchLang{} }
@@ -95,6 +96,11 @@ var (
 func (l *dispatchLang) Before(context.Context) {
 	l.errors = nil
 	common.Errors.Reset()
+	common.TakeNamesTaken()
+	common.TakeMissingMains()
+	common.TakeLostDeps()
+	common.TakeUncheckedFiles()
+	l.deleted = nil
 	l.snapshot.Reset()
 	l.configs = nil
 	l.manifest = nil
@@ -121,6 +127,7 @@ func (l *dispatchLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
 func (*dispatchLang) KnownDirectives() []string { return []string{common.FixtureTestonlyDirective} }
 
 func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
+	l.trackDirectives(c, rel, f)
 	if f == nil {
 		return
 	}
@@ -163,6 +170,35 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 		}
 		if !slices.Contains(known, fields[0]) {
 			l.fail(common.InPackage(rel), "dx_ignore_import: //%s: unknown language %q in # gazelle:dx_ignore_import %s; use one of: %s", rel, fields[0], d.Value, strings.Join(known, ", "))
+		}
+	}
+}
+
+var languageNames = sync.OnceValue(func() map[string]bool {
+	names := map[string]bool{}
+	for _, lang := range composedLanguages() {
+		names[lang.Name()] = true
+	}
+	return names
+})
+
+func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.File) {
+	if l.manifest == nil || !l.manifest.WholeRepo() {
+		return
+	}
+	own, visible := common.TrackDirectives(c, rel, f)
+	for _, line := range own {
+		if slices.ContainsFunc(line.Langs, func(lang string) bool { return !languageNames()[lang] }) {
+			line.MarkUsed()
+		}
+	}
+	l.manifest.Directives = append(l.manifest.Directives, own...)
+	if len(c.Langs) == 0 {
+		return
+	}
+	for line := range visible {
+		if slices.ContainsFunc(line.Langs, func(lang string) bool { return !slices.Contains(c.Langs, lang) }) {
+			line.MarkUsed()
 		}
 	}
 }
@@ -216,6 +252,11 @@ func (l *dispatchLang) collectUsedIgnores() []common.IgnoredImport {
 func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 	common.Errors.Add(l.errors...)
 	all := common.Errors.Take()
+	if len(all) == 0 {
+		for _, noticeLostDeps := range l.deleted {
+			noticeLostDeps()
+		}
+	}
 	if len(all) == 0 && l.manifest != nil {
 		if err := l.manifest.Emit(l.collectUsedIgnores()); err != nil {
 			common.Errors.Add(common.GenerationError{Language: languageName, Package: common.UnknownPackage, Message: err.Error()})
@@ -232,6 +273,18 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 			}
 		}
 		reportFailure(common.SortErrors(all))
+		return
+	}
+	if l.manifest == nil {
+		for _, taken := range common.TakeNamesTaken() {
+			log.New(stderr, "", 0).Print(taken.Message)
+		}
+		for _, notice := range slices.Concat(common.TakeMissingMains(), common.TakeLostDeps()) {
+			log.New(stderr, "", 0).Print(notice.Message)
+		}
+		for _, file := range common.TakeUncheckedFiles() {
+			log.New(stderr, "", 0).Print(file.Message())
+		}
 	}
 }
 
@@ -279,6 +332,9 @@ func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.Genera
 		args.OtherGen = slices.Concat(args.OtherGen, finished.Gen)
 		args.OtherEmpty = slices.Concat(args.OtherEmpty, finished.Empty)
 	}
+	common.NoticeMissingMains(args)
+	common.NoticeUncheckedFiles(args)
+	l.deleted = append(l.deleted, common.DeletedPrograms(args))
 	if len(args.OtherGen) > 0 {
 		common.MarkPackage(args.Config, args.Rel)
 	}

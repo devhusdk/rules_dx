@@ -36,7 +36,7 @@ impl QueryRunner for ImageQueries {
 }
 
 struct Trivy {
-    bin: PathBuf,
+    bin: PinnedVar,
     calls: RefCell<Vec<Vec<String>>>,
     read: RefCell<Vec<(String, String)>>,
 }
@@ -44,7 +44,7 @@ struct Trivy {
 impl Runner for Trivy {
     fn pinned_tool(&self, var: &str) -> PinnedVar {
         assert_eq!(var, "DX_TRIVY_BIN");
-        PinnedVar::Path(self.bin.clone())
+        self.bin.clone()
     }
 
     fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
@@ -95,7 +95,7 @@ impl Audit {
                 execroot: execroot.clone(),
             },
             trivy: Trivy {
-                bin: temp.path().join("trivy"),
+                bin: PinnedVar::Path(temp.path().join("trivy")),
                 calls: RefCell::new(Vec::new()),
                 read: RefCell::new(Vec::new()),
             },
@@ -184,4 +184,19 @@ fn trivy_reads_a_layout_whose_blobs_are_links_and_no_copy_is_left() {
     );
     let left = fs::read_dir(audit.temp.path().join("tmp")).expect("temp dir");
     assert_eq!(left.count(), 0);
+}
+
+#[test]
+fn trivy_is_asked_for_under_the_name_the_workspace_gives_rules_dx() {
+    let mut audit = Audit::new();
+    audit.trivy.bin = PinnedVar::Unset;
+    let module = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n";
+    fs::write(audit.temp.path().join("ws/MODULE.bazel"), module).expect("module");
+    drop(audit.run());
+    let want = dx_families::TRIVY.replace("@rules_dx//", "@dx//");
+    let calls = audit.queries.calls.borrow();
+    assert!(
+        calls.iter().any(|argv| argv.contains(&want)),
+        "{want}: {calls:?}"
+    );
 }

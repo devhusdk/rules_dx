@@ -1,28 +1,78 @@
-# gazelle:ignore
-
 load("@dx_crates//php_lock:data.bzl", "all_crate_deps")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
-    name = "php_lock",
-    all_crate_deps = all_crate_deps,
-    path_args = {"--php-version": "//php:php_version"},
-    test_deps = [
-        "//cli/archive:dx_archive_testing",
-        "//cli/version_order:dx_version_order",
-        "//tools/testing:dx_testing",
-    ],
-    test_files = {
-        "FACTORY": "testdata/factory.zip",
-        "GOLDEN": "testdata/golden.lock.json",
-        "GOLDEN_STATE": "testdata/golden.composer.lock",
-        "MESSAGE": "testdata/message.zip",
-    },
-    deps = [
+rust_library(
+    name = "php_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "php_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/lock:dx_lock",
         "//cli/version_order:dx_version_order",
         "//core/quality/portable_name:dx_portable_name",
     ],
 )
+
+rust_binary(
+    name = "php_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":php_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    path_args = {"--php-version": "//php:php_version"},
+    subcommand = "php_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/factory.zip",
+        "testdata/golden.composer.lock",
+        "testdata/golden.lock.json",
+        "testdata/message.zip",
+    ],
+    env = {
+        "FACTORY": "$(rootpath testdata/factory.zip)",
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+        "GOLDEN_STATE": "$(rootpath testdata/golden.composer.lock)",
+        "MESSAGE": "$(rootpath testdata/message.zip)",
+    },
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":php_lock_lib",
+        "//cli/archive/testing:dx_archive_testing",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+        "//cli/version_order:dx_version_order",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

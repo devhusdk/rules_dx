@@ -4,7 +4,6 @@ load("@rules_dx//qt:defs.bzl", "qt_cc_test")
 
 qt_cc_test(
     name = "my_project_test",
-    size = "small",
     srcs = ["my_project_test.cc"],
     modules = ["core"],
 )

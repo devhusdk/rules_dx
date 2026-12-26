@@ -25,8 +25,6 @@ func TestNames(t *testing.T) {
 		"guide.rst":       isRst,
 		"guide.rest":      isRst,
 		"query.sql":       isSQL,
-		"greet.f90":       isFortran,
-		"legacy.f":        isFortran,
 	} {
 		if !f(name) {
 			t.Errorf("%s should match", name)
@@ -38,7 +36,6 @@ func TestNames(t *testing.T) {
 		"key.asc":         isAsciiDoc,
 		"guide.rst.txt":   isRst,
 		"query.sql.gz":    isSQL,
-		"greet.f90.bak":   isFortran,
 	} {
 		if f(name) {
 			t.Errorf("%s should not match", name)
@@ -113,17 +110,10 @@ func TestYAMLSniff(t *testing.T) {
 		f    func([]byte) bool
 		want bool
 	}{
-		{"---\n- name: Site\n  hosts: all\n", isAnsiblePlaybook, true},
-		{"- hosts: web\n", isAnsiblePlaybook, true},
-		{"- name: task\n  debug:\n    msg: x\n", isAnsiblePlaybook, false},
-		{"key: value\n", isAnsiblePlaybook, false},
 		{"AWSTemplateFormatVersion: \"2010-09-09\"\n", isCloudFormation, true},
 		{"# c\nResources:\n  B:\n", isCloudFormation, true},
 		{"  Resources:\n", isCloudFormation, false},
 		{"key: value\n", isCloudFormation, false},
-		{"module greet\nend module greet\n", isFortranModule, true},
-		{"program main\nend program main\n", isFortranModule, false},
-		{"  PROGRAM calc_test\nEND PROGRAM\n", isFortranModule, false},
 	} {
 		if got := c.f([]byte(c.head)); got != c.want {
 			t.Errorf("%q: got %v, want %v", c.head, got, c.want)
@@ -149,24 +139,6 @@ func TestOCIStale(t *testing.T) {
 	}
 	if ociStale(wrapper("app", ":app"), images) {
 		t.Error("rule without the quality suffix should not be stale")
-	}
-}
-
-func TestFortranUses(t *testing.T) {
-	for _, c := range []struct {
-		src  string
-		want bool
-	}{
-		{"module greet\nend module greet\n", true},
-		{"module a\n  use, intrinsic :: iso_fortran_env\n  USE ISO_C_BINDING\n  use :: ieee_arithmetic\nend module a\n", true},
-		{"module a\n  use b\nend module a\n", false},
-		{"module a\n  use :: b, only: f\nend module a\n", false},
-		{"module a\n  use, non_intrinsic :: iso_c_binding\nend module a\n", false},
-		{"      subroutine s\n      use b\n      end\n", false},
-	} {
-		if got := fortranUsesOnlyIntrinsics([]byte(c.src)); got != c.want {
-			t.Errorf("%q: got %v, want %v", c.src, got, c.want)
-		}
 	}
 }
 
@@ -275,17 +247,13 @@ func TestGenerateReportsAnUnreadableMsixManifest(t *testing.T) {
 	})
 }
 
-func TestGenerateSkipsDirectoriesNamedLikeSources(t *testing.T) {
-	for _, name := range []string{"conf.yaml", "greet.f90"} {
-		t.Run(name, func(t *testing.T) {
-			lang := NewLanguage()
-			result := fixture.Generate(t, lang, map[string]string{"pkg/demo/" + name + "/file": ""}, []string{name})
-			if len(result.Gen) != 0 {
-				t.Errorf("generated %d rules, want none", len(result.Gen))
-			}
-			fixture.WantRefusals(t, lang, nil)
-		})
+func TestGenerateSkipsADirectoryNamedLikeASource(t *testing.T) {
+	lang := NewLanguage()
+	result := fixture.Generate(t, lang, map[string]string{"pkg/demo/conf.yaml/file": ""}, []string{"conf.yaml"})
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %d rules, want none", len(result.Gen))
 	}
+	fixture.WantRefusals(t, lang, nil)
 }
 
 func TestGenerateRefusesAListedSourceThatIsNotAFile(t *testing.T) {
@@ -301,7 +269,6 @@ func TestGenerateRefusesAListedSourceThatIsNotAFile(t *testing.T) {
 		{"own full label", `kubernetes_library(name = "kubernetes", srcs = ["//pkg/demo:conf.yaml"])`, "conf.yaml", directory, true},
 		{"rule with its own name", `kubernetes_library(name = "config", srcs = ["conf.yaml"])`, "conf.yaml", directory, true},
 		{"select", `kubernetes_library(name = "kubernetes", srcs = select({"//conditions:default": ["conf.yaml"]}))`, "conf.yaml", directory, true},
-		{"Fortran source", `fortran_library(name = "fortran", srcs = ["greet.f90"])`, "greet.f90", directory, true},
 		{"generated file", `genrule(name = "gen", outs = ["conf.yaml"], cmd = "")
 kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", missing, false},
 		{"own label of a missing file", `kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", missing, false},
@@ -469,25 +436,5 @@ func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {
 			fixture.GenerateAndFinish(lang, msixArgs(t, tc.content))
 			fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": "+tc.problem)
 		})
-	}
-}
-
-func TestFortranSelfContainedNeedsEverySource(t *testing.T) {
-	sources := map[string]string{"plain.f90": "module plain\nend module plain\n", "uses.f90": "module uses\n  use other\nend module uses\n"}
-	read := func(name string) ([]byte, bool) {
-		content, ok := sources[name]
-		return []byte(content), ok
-	}
-	for _, tc := range []struct {
-		srcs []string
-		want bool
-	}{
-		{[]string{"plain.f90"}, true},
-		{[]string{"plain.f90", "uses.f90"}, false},
-		{[]string{"plain.f90", "unread.f90"}, false},
-	} {
-		if got := fortranSelfContained(tc.srcs, read); got != tc.want {
-			t.Errorf("fortranSelfContained(%v) = %v, want %v", tc.srcs, got, tc.want)
-		}
 	}
 }

@@ -44,6 +44,10 @@ impl FakeQuery {
             .collect()
     }
 
+    pub(crate) fn coloured(stderr: &str) -> String {
+        stderr.replace("ERROR: ", "\r\u{1b}[31m\u{1b}[1mERROR: \u{1b}[0m")
+    }
+
     pub(crate) fn failed(stderr: &str) -> QueryResult {
         QueryResult {
             code: Some(2),

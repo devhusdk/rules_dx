@@ -68,6 +68,7 @@ impl Value {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Call {
     pub binding: Option<String>,
+    pub kwargs: Vec<(String, Value)>,
     pub line: usize,
     pub name: String,
     pub named: Vec<(String, Value)>,
@@ -131,12 +132,22 @@ pub enum ModuleError {
     ComputedMavenHub { line: usize },
     #[error("bazel_dep at line {line} has no literal name")]
     ComputedName { line: usize },
+    #[error("the repo_name of {name:?} at line {line} is computed; write it as a string")]
+    ComputedRepoName { line: usize, name: String },
     #[error("bazel_dep {name:?} at line {line} has a computed version")]
     ComputedVersion { line: usize, name: String },
+    #[error("bazel_dep {name:?} at line {line} has repo_name = None, so no label can name it")]
+    HiddenRepo { line: usize, name: String },
     #[error(
         "ignore_directories at line {line} lists {pattern:?}, which Bazel and Gazelle do not match alike; write a path from the root with *, ? and **"
     )]
     IgnorePattern { line: usize, pattern: String },
+    #[error("the repo_name {repo:?} of {name:?} at line {line} is not a repository name")]
+    InvalidRepoName {
+        line: usize,
+        name: String,
+        repo: String,
+    },
     #[error("{call} does not list {item:?}")]
     ItemNotListed { call: String, item: String },
     #[error("bazel_dep {name:?} at line {line} has no version")]
@@ -185,8 +196,11 @@ impl ModuleError {
             | Self::ComputedIgnore { line }
             | Self::ComputedMavenHub { line }
             | Self::ComputedName { line }
+            | Self::ComputedRepoName { line, .. }
             | Self::ComputedVersion { line, .. }
+            | Self::HiddenRepo { line, .. }
             | Self::IgnorePattern { line, .. }
+            | Self::InvalidRepoName { line, .. }
             | Self::MissingVersion { line, .. }
             | Self::OverrideComputedName { line }
             | Self::OverrideComputedVersion { line, .. }
@@ -335,6 +349,12 @@ pub struct GoModFile<'life_a> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GoPin<'life_a> {
+    pub path: &'life_a str,
+    pub version: &'life_a str,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RubyLock<'life_a> {
     pub line: usize,
     pub lock: &'life_a str,
@@ -363,6 +383,12 @@ pub struct ComposerLock<'life_a> {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LuaRocksLock<'life_a> {
+    pub line: usize,
+    pub lock: &'life_a str,
+    pub name: &'life_a str,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PowerShellLock<'life_a> {
     pub line: usize,
     pub lock: &'life_a str,
     pub name: &'life_a str,

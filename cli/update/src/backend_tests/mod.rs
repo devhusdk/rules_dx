@@ -1,4 +1,5 @@
-use dx_adopt::dependency_sets::Ecosystem;
+use crate::backend::{Request, UvClosure, check_configured, plan_configured};
+use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::BazelHead;
 use std::path::Path;
 
@@ -43,4 +44,54 @@ fn every_ecosystem_row_has_a_backend() {
             ecosystem.name()
         );
     }
+}
+
+#[test]
+fn every_backend_uses_the_name_the_workspace_gives_rules_dx() {
+    let dir = dx_test_scratch::tempdir("backend_renamed");
+    let closure = UvClosure {
+        cargo: Some(abs("cargo")),
+        rustc: Some(abs("rustc")),
+        python: Some(abs("python")),
+        uv: Some(abs("uv")),
+        ..UvClosure::default()
+    };
+    let planned = |set: &ResolvedSet, repo_name: &str| {
+        let module = format!("bazel_dep(name = \"rules_dx\", version = \"1.0.0\"{repo_name})\n");
+        dx_test_scratch::write(dir.path(), "MODULE.bazel", &module).expect("module");
+        let request = Request {
+            workspace: dir.path(),
+            set,
+            selection: &Selection::Full,
+            offline: false,
+            head: &no_head(),
+            closure: &closure,
+        };
+        format!(
+            "{:?}\n{:?}",
+            plan_configured(&request).ok(),
+            check_configured(&request).ok()
+        )
+    };
+    let mut renamed = 0;
+    for ecosystem in Ecosystem::ALL {
+        let set = ResolvedSet {
+            name: "deps".to_owned(),
+            ecosystem,
+            dir: "app".to_owned(),
+            manifests: vec![format!("app/{}", ecosystem.manifest_name())],
+            locks: vec![format!("app/{}", ecosystem.lockfile())],
+            repository: None,
+            unread: None,
+        };
+        let plain = planned(&set, "");
+        assert_eq!(
+            planned(&set, ", repo_name = \"dx\""),
+            plain.replace("@rules_dx//", "@dx//"),
+            "{}",
+            ecosystem.name()
+        );
+        renamed += usize::from(plain.contains("@rules_dx//"));
+    }
+    assert!(renamed > 0);
 }

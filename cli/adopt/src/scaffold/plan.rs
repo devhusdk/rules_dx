@@ -9,14 +9,16 @@ use crate::Ownership;
 use crate::SourceTree;
 use crate::build_output::BAZEL_LOCK;
 use crate::families;
+use crate::module_deps::rules_dx_repo;
 use alloc::collections::BTreeSet;
 use core::iter;
 use dx_generate::{GITLAB_CI, generated_attributes};
-use dx_module_bazel::REPO_BAZEL;
+use dx_module_bazel::{REPO_BAZEL, RULES_DX, respell_rules_dx};
 use dx_path::state;
 use dx_preset::PRESET_BAZEL_PIN;
 use std::path::Path;
 
+pub const RELEASE_CALLER: &str = ".github/workflows/release.yml";
 pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
     "in GitHub branch protection, require the check `dx-ci (aggregate)`, not the per-platform jobs",
     "set the Actions variable DX_REMOTE_CACHE to your remote cache URL",
@@ -44,7 +46,7 @@ const DX_UPDATE_WORKFLOW: &str = include_str!("../../templates/dx-update.yml");
 
 const ROOT_BUILD: &str = "BUILD.bazel";
 
-pub(crate) fn devcontainer_json() -> String {
+pub(crate) fn devcontainer_json(repo: &str) -> String {
     format!(
         concat!(
             "{{\n",
@@ -59,13 +61,13 @@ pub(crate) fn devcontainer_json() -> String {
             "  \"postCreateCommand\": \"bazel run {dx} -- sync\"\n",
             "}}\n",
         ),
-        dx = dx_families::DX,
+        dx = respell_rules_dx(repo, dx_families::DX),
     )
 }
 
 pub(super) fn generated_patterns() -> Vec<&'static str> {
     iter::once(BAZEL_LOCK)
-        .chain(dx_ecosystems::supported_locks())
+        .chain(dx_ecosystems::lock_files().iter().map(String::as_str))
         .collect()
 }
 
@@ -113,6 +115,7 @@ pub(crate) fn validate_init_module(module_name: &str) -> Result<String, AdoptErr
 pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptError> {
     plan_init_files_full(
         module_name,
+        RULES_DX,
         DEFAULT_BRANCH_FALLBACK,
         &BTreeSet::new(),
         &EditorTools::default(),
@@ -120,11 +123,29 @@ pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptErro
     )
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Deployments {
+    Absent,
+    InBuildFiles,
+    Present,
+}
+
+impl Deployments {
+    fn exist(self, tree: &SourceTree) -> Result<bool, AdoptError> {
+        match self {
+            Self::Absent => Ok(false),
+            Self::InBuildFiles => families::has_deployment(tree),
+            Self::Present => Ok(true),
+        }
+    }
+}
+
 #[inline]
 pub fn plan_init_files_at(
     root: &Path,
     module_name: &str,
     ci: Option<CiProvider>,
+    deployments: Deployments,
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
     let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
     let tree = SourceTree::settled(root);
@@ -141,9 +162,16 @@ pub fn plan_init_files_at(
     } else {
         (BTreeSet::new(), EditorTools::default())
     };
-    let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
-    if !families::has_deployment(&tree)? {
-        files.retain(|file| file.path != ".github/workflows/release.yml");
+    let mut files = plan_init_files_full(
+        module_name,
+        &rules_dx_repo(root)?,
+        &branch,
+        &extensions,
+        &tools,
+        provider,
+    )?;
+    if !root.join(RELEASE_CALLER).exists() && !deployments.exist(&tree)? {
+        files.retain(|file| file.path != RELEASE_CALLER);
     }
     if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {
         files.push(ScaffoldFile {
@@ -157,6 +185,7 @@ pub fn plan_init_files_at(
 
 pub(super) fn plan_init_files_full(
     module_name: &str,
+    repo: &str,
     branch: &str,
     extensions: &BTreeSet<String>,
     tools: &EditorTools,
@@ -170,7 +199,7 @@ pub(super) fn plan_init_files_full(
             path: ".bazelversion".to_owned(),
         },
         ScaffoldFile {
-            content: devcontainer_json(),
+            content: devcontainer_json(repo),
             kind: FileKind::DevcontainerPins,
             path: ".devcontainer/devcontainer.json".to_owned(),
         },
@@ -207,7 +236,7 @@ pub(super) fn plan_init_files_full(
     match provider {
         CiProvider::Github => files.extend(vec![
             ScaffoldFile {
-                content: render_consumer_caller_for(branch),
+                content: render_consumer_caller_for(repo, branch),
                 kind: FileKind::CiPin(CONSUMER_WORKFLOW_PATH),
                 path: ".github/workflows/ci.yml".to_owned(),
             },
@@ -215,19 +244,19 @@ pub(super) fn plan_init_files_full(
                 content: with_header(
                     Ownership::Once,
                     ".github/workflows/dx-update.yml",
-                    DX_UPDATE_WORKFLOW,
+                    &respell_rules_dx(repo, DX_UPDATE_WORKFLOW),
                 ),
                 kind: FileKind::WriteOnce,
                 path: ".github/workflows/dx-update.yml".to_owned(),
             },
             ScaffoldFile {
-                content: render_release_caller(),
+                content: render_release_caller(repo),
                 kind: FileKind::CiPin(RELEASE_WORKFLOW_PATH),
-                path: ".github/workflows/release.yml".to_owned(),
+                path: RELEASE_CALLER.to_owned(),
             },
         ]),
         CiProvider::Gitlab => files.push(ScaffoldFile {
-            content: render_gitlab_caller(),
+            content: render_gitlab_caller(repo),
             kind: FileKind::GitlabPin,
             path: GITLAB_CI.to_owned(),
         }),

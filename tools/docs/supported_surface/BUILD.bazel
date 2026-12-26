@@ -1,20 +1,29 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
+python_library(
+    name = "supported_surface",
+    srcs = ["supported_surface.py"],
+    imports = ["."],
+    visibility = ["//visibility:private"],
+)
+
 python_binary(
     name = "supported_surface_bin",
-    srcs = ["supported_surface.py"],
+    imports = ["."],
     main = "supported_surface.py",
     visibility = ["//docs:__pkg__"],
+    deps = [":supported_surface"],
 )
 
 exports_files(
     ["upstream.json"],
     visibility = [
         "//docs:__pkg__",
+        "//gazelle/common:__pkg__",
         "//tools/docs/site:__pkg__",
     ],
 )
@@ -22,12 +31,12 @@ exports_files(
 python_test(
     name = "supported_surface_test",
     srcs = [
-        "supported_surface.py",
         "supported_surface_test.py",
     ],
     dep_group = "hello",
     imports = ["."],
     deps = [
+        ":supported_surface",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],

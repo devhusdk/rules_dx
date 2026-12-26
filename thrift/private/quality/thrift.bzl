@@ -2,7 +2,7 @@
 
 load("//core:stage.bzl", "schema_exec_line")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
-load("//thrift/private:defs.bzl", "ThriftInfo")
+load("//thrift/private:providers.bzl", "ThriftInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 

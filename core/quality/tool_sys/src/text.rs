@@ -2,6 +2,12 @@ use std::borrow::Cow;
 
 #[inline]
 #[must_use]
+pub fn plain_stderr(stderr: &[u8]) -> String {
+    strip_ansi(&String::from_utf8_lossy(stderr)).replace('\r', "\n")
+}
+
+#[inline]
+#[must_use]
 pub fn strip_ansi(text: &str) -> Cow<'_, str> {
     if !text.contains("\u{1b}[") {
         return Cow::Borrowed(text);

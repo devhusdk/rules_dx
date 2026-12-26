@@ -1,13 +1,8 @@
 load("@dx_crates//codegen_shard:data.bzl", "all_crate_deps")
-load("//cli:rust.bzl", "rust_library")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_GENERATION")
-
-# gazelle:resolve rust proto //core/codegen/proto:codegen_proto_rs
-# gazelle:resolve rust codegen_proto //core/codegen/proto:codegen_proto_rs
 
 package(default_visibility = VIS_CLI_GENERATION)
 
@@ -24,11 +19,14 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "codegen_shard_writer",
-    args_as = "os",
-    entry = "codegen_shard::writer::run_process",
-    lib = ":codegen_shard",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codegen_shard",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(
@@ -47,11 +45,6 @@ rust_test(
         "//tools/testing:dx_testing",
     ],
 )
-
-exports_files([
-    "Cargo.toml",
-    "src/lib.rs",
-])
 
 real_source_target(
     name = "corpus_sources",

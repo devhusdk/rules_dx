@@ -18,6 +18,18 @@ helm_library(
 )
 
 helm_library(
+    name = "schema_subject",
+    srcs = [
+        "Chart.yaml",
+        "templates/cm.yaml",
+        "values.yaml",
+    ],
+    schemas = ["//core/quality/testdata:schema_check/schema.json"],
+    tags = ["no-lint"],
+    visibility = ["//core/quality/tests:__pkg__"],
+)
+
+helm_library(
     name = "dotted_release",
     srcs = [
         "Chart.yaml",

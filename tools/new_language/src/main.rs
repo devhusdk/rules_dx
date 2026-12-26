@@ -22,11 +22,11 @@ fn title_of(name: &str) -> String {
 fn manifest(name: &str, title: &str) -> String {
     let platforms = SUPPORTED_PLATFORMS
         .iter()
-        .map(|platform| format!("    \"{platform}\""))
+        .map(|platform| format!("\t\t\"{platform}\""))
         .collect::<Vec<_>>()
         .join(",\n");
     format!(
-        "{{\n  \"$schema\": \"../core/modules/lang.schema.json\",\n  \"name\": \"{name}\",\n  \"title\": \"{title}\",\n  \"family\": \"core\",\n  \"ecosystems\": [],\n  \"manifests\": [],\n  \"lockfiles\": [],\n  \"tools\": [],\n  \"platforms\": [\n{platforms}\n  ],\n  \"pins\": [\n    \"pins.json\"\n  ]\n}}\n"
+        "{{\n\t\"$schema\": \"../core/modules/lang.schema.json\",\n\t\"name\": \"{name}\",\n\t\"title\": \"{title}\",\n\t\"family\": \"core\",\n\t\"ecosystems\": [],\n\t\"manifests\": [],\n\t\"lockfiles\": [],\n\t\"tools\": [],\n\t\"platforms\": [\n{platforms}\n\t],\n\t\"pins\": [\"pins.json\"]\n}}\n"
     )
 }
 
@@ -49,10 +49,7 @@ fn files(name: &str, title: &str) -> Vec<(String, String)> {
         ),
         ("lang.json".to_owned(), manifest(name, title)),
         ("pins.json".to_owned(), "{\n  \"tools\": {}\n}\n".to_owned()),
-        (
-            "private/BUILD.bazel".to_owned(),
-            format!("{public}\nexports_files([\"defs.bzl\"])\n"),
-        ),
+        ("private/BUILD.bazel".to_owned(), public.to_owned()),
         (
             "private/defs.bzl".to_owned(),
             format!("\"\"\"{title} rule internals.\"\"\"\n"),
@@ -133,6 +130,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[test]
     fn creates_the_layout() {
@@ -155,7 +153,26 @@ mod tests {
         let lang = fs::read_to_string(root.join("mylang/lang.json")).expect("lang");
         assert!(lang.contains("\"name\": \"mylang\""));
         assert!(lang.contains("\"title\": \"MyLang\""));
-        assert!(lang.contains("\"windows_x86_64\"\n  ]"));
+    }
+
+    #[test]
+    fn writes_the_manifest_as_dx_formats_it() {
+        let scratch = dx_test_scratch::tempdir("new_language_format");
+        let root = scratch.path();
+        drop(scaffold(root, "mylang", "MyLang").expect("scaffold"));
+        let dir = root.join("mylang");
+        let written = fs::read_to_string(dir.join("lang.json")).expect("written");
+        let biome = env::current_dir()
+            .expect("runfiles")
+            .join(env::var_os("DX_TEST_BIOME").expect("biome"));
+        let output = Command::new(biome)
+            .args(["format", "--write", "lang.json"])
+            .current_dir(&dir)
+            .output()
+            .expect("biome runs");
+        assert!(output.status.success(), "{output:?}");
+        let formatted = fs::read_to_string(dir.join("lang.json")).expect("formatted");
+        assert_eq!(written, formatted);
     }
 
     #[test]

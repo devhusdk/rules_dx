@@ -1,0 +1,27 @@
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "app",
+    srcs = [
+        "__init__.py",
+        "__main__.py",
+        "cli.py",
+        "main.py",
+    ],
+    imports = [".."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "app_bin",
+    imports = [".."],
+    main = "main.py",
+    deps = [":app"],
+)
+
+python_binary(
+    name = "cli_bin",
+    imports = [".."],
+    main = "cli.py",
+    deps = [":app"],
+)

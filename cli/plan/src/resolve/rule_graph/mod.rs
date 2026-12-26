@@ -2,12 +2,15 @@ use crate::resolve::QueryFailure;
 use crate::resolve::query::quote_set;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
+use core::iter;
 use dx_process::SettinglessVerb;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::OnceLock;
 
 mod direct_inputs;
+mod kinds;
+mod languages;
 mod load;
 mod ownership;
 mod platform_rounds;
@@ -21,10 +24,14 @@ mod tests;
 mod unfetched;
 mod unloaded;
 
-pub use direct_inputs::direct_inputs;
+pub use direct_inputs::{
+    UsedRepositories, UsedRepositoriesError, Visit, direct_inputs, used_repositories,
+};
+pub use languages::languages_in_scope;
 pub use platform_rounds::{PlatformRound, platform_rounds};
 pub(crate) use scope::is_pattern;
 pub(crate) use unfetched::{fetch_missing, launcher_head, unfetched};
+pub(crate) use unloaded::broken_packages;
 
 const OPT_IN_TAG: &str = "dx-clippy-all-hosts";
 
@@ -35,6 +42,10 @@ const MAIN_ROOT_EXPRESSION: &str = "kind('rule', //... + @dx_prebuilt//...)";
 const PACKAGES_HEAD: &str = "kind('rule', set(";
 
 const PACKAGES_TAIL: &str = "))";
+
+const ATTRS_FLAG: &str = "--proto:output_rule_attrs=";
+
+const SOURCES_ATTR: &str = "srcs";
 
 const RULE_ATTRS: &str = "sets_min_os,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3";
 
@@ -52,7 +63,7 @@ pub fn query_flags() -> &'static [String] {
             "--keep_going".to_owned(),
             "--repository_disable_download".to_owned(),
             "--output=streamed_jsonproto".to_owned(),
-            format!("--proto:output_rule_attrs={attrs}"),
+            format!("{ATTRS_FLAG}{attrs}"),
             "--noproto:default_values".to_owned(),
             "--noproto:locations".to_owned(),
             "--noproto:instantiation_stack".to_owned(),
@@ -68,6 +79,7 @@ pub struct RuleGraph {
     filter_tags: HashMap<String, Vec<String>>,
     inputs: BTreeMap<String, Vec<Arc<str>>>,
     kinds: HashMap<String, String>,
+    languages: HashMap<String, Vec<&'static str>>,
     manual: HashSet<String>,
     sets_min_os: HashSet<String>,
     source_users: HashMap<String, Vec<Arc<str>>>,
@@ -86,7 +98,9 @@ struct Unloaded {
 
 struct Kind {
     class: String,
+    rule_file: Option<String>,
     size: Option<String>,
+    sources: Vec<String>,
     suite: bool,
     tags: Vec<String>,
 }
@@ -126,9 +140,34 @@ pub(crate) fn packages_expression(labels: &[String]) -> String {
     format!("{PACKAGES_HEAD}{}{PACKAGES_TAIL}", quote_set(&packages))
 }
 
-fn expression_argv(expression: &str, startup_options: &[String]) -> Vec<String> {
+fn scope_flags() -> &'static [String] {
+    static FLAGS: OnceLock<Vec<String>> = OnceLock::new();
+    FLAGS.get_or_init(|| {
+        query_flags()
+            .iter()
+            .map(|flag| {
+                if flag.starts_with(ATTRS_FLAG) {
+                    format!("{ATTRS_FLAG}{SOURCES_ATTR}")
+                } else {
+                    flag.clone()
+                }
+            })
+            .collect()
+    })
+}
+
+fn kind_flags() -> &'static [String] {
+    static FLAGS: OnceLock<Vec<String>> = OnceLock::new();
+    FLAGS.get_or_init(|| {
+        iter::once("--noproto:rule_inputs_and_outputs".to_owned())
+            .chain(scope_flags().iter().cloned())
+            .collect()
+    })
+}
+
+fn expression_argv(expression: &str, flags: &[String], startup_options: &[String]) -> Vec<String> {
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
-    argv.extend(query_flags().iter().cloned());
+    argv.extend(flags.iter().cloned());
     argv.push(expression.to_owned());
     argv
 }
@@ -142,16 +181,12 @@ pub(crate) fn is_main_graph_query(argv: &[String]) -> bool {
 
 fn graph_expression(argv: &[String]) -> Option<&str> {
     let (last, flags) = argv.split_last()?;
-    let head_len = flags.len().checked_sub(query_flags().len())?;
-    let (head, have) = flags.split_at(head_len);
-    let query = have
-        .iter()
-        .zip(query_flags())
-        .all(|(have, want)| have == want)
-        && head
-            .iter()
-            .skip(1)
-            .find(|arg| !arg.starts_with('-'))
-            .is_some_and(|verb| verb == SettinglessVerb::Query.name());
-    query.then_some(last.as_str())
+    let head = [scope_flags(), query_flags()]
+        .into_iter()
+        .find_map(|known| flags.strip_suffix(known))?;
+    head.iter()
+        .skip(1)
+        .find(|arg| !arg.starts_with('-'))
+        .is_some_and(|verb| verb == SettinglessVerb::Query.name())
+        .then_some(last.as_str())
 }

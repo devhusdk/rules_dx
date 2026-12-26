@@ -11,5 +11,9 @@ reports=()
 if [[ -n ${DX_RESULTS_DIR-} ]]; then
   mkdir -p "${DX_RESULTS_DIR}"
   reports=(--report "results=${DX_RESULTS_DIR}/results.json")
+  if [[ " ${scope[*]-} " == *" --coverage "* ]]; then
+    mkdir -p "${DX_RESULTS_DIR}/coverage"
+    reports+=(--report "sources=${DX_RESULTS_DIR}/coverage/sources.json")
+  fi
 fi
 exec "${dx}" check ${scope[@]+"${scope[@]}"} ${reports[@]+"${reports[@]}"} -- "${build[@]}" "${select[@]}" < /dev/null

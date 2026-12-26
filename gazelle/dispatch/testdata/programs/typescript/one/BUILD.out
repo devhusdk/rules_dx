@@ -1,0 +1,14 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library")
+
+typescript_binary(
+    name = "one_bin",
+    library = ":one",
+    main = "one.ts",
+)
+
+typescript_library(
+    name = "one",
+    srcs = ["one.ts"],
+    tsconfig = "//typescript:tsconfig",
+    visibility = ["//visibility:public"],
+)

@@ -115,7 +115,8 @@ func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 	existing := rule.EmptyFile("BUILD.bazel", "")
 	suite := rule.NewRule(TestKind, "suite")
 	suite.SetAttr("srcs", []string{"DemoTest.java"})
-	existing.Rules = append(existing.Rules, suite)
+	suite.Insert(existing)
+	existing.Sync()
 	result := NewLanguage().GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
@@ -148,7 +149,8 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	existing := rule.EmptyFile("BUILD.bazel", "")
 	bin := rule.NewRule("java_binary", "cli")
 	bin.SetAttr("srcs", []string{"Main.java"})
-	existing.Rules = append(existing.Rules, bin)
+	bin.Insert(existing)
+	existing.Sync()
 	result := NewLanguage().GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),

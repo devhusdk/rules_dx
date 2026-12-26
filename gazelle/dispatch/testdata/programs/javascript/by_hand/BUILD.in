@@ -1,0 +1,17 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_binary")
+
+javascript_binary(
+    name = "server",
+    args = ["--port=80"],
+    data = [":serve"],
+    main = "serve.js",
+)
+
+javascript_binary(
+    name = "port_bin",
+    data = [
+        "notes.txt",
+        ":port",
+    ],
+    main = "port.js",
+)

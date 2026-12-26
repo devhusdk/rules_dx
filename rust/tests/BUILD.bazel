@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@dx_crates//dx_http:data.bzl", http_crate_deps = "all_crate_deps")
 load("@dx_crates//dx_shim:data.bzl", shim_crate_deps = "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_rs//rs:rules_rust_bindgen.bzl", "rust_bindgen")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
@@ -9,7 +10,6 @@ load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
 load(":crate_directories_tests.bzl", "crate_directories_test")
 load(":cross_link_tests.bzl", "cross_link_tests", "crt_link_tests", "pdb_link_tests")
@@ -262,6 +262,25 @@ cc_test(
     deps = [":two_frameworks_interface"],
 )
 
+cc_library(
+    name = "bindgen_scale",
+    hdrs = ["bindgen_scale.h"],
+)
+
+rust_bindgen(
+    name = "bindgen_scale_bindings",
+    cc_lib = ":bindgen_scale",
+    header = "bindgen_scale.h",
+)
+
+rust_test(
+    name = "bindgen_test",
+    size = "small",
+    srcs = ["bindgen_test.rs"],
+    compile_data = [":bindgen_scale_bindings"],
+    rustc_env = {"DX_BINDGEN_BINDINGS": "$(execpath :bindgen_scale_bindings)"},
+)
+
 crate_exports_macros_test(
     name = "crate_exports_macros_test",
     size = "small",
@@ -481,8 +500,6 @@ test_suite(
         "//rust/tests/fixtures/wasi_guest:wasi_guest_test",
     ],
 )
-
-module_srcs(name = "module_srcs")
 
 rust_test(
     name = "wasi_run_unit_test",

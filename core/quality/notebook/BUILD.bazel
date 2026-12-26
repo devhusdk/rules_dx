@@ -1,7 +1,8 @@
 load("@dx_crates//quality_notebook:data.bzl", "all_crate_deps")
-load("//core/quality:check_binary.bzl", "check_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY_ENV")
 
@@ -19,12 +20,27 @@ rust_library(
     deps = all_crate_deps(normal = True),
 )
 
-check_binary(
+rust_binary(
     name = "quality_notebook",
-    crates = ["quality_notebook"],
-    entry = "quality_notebook::entry::run_process",
-    lib = ":quality_notebook_lib",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [":quality_notebook_lib"],
+)
+
+binary_exit_test(
+    name = "quality_notebook_exit_test",
+    args = ["--bogus"],
+    binary = ":quality_notebook",
+    exit_code = 2,
     output = "unknown subcommand \"--bogus\"",
+)
+
+crate_allowlist_test(
+    name = "crate_allowlist_test",
+    size = "small",
+    allowed = ["quality_notebook"],
+    required = ["quality_notebook"],
+    target_under_test = ":quality_notebook",
 )
 
 rust_test(

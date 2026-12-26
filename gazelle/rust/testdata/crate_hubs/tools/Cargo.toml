@@ -1,0 +1,3 @@
+[workspace]
+members = ["fmt"]
+resolver = "3"

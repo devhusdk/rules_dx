@@ -57,6 +57,70 @@ genrule(
 )
 "#;
 
+    const SCHEMA_FILES: [(&str, &str); 7] = [
+        (
+            "schema_check/BUILD.bazel",
+            r#"load("@rules_dx//cloudformation:defs.bzl", "cloudformation_library")
+load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
+load("@rules_dx//kubernetes:defs.bzl", "kubernetes_library")
+
+cloudformation_library(
+    name = "cloudformation",
+    srcs = ["named.template"],
+    schemas = ["named.schema.json"],
+)
+
+kubernetes_library(
+    name = "kubernetes",
+    srcs = ["manifest.yaml"],
+    schemas = ["named.schema.json"],
+)
+
+json_library(
+    name = "json",
+    srcs = ["named.json"],
+    schemas = ["named.schema.json"],
+)
+
+toml_library(
+    name = "toml",
+    srcs = ["named.toml"],
+    schemas = ["named.schema.json"],
+)
+
+yaml_library(
+    name = "yaml",
+    srcs = ["named.yaml"],
+    schemas = ["named.schema.json"],
+)
+"#,
+        ),
+        (
+            "schema_check/named.schema.json",
+            r#"{"properties": {"a": {"type": "integer"}}}"#,
+        ),
+        (
+            "schema_check/named.json",
+            r#"{"$schema": "./named.schema.json", "a": "x"}"#,
+        ),
+        (
+            "schema_check/named.toml",
+            "#:schema ./named.schema.json\na = \"x\"\n",
+        ),
+        (
+            "schema_check/named.yaml",
+            "# yaml-language-server: $schema=./named.schema.json\na: x\n",
+        ),
+        (
+            "schema_check/named.template",
+            "# yaml-language-server: $schema=./named.schema.json\na: x\n",
+        ),
+        (
+            "schema_check/manifest.yaml",
+            "# yaml-language-server: $schema=./named.schema.json\napiVersion: v1\nkind: ConfigMap\na: x\n",
+        ),
+    ];
+
     const GENERATED: [&str; 3] = [".cache/dx/", ".dx/", "third_party/rules_dx/"];
 
     struct Consumer {
@@ -299,6 +363,44 @@ genrule(
             "dx check:\n{}",
             checked.combined()
         );
+    }
+
+    #[test]
+    fn schemas_are_checked_without_a_setting() {
+        let consumer = Consumer::new(&[]);
+        for (rel, text) in SCHEMA_FILES {
+            consumer.case.write(rel, text);
+        }
+        let builds = [
+            ("//schema_check:all", false),
+            ("@rules_dx//config:tool_schema_check_default", true),
+        ]
+        .map(|(target, needs)| {
+            let checker = format!("filter(quality_schema_check, deps({target}))");
+            (consumer.bazel("", "cquery", &[&checker]), needs)
+        });
+        let checked = consumer.dx("", &["typecheck", "//schema_check:all"], &[]);
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("schema_check")),
+            "remove the files with a schema",
+        );
+        let output = checked.combined();
+        assert!(!checked.status.success(), "the bad files pass:\n{output}");
+        assert!(output.contains("is not of type"), "{output}");
+        for name in [
+            "named.json",
+            "named.toml",
+            "named.yaml",
+            "named.template",
+            "manifest.yaml",
+        ] {
+            assert!(output.contains(name), "{name} is not reported:\n{output}");
+        }
+        for (analyzed, needs) in builds {
+            let queried = analyzed.combined();
+            assert!(analyzed.status.success(), "cquery:\n{queried}");
+            assert_eq!(!analyzed.stdout.trim().is_empty(), needs, "{queried}");
+        }
     }
 
     #[test]

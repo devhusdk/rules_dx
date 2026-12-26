@@ -1,8 +1,9 @@
 use crate::parse::{extension_arg, literal, required};
 use crate::types::{
-    AnsibleCollections, BicepLock, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
-    GoModFile, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError, NpmLock,
-    NugetLock, OpamPackages, PubLock, RubyLock, SwiftPmLock, UvProject, Value, ZigLock,
+    AnsibleCollections, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock, FpmLock,
+    GoModFile, GoPin, HaskellPackages, JuliaManifest, LuaRocksLock, MixLock, ModuleError, NpmLock,
+    NugetLock, OpamPackages, PowerShellLock, PubLock, RubyLock, SwiftPmLock, UvProject, Value,
+    ZigLock,
 };
 use crate::{
     DART_MODULE, DX_UV_EXTENSIONS, FLUTTER_MODULE, GAZELLE_MODULE, JS_MODULE, JULIA_MODULE,
@@ -106,10 +107,7 @@ impl ModuleFile {
     pub fn go_deps_files(&self) -> Result<Vec<GoModFile<'_>>, ModuleError> {
         const TAG: &str = "go_deps.from_file";
         let mut out = Vec::new();
-        let calls = self
-            .tags(GAZELLE_MODULE, ":extensions.bzl", "go_deps", "from_file")
-            .chain(self.dx_tags("go", "go", "from_file"));
-        for call in calls {
+        for call in self.go_deps_tags("from_file") {
             if let Some(go_mod) = literal(call, TAG, "go_mod")? {
                 out.push(GoModFile {
                     go_mod,
@@ -126,10 +124,7 @@ impl ModuleFile {
             value.as_str_literal().map(|literal| literal.value.as_str())
         }
         let mut out = Vec::new();
-        let calls = self
-            .tags(GAZELLE_MODULE, ":extensions.bzl", "go_deps", "config")
-            .chain(self.dx_tags("go", "go", "config"));
-        for call in calls {
+        for call in self.go_deps_tags("config") {
             let computed = || ModuleError::ComputedHub {
                 line: call.line,
                 tag: "go_deps.config",
@@ -150,6 +145,36 @@ impl ModuleFile {
             }
         }
         Ok(out)
+    }
+
+    #[inline]
+    pub fn go_deps_pins(&self) -> Result<Vec<GoPin<'_>>, ModuleError> {
+        const TAG: &str = "go_deps.module";
+        self.go_deps_tags("module")
+            .map(|call| {
+                Ok(GoPin {
+                    path: required(call, TAG, "path")?,
+                    version: required(call, TAG, "version")?,
+                })
+            })
+            .collect()
+    }
+
+    #[inline]
+    pub fn go_deps_repo_names(&self) -> Result<Vec<(&str, &str)>, ModuleError> {
+        const TAG: &str = "go_deps.module_override";
+        let mut out = Vec::new();
+        for call in self.go_deps_tags("module_override") {
+            if let Some(name) = literal(call, TAG, "repo_name")? {
+                out.push((required(call, TAG, "path")?, name));
+            }
+        }
+        Ok(out)
+    }
+
+    fn go_deps_tags<'file>(&'file self, tag: &'file str) -> impl Iterator<Item = &'file Call> {
+        self.tags(GAZELLE_MODULE, ":extensions.bzl", "go_deps", tag)
+            .chain(self.dx_tags("go", "go", tag))
     }
 
     #[inline]
@@ -220,10 +245,21 @@ impl ModuleFile {
     }
 
     #[inline]
+    pub fn npm_imports(&self) -> Result<Vec<&str>, ModuleError> {
+        self.npm_tags("npm_import")
+            .map(|call| required(call, "npm.npm_import", "name"))
+            .collect()
+    }
+
+    fn npm_tags<'file>(&'file self, tag: &'file str) -> impl Iterator<Item = &'file Call> {
+        self.tags(JS_MODULE, "npm:extensions.bzl", "npm", tag)
+            .chain(self.dx_tags("javascript", "npm", tag))
+    }
+
+    #[inline]
     pub fn npm_translate_locks(&self) -> Result<Vec<NpmLock<'_>>, ModuleError> {
         const TAG: &str = "npm.npm_translate_lock";
-        self.tags(JS_MODULE, "npm:extensions.bzl", "npm", "npm_translate_lock")
-            .chain(self.dx_tags("javascript", "npm", "npm_translate_lock"))
+        self.npm_tags("npm_translate_lock")
             .map(|call| {
                 Ok(NpmLock {
                     line: call.line,
@@ -258,6 +294,20 @@ impl ModuleFile {
             .chain(own)
             .map(|call| {
                 Ok(OpamPackages {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
+            })
+            .collect()
+    }
+
+    #[inline]
+    pub fn powershell_locks(&self) -> Result<Vec<PowerShellLock<'_>>, ModuleError> {
+        const TAG: &str = "powershell.lock";
+        self.dx_tags("powershell", "powershell", "lock")
+            .map(|call| {
+                Ok(PowerShellLock {
                     line: call.line,
                     lock: required(call, TAG, "lock")?,
                     name: required(call, TAG, "name")?,
@@ -405,21 +455,8 @@ impl ModuleFile {
             {
                 continue;
             }
-            for value in call.positional.iter().skip(1) {
-                if let Some(repo) = value.as_str_literal()
-                    && repo.value == hub.name
-                {
-                    return Some(repo.value.as_str());
-                }
-            }
-            for entry in &call.named {
-                let (alias, value) = (&entry.0, &entry.1);
-                if value
-                    .as_str_literal()
-                    .is_some_and(|repo| repo.value == hub.name)
-                {
-                    return Some(alias.as_str());
-                }
+            if let Some((alias, _)) = call.repo_imports().find(|import| import.1 == hub.name) {
+                return Some(alias);
             }
         }
         None

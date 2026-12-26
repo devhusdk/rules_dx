@@ -3,7 +3,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 exports_files([
     "package.json",
     "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
 ])
 
 real_source_target(

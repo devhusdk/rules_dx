@@ -47,7 +47,7 @@ fn the_shell_callback_queries_the_flag_workspace_with_ordered_startup_tokens() {
             "--output_user_root=ROOT/user root",
             "query",
             "--output=label",
-            "kind(rule, //pkg:*)",
+            r#"kind(rule, //pkg:*) except attr(tags, "[\[ ]dx-check[,\]]", kind(rule, //pkg:*))"#,
         ],
         "the query must run in the selected workspace with the typed startup tokens before the verb"
     );

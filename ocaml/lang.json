@@ -1,104 +1,72 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "ocaml",
-  "title": "OCaml",
-  "family": "core",
-  "ecosystems": [
-    "opam"
-  ],
-  "semver": false,
-  "manifests": [
-    "*.opam"
-  ],
-  "lockfiles": [],
-  "setup": {
-    "cc_toolchains": true,
-    "hubs": [
-      {
-        "ecosystem": "opam",
-        "manifest": "*.opam",
-        "lock": "opam.lock.json",
-        "state": "*.opam.locked",
-        "extension": "@rules_dx//ocaml:extensions.bzl",
-        "tag": "lock",
-        "hub": "opam",
-        "resolver": "@rules_dx//ocaml/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "commands": {
-    "opam": "@rules_dx//ocaml/private/tools:opam"
-  },
-  "tools": [
-    "topiary",
-    "zanuda"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64"
-  ],
-  "unsupported": {
-    "windows_arm64": "conda-forge ships no win-arm64 OCaml package",
-    "windows_x86_64": "conda-forge win-64 OCaml stops at 5.3.0, below the pinned 5.5.2"
-  },
-  "toolchains": {
-    "type": "@rules_dx//ocaml:toolchain_type",
-    "side": "both",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64"
-    ],
-    "target": "@dx_ocaml_toolchains__{os}_{cpu}//:sys",
-    "target_settings": [
-      "@rules_dx//ocaml/private/toolchain:emitter_sys"
-    ],
-    "extra": [
-      {
-        "name": "bytecode",
-        "type": "@rules_dx//ocaml:toolchain_type",
-        "side": "exec",
-        "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
-        "target_settings": [
-          "@rules_dx//ocaml/private/toolchain:emitter_vm"
-        ]
-      },
-      {
-        "name": "vm",
-        "type": "@rules_dx//ocaml:exec_toolchain_type",
-        "side": "exec",
-        "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
-        "target_settings": []
-      }
-    ]
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "ocaml/private/quality:ocaml.bzl",
-    "defaults": {
-      "format": [
-        "topiary"
-      ],
-      "lint": [
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".ml",
-      ".mli"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/ocaml:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "ocaml",
+	"title": "OCaml",
+	"family": "core",
+	"ecosystems": ["opam"],
+	"semver": false,
+	"manifests": ["*.opam"],
+	"lockfiles": [],
+	"setup": {
+		"cc_toolchains": true,
+		"hubs": [
+			{
+				"ecosystem": "opam",
+				"manifest": "*.opam",
+				"lock": "opam.lock.json",
+				"state": "*.opam.locked",
+				"extension": "@rules_dx//ocaml:extensions.bzl",
+				"tag": "lock",
+				"hub": "opam",
+				"resolver": "@rules_dx//ocaml/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"commands": {
+		"opam": "@rules_dx//ocaml/private/tools:opam"
+	},
+	"tools": ["topiary", "zanuda"],
+	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+	"unsupported": {
+		"windows_arm64": "conda-forge ships no win-arm64 OCaml package",
+		"windows_x86_64": "conda-forge win-64 OCaml stops at 5.3.0, below the pinned 5.5.2"
+	},
+	"toolchains": {
+		"type": "@rules_dx//ocaml:toolchain_type",
+		"side": "both",
+		"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+		"target": "@dx_ocaml_toolchains__{os}_{cpu}//:sys",
+		"target_settings": ["@rules_dx//ocaml/private/toolchain:emitter_sys"],
+		"extra": [
+			{
+				"name": "bytecode",
+				"type": "@rules_dx//ocaml:toolchain_type",
+				"side": "exec",
+				"target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
+				"target_settings": ["@rules_dx//ocaml/private/toolchain:emitter_vm"]
+			},
+			{
+				"name": "vm",
+				"type": "@rules_dx//ocaml:exec_toolchain_type",
+				"side": "exec",
+				"target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
+				"target_settings": []
+			}
+		]
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "ocaml/private/quality:ocaml.bzl",
+		"defaults": {
+			"format": ["topiary"],
+			"lint": ["typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".ml", ".mli"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/ocaml:aspect.bzl"
+	}
 }

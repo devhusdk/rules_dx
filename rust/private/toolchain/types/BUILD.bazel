@@ -1,0 +1,74 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:public"])
+
+[
+    toolchain_type(name = name)
+    for name in [
+        "bindgen",
+        "cargo",
+        "clippy",
+        "prost",
+        "rust",
+        "rust_analyzer",
+        "rust_bootstrap",
+        "rustfmt",
+        "wasm_bindgen",
+    ]
+]
+
+string_flag(
+    name = "channel",
+    build_setting_default = "stable",
+    scope = "universal",
+    values = [
+        "beta",
+        "nightly",
+        "stable",
+    ],
+)
+
+[
+    config_setting(
+        name = "channel_" + channel,
+        flag_values = {":channel": channel},
+    )
+    for channel in [
+        "beta",
+        "nightly",
+        "stable",
+    ]
+]
+
+config_setting(
+    name = "bpfeb_target",
+    constraint_values = ["@platforms//cpu:bpfeb"],
+)
+
+config_setting(
+    name = "bpfel_target",
+    constraint_values = ["@platforms//cpu:bpfel"],
+)
+
+alias(
+    name = "bpf_target",
+    actual = select({
+        ":bpfeb_target": ":bpfeb_target",
+        "//conditions:default": ":bpfel_target",
+    }),
+)
+
+config_setting(
+    name = "uefi_target",
+    constraint_values = ["@platforms//os:uefi"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

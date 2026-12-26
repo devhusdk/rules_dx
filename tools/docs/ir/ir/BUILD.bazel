@@ -5,8 +5,6 @@ load("//tools/docs/rust:aspect.bzl", "rust_docs_shard_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-# gazelle:resolve rust proto //tools/docs/ir/proto:doc_ir_proto_rs
-
 package(default_visibility = VIS_TOOLS)
 
 rust_library(
@@ -73,9 +71,7 @@ rust_test(
 
 exports_files(
     [
-        "Cargo.toml",
         "src/lib.rs",
-        "src/tool.rs",
     ],
     visibility = VIS_TOOLS,
 )

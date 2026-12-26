@@ -452,15 +452,22 @@ pub(super) fn seed_resolver_lock(
         wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
         return;
     };
+    let resolver = match dx_module_bazel::workspace_label(env.workspace, resolver) {
+        Ok(label) => label,
+        Err(error) => {
+            wiring.failed(env.err, format!("{lock} not created: {error}"));
+            return;
+        }
+    };
     let head = lock_tools::keep_analysis_state(request.bazel_head());
-    if lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
+    if lock_tools::incompatible(env.query_runner, env.workspace, &head, &resolver) {
         wiring.info(
             env.err,
             format!("{lock} not created: {resolver} is incompatible with this platform"),
         );
         return;
     }
-    let argv = backend::resolver_run_argv(&head, resolver, dir);
+    let argv = backend::resolver_run_argv(&head, &resolver, dir);
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_2: Vec<(&str, &str)> = run_env
         .iter()

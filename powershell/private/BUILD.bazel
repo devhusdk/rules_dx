@@ -3,12 +3,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//powershell:__subpackages__"])
 
-exports_files([
-    "defs.bzl",
-    "psscriptanalyzer.BUILD.bazel",
-    "pwsh.BUILD.bazel",
-])
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [

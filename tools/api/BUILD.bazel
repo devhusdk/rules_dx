@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
-load("@dx_public_bzl//:public_bzl.bzl", "PUBLIC_BZL")
+load("@dx_public_bzl//:public_bzl.bzl", "PUBLIC_BZL", "WRAPPED_BZL")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -18,6 +18,7 @@ _UPSTREAM_BZL = [
     "@aspect_rules_ts//ts:defs",
     "@bazel_skylib//rules:copy_file",
     "@bazel_skylib//rules:run_binary",
+    "@bazel_skylib//rules/directory:providers",
     "@dx_apple_xcode//:version.bzl",
     "@dx_gcc_toolchain//toolchain:defs",
     "@dx_lang_settings//:defs.bzl",
@@ -87,10 +88,13 @@ _UPSTREAM_BZL = [
     "@rules_zig//zig:defs",
 ]
 
-_STARLARK_DOCS = {
-    "doc_" + src.removeprefix("//").removesuffix(".bzl").replace(":", "_"): src
-    for src in PUBLIC_BZL
-}
+_STARLARK_DOCS, _WRAPPED_DOCS = [
+    {
+        "doc_" + src.removeprefix("//").removesuffix(".bzl").replace("/", "_").replace(":", "_"): src
+        for src in srcs
+    }
+    for srcs in (PUBLIC_BZL, WRAPPED_BZL)
+]
 
 bzl_srcs(
     name = "repo_bzl",
@@ -129,7 +133,7 @@ bzl_srcs(
             "@bazel_tools//tools:bzl_srcs",
         ] + _UPSTREAM_BZL,
     )
-    for name, src in _STARLARK_DOCS.items()
+    for name, src in (_STARLARK_DOCS | _WRAPPED_DOCS).items()
 ]
 
 starlark_doc_extract(
@@ -154,6 +158,11 @@ write_file(
 filegroup(
     name = "starlark_docs",
     srcs = [":%s.binaryproto" % name for name in _STARLARK_DOCS],
+)
+
+filegroup(
+    name = "wrapped_docs",
+    srcs = [":%s.binaryproto" % name for name in _WRAPPED_DOCS],
 )
 
 rust_test(

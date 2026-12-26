@@ -211,7 +211,14 @@ mod tests {
         let referenced = "ERROR: /o/external/hub/BUILD.bazel:2:6: no such package '@@crate//': java.io.IOException: Failed to download repository @@crate: download is disabled. and referenced by '@@hub//:tool'\nERROR: Evaluation of query failed\n";
         let loaded = "ERROR: /o/external/bazel_tools/tools/build_defs/repo/http.bzl:203:45: An error occurred during the fetch of repository 'rules_pkg+':\nError in download_and_extract: java.io.IOException: Failed to download repository @@rules_pkg+: download is disabled.\nERROR: no such package '@@rules_pkg+//pkg': java.io.IOException: Failed to download repository @@rules_pkg+: download is disabled.\n";
         let both = format!("{referenced}{loaded}");
-        let cases: [(&str, &str, &[&str], &[&str]); 3] = [
+        let coloured = FakeQuery::coloured(&both);
+        let cases: [(&str, &str, &[&str], &[&str]); 4] = [
+            (
+                "coloured",
+                &coloured,
+                &["--target_pattern_file=", "--repo=@@rules_pkg+"],
+                &[],
+            ),
             (
                 "user",
                 referenced,
@@ -286,6 +293,43 @@ mod tests {
                     "{case}: {flag} in {fetch_args:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_folder_that_only_lacks_downloads_is_fetched_beside_one_with_broken_packages() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-query-folders-");
+        let missing = "ERROR: no such package '@@rules_go+//go': java.io.IOException: Failed to download repository @@rules_go+: download is disabled.\nERROR: error loading package 'cli/bep': Encountered error while reading extension file 'dx_bep/data.bzl': no such package '@@rules_rs++crate+dx_crates//dx_bep': no such package '@@rules_rs+//rs': java.io.IOException: Failed to download repository @@rules_rs+: download is disabled.\nERROR: Skipping '//gazelle/...': no targets found beneath 'gazelle'\n";
+        for stderr in [missing.to_owned(), FakeQuery::coloured(missing)] {
+            let query = FakeQuery::new(vec![
+                QueryResult {
+                    code: Some(KEEP_GOING_PARTIAL),
+                    ..FakeQuery::failed(&stderr)
+                },
+                FakeQuery::ok(""),
+                FakeQuery::ok(""),
+                FakeQuery::ok("//cli/bep:bep\n//gazelle:gazelle\n"),
+            ]);
+            let result = run_partial_query_file(
+                "set(//cli/... //gazelle/...)",
+                &[],
+                "folders",
+                scratch.path(),
+                &query,
+                &[],
+            )
+            .expect("query");
+            assert_eq!(
+                parse_owners(&result.stdout, "folders"),
+                Ok(strings(&["//cli/bep:bep", "//gazelle:gazelle"]))
+            );
+            let fetched: Vec<String> = query
+                .calls()
+                .into_iter()
+                .flat_map(|(argv, _)| argv)
+                .filter(|arg| arg.starts_with("--repo="))
+                .collect();
+            assert_eq!(fetched, ["--repo=@@rules_go+"]);
         }
     }
 

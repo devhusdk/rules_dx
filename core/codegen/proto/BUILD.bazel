@@ -5,11 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files([
-    "dx/codegen/v1/codegen.proto",
-    "dx/generation/v1/result.proto",
-])
-
 proto_library(
     name = "result_proto",
     srcs = ["dx/generation/v1/result.proto"],

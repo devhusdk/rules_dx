@@ -62,7 +62,10 @@ at or above it.
 - When `test/runtests.jl` exists, it also gets a `julia_test` named
   `<name>_test`.
 - It leaves a `Project.toml` without a `name` alone.
-- It never generates a `julia_binary`, and it ignores `[weakdeps]`.
+- A `.jl` file that uses `@main`, or that compares `PROGRAM_FILE` with
+  `@__FILE__`, gets a `julia_binary` named `<file>_bin`. The files it includes
+  from the same folder join its `srcs`.
+- It ignores `[weakdeps]`.
 - A package that the `Manifest.bazel.json` lists resolves to
   `@julia//:<Name>`. Gazelle reads the manifest and the hub name from the
   `from_manifest` tag in `MODULE.bazel`, so both can have another name.
@@ -72,6 +75,36 @@ when only a dependency loads `Test`; add one `@test` to the script to fix it.
 A test that runs on a Distributed worker counts when the worker returns its
 result or test set. When it returns `nothing`, the target has no tests. A
 script that does not load `Test` is one test: its exit code.
+
+## Standalone binaries
+
+`julia_standalone_binary` compiles a package and its dependencies into a system
+image, so the program starts without compiling anything. The package defines
+`julia_main()::Cint`:
+
+```python
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_standalone_binary")
+
+julia_library(
+    name = "Hello",
+    srcs = ["src/Hello.jl"],
+)
+
+julia_standalone_binary(
+    name = "hello",
+    binary = ":Hello",
+)
+```
+
+Run it with `bazel run //:hello`.
+
+On a Linux build machine this rule, and `julia_sysimage` from `rules_julia`,
+need a C++ toolchain: Bazel compiles a small C library that keeps the memory use
+of the image build low. The dx preset gives you one. With
+`--@rules_dx//config:toolchains=false`, install a C++ compiler or
+[register your own toolchain](../docs/own-cc-toolchain.md). Without one, the
+build stops with `No matching toolchains found` for
+`@@rules_cc+//cc:toolchain_type`.
 
 ## Quality
 
@@ -161,13 +194,14 @@ names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
 `windows_arm64`, the x64 Julia runs under emulation.
 
-On Linux x86_64, Julia runs on a source-built `libjulia-internal` and
-`libjulia-codegen`. Consumers download each as a prebuilt release asset,
-such as `dx-julia-internal-linux-x86_64.so`, once it is published. With
-both downloads, a Linux x86_64 target gets the source-built libraries from
-any exec host. A source build of either library needs a Linux exec host.
-With the dx preset, toolchain resolution fails without one, so a Linux x86_64
-target never falls back to stock Julia.
+On Linux x86_64 and arm64, Julia runs on a source-built `libjulia-internal`
+and `libjulia-codegen`. Consumers download each as a prebuilt release asset,
+such as `dx-julia-internal-linux-x86_64.so`, so a Linux target gets them from
+any exec host. A source build of either library needs a Linux exec host. With the dx
+preset, toolchain resolution fails without one, so a Linux target never falls
+back to stock Julia.
 
-Linux arm64, macOS and Windows run stock Julia, so two builds of the same
-package can differ in bytes, which can only cost extra rebuilds.
+macOS and Windows run stock Julia. Two builds of the same package can differ
+in bytes there, which costs extra rebuilds. Stock Julia also has a compiler
+bug: with nested `GC.@preserve` blocks on one object, code that throws or
+otherwise never returns can read freed stack memory.

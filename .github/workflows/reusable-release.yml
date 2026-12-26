@@ -23,12 +23,18 @@ on:
         required: false
         default: true
         type: boolean
+      rules_dx_repo:
+        description: "The repo_name your MODULE.bazel gives rules_dx."
+        required: false
+        default: "rules_dx"
+        type: string
 
 permissions:
   contents: read
 
 env:
   BAZELISK_VERSION: "1.29.0"
+  RULES_DX_REPO: ${{ inputs.rules_dx_repo }}
   MSYS2_ARG_CONV_EXCL: "//"
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
@@ -69,14 +75,14 @@ jobs:
         id: platforms
         env:
           DX_PLATFORMS: ${{ inputs.platforms }}
-        run: bazel run --lockfile_mode=error @rules_dx//tools/ci/input_validation:input_validation_bin
+        run: bazel run --lockfile_mode=error "@$RULES_DX_REPO//tools/ci/input_validation:input_validation_bin"
       - name: List the deployables
         id: list
         shell: bash
         run: |
           set -euo pipefail
           if [ -n "$DX_DEPLOYABLES" ]; then
-            bazel run --lockfile_mode=error @rules_dx//tools/ci/input_validation:input_validation_bin -- deployables > "$RUNNER_TEMP/deployables.txt"
+            bazel run --lockfile_mode=error "@$RULES_DX_REPO//tools/ci/input_validation:input_validation_bin" -- deployables > "$RUNNER_TEMP/deployables.txt"
           else
             bazel query --output=label 'attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", //...))' > "$RUNNER_TEMP/deployables.txt"
           fi
@@ -122,7 +128,7 @@ jobs:
           set -euo pipefail
           for label in $DX_LABELS; do
             echo "::group::dx deploy $label (dry run)"
-            bazel run @rules_dx//dx/launch:dx -- deploy "$label"
+            bazel run "@$RULES_DX_REPO//dx/launch:dx" -- deploy "$label"
             echo "::endgroup::"
           done
   release:
@@ -221,7 +227,7 @@ jobs:
           trap summary EXIT
           for label in $DX_LABELS; do
             echo "::group::dx deploy --apply $label"
-            bazel run @rules_dx//dx/launch:dx -- deploy --apply "$label"
+            bazel run "@$RULES_DX_REPO//dx/launch:dx" -- deploy --apply "$label"
             echo "::endgroup::"
             published+=("$label")
           done

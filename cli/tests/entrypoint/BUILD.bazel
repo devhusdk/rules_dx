@@ -1,6 +1,7 @@
+load("@dx_crates//cli_entrypoint_tests:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":target_dx_tests.bzl", "target_dx_tests")
 
 package(default_testonly = True)
@@ -93,10 +94,10 @@ rust_test(
         "DX_INIT_DIR_REAPPLY": "$(rootpath @dx_consumer_scaffold//:init_dir_reapply.txt)",
     },
     tags = ["no-coverage"],
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
 rust_test(
@@ -147,16 +148,4 @@ real_source_target(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_rust",
-    rust_srcs = [
-        "completion_test.rs",
-        "entrypoint_test.rs",
-    ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

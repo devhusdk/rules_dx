@@ -1,21 +1,10 @@
 load("@dx_crates//dx_http:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
 package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
-
-exports_files([
-    "src/github.rs",
-    "src/github_tests.rs",
-    "src/lib.rs",
-    "src/lib_tests.rs",
-    "src/proxy.rs",
-    "src/rewrites.rs",
-    "src/ring_provider.rs",
-])
 
 rust_library(
     name = "dx_http",
@@ -75,11 +64,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

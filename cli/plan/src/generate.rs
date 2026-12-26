@@ -4,7 +4,7 @@ use dx_error::stdio::counted;
 use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, NoticeEvent};
 use generation_result::{
     Error, FileText, file_text,
-    proto::{GenerationManifest, Mode, WriteOutcome},
+    proto::{GenerationManifest, Mode, UncheckedReason, WriteOutcome},
 };
 
 pub(crate) const IGNORED_IMPORT_MESSAGE: &str =
@@ -250,7 +250,12 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         manifest
             .ignored_imports
             .len()
-            .saturating_add(manifest.ancestor_owned.len()),
+            .saturating_add(manifest.ancestor_owned.len())
+            .saturating_add(manifest.names_taken.len())
+            .saturating_add(manifest.missing_mains.len())
+            .saturating_add(manifest.lost_deps.len())
+            .saturating_add(manifest.unchecked_files.len())
+            .saturating_add(manifest.unused_directives.len()),
     );
     for ignored in &manifest.ignored_imports {
         let mut notice = NoticeEvent::info(NoticeCode::IgnoredImport, IGNORED_IMPORT_MESSAGE);
@@ -268,6 +273,60 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             ),
         );
         notice.path = Some(owned.package.clone());
+        notices.push(notice);
+    }
+    for taken in &manifest.names_taken {
+        let mut notice = NoticeEvent::info(NoticeCode::NameTaken, taken.message.clone());
+        notice.path = Some(taken.path.clone());
+        notice.language = Some(taken.language.clone());
+        notices.push(notice);
+    }
+    for (code, items) in [
+        (NoticeCode::MissingMain, &manifest.missing_mains),
+        (NoticeCode::LostDeps, &manifest.lost_deps),
+    ] {
+        for item in items {
+            let mut notice = NoticeEvent::info(code, item.message.clone());
+            notice.path = Some(item.path.clone());
+            notices.push(notice);
+        }
+    }
+    for file in &manifest.unchecked_files {
+        let (code, message) = if file.reason == i32::from(UncheckedReason::ThirdParty) {
+            (
+                NoticeCode::ThirdPartyFile,
+                format!(
+                    "{} is in {}, a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx",
+                    file.path, file.rule
+                ),
+            )
+        } else {
+            (
+                NoticeCode::UnreadableSources,
+                format!(
+                    "{}: dx cannot read which sources {} builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly",
+                    file.path, file.rule
+                ),
+            )
+        };
+        let mut notice = NoticeEvent::info(code, message);
+        notice.path = Some(file.path.clone());
+        notices.push(notice);
+    }
+    for unused in &manifest.unused_directives {
+        let effect = if unused.depends_on_files {
+            "does nothing in this checkout"
+        } else {
+            "does nothing; delete the line"
+        };
+        let mut notice = NoticeEvent::info(
+            NoticeCode::UnusedDirective,
+            format!(
+                "{}:{}: `{}` {effect}",
+                unused.path, unused.line, unused.directive
+            ),
+        );
+        notice.path = Some(unused.path.clone());
         notices.push(notice);
     }
     let errors = manifest
@@ -348,9 +407,25 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         }
     }
     let mut ancestor_owned = 0_usize;
+    let mut third_party = 0_usize;
     for notice in &projected.notices {
         if notice.code == NoticeCode::AncestorOwned {
             ancestor_owned = ancestor_owned.saturating_add(1);
+            continue;
+        }
+        if notice.code == NoticeCode::ThirdPartyFile {
+            third_party = third_party.saturating_add(1);
+            continue;
+        }
+        if matches!(
+            notice.code,
+            NoticeCode::LostDeps
+                | NoticeCode::MissingMain
+                | NoticeCode::NameTaken
+                | NoticeCode::UnreadableSources
+                | NoticeCode::UnusedDirective
+        ) {
+            lines.push(notice.message.clone());
             continue;
         }
         let path = notice.path.as_deref().unwrap_or("");
@@ -364,6 +439,12 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         lines.push(format!(
             "No BUILD file created in {}: a target in a parent package lists the files",
             counted(ancestor_owned, "directory", "directories")
+        ));
+    }
+    if third_party > 0 {
+        lines.push(format!(
+            "Not checked: {} in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files",
+            counted(third_party, "file", "files")
         ));
     }
     lines
@@ -393,6 +474,11 @@ mod tests {
             ignored_imports: vec![ignored("pkg/a.rs", "rust", "optional")],
             errors: vec![],
             ancestor_owned: vec![],
+            names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            unused_directives: vec![],
+            unchecked_files: vec![],
         }
     }
 
@@ -478,6 +564,11 @@ mod tests {
             ignored_imports: vec![ignored("pkg/a.rs", "rust", "optional")],
             errors: vec![],
             ancestor_owned: vec![],
+            names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            unused_directives: vec![],
+            unchecked_files: vec![],
         }
     }
 
@@ -583,6 +674,11 @@ mod tests {
             ignored_imports: vec![],
             errors: vec![],
             ancestor_owned: vec![],
+            names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let projected = project(&manifest).unwrap();
         assert_eq!(projected.files[0].candidate, "");
@@ -604,6 +700,11 @@ mod tests {
             ignored_imports: vec![],
             errors: vec![],
             ancestor_owned: vec![],
+            names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let projected = project(&manifest).unwrap();
         assert_eq!(projected.files, Vec::<ProjectedFile>::new());
@@ -654,6 +755,11 @@ mod tests {
             ignored_imports: vec![],
             errors: vec![],
             ancestor_owned: vec![],
+            names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let success = project(&success_manifest).unwrap();
         assert_eq!(success.exit_code(0), 0i32);
@@ -666,6 +772,11 @@ mod tests {
             ignored_imports: vec![],
             errors: vec![],
             ancestor_owned: vec![],
+            names_taken: vec![],
+            missing_mains: vec![],
+            lost_deps: vec![],
+            unused_directives: vec![],
+            unchecked_files: vec![],
         };
         let check_empty = project(&check_empty_manifest).unwrap();
         assert_eq!(check_empty.exit_code(0), 0i32);
@@ -774,6 +885,37 @@ mod tests {
     }
 
     #[test]
+    fn project_tells_to_delete_only_a_line_that_no_file_can_make_useful() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        let unused = |line, directive: &str, depends_on_files| proto::UnusedDirective {
+            path: "pkg/BUILD.bazel".into(),
+            line,
+            directive: directive.into(),
+            depends_on_files,
+        };
+        manifest.unused_directives = vec![
+            unused(3, "# gazelle:exclude gone", true),
+            unused(4, "# gazelle:resolve go gone //x", false),
+        ];
+        let projected = project(&manifest).unwrap();
+        let messages = [
+            "pkg/BUILD.bazel:3: `# gazelle:exclude gone` does nothing in this checkout",
+            "pkg/BUILD.bazel:4: `# gazelle:resolve go gone //x` does nothing; delete the line",
+        ];
+        assert_eq!(text_lines(&projected), messages);
+        assert_eq!(projected.notices.len(), messages.len());
+        for (notice, message) in projected.notices.iter().zip(messages) {
+            drop(notice_event(notice).unwrap());
+            assert_eq!(notice.code, NoticeCode::UnusedDirective);
+            assert_eq!(notice.severity, "info");
+            assert_eq!(notice.path.as_deref(), Some("pkg/BUILD.bazel"));
+            assert_eq!(notice.message, message);
+        }
+    }
+
+    #[test]
     fn project_turns_ancestor_owned_into_notices() {
         let mut manifest = check_manifest();
         manifest.ignored_imports.clear();
@@ -803,6 +945,123 @@ mod tests {
             summaries,
             [
                 "No BUILD file created in 2 directories: a target in a parent package lists the files"
+            ]
+        );
+    }
+
+    #[test]
+    fn project_turns_taken_names_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        let message = "pkg/tool.cc gets no cc_binary \"tool\"";
+        manifest.names_taken = vec![proto::NameTaken {
+            path: "pkg/tool.cc".into(),
+            language: "cc".into(),
+            message: message.into(),
+        }];
+        let projected = project(&manifest).unwrap();
+        assert_eq!(text_lines(&projected), [message]);
+        let [ref notice] = projected.notices[..] else {
+            panic!("want one notice: {:?}", projected.notices);
+        };
+        drop(notice_event(notice).unwrap());
+        assert_eq!(notice.code, NoticeCode::NameTaken);
+        assert_eq!(notice.severity, "info");
+        assert_eq!(notice.path.as_deref(), Some("pkg/tool.cc"));
+        assert_eq!(notice.language.as_deref(), Some("cc"));
+        assert_eq!(notice.message, message);
+    }
+
+    #[test]
+    fn project_turns_build_notices_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        let broken = "python_binary \"tool\" in pkg/BUILD.bazel is broken";
+        let lost = "python_binary \"old\" is deleted from pkg/BUILD.bazel";
+        let item = |message: &str| proto::BuildNotice {
+            path: "pkg/BUILD.bazel".into(),
+            message: message.into(),
+        };
+        manifest.missing_mains = vec![item(broken)];
+        manifest.lost_deps = vec![item(lost)];
+        let projected = project(&manifest).unwrap();
+        assert_eq!(text_lines(&projected), [broken, lost]);
+        let found: Vec<_> = projected
+            .notices
+            .iter()
+            .map(|notice| {
+                drop(notice_event(notice).unwrap());
+                (notice.code, notice.path.as_deref(), &*notice.message)
+            })
+            .collect();
+        let path = Some("pkg/BUILD.bazel");
+        assert_eq!(
+            found,
+            [
+                (NoticeCode::MissingMain, path, broken),
+                (NoticeCode::LostDeps, path, lost)
+            ]
+        );
+    }
+
+    #[test]
+    fn project_turns_unchecked_files_into_notices() {
+        let mut manifest = check_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        manifest.unchecked_files = [
+            (
+                "pkg/BUILD.bazel",
+                UncheckedReason::Unreadable,
+                "go_binary \"a\"",
+            ),
+            ("pkg/b.go", UncheckedReason::ThirdParty, "go_library \"b\""),
+            ("pkg/c.go", UncheckedReason::ThirdParty, "go_library \"b\""),
+        ]
+        .map(|(path, reason, rule)| proto::UncheckedFile {
+            path: path.into(),
+            reason: reason.into(),
+            rule: rule.into(),
+        })
+        .to_vec();
+        let projected = project(&manifest).unwrap();
+        let unreadable = "pkg/BUILD.bazel: dx cannot read which sources go_binary \"a\" builds. Write them as a list, constant, glob or select; if it is a macro, call its rule directly";
+        assert_eq!(
+            text_lines(&projected),
+            [
+                unreadable,
+                "Not checked: 2 files in rules of other projects. To check a file, list it in a target loaded from @rules_dx; --output json names the files"
+            ]
+        );
+        let found: Vec<_> = projected
+            .notices
+            .iter()
+            .map(|notice| {
+                drop(notice_event(notice).unwrap());
+                (
+                    notice.code,
+                    notice.path.as_deref().unwrap(),
+                    &*notice.message,
+                )
+            })
+            .collect();
+        let third = NoticeCode::ThirdPartyFile;
+        assert_eq!(
+            found,
+            [
+                (NoticeCode::UnreadableSources, "pkg/BUILD.bazel", unreadable),
+                (
+                    third,
+                    "pkg/b.go",
+                    "pkg/b.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
+                ),
+                (
+                    third,
+                    "pkg/c.go",
+                    "pkg/c.go is in go_library \"b\", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx"
+                ),
             ]
         );
     }

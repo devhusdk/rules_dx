@@ -1,7 +1,6 @@
 load("@dx_crates//dx_symbols:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -127,25 +126,34 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "symbols_dsym",
-    args_as = "named",
-    entry = "dx_symbols::entry::dsym",
-    lib = ":dx_symbols",
+    srcs = ["src/bin/symbols_dsym.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_symbols",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "symbols_pdb",
-    args_as = "named",
-    entry = "dx_symbols::entry::pdb",
-    lib = ":dx_symbols",
+    srcs = ["src/bin/symbols_pdb.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_symbols",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "symbols_split",
-    args_as = "named",
-    entry = "dx_symbols::entry::split",
-    lib = ":dx_symbols",
+    srcs = ["src/bin/symbols_split.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_symbols",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(

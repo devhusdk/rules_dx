@@ -9,16 +9,15 @@ use crate::{DepInfo, DepcheckError};
 use super::{normalize_lower, put};
 
 #[inline]
-pub fn parse_dotnet_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+pub fn parse_dotnet_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
-    for info in parse_dotnet_groups(path)?.into_values() {
+    for info in parse_dotnet_groups(text)?.into_values() {
         put(&mut deps, normalize_lower(&info.raw), info);
     }
     Ok(deps)
 }
 
-pub(crate) fn parse_dotnet_groups(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+pub(crate) fn parse_dotnet_groups(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
     let mut group = "main";
     let optional_re = Regex::new(r"(?i)//\s*optional\b").map_err(DepcheckError::ManifestRegex)?;

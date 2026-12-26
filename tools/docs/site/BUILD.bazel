@@ -18,15 +18,6 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-exports_files(
-    [
-        "demo/demo_prose.md",
-        "demo/book.toml",
-        "demo/guide.md",
-    ],
-    visibility = ["//visibility:private"],
-)
-
 rust_docs_site(
     name = "demo_site",
     testonly = True,
@@ -77,6 +68,7 @@ starlark_api(
     upstream = "//tools/api:upstream_rules.binaryproto",
     upstream_map = "//tools/docs/supported_surface:upstream.json",
     upstream_notes = "//tools/docs/starlark:upstream-notes.json",
+    wrapped = ["//tools/api:wrapped_docs"],
 )
 
 mdbook_book(
@@ -90,14 +82,6 @@ mdbook_book(
 mdbook_check(
     name = "user_site_check",
     chapters = USER_BOOK,
-)
-
-exports_files(
-    [
-        "browser_test.rs",
-        "serve_test.rs",
-    ],
-    visibility = VIS_TOOLS,
 )
 
 rust_test(

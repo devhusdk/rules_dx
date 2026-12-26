@@ -1,8 +1,7 @@
 load("@dx_crates//dx_os_sys:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
 load("//core:platform_key.bzl", "except_on", "on_windows")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:crate_tests.bzl", "rust_test_srcs_split_tests")
 load("//tools/testing:host_build_test.bzl", "host_build_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -109,11 +108,6 @@ real_source_target(
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

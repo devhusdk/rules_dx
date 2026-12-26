@@ -154,6 +154,7 @@
       "archives/dx_d_dcd",
       "archives/dx_d_dscanner",
       "archives/dx_d_inifiled",
+      "archives/dx_d_ldc",
       "archives/dx_d_libddoc",
       "archives/dx_d_libdparse",
       "archives/ldc_windows_addon",
@@ -302,11 +303,14 @@
     "julia/pins.json": [
       "archives/julia_src",
       "archives/julia_src_libllvm",
+      "archives/julia_src_libllvm_aarch64",
       "archives/julia_src_libunwind",
+      "archives/julia_src_libunwind_aarch64",
       "archives/julia_src_libuv",
       "archives/julia_src_libuv_aarch64",
       "archives/julia_src_utf8proc",
       "archives/julia_src_zstd",
+      "archives/julia_src_zstd_aarch64",
       "archives/rules_julia"
     ],
     "lua/pins.json": [

@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//scala:__subpackages__"])
 
 exports_files([
-    "defs.bzl",
     "validate.bzl",
 ])
 

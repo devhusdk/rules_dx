@@ -1,8 +1,13 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":runtime_reset_tests.bzl", "exec_roots", "root_probe", "runtime_reset_forward", "runtime_reset_root_test", "runtime_reset_tests")
+load(":runtime_reset_tests.bzl", "exec_roots", "root_probe", "runtime_reset_forward", "runtime_reset_root_test", "runtime_reset_tests", "shared_reset_packages")
 
 runtime_reset_tests(name = "runtime_reset")
+
+shared_reset_packages(
+    name = "shared_reset_packages",
+    testonly = True,
+    visibility = ["//tools/testing/consumer:__pkg__"],
+)
 
 root_probe(
     name = "root_probe",
@@ -36,5 +41,3 @@ real_source_target(
     ],
     tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

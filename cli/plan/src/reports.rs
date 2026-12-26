@@ -13,7 +13,7 @@ pub use lcov::validate_lcov;
 pub use planning::{
     Destination, PlannedReport, StandardFormat, format_names, plan_reports, resolve_destination,
 };
-pub use sarif::{render_sarif, render_sarif_with_failures};
+pub use sarif::{render_sarif, render_sarif_with_failures, render_sarif_with_notes};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]

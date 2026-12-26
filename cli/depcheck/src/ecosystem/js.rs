@@ -8,7 +8,7 @@ use crate::version::satisfies_for;
 use crate::{DepInfo, DepcheckError};
 use dx_ecosystems::Language;
 
-use super::{manifest_json, normalize_lower};
+use super::{manifest_json, manifest_section, normalize_lower};
 
 const CONCRETE_FIELDS: [(&str, &str, bool); 3] = [
     ("dependencies", "prod", false),
@@ -59,19 +59,6 @@ impl PnpmLock {
     }
 }
 
-fn manifest_section<'data>(
-    data: &'data Value,
-    field: &str,
-) -> Result<Option<&'data serde_json::Map<String, Value>>, DepcheckError> {
-    let Some(section) = data.get(field).filter(|found| !found.is_null()) else {
-        return Ok(None);
-    };
-    section
-        .as_object()
-        .map(Some)
-        .ok_or_else(|| DepcheckError::ManifestParse(format!("{field} must be an object")))
-}
-
 fn manifest_spec(field: &str, name: &str, spec: &Value) -> Result<String, DepcheckError> {
     spec.as_str()
         .map(str::to_owned)
@@ -79,8 +66,8 @@ fn manifest_spec(field: &str, name: &str, spec: &Value) -> Result<String, Depche
 }
 
 #[inline]
-pub fn parse_js_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let data = manifest_json(path)?;
+pub fn parse_js_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data = manifest_json(text)?;
     let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
     for (field, category, optional) in CONCRETE_FIELDS {
         let Some(map) = manifest_section(&data, field)? else {

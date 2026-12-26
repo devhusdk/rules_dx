@@ -54,10 +54,10 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `cabal.lock` of `@rules_dx//haskell:extensions.bzl` | `name` | `cabal.project` beside the lock | `lock` and `cabal.project.freeze` beside it, and a stack.yaml.lock when there is one |
 | `ansible.lock` of `@rules_dx//ansible:extensions.bzl` | `name` | `requirements.yml` beside the lock | `lock` |
 | `bicep.lock` of `@rules_dx//bicep:extensions.bzl` | `name` | `*.bicep` beside the lock | `lock` |
+| `powershell.lock` of `@rules_dx//powershell:extensions.bzl` | `name` | `PSGallery.requirements.psd1` beside the lock | `lock` |
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
 - With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). For `dx security` and `dx license`, see [their scopes](audit.md#scopes).
-- A `powershell.lock` hub is not a dependency set. `dx generate --apply` writes its `powershell.lock.json`, but `dx update` does not read it. dx has no advisories for it, so `dx security` reports the lock file until an [`[[uncovered]]`](audit.md#securitytoml) entry accepts it.
 
 ## npm
 
@@ -81,7 +81,7 @@ use_repo(pnpm, "pnpm")
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
 - `dx security` reads the registry of a package from its `tarball` in the lock. A package without one comes from the registry that `.npmrc` or `pnpm-workspace.yaml` in the set directory sets for its scope, or else from npmjs.
 - dx cannot see a registry that only your own `.npmrc` or your environment sets. If you wrote the lock with one, `dx security` treats its packages as npmjs packages and can report a private package as clean. Set the registry in the `.npmrc` or `pnpm-workspace.yaml` of the set directory instead.
-- `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. `pnpm import` writes the lock from a `package-lock.json` or `yarn.lock`. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
+- `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. `pnpm import` writes the lock from a `package-lock.json`, `npm-shrinkwrap.json` or `yarn.lock`. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
 - The set is unsupported when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
 - `pnpm-lock.yaml` holds no licenses, so `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `family = "npm"`.
 
@@ -222,7 +222,7 @@ use_repo(julia, "julia_app_pkgs")
 
 - `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs `Pkg.update` and the set's `julia_pkg_resolve`.
 - `dx security` reads the versioned packages of `Manifest.toml` (format 2.0 or 2.1, stdlibs skipped) and matches them against the `Julia` advisories. Format 2.0 names no registry, so its packages are unassessed. Run `dx update --apply <set>` to write format 2.1.
-- `dx update --apply <set>` needs a `julia_pkg_resolve` target in the package of the lock file, and a check needs a `julia_pkg_resolve_test` target there. Both rules come from `@rules_dx//julia:defs.bzl`. Without the target the set is unsupported. `<set>:<Package>` with `--apply` updates only that package.
+- `dx update --apply <set>` needs a `julia_pkg_resolve` target in the package of the lock file, and a check needs a `julia_pkg_resolve_test` target there. Both rules come from `@rules_dx//julia:defs.bzl`. dx asks Bazel for the targets, so a macro can make them and they can have any name. Without the target the set is unsupported. When Bazel cannot load the package, the set fails and dx prints the error from Bazel. `<set>:<Package>` with `--apply` updates only that package.
 - `--offline` fails with `offline_required`.
 - `Manifest.toml` and `Manifest.bazel.json` must name the same versions, or a check fails and names the stale lock.
 
@@ -259,6 +259,7 @@ use_repo(cpan, "perl_app_cpan")
 - A check runs `carton install --deployment` in the set's directory through the pinned carton, with carton's `local/` tree outside the workspace. `--offline` fails with `offline_required`. A check takes no `set:package`.
 - `dx update <set>:<Module> --apply` runs `carton update <Module>`, then the pinned cpan resolver, so the snapshot and `cpan.lock.json` change together. `--offline` fails with `offline_required`.
 - `dx update <set>:<Module> <version> --apply` first rewrites the version on the module's `requires` line, keeping the operator, then refreshes as above.
+- `cpanfile.snapshot` names no mirror. `dx security` treats every distribution in it as a public package.
 - `dx security` matches the distributions of `cpanfile.snapshot` against the `cpan` advisories from the CPANSA release JSON.
 
 ## pub
@@ -291,7 +292,7 @@ luarocks.lock(
 use_repo(luarocks, "rocks")
 ```
 
-- No advisory source covers LuaRocks, so `dx security` needs an [`[[uncovered]]`](audit.md#securitytoml) entry for the set.
+- `dx security` has no advisory source for luarocks, so it reports the set as not checked.
 - `dx update --apply <set>` runs the pinned luarocks resolver, which resolves the `dependencies` of the `*.rockspec` from luarocks.org and rewrites `luarocks.lock.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
 
 ## dub
@@ -307,7 +308,7 @@ use_repo(dub, "dub_deps")
 
 - `dub.json` must sit beside `dub.lock.json`.
 - `dx update --apply <set>` runs the pinned dub resolver, which resolves `dub.json` against `code.dlang.org`, downloads each archive and rewrites `dub.lock.json` and `dub.selections.json`. `dx update` runs it in check mode. `<set>:<package>` is refused.
-- No advisory source covers dub, so `dx security` needs an [`[[uncovered]]`](audit.md#securitytoml) entry for the set.
+- `dx security` has no advisory source for dub, so it reports the set as not checked.
 
 ## fpm
 
@@ -322,7 +323,7 @@ use_repo(fpm, "fpm_deps")
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
 - `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. It updates the whole set; `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
-- No advisory source covers fpm, so `dx security` needs an [`[[uncovered]]`](audit.md#securitytoml) entry for the set.
+- `dx security` has no advisory source for fpm, so it reports the set as not checked.
 
 ## zig
 
@@ -339,7 +340,7 @@ use_repo(zig, "zig")
 
 - `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. `.path` dependencies are skipped.
 - `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
-- `dx security` has no advisory source for zig.
+- `dx security` has no advisory source for zig, so it reports the set as not checked.
 
 ## opam
 
@@ -431,7 +432,8 @@ use_repo(ansible, "ansible_collections")
 
 - `ansible.lock.json` is `lock`; `requirements.yml` is the manifest and must sit beside it. Each `collections` entry needs a `namespace.collection` `name` and an exact `version`. dx does not resolve collection dependencies, so list them too.
 - `dx update --apply <set>` runs the pinned Galaxy resolver, which downloads each Galaxy archive and rewrites `ansible.lock.json`. `dx update` runs it in check mode. It does not move versions, and `<set>:<namespace.collection>` is refused. `--offline` fails with `offline_required`.
-- `dx security` has no advisory source for ansible.
+- A locked collection is `@<set>//<namespace.collection>`, for example `@ansible_collections//ansible.posix`. It brings the collections it depends on. `@<set>//:collections` is every collection of the set. `dx generate` writes these labels in `deps`: see [Ansible imports](generate.md#ansible-imports).
+- `dx security` has no advisory source for ansible, so it reports the set as not checked.
 
 ## bicep
 
@@ -447,4 +449,19 @@ use_repo(bicep, "bicep")
 - The manifests are the `*.bicep` files beside `bicep.lock.json`. Each `br:HOST/PATH:TAG` or `br/public:PATH:TAG` module reference is locked to its manifest and layer sha256. One module takes one tag per set. A check runs the lock step with `--check` and fails when the lock is stale.
 - To move a module, edit the tag in the `.bicep` file and run `dx generate --apply` or `dx update --apply <set>`. dx never picks a registry tag.
 - A locked module is `@<set>//HOST/PATH`, for example `@bicep//mcr.microsoft.com/bicep/avm/res/storage/storage-account`.
-- `dx security` has no advisory source for bicep.
+- `dx security` has no advisory source for bicep, so it reports the set as not checked.
+
+## powershell
+
+```starlark
+powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")
+powershell.lock(
+    name = "psgallery",
+    lock = "//:powershell.lock.json",
+)
+use_repo(powershell, "psgallery")
+```
+
+- `PSGallery.requirements.psd1` must sit beside `powershell.lock.json` and name an exact version for each module.
+- `dx update --apply <set>` runs the pinned PowerShell resolver, which reads the manifest and rewrites `powershell.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx security` has no advisory source for powershell, so it reports the set as not checked.

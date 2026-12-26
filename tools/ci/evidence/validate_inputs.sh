@@ -21,7 +21,14 @@ one_of() {
   reject "${name} must be one of: $*; got '${value}'"
 }
 
+task="${DX_TASK-}"
+one_of task "${task}" test build coverage build_scripts check check_list
+
 scope=
+if [[ "${task}" == check && "${DX_SCOPE-}" == "--coverage --no-coverage-min //..." ]]; then
+  scope="--coverage --no-coverage-min"
+  DX_SCOPE=//...
+fi
 for pattern in ${DX_SCOPE-}; do
   [[ "${pattern}" =~ ${target} ]] \
     || reject "scope holds '${pattern}', which is not a target pattern; write patterns such as //pkg/... or //pkg:target"
@@ -29,8 +36,13 @@ for pattern in ${DX_SCOPE-}; do
 done
 [[ -n "${scope}" ]] || reject "scope must name at least one target pattern"
 
-task="${DX_TASK-}"
-one_of task "${task}" test build coverage build_scripts check
+if [[ "${task}" == check_list ]]; then
+  for pattern in ${scope}; do
+    [[ "${pattern}" == //*/... && "${pattern}" != *:* || "${scope}" == //... ]] \
+      || reject "check_list records whole directories, not '${pattern}'; write patterns such as //pkg/..., or //... alone"
+  done
+  [[ -z "${DX_FLAGS-}" ]] || reject "check_list takes no flags, got '${DX_FLAGS}'"
+fi
 
 [[ "${DX_PLATFORMS-}" =~ ${json_names} ]] \
   || reject "platforms must be a non-empty JSON array of platform names, got '${DX_PLATFORMS-}'"
@@ -51,9 +63,11 @@ timeout="${DX_TEST_TIMEOUT-}"
 [[ "${timeout}" =~ ^[0-9]+$ ]] || reject "test_timeout must be whole seconds, got '${timeout}'"
 
 flags=
+simulator_runtime=
 for word in ${DX_FLAGS-}; do
   [[ "${word}" =~ ${flag} ]] || reject "flags holds '${word}'; only --//label=value and --config=name are accepted"
   flags="${flags:+${flags} }${word}"
+  [[ "${word}" != --//apple:simulator_runtime=* ]] || simulator_runtime="${word#*=}"
 done
 
 relocate="${DX_RELOCATE:-false}"
@@ -69,5 +83,6 @@ one_of relocate "${relocate}" true false
   echo "test_timeout=${timeout}"
   echo "flags=${flags}"
   echo "relocate=${relocate}"
+  echo "simulator_runtime=${simulator_runtime}"
 } >> "${GITHUB_OUTPUT:?}"
 echo "evidence inputs accepted: ${task} ${scope} on ${platforms}"

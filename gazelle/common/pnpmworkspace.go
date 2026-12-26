@@ -11,11 +11,18 @@ import (
 )
 
 func IsPnpmWorkspaceMember(c *config.Config, rel string) (bool, error) {
-	if rel == "" || c == nil || c.RepoRoot == "" || !IsFile(c, path.Join(rel, npmManifestFile)) {
+	if rel == "" || c == nil || c.RepoRoot == "" {
 		return false, nil
 	}
+	if found, err := hasManifest(c, path.Join(rel, npmManifestFile)); !found {
+		return false, err
+	}
 	for dir := range Parents(rel) {
-		if IsFile(c, path.Join(dir, npmLockFile)) {
+		locked, err := hasManifest(c, path.Join(dir, npmLockFile))
+		if err != nil {
+			return false, err
+		}
+		if locked {
 			sub := strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/")
 			workspace := Cached(c, "npm workspace", dir, func() npmWorkspace { return readNpmWorkspace(c, dir) })
 			if workspace.err != nil {

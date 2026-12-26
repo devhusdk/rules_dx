@@ -12,6 +12,8 @@ import (
 const (
 	LibraryKind  = "julia_library"
 	TestKind     = "julia_test"
+	BinaryKind   = "julia_binary"
+	benchKind    = "julia_bench"
 	SrcDir       = "src"
 	ExtDir       = "ext"
 	TestDir      = "test"

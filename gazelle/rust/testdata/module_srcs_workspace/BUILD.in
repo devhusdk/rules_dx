@@ -1,0 +1,2 @@
+# gazelle:dx_fixture_testonly true
+# gazelle:dx_module_srcs true

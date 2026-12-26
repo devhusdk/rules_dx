@@ -34,6 +34,9 @@ if ! compgen -G "${work}/data/*.coverage" >/dev/null; then
 fi
 : "${DX_BISECT_SOURCES:?}" "${DX_BISECT_REPORT:?}" "${DX_BISECT_WORKSPACE:?}" "${DX_TO_LCOV:?}" "${COVERAGE_DIR:?}"
 sources=$(runfile "${DX_BISECT_SOURCES}")
+if [[ -f ${sources} && ! -s ${sources} ]]; then
+  exit "${status}"
+fi
 workspace=$(runfile "${DX_BISECT_WORKSPACE}")
 if ! "$(runfile "${DX_BISECT_REPORT}")" cobertura --ignore-missing-files \
   --source-path "${workspace}" \

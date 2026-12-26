@@ -1,7 +1,6 @@
 load("@dx_crates//dx_atomic_fs:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY", "VIS_LOCK_TOOLS")
 
@@ -18,16 +17,9 @@ package(default_visibility = VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY + VIS_LOCK_TO
     "//tools/docs/site/browser:__pkg__",
     "//tools/docs/site/build:__pkg__",
     "//tools/docs/support_matrix:__pkg__",
+    "//tools/quality/check_coverage:__pkg__",
     "//tools/testing:__pkg__",
     "//tools/testing/nested:__pkg__",
-])
-
-exports_files([
-    "src/commit.rs",
-    "src/json.rs",
-    "src/lease.rs",
-    "src/lib.rs",
-    "src/path_io.rs",
 ])
 
 rust_library(
@@ -81,11 +73,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

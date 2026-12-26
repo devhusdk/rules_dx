@@ -2,17 +2,9 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//elixir/private/tools:driver.bzl", "elixir_driver")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
-
-exports_files(
-    [
-        "defs.bzl",
-        "elixir_dump.exs",
-    ],
-    visibility = VIS_TOOLS,
-)
 
 # gazelle:exclude elixir_dump.exs
 

@@ -1,0 +1,27 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//csharp:proto.bzl", "csharp_proto_library")
+load("@rules_go//proto:def.bzl", "go_proto_library")
+
+# gazelle:resolve protobuf google/type/date.proto @googleapis//google/type:date_proto
+
+proto_library(
+    name = "external_proto",
+    srcs = ["external.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+    deps = ["@googleapis//google/type:date_proto"],
+)
+
+csharp_proto_library(
+    name = "external_proto_cs",
+    proto = ":external_proto",
+    visibility = ["//visibility:public"],
+    deps = ["@nuget//google.protobuf"],
+)
+
+go_proto_library(
+    name = "external_go_proto",
+    importpath = "example.com/gen/external",
+    proto = ":external_proto",
+    visibility = ["//visibility:public"],
+)

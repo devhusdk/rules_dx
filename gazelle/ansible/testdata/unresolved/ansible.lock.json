@@ -1,0 +1,1 @@
+{"ecosystem": "ansible", "packages": [{"name": "ansible.posix", "provides": ["ansible.posix"]}]}

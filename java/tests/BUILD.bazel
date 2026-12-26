@@ -1,4 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_crates//quality_tools_jvm:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "pkl_library")
 load("@rules_java//java:defs.bzl", "java_binary")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -13,7 +14,7 @@ load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":check_log.bzl", "check_logs")
 load(":compiler_cases.bzl", "JAVAC_CASES", "KOTLINC_CASES", "SCALA2_CASES", "SCALA3_CASES", "SCALA_JAR_SOURCES", "wart_failure_cases")
 
@@ -613,10 +614,12 @@ rust_test(
         "PKL_LSP_JAVA": "$(rootpath //java/private/quality/tools:pkl_lsp_java)",
         "PKL_LSP_NATIVES": "$(rootpath //java/private/quality/tools:pkl_lsp_natives)",
     },
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -637,10 +640,7 @@ real_source_target(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")
 
 _ON = {"warnings_as_errors": True}
 

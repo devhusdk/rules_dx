@@ -1,8 +1,7 @@
 load("@dx_crates//dx_shim:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_binary", "rust_library")
 load("//core:platform_key.bzl", "on_windows")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -154,13 +153,6 @@ rust_test(
     ),
 )
 
-exports_files(["Cargo.toml"])
-
-exports_files(
-    ["src/fetch.rs"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
@@ -173,14 +165,6 @@ rust_binary(
     name = "fake_dx",
     srcs = ["fake/fake_dx.rs"],
     deps = [],
-)
-
-exports_files(
-    [
-        "src/lib.rs",
-        "src/main.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

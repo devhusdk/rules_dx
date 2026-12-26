@@ -1,11 +1,9 @@
 use super::fixtures::{
     Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, joined,
-    parsed, plan, planned_from, run, scratch_path, staged_run, step_run, tool_request,
+    parsed, plan, planned_from, run, scratch_path, step_run, tool_request,
 };
-use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
-use quality_exec::schema::{
-    Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL, StdoutTo,
-};
+use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
+use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, StdoutTo};
 use quality_result::proto::QualityResult;
 use serde_json::json;
 use std::fs;
@@ -44,49 +42,6 @@ fn with_tool_files(request: &RequestDoc, tool_id: &str, files: &[(&str, &Path)])
                 .collect::<Vec<_>>()
         );
     });
-}
-
-#[test]
-fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
-    let (dir, root, request) = tool_request(
-        &TAPLO,
-        "typecheck",
-        "#:schema https://example.com/s.json\na = 1\n",
-    );
-    let schemas = root.join("schemas.json");
-    fs::write(
-        &schemas,
-        r#"{"schemas":[{"schema":"s.json","url":"https://example.com/s.json"}]}"#,
-    )
-    .unwrap();
-    let schema = root.join("s.json");
-    fs::write(&schema, "{}").unwrap();
-    with_tool_files(
-        &request,
-        "taplo",
-        &[
-            ("dx-taplo-schemas/schemas.json", &schemas),
-            ("dx-taplo-schemas/s.json", &schema),
-        ],
-    );
-    let (plan_path, planned) = planned_from(&root, &request);
-    let args = check_argv(&planned);
-    let pinned = format!("{SCRATCH_URL}/dx-taplo-schemas/s.json");
-    assert!(args.contains(&pinned), "{args:?}");
-    let fixture = Fixture {
-        _dir: dir,
-        plan: plan_path,
-        request,
-        root,
-    };
-    let mut clean = capture(vec![staged_run(&fixture, 0i32, Vec::new())]);
-    clean.convergence = Convergence::Stable;
-    clean.rounds = 1;
-    assert_eq!(
-        parsed(&fixture, &clean).unwrap().initial_diagnostics,
-        Vec::new(),
-        "parse sees the same stand-in, so the schema is not reported offline"
-    );
 }
 
 fn chart_scan(file: &'static str, target: &str) -> QualityResult {

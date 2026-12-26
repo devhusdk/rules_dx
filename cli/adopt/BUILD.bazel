@@ -1,7 +1,6 @@
 load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -20,6 +19,7 @@ rust_library(
         "src/dependency_sets/discovery.rs",
         "src/dependency_sets/file_checks.rs",
         "src/dependency_sets/go_settings.rs",
+        "src/dependency_sets/hub_repositories.rs",
         "src/dependency_sets/hubs.rs",
         "src/dependency_sets/layouts.rs",
         "src/dependency_sets/lock_files.rs",
@@ -88,6 +88,7 @@ rust_library(
         "//tools/ci/fill_pins:__pkg__",
         "//tools/ci/maintenance:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
+        "//tools/quality/check_coverage:__pkg__",
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",
         "//tools/testing/nested:__pkg__",
@@ -134,6 +135,7 @@ rust_test(
         "src/dependency_sets/discovery.rs",
         "src/dependency_sets/file_checks.rs",
         "src/dependency_sets/go_settings.rs",
+        "src/dependency_sets/hub_repositories.rs",
         "src/dependency_sets/hubs.rs",
         "src/dependency_sets/layouts.rs",
         "src/dependency_sets/lock_files.rs",
@@ -303,11 +305,6 @@ rust_test(
     ],
 )
 
-exports_files([
-    "src/lib.rs",
-    "src/version.rs",
-])
-
 exports_files(
     ["templates/dx-update.yml"],
     visibility = VIS_CLI + [
@@ -321,11 +318,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

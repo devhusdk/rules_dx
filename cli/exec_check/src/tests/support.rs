@@ -11,6 +11,7 @@ use dx_cli_testing::encode_bep;
 use dx_cli_testing::failed_target;
 use dx_cli_testing::intended_witness;
 use dx_cli_testing::invocation;
+use dx_cli_testing::result_groups;
 use dx_error::code::ErrorCode;
 use dx_plan::args::Invocation;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
@@ -36,8 +37,6 @@ pub(super) fn start_from_commit(
         for &(rel, text) in files {
             dx_testing::write(&root.join(rel), text);
         }
-        // Why: Git starts one more process for upkeep after every commit.
-        dx_testing::write(&root.join(".git/config"), "[maintenance]\n\tauto = false\n");
         for args in [
             &["add", "-A"][..],
             &["commit", "-q", "--allow-empty", "-m", "base"],
@@ -240,7 +239,7 @@ pub(super) fn staged_runner(
                 "id": {"targetCompleted": {"label": "//test:corpus"}},
                 "completed": {
                     "success": true,
-                    "outputGroup": [{"name": "dx_results", "fileSets": [{"id": "0"}]}],
+                    "outputGroup": result_groups(&["0"]),
                 },
             })
             .to_string(),

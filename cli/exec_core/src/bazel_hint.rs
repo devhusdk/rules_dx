@@ -1,8 +1,10 @@
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
+use dx_plan::resolve::no_targets;
 use dx_process::bazel_place::toplevel_call;
 use dx_tool_sys::text::strip_ansi;
+use std::path::Path;
 
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
@@ -30,7 +32,22 @@ pub fn classify(stderr: &str) -> Option<Hint> {
 #[must_use]
 pub fn recorded() -> Option<Hint> {
     use dx_process::stderr_tail;
-    classify(&stderr_tail::last_bazel_stderr())
+    let stderr = stderr_tail::last_bazel_stderr();
+    explain(&stderr, &stderr_tail::last_bazel_cwd())
+}
+
+fn explain(stderr: &str, workspace: &Path) -> Option<Hint> {
+    no_package(stderr, workspace).or_else(|| classify(stderr))
+}
+
+fn no_package(stderr: &str, workspace: &Path) -> Option<Hint> {
+    let error = no_targets(stderr, workspace)?;
+    Some(Hint {
+        code: ErrorCode::InvalidScope,
+        next: format!(
+            "next: name a folder that holds a Bazel package, then run the command again: {error}"
+        ),
+    })
 }
 
 #[inline]
@@ -333,6 +350,53 @@ mod tests {
                 "next: Bazel could not fetch {named}; check the network and proxy settings (HTTPS_PROXY) and the URL, or point at a populated cache with `--repository_cache`, then run the command again."
             ),
         )
+    }
+
+    #[test]
+    fn a_folder_without_packages_is_an_invalid_scope() {
+        let scratch = dx_test_scratch::tempdir("bazel-hint-no-package-");
+        dx_test_scratch::write(scratch.path(), "app/BUILD.bazel", "").expect("package");
+        for (stderr, want) in [
+            (
+                "ERROR: no targets found beneath 'ap'\n",
+                hint(
+                    ErrorCode::InvalidScope,
+                    "next: name a folder that holds a Bazel package, then run the command again: no targets found for \"//ap/...\": Bazel finds no package under that path; did you mean //app?",
+                ),
+            ),
+            ("ERROR: //app:t failed\n", None),
+        ] {
+            assert_eq!(no_package(stderr, scratch.path()), want, "{stderr}");
+        }
+    }
+
+    #[test]
+    fn a_folder_whose_package_does_not_load_is_not_an_invalid_scope() {
+        let traceback = "Traceback (most recent call last):\n\tFile \"/w/app/b.bzl\", line 4, column 6, in <toplevel>\n\t\tx = f()\n\tFile \"/w/app/b.bzl\", line 2, column 9, in f\n\t\tfail(\"boom\")\nError: boom\n";
+        for (red, reset) in [("", ""), ("\u{1b}[31m\u{1b}[1m", "\u{1b}[0m")] {
+            let error = format!("{red}ERROR: {reset}");
+            let load = format!("{error}error loading package 'app'");
+            let marker = format!("{error}no targets found beneath 'app'\n");
+            for (stderr, want) in [
+                (
+                    format!(
+                        "{error}{traceback}{load}: initialization of module 'app/b.bzl' failed\n{marker}"
+                    ),
+                    Some(ErrorCode::StarlarkFail),
+                ),
+                (
+                    format!("{load}: cannot load '//app:no.bzl': no such file\n{marker}"),
+                    None,
+                ),
+                (marker.clone(), Some(ErrorCode::InvalidScope)),
+            ] {
+                assert_eq!(
+                    explain(&stderr, Path::new("/w")).map(|hint| hint.code),
+                    want,
+                    "{stderr}"
+                );
+            }
+        }
     }
 
     #[test]

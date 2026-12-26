@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_toml_typecheck_outer_ref_fail
+capability TYPECHECK
+stages 1
+stage schema_check classes=toml sources=matrix/toml_schema_outer_ref_fail.toml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR schema_check schema-mismatch matrix/toml_schema_outer_ref_fail.toml 69 69 fixable=false "/a: value is not of type \"integer\""
+terminal 1
+terminal ERROR schema_check schema-mismatch matrix/toml_schema_outer_ref_fail.toml 69 69 fixable=false "/a: value is not of type \"integer\""
+replacements 0

@@ -1,0 +1,92 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_binary")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+genrule(
+    name = "make",
+    outs = ["made.js"],
+    cmd = "touch $@",
+)
+
+typescript_library(
+    name = "job",
+    srcs = ["job.mts"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "main",
+    srcs = ["main.ts"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "old",
+    srcs = ["old.cts"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "serve",
+    srcs = ["serve.ts"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "view",
+    srcs = ["view.tsx"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_binary(
+    name = "main_bin",
+    data = [":main"],
+    main = "main.js",
+)
+
+javascript_binary(
+    name = "serve_bin",
+    args = ["--port=1"],
+    data = [":serve"],
+    main = "serve.js",
+)
+
+javascript_binary(
+    name = "view_bin",
+    data = [":view"],
+    main = "view.js",
+)
+
+javascript_binary(
+    name = "view_jsx",
+    data = [":view"],
+    main = "view.jsx",
+)
+
+javascript_binary(
+    name = "job_bin",
+    data = [":job"],
+    main = "job.mjs",
+)
+
+javascript_binary(
+    name = "old_bin",
+    data = [":old"],
+    main = ":old.cjs",
+)
+
+javascript_binary(
+    name = "fresh_run",
+    data = [":fresh"],
+    main = "fresh.js",
+)
+
+javascript_binary(
+    name = "made_bin",
+    main = "made.js",
+)
+
+typescript_library(
+    name = "fresh",
+    srcs = ["fresh.ts"],
+    visibility = ["//visibility:public"],
+)

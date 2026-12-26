@@ -100,6 +100,7 @@ TOOLS = [
                 state = "qualified",
             ),
         ],
+        unsafe_fixes = True,
     ),
     tool(
         id = "ty",

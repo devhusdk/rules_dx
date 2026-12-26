@@ -14,14 +14,9 @@ rust_binary(
 rust_test(
     name = "new_language_test",
     crate = ":new_language",
+    data = ["@dx_tools//:biome"],
+    env = {"DX_TEST_BIOME": "$(rootpath @dx_tools//:biome)"},
     deps = ["//cli/test_scratch:dx_test_scratch"],
-)
-
-exports_files(
-    [
-        "src/main.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 real_source_target(

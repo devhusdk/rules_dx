@@ -1,18 +1,13 @@
 load("@dx_crates//dx_update:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
 load("//core:quality_pins.bzl", "UV_VERSION")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI + ["//deploy/private:__pkg__"])
 
 UV_RUSTC_ENV = {"DX_UV_VERSION": UV_VERSION}
-
-exports_files([
-    "src/lib.rs",
-])
 
 rust_library(
     name = "dx_update",
@@ -234,11 +229,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

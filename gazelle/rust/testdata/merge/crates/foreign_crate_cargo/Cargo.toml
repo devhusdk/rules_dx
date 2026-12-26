@@ -1,0 +1,4 @@
+[package]
+name = "foreign_crate_cargo"
+version = "0.0.0"
+edition = "2024"

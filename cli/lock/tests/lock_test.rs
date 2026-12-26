@@ -1129,16 +1129,22 @@ mod tests {
     }
 
     #[test]
-    fn the_schema_accepts_swift_extra() {
-        let mut lock: serde_json::Value =
+    fn the_schema_accepts_each_extra() {
+        let golden: serde_json::Value =
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
-        lock["packages"][0]["extra"] = serde_json::json!({
-            "swift_c_standard": null,
-            "swift_cxx_standard": "c++20",
-            "swift_products": {"A": ["A"]},
-            "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
-        });
-        assert_eq!(schema_errors(&lock), Vec::<String>::new());
+        for extra in [
+            serde_json::json!({"fpm_source_dir": "src"}),
+            serde_json::json!({
+                "swift_c_standard": null,
+                "swift_cxx_standard": "c++20",
+                "swift_products": {"A": ["A"]},
+                "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
+            }),
+        ] {
+            let mut lock = golden.clone();
+            lock["packages"][0]["extra"] = extra;
+            assert_eq!(schema_errors(&lock), Vec::<String>::new());
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ require "tmpdir"
 
 class GemPlatformTest < Minitest::Test
   def check(bundle)
-    output, status = Open3.capture2e(RbConfig.ruby, ENV.fetch("CHECK"), bundle, "x86_64 Linux", "arm64 Linux")
+    output, status = Open3.capture2e({ "RUBYOPT" => nil }, RbConfig.ruby, ENV.fetch("CHECK"), bundle, "x86_64 Linux", "arm64 Linux")
     [output, status.success?]
   end
 

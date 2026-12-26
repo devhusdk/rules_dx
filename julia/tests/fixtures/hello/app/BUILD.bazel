@@ -1,6 +1,4 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:resolve julia Greet //julia/tests/fixtures/hello:Greet
 load("@rules_dx//julia:defs.bzl", "julia_library", "julia_standalone_binary")
 
 package(

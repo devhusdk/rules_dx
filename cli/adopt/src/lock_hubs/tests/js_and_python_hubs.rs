@@ -1,6 +1,6 @@
-use super::{MODULE, block, expand, hub_block, plan, planned};
+use super::{MODULE, block, expand, hub_block, new_text, plan, planned};
 use crate::lock_hubs::tags::{string, tag};
-use crate::lock_hubs::{LockHubs, MODULE_FILE, plan_lock_hubs};
+use crate::lock_hubs::{LockHubs, MODULE_FILE, plan_lock_hubs, wires_npm_folder};
 use dx_test_scratch::{tempdir, write};
 
 #[test]
@@ -163,28 +163,89 @@ fn uv_project(package: &str) -> dx_module_bazel::NewTag {
 }
 
 #[test]
-fn npm_folders_that_share_a_hub_name_plan_one_hub_and_note_the_other() {
+fn every_npm_folder_gets_a_valid_hub_name_of_its_own() {
     let manifest = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
-    let hubs = plan(&[
-        (expand("web/app/<npm:lock>"), ""),
-        (expand("web/app/<npm:manifest>"), manifest),
-        (expand("web_app/<npm:lock>"), ""),
-        (expand("web_app/<npm:manifest>"), manifest),
-    ]);
+    let lock = expand("<npm:lock>");
+    let module = format!(
+        "{MODULE}\ntools = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\ntools.npm_translate_lock(name = \"npm\", pnpm_lock = \"//tools:{lock}\")\ntools.npm_translate_lock(name = \"npm_web\", pnpm_lock = \"//docs:{lock}\")\n"
+    );
+    let dir = tempdir("lock_hubs_npm_names");
+    write(dir.path(), MODULE_FILE, &module).unwrap();
+    for folder in [
+        "",
+        "docs/",
+        "tools/",
+        "packages/@acme/web/",
+        "web/",
+        "web/app/",
+        "web_app/",
+    ] {
+        write(dir.path(), &format!("{folder}{lock}"), "").unwrap();
+        write(
+            dir.path(),
+            &format!("{folder}{}", expand("<npm:manifest>")),
+            manifest,
+        )
+        .unwrap();
+    }
+    let hubs = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    assert_eq!(hubs.notes, Vec::<String>::new());
+    let text = new_text(&hubs).to_owned();
+    let file = dx_module_bazel::ModuleFile::parse(&text).expect("module");
+    let locks: Vec<(&str, Option<&str>)> = file
+        .npm_translate_locks()
+        .expect("locks")
+        .iter()
+        .map(|hub| (hub.name, hub.pnpm_lock))
+        .collect();
+    let label = |package: &str| format!("//{package}:{lock}");
     assert_eq!(
-        planned(&hubs),
-        [hub_block(
-            "npm",
-            vec![npm_lock("npm_web_app", "//web/app")],
-            &["npm_web_app"]
-        )]
+        locks,
+        [
+            ("npm", Some(label("tools").as_str())),
+            ("npm_web", Some(label("docs").as_str())),
+            ("npm_2", Some(label("").as_str())),
+            (
+                "npm_packages__acme_web",
+                Some(label("packages/@acme/web").as_str())
+            ),
+            ("npm_web_2", Some(label("web").as_str())),
+            ("npm_web_app", Some(label("web/app").as_str())),
+            ("npm_web_app_2", Some(label("web_app").as_str())),
+        ]
     );
-    assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
-    assert!(
-        hubs.notes[0].contains("\"npm_web_app\"") && hubs.notes[0].contains("web_app"),
-        "{:?}",
-        hubs.notes
+    write(dir.path(), MODULE_FILE, &text).unwrap();
+    assert_eq!(
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan"),
+        LockHubs::default()
     );
+}
+
+#[test]
+fn an_npm_folder_is_wired_only_when_generate_takes_it() {
+    let dir = tempdir("lock_hubs_npm_folder");
+    write(dir.path(), MODULE_FILE, MODULE).unwrap();
+    write(dir.path(), "BUILD.bazel", "# gazelle:exclude left_out\n").unwrap();
+    let manifest = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+    for (folder, text) in [
+        ("web", manifest),
+        ("left_out", manifest),
+        ("fixtures/web", manifest),
+        ("bare", "{}"),
+    ] {
+        write(
+            dir.path(),
+            &format!("{folder}/{}", expand("<npm:manifest>")),
+            text,
+        )
+        .unwrap();
+    }
+    let tree = crate::SourceTree::changing(dir.path());
+    let wired = |folder: &str| wires_npm_folder(&tree, folder).expect("plan");
+    assert!(wired("web"));
+    for folder in ["", "bare", "fixtures/web", "left_out"] {
+        assert!(!wired(folder), "{folder}");
+    }
 }
 
 #[test]

@@ -1,13 +1,14 @@
 use crate::capture::{SERVER_LOG_LINES, call_deadline, call_deadline_floor, capture};
-use crate::command::{SH_TOOLCHAIN_PATH, apply_env_at, command_head, sh_toolchain_applies};
+use crate::command::{apply_env_at, command_head, sh_toolchain_applies, toolchain_bash};
 use crate::layout::HOME_DIR;
 use crate::testkit::probe_command;
 use core::time::Duration;
 use dx_path::host::Os;
+use std::env;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[test]
@@ -46,15 +47,20 @@ fn non_linux_commands_get_the_sh_toolchain_bash_and_callers_can_override_it() {
         let mut command = Command::new("/x");
         apply_env_at(Path::new("/h"), &mut command, envs, &[]);
         let (_, value) = command.get_envs().find(|&(key, _)| key == "BAZEL_SH")?;
-        value.map(|text| text.to_string_lossy().into_owned())
+        value.map(PathBuf::from)
     };
-    let toolchain =
-        sh_toolchain_applies(Os::host(), SH_TOOLCHAIN_PATH).then(|| SH_TOOLCHAIN_PATH.to_owned());
-    assert_eq!(bazel_sh(&[]), toolchain);
+    assert_eq!(bazel_sh(&[]), toolchain_bash());
     assert_eq!(
-        bazel_sh(&[("BAZEL_SH", "/mine/bash")]).as_deref(),
-        Some("/mine/bash")
+        bazel_sh(&[("BAZEL_SH", "/mine/bash")]),
+        Some(PathBuf::from("/mine/bash"))
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_commands_run_the_bash_in_the_runfiles_so_dx_downloads_none() {
+    let bash = toolchain_bash().expect("the Windows sh toolchain has a shell file");
+    assert!(bash.is_file(), "{}", bash.display());
 }
 
 fn env_of(command: &Command, key: &str) -> Option<OsString> {
@@ -77,6 +83,16 @@ fn the_command_home_is_the_slot_home_unless_the_caller_names_one() {
     apply_env_at(slot, &mut caller, &[("HOME", "caller-home")], &[]);
     assert_eq!(env_of(&caller, "HOME"), Some(OsString::from("caller-home")));
     assert_eq!(env_of(&caller, "USERPROFILE"), slot_home);
+}
+
+#[test]
+fn an_instrumented_nested_program_writes_no_profile_into_its_workspace() {
+    let mut command = Command::new("dx");
+    apply_env_at(Path::new("slot"), &mut command, &[], &[]);
+    let profile = env_of(&command, "LLVM_PROFILE_FILE");
+    let outer = env::var_os("LLVM_PROFILE_FILE");
+    let slot = Path::new("slot").join("%m.profraw").into_os_string();
+    assert_eq!(profile, outer.is_none().then_some(slot));
 }
 
 #[test]

@@ -17,6 +17,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
+const rulesDxModule = "rules_dx"
+
 type ImportSet struct {
 	Names    []string
 	Optional bool
@@ -62,11 +64,13 @@ type SingleLangSpec struct {
 	PathIdentity        bool
 	IsImportSource      func(name string) bool
 	IsTestSource        func(name string) bool
+	Places              func(name string) bool
 	IsStdLib            func(name string) bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
+	SharedNames         bool
 	Fallback            []string
 	ImplicitDeps        []string
 	Lookups             func(pkg, name string) []string
@@ -167,11 +171,20 @@ func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []r
 	})
 }
 
+func RulesDxLabel(c *config.Config, pkg, name string) label.Label {
+	if c.ModuleToApparentName != nil {
+		if repo := c.ModuleToApparentName(rulesDxModule); repo != "" {
+			return label.New(repo, pkg, name)
+		}
+	}
+	return label.New(rulesDxModule, pkg, name)
+}
+
 func loadLabel(defs string, apparentName func(string) string) string {
 	if module, rest, ok := strings.Cut(strings.TrimPrefix(defs, "@"), "//"); ok && strings.HasPrefix(defs, "@") {
 		return "@" + apparentName(module) + "//" + rest
 	}
-	return "@" + apparentName("rules_dx") + "//" + defs
+	return "@" + apparentName(rulesDxModule) + "//" + defs
 }
 
 func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
@@ -275,9 +288,11 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 			return language.GenerateResult{}
 		}
 	}
+	args.RegularFiles = l.placeable(args)
 	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
+	rememberDepended(args, l.spec.Kinds, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {
@@ -287,6 +302,20 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 		}
 	}
 	return result
+}
+
+func (l *SingleLang) placeable(args language.GenerateArgs) []string {
+	places := l.spec.Places
+	if places == nil {
+		places = func(name string) bool {
+			return l.spec.IsImportSource != nil && l.spec.IsImportSource(name) || l.spec.IsTestSource != nil && l.spec.IsTestSource(name)
+		}
+	}
+	placed := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !places(name) })
+	left := Placeable(args, l.spec.Kinds, placed)
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
+		return places(name) && !slices.Contains(left, name)
+	})
 }
 
 type discardReporter struct{ failed bool }
@@ -335,16 +364,19 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 	ResolveSingle(c, ix, r, raw, from, spec)
 }
 
+func depsAttr(info rule.KindInfo) string {
+	if len(info.ResolveAttrs) == 1 {
+		for attr := range info.ResolveAttrs {
+			return attr
+		}
+	}
+	return "deps"
+}
+
 func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.Label) ResolveSpec {
 	want := l.spec.LibraryKind
 	if slices.Contains(l.spec.ExtraKinds, r.Kind()) {
 		want = r.Kind()
-	}
-	attr := "deps"
-	if info, ok := l.spec.Kinds[want]; ok && len(info.ResolveAttrs) == 1 {
-		for a := range info.ResolveAttrs {
-			attr = a
-		}
 	}
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
@@ -357,13 +389,14 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	return ResolveSpec{
 		LanguageName:        l.spec.LanguageName,
 		WantKind:            want,
-		Attr:                attr,
+		Attr:                depsAttr(l.spec.Kinds[want]),
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Fallback:            l.spec.Fallback,
 		Implicit:            l.spec.ImplicitDeps,
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
+		SharedNames:         l.spec.SharedNames,
 		Lookups:             l.spec.Lookups,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,

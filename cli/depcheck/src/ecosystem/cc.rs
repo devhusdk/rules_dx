@@ -1,15 +1,44 @@
 use alloc::collections::BTreeMap;
+use serde_json::Value;
 use std::path::Path;
 
 use crate::toml_util::{toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError};
 
-use super::{keyed_strings, lock_json, normalize_snake};
+use super::{
+    keyed_strings, lock_json, manifest_json, manifest_section, manifest_text, normalize_snake,
+    wrong_shape,
+};
+
+pub(crate) const VCPKG: &str = "vcpkg";
+
+pub(crate) fn vcpkg_declares(path: &Path) -> Result<bool, DepcheckError> {
+    let data = manifest_json(&manifest_text(path)?)?;
+    if !data.is_object() {
+        return Err(wrong_shape("the top level", "an object"));
+    }
+    let mut declares = lists_any(&data, "")?;
+    for (name, feature) in manifest_section(&data, "features")?.into_iter().flatten() {
+        let field = format!("features.{name}");
+        if !feature.is_object() {
+            return Err(wrong_shape(&field, "an object"));
+        }
+        declares |= lists_any(feature, &format!("{field}."))?;
+    }
+    Ok(declares)
+}
+
+fn lists_any(owner: &Value, prefix: &str) -> Result<bool, DepcheckError> {
+    match owner.get("dependencies") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Array(found)) => Ok(!found.is_empty()),
+        Some(_) => Err(wrong_shape(&format!("{prefix}dependencies"), "an array")),
+    }
+}
 
 #[inline]
-pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?;
+pub fn parse_cc_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data: toml::Value = toml::from_str(text).map_err(DepcheckError::manifest_toml(text))?;
     let mut deps = BTreeMap::new();
     let items = data
         .get("dep")

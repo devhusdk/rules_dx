@@ -1,7 +1,6 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//terraform:defs.bzl", "terraform_library")
-
-exports_files(["terraform.lock.json"])
 
 terraform_library(
     name = "terraform",
@@ -14,4 +13,10 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+dx_lock_check(
+    name = "dx_terraform_providers_lock_check",
+    ecosystem = "terraform",
+    set = "dx_terraform_providers",
 )

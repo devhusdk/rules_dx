@@ -1,7 +1,8 @@
+load("@dx_crates//quality_tests:data.bzl", "all_crate_deps")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 _LINUX = only_on([
     "//core/env:linux_arm64",
@@ -51,14 +52,16 @@ rust_test(
     },
     tags = ["block-network"],
     target_compatible_with = _LINUX_X86_64,
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/commands:quality_commands",
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/adapter/markup:quality_parsers_markup",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
     ],
 )
 
@@ -70,7 +73,4 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

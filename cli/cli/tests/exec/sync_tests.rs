@@ -8,6 +8,7 @@ use dx_atomic_fs::lease::GenerationUse;
 use dx_exec_sync::{empty_env_id, empty_generated_id};
 use dx_path::state;
 use dx_setup::{ENVIRONMENTS_DIR_NAME, GENERATED_DIR_NAME, read_current_pair};
+use dx_testing::cli::graph_rule_from;
 use std::fs;
 
 #[test]
@@ -62,7 +63,7 @@ fn managed_live_empty_selection_commits_with_empty_counterparts() {
 }
 
 #[test]
-fn sync_builds_editor_files_for_sources_but_not_for_ignored_files() {
+fn sync_builds_editor_files_for_rules_but_not_for_stray_files() {
     let harness = Harness::new("sync-editor-files");
     let builds = || {
         let calls = harness.query.calls.borrow();
@@ -71,12 +72,19 @@ fn sync_builds_editor_files_for_sources_but_not_for_ignored_files() {
             .filter(|argv| argv.iter().any(|arg| arg == "build"))
             .count()
     };
-    dx_test_scratch::write_file(&harness.workspace, ".gitignore", "node_modules/\n");
-    dx_test_scratch::write_file(&harness.workspace, "node_modules/x/index.ts", "");
+    dx_test_scratch::write_file(&harness.workspace, "app/main.ts", "");
     let (code, out, err) = harness.run(&["sync"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(builds(), 0, "{err}");
-    dx_test_scratch::write_file(&harness.workspace, "app/main.ts", "");
+    dx_test_scratch::write_file(&harness.workspace, "app/BUILD.bazel", "app()\n");
+    harness.query.stand_rules(
+        0,
+        &[graph_rule_from(
+            "//app",
+            "@@rules_dx+//typescript/private:defs.bzl%ts_project",
+            &[],
+        )],
+    );
     let (code_2, out_2, err_2) = harness.run(&["sync"]);
     assert_eq!(code_2, 0i32, "{out_2}{err_2}");
     assert_eq!(builds(), 1, "{err_2}");
@@ -253,6 +261,7 @@ fn the_sync_after_a_build_keeps_the_targets_dx_sync_was_given() {
 #[test]
 fn managed_exact_expansion_query_that_cannot_start_is_operational() {
     let harness = Harness::new("managed-expand-launch");
+    harness.query.cannot_start.set(true);
     let (code, _, err) = harness.run(&["sync", "//core/codegen:result_proto"]);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("query_launch_failed"), "{err}");

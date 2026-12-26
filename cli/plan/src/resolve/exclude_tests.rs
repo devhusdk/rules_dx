@@ -144,7 +144,7 @@ fn support_query_spares_tests_suites_and_named_labels() {
     assert_eq!(
         test_support_query(&scope(&["//app/..."])).as_deref(),
         Some(
-            r#"let s = set("//app/...") in ((attr(testonly, 1, $s) except tests($s)) except kind("^test_suite rule$", $s))"#
+            r#"let s = set("//app/...") in ((attr(testonly, 1, $s) except tests($s)) except kind("^test_suite rule$", $s) except attr(tags, "[\[ ]dx-check[,\]]", $s))"#
         )
     );
     let resolved = ResolvedScope {
@@ -156,7 +156,7 @@ fn support_query_spares_tests_suites_and_named_labels() {
         test_support_query(&resolved).as_deref(),
         Some(concat!(
             r#"(let s = (set("//...") except set("//third_party/...")) in "#,
-            r#"((attr(testonly, 1, $s) except tests($s)) except kind("^test_suite rule$", $s))"#,
+            r#"((attr(testonly, 1, $s) except tests($s)) except kind("^test_suite rule$", $s) except attr(tags, "[\[ ]dx-check[,\]]", $s))"#,
             r#" except set("//app:fixture" "//third_party/x:y"))"#,
         ))
     );

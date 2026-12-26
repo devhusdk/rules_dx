@@ -1,0 +1,7 @@
+load("@rules_dx//perl:defs.bzl", "perl_library")
+
+perl_library(
+    name = "tool",
+    srcs = ["lib/Tool/Port.pm"],
+    visibility = ["//visibility:public"],
+)

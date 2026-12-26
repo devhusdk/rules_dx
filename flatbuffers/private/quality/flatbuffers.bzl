@@ -2,7 +2,7 @@
 
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
-load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
+load("//flatbuffers/private:providers.bzl", "FlatBuffersInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 

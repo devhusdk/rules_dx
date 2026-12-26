@@ -1,0 +1,19 @@
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "two_mains",
+    srcs = [
+        "__init__.py",
+        "main.py",
+        "two_mains.py",
+    ],
+    imports = [".."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "two_mains_bin",
+    imports = [".."],
+    main = "main.py",
+    deps = [":two_mains"],
+)

@@ -113,7 +113,7 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
 - `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each Windows platform has two archives: `windows_<cpu>_msvc` links the dynamic MSVC CRT, and `windows_<cpu>_msvc_static_crt` links the static CRT for builds with `static_link_msvcrt`, such as the exec tools of a Windows host. Each ships with its source bundle and licence texts and is built twice like a tool.
 - `prebuilt.yml` publishes and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names, as `inputs_sha256`, the key that the recipe's `.SOURCE` records.
-- The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned `inputs_sha256` is its own key, so a commit that changes an llvm patch builds the runtimes from source until a dispatch pins archives of the new key.
+- The key is the SHA-256 of the llvm module version, the LLVM version and the patches of the root module's `llvm.prebuilt_runtimes` tag, which the llvm extension computes. A patch that can't change the runtimes goes only in the llvm override, and `<recipe>_pin_test` fails if it does change them. The extension takes the archives only when the pinned `inputs_sha256` is its own key, so a commit that changes a patch of the tag builds the runtimes from source until a dispatch pins archives of the new key.
 
 ## Rule-set tools
 
@@ -132,9 +132,9 @@ A rule-set module (`rules_php`, `rules_lua`, `rules_qt`) builds its Rust tools w
 
 - Every redistributed asset ships the upstream licence text, and the artifact record names the licence and its source URL.
 - When upstream ships no licence file, the repo ships a checked-in copy of the notice, and a test matches it against the pinned source.
-- MPL-2.0 and BSD-3-Clause tools are redistributed unmodified.
+- MPL-2.0 and BSD-3-Clause tools are redistributed unmodified, except `ldc2`, which is built with the patches in `patches/ldc`.
 - GPL-3.0 and LGPL-3.0 tools are redistributed only with the exact source archive the binary was built from, published as an asset of the same release.
-- A tool built with patches publishes the patches with that source archive.
+- A tool built with patches publishes them: its source archive holds the patched sources, and the `rules_dx` commit that its release names holds the patch files in `patches/`.
 
 ## Tools
 
@@ -149,6 +149,7 @@ taplo | MIT | static Linux, macOS and Windows binaries | rel | rel | rel | rel
 kcov | GPL-2.0 | source only | rel | rel | no | no
 zanuda | LGPL-3.0 | source only | rel | rel | rel | no
 odoc | ISC | source only | rel | rel | rel | no
+ldc2 | BSD-3-Clause | Linux, macOS and Windows archives | rel | rel | rel | rel
 weeder | BSD-3-Clause | source only | rel | rel | rel | rel
 hlint | BSD-3-Clause | Linux x86_64 and Windows x86_64 binaries | up | rel | rel | up
 ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | up | rel | up | up
@@ -158,6 +159,7 @@ core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
 - taplo: the upstream binaries exit before they write their last log lines, so findings are lost. `patches/taplo-common` flushes each line, so every host is release-built. Gate it on `//core/quality/tools/taplo/tests:findings_test`.
 - zanuda and odoc read `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell. Both are built for the single pinned OCaml, so the binaries match the OCaml a consumer compiles with.
+- ldc2: the upstream compiler writes different ELF objects from run to run. `patches/ldc` gives each module its own target machine. Every host that LDC supports and a D toolchain runs on is release-built from `@dx_d_ldc` and the pinned `@llvm-project`, for the x86 and AArch64 targets only and without LTO, PGO, LLD, plugins and compressed debug sections. LDC has no windows_arm64 compiler, so that host runs the windows_x86_64 one. The Linux binaries link glibc dynamically, because upstream's druntime and phobos do. The upstream compiler only builds ldc2; `ldmd2`, which starts the `ldc2` beside it, druntime and phobos stay upstream's. Gate it on `//d/tests:d_compile_rebuilt_identical_test` and the D conformance tests.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
 - hlint, ormolu and nixfmt: the prebuilt recipe builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships the licence texts of the locked source archive.
 - Core Python tools: the `python-tools` job in `release-tools.yml` packs one `dx-<tool>-<python>-<host>.tar.gz` archive per tool and host: the tool's main script beside the wheels of its locked dependency closure in `uv.lock`, compiling nothing. `<python>` is the tag of `PYTHON_VERSION` in `core/modules/versions.bzl`, such as `cp312`, because native wheels load in that Python only. An archive never carries an interpreter. `dx_bundle_tool` runs every archive with the python-build-standalone interpreter of that version (`//python:interpreter`), so a consumer downloads one interpreter plus the wheels of the Python tools it runs. ansible-lint is unsupported on Windows. A consumer on a host with no archive, such as macos_x86_64, gets an unavailable stub and skips that tool.

@@ -278,6 +278,20 @@ echo 'e([2])' >> sub/BUILD
     }
 
     #[test]
+    fn a_language_that_stops_for_more_than_an_import_fails_the_count() {
+        let files = [
+            ("MODULE.bazel", "module(name = \"shop\")\n"),
+            ("cart/cart.ts", "export {};\n"),
+        ];
+        let real = |_: &std::path::Path| dx_testing::env_file("PARTIAL_GAZELLE");
+        let error = count(&files, real, &REAL_ARGS).unwrap_err();
+        assert!(
+            error.contains("typescript: cart: no tsconfig.json"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn the_hand_written_calls_are_the_first_line() {
         let count = Count {
             total: 9,

@@ -2,6 +2,7 @@ package partial
 
 import (
 	"context"
+	"slices"
 
 	"github.com/bazelbuild/bazel-gazelle/language"
 
@@ -20,4 +21,9 @@ func NewLanguage() language.Language {
 	return partialLang{common.MustAs[dispatchLanguage](dispatch.NewLanguage())}
 }
 
-func (partialLang) AfterResolvingDeps(context.Context) { common.Errors.Take() }
+func (l partialLang) AfterResolvingDeps(ctx context.Context) {
+	common.Errors.Add(slices.DeleteFunc(common.Errors.Take(), func(err common.GenerationError) bool {
+		return err.Kind == common.KindUnresolvedImport || err.Kind == common.KindAmbiguousImport
+	})...)
+	l.dispatchLanguage.AfterResolvingDeps(ctx)
+}

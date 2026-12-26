@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+
+javascript_library(
+    name = "tokenize",
+    srcs = ["tokenize.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_test(
+    name = "tokenize_test",
+    srcs = ["tokenize.test.js"],
+    data = [":tokenize"],
+    main = "tokenize.test.js",
+    runner = "node",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

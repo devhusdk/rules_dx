@@ -16,6 +16,7 @@ type JSSource struct {
 	Name      string
 	Src       string
 	Test      bool
+	NodeTest  bool
 	Entry     bool
 	Refs      []ImportRef
 	Library   string
@@ -28,6 +29,7 @@ type JSNaming struct {
 	Language    string
 	LibraryKind string
 	TestKind    string
+	NodeTypes   string
 	Exts        []string
 	ModuleName  func(src string) string
 	TargetName  func(src string) (string, error)
@@ -96,47 +98,110 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			FailManifest(rep, err)
 			return nil
 		}
+		refs := ParseSourceImportRefs(src, content, path.Join(args.Rel, path.Dir(src)))
 		sources = append(sources, JSSource{
-			Name:  name,
-			Src:   src,
-			Test:  naming.IsTest(src),
-			Entry: entry,
-			Refs:  JSImportRefs(ParseSourceImportRefs(src, content, path.Join(args.Rel, path.Dir(src)))),
+			Name:     name,
+			Src:      src,
+			Test:     naming.IsTest(src),
+			NodeTest: importsNodeTest(refs),
+			Entry:    entry,
+			Refs:     naming.resolvable(refs),
 		})
 	}
 	return sources
 }
 
-type JestTests struct {
+const (
+	nodeRunner     = "node"
+	nodeTestModule = "node:test"
+)
+
+var jestOnlyAttrs = []string{"config", "snapshots", "run_in_band", "colors", "auto_configure_reporters", "auto_configure_test_sequencer", "snapshots_ext", "quiet_snapshot_updates", "node_modules"}
+
+func ranFile(src string) string {
+	if compiled := compiledNames(src); len(compiled) > 0 {
+		return compiled[len(compiled)-1]
+	}
+	return src
+}
+
+func importsNodeTest(refs []ImportRef) bool {
+	return slices.ContainsFunc(refs, func(ref ImportRef) bool { return ref.Root == nodeTestModule })
+}
+
+func (n JSNaming) resolvable(refs []ImportRef) []ImportRef {
+	out := JSImportRefs(refs)
+	if n.NodeTypes != "" && importsNodeTest(refs) {
+		out = append(out, ImportRef{Spec: n.NodeTypes, Root: n.NodeTypes, Optional: true})
+	}
+	return out
+}
+
+func (n JSNaming) isNodeTest(args language.GenerateArgs, r *rule.Rule) bool {
+	srcs := ExprSources(args.File, r.Attr("srcs"))
+	if r.AttrString("runner") != nodeRunner || KeptAttr(r, "runner") || HasComputedSources(r) || len(srcs) != 1 {
+		return false
+	}
+	name, err := n.TargetName(srcs[0])
+	return err == nil && name == r.Name() && r.AttrString("main") == ranFile(srcs[0])
+}
+
+func (n JSNaming) LostTest(args language.GenerateArgs, r *rule.Rule) bool {
+	return n.Generates(args, r) && (r.AttrString("runner") == "" || n.isNodeTest(args, r) && !HasSourceOnDisk(args, r))
+}
+
+type JSTests struct {
 	args         language.GenerateArgs
-	kind         string
+	naming       JSNaming
 	customRunner map[string]bool
-	setup        *JestSetup
+	jest         *JestSetup
 }
 
-func NewJestTests(args language.GenerateArgs, kind string) *JestTests {
-	return &JestTests{args: args, kind: kind, customRunner: CustomRunnerTests(args.File, args.OtherGen, kind, "jest")}
+func NewJSTests(args language.GenerateArgs, naming JSNaming) *JSTests {
+	return &JSTests{args: args, naming: naming, customRunner: CustomRunnerTests(args.File, args.OtherGen, naming.TestKind, "jest")}
 }
 
-func (t *JestTests) HasCustomRunner(source JSSource) bool { return t.customRunner[source.Name] }
+func (t *JSTests) HasCustomRunner(source JSSource) bool { return t.customRunner[source.Name] }
 
-func (t *JestTests) Rule(source JSSource, languageName string, rep Reporter) (*rule.Rule, bool) {
-	if t.setup == nil {
+func (t *JSTests) Rule(source JSSource, rep Reporter) (*rule.Rule, bool) {
+	r := rule.NewRule(t.naming.TestKind, source.Name)
+	r.SetAttr("srcs", []string{source.Src})
+	if source.NodeTest && t.leaveJest(source.Name) {
+		r.SetAttr("main", ranFile(source.Src))
+		r.SetAttr("runner", nodeRunner)
+		return r, true
+	}
+	if t.jest == nil {
 		setup, err := NewJestSetup(t.args.Config, t.args.Rel)
 		if err != nil {
 			if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
 				FailManifest(rep, manifest)
 			} else {
-				rep.Fail(InPackage(t.args.Rel), "%s: %s: %s generates a jest test; %v", languageName, t.args.Rel, source.Src, err)
+				rep.Fail(InPackage(t.args.Rel), "%s: %s: %s generates a jest test; %v", t.naming.Language, t.args.Rel, source.Src, err)
 			}
 			return nil, false
 		}
-		t.setup = setup
+		t.jest = setup
 	}
-	r := rule.NewRule(t.kind, source.Name)
-	r.SetAttr("srcs", []string{source.Src})
-	t.setup.Apply(r)
+	t.jest.Apply(r)
 	return r, true
+}
+
+func (t *JSTests) leaveJest(name string) bool {
+	existing := ExistingRule(t.args.File, t.naming.TestKind, name)
+	if existing == nil {
+		return true
+	}
+	edited := NewEntries(t.args, nil).EditedAttrs(existing)
+	if existing.Attr("runner") != nil || slices.ContainsFunc(edited, func(attr string) bool { return slices.Contains(jestOnlyAttrs, attr) }) {
+		return false
+	}
+	for _, attr := range append([]string{"node_options"}, jestOnlyAttrs...) {
+		if !slices.Contains(edited, attr) {
+			existing.DelAttr(attr)
+		}
+	}
+	return true
 }
 
 func AddNpmPackage(result language.GenerateResult, kind, name string, libraries []string) language.GenerateResult {

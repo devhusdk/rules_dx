@@ -13,7 +13,6 @@ rust_library(
         "src/lib.rs",
     ],
     deps = [
-        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/docs_serve:dx_docs_serve",
@@ -33,7 +32,6 @@ rust_test(
     name = "dx_exec_docs_test",
     crate = ":dx_exec_docs",
     deps = [
-        "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/docs_serve:dx_docs_serve",

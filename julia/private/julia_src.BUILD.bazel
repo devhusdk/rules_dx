@@ -16,9 +16,11 @@ _MARCH = select({
 _CPPFLAGS = [
     "-DJULIA_HAS_IFUNC_SUPPORT=1",
     "-DJULIA_NUM_THREADS=1",
-    "-DJL_USE_INTEL_JITEVENTS",
     "-DJL_USE_PERF_JITEVENTS",
-]
+] + select({
+    "@platforms//cpu:x86_64": ["-DJL_USE_INTEL_JITEVENTS"],
+    "//conditions:default": [],
+})
 
 _C_SHIPFLAGS = _CPPFLAGS + [
     "-std=gnu11",
@@ -46,6 +48,24 @@ _WARNINGS = [
     "-Wno-strict-aliasing",
     "-Wpointer-arith",
     "-Wundef",
+]
+
+[
+    alias(
+        name = name,
+        actual = select({
+            "@platforms//cpu:aarch64": "@julia_src_{}_aarch64//:{}".format(repo, target),
+            "//conditions:default": "@julia_src_{}//:{}".format(repo, target),
+        }),
+    )
+    for name, repo, target in [
+        ("libllvm_headers", "libllvm", "headers"),
+        ("libllvm_support", "libllvm", "support"),
+        ("libunwind_headers", "libunwind", "headers"),
+        ("libuv", "libuv", "libuv"),
+        ("libuv_headers", "libuv", "headers"),
+        ("zstd_headers", "zstd", "headers"),
+    ]
 ]
 
 julia_src_gen(
@@ -91,7 +111,7 @@ cc_library(
     hdrs = glob(["src/support/*.h"]),
     includes = ["src/support"],
     textual_hdrs = glob(["src/support/*.inc"]) + ["src/support/MurmurHash3.c"],
-    deps = ["@julia_src_libuv//:headers"],
+    deps = [":libuv_headers"],
 )
 
 cc_library(
@@ -156,10 +176,8 @@ cc_binary(
     ],
     deps = [
         ":flisp_lib",
-    ] + select({
-        "@platforms//cpu:arm64": ["@julia_src_libuv_aarch64//:libuv"],
-        "//conditions:default": ["@julia_src_libuv//:libuv"],
-    }),
+        ":libuv",
+    ],
 )
 
 julia_src_gen(
@@ -322,13 +340,14 @@ _RUNTIME_FLAGS = [
     "-fno-common",
     "-Wno-comment",
     "-D_GNU_SOURCE",
-    "-DJL_BUILD_ARCH='\"x86_64\"'",
     "-DJL_BUILD_UNAME='\"Linux\"'",
     "-DJL_SYSTEM_IMAGE_PATH='\"../lib/julia/sys.so\"'",
-    "-DJL_LIBJULIA_SONAME='\"libjulia.so.1\"'",
     "-DLLVM_SHLIB",
     "-fPIC",
-]
+] + select({
+    "@platforms//cpu:aarch64": ["-DJL_BUILD_ARCH='\"aarch64\"'"],
+    "@platforms//cpu:x86_64": ["-DJL_BUILD_ARCH='\"x86_64\"'"],
+})
 
 cc_library(
     name = "runtime_headers",
@@ -363,12 +382,12 @@ cc_library(
     ],
     deps = [
         ":flisp_lib",
+        ":libllvm_headers",
+        ":libunwind_headers",
+        ":libuv_headers",
         ":runtime_headers",
         ":support",
-        "@julia_src_libllvm//:headers",
-        "@julia_src_libunwind//:headers",
-        "@julia_src_libuv//:headers",
-        "@julia_src_zstd//:headers",
+        ":zstd_headers",
     ],
     alwayslink = True,
 )
@@ -378,11 +397,11 @@ cc_library(
     srcs = ["src/{}.cpp".format(s) for s in _RUNTIME_CXX_SRCS],
     copts = _CXX_SHIPFLAGS + _RUNTIME_FLAGS + ["-DJL_LIBRARY_EXPORTS_INTERNAL"],
     deps = [
+        ":libllvm_support",
+        ":libunwind_headers",
+        ":libuv_headers",
         ":runtime_headers",
         ":support",
-        "@julia_src_libllvm//:headers",
-        "@julia_src_libunwind//:headers",
-        "@julia_src_libuv//:headers",
     ],
     alwayslink = True,
 )
@@ -391,11 +410,10 @@ cc_library(
     name = "libjulia_internal_objects",
     deps = [
         ":flisp_lib",
+        ":libuv",
         ":runtime_c",
         ":runtime_cxx",
         ":support",
-        "@julia_src_libllvm//:support",
-        "@julia_src_libuv//:libuv",
         "@julia_src_utf8proc//:utf8proc",
     ],
 )
@@ -413,12 +431,12 @@ cc_library(
         "src/intrinsics.cpp",
     ],
     deps = [
+        ":libllvm_headers",
+        ":libunwind_headers",
+        ":libuv_headers",
         ":runtime_headers",
         ":support_headers",
-        "@julia_src_libllvm//:headers",
-        "@julia_src_libunwind//:headers",
-        "@julia_src_libuv//:headers",
-        "@julia_src_zstd//:headers",
+        ":zstd_headers",
     ],
     alwayslink = True,
 )

@@ -15,11 +15,15 @@ go_library(
     warnings_as_errors = False,
 )
 
-failure_test(
-    name = "library_fails_test",
-    expected_failure_substring = "//go/tests/fixtures/warnings:warnings: warnings_as_errors works only with cgo = True",
-    target = ":warnings",
-)
+[failure_test(
+    name = name,
+    expected_failure_substring = substring,
+    target = target,
+) for name, (target, substring) in {
+    "binary_fails_test": (":main", "//go/tests/fixtures/warnings:main: warnings_as_errors works only with cgo = True"),
+    "library_fails_test": (":warnings", "//go/tests/fixtures/warnings:warnings: warnings_as_errors works only with cgo = True"),
+    "test_fails_test": (":warnings_test", "//go/tests/fixtures/warnings:warnings_test: warnings_as_errors works only with cgo = True"),
+}.items()]
 
 go_binary(
     name = "main",
@@ -28,23 +32,11 @@ go_binary(
     warnings_as_errors = True,
 )
 
-failure_test(
-    name = "binary_fails_test",
-    expected_failure_substring = "//go/tests/fixtures/warnings:main: warnings_as_errors works only with cgo = True",
-    target = ":main",
-)
-
 go_test(
     name = "warnings_test",
     srcs = ["warnings_test.go"],
     tags = ["manual"],
     warnings_as_errors = True,
-)
-
-failure_test(
-    name = "test_fails_test",
-    expected_failure_substring = "//go/tests/fixtures/warnings:warnings_test: warnings_as_errors works only with cgo = True",
-    target = ":warnings_test",
 )
 
 real_source_target(

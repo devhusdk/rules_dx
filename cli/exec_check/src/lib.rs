@@ -786,6 +786,7 @@ fn execute_test_phase(
             FinishedTests {
                 bep: tests.events.path(),
                 code: tests.code,
+                foreign: &tests.foreign,
                 started: tests.started,
                 stopped: tests.stopped,
             },

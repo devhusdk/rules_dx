@@ -19,6 +19,7 @@ use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
 struct Staged {
     build_deps: BTreeMap<BuildDepKey, Option<Insert>>,
     changes: Vec<FileChange>,
+    checked: Checked,
     digests: Vec<(String, [u8; 32])>,
     initial: Vec<DiagnosticEvent>,
     originals: Vec<(String, [u8; 32])>,
@@ -94,15 +95,20 @@ impl Unstable {
 
 pub(crate) type SkipNotes = BTreeMap<String, BTreeSet<String>>;
 
+pub(crate) type Checked = BTreeSet<(String, String)>;
+
 pub(crate) struct Collected {
     pub changes: Vec<FileChange>,
+    pub checked: Checked,
     pub complete: bool,
     pub conflicts: Vec<Conflict>,
+    pub filtered: BTreeSet<String>,
     pub initial: Vec<DiagnosticEvent>,
     pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
     pub quiet: BTreeSet<String>,
     pub skip_notes: SkipNotes,
+    pub skipped: Vec<(Option<String>, dx_bep::EventGap)>,
     pub targets: BTreeSet<String>,
     pub terminal: Vec<DiagnosticEvent>,
     pub terminal_digests: BTreeMap<String, [u8; 32]>,
@@ -122,8 +128,10 @@ impl Collected {
                 self.changes.push(change);
             }
         }
+        self.checked.extend(other.checked);
         self.complete = self.complete && other.complete;
         self.conflicts.extend(other.conflicts);
+        self.filtered.extend(other.filtered);
         fold_diagnostics(&mut self.initial, other.initial);
         for (path, digest) in other.original_digests {
             let _unused12 = self.original_digests.entry(path).or_insert(digest);
@@ -137,6 +145,7 @@ impl Collected {
         for (label, notes) in other.skip_notes {
             self.skip_notes.entry(label).or_default().extend(notes);
         }
+        self.skipped.extend(other.skipped);
         self.targets.extend(other.targets);
         fold_diagnostics(&mut self.terminal, other.terminal);
         for (path, digest) in other.terminal_digests {
@@ -290,6 +299,12 @@ fn stage_result(result: &proto::QualityResult, files: &mut BuildFiles<'_>) -> Op
     let mut staged = Staged::default();
     for stage in &result.stages {
         staged.tools.push(stage.tool_id.clone());
+        staged.checked.extend(
+            stage
+                .source_paths
+                .iter()
+                .map(|path| (stage.tool_id.clone(), path.clone())),
+        );
     }
     if let Some(convergence) = quality_result::unstable(result.convergence) {
         staged.unstable.push(Unstable {
@@ -590,17 +605,6 @@ fn whole_edit(before: &[u8], after: &[u8]) -> Option<(u64, u64, String)> {
     Some((prefix as u64, (before.len() - suffix) as u64, middle))
 }
 
-pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String>> {
-    let map: BTreeMap<String, String> = serde_json::from_slice(json).ok()?;
-    let mut inverted = BTreeMap::new();
-    for (apparent, canonical) in map {
-        if !apparent.is_empty() && !canonical.is_empty() {
-            let _unused9 = inverted.entry(canonical).or_insert(apparent);
-        }
-    }
-    Some(inverted)
-}
-
 fn name_external_repos(
     keys: &mut BTreeMap<BuildDepKey, Option<Insert>>,
     repo_mapping: RepoMapping<'_>,
@@ -631,6 +635,24 @@ fn account_problems(account: &dx_bep::OutputAccount) -> Vec<String> {
         problems.push("build events ended before Bazel's last event".to_owned());
     }
     problems
+}
+
+fn skipped_checks(
+    gaps: Vec<dx_bep::EventGap>,
+    foreign: &dx_bep::Foreign,
+) -> Vec<(Option<String>, dx_bep::EventGap)> {
+    let owners: BTreeSet<&String> = foreign.owners.values().collect();
+    gaps.into_iter()
+        .filter(|gap| {
+            gap.is_skipped()
+                && gap.aspect.is_none()
+                && gap
+                    .label
+                    .as_ref()
+                    .is_some_and(|label| owners.contains(label))
+        })
+        .map(|gap| (None, gap))
+        .collect()
 }
 
 fn label_origins(staged: &mut Staged, target: &dx_bep::TargetOutput) {
@@ -705,6 +727,7 @@ pub(crate) fn collect_results(
 ) -> Result<Collected, dx_error::DxError> {
     let account = own_account(events, group, workspace, foreign)?;
     let mut tools = BTreeSet::new();
+    let mut checked = Checked::new();
     let mut initial = Vec::new();
     let mut producers = Vec::new();
     let mut originals: BTreeMap<String, Option<[u8; 32]>> = BTreeMap::new();
@@ -747,6 +770,7 @@ pub(crate) fn collect_results(
         for mut staged in parts {
             label_origins(&mut staged, target);
             tools.extend(staged.tools.iter().cloned());
+            checked.extend(staged.checked);
             for mut item in staged.unstable {
                 item.label.clone_from(&target.label);
                 item.configuration.clone_from(&target.configuration);
@@ -794,6 +818,7 @@ pub(crate) fn collect_results(
         &mut terminal_digests,
     );
     Ok(Collected {
+        checked,
         tools: tools.into_iter().collect(),
         targets: reported,
         initial,
@@ -805,11 +830,18 @@ pub(crate) fn collect_results(
             .filter_map(|(path, digest)| Some((path, digest?)))
             .collect(),
         conflicts: reconciled.conflicts,
+        filtered: foreign
+            .owners
+            .iter()
+            .filter(|(check, _)| events.filtered_out(check))
+            .map(|(_, owner)| owner.clone())
+            .collect(),
         unstable,
         complete: complete && problems.is_empty(),
         problems,
         quiet,
         skip_notes: BTreeMap::new(),
+        skipped: skipped_checks(account.gaps, foreign),
         unrecognized: Unrecognized::new(),
     })
 }

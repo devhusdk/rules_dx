@@ -195,7 +195,9 @@ struct VersionSpan {
     start: usize,
 }
 
-fn compare_go_versions(left: &str, right: &str) -> Ordering {
+#[inline]
+#[must_use]
+pub fn compare_go_versions(left: &str, right: &str) -> Ordering {
     match (parse_go_version(left), parse_go_version(right)) {
         (None, None) => left.cmp(right),
         (None, Some(_)) => Ordering::Less,
@@ -689,6 +691,25 @@ fn unquote(token: &str) -> String {
         }
     }
     token.to_owned()
+}
+
+#[must_use]
+#[inline]
+pub fn repository_name(module: &str) -> String {
+    let (host, rest) = module.split_once('/').unwrap_or((module, ""));
+    let mut parts: Vec<&str> = host.rsplit('.').collect();
+    parts.extend(rest.split_terminator('/'));
+    parts
+        .join("_")
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                ch.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 #[must_use]

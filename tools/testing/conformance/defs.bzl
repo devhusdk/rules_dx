@@ -15,6 +15,7 @@ load("//core/testing:config_subject.bzl", "config_results", "config_subject_rule
 load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+load(":build_tools.bzl", "build_tools_test")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
 
@@ -580,12 +581,13 @@ def empty_error(empty, runs):
         return "empty is set but empty_test is pending or not applicable"
     return ""
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, build_tools = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language.
 
     empty holds the subject, a test target that loads its framework and has no test case, the args to run it with, and the text it prints when that differs from EMPTY_TEXT.
     identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
     tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
+    build_tools maps each quality tool that a build of the binary, the passing test or an identical target reaches to the reason.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
     """
     if lang not in LANGS:
@@ -594,6 +596,9 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         fail("%s: every test is pending on every platform; remove the `*` lines" % lang)
     if not covered_source and "coverage_test" not in not_applicable:
         fail("%s: covered_source is required unless coverage_test is not applicable" % lang)
+    for tool, reason in build_tools.items():
+        if not reason:
+            fail("%s: build_tools %r needs a reason" % (lang, tool))
     if lock:
         for key in ["ecosystem", "package", "manifest", "lockfile", "stale"]:
             if key not in lock:
@@ -660,6 +665,13 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         testonly = True,
         target_compatible_with = _compatible_with(lang, "cross_test", not_applicable) + cross_tests_compatible_with(runner = None),
         visibility = ["//visibility:private"],
+    )
+    build_tools_test(
+        name = prefix + "build_tools_test",
+        size = "small",
+        expected = sorted(build_tools),
+        subjects = [binary, passing_test] + identical.get("targets", []),
+        tools = LANGS[lang]["tools"],
     )
     runs = {
         "build_test": (binary, "build", expected),

@@ -2,9 +2,15 @@ package dispatch
 
 import (
 	"maps"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
+	"github.com/bazelbuild/bazel-gazelle/rule"
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -858,6 +864,13 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a test goes with its file", lang: "fortran",
+			steps: []fixture.Step{
+				{Write: files{"demo.f90": "module demo\nend module demo\n", "demo_test.f90": "program t\nuse demo\nend program t\n"}, Want: files{"demo": "fortran_library", "demo_test.srcs": `["demo_test.f90"]`}},
+				{Remove: []string{"demo_test.f90"}, Want: files{"demo": "fortran_library", "demo_test": ""}},
+			},
+		},
+		{
 			name: "a changed test outlives its file", lang: "zig",
 			build: "zig_test(\n    name = \"demo_test\",\n    size = \"large\",\n    main = \"demo_test.zig\",\n)\n",
 			steps: []fixture.Step{{Want: files{"demo_test": "zig_test"}}},
@@ -934,6 +947,30 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a library that turns into a program gives up its name", lang: "go",
+			steps: []fixture.Step{
+				{Write: files{"demo.go": "package demo\n"}, Want: files{"demo": "go_library"}},
+				{Write: files{"demo.go": "package main\n\nfunc main() {}\n"}, Want: files{"demo": "go_binary"}},
+				{Want: files{"demo": "go_binary"}},
+			},
+		},
+		{
+			name: "a test that turns into a program gives up its name", lang: "rust",
+			steps: []fixture.Step{
+				{Write: files{"src/lib.rs": "pub fn f() {}\n", "tests/api.rs": check, "Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"}, Want: files{"api_test": "rust_test"}},
+				{Write: files{"src/bin/api_test.rs": "fn main() {}\n"}, Remove: []string{"tests/api.rs"}, Want: files{"api_test": "rust_binary"}},
+				{Want: files{"api_test": "rust_binary"}},
+			},
+		},
+		{
+			name: "a rule without sources gives up its name", lang: "cc",
+			build: "cc_library(\n    name = \"demo_bin\",\n    srcs = [\"old.cc\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"demo.cc": "int main() { return 0; }\n", "lib.cc": "int f() { return 1; }\n"}, Want: files{"demo": "cc_library", "demo_bin": "cc_binary"}},
+				{Want: files{"demo": "cc_library", "demo_bin": "cc_binary"}},
+			},
+		},
+		{
 			name: "a module goes with its .psm1, not with its scripts", lang: "powershell",
 			steps: []fixture.Step{
 				{Write: files{"Demo.psm1": ". $PSScriptRoot/Private.ps1\n", "Private.ps1": "function f {}\n"}, Want: files{"demo.srcs": `["Demo.psm1","Private.ps1"]`}},
@@ -969,6 +1006,53 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
 			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
 		})
+	}
+}
+
+func TestRuleOfALaterLanguageGivesUpItsName(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tool")
+	fixture.WriteAll(t, dir, map[string]string{"lib.cc": "int f() { return 1; }\n", "tool.cc": "int main() { return 0; }\n"})
+	build := "python_library(\n    name = \"tool_bin\",\n    srcs = [\"old.py\"],\n)\n"
+	for i, want := range []map[string]string{
+		{"tool": "cc_library"},
+		{"tool": "cc_library", "tool_bin": "cc_binary"},
+		{"tool": "cc_library", "tool_bin": "cc_binary"},
+	} {
+		file, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "tool", []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args := language.GenerateArgs{
+			Config:       &config.Config{RepoRoot: filepath.Dir(dir), RepoName: "demo_repo", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}},
+			Dir:          dir,
+			Rel:          "tool",
+			File:         file,
+			RegularFiles: []string{"BUILD.bazel", "lib.cc", "tool.cc"},
+		}
+		kinds := map[string]rule.KindInfo{}
+		common.TakeNamesTaken()
+		for _, name := range []string{"cc", "python"} {
+			lang := composedByName()[name]()
+			result := lang.GenerateRules(args)
+			if got := fixture.Refusals(t, lang); len(got) != 0 {
+				t.Fatalf("run %d: %s: refusals = %#v, want none", i, name, got)
+			}
+			maps.Copy(kinds, lang.Kinds())
+			args.OtherGen = append(args.OtherGen, result.Gen...)
+			args.OtherEmpty = append(args.OtherEmpty, result.Empty...)
+		}
+		if notices := common.TakeNamesTaken(); (len(notices) == 1) != (i == 0) {
+			t.Errorf("run %d: notices = %+v, want one in the first run only", i, notices)
+		}
+		merger.MergeFile(file, args.OtherEmpty, args.OtherGen, merger.PreResolve, kinds, nil)
+		got := map[string]string{}
+		for _, r := range file.Rules {
+			got[r.Name()] = r.Kind()
+		}
+		build = string(file.Format())
+		if !maps.Equal(got, want) {
+			t.Errorf("run %d: rules = %v, want %v in\n%s", i, got, want, build)
+		}
 	}
 }
 

@@ -424,10 +424,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 
 	trees := make(map[string]map[string]*FileFacts)
 	owners := make(map[string]sourceOwner)
-	for _, root := range append(append([]string{}, roots.LibRoot, roots.BinRoot), roots.TestRoots...) {
-		if root == "" {
-			continue
-		}
+	for _, root := range roots.all() {
 		tree, loadErr := sources.load(root, exists)
 		if loadErr != nil {
 			l.fail(common.InPackage(args.Rel), "%v", loadErr)
@@ -464,16 +461,22 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			result.Imports = append(result.Imports, sourceOnlyTestImports(tree, split))
 		}
 	}
-	if shape.BinTarget != "" {
-		tree := trees[roots.BinRoot]
+	for _, bin := range shape.Binaries {
+		tree := trees[bin.Root]
 		split := hasTestOnly(tree)
-		r := crateRule(binaryKind, shape.BinTarget, shape.Name, roots.BinRoot, tree, args.Rel, split)
-		result.Gen = append(result.Gen, r)
+		gen := []*rule.Rule{crateRule(binaryKind, bin.Name, bin.Crate, bin.Root, tree, args.Rel, split)}
 		result.Imports = append(result.Imports, importsFor(tree))
-		if needsUnitTest(args, r, tree) {
-			result.Gen = append(result.Gen, unitTestRule(common.UnitTestName(shape.BinTarget), shape.BinTarget, shape.Name, roots.BinRoot, tree, args.Rel, split))
+		if needsUnitTest(args, gen[0], tree) {
+			gen = append(gen, unitTestRule(bin.Test, bin.Name, bin.Crate, bin.Root, tree, args.Rel, split))
 			result.Imports = append(result.Imports, sourceOnlyTestImports(tree, split))
 		}
+		gen[0].SetPrivateAttr(derivedNameAttr, true)
+		if bin.Found {
+			for _, r := range gen {
+				r.SetPrivateAttr(yieldingAttr, true)
+			}
+		}
+		result.Gen = append(result.Gen, gen...)
 	}
 	for _, test := range append(shape.Tests, packageTests...) {
 		if !mayHoldTests(trees[test.Root]) {
@@ -500,6 +503,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
 	result, held := yieldToHandwritten(args.Config, args.File, result)
+	result = holdersFirst(args.File, result)
 	names := adoptExistingNames(args, edition, result.Gen)
 	crates, err := l.packageCrates(args)
 	if err != nil {
@@ -571,7 +575,9 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 	}
 	setCoverageLib(args.Config, args.File, result.Gen)
 	common.MarkFixtureTestonly(args, result.Gen...)
-	err = common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
+	left := withoutStale(args, walked, edition, names, result.Gen)
+	result = yieldBinaries(args, left, result)
+	err = common.CheckClaims(left.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
 	if err == nil {
 		err = checkDerivedNames(args, result.Gen)
 	}
@@ -608,6 +614,41 @@ func yieldToHandwritten(c *config.Config, file *rule.File, result language.Gener
 		kept.Imports = append(kept.Imports, result.Imports[i])
 	}
 	return kept, held
+}
+
+func holdersFirst(file *rule.File, result language.GenerateResult) language.GenerateResult {
+	subjects := testSubjects(result.Gen)
+	holds := func(r *rule.Rule) bool {
+		existing := common.ExistingRule(file, r.Kind(), r.Name())
+		return r.Kind() == binaryKind && existing != nil && hasCrateRoot(file.Pkg, existing, r.AttrString("crate_root"))
+	}
+	ordered := language.GenerateResult{Empty: result.Empty}
+	for _, first := range []bool{true, false} {
+		for i, r := range result.Gen {
+			subject := r
+			if of := subjects[r]; of != nil {
+				subject = of
+			}
+			if holds(subject) == first {
+				ordered.Gen = append(ordered.Gen, r)
+				ordered.Imports = append(ordered.Imports, result.Imports[i])
+			}
+		}
+	}
+	return ordered
+}
+
+func testSubjects(gen []*rule.Rule) map[*rule.Rule]*rule.Rule {
+	subjects := make(map[*rule.Rule]*rule.Rule)
+	named := make(map[string]*rule.Rule, len(gen))
+	for _, r := range gen {
+		if r.Kind() != testKind {
+			named[r.Name()] = r
+		} else if subject := named[unitTestOf(r)]; subject != nil {
+			subjects[r] = subject
+		}
+	}
+	return subjects
 }
 
 func yields(c *config.Config, file *rule.File, r *rule.Rule, subjects []string, held map[*rule.Rule]bool) bool {
@@ -697,6 +738,7 @@ func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.
 	if file == nil {
 		return result
 	}
+	subjects := testSubjects(gen)
 	taken := make(map[string]bool, len(gen))
 	generated := make(map[*rule.Rule]string, len(gen))
 	for _, r := range gen {
@@ -733,7 +775,6 @@ func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.
 		r.SetName(found.Name())
 		return true
 	}
-	crates := make(map[string]*rule.Rule, len(gen))
 	for _, r := range gen {
 		if r.Kind() == testKind {
 			continue
@@ -743,22 +784,20 @@ func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.
 		if old := generated[r]; r.Name() != old {
 			result.renamed[old] = r.Name()
 		}
-		crates[r.Name()] = r
 	}
 	for _, r := range gen {
 		if r.Kind() != testKind {
 			continue
 		}
-		of := unitTestOf(r)
-		if to, ok := result.renamed[of]; ok {
-			of = to
+		of, crate := unitTestOf(r), subjects[r]
+		if crate != nil && crate.Name() != of {
+			of = crate.Name()
 			r.SetPrivateAttr(unitTestOfAttr, of)
 			if r.Attr("crate") != nil {
 				r.SetAttr("crate", ":"+of)
 			}
 		}
 		root := r.AttrString("crate_root")
-		crate := crates[of]
 		byRoot := func(existing *rule.Rule) bool { return hasCrateRoot(file.Pkg, existing, root) }
 		byCrate := func(existing *rule.Rule) bool {
 			return existing.AttrString("crate_root") == "" && isSiblingLabel(args.Config, file.Pkg, existing.AttrString("crate"), of)
@@ -789,7 +828,7 @@ func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.
 		if r.Name() == generated[r] {
 			continue
 		}
-		for _, rival := range rivalRules(args.Config, file, r, crates[unitTestOf(r)]) {
+		for _, rival := range rivalRules(args.Config, file, r, subjects[r]) {
 			result.rivals[rival] = true
 		}
 	}
@@ -951,14 +990,33 @@ func ownedByAncestorCrate(c *config.Config, rel string) bool {
 		return false
 	}
 	for dir := range common.Parents(rel) {
-		for _, marker := range []string{cargoManifestFile, "src/lib.rs", "src/main.rs"} {
-			if common.IsFile(c, path.Join(dir, marker)) {
-				return true
-			}
+		if common.IsFile(c, path.Join(dir, cargoManifestFile)) || inSourceOnlyCrate(c, dir, rel) {
+			return true
 		}
 		if common.HasBuildFile(c, dir) {
 			return false
 		}
 	}
 	return false
+}
+
+func inSourceOnlyCrate(c *config.Config, dir, rel string) bool {
+	if !common.IsFile(c, path.Join(dir, "src/lib.rs")) && !common.IsFile(c, path.Join(dir, "src/main.rs")) && !hasFoundBinary(c, dir) {
+		return false
+	}
+	top, _, _ := strings.Cut(relativeTo(dir, rel), "/")
+	refs := fileRefsIn(c, dir)
+	return top == "src" || top == cargoRootDirs[testKind] || usedFromOutside(refs.modules, rel) || usedFromOutside(refs.includes, rel)
+}
+
+func hasFoundBinary(c *config.Config, dir string) bool {
+	return common.Cached(c, "rust-found-binary", dir, func() bool {
+		bins := path.Join(dir, cargoRootDirs[binaryKind])
+		if !common.Exists(c, bins) || common.HasBuildFile(c, path.Dir(bins)) || common.HasBuildFile(c, bins) {
+			return false
+		}
+		files, err := sourceFiles(c, bins, func(func(string) bool) bool { return false })
+		visible := slices.DeleteFunc(files, func(name string) bool { return common.Excluded(c, name) })
+		return err == nil && len(rootsIn(dir, cargoRootDirs[binaryKind], visible)) > 0
+	})
 }

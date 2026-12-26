@@ -206,9 +206,15 @@ func TestImportsIndexAutoloadLabels(t *testing.T) {
 
 func resolveImports(t *testing.T, names []string) (*phpLang, *rule.Rule) {
 	t.Helper()
+	return resolveRenamed(t, names, nil)
+}
+
+func resolveRenamed(t *testing.T, names []string, apparentName func(string) string) (*phpLang, *rule.Rule) {
+	t.Helper()
 	lang := common.MustAs[*phpLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
+	cfg.ModuleToApparentName = apparentName
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	r := rule.NewRule(LibraryKind, "app")
 	lang.Resolve(cfg, index, nil, r, common.WrapImportSet(names), label.New("", "app", "app"))
@@ -233,12 +239,14 @@ func TestResolveDoesNotTreatNamespacedNamesAsBuiltins(t *testing.T) {
 }
 
 func TestResolveMapsRunfilesClassToRulesDx(t *testing.T) {
-	lang, r := resolveImports(t, []string{"Bazel\\Runfiles\\Runfiles"})
-	if lang.Failed() {
-		t.Fatalf("runfiles import was reported: %v", lang.Errors())
-	}
-	if deps := r.AttrStrings("deps"); len(deps) != 1 || deps[0] != "@rules_dx//php:runfiles" {
-		t.Errorf("deps = %v, want [@rules_dx//php:runfiles]", deps)
+	for repo, apparentName := range fixture.RulesDxNames() {
+		lang, r := resolveRenamed(t, []string{"Bazel\\Runfiles\\Runfiles"}, apparentName)
+		if lang.Failed() {
+			t.Fatalf("runfiles import was reported: %v", lang.Errors())
+		}
+		if deps, want := r.AttrStrings("deps"), "@"+repo+"//php:runfiles"; len(deps) != 1 || deps[0] != want {
+			t.Errorf("deps = %v, want [%s]", deps, want)
+		}
 	}
 }
 

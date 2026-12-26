@@ -5,11 +5,11 @@ load("@dx_crates//dx_deploy_tools:data.bzl", "all_crate_deps")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_library")
+load("//python:defs.bzl", "python_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -179,12 +179,14 @@ rust_library(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "deploy_tool",
-    args_as = "named",
-    entry = "dx_deploy_tools::deploy_tool_main",
-    lib = ":dx_deploy_tools",
-    stderr = "deploy_tool: DX_DEPLOY_CONFIG not set",
+    srcs = ["src/bin/deploy_tool.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_deploy_tools",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 binary_exit_test(
@@ -295,44 +297,54 @@ rust_test(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "archiver",
-    args_as = "named",
-    entry = "dx_deploy_tools::entry::archiver",
-    lib = ":dx_deploy_tools",
-    stderr = "usage: archiver",
+    srcs = ["src/bin/archiver.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_deploy_tools",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "cloudflare_verify",
-    args_as = "named",
-    entry = "dx_deploy_tools::cloudflare_pages_verify_main",
-    lib = ":dx_deploy_tools",
-    stderr = "usage: cloudflare_verify",
+    srcs = ["src/bin/cloudflare_verify.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_deploy_tools",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "hasher",
-    args_as = "named",
-    entry = "dx_deploy_tools::entry::hasher",
-    lib = ":dx_deploy_tools",
-    stderr = "usage: hasher",
+    srcs = ["src/bin/hasher.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_deploy_tools",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "npm_packer",
-    args_as = "named",
-    entry = "dx_deploy_tools::npm_pack_main",
-    lib = ":dx_deploy_tools",
-    stderr = "usage: npm_pack",
+    srcs = ["src/bin/npm_packer.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_deploy_tools",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "size_checker",
-    args_as = "named",
-    entry = "dx_deploy_tools::entry::size_checker",
-    lib = ":dx_deploy_tools",
-    stderr = "usage: size_checker",
+    srcs = ["src/bin/size_checker.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_deploy_tools",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(
@@ -1126,12 +1138,13 @@ pypi_deploy(
     wheel = ":pypi_demo_wheel",
 )
 
-filegroup(
+python_library(
     name = "pypi_probe_srcs",
     srcs = [
         "pypi_probe/dx_pypi_probe/__init__.py",
         "pypi_probe/dx_pypi_probe/__main__.py",
     ],
+    imports = ["pypi_probe"],
 )
 
 py_wheel_rule(
@@ -2009,15 +2022,6 @@ real_source_target(
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-real_source_target(
-    name = "corpus_python",
-    python_srcs = [
-        "pypi_probe/dx_pypi_probe/__init__.py",
-        "pypi_probe/dx_pypi_probe/__main__.py",
-    ],
-    tags = ["corpus"],
 )
 
 module_srcs(name = "module_srcs")

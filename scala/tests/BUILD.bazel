@@ -8,6 +8,7 @@ load("//scala/private/toolchain:config_extension.bzl", "scala_version_error")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":scalac_check_tests.bzl", "scalac_check_scalatest_test", "scalac_check_version_test")
+load(":skip_notes_tests.bzl", "scala_skip_notes_tests")
 load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_unused_not_downgraded_tests", "scala_version_resolves_tests")
 
 _ON = {"warnings_as_errors": True}
@@ -120,6 +121,11 @@ dx_wrapper_contract_tests(
     ],
 )
 
+scala_skip_notes_tests(
+    name = "skip_notes_test",
+    size = "small",
+)
+
 test_suite(
     name = "fixture_tests",
     testonly = True,
@@ -195,6 +201,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "scalac_check_tests.bzl",
+        "skip_notes_tests.bzl",
         "toolchain_tests.bzl",
         "scala_aspects.bzl",
     ],

@@ -41,7 +41,7 @@ pub enum SyncError {
     #[error(transparent)]
     Module(#[from] PathIoError),
     #[error("{0}")]
-    Settings(DxError),
+    ModuleFile(DxError),
 }
 
 impl SyncError {
@@ -51,7 +51,7 @@ impl SyncError {
         let place = match self {
             Self::Generate(problem) => return problem.into(),
             Self::Io { ref path, .. } => Location::within(root, path),
-            Self::Settings(problem) => return problem,
+            Self::ModuleFile(problem) => return problem,
             Self::Module(ref error) => Location::within(root, error.path()),
         };
         DxError::failure(self.to_string()).with_location(Some(place))
@@ -93,9 +93,10 @@ impl Tree<'_> {
 
     fn repo(&self) -> Result<String, SyncError> {
         match self.planned_module() {
-            Some(text) => Ok(dx_module_bazel::rules_dx_repo_of(text)),
-            None => Ok(dx_module_bazel::rules_dx_repo(self.root)?),
+            Some(text) => dx_module_bazel::rules_dx_repo_of(text),
+            None => dx_module_bazel::rules_dx_repo(self.root),
         }
+        .map_err(SyncError::ModuleFile)
     }
 
     fn settings(&self) -> Result<Settings, SyncError> {
@@ -103,7 +104,7 @@ impl Tree<'_> {
             Some(text) => dx_settings::parse(text),
             None => dx_settings::load(self.root),
         }
-        .map_err(SyncError::Settings)
+        .map_err(SyncError::ModuleFile)
     }
 }
 

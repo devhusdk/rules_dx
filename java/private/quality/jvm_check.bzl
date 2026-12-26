@@ -4,6 +4,7 @@ load("@rules_java//java:java_utils.bzl", "utils")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS")
@@ -19,7 +20,8 @@ _JVM_CHECK_WORKER = {
 JvmCheckInfo = provider(
     doc = "Output of one non-failing JVM compiler check (javac, kotlinc or scalac).",
     fields = {
-        "log": "File: JSON log with the tool, its exit status and its diagnostics.",
+        "log": "File: JSON log with the tool, its exit status and its diagnostics, or None when the check was skipped.",
+        "skipped": "string: why no check ran and what to change, empty when one did.",
         "tool": "string: the registry tool id that produced the log.",
         "unused_deps": "[File]: the direct dependency map and the compiler's jdeps file, or empty when the target has no jdeps.",
     },
@@ -83,6 +85,10 @@ def upstream_check(attrs):
     upstream = single_target(attrs.upstream)
     return [upstream[JvmCheckInfo]] if upstream != None and JvmCheckInfo in upstream else []
 
+def skipped_check(tool, reason):
+    """Returns the check of a target that the tool cannot read."""
+    return [JvmCheckInfo(log = None, skipped = reason, tool = tool, unused_deps = [])]
+
 def jvm_check_args(target, ctx, tool, sources, srcjars, classpath):
     """Returns the log and the arguments every JVM compiler check starts with."""
     log = ctx.actions.declare_file("dx_%s/%s.json" % (tool, target.label.name))
@@ -100,7 +106,7 @@ def run_jvm_check(ctx, tool, log, args, inputs):
     ctx.actions.run(
         mnemonic = tool.capitalize() + "Check",
         progress_message = tool + " check %{label}",
-        executable = getattr(ctx.attr, "_%s_check" % tool).files_to_run,
+        executable = helper_target(getattr(ctx.attr, "_%s_check" % tool)).files_to_run,
         arguments = [args],
         inputs = inputs,
         outputs = [log],
@@ -126,7 +132,7 @@ def _jvm_check_impl(target, ctx):
     if hasattr(attrs, "upstream"):
         return upstream_check(attrs)
     if ctx.rule.kind.startswith(("scala_", "kt_")):
-        return []
+        return skipped_check("javac", "the check with Error Prone reads no Java files of a Kotlin or Scala target; move them to a java_library to check them")
     if JavaInfo not in target or target[JavaInfo].compilation_info == None or not hasattr(ctx.rule.files, "srcs"):
         return []
     sources = [f for f in ctx.rule.files.srcs if f.extension == "java"]
@@ -140,7 +146,7 @@ def _jvm_check_impl(target, ctx):
     options = javac_options(utils.tokenize_javacopts(ctx, info.javac_options))
     options += JAVAC_STRICT_FLAGS
     error_prone_flags = ctx.file._error_prone_config
-    error_prone_jars = depset(transitive = [dep[JavaInfo].transitive_runtime_jars for dep in ctx.attr._error_prone])
+    error_prone_jars = depset(transitive = [helper_target(dep)[JavaInfo].transitive_runtime_jars for dep in [ctx.attr._error_prone, ctx.attr._error_prone_dataflow]])
 
     (log, args) = jvm_check_args(target, ctx, "javac", sources, srcjars, classpath)
     args.add_all(boot_classpath, format_each = "bootclasspath=%s")
@@ -152,7 +158,7 @@ def _jvm_check_impl(target, ctx):
         sources + srcjars + [error_prone_flags],
         transitive = [classpath, boot_classpath, processor_jars, processor_data, error_prone_jars],
     ))
-    return [JvmCheckInfo(log = log, tool = "javac", unused_deps = unused_deps_files(target, ctx, attrs, [android_sdk_jars(target)]))]
+    return [JvmCheckInfo(log = log, skipped = "", tool = "javac", unused_deps = unused_deps_files(target, ctx, attrs, [android_sdk_jars(target)]))]
 
 jvm_check_aspect = aspect(
     implementation = _jvm_check_impl,
@@ -160,15 +166,7 @@ jvm_check_aspect = aspect(
     attr_aspects = ["upstream"],
     propagation_predicate = quality_helper_admits("jvm"),
     required_aspect_providers = [[JvmAndroidSdkInfo]],
-    attrs = dict(_javac_check = attr.label(
-        default = "@dx_prebuilt//:javac_check",
-        executable = True,
-        cfg = "exec",
-    ), _error_prone = attr.label_list(
-        default = ["@dx_error_prone//jar", "@dx_error_prone_dataflow//jar"],
-        providers = [JavaInfo],
-        cfg = "exec",
-    ), _error_prone_config = attr.label(
+    attrs = dict(_javac_check = helper_attr("javac_check"), _error_prone = helper_attr("error_prone"), _error_prone_dataflow = helper_attr("error_prone_dataflow"), _error_prone_config = attr.label(
         default = "//core/quality/configs/errorprone:config.flags",
         allow_single_file = True,
     )),

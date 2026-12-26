@@ -1,0 +1,10 @@
+load("@rules_dx//fortran:defs.bzl", "fortran_library")
+
+fortran_library(
+    name = "uses",
+    srcs = [
+        "a.f90",
+        "b.f90",
+    ],
+    visibility = ["//visibility:public"],
+)

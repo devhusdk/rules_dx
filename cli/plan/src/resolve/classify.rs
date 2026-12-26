@@ -135,113 +135,6 @@ pub(crate) fn classify_run_scopes(
     classify(scopes, workspace, cache, true)
 }
 
-fn check_recursive_label_has_packages(raw: &str, workspace: &Path) -> Result<(), ResolveError> {
-    let Some(prefix) = raw.strip_suffix("/...") else {
-        return Ok(());
-    };
-    let rel = prefix.trim_start_matches('/');
-    if rel.contains(':') || rel.contains("...") {
-        return Ok(());
-    }
-    check_dir_has_packages(raw, rel, workspace)
-}
-
-fn check_dir_has_packages(raw: &str, rel: &str, workspace: &Path) -> Result<(), ResolveError> {
-    if rel.is_empty() || has_build_file_under(&workspace.join(rel)) {
-        Ok(())
-    } else {
-        Err(ResolveError::NoTargets {
-            scope: raw.to_owned(),
-            suggestions: suggest_packages(rel, workspace),
-        })
-    }
-}
-
-fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
-    use std::fs;
-    let mut parent = Path::new(rel.trim_end_matches('/'));
-    let mut missing = String::new();
-    while !workspace.join(parent).is_dir() {
-        missing = parent
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        match parent.parent() {
-            Some(up) => parent = up,
-            None => return Vec::new(),
-        }
-    }
-    if missing.is_empty() {
-        return Vec::new();
-    }
-    let Ok(entries) = fs::read_dir(workspace.join(parent)) else {
-        return Vec::new();
-    };
-    let mut ranked = Vec::new();
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let dir = entry.path();
-        let has_build = dir.join("BUILD").is_file() || dir.join("BUILD.bazel").is_file();
-        let distance = edit_distance(&missing, &name);
-        if dir.is_dir() && has_build && distance <= 2 {
-            ranked.push((distance, name));
-        }
-    }
-    ranked.sort();
-    ranked
-        .into_iter()
-        .take(3)
-        .map(|(_, name)| {
-            let base = parent.to_string_lossy();
-            if base.is_empty() {
-                format!("//{name}")
-            } else {
-                format!("//{base}/{name}")
-            }
-        })
-        .collect()
-}
-
-fn edit_distance(source: &str, target: &str) -> usize {
-    let b_chars: Vec<char> = target.chars().collect();
-    let mut row: Vec<usize> = (0..=b_chars.len()).collect();
-    for (i, ca) in source.chars().enumerate() {
-        let mut previous = i;
-        let mut left = i + 1;
-        for (cell, cb) in row.iter_mut().skip(1).zip(&b_chars) {
-            let held = *cell;
-            left = (previous + usize::from(ca != *cb))
-                .min(left + 1)
-                .min(held + 1);
-            *cell = left;
-            previous = held;
-        }
-        if let Some(first) = row.first_mut() {
-            *first = i + 1;
-        }
-    }
-    row.last().copied().unwrap_or_default()
-}
-
-fn has_build_file_under(dir: &Path) -> bool {
-    use std::fs;
-    let Ok(entries) = fs::read_dir(dir) else {
-        return false;
-    };
-    let mut subdirs = Vec::new();
-    for entry in entries.flatten() {
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        if kind.is_dir() {
-            subdirs.push(entry.path());
-        } else if entry.file_name() == "BUILD" || entry.file_name() == "BUILD.bazel" {
-            return true;
-        }
-    }
-    subdirs.iter().any(|sub| has_build_file_under(sub))
-}
-
 fn classify(
     scopes: &[String],
     workspace: &Path,
@@ -257,9 +150,6 @@ fn classify(
     };
     for raw in scopes {
         if raw.starts_with("//") || (allow_external && raw.starts_with('@') && raw.contains("//")) {
-            if raw.starts_with("//") {
-                check_recursive_label_has_packages(raw, workspace)?;
-            }
             classified.labels.push(raw.clone());
             continue;
         }
@@ -291,7 +181,6 @@ fn classify(
             }
         })?;
         if metadata.is_dir() {
-            check_dir_has_packages(raw, &rel, workspace)?;
             classified.patterns.push(dir_pattern(&rel));
             classified.paths.push(raw.clone());
         } else if metadata.is_file() {
@@ -378,78 +267,6 @@ mod tests {
 
     fn file_label(workspace: &Path, rel: &str, scope: &str) -> Result<String, ResolveError> {
         PackageCache::default().file_label(workspace, rel, scope)
-    }
-
-    #[test]
-    fn edit_distance_counts_changed_characters() {
-        for (source, target, want) in [
-            ("", "", 0),
-            ("", "abc", 3),
-            ("abc", "", 3),
-            ("abc", "abc", 0),
-            ("pythn", "python", 1),
-            ("kitten", "sitting", 3),
-            ("\u{e6}b", "ab", 1),
-        ] {
-            assert_eq!(edit_distance(source, target), want, "{source} {target}");
-        }
-    }
-
-    #[test]
-    fn a_tree_without_build_files_is_no_targets() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-notargets-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "empty/sub/file.txt", "x").unwrap();
-        write(&workspace, "pkg/deep/BUILD.bazel", "").unwrap();
-        let query = NeverQuery;
-        for scope in ["//empty/...", "empty", "empty/sub"] {
-            let err = resolve(&strings(&[scope]), &tree(&workspace), &query, &[]).unwrap_err();
-            assert_eq!(
-                err,
-                ResolveError::NoTargets {
-                    scope: scope.to_owned(),
-                    suggestions: vec![],
-                }
-            );
-        }
-        let missing_err =
-            resolve(&strings(&["//missing/..."]), &tree(&workspace), &query, &[]).unwrap_err();
-        assert!(
-            matches!(missing_err, ResolveError::NoTargets { .. }),
-            "{missing_err:?}"
-        );
-        let ok =
-            resolve(&strings(&["//pkg/..."]), &tree(&workspace), &query, &[]).expect("resolve");
-        assert_eq!(ok.targets, strings(&["//pkg/..."]));
-    }
-
-    #[test]
-    fn no_targets_suggests_similar_packages() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-suggest-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "cli/worktree/BUILD.bazel", "").unwrap();
-        write(&workspace, "cli/plan/BUILD.bazel", "").unwrap();
-        write(&workspace, "cli/notes/file.txt", "x").unwrap();
-        let query = NeverQuery;
-        let err = resolve(
-            &strings(&["//cli/worktre/..."]),
-            &tree(&workspace),
-            &query,
-            &[],
-        )
-        .unwrap_err();
-        assert!(
-            err.to_string().ends_with("; did you mean //cli/worktree?"),
-            "{err}"
-        );
-        let far_err = resolve(
-            &strings(&["//cli/zzzzzz/..."]),
-            &tree(&workspace),
-            &query,
-            &[],
-        )
-        .unwrap_err();
-        assert!(!far_err.to_string().contains("did you mean"), "{far_err}");
     }
 
     #[test]

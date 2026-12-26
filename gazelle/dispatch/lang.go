@@ -95,6 +95,7 @@ var (
 func (l *dispatchLang) Before(context.Context) {
 	l.errors = nil
 	common.Errors.Reset()
+	common.TakeNamesTaken()
 	l.snapshot.Reset()
 	l.configs = nil
 	l.manifest = nil
@@ -121,6 +122,7 @@ func (l *dispatchLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
 func (*dispatchLang) KnownDirectives() []string { return []string{common.FixtureTestonlyDirective} }
 
 func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
+	l.trackDirectives(c, rel, f)
 	if f == nil {
 		return
 	}
@@ -163,6 +165,35 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 		}
 		if !slices.Contains(known, fields[0]) {
 			l.fail(common.InPackage(rel), "dx_ignore_import: //%s: unknown language %q in # gazelle:dx_ignore_import %s; use one of: %s", rel, fields[0], d.Value, strings.Join(known, ", "))
+		}
+	}
+}
+
+var languageNames = sync.OnceValue(func() map[string]bool {
+	names := map[string]bool{}
+	for _, lang := range composedLanguages() {
+		names[lang.Name()] = true
+	}
+	return names
+})
+
+func (l *dispatchLang) trackDirectives(c *config.Config, rel string, f *rule.File) {
+	if l.manifest == nil || !l.manifest.WholeRepo() {
+		return
+	}
+	own, visible := common.TrackDirectives(c, rel, f)
+	for _, line := range own {
+		if slices.ContainsFunc(line.Langs, func(lang string) bool { return !languageNames()[lang] }) {
+			line.MarkUsed()
+		}
+	}
+	l.manifest.Directives = append(l.manifest.Directives, own...)
+	if len(c.Langs) == 0 {
+		return
+	}
+	for line := range visible {
+		if slices.ContainsFunc(line.Langs, func(lang string) bool { return !slices.Contains(c.Langs, lang) }) {
+			line.MarkUsed()
 		}
 	}
 }
@@ -232,6 +263,12 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 			}
 		}
 		reportFailure(common.SortErrors(all))
+		return
+	}
+	if l.manifest == nil {
+		for _, taken := range common.TakeNamesTaken() {
+			log.New(stderr, "", 0).Print(taken.Message)
+		}
 	}
 }
 

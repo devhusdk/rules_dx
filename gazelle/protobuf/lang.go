@@ -26,7 +26,6 @@ const (
 	rustSuffix   = "_rs"
 	rustRepo     = "rules_rust_prost"
 	rustDefs     = "@rules_rust_prost//:defs.bzl"
-	tonicRuntime = "@rules_dx//rust:tonic_runtime"
 	tsKind       = "typescript_proto_library"
 	tsSuffix     = "_ts"
 	tsModule     = "aspect_rules_ts"
@@ -278,6 +277,7 @@ func addRustLibraries(args language.GenerateArgs, result language.GenerateResult
 
 func setLibraryData(args language.GenerateArgs, result language.GenerateResult, files fileCache) {
 	tonic := common.ModuleRepos(args.Config.RepoRoot)[rustRepo] && common.ModuleDeps(args.Config.RepoRoot)["rules_dx"]
+	tonicRuntime := common.RulesDxLabel(args.Config, "rust", "tonic_runtime").String()
 	entries := common.NewEntries(args, kinds)
 	for _, lib := range result.Gen {
 		if lib.Kind() != LibraryKind {

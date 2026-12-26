@@ -6,7 +6,7 @@
 	"ecosystems": [],
 	"manifests": [],
 	"lockfiles": [],
-	"tools": [],
+	"tools": ["capnp"],
 	"platforms": [
 		"linux_arm64",
 		"linux_x86_64",

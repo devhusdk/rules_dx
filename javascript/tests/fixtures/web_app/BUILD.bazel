@@ -187,23 +187,28 @@ javascript_web_server_launcher(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "threads_require_isolation_test",
-    expected_failure_substring = "requires cross_origin_isolated = True",
-    target = ":serve_threads_plain",
-)
+[failure_test(
+    name = name,
+    expected_failure_substring = substring,
+    target = target,
+) for name, (target, substring) in {
+    "asset_collision_test": (":app_collision", "duplicate path"),
+    "asset_shadows_app_file_test": (":app_shadows_index", "collides with the app's own 'index.html'"),
+    "asset_shadows_snippets_test": (":app_shadows_snippets", "collides with the app's own 'snippets'"),
+    "bindgen_shape_test": (":app_raw", "requires bindgen to provide RustWasmBindgenInfo"),
+    "bundle_out_test": (":bundle_no_out", "must stage {OUT}"),
+    "bundler_executable_test": (":bundle_no_executable", "has no executable"),
+    "header_name_test": (":serve_bad_header", "invalid header name"),
+    "missing_wasm_test": (":app_missing_wasm", "produces no Wasm output"),
+    "rebundle_test": (":bundle_rebundle", "is already bundled"),
+    "threads_require_isolation_test": (":serve_threads_plain", "requires cross_origin_isolated = True"),
+}.items()]
 
 javascript_web_app(
     name = "app_raw",
     bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_raw",
     html = ":index.html",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "bindgen_shape_test",
-    expected_failure_substring = "requires bindgen to provide RustWasmBindgenInfo",
-    target = ":app_raw",
 )
 
 synthetic_bindgen(
@@ -218,12 +223,6 @@ javascript_web_app(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "missing_wasm_test",
-    expected_failure_substring = "produces no Wasm output",
-    target = ":app_missing_wasm",
-)
-
 javascript_web_app(
     name = "app_collision",
     assets = {
@@ -235,24 +234,12 @@ javascript_web_app(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "asset_collision_test",
-    expected_failure_substring = "duplicate path",
-    target = ":app_collision",
-)
-
 javascript_web_app(
     name = "app_shadows_index",
     assets = {"assets/data.txt": "index.html"},
     bindgen = "//rust/tests/fixtures/wasm_bindgen:wasm_hello_web",
     html = ":index.html",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "asset_shadows_app_file_test",
-    expected_failure_substring = "collides with the app's own 'index.html'",
-    target = ":app_shadows_index",
 )
 
 javascript_web_app(
@@ -263,23 +250,11 @@ javascript_web_app(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "asset_shadows_snippets_test",
-    expected_failure_substring = "collides with the app's own 'snippets'",
-    target = ":app_shadows_snippets",
-)
-
 javascript_web_server_launcher(
     name = "serve_bad_header",
     app = ":app",
     headers = {"Bad:Name": "value"},
     tags = ["manual"],
-)
-
-failure_test(
-    name = "header_name_test",
-    expected_failure_substring = "invalid header name",
-    target = ":serve_bad_header",
 )
 
 genrule(
@@ -296,12 +271,6 @@ javascript_web_bundle(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "bundler_executable_test",
-    expected_failure_substring = "has no executable",
-    target = ":bundle_no_executable",
-)
-
 javascript_web_bundle(
     name = "bundle_rebundle",
     app = ":bundle",
@@ -310,24 +279,12 @@ javascript_web_bundle(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rebundle_test",
-    expected_failure_substring = "is already bundled",
-    target = ":bundle_rebundle",
-)
-
 javascript_web_bundle(
     name = "bundle_no_out",
     app = ":app",
     bundler = ":stub_bundler",
     bundler_args = ["--entry={ENTRY}"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "bundle_out_test",
-    expected_failure_substring = "must stage {OUT}",
-    target = ":bundle_no_out",
 )
 
 real_source_target(

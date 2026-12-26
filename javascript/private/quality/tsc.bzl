@@ -2,6 +2,7 @@
 
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("//core:resources.bzl", "dx_node_resources")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES")
 
@@ -57,7 +58,7 @@ def _launcher(ctx, framework):
         "svelte": ctx.attr._svelte_tsc,
         "vue": ctx.attr._vue_tsc,
     }.get(framework, ctx.attr._tsc)
-    return checker[DefaultInfo].files_to_run
+    return helper_target(checker)[DefaultInfo].files_to_run
 
 def _run_tsc(ctx, tool, progress_message, inputs, stdout, status, args):
     """Runs a js_binary and records its stdout and exit code; the action fails only if the program does not start."""
@@ -238,34 +239,14 @@ tsc_aspect = aspect(
     requires = [_config_files_aspect],
     toolchains = [_SPAWN],
     attrs = {
-        "_astro_tsc": attr.label(
-            default = "//javascript/private/quality/bin:astro_tsc",
-            executable = True,
-            cfg = "exec",
-        ),
+        "_astro_tsc": helper_attr("astro_tsc"),
         "_default_tsconfig": attr.label(
             default = "//core/quality/configs/tsconfig:config.json",
             allow_single_file = True,
         ),
-        "_mdx_tsc": attr.label(
-            default = "//javascript/private/quality/bin:mdx_tsc",
-            executable = True,
-            cfg = "exec",
-        ),
-        "_svelte_tsc": attr.label(
-            default = "//javascript/private/quality/bin:svelte_tsc",
-            executable = True,
-            cfg = "exec",
-        ),
-        "_tsc": attr.label(
-            default = "//javascript/private/quality/typescript:tsc",
-            executable = True,
-            cfg = "exec",
-        ),
-        "_vue_tsc": attr.label(
-            default = "//javascript/private/quality/bin:vue_tsc",
-            executable = True,
-            cfg = "exec",
-        ),
+        "_mdx_tsc": helper_attr("mdx_tsc"),
+        "_svelte_tsc": helper_attr("svelte_tsc"),
+        "_tsc": helper_attr("tsc"),
+        "_vue_tsc": helper_attr("vue_tsc"),
     },
 )

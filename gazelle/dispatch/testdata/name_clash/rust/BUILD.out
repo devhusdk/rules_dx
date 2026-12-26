@@ -1,0 +1,21 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
+
+filegroup(
+    name = "tool",
+    srcs = ["notes.txt"],
+)
+
+rust_library(
+    name = "rust",
+    srcs = ["src/lib.rs"],
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [],
+)
+
+rust_binary(
+    name = "free",
+    srcs = ["src/bin/free.rs"],
+    edition = "2021",
+    deps = [],
+)

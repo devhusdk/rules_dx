@@ -1,0 +1,20 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//rust/tests/fixtures/nearest_clippy:__pkg__"],
+)
+
+rust_library(
+    name = "deep",
+    srcs = ["lib.rs"],
+    crate_name = "nearest_clippy_deep",
+    edition = "2024",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

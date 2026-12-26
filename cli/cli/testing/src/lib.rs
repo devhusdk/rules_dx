@@ -122,6 +122,7 @@ pub struct Harness<C> {
 #[derive(Debug, Default)]
 pub struct ScriptQuery {
     pub calls: RefCell<Vec<Vec<String>>>,
+    pub cannot_start: Cell<bool>,
     pub checkout_git_outputs: RefCell<Vec<QueryResult>>,
     pub expressions: RefCell<Vec<String>>,
     pub free_disk_bytes: Cell<Option<u64>>,
@@ -132,6 +133,9 @@ pub struct ScriptQuery {
     pub info_calls: RefCell<Vec<Vec<String>>>,
     pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
+    pub repo_mapping: RefCell<BTreeMap<String, String>>,
+    pub rules: RefCell<Vec<u8>>,
+    pub standing_rules: RefCell<Option<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
     pub test_support_expressions: RefCell<Vec<String>>,
     pub test_support_outputs: RefCell<Vec<QueryResult>>,
@@ -196,6 +200,21 @@ impl ScriptQuery {
             stderr: Vec::new(),
             stdout: stdout.as_bytes().to_vec(),
         });
+    }
+
+    pub fn stand_rules(&self, code: i32, rules: &[String]) {
+        *self.standing_rules.borrow_mut() = Some(QueryResult {
+            code: Some(code),
+            stderr: Vec::new(),
+            stdout: cli::graph_stdout(rules).into_bytes(),
+        });
+    }
+
+    pub fn stand_repo_mapping(&self, entries: &[(&str, &str)]) {
+        *self.repo_mapping.borrow_mut() = entries
+            .iter()
+            .map(|entry| (entry.0.to_owned(), entry.1.to_owned()))
+            .collect();
     }
 
     pub fn stand_sources(&self, code: i32, labels: &[&str]) {
@@ -267,12 +286,12 @@ impl QueryRunner for ScriptQuery {
         };
         if argv
             .iter()
-            .any(|arg| arg == "--proto:output_rule_attrs=tests")
+            .any(|arg| arg == "--proto:output_rule_attrs=owner,tags,target,tests")
         {
             return Ok(QueryResult {
                 code: Some(0),
                 stderr: Vec::new(),
-                stdout: Vec::new(),
+                stdout: self.rules.borrow().clone(),
             });
         }
         if expression.contains("attr(testonly, 1, $s)") {
@@ -322,6 +341,21 @@ impl QueryRunner for ScriptQuery {
         }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {
+            if expression.starts_with("kind('rule', ") && !self.cannot_start.get() {
+                return Ok(self.standing_rules.borrow().clone().unwrap_or(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: Vec::new(),
+                }));
+            }
+            if argv.iter().any(|arg| arg == "dump_repo_mapping") {
+                return Ok(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: serde_json::to_vec(&*self.repo_mapping.borrow())
+                        .map_err(io::Error::other)?,
+                });
+            }
             if argv.iter().any(|arg| {
                 arg.starts_with("--starlark:expr=") && arg.contains("IncompatiblePlatformProvider")
             }) {
@@ -331,10 +365,42 @@ impl QueryRunner for ScriptQuery {
                     stdout: Vec::new(),
                 });
             }
+            if let Some(scopes) = offline_graph_scopes(argv) {
+                return Ok(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: cli::graph_stdout(&targets_without_inputs(scopes)).into_bytes(),
+                });
+            }
             return Err(io::Error::other("unscripted query"));
         }
         Ok(outputs.remove(0))
     }
+}
+
+fn offline_graph_scopes(argv: &[String]) -> Option<&str> {
+    let has = |flag: &str| argv.iter().any(|arg| arg == flag);
+    if !has("--repository_disable_download") || !has("--output=streamed_jsonproto") {
+        return None;
+    }
+    argv.last()?.strip_prefix("deps(set(")?.strip_suffix("))")
+}
+
+fn targets_without_inputs(scopes: &str) -> Vec<String> {
+    scopes
+        .split_whitespace()
+        .map(|quoted| {
+            let scope = quoted.trim_matches(['"', '\'']);
+            let package = scope.strip_suffix("/...").unwrap_or(scope);
+            let label = if package.contains(':') {
+                package.to_owned()
+            } else {
+                let name = package.rsplit('/').next().unwrap_or(package);
+                format!("{package}:{name}")
+            };
+            graph_rule(&label, &[], &[])
+        })
+        .collect()
 }
 
 impl<C: Cli> Harness<C> {
@@ -471,6 +537,7 @@ impl<C: Cli> Harness<C> {
             proc_root: PathBuf::from("/proc"),
             query: ScriptQuery {
                 calls: RefCell::new(Vec::new()),
+                cannot_start: Cell::new(false),
                 checkout_git_outputs: RefCell::new(Vec::new()),
                 expressions: RefCell::new(Vec::new()),
                 free_disk_bytes: Cell::new(None),
@@ -481,6 +548,9 @@ impl<C: Cli> Harness<C> {
                 info_calls: RefCell::new(Vec::new()),
                 output_base,
                 outputs: RefCell::new(Vec::new()),
+                rules: RefCell::new(Vec::new()),
+                standing_rules: RefCell::new(None),
+                repo_mapping: RefCell::new(BTreeMap::new()),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),
                 test_support_outputs: RefCell::new(Vec::new()),

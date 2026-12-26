@@ -6,6 +6,7 @@ load("//dart:defs.bzl", "dart_test")
 load("//elixir:defs.bzl", "elixir_test")
 load("//erlang:defs.bzl", "erlang_test")
 load("//flutter:defs.bzl", "flutter_test")
+load("//fortran:defs.bzl", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_test")
 load("//java:defs.bzl", "java_test")
@@ -80,6 +81,11 @@ default_attrs(
             "flutter_test",
             flutter_test,
             {"srcs": ["demo_test.dart"]},
+        ),
+        (
+            "fortran_test",
+            fortran_test,
+            {"srcs": ["demo_test.f90"]},
         ),
         (
             "fsharp_test",

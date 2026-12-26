@@ -18,7 +18,7 @@ use prost::Message as _;
 use stardoc_output_proto::stardoc_output::ModuleInfo;
 
 use markdown::link_text;
-use module::Symbol;
+use module::{Kind, Symbol};
 use page::Section;
 use upstream::Upstream;
 
@@ -34,6 +34,7 @@ struct Options {
     upstream: String,
     upstream_map: String,
     upstream_notes: String,
+    wrapped: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +99,8 @@ enum ApiError {
     NotText { path: String, source: FromUtf8Error },
     #[error("upstream attributes: '{name}' {reason}")]
     StaleUpstream { name: String, reason: &'static str },
+    #[error("no public macro passes attributes on to '{name}' of '{file}'")]
+    NotWrapped { file: String, name: String },
     #[error("the API reference cannot show '{name}' of '{file}'")]
     Unsupported { file: String, name: String },
 }
@@ -109,7 +112,7 @@ pub fn run_process(args: &[String]) -> i32 {
 }
 
 const fn usage() -> &'static str {
-    "usage: starlark_api --module FILE... --guide DIR=TITLE... --group DIR=TITLE... --common FILE --source-url URL --upstream FILE --upstream-map FILE --upstream-notes FILE --summary FILE --api FILE --api-tree DIR"
+    "usage: starlark_api --module FILE... [--wrapped FILE...] --guide DIR=TITLE... --group DIR=TITLE... --common FILE --source-url URL --upstream FILE --upstream-map FILE --upstream-notes FILE --summary FILE --api FILE --api-tree DIR"
 }
 
 fn parse(args: &[String]) -> Result<Options, OptionsError> {
@@ -127,6 +130,7 @@ fn parse(args: &[String]) -> Result<Options, OptionsError> {
             "--upstream",
             "--upstream-map",
             "--upstream-notes",
+            "--wrapped",
         ],
     )?;
     let modules = flags.many("--module");
@@ -160,15 +164,13 @@ fn parse(args: &[String]) -> Result<Options, OptionsError> {
         upstream: flags.one("--upstream")?,
         upstream_map: flags.one("--upstream-map")?,
         upstream_notes: flags.one("--upstream-notes")?,
+        wrapped: flags.many("--wrapped"),
     })
 }
 
 fn run(options: &Options) -> Result<(), ApiError> {
-    let modules = options
-        .modules
-        .iter()
-        .map(|path| module_info(path))
-        .collect::<Result<Vec<ModuleInfo>, ApiError>>()?;
+    let modules = module_infos(&options.modules)?;
+    let wrapped = module_infos(&options.wrapped)?;
     let upstream = Upstream {
         mapping: json(&options.upstream_map)?,
         module: module_info(&options.upstream)?,
@@ -183,6 +185,7 @@ fn run(options: &Options) -> Result<(), ApiError> {
         })?;
     let rendered = render(
         &modules,
+        &wrapped,
         &options.groups,
         &common,
         &options.source_url,
@@ -204,6 +207,10 @@ fn run(options: &Options) -> Result<(), ApiError> {
     Ok(())
 }
 
+fn module_infos(paths: &[String]) -> Result<Vec<ModuleInfo>, ApiError> {
+    paths.iter().map(|path| module_info(path)).collect()
+}
+
 fn module_info(path: &str) -> Result<ModuleInfo, ApiError> {
     let bytes = path_io::read(Path::new(path))?;
     ModuleInfo::decode(bytes.as_slice()).map_err(|source| ApiError::Decode {
@@ -222,12 +229,14 @@ fn json<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, ApiError> {
 
 fn render(
     modules: &[ModuleInfo],
+    wrapped: &[ModuleInfo],
     titles: &BTreeMap<String, Title>,
     common: &str,
     source_url: &str,
     upstream: &Upstream,
 ) -> Result<Rendered, ApiError> {
     let mut groups = groups(modules, titles)?;
+    show_wrapped(&mut groups, wrapped)?;
     upstream::join(&mut groups, upstream)?;
     let common_names = common_names(common, &groups)?;
     let sources = Sources {
@@ -310,6 +319,31 @@ fn groups<'titles>(
             .sort_by_cached_key(|symbol| (Section::of(symbol), symbol.name.clone()));
     }
     Ok(groups)
+}
+
+fn show_wrapped(groups: &mut [Group<'_>], modules: &[ModuleInfo]) -> Result<(), ApiError> {
+    for module in modules {
+        for rule in module::symbols(module)? {
+            if rule.kind != Kind::Rule {
+                continue;
+            }
+            let wrapper = groups
+                .iter_mut()
+                .filter(|group| group.id == rule.group)
+                .flat_map(|group| &mut group.symbols)
+                .find(|symbol| {
+                    symbol.kind == Kind::Macro && symbol.name == rule.name && symbol.rest.is_some()
+                });
+            let Some(wrapper) = wrapper else {
+                return Err(ApiError::NotWrapped {
+                    file: rule.file,
+                    name: rule.name,
+                });
+            };
+            wrapper.show_attributes_of(rule);
+        }
+    }
+    Ok(())
 }
 
 fn common_names(page: &str, groups: &[Group<'_>]) -> Result<Vec<String>, ApiError> {

@@ -4,8 +4,9 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KspPluginInfo", "KtCompilerPluginInfo", "KtJvmInfo", "KtPluginConfiguration")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions", "kotlinc_options_to_flags")
+load("//core/quality:quality_tool.bzl", "helper_attr")
 load("//core/quality:sources.bzl", "quality_helper_admits")
-load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "unused_deps_files", "upstream_check")
+load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "skipped_check", "unused_deps_files", "upstream_check")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality:strict_flags.bzl", "KOTLINC_STRICT_FLAGS")
 
@@ -35,17 +36,19 @@ def _kotlinc_flags(toolchain, opts):
             flags += [flag, toolchain_value]
     return flags
 
-def _kotlin_plugins(attrs):
-    """Compiler plugin jars and options of a Kotlin target, or None when it needs a processor stage."""
+def _plugin_targets(attrs):
+    """The plugins a Kotlin target lists and those its deps export."""
     targets = list(getattr(attrs, "plugins", []))
     for dep in getattr(attrs, "deps", []):
         if KtJvmInfo in dep:
             targets += dep[KtJvmInfo].exported_compiler_plugins.to_list()
+    return targets
+
+def _kotlin_plugins(targets):
+    """Jars and options of the compiler plugins among the targets."""
     plugins = {}
     configs = {}
     for t in targets:
-        if JavaPluginInfo in t or KspPluginInfo in t:
-            return None
         if KtCompilerPluginInfo in t:
             plugins[t[KtCompilerPluginInfo].id] = t[KtCompilerPluginInfo]
         if KtPluginConfiguration in t:
@@ -76,10 +79,11 @@ def _kotlinc_check(target, ctx, attrs):
     srcjars = [f for f in ctx.rule.files.srcs if f.extension == "srcjar"]
     if not [f for f in sources if f.extension != "java"] and not srcjars:
         return []
-    plugin_data = _kotlin_plugins(attrs)
-    if plugin_data == None:
-        return []
-    (plugin_jars, plugin_options) = plugin_data
+    plugin_targets = _plugin_targets(attrs)
+    processors = [t.label for t in plugin_targets if JavaPluginInfo in t or KspPluginInfo in t]
+    if processors:
+        return skipped_check("kotlinc", "the check cannot run the annotation processor %s; move sources that do not need it to a target without it" % str(processors[0]).replace("@@//", "//"))
+    (plugin_jars, plugin_options) = _kotlin_plugins(plugin_targets)
     kotlin_home = toolchain.kotlin_home.files
     deps = [d for d in getattr(attrs, "deps", []) + getattr(attrs, "associates", []) if JavaInfo in d]
     classpath = depset(
@@ -103,7 +107,7 @@ def _kotlinc_check(target, ctx, attrs):
         transitive = [kotlin_home, classpath, plugin_jars, friends],
     ))
     known = [android_sdk_jars(target), toolchain.jvm_stdlibs.transitive_compile_time_jars]
-    return [JvmCheckInfo(log = log, tool = "kotlinc", unused_deps = unused_deps_files(target, ctx, attrs, known))]
+    return [JvmCheckInfo(log = log, skipped = "", tool = "kotlinc", unused_deps = unused_deps_files(target, ctx, attrs, known))]
 
 def _kotlinc_check_impl(target, ctx):
     attrs = ctx.rule.attr
@@ -120,9 +124,5 @@ kotlinc_check_aspect = aspect(
     propagation_predicate = quality_helper_admits("jvm"),
     required_aspect_providers = [[JvmAndroidSdkInfo]],
     toolchains = [config_common.toolchain_type(_KT_TOOLCHAIN_TYPE, mandatory = False)],
-    attrs = dict(_kotlinc_check = attr.label(
-        default = "@dx_prebuilt//:kotlinc_check",
-        executable = True,
-        cfg = "exec",
-    )),
+    attrs = dict(_kotlinc_check = helper_attr("kotlinc_check")),
 )

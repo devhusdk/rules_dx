@@ -305,6 +305,41 @@ def dx_generated_policy(name, **_kwargs):
             "a package that was added later"
         );
 
+        let clippy = |listed: &str| {
+            let listing = format!("--repo_env=DX_CONFIGS={listed}");
+            let rust = "--repo_env=DX_FAMILIES=rust";
+            let target = "@dx_workspace//:nested_clippy_configs";
+            let labels = case.bazel(&["query", rust, &listing, &format!("labels(srcs, {target})")]);
+            assert!(labels.status.success(), "{}", labels.combined());
+            let files = labels
+                .stdout
+                .lines()
+                .filter_map(|line| line.split_once("dx_workspace//:"))
+                .map(|(_, path)| path.to_owned())
+                .collect::<BTreeSet<_>>();
+            (files, case.bazel(&["build", rust, &listing, target]))
+        };
+        case.write("web/clippy.toml", "");
+        let (files, built) = clippy("gone/clippy.toml,web/.clippy.toml,web/clippy.toml");
+        assert_eq!(files, set(&["web/clippy.toml"]));
+        assert!(built.status.success(), "{}", built.combined());
+        #[cfg(unix)]
+        {
+            let link = case.root().join("web/.clippy.toml");
+            std::os::unix::fs::symlink("missing.toml", link).expect("a link that leads nowhere");
+            let (bound, broken) = clippy("web/.clippy.toml,web/clippy.toml");
+            assert_eq!(bound, set(&["web/.clippy.toml"]), "no fallback");
+            assert!(
+                !broken.status.success(),
+                "a config that cannot be read builds"
+            );
+            assert!(
+                broken.combined().contains("web/.clippy.toml"),
+                "{}",
+                broken.combined()
+            );
+        }
+
         let tag = "dx.tools(language = \"pythn\")\n";
         case.write("MODULE.bazel", &format!("{MODULE}{tag}"));
         let bad = case.bazel(&["build", FAMILIES, "@dx_workspace//:vale"]);

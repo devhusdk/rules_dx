@@ -1,7 +1,6 @@
 load("@dx_crates//qt_rust_bridge:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -15,12 +14,14 @@ rust_library(
     deps = all_crate_deps(normal = True),
 )
 
-subcommand_binary(
+rust_binary(
     name = "qt_rust_bridge_subcommand",
-    entry = "qt_rust_bridge::run_process",
-    lib = ":qt_rust_bridge",
-    stderr = "usage: dx qt_rust_bridge",
-    subcommand = "qt_rust_bridge",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":qt_rust_bridge",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 real_source_target(

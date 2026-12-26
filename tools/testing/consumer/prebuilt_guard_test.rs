@@ -2,12 +2,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_nested_core::Case;
 use dx_nested_core::compose::Composed;
 use prebuilt_guard::{
-    BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,
-    compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos, foreign_docs_labels,
-    guard_consumer, jvm_sources_query, lazy_repos, linter_repos, linters, missing_target_repos,
-    plain_build_problems, problems, real_input, recorded_rules_dx_inputs, release_platform,
-    stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl, unrecognized_linters,
-    upstream_rust_repos, wrapper_build,
+    BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, checks_alone_build,
+    command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
+    foreign_docs_labels, guard_consumer, jvm_sources_query, lazy_repos, linter_repos, linters,
+    missing_target_repos, plain_build_problems, problems, real_input, recorded_rules_dx_inputs,
+    release_platform, stale_repos, stub_bundle, stub_url, target_guard_build, target_guard_bzl,
+    unrecognized_linters, upstream_rust_repos, wrapper_build,
 };
 use std::env::consts::ARCH;
 use std::env::consts::OS;
@@ -85,6 +85,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
     let (case, rules) = consumer_case(langs[0], &composed, &extra);
     let eager_alone = eager_repos_in_turn(&case, &lazy, langs[0]);
+    let checks_alone = repos_a_plain_query_of_the_checks_fetches(&case);
     let external = external_dir(&case);
     let registry_linters =
         linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
@@ -143,6 +144,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(upstream_rust_repos(&run.stdout));
     let fetched = fetched_repos(&external);
     problems.extend(eager_alone);
+    problems.extend(checks_alone);
     problems.extend(plain);
     problems.extend(unrecognized_linters(
         &run.stdout,
@@ -305,6 +307,27 @@ fn plain_build_linters(
         registry_linters,
         go_targets,
     ))
+}
+
+fn repos_a_plain_query_of_the_checks_fetches(case: &Case) -> Vec<String> {
+    case.write("dx_checks_alone/BUILD.bazel", &checks_alone_build());
+    let external = external_dir(case);
+    let fetched_by = |query: &str| {
+        let run = case.bazel(&[
+            "query",
+            "--color=no",
+            "--curses=no",
+            "--output=label",
+            query,
+        ]);
+        assert!(run.status.success(), "bazel query: {}", run.combined());
+        fetched_repos(&external)
+    };
+    let loaded = fetched_by("//dx_checks_alone:no_sources");
+    fetched_by("deps(//dx_checks_alone:check)")
+        .difference(&loaded)
+        .map(|repo| format!("a plain query of the checks fetches @@{repo}; reach it through a helper or tool of //config"))
+        .collect()
 }
 
 #[inline]

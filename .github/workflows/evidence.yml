@@ -173,11 +173,10 @@ jobs:
         env:
           DX_DISPLAYS: ${{ inputs.displays }}
         run: bash tools/ci/evidence/displays.sh
-      - name: Create the iOS simulator template
-        if: ${{ runner.os == 'macOS' && contains(steps.inputs.outputs.flags, 'simulator_runtime=') }}
-        env:
-          DX_FLAGS: ${{ steps.inputs.outputs.flags }}
-        run: bash tools/ci/evidence/ios_template.sh
+      - if: ${{ runner.os == 'macOS' && inputs.task != 'check' && steps.inputs.outputs.simulator_runtime != '' }}
+        uses: ./.github/actions/ios-simulator
+        with:
+          runtime: ${{ steps.inputs.outputs.simulator_runtime }}
       - name: Run evidence task
         id: task
         env:

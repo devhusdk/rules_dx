@@ -7,6 +7,7 @@ use dx_audit::vuln::{AdvisoryKind, normalize_level};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
+use dx_module_bazel::workspace_label;
 use dx_output::{DiagnosticEvent, Severity, Threshold};
 use dx_path::pattern::is_valid_pattern;
 use dx_plan::plan;
@@ -20,10 +21,7 @@ use std::path::{Path, PathBuf};
 #[path = "audit_images_tests.rs"]
 mod tests;
 
-const TRIVY: PinnedTool<'static> = PinnedTool {
-    var: "DX_TRIVY_BIN",
-    label: dx_families::TRIVY,
-};
+const TRIVY_VAR: &str = "DX_TRIVY_BIN";
 
 const CONFIG_KIND: &str = "_oci_config";
 const IMAGE_GROUP: &str = "--output_groups=dx_oci_image";
@@ -70,19 +68,28 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
         result.incomplete = Some(error);
         return result;
     }
-    let trivy = match resolve_pinned(inputs.runner, inputs.bazel, &TRIVY, inputs.offline) {
+    let trivy_label = match workspace_label(inputs.workspace, dx_families::TRIVY) {
+        Ok(label) => label,
+        Err(error) => {
+            result.incomplete = Some(error.with_context("image scanner unavailable"));
+            return result;
+        }
+    };
+    let tool = PinnedTool {
+        var: TRIVY_VAR,
+        label: &trivy_label,
+    };
+    let trivy = match resolve_pinned(inputs.runner, inputs.bazel, &tool, inputs.offline) {
         Ok(path) => path,
         Err(PinnedToolError::Invalid) => {
             result.incomplete = Some(DxError::failure(format!(
-                "image scanner unavailable: {} must be an absolute path to the pinned {}",
-                TRIVY.var, TRIVY.label
+                "image scanner unavailable: {TRIVY_VAR} must be an absolute path to the pinned {trivy_label}"
             )));
             return result;
         }
         Err(PinnedToolError::Unresolved { detail }) => {
             result.incomplete = Some(DxError::failure(format!(
-                "image scanner unavailable: could not resolve {} through Bazel ({detail})",
-                TRIVY.label
+                "image scanner unavailable: could not resolve {trivy_label} through Bazel ({detail})"
             )));
             return result;
         }

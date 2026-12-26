@@ -698,8 +698,12 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 	rec.Mode = "check"
 	rec.Scopes = []ScopeElement{
 		{Element: "//a/...", Dirs: []string{"a"}},
-		{Element: "//...", Dirs: []string{""}},
+		{Element: "//...", Dirs: []string{""}, Recursive: true},
 	}
+	dead := &DirectiveLine{Path: "a/pkg/BUILD.bazel", Line: 3, Directive: rule.Directive{Key: "exclude", Value: "gone"}, pkg: "a/pkg", dependsOnPath: "a/pkg/gone"}
+	live := &DirectiveLine{Path: "a/pkg/BUILD.bazel", Line: 4, Directive: rule.Directive{Key: "exclude", Value: "there"}, pkg: "a/pkg"}
+	live.MarkUsed()
+	rec.Directives = []*DirectiveLine{live, dead}
 	cfg := manifestConfig()
 	changed := mustLoadData(t, "/repo/a/pkg/BUILD.bazel", "a/pkg",
 		"load(\"@rules_dx//dot:defs.bzl\", \"dot_library\")\n\nfilegroup(\n    name = \"keep\",\n)\n")
@@ -717,6 +721,9 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 		{Path: "a/pkg", Language: "rust", Value: "anyhow", UsedBy: []string{"a/pkg"}},
 		{Path: "a/pkg", Language: "rust", Value: "anyhow", UsedBy: []string{"a/pkg"}},
 	}
+	TakeNamesTaken()
+	taken := language.GenerateArgs{Rel: "a/pkg", Dir: "/repo/a/pkg", File: changed, Config: cfg, OtherGen: []*rule.Rule{rule.NewRule("filegroup", "tool")}}
+	YieldClaims(taken, "cc", []Claimant{{Name: "tool", Source: "a/pkg/tool.cc", Kind: "cc_binary", Yield: func() {}}})
 	if err := rec.Emit(ignores); err != nil {
 		t.Fatalf("Emit: %v", err)
 	}

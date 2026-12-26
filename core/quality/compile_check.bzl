@@ -1,8 +1,9 @@
 """Replays the compile actions of a Fortran, D, Haskell, OCaml, Swift or Zig target in a check-only form."""
 
 load("//core:resources.bzl", "dx_syntax_resources")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 
@@ -13,6 +14,7 @@ CompileCheckInfo = provider(
     fields = {
         "diagnostics": "list of File: compiler stderr, one per replayed compile action.",
         "scratch": "list of File: the directory each replayed Haskell action wrote its .hie files to; empty for other tools.",
+        "skipped": "string: why nothing was replayed and what to change, empty when something was.",
         "sources": "list of string: the first source path (execroot relative) per replayed action.",
         "statuses": "list of File: compiler exit code, one per replayed action.",
         "tool": "string: the quality tool id the logs belong to (flang, ghc, ldc, ocaml, swiftc or zig).",
@@ -290,8 +292,11 @@ def _compile_check_impl(target, ctx):
         return []
     attrs = ctx.rule.attr
 
-    ppx = getattr(attrs, "ppx", None) != None
-    actions = [a for a in getattr(target, "actions", []) if a.mnemonic in _SPECS and (_SPECS[a.mnemonic].tool != "zig" or zig_replayable(a.argv)) and not (ppx and _SPECS[a.mnemonic].tool == "ocaml")]
+    actions = [a for a in getattr(target, "actions", []) if a.mnemonic in _SPECS and (_SPECS[a.mnemonic].tool != "zig" or zig_replayable(a.argv))]
+    ppx = getattr(attrs, "ppx", None)
+    if ppx != None and any([_SPECS[a.mnemonic].tool == "ocaml" for a in actions]):
+        reason = "the check cannot run the ppx rewriter %s; move code that does not need it to a module without ppx" % str(ppx.label).replace("@@//", "//")
+        return [CompileCheckInfo(diagnostics = [], scratch = [], skipped = reason, sources = [], statuses = [], tool = "ocaml")]
     if len(actions) == 0:
         upstream = None
         if hasattr(attrs, "upstream"):
@@ -350,7 +355,7 @@ def _compile_check_impl(target, ctx):
         ctx.actions.run(
             mnemonic = "CompileCheck",
             progress_message = "Check %{label}: " + source,
-            executable = ctx.executable._dx,
+            executable = helper_target(ctx.attr._dx).files_to_run,
             arguments = ["compile_check", outs] + command,
             inputs = action.inputs,
             outputs = outputs + [log, status],
@@ -361,7 +366,7 @@ def _compile_check_impl(target, ctx):
         diagnostics.append(log)
         statuses.append(status)
         sources.append(source)
-    return _forwarded(CompileCheckInfo(diagnostics = diagnostics, sources = sources, scratch = scratch_dirs, statuses = statuses, tool = tool))
+    return _forwarded(CompileCheckInfo(diagnostics = diagnostics, skipped = "", sources = sources, scratch = scratch_dirs, statuses = statuses, tool = tool))
 
 def _compile_check_edges(ctx):
     """Follows deps only from the cc_binary or cc_test that links a fortran_binary or fortran_test library."""
@@ -380,21 +385,19 @@ compile_check_aspect = aspect(
     attr_aspects = _compile_check_edges,
     propagation_predicate = _admits,
     attrs = {
-        "_dx": attr.label(
-            default = "@dx_prebuilt//dx:compile_check",
-            executable = True,
-            cfg = "exec",
-        ),
+        "_dx": helper_attr("compile_check"),
     },
 )
 
-def compile_check_hook(tool):
-    """Returns the context hook that hands the replay logs of the tool to the runner."""
+def compile_check_hook(tool, unchecked = LISTED_ONLY):
+    """Returns the context hook that hands the replay logs of the tool to the runner; unchecked is the reason a target without a replay gives."""
 
     def _hook(target, _ctx, resolved, _capability, _what, _shared):
         if CompileCheckInfo not in target or target[CompileCheckInfo].tool != tool:
-            return without(resolved, tool)
+            return without(resolved, tool, unchecked)
         info = target[CompileCheckInfo]
+        if info.skipped:
+            return without(resolved, tool, info.skipped)
         tool_files = []
         inputs = []
         for i in range(len(info.diagnostics)):

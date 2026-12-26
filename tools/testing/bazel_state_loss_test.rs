@@ -7,7 +7,7 @@ mod tests {
 
     const STARTUP: &str = "--host_jvm_args=-Ddx.state_loss=1";
 
-    const IDLE: &str = "--max_idle_secs=60";
+    const NO_IDLE_LIMIT: &str = "--max_idle_secs=0";
 
     struct Shutdown<'a>(&'a nested::Case);
 
@@ -21,9 +21,10 @@ mod tests {
 
     fn build(case: &nested::Case) -> (i32, Vec<Value>, String) {
         let mut command = case.command(&case.wrapper(), &[]);
-        let _configured = command
-            .current_dir(case.root())
-            .args([STARTUP, IDLE, "info", "release"]);
+        let _configured =
+            command
+                .current_dir(case.root())
+                .args([STARTUP, NO_IDLE_LIMIT, "info", "release"]);
         let plain = nested::capture(command, "nested bazel");
         assert!(plain.status.success(), "{}", plain.combined());
         let root = case.root().display().to_string();

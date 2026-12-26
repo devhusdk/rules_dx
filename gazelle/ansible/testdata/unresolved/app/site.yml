@@ -1,0 +1,6 @@
+- hosts: all
+  collections: [ansible.posix, community.general]
+  roles:
+    - missing
+  tasks:
+    - mount: {}

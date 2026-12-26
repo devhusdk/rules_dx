@@ -12,7 +12,6 @@ load("//api_spec:defs.bzl", "api_spec_library")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -92,6 +91,7 @@ exports_files(
         "biome_cfg/biome.json",
         "biome_narrow/biome.json",
         "biome_profiles/biome.json",
+        "real_clean.js",
         "runner_matrix_tests.bzl",
         "ruff.toml",
         "stylelint_cfg/profile.stylelintrc.json",
@@ -368,6 +368,22 @@ attribute_shapes(
 attribute_shapes(
     name = "fixture_unrecognized_js_data",
     data = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+attribute_shapes(
+    name = "fixture_unrecognized_js_names",
+    inputs = ["real_clean.js"],
+    metadata = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+upstream_rust_library(
+    name = "fixture_unrecognized_carried",
+    srcs = ["upstream_clean.rs"],
+    compile_data = ["real_clean.js"],
+    crate_root = "upstream_clean.rs",
+    edition = "2021",
     tags = ["manual"],
 )
 
@@ -1416,10 +1432,10 @@ filegroup(
 [
     foreign_exec_tool(
         name = name,
-        binary = TOOL_DEFAULTS[tool["flag"]],
         platform = "//tools/platforms:" + tool["platform"],
         tags = ["manual"],
         target_compatible_with = cross_tests_compatible_with(),
+        tool = "//config:" + tool["flag"] + "_default",
     )
     for name, tool in FOREIGN_EXEC_TOOLS.items()
 ]

@@ -1,6 +1,7 @@
-load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
-
 # dx: written once, yours to edit
+
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
 
 julia_library(
     name = "Greet",
@@ -13,4 +14,35 @@ julia_test(
     name = "Greet_test",
     srcs = ["test/runtests.jl"],
     deps = [":Greet"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["AGENTS.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Project.toml"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/dx-update.yml",
+    ],
+    visibility = ["//visibility:public"],
 )

@@ -317,6 +317,17 @@ func TestUnusedDirectivesAreNamed(t *testing.T) {
 			want: []unused{{Path: "app/BUILD.bazel", Line: 4, Directive: "# gazelle:resolve javascript gone //x:gone"}},
 		},
 		{
+			name: "an exclude of a source or test folder needs the folder",
+			run:  directiveRun{lang: "php"},
+			files: files{
+				"BUILD.bazel": "# gazelle:exclude src\n# gazelle:exclude tests\n# gazelle:exclude test\n",
+				"A.php":       "<?php\nclass A {}\n",
+				"src/B.php":   "<?php\nclass B {}\n",
+				"test":        "",
+			},
+			want: []unused{{Path: "BUILD.bazel", Line: 2, Directive: "# gazelle:exclude tests", DependsOnPath: "tests"}},
+		},
+		{
 			name: "a line from a directive file has no line to name",
 			files: files{
 				"BUILD.bazel":       "# gazelle:directive_file shared.txt\n# gazelle:exclude gone\n",

@@ -33,13 +33,19 @@ impl Mix {
         match self {
             Self::Go => &[Language::Go],
             Self::Java => &[Language::Java],
-            Self::Mixed => &[Language::Go, Language::Python, Language::Rust],
+            Self::Mixed => &[
+                Language::Files,
+                Language::Go,
+                Language::Python,
+                Language::Rust,
+            ],
         }
     }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Language {
+    Files,
     Go,
     Java,
     Python,
@@ -64,6 +70,7 @@ impl Package {
 
     fn files(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
         match self.language {
+            Language::Files => self.file_libraries(salt),
             Language::Go => self.go(deps, salt),
             Language::Java => self.java(deps, salt),
             Language::Python => self.python(deps, salt),
@@ -73,12 +80,38 @@ impl Package {
 
     fn value_file(&self) -> String {
         let file = match self.language {
+            Language::Files => "value.toml",
             Language::Go => "value.go",
             Language::Java => "Value.java",
             Language::Python => "value.py",
             Language::Rust => "value.rs",
         };
         format!("{}/{file}", self.dir())
+    }
+
+    fn file_libraries(&self, salt: u64) -> [(&'static str, String); 3] {
+        let name = self.name();
+        [
+            (
+                "BUILD.bazel",
+                format!(
+                    r#"load("@rules_dx//core:defs.bzl", "toml_library", "yaml_library")
+
+toml_library(
+    name = "{name}",
+    srcs = ["value.toml"],
+)
+
+yaml_library(
+    name = "{name}_list",
+    srcs = ["list.yaml"],
+)
+"#
+                ),
+            ),
+            ("value.toml", format!("value = {salt}\n")),
+            ("list.yaml", format!("name: {name}\nvalue: {salt}\n")),
+        ]
     }
 
     fn go(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
@@ -372,7 +405,7 @@ fn nodes(targets: usize, mix: Mix) -> Vec<Node> {
         };
         let earlier: Vec<Package> = group
             .iter()
-            .filter(|other| other.language == language)
+            .filter(|other| language != Language::Files && other.language == language)
             .copied()
             .collect();
         let mut deps: BTreeMap<usize, Package> = BTreeMap::new();
@@ -508,7 +541,9 @@ mod tests {
         };
         assert_eq!(
             extensions(Mix::Mixed),
-            ["bazel", "go", "py", "rs"].map(str::to_owned).into()
+            ["bazel", "go", "py", "rs", "toml", "yaml"]
+                .map(str::to_owned)
+                .into()
         );
         assert_eq!(
             extensions(Mix::Go),

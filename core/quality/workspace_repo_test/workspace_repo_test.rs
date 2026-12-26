@@ -243,6 +243,24 @@ def dx_generated_policy(name, **_kwargs):
             }
         }
 
+        let made = set(&[".cache/dx/config/biome/base.json", "biome.json"]);
+        let unowned = "--repo_env=DX_CONFIGS=";
+        assert_eq!(
+            bound(&case, unowned, "biome", "no biome config"),
+            made,
+            "biome matches paths from the folder of its root config"
+        );
+        let unowned_build = case.bazel(&["build", FAMILIES, unowned, "@dx_workspace//:biome"]);
+        assert!(
+            unowned_build.status.success(),
+            "{}",
+            unowned_build.combined()
+        );
+        assert!(
+            !case.root().join("biome.json").exists(),
+            "biome.json is written in the workspace"
+        );
+
         let configs = "--repo_env=DX_CONFIGS=web/biome.json";
         case.write("web/biome.json", "{}\n");
         let unbound = nested_files(&case, configs, "biome", "a second root config");

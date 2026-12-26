@@ -132,6 +132,77 @@ fn nested_uv_and_pnpm_locks_get_their_own_projects() {
     );
 }
 
+#[test]
+fn an_npmrc_beside_a_pnpm_lock_is_declared_without_its_content() {
+    let manifest = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+    let secret = "not-a-real-token";
+    let npmrc = format!("//registry.example/:_authToken={secret}\n");
+    let hubs = plan(&[
+        (expand("<npm:lock>"), ""),
+        (expand("<npm:manifest>"), manifest),
+        (".npmrc", npmrc.as_str()),
+        (expand("docs/<npm:lock>"), ""),
+        (expand("docs/<npm:manifest>"), manifest),
+        (expand("web/app/<npm:lock>"), ""),
+        (expand("web/app/<npm:manifest>"), manifest),
+        ("web/app/.npmrc", npmrc.as_str()),
+    ]);
+    let with_npmrc = |name: &str, package: &str| {
+        tag(
+            "npm_translate_lock",
+            vec![
+                ("name", string(name)),
+                (
+                    "pnpm_lock",
+                    string(&format!("{package}:{}", expand("<npm:lock>"))),
+                ),
+                ("npmrc", string(&format!("{package}:.npmrc"))),
+            ],
+        )
+    };
+    assert_eq!(
+        planned(&hubs),
+        [hub_block(
+            "npm",
+            vec![
+                with_npmrc("npm", "//"),
+                npm_lock("npm_docs", "//docs"),
+                with_npmrc("npm_web_app", "//web/app"),
+            ],
+            &["npm", "npm_docs", "npm_web_app"]
+        )]
+    );
+    assert!(!format!("{hubs:?}").contains(secret));
+}
+
+#[test]
+fn only_a_git_ignored_npmrc_gets_a_note() {
+    let manifest = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+    let secret = "not-a-real-token";
+    let npmrc = format!("//registry.example/:_authToken={secret}\n");
+    let dir = tempdir("lock_hubs_npmrc_ignored");
+    let root = dir.path();
+    dx_test_git::init_main(root, root);
+    write(root, MODULE_FILE, MODULE).unwrap();
+    for folder in ["", "kept/", "web/"] {
+        write(root, &format!("{folder}.npmrc"), &npmrc).unwrap();
+        write(root, &format!("{folder}{}", expand("<npm:lock>")), "").unwrap();
+        let rel = format!("{folder}{}", expand("<npm:manifest>"));
+        write(root, &rel, manifest).unwrap();
+    }
+    let _added = dx_test_git::git_ok(root, root, &["add", "kept/.npmrc"]);
+    write(root, ".gitignore", "web/.npmrc\nkept/.npmrc\n").unwrap();
+    let hubs = plan_lock_hubs(&crate::SourceTree::changing(root)).expect("plan");
+    assert_eq!(
+        hubs.notes,
+        [format!(
+            "web/.npmrc is git-ignored, but {MODULE_FILE} has to name it; npm_web fails in a clone or CI without that file. Commit it without tokens, or create it there before Bazel runs"
+        )]
+    );
+    assert!(hubs.edit.is_some());
+    assert!(!format!("{hubs:?}").contains(secret));
+}
+
 fn npm_lock(name: &str, package: &str) -> dx_module_bazel::NewTag {
     tag(
         "npm_translate_lock",

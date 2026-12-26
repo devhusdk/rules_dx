@@ -2,7 +2,6 @@ package common
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -25,13 +24,6 @@ func WalkFollow(fsys fs.FS, root string, fn func(name string, dir bool) error) e
 		return nil
 	}
 	return walkFollow(fsys, root, []fs.FileInfo{info}, fn)
-}
-
-func WalkFollowDir(fsys fs.FS, root string, fn func(name string, dir bool) error) error {
-	if info, err := fs.Stat(fsys, root); err == nil && !info.IsDir() {
-		return fmt.Errorf("%s is not a directory", root)
-	}
-	return WalkFollow(fsys, root, fn)
 }
 
 func walkFollow(fsys fs.FS, dir string, open []fs.FileInfo, fn func(name string, dir bool) error) error {
@@ -108,7 +100,7 @@ func (t SourceTree) walk(dir string, nested bool, keep func(name string) bool) (
 		return nil, nil
 	}
 	var files []string
-	err := WalkFollowDir(t.FS, dir, func(name string, isDir bool) error {
+	err := WalkFollow(t.FS, dir, func(name string, isDir bool) error {
 		if !isDir {
 			if keep(name) && !t.excluded(name) {
 				files = append(files, name)

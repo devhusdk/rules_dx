@@ -332,9 +332,13 @@ check_results_tests(
         "format": ["biome"],
         "lint": [
             "biome",
+            "eslint",
             "text",
         ],
-        "typecheck": ["core"],
+        "typecheck": [
+            "core",
+            "js",
+        ],
     },
     owner = "with_jsonc",
 )

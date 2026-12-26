@@ -6,7 +6,9 @@ load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascri
 
 visibility(["//javascript/tests/fixtures/checks"])
 
-_SHARDS = {"format": ["biome"], "lint": ["biome", "text"], "typecheck": []}
+_SHARDS = {"format": ["biome"], "lint": ["biome", "eslint", "text"], "typecheck": []}
+
+_LIBRARY_SHARDS = _SHARDS | {"typecheck": ["js"]}
 
 _JAVASCRIPT_CLASSES = ["javascript", "jsx"]
 
@@ -26,12 +28,12 @@ def javascript_checks_tests(name):
 
     tests = []
     for owner, target, shards in [
-        (library, library, _SHARDS),
+        (library, library, _LIBRARY_SHARDS),
         (name + "_json", name + "_json", {"format": ["biome"], "lint": ["biome"], "typecheck": ["core"]}),
-        (name + "_old_os", name + "_old_os_min_os", _SHARDS),
+        (name + "_old_os", name + "_old_os_min_os", _LIBRARY_SHARDS),
         (name + "_binary", name + "_binary", _SHARDS),
         (name + "_unit", name + "_unit", _SHARDS),
-        (name + "_fuzz_bin", name + "_fuzz_bin", _SHARDS),
+        (name + "_fuzz_bin", name + "_fuzz_bin", _LIBRARY_SHARDS),
         (name + "_bench", name + "_bench", _SHARDS),
     ]:
         tests += check_results_tests(name = owner, families = shards, target = target)

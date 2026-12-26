@@ -142,6 +142,7 @@ check_results_tests(
         "format": ["biome"],
         "lint": [
             "biome",
+            "eslint",
             "text",
         ],
         "typecheck": [],

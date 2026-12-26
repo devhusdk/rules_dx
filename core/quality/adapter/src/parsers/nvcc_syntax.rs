@@ -1,5 +1,7 @@
 use super::clang_syntax::{Includes, diagnostic, locate, split_rule};
-use super::common::{FileFinding, ParseError, as_text, finding, lines, require_error};
+use super::common::{
+    FileFinding, ParseError, as_text, checked_source, finding, lines, require_error,
+};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -84,9 +86,8 @@ pub fn parse_nvcc_syntax(
             let Some(severity) = level else {
                 continue;
             };
-            let relative = file.strip_prefix("./").unwrap_or(file);
-            if files.contains(&relative) {
-                push(relative, line_no, rule, message.trim().to_owned(), severity);
+            if let Some(checked) = checked_source(files, file) {
+                push(checked, line_no, rule, message.trim().to_owned(), severity);
             }
             continue;
         }
@@ -180,6 +181,87 @@ mod tests {
         assert!(parse(text, 1).err().is_some());
         let warned = parse(text.replace("error", "warning").as_str(), 0).expect("parsed");
         assert!(warned.is_empty(), "{warned:?}");
+    }
+
+    #[test]
+    fn nvcc_on_windows_names_checked_files_by_execroot_and_relativized_paths() {
+        const DIRTY: &str = "core/quality/testdata/nvcc_syntax/dirty.cu";
+        const TWO_ARCHS: &str = "core/quality/testdata/nvcc_syntax/two_archs.cu";
+        for (line, expected) in [
+            (
+                r#"D:\bz\rogjiast\execroot\_main\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: calling a __host__ function("_NV_ANON_NAMESPACE::host_only()") from a __global__ function("dirty_kernel") is not allowed"#,
+                Some((
+                    DIRTY,
+                    7,
+                    "",
+                    r#"calling a __host__ function("_NV_ANON_NAMESPACE::host_only()") from a __global__ function("dirty_kernel") is not allowed"#,
+                )),
+            ),
+            (
+                r#"D:\bz\rogjiast\execroot\_main\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: identifier "_NV_ANON_NAMESPACE::host_only" is undefined in device code"#,
+                Some((
+                    DIRTY,
+                    7,
+                    "",
+                    r#"identifier "_NV_ANON_NAMESPACE::host_only" is undefined in device code"#,
+                )),
+            ),
+            (
+                r#"D:\bz\rogjiast\execroot\_main\core\quality\testdata\nvcc_syntax\two_archs.cu(4): error #177-D: variable "unused" was declared but never referenced"#,
+                Some((
+                    TWO_ARCHS,
+                    4,
+                    "177-D",
+                    r#"variable "unused" was declared but never referenced"#,
+                )),
+            ),
+            (
+                r#"core/quality/testdata/nvcc_syntax/dirty.cu(7): error: identifier "_NV_ANON_NAMESPACE::host_only" is undefined in device code"#,
+                Some((
+                    DIRTY,
+                    7,
+                    "",
+                    r#"identifier "_NV_ANON_NAMESPACE::host_only" is undefined in device code"#,
+                )),
+            ),
+            (
+                r#"core/quality/testdata/nvcc_syntax/two_archs.cu(4): error #177-D: variable "unused" was declared but never referenced"#,
+                Some((
+                    TWO_ARCHS,
+                    4,
+                    "177-D",
+                    r#"variable "unused" was declared but never referenced"#,
+                )),
+            ),
+            (
+                r#"external/cuda/core/quality/testdata/nvcc_syntax/dirty.cu(7): error: identifier "x" is undefined"#,
+                None,
+            ),
+            (
+                r#"D:\bz\rogjiast\execroot\_main\external\cuda\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: identifier "x" is undefined"#,
+                None,
+            ),
+            (
+                r#"C:\sdk\core\quality\testdata\nvcc_syntax\dirty.cu(7): error: identifier "x" is undefined"#,
+                None,
+            ),
+        ] {
+            let parsed = parse_nvcc_syntax(
+                format!("dirty.cu\r\n{line}\r\n").as_bytes(),
+                Some(1i32),
+                &[DIRTY, TWO_ARCHS],
+            );
+            let Some((file, line_no, rule, message)) = expected else {
+                assert!(parsed.is_err(), "{line}: {parsed:?}");
+                continue;
+            };
+            let found = parsed.expect(line);
+            assert_eq!(found.len(), 1, "{line}");
+            assert_eq!(found[0].file, file);
+            assert_eq!(found[0].finding.start.line, line_no);
+            assert_eq!(found[0].finding.rule_id, rule);
+            assert_eq!(found[0].finding.message, message);
+        }
     }
 
     #[test]

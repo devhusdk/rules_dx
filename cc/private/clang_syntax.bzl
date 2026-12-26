@@ -449,11 +449,29 @@ _NvccInfo = provider(
     },
 )
 
-def _cuda_header_actions(target, ctx):
-    """Synthesizes one nvcc command line per CUDA header of a header-only library."""
+def _nvcc_impl(target, ctx):
+    if platform_common.ToolchainInfo in target:
+        toolchain = target[platform_common.ToolchainInfo]
+        if not hasattr(toolchain, "cuda_toolkit"):
+            return []
+        return [_NvccInfo(all_files = toolchain.all_files, compiler_executable = toolchain.compiler_executable, sdk_version = CUDA_VERSION.partition(".")[0] + ".0")]
     if _RULES_CUDA_TOOLCHAIN_TYPE not in ctx.rule.toolchains:
         return []
-    toolchain = ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE][_NvccInfo]
+    toolchain = ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE]
+    return [toolchain[_NvccInfo]] if toolchain != None and _NvccInfo in toolchain else []
+
+_nvcc_aspect = aspect(
+    implementation = _nvcc_impl,
+    doc = "Carries the nvcc of the resolved CUDA toolchain to the target, so no aspect with attributes visits the toolchain.",
+    propagation_predicate = quality_helper_admits("cc"),
+    toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
+)
+
+def _cuda_header_actions(target, ctx):
+    """Synthesizes one nvcc command line per CUDA header of a header-only library."""
+    if _NvccInfo not in target:
+        return []
+    toolchain = target[_NvccInfo]
     hdrs = [
         f
         for f in getattr(ctx.rule.files, "hdrs", []) + getattr(ctx.rule.files, "srcs", [])
@@ -503,11 +521,6 @@ def _syntax_outputs(info):
     )
 
 def _clang_syntax_impl(target, ctx):
-    if platform_common.ToolchainInfo in target:
-        toolchain = target[platform_common.ToolchainInfo]
-        if not hasattr(toolchain, "cuda_toolkit"):
-            return []
-        return [_NvccInfo(all_files = toolchain.all_files, compiler_executable = toolchain.compiler_executable, sdk_version = CUDA_VERSION.partition(".")[0] + ".0")]
     attrs = ctx.rule.attr
     actions = _compile_actions(target)
     identity = cc_toolchain_identity(ctx)
@@ -561,8 +574,8 @@ def _clang_syntax_impl(target, ctx):
     cuda_headers = depset()
     cuda_includes = []
     cuda_sdk_version = ""
-    if cuda_keep and ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE] != None:
-        cuda_sdk_version = ctx.rule.toolchains[_RULES_CUDA_TOOLCHAIN_TYPE][_NvccInfo].sdk_version
+    if cuda_keep and _NvccInfo in target:
+        cuda_sdk_version = target[_NvccInfo].sdk_version
     if cuda_keep and CcInfo in helper_target(ctx.attr._cuda_tidy_headers):
         cuda_context = helper_target(ctx.attr._cuda_tidy_headers)[CcInfo].compilation_context
         cuda_headers = cuda_context.headers
@@ -677,9 +690,11 @@ clang_syntax_aspect = aspect(
     attr_aspects = ["upstream"],
     propagation_predicate = quality_helper_admits("cc"),
     fragments = ["cpp"],
-    requires = [cc_header_language_aspect],
+    requires = [
+        _nvcc_aspect,
+        cc_header_language_aspect,
+    ],
     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
-    toolchains_aspects = [str(_RULES_CUDA_TOOLCHAIN_TYPE)],
     attrs = XCODE_REPLAY_ATTRS | {
         "_policy": attr.label(
             default = "//config:workspace",

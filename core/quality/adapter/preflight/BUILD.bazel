@@ -1,18 +1,34 @@
 load("@dx_crates//quality_preflight:data.bzl", "all_crate_deps")
-load("//core/quality:check_binary.bzl", "check_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = VIS_QUALITY)
 
-check_binary(
+rust_binary(
     name = "terraform_preflight",
-    crates = ["quality_terraform_preflight"],
-    entry = "quality_terraform_preflight::run_process",
-    lib = "//core/quality/adapter/preflight/terraform:quality_terraform_preflight",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = ["//core/quality/adapter/preflight/terraform:quality_terraform_preflight"],
+)
+
+binary_exit_test(
+    name = "terraform_preflight_exit_test",
+    args = ["--bogus"],
+    binary = ":terraform_preflight",
+    exit_code = 2,
     output = "usage: terraform_preflight",
+)
+
+crate_allowlist_test(
+    name = "crate_allowlist_test",
+    size = "small",
+    allowed = ["quality_terraform_preflight"],
+    required = ["quality_terraform_preflight"],
+    target_under_test = ":terraform_preflight",
 )
 
 rust_library(

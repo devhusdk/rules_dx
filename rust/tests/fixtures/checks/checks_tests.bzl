@@ -1,7 +1,9 @@
 """Tests that every public Rust macro declares check targets that run the tools of its sources."""
 
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//core/testing:check_targets.bzl", "check_results_tests", "declared_check_kinds")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 
@@ -21,6 +23,13 @@ def _lint_tests(target):
 
 def _limits(target):
     return [str(Label(limit)) for limit in native.existing_rule(target)["target_compatible_with"]]
+
+def _browser_test_crate_impl(env, target):
+    crate = target[rust_common.crate_info]
+    asserts.true(env, crate.is_test, "the checks of a browser test leave out its code under cfg(test)")
+    asserts.equals(env, ["web_test.rs"], [f.basename for f in crate.srcs.to_list()])
+
+_browser_test_crate_test = target_test(_browser_test_crate_impl)
 
 def rust_checks_tests(name):
     """Declares one target of each macro and a test of the result files of each of its check targets."""
@@ -66,9 +75,15 @@ def rust_checks_tests(name):
         (name + "_bench_bin", name + "_bench_bin"),
         (name + "_script", name + "_script_"),
         (web, web),
-        (name + "_web_unit", name + "_web_unit_crate"),
+        (name + "_web_unit", name + "_web_unit_test_crate"),
     ]:
         tests += check_results_tests(name = owner, families = _SHARDS, target = target)
+    tests.append(name + "_web_unit_cfg_test")
+    _browser_test_crate_test(
+        name = tests[-1],
+        size = "small",
+        target_under_test = ":" + name + "_web_unit_test_crate",
+    )
     tests.append(name + "_tags")
     starlark_test(
         name = tests[-1],

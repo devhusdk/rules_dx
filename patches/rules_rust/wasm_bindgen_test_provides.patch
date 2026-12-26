@@ -1,0 +1,13 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: `rust_wasm_bindgen_test_binary` declares the `CrateInfo` it returns, so an aspect that requires a crate, such as Clippy, reads a browser test as it is compiled for the test run
+diff --git a/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl b/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl
+--- a/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl
++++ b/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl
+@@ -263,6 +263,7 @@
+         ),
+     } | RUSTC_ATTRS,
+     fragments = ["cpp"],
++    provides = [rust_common.crate_info],
+     toolchains = [
+         str(Label("//extensions/wasm_bindgen:toolchain_type")),
+         "@rules_rust//rust:toolchain_type",

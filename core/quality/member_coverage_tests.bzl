@@ -98,7 +98,7 @@ def member_coverage_unit_tests(name):
             expect_equal(
                 "a tool that no source of the family needs is reported",
                 _unneeded("cc", [_own("cc")]),
-                ["nvcc_syntax", "qmlformat", "qmllint"],
+                sorted([tool for tool in _own("cc").cfg.tools if tool not in C_MEMBER.cfg.tools]),
             ),
             expect_equal(
                 "a list that lacks the member of an optional tool is reported",

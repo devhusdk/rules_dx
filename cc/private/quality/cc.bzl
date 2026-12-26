@@ -75,17 +75,33 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_cc_lint": {
-        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
-        "requires": [clang_syntax_aspect, _qml_context_aspect],
-    },
-    "real_cc_typecheck": {
-        "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
-        "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
-        "requires": [clang_syntax_aspect, nvcc_syntax_aspect, _qml_context_aspect],
-    },
+_LINT_ASPECTS = {
+    "clang_tidy": clang_syntax_aspect,
+    "qmllint": _qml_context_aspect,
 }
+
+_TYPECHECK_ASPECTS = {
+    "clang_syntax": clang_syntax_aspect,
+    "nvcc_syntax": nvcc_syntax_aspect,
+    "qmllint": _qml_context_aspect,
+}
+
+def _aspects_of(tools, aspects):
+    return [tool_aspect for tool, tool_aspect in aspects.items() if tool in tools]
+
+def _shard_specs(tools):
+    """Returns what the shards of the tools have beyond the tools."""
+    return {
+        "real_cc_lint": {
+            "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
+            "requires": _aspects_of(tools, _LINT_ASPECTS),
+        },
+        "real_cc_typecheck": {
+            "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
+            "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
+            "requires": _aspects_of(tools, _TYPECHECK_ASPECTS),
+        },
+    }
 
 _NO_COMPILE = "the target has no C or C++ compile command; put them in a cc_library, which a Go target lists in cdeps, to check them"
 
@@ -177,7 +193,7 @@ HOOKS = {
 def _config(tools):
     return real_config(
         tools = tools,
-        shard_specs = SHARD_SPECS,
+        shard_specs = _shard_specs(tools),
         shard = "cc",
         hook_order = [tool for tool in HOOK_ORDER if tool in tools],
         context_hooks = {tool: hook for tool, hook in HOOKS.items() if tool in tools},

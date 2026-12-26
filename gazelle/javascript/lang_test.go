@@ -967,6 +967,7 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 		{"unreadable pnpm-workspace.yaml", member, map[string]string{"pnpm-workspace.yaml/child": ""}, "app.js", []string{"(pnpm-workspace.yaml)"}},
 		{"malformed workspace package.json", member, map[string]string{"package.json": "{"}, "app.js", []string{"(package.json)"}},
 		{"unsupported workspaces", member, map[string]string{"package.json": `{"workspaces": 3}`}, "app.js", []string{`"workspaces" is neither`}},
+		{"unsupported bin", nil, map[string]string{"pkg/demo/package.json": `{"bin": ["app.js"]}`}, "app.js", []string{`"bin" is neither a path nor an object`}},
 		{"valid jest setup", jest, nil, "app.test.js", nil},
 		{"malformed jest package.json", jest, map[string]string{"package.json": "{"}, "app.test.js", []string{"cannot read the manifest: "}},
 		{"malformed owning package.json", jest, map[string]string{"pkg/demo/package.json": "{"}, "app.test.js", []string{"(pkg/demo/package.json)"}},

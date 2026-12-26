@@ -13,7 +13,6 @@ package(default_visibility = ["//:__subpackages__"])
 exports_files([
     "Manifest.bazel.json",
     "Manifest.toml",
-    "Project.toml",
 ])
 
 julia_binary(

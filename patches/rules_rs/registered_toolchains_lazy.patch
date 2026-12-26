@@ -66,7 +66,7 @@ new file mode 100644
 index 0000000..c3ba91c
 --- /dev/null
 +++ b/rs/toolchains/types/BUILD.bazel
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +package(default_visibility = ["//visibility:public"])
 +
 +[
@@ -81,6 +81,7 @@ index 0000000..c3ba91c
 +        "channel_beta",
 +        "channel_nightly",
 +        "channel_stable",
++        "clippy",
 +        "prost",
 +        "rust",
 +        "rust_analyzer",

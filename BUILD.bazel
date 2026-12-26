@@ -15,7 +15,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude apple/tests/fixtures
 # gazelle:exclude tools/testing/hermetic/consumers/cc_fixture
 # gazelle:exclude flutter/tests/fixtures/flutter_app/ios/Runner
-# gazelle:exclude tools/api/entry_macros/ios/Runner
+# gazelle:exclude tools/api/entry_macros_test/ios/Runner
 # gazelle:exclude go/tests/fixtures
 # gazelle:exclude javascript/tests/fixtures
 # gazelle:exclude rust/tests/fixtures
@@ -64,7 +64,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude svelte/tests/fixtures/typecheck
 # gazelle:exclude typescript/tests/tags
 # gazelle:exclude typescript/tests/fixtures/declarations
-# gazelle:exclude typescript/tests/fixtures/hello
 # gazelle:exclude vue/tests/fixtures/app
 # gazelle:exclude vue/tests/fixtures/typecheck
 # gazelle:exclude haskell/tests/fixtures/coverage
@@ -85,10 +84,8 @@ npm_link_all_packages(name = "node_modules")
 exports_files([
     "AGENTS.md",
     ".claude/settings.json",
-    "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "LICENSE",
-    "RELEASING.md",
     "SECURITY.md",
     ".bazelrc",
     ".bazelversion",
@@ -96,14 +93,12 @@ exports_files([
     ".gitignore",
     "BUILD.bazel",
     "Cargo.lock",
-    "Cargo.toml",
     "MODULE.bazel",
     "MODULE.bazel.lock",
     "README.md",
     "REPO.bazel",
     "package.json",
     "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
 ])

@@ -1,0 +1,13 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+javascript_library(
+    name = "tool",
+    srcs = ["tool.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "tool_bin",
+    srcs = ["tool_bin.js"],
+    visibility = ["//visibility:public"],
+)

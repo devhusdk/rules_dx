@@ -38,15 +38,14 @@ fn mix_deps_block(text: &str) -> Option<String> {
 }
 
 #[inline]
-pub fn parse_elixir_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+pub fn parse_elixir_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let entry_re = Regex::new(r#"\{\s*:([A-Za-z_][A-Za-z0-9_]*)\s*(?:,\s*"([^"]*)")?([^{}]*)\}"#)
         .map_err(DepcheckError::ManifestRegex)?;
     let optional_re = Regex::new(r"\boptional:\s*true\b").map_err(DepcheckError::ManifestRegex)?;
     let only_re =
         Regex::new(r"\bonly:\s*(?::dev|:test|\[)").map_err(DepcheckError::ManifestRegex)?;
     let mut deps = BTreeMap::new();
-    let block = mix_deps_block(&text).unwrap_or_default();
+    let block = mix_deps_block(text).unwrap_or_default();
     let without_comments: String = block
         .lines()
         .map(|line| line.split('#').next().unwrap_or(""))
@@ -123,8 +122,7 @@ fn split_elements(body: &str) -> Vec<&str> {
 }
 
 #[inline]
-pub fn parse_erlang_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+pub fn parse_erlang_manifest(raw: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text: String = raw
         .lines()
         .map(|line| line.split('%').next().unwrap_or(""))

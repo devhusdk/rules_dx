@@ -1,5 +1,7 @@
 """Unit tests for typed native-config validation."""
 
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(
     "//core/quality/private:native_config_impl.bzl",
     "CONFIG_REQUIRED_TOOLS",
@@ -14,7 +16,7 @@ load(
     "native_config_scratch_rel",
     "staged_config_rel",
 )
-load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
 
 visibility(["//core/quality/tests"])
 
@@ -316,3 +318,38 @@ def native_config_unit_tests(name):
             ),
         ],
     )
+
+def _owned_sources_impl(env, target):
+    direct_sources = target[QualitySourcesInfo].direct_sources if QualitySourcesInfo in target else {}
+    owned = {class_id: [f.short_path for f in files.to_list()] for class_id, files in direct_sources.items()}
+    asserts.equals(env, env.ctx.attr.expected, owned)
+
+_owned_sources_test = target_test(
+    _owned_sources_impl,
+    attrs = {"expected": attr.string_list_dict(doc = "File class to the paths the config target owns.")},
+)
+
+_CONFIGS = "//core/quality/configs/"
+
+_OWNED_SOURCES = {
+    "generated": ("//core/quality/tests/fixtures/consumer_policy:hidden_biome_config", {}),
+    "json": (_CONFIGS + "biome:config", {"json": ["core/quality/configs/biome/config.json"]}),
+    "mjs": (_CONFIGS + "eslint:config", {"javascript": ["core/quality/configs/eslint/config.mjs"]}),
+    "other_package": ("//core/quality/tests:other_ruff_config", {}),
+    "toml": (_CONFIGS + "ruff:config", {"toml": ["core/quality/configs/ruff/config.toml"]}),
+    "unknown_class": (_CONFIGS + "vale:config", {}),
+    "yml": (_CONFIGS + "ast_grep:config", {"yaml": ["core/quality/configs/ast_grep/config.yml"]}),
+}
+
+def native_config_analysis_tests(name, **kwargs):
+    """Checks which config files a dx_tool_config owns as quality sources."""
+    tests = []
+    for case, (target, expected) in _OWNED_SOURCES.items():
+        tests.append(name + "_" + case)
+        _owned_sources_test(
+            name = tests[-1],
+            expected = expected,
+            target_under_test = target,
+            **kwargs,
+        )
+    native.test_suite(name = name, tests = tests)

@@ -6,8 +6,6 @@ package(default_visibility = [
     "//kotlin:__subpackages__",
 ])
 
-exports_files(["kotlin.bzl"])
-
 module_srcs(name = "module_srcs")
 
 real_source_target(

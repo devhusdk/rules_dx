@@ -5,7 +5,6 @@ package(default_visibility = ["//swift:__subpackages__"])
 
 exports_files([
     "defs.bzl",
-    "swift_format.BUILD.bazel",
 ])
 
 real_source_target(

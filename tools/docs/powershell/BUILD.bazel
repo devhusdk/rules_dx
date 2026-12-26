@@ -10,7 +10,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
         "extract.ps1",
     ],
     visibility = VIS_TOOLS,

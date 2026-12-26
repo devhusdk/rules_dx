@@ -1,0 +1,20 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
+
+javascript_binary(
+    name = "app_bin",
+    args = ["--fast"],
+    data = [":cli"],
+    main = "cli.js",
+)
+
+javascript_library(
+    name = "app",
+    srcs = ["app.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "cli",
+    srcs = ["cli.js"],
+    visibility = ["//visibility:public"],
+)

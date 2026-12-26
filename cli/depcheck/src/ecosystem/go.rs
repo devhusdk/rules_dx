@@ -6,9 +6,8 @@ use crate::{DepInfo, DepcheckError};
 use super::normalize_lower;
 
 #[inline]
-pub fn parse_go_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let file = dx_gomod::parse_mod(&text).map_err(DepcheckError::ManifestParse)?;
+pub fn parse_go_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let file = dx_gomod::parse_mod(text).map_err(DepcheckError::ManifestParse)?;
     let mut deps = BTreeMap::new();
     for requirement in file.require {
         let marker = requirement.marker.unwrap_or_default().to_lowercase();

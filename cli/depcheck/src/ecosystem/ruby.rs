@@ -16,12 +16,11 @@ pub(crate) fn satisfies_ruby(spec: &str, locked: &str) -> bool {
 }
 
 #[inline]
-pub fn parse_ruby_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+pub fn parse_ruby_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let optional_re = Regex::new(r"(?i)#\s*optional\b").map_err(DepcheckError::ManifestRegex)?;
     let platform_re = Regex::new(r"(?i)#\s*platform\b").map_err(DepcheckError::ManifestRegex)?;
     let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
-    for gem in gemfile::gems(&text).map_err(DepcheckError::ManifestFile)? {
+    for gem in gemfile::gems(text).map_err(DepcheckError::ManifestFile)? {
         let bounds: Vec<&str> = gem
             .requirements
             .iter()

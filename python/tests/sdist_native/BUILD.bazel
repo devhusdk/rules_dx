@@ -12,11 +12,6 @@ load(":sdist_action_tests.bzl", "sdist_action_tests")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "pyproject.toml",
-    "uv.lock",
-])
-
 python_library(
     name = "geohash_stubs",
     testonly = True,

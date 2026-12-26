@@ -19,6 +19,27 @@ also takes `deps`, `data`, `args`, `env`, `tsconfig`, `extends`, `transpiler`
 and `declaration`. Do not set `entry_point`: it comes from `main`, and setting
 it fails.
 
+To run a file that a `typescript_library` in the same package already compiles,
+set `library` and `main` instead of `srcs`. `dx generate` writes this for a
+program that other code can import:
+
+```starlark
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library")
+
+typescript_library(
+    name = "serve",
+    srcs = ["serve.ts"],
+)
+
+typescript_binary(
+    name = "serve_bin",
+    library = ":serve",
+    main = "serve.ts",
+)
+```
+
+Set `deps`, `tsconfig` and the other compile settings on the library.
+
 `tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
 when the workspace root has a `tsconfig.json`. To write it yourself, for example
 for a file with another name, add this to the root `BUILD.bazel`:

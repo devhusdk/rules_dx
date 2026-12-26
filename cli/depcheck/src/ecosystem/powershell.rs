@@ -7,9 +7,8 @@ use crate::{DepInfo, DepcheckError};
 use super::{normalize_lower, put};
 
 #[inline]
-pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let text = strip_comments(&raw);
+pub fn parse_powershell_manifest(raw: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let text = strip_comments(raw);
     let start_re =
         Regex::new(r"(?i)\bRequiredModules\s*=\s*@?\(").map_err(DepcheckError::ManifestRegex)?;
     let field = |name: &str| {

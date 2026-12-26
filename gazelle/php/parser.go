@@ -21,7 +21,17 @@ var reserved = map[string]bool{
 	"never": true, "void": true, "null": true, "false": true, "true": true,
 }
 
+type parsedFile struct {
+	declares, imports []string
+	testCase          bool
+}
+
 func Parse(content []byte) (declares, imports []string) {
+	file := parseFile(content)
+	return file.declares, file.imports
+}
+
+func parseFile(content []byte) parsedFile {
 	content = bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
@@ -32,7 +42,27 @@ func Parse(content []byte) (declares, imports []string) {
 			p.statement(c)
 		}
 	}
-	return slices.Sorted(maps.Keys(p.decl)), slices.Sorted(maps.Keys(p.imps))
+	return parsedFile{declares: slices.Sorted(maps.Keys(p.decl)), imports: slices.Sorted(maps.Keys(p.imps)), testCase: declaresTestCase(tree)}
+}
+
+func declaresTestCase(tree *treesitter.Tree) bool {
+	if tree.Root == nil {
+		return false
+	}
+	var concreteSubclass func(n *treesitter.Node) bool
+	concreteSubclass = func(n *treesitter.Node) bool {
+		switch tree.Type(n) {
+		case "namespace_definition", "compound_statement":
+			return slices.ContainsFunc(n.Children(), concreteSubclass)
+		case "class_declaration":
+			has := func(kind string) bool {
+				return slices.ContainsFunc(n.Children(), func(c *treesitter.Node) bool { return tree.Type(c) == kind })
+			}
+			return has("base_clause") && !has("abstract_modifier")
+		}
+		return false
+	}
+	return slices.ContainsFunc(tree.Root.Children(), concreteSubclass)
 }
 
 type parser struct {

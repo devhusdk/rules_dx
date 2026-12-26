@@ -2,7 +2,7 @@
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//java:defs.bzl", "java_test")
@@ -153,16 +153,12 @@ capnproto_rust_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rust_missing_crate_dep_test",
-    expected_failure_substring = "has no capnproto_rust_library in deps",
-    target = ":api_rs_nodep_generated",
-)
-
-failure_test(
-    name = "rust_duplicate_module_test",
-    expected_failure_substring = "generate module common_capnp",
-    target = "//capnproto/tests/fixtures/dup:dup_rs_generated",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "rust_missing_crate_dep_test": (":api_rs_nodep_generated", "has no capnproto_rust_library in deps"),
+        "rust_duplicate_module_test": ("//capnproto/tests/fixtures/dup:dup_rs_generated", "generate module common_capnp"),
+    },
 )
 
 capnp_undeclared_rust_test(

@@ -635,6 +635,40 @@ func TestGenerateRelativeImportOutsidePackageFails(t *testing.T) {
 	}
 }
 
+func TestGenerateRelativeImportOfATestHelperKeepsTheImportRoot(t *testing.T) {
+	const build = `load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+
+python_library(
+    name = "a",
+    srcs = ["a.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":b"],
+)
+
+python_library(
+    name = "b",
+    srcs = ["b.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_test(
+    name = "check_test",
+    srcs = [
+        "check_test.py",
+        "helper.py",
+    ],
+    imports = ["."],
+    runner = "plain",
+)
+`
+	fixture.Rerun(t, NewLanguage, build, fixture.Step{
+		Write:    map[string]string{"../__init__.py": "", "a.py": "import b\n", "b.py": "B = 1\n", "check_test.py": "import unittest\n\nif __name__ == \"__main__\":\n    unittest.main()\n", "helper.py": "from ..x import y\n"},
+		Resolved: build,
+	})
+}
+
 func TestImportsIndexesDottedModules(t *testing.T) {
 	for name, tc := range map[string]struct {
 		files   map[string]string

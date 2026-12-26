@@ -1,7 +1,7 @@
 # gazelle:ignore
 
 load("//cc:defs.bzl", "cc_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -126,10 +126,12 @@ thrift_rust_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rust_missing_crate_dep_test",
-    expected_failure_substring = "has no thrift_rust_library in deps",
-    target = ":shapes_rs_nodep_generated",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "rust_missing_crate_dep_test": (":shapes_rs_nodep_generated", "has no thrift_rust_library in deps"),
+        "rust_crate_name_clash_test": ("//thrift/tests/fixtures/ids:clash_rs_generated", "are both crate identifiers; name one of them in aliases"),
+    },
 )
 
 codegen_shard_argv_test(
@@ -195,12 +197,6 @@ rust_test(
         "//thrift/tests/fixtures/ids:tagged_rs",
         "@dx_thrift//:rust_runtime",
     ],
-)
-
-failure_test(
-    name = "rust_crate_name_clash_test",
-    expected_failure_substring = "are both crate identifiers; name one of them in aliases",
-    target = "//thrift/tests/fixtures/ids:clash_rs_generated",
 )
 
 thrift_library(

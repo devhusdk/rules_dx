@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//bicep:defs.bzl", "bicep_library", "bicep_registry_module")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load(":defs_tests.bzl", "registry_deps_test", "registry_unit_tests", "transitive_context_test")
@@ -36,22 +36,18 @@ bicep_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "non_bicep_src_fails",
-    expected_failure_substring = "notes.txt",
-    target = ":bad_src",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "non_bicep_src_fails": (":bad_src", "notes.txt"),
+        "config_in_data_fails": (":config_in_data", 'bind it with dx_tool_config(tool = "bicep")'),
+    },
 )
 
 bicep_library(
     name = "config_in_data",
     data = ["fixtures/module/bicepconfig.json"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "config_in_data_fails",
-    expected_failure_substring = 'bind it with dx_tool_config(tool = "bicep")',
-    target = ":config_in_data",
 )
 
 registry_unit_tests(name = "registry_unit")

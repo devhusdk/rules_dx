@@ -5,7 +5,7 @@ load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_
 load("@rules_dx//rust/private:wasm_bindgen.bzl", "rust_browser_crate")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_browser_binary_tests", "rust_browser_cell_tests", "rust_browser_wasm_bindgen_tests")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen", "rust_wasm_bindgen_toolchain")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//typescript:defs.bzl", "typescript_library")
@@ -216,18 +216,17 @@ rust_wasm_bindgen_toolchain(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "wasm_hello_bare_declarations_test": (":wasm_hello_bare_js", "produces no TypeScript declarations"),
-    "wasm_hello_partial_toolchain_test": (":wasm_hello_partial_toolchain", "Not all webdriver attributes provided"),
-    "wasm_hello_raw_browser_rejected_test": (":wasm_hello_raw_browser_crate", "to be a rust_wasm_bindgen_binary"),
-    "wasm_hello_raw_shape_test": (":wasm_hello_raw_js", "requires bindgen to provide RustWasmBindgenInfo"),
-    "wasm_missing_snippets_test": (":wasm_missing_snippets_js", "produces no snippets directory"),
-    "wasm_missing_wasm_test": (":wasm_missing_wasm_js", "produces no Wasm output"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "wasm_hello_bare_declarations_test": (":wasm_hello_bare_js", "produces no TypeScript declarations"),
+        "wasm_hello_partial_toolchain_test": (":wasm_hello_partial_toolchain", "Not all webdriver attributes provided"),
+        "wasm_hello_raw_browser_rejected_test": (":wasm_hello_raw_browser_crate", "to be a rust_wasm_bindgen_binary"),
+        "wasm_hello_raw_shape_test": (":wasm_hello_raw_js", "requires bindgen to provide RustWasmBindgenInfo"),
+        "wasm_missing_snippets_test": (":wasm_missing_snippets_js", "produces no snippets directory"),
+        "wasm_missing_wasm_test": (":wasm_missing_wasm_js", "produces no Wasm output"),
+    },
+)
 
 rust_browser_crate(
     name = "wasm_hello_raw_browser_crate",

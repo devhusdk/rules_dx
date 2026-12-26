@@ -12,7 +12,7 @@ load("//apple/private/signing:defs.bzl", "apple_macos_notarize", "apple_macos_si
 load("//apple/private/toolchain:test_runner.bzl", "ios_simulator_test_runner")
 load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
@@ -101,49 +101,48 @@ xcode_license(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "absolute_resource_test": (":absolute_resource", "must be a relative workspace path"),
-    "bad_platform_test": (":bad_platform", "apple_ios_app: platforms takes one of"),
-    "boot_nowhere_test": (":boot_nowhere", "simulator names the target simulator by name or UDID"),
-    "device_no_provisioning_test": (":device_no_provisioning_selection", "device builds need provisioning_profile"),
-    "device_only_test": (":device_only", "needs at least one simulator platform"),
-    "device_plist_profile_test": (":device_plist_profile_selection", "must be a .mobileprovision file"),
-    "duplicate_slice_test": (":duplicate_slice_selection", "apple_framework: duplicate platform"),
-    "entitled_app_test": (":entitled_app_selection", "apple_macos_app: building signs ad hoc only; signing is a separate operation"),
-    "entry_and_srcs_test": (":entry_and_srcs_selection", "set srcs or entry for the app entry point, not both"),
-    "export_files_test": (":export_files", "is not a device apple_ios_app"),
-    "flat_bundle_id_test": (":flat_bundle_id_selection", "is not reverse-DNS"),
-    "freeform_version_test": (":freeform_version_selection", "is not a dotted version"),
-    "install_files_test": (":install_files", "built 0 .ipa or .app outputs, want exactly one"),
-    "launch_flat_test": (":launch_flat", "apple_simulator: bundle_id 'share' is not reverse-DNS"),
-    "low_min_os_test": (":low_min_os_selection", "apple_macos_app: min_os macos 13.0 is below 14.0"),
-    "macos_freeform_version_test": (":macos_freeform_version_selection", "apple_macos_app: bundle version 'one' is not a dotted version"),
-    "macos_no_bundle_id_test": (":macos_no_bundle_id_selection", "apple_macos_app: bundle_id must not be empty"),
-    "macos_no_entry_test": (":macos_no_entry_selection", "apple_macos_app: srcs, entry or library is required"),
-    "no_bundle_id_test": (":no_bundle_id_selection", "bundle_id must not be empty"),
-    "no_device_type_test": (":no_device_type_app_selection", "device_type names the simulator device"),
-    "no_entry_test": (":no_entry_selection", "srcs needs the native entry point"),
-    "no_framework_library_test": (":no_framework_library", "apple_framework: framework composes one Rust static library in library"),
-    "no_headers_test": (":no_headers_selection", "hdrs needs at least one public header for the framework module map"),
-    "no_library_test": (":no_library", "composes one qualified Rust library cell"),
-    "no_runtime_test": (":no_runtime_test_app_selection", "os_version names the installed simulator runtime"),
-    "no_slices_test": (":no_slices", "needs at least one iOS platform"),
-    "non_ios_platform_test": (":non_ios_platform", "is not an iOS platform"),
-    "notarize_files_test": (":notarize_files", "//apple/tests:files' is not a macOS application"),
-    "other_os_min_os_test": (":other_os_min_os_selection", "apple_app: min_os names macos: use ios"),
-    "plist_entitlements_test": (":plist_entitlements_selection", "must be an .entitlements file"),
-    "profiled_app_test": (":profiled_app_selection", "apple_macos_app: building signs ad hoc only; signing is a separate operation"),
-    "sign_files_test": (":sign_files", "//apple/tests:files' is not a macOS application"),
-    "simulator_only_test": (":simulator_only", "needs the device platform"),
-    "simulator_signed_test": (":simulator_signed_selection", "simulator builds sign ad hoc"),
-    "test_no_sources_test": (":test_no_sources_app_selection", "srcs or deps needs the XCTest cases"),
-    "unaccepted_xcode_license_fails": (":unaccepted_xcode_license", "Xcode and Apple SDKs Agreement (https://www.apple.com/legal/sla/docs/xcode.pdf) is not accepted"),
-    "x86_app_test": (":x86_app_selection", "apple_macos_app: arch 'x86_64' is outside macos: want arm64"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "absolute_resource_test": (":absolute_resource", "must be a relative workspace path"),
+        "bad_platform_test": (":bad_platform", "apple_ios_app: platforms takes one of"),
+        "boot_nowhere_test": (":boot_nowhere", "simulator names the target simulator by name or UDID"),
+        "device_no_provisioning_test": (":device_no_provisioning_selection", "device builds need provisioning_profile"),
+        "device_only_test": (":device_only", "needs at least one simulator platform"),
+        "device_plist_profile_test": (":device_plist_profile_selection", "must be a .mobileprovision file"),
+        "duplicate_slice_test": (":duplicate_slice_selection", "apple_framework: duplicate platform"),
+        "entitled_app_test": (":entitled_app_selection", "apple_macos_app: building signs ad hoc only; signing is a separate operation"),
+        "entry_and_srcs_test": (":entry_and_srcs_selection", "set srcs or entry for the app entry point, not both"),
+        "export_files_test": (":export_files", "is not a device apple_ios_app"),
+        "flat_bundle_id_test": (":flat_bundle_id_selection", "is not reverse-DNS"),
+        "freeform_version_test": (":freeform_version_selection", "is not a dotted version"),
+        "install_files_test": (":install_files", "built 0 .ipa or .app outputs, want exactly one"),
+        "launch_flat_test": (":launch_flat", "apple_simulator: bundle_id 'share' is not reverse-DNS"),
+        "low_min_os_test": (":low_min_os_selection", "apple_macos_app: min_os macos 13.0 is below 14.0"),
+        "macos_freeform_version_test": (":macos_freeform_version_selection", "apple_macos_app: bundle version 'one' is not a dotted version"),
+        "macos_no_bundle_id_test": (":macos_no_bundle_id_selection", "apple_macos_app: bundle_id must not be empty"),
+        "macos_no_entry_test": (":macos_no_entry_selection", "apple_macos_app: srcs, entry or library is required"),
+        "no_bundle_id_test": (":no_bundle_id_selection", "bundle_id must not be empty"),
+        "no_device_type_test": (":no_device_type_app_selection", "device_type names the simulator device"),
+        "no_entry_test": (":no_entry_selection", "srcs needs the native entry point"),
+        "no_framework_library_test": (":no_framework_library", "apple_framework: framework composes one Rust static library in library"),
+        "no_headers_test": (":no_headers_selection", "hdrs needs at least one public header for the framework module map"),
+        "no_library_test": (":no_library", "composes one qualified Rust library cell"),
+        "no_runtime_test": (":no_runtime_test_app_selection", "os_version names the installed simulator runtime"),
+        "no_slices_test": (":no_slices", "needs at least one iOS platform"),
+        "non_ios_platform_test": (":non_ios_platform", "is not an iOS platform"),
+        "notarize_files_test": (":notarize_files", "//apple/tests:files' is not a macOS application"),
+        "other_os_min_os_test": (":other_os_min_os_selection", "apple_app: min_os names macos: use ios"),
+        "plist_entitlements_test": (":plist_entitlements_selection", "must be an .entitlements file"),
+        "profiled_app_test": (":profiled_app_selection", "apple_macos_app: building signs ad hoc only; signing is a separate operation"),
+        "sign_files_test": (":sign_files", "//apple/tests:files' is not a macOS application"),
+        "simulator_only_test": (":simulator_only", "needs the device platform"),
+        "simulator_signed_test": (":simulator_signed_selection", "simulator builds sign ad hoc"),
+        "test_no_sources_test": (":test_no_sources_app_selection", "srcs or deps needs the XCTest cases"),
+        "unaccepted_xcode_license_fails": (":unaccepted_xcode_license", "Xcode and Apple SDKs Agreement (https://www.apple.com/legal/sla/docs/xcode.pdf) is not accepted"),
+        "x86_app_test": (":x86_app_selection", "apple_macos_app: arch 'x86_64' is outside macos: want arm64"),
+    },
+)
 
 real_source_target(
     name = "corpus_sources",
@@ -575,16 +574,15 @@ apple_ios_export(
     app = "//apple/tests/fixtures/swift_app:ledger_app",
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
+failure_tests(
+    name = "macos_failure_tests",
+    cases = {
+        "empty_plugin_test": (":empty_plugin_app", "places nothing under PlugIns"),
+        "export_simulator_test": (":export_simulator", "is not a device apple_ios_app"),
+        "high_min_os_test": (":high_min_os", "apple_macos_app: min_os macos 99.0 is newer than the SDK"),
+    },
     target_compatible_with = ["@platforms//os:macos"],
-) for name, (target, substring) in {
-    "empty_plugin_test": (":empty_plugin_app", "places nothing under PlugIns"),
-    "export_simulator_test": (":export_simulator", "is not a device apple_ios_app"),
-    "high_min_os_test": (":high_min_os", "apple_macos_app: min_os macos 99.0 is newer than the SDK"),
-}.items()]
+)
 
 apple_ios_export(
     name = "export_files",

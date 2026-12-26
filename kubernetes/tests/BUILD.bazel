@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
@@ -36,18 +36,17 @@ kubernetes_schemas(
     tags = ["manual"],
 )
 
-[failure_test(
-    name = target + "_fails",
-    expected_failure_substring = substring,
-    target = target,
-) for target, substring in {
-    "bad_crd_name": "CRD schema 'badname.json' must be named <kind>_<version>.json",
-    "bad_version": "kubernetes_version '1.32' must look like X.Y.Z",
-    "duplicate_schema": "duplicate schema basename 'deployment-apps-v1.json'",
-    "multi_file_crd": "two_crd_schemas must be exactly one file, got 2",
-    "uppercase_crd": "CRD schema 'Widget_v1.json' must be lowercase",
-    "uppercase_schema": "schema 'Deployment-apps-v1.json' must be lowercase",
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "bad_crd_name_fails": (":bad_crd_name", "CRD schema 'badname.json' must be named <kind>_<version>.json"),
+        "bad_version_fails": (":bad_version", "kubernetes_version '1.32' must look like X.Y.Z"),
+        "duplicate_schema_fails": (":duplicate_schema", "duplicate schema basename 'deployment-apps-v1.json'"),
+        "multi_file_crd_fails": (":multi_file_crd", "two_crd_schemas must be exactly one file, got 2"),
+        "uppercase_crd_fails": (":uppercase_crd", "CRD schema 'Widget_v1.json' must be lowercase"),
+        "uppercase_schema_fails": (":uppercase_schema", "schema 'Deployment-apps-v1.json' must be lowercase"),
+    },
+)
 
 kubernetes_schemas(
     name = "bad_crd_name",

@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/packaging:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check_selection", "android_sign")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
@@ -125,39 +125,38 @@ android_apk(
     deps = [],
 )
 
-[failure_test(
-    name = name,
-    expected_failure_substring = substring,
-    target = target,
-) for name, (target, substring) in {
-    "aab_scheme_sign_test": (":aab_scheme_sign_selection", "schemes and min_sdk apply to APKs only"),
-    "apk_platforms_check_test": (":apk_platforms_check_selection", "apply to App Bundles only"),
-    "apk_set_bad_spec_test": (":apk_set_bad_spec", "device_spec names 0 json files, want exactly one"),
-    "application_id_value_test": (":application_id_value", "set applicationId with app_id, not in manifest_values"),
-    "bad_abi_aab_check_test": (":bad_abi_aab_check_selection", "//android:mips' is unknown"),
-    "bad_abi_aab_file_test": (":bad_abi_aab_file", "//android:mips' is unknown"),
-    "bad_abi_test": (":bad_abi", "//android:mips' is unknown"),
-    "bad_abis_test": (":bad_abis", "platforms must name at least one ABI"),
-    "bad_activity_test": (":bad_activity_manifest", "activity must not be empty"),
-    "bad_api_test": (":bad_api_manifest", "min_os android 29 is below 31"),
-    "bad_app_id_test": (":bad_app_id_manifest", "needs at least two dot-separated parts"),
-    "bad_dup_abis_test": (":bad_dup_abis", "platforms holds duplicates"),
-    "bad_resource_aab_check_test": (":bad_resource_aab_check_selection", "resource 'app_name' must be type/name"),
-    "bad_scheme_sign_test": (":bad_scheme_sign_selection", "scheme 'v9' is unknown"),
-    "bad_start_app_test": (":bad_start_app_selection", "needs at least two dot-separated parts"),
-    "bad_version_test": (":bad_version", "version_code 0 must be positive"),
-    "dropped_by_manifest_test": (":dropped_by_manifest", "activity, permissions, version_code, version_name cannot be set with manifest"),
-    "install_both_test": (":install_both_selection", "install takes exactly one of apk or apk_set"),
-    "install_none_test": (":install_none_selection", "install takes exactly one of apk or apk_set"),
-    "install_not_set_test": (":install_not_set_apk_set", "is not an android_apk_set"),
-    "json_sign_test": (":json_sign_selection", "built 0 .apk/.aab files, want exactly one"),
-    "low_sdk_sign_test": (":low_sdk_sign_selection", "min_sdk 21 is below 31"),
-    "multiline_activity_start_test": (":multiline_activity_start_selection", "activity must be one line"),
-    "no_serial_install_test": (":no_serial_install_selection", "serial names the target device"),
-    "no_serial_log_test": (":no_serial_log_selection", "serial names the target device"),
-    "no_serial_start_test": (":no_serial_start_selection", "serial names the target device"),
-    "v4_only_sign_test": (":v4_only_sign_selection", "v4 needs v2 or v3"),
-}.items()]
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "aab_scheme_sign_test": (":aab_scheme_sign_selection", "schemes and min_sdk apply to APKs only"),
+        "apk_platforms_check_test": (":apk_platforms_check_selection", "apply to App Bundles only"),
+        "apk_set_bad_spec_test": (":apk_set_bad_spec", "device_spec names 0 json files, want exactly one"),
+        "application_id_value_test": (":application_id_value", "set applicationId with app_id, not in manifest_values"),
+        "bad_abi_aab_check_test": (":bad_abi_aab_check_selection", "//android:mips' is unknown"),
+        "bad_abi_aab_file_test": (":bad_abi_aab_file", "//android:mips' is unknown"),
+        "bad_abi_test": (":bad_abi", "//android:mips' is unknown"),
+        "bad_abis_test": (":bad_abis", "platforms must name at least one ABI"),
+        "bad_activity_test": (":bad_activity_manifest", "activity must not be empty"),
+        "bad_api_test": (":bad_api_manifest", "min_os android 29 is below 31"),
+        "bad_app_id_test": (":bad_app_id_manifest", "needs at least two dot-separated parts"),
+        "bad_dup_abis_test": (":bad_dup_abis", "platforms holds duplicates"),
+        "bad_resource_aab_check_test": (":bad_resource_aab_check_selection", "resource 'app_name' must be type/name"),
+        "bad_scheme_sign_test": (":bad_scheme_sign_selection", "scheme 'v9' is unknown"),
+        "bad_start_app_test": (":bad_start_app_selection", "needs at least two dot-separated parts"),
+        "bad_version_test": (":bad_version", "version_code 0 must be positive"),
+        "dropped_by_manifest_test": (":dropped_by_manifest", "activity, permissions, version_code, version_name cannot be set with manifest"),
+        "install_both_test": (":install_both_selection", "install takes exactly one of apk or apk_set"),
+        "install_none_test": (":install_none_selection", "install takes exactly one of apk or apk_set"),
+        "install_not_set_test": (":install_not_set_apk_set", "is not an android_apk_set"),
+        "json_sign_test": (":json_sign_selection", "built 0 .apk/.aab files, want exactly one"),
+        "low_sdk_sign_test": (":low_sdk_sign_selection", "min_sdk 21 is below 31"),
+        "multiline_activity_start_test": (":multiline_activity_start_selection", "activity must be one line"),
+        "no_serial_install_test": (":no_serial_install_selection", "serial names the target device"),
+        "no_serial_log_test": (":no_serial_log_selection", "serial names the target device"),
+        "no_serial_start_test": (":no_serial_start_selection", "serial names the target device"),
+        "v4_only_sign_test": (":v4_only_sign_selection", "v4 needs v2 or v3"),
+    },
+)
 
 android_apk(
     name = "bad_abi",

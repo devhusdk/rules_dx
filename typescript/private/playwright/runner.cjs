@@ -28,7 +28,7 @@ function main() {
 		paths: [process.cwd()],
 	});
 	const config = resolve(configPath);
-	const marker = resolve(markerPath);
+	const marker = fs.realpathSync(resolve(markerPath));
 	const outputs = process.env.TEST_UNDECLARED_OUTPUTS_DIR;
 	const env = {
 		...process.env,

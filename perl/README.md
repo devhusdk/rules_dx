@@ -79,6 +79,23 @@ shipped profile and how to change it. To use another binary, wrap it in a
 
 Perl has no type checker in dx.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:report
+```
+
+Use `dx format` for the other check.
+
+To turn one check off for a target, add the tag `no-format` or `no-lint`.
+
+Each Perl target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Tests
 
 A `perl_test` that loads `Test::More` or another Test2 framework fails when

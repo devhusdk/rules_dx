@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_library")
 
 # gazelle:ignore
@@ -79,7 +80,6 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
-    checks_pending = True,
     covered_source = "helper.js",
     empty = {
         "subject": ":empty_subject_test",
@@ -120,6 +120,32 @@ dx_conformance_suite(
         "lint_rule": "vue/no-unused-vars",
         "lint_source": "LintDirty.vue",
     },
+)
+
+check_results_tests(
+    name = "library_checks",
+    families = {
+        "format": ["prettier"],
+        "lint": [
+            "eslint",
+            "text",
+        ],
+        "typecheck": ["js"],
+    },
+    owner = "conformance",
+)
+
+check_results_tests(
+    name = "test_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "pass_subject_test",
 )
 
 real_source_target(

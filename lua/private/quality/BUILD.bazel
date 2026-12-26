@@ -29,6 +29,7 @@ real_source_target(
     markdown_srcs = ["//lua:README.md"],
     starlark_srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "lua.bzl",
         "lua_tools.bzl",
         "//lua:BUILD.bazel",

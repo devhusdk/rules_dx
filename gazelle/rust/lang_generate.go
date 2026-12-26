@@ -853,7 +853,7 @@ func (c crateDepsCall) BzlExpr() bzl.Expr {
 }
 
 func (c crateDepsCall) Merge(other bzl.Expr) bzl.Expr {
-	concat := depsConcatExpr{policy: cargoDeps{owned: c.owned, dropCall: c.dropsHandCall()}}
+	concat := depsConcatExpr{policy: cargoDeps{owned: c.owned, dropCall: c.dropsHandCall(), cratesOnly: c.call.cratesOnly}}
 	if !c.dropsHandCall() && !c.unused {
 		concat.base = c.BzlExpr()
 	}
@@ -986,10 +986,13 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 			merged.selects = append(merged.selects, left)
 		}
 	}
+	extra := spell(c.extra, listed)
 	if merged.base == nil && !c.policy.dropCall {
 		merged.base = hand.call
+		if c.policy.cratesOnly && len(listed)+len(gated) > 0 {
+			merged.base = withCratesOnly(hand.call)
+		}
 	}
-	extra := spell(c.extra, listed)
 	for _, item := range hand.items {
 		if !in(listed)(item.Value) && c.policy.owned.stays(item) && !slices.Contains(c.policy.replaced, item.Value) {
 			extra = append(extra, spell([]string{item.Value}, listed)...)
@@ -1165,10 +1168,13 @@ func dropFromSelect(sel bzl.Expr, drop func(string) bool) (left bzl.Expr) {
 	return left
 }
 
+const cratesOnlyArg = "cargo_only"
+
 type cargoCallExpr struct {
 	name         string
 	includeDev   bool
 	includeBuild bool
+	cratesOnly   bool
 }
 
 func cargoCall(name string, includeDev bool) cargoCallExpr {
@@ -1193,7 +1199,28 @@ func (c cargoCallExpr) BzlExpr() bzl.Expr {
 	if c.includeBuild {
 		args = append(args, &bzl.AssignExpr{LHS: &bzl.Ident{Name: "build"}, Op: "=", RHS: &bzl.Ident{Name: "True"}})
 	}
-	return &bzl.CallExpr{X: &bzl.Ident{Name: c.name}, List: args}
+	call := &bzl.CallExpr{X: &bzl.Ident{Name: c.name}, List: args}
+	if c.cratesOnly {
+		return withCratesOnly(call)
+	}
+	return call
+}
+
+func withCratesOnly(e bzl.Expr) bzl.Expr {
+	call, ok := e.(*bzl.CallExpr)
+	if !ok || slices.ContainsFunc(call.List, func(arg bzl.Expr) bool {
+		assign, named := arg.(*bzl.AssignExpr)
+		if !named {
+			return false
+		}
+		id, isIdent := assign.LHS.(*bzl.Ident)
+		return isIdent && id.Name == cratesOnlyArg
+	}) {
+		return e
+	}
+	only := *call
+	only.List = append(slices.Clone(call.List), &bzl.AssignExpr{LHS: &bzl.Ident{Name: cratesOnlyArg}, Op: "=", RHS: &bzl.Ident{Name: "True"}})
+	return &only
 }
 
 func (c cargoCallExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }

@@ -445,21 +445,24 @@ func isLockVersion(s string) bool {
 }
 
 type cargoDeps struct {
-	from     label.Label
-	file     *rule.File
-	computed bool
-	owned    hubCrates
-	replaced []string
-	dropCall bool
+	from       label.Label
+	file       *rule.File
+	computed   bool
+	owned      hubCrates
+	replaced   []string
+	dropCall   bool
+	cratesOnly bool
 }
 
 func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used, libNames map[string]bool, owned hubCrates, exact bool) cargoDeps {
 	external := hasExternal(manifest.normalDeps) || (includeDev && hasExternal(manifest.devDeps))
 	picked, _, _ := externalDepsUsed(manifest, includeDev, used, libNames)
-	deps := crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: len(picked) == 0, exact: exact, owned: owned}
+	call := cargoCall("all_crate_deps", includeDev)
+	call.cratesOnly = hasPathDep(manifest.normalDeps) || (includeDev && hasPathDep(manifest.devDeps))
+	deps := crateDepsCall{call: call, external: external, unused: len(picked) == 0, exact: exact, owned: owned}
 	r.SetAttr("deps", deps)
 	setAliasesForRenamedOrPathDeps(r, manifest, cargoCall("aliases", includeDev))
-	return cargoDeps{owned: owned, dropCall: deps.dropsHandCall()}
+	return cargoDeps{owned: owned, dropCall: deps.dropsHandCall(), cratesOnly: call.cratesOnly}
 }
 
 func externalDepsUsed(manifest *cargoManifest, includeDev bool, used, libNames map[string]bool) (picked map[string]cargoDependency, all, targeted bool) {
@@ -509,6 +512,7 @@ func setScriptAttrs(r *rule.Rule, manifest *cargoManifest, owned hubCrates) {
 	if hasExternal(manifest.buildDeps) {
 		call := cargoBuildCall()
 		call.name = "all_crate_deps"
+		call.cratesOnly = hasPathDep(manifest.buildDeps)
 		r.SetAttr("deps", crateDepsCall{call: call, external: true, owned: owned})
 	}
 	setAliasesForRenamedOrPathDeps(r, manifest, cargoBuildCall())
@@ -564,6 +568,15 @@ func unimportedLibNames(deps map[string]cargoDependency, used map[string]bool) m
 func hasExternal(deps map[string]cargoDependency) bool {
 	for _, dep := range deps {
 		if dep.external {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPathDep(deps map[string]cargoDependency) bool {
+	for _, dep := range deps {
+		if !dep.external {
 			return true
 		}
 	}

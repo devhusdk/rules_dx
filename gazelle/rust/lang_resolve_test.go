@@ -585,6 +585,43 @@ func TestCrateDepsMergeKeepsFileLabels(t *testing.T) {
 	}
 }
 
+func TestCrateDepsLeavePathDepsToResolvedLabels(t *testing.T) {
+	external, local := cargoDependency{external: true, label: "serde"}, cargoDependency{label: "wide", depPath: "../wide"}
+	normalPath := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"serde": external, "wide": local}}
+	devPath := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"serde": external}, devDeps: map[string]cargoDependency{"wide": local}}
+	for name, tc := range map[string]struct {
+		manifest   *cargoManifest
+		includeDev bool
+		want       string
+	}{
+		"normal path":            {normalPath, false, `all_crate_deps(normal = True, cargo_only = True)`},
+		"normal path, test":      {normalPath, true, `all_crate_deps(normal = True, normal_dev = True, cargo_only = True)`},
+		"dev path, out of scope": {devPath, false, `all_crate_deps(normal = True)`},
+		"dev path, test":         {devPath, true, `all_crate_deps(normal = True, normal_dev = True, cargo_only = True)`},
+	} {
+		r := rule.NewRule(libraryKind, "app")
+		setCargoAttrs(r, tc.manifest, tc.includeDev, map[string]bool{"serde": true}, nil, hubCrates{}, false)
+		if got := exprString(r.Attr("deps")); got != tc.want {
+			t.Errorf("%s: deps = %s, want %s", name, got, tc.want)
+		}
+	}
+	unused := rule.NewRule(libraryKind, "app")
+	policy := setCargoAttrs(unused, normalPath, false, map[string]bool{"wide": true}, nil, hubCrates{}, false)
+	for name, tc := range map[string]struct {
+		labels []string
+		hand   bzl.Expr
+		want   string
+	}{
+		"resolved label":     {[]string{"//wide"}, allCrateDepsFileExpr("//wide"), `all_crate_deps(normal = True, cargo_only = True) + ["//wide"]`},
+		"written cargo_only": {[]string{"//wide"}, withCratesOnly(allCrateDepsFileExpr()), `all_crate_deps(normal = True, cargo_only = True) + ["//wide"]`},
+		"no resolved label":  {nil, allCrateDepsFileExpr(), `all_crate_deps(normal = True)`},
+	} {
+		if got := exprString(depsConcatExpr{extra: tc.labels, policy: policy}.Merge(tc.hand)); got != tc.want {
+			t.Errorf("%s: kept call = %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
 func TestCargoImportResolveOverrides(t *testing.T) {
 	manifest := &cargoManifest{
 		packageName: "demo",
@@ -1720,7 +1757,7 @@ func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
 			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": LINUX})`,
 		},
 		{"kept constant label", "X = \"//hand:x\"\n", "", "[\n    X,  # keep\n]", "[\n    X,  # keep\n] + [\"//lib/dep\"] + " + win},
-		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, call + ` + COMMON + ["//lib/dep"] + ` + win},
+		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, "all_crate_deps(\n    cargo_only = True,\n    normal = True,\n)" + ` + COMMON + ["//lib/dep"] + ` + win},
 		{"constant with crates", hub + "COMMON = " + call + " + [\"//hand:x\"]\n", log, `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
 		{"loaded constant", loaded, log, `COMMON`, `COMMON`},
 		{"loaded constant and list", loaded, "", `COMMON + ["//hand:y", "//lib/win"]`, `COMMON + ["//hand:y"] + ` + win},

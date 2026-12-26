@@ -40,7 +40,12 @@ impl Runner {
         let bep = root.join("build.bep");
         let commit = commit(&self.rules_dx)?;
         write_workspace(&workspace, &self.rules_dx, setup.targets, setup.mix)?;
-        let mut argv = plan(&workspace, &output_base, &bep, &setup.bazel_options)?;
+        let mut options = setup.bazel_options.clone();
+        options.push(format!(
+            "--memory_profile={}",
+            root.join("memory").display()
+        ));
+        let mut argv = plan(&workspace, &output_base, &bep, &options)?;
         argv.insert(0, format!("--host_jvm_args=-Xmx{}m", setup.heap_mb));
         let startup = argv
             .iter()
@@ -240,7 +245,7 @@ exit "$(cat "$dir/code")"
         let (startup, options) = build.split_once(" build ").expect("a build");
         assert!(startup.contains("--host_jvm_args=-Xmx4096m"), "{startup}");
         assert_eq!(shutdown, &format!("{startup} shutdown"));
-        for wanted in ["--aspects=", "--nobuild", "//..."] {
+        for wanted in ["--aspects=", "--nobuild", "--memory_profile=", "//..."] {
             assert!(options.contains(wanted), "{wanted}: {options}");
         }
     }

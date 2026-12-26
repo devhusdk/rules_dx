@@ -1,7 +1,7 @@
 load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
+load("//core:defs.bzl", "starlark_library")
 
 # gazelle:ignore
-load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 
@@ -17,10 +17,8 @@ capnproto_rust_library(
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
 )

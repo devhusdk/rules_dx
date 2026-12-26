@@ -1,5 +1,5 @@
 load("//cc:defs.bzl", "cc_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library", "starlark_library")
 
 package(
     default_testonly = True,
@@ -51,11 +51,17 @@ cc_library(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "probe_consumer_toolchain.aquery.json",
+        "probe_legacy.aquery.json",
+        "probe_plain.aquery.json",
     ],
-    tags = ["corpus"],
 )

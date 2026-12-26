@@ -90,6 +90,16 @@ JAVA_GUARD_LANGS = [
     "java",
 ]
 
+WITHOUT_CC_LANGS = [
+    "erlang",
+    "go",
+    "java",
+    "kotlin",
+    "ruby",
+    "scala",
+    "zig",
+]
+
 CONSUMER_ROWS = [
     "android",
     "astro",

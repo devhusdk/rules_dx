@@ -35,7 +35,6 @@ real_source_target(
         "defs.bzl",
         "min_os_tests.bzl",
         "shard.bzl",
-        "//tools/docs/python/fixture:BUILD.bazel",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

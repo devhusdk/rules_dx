@@ -28,6 +28,9 @@
 				"macos_arm64",
 				"windows_x86_64"
 			],
+			"evidence": {
+				"vendor": "https://googlechromelabs.github.io/chrome-for-testing/"
+			},
 			"reason": "Chrome for Testing has no Windows arm64 build"
 		}
 	},

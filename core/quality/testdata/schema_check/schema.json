@@ -1,1 +1,1 @@
-{"type": "object", "properties": {"a": {"type": "integer"}}}
+{ "type": "object", "properties": { "a": { "type": "integer" } } }

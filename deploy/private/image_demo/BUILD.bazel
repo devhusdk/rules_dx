@@ -3,7 +3,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
 load("//cc:defs.bzl", "cc_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
@@ -180,13 +180,19 @@ check_results_tests(
     owner = "image_quality",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["image_structure_test.yaml"],
+)

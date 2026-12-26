@@ -1,12 +1,8 @@
 load("@grpc//bazel:cc_grpc_library.bzl", "cc_grpc_library")
 load("@protobuf//bazel:cc_proto_library.bzl", "cc_proto_library")
 load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//gazelle/protobuf:__pkg__"],
-)
 
 protobuf_library(
     name = "greeter_proto",
@@ -35,4 +31,10 @@ cc_library(
     srcs = ["service.cc"],
     hdrs = ["service.h"],
     deps = [":greeter_cc_grpc"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

@@ -1,4 +1,4 @@
-load("//core:defs.bzl", "json_library")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
@@ -126,6 +126,11 @@ go_library(
     srcs = ["sqlclosecheck.go"],
     importpath = "rules_dx/go/tests/fixtures/govet/sqlclosecheck",
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
 json_library(

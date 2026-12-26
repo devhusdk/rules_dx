@@ -7,8 +7,7 @@ load("//bicep:defs.bzl", "bicep_library")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//cmake:defs.bzl", "cmake_library")
-load("//core:defs.bzl", "cue_library", "html_template_library", "json_library", "jsonnet_library", "jupyter_library", "latex_library", "nix_library", "pkl_library", "toml_library", "typst_library", "yaml_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "cue_library", "html_template_library", "json_library", "jsonnet_library", "jupyter_library", "latex_library", "nix_library", "pkl_library", "starlark_library", "toml_library", "typst_library", "yaml_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
@@ -423,12 +422,6 @@ json_library(
 toml_library(
     name = "clean_toml",
     srcs = ["clean.toml"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 quality_family(
@@ -1103,6 +1096,11 @@ json_library(
         "//conditions:default": [],
     }),
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )
 
 javascript_library(

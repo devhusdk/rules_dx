@@ -1,6 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/docs/typescript:defs.bzl", "typedoc_inputs", "typescript_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":uncopied.bzl", "uncopied_library")
@@ -192,15 +192,23 @@ _ALIAS = [
     ]
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = [
+markdown_library(
+    name = "markdown_files",
+    srcs = [
         "README.md",
         "notes.md",
     ],
-    starlark_srcs = [
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "uncopied.bzl",
     ],
-    tags = ["corpus"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["packages/two/package.json"],
 )

@@ -1,10 +1,10 @@
 # gazelle:ignore
 load("@dx_crates//api_spec_tests:data.bzl", "all_crate_deps")
 load("//api_spec:defs.bzl", "api_spec_go_client", "api_spec_library", "api_spec_python_client", "api_spec_rust_client", "api_spec_typescript_client")
+load("//core:defs.bzl", "json_library", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//go:defs.bzl", "go_library")
@@ -309,15 +309,25 @@ check_results_tests(
     owner = "spec",
 )
 
-real_source_target(
-    name = "corpus_sources",
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
+    srcs = [
         "BUILD.bazel",
         "codegen_tests.bzl",
     ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(name = "module_srcs")
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["tsconfig.json"],
+)

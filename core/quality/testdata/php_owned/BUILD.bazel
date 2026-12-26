@@ -1,17 +1,21 @@
+load("//core:defs.bzl", "starlark_library")
 load("//php:defs.bzl", "php_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 php_library(
     name = "type_dirty",
     testonly = True,
     srcs = ["TypeDirty.php"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

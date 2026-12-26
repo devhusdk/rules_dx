@@ -1,0 +1,31 @@
+Upstream: held (bazelbuild/rules_cc)
+Why: A `cc_toolchain` for Windows arm64 reports `aarch64-pc-windows-msvc` as its target name instead of an empty one, so clang-tidy gets a `--target` there and the cgo error names the target
+diff --git a/cc/toolchains/impl/BUILD b/cc/toolchains/impl/BUILD
+--- a/cc/toolchains/impl/BUILD
++++ b/cc/toolchains/impl/BUILD
+@@ -68,6 +68,14 @@
+ )
+ 
+ config_setting(
++    name = "windows_aarch64",
++    constraint_values = [
++        "@platforms//os:windows",
++        "@platforms//cpu:aarch64",
++    ],
++)
++
++config_setting(
+     name = "windows_x86_32",
+     constraint_values = [
+         "@platforms//os:windows",
+diff --git a/cc/toolchains/toolchain.bzl b/cc/toolchains/toolchain.bzl
+--- a/cc/toolchains/toolchain.bzl
++++ b/cc/toolchains/toolchain.bzl
+@@ -176,6 +176,7 @@
+         Label("//cc/toolchains/impl:darwin_x86_64"): "x86_64-apple-darwin",
+         Label("//cc/toolchains/impl:linux_aarch64"): "aarch64-unknown-linux-gnu",
+         Label("//cc/toolchains/impl:linux_x86_64"): "x86_64-unknown-linux-gnu",
++        Label("//cc/toolchains/impl:windows_aarch64"): "aarch64-pc-windows-msvc",
+         Label("//cc/toolchains/impl:windows_x86_32"): "i686-pc-windows-msvc",
+         Label("//cc/toolchains/impl:windows_x86_64"): "x86_64-pc-windows-msvc",
+         "//conditions:default": "",

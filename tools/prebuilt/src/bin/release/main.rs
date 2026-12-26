@@ -42,7 +42,7 @@ const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, published: (.published_
 const USAGE: &str = "usage: release plan --assets DIR --second DIR --out DIR
        release check --assets DIR --second DIR --plan DIR --out FILE
        release publish --assets DIR --second DIR --plan DIR --attested FILE --repo OWNER/NAME --commit URL --run URL
-       release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH
+       release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH --inputs JSON
        release verify --assets DIR --second DIR --manifest FILE
        release attested --dir CHECKOUT --base COMMIT --repo OWNER/NAME --out DIR
        release clean --repo OWNER/NAME --source OWNER/NAME --dir CHECKOUT --older-than-days DAYS [--delete true|false]";
@@ -1238,6 +1238,29 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
     fs::write(path, text).map_err(|err| format!("{}: {err}", path.display()))
 }
 
+fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
+    serde_json::from_str(text).map_err(|err| format!("--inputs: {err}"))
+}
+
+fn keep_stale(
+    built: &mut Pins,
+    pinned: &Pins,
+    inputs: &BTreeMap<String, String>,
+) -> BTreeSet<String> {
+    let stale: BTreeSet<String> = built
+        .iter()
+        .filter(|&(name, pin)| pin.key.is_some() && pin.key.as_ref() != inputs.get(name))
+        .map(|(name, _)| name.clone())
+        .collect();
+    for name in &stale {
+        let _built = match pinned.get(name) {
+            Some(pin) => built.insert(name.clone(), pin.clone()),
+            None => built.remove(name),
+        };
+    }
+    stale
+}
+
 fn write_pins(dir: &Path, tools: Pins) -> Result<(), String> {
     let real =
         |path: &Path| fs::canonicalize(path).map_err(|err| format!("{}: {err}", path.display()));
@@ -1296,15 +1319,22 @@ fn run(args: &[String]) -> Result<String, String> {
             ))
         }
         "pin" => {
-            let (built, _digests) = planned(
+            let (mut built, _digests) = planned(
                 Path::new(required(&options, "plan")?),
                 Path::new(required(&options, "assets")?),
                 Path::new(required(&options, "second")?),
             )?;
             let dir = Path::new(required(&options, "dir")?);
+            let branch = required(&options, "branch")?;
+            let inputs = parse_inputs(required(&options, "inputs")?)?;
+            let stale = keep_stale(&mut built.pins, &read_pins(dir)?.tools, &inputs);
             write_pins(dir, built.pins)?;
-            let pushed = push(dir, required(&options, "branch")?)?;
-            Ok(format!("pushed new pins: {pushed}"))
+            let pushed = push(dir, branch)?;
+            let mut report = vec![format!("pushed new pins: {pushed}")];
+            report.extend(stale.iter().map(|name| {
+                format!("::warning::{name} keeps its old pin: main or {branch} changed its inputs after this run built it. Merge main into {branch} and dispatch again.")
+            }));
+            Ok(report.join("\n"))
         }
         "verify" => {
             let mut built = built_twice(&registry, &options)?;

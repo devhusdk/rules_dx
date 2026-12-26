@@ -54,7 +54,6 @@ rust_library(
         "//core/quality/configs/zanuda:config.txt",
     ],
     crate_name = "quality_runner",
-    crate_root = "src/lib.rs",
     visibility = VIS_QUALITY + [
         "//cli/cli:__pkg__",
         "//cli/exec_quality:__pkg__",
@@ -78,8 +77,6 @@ rust_library(
 rust_library(
     name = "quality_runner_live",
     srcs = ["src/live.rs"],
-    crate_name = "quality_runner_live",
-    crate_root = "src/live.rs",
     visibility = VIS_QUALITY + ["//cli/exec_quality:__pkg__"],
     deps = [
         ":quality_runner_lib",
@@ -93,7 +90,6 @@ rust_library(
 
 rust_test(
     name = "quality_runner_live_test",
-    size = "small",
     crate = ":quality_runner_live",
     deps = [
         ":quality_runner_lib",
@@ -111,8 +107,6 @@ rust_binary(
     name = "matrix_runner",
     testonly = True,
     srcs = ["src/matrix_runner.rs"],
-    crate_name = "matrix_runner",
-    crate_root = "src/matrix_runner.rs",
     deps = [
         ":quality_runner_live",
         "//core/quality/request:quality_real_tools",
@@ -125,8 +119,6 @@ rust_binary(
     name = "matrix_harness",
     testonly = True,
     srcs = ["src/matrix_harness.rs"],
-    crate_name = "matrix_harness",
-    crate_root = "src/matrix_harness.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
@@ -152,7 +144,6 @@ filegroup(
 
 rust_test(
     name = "quality_runner_test",
-    size = "small",
     srcs = [
         "src/entry.rs",
         "src/entry_tests.rs",
@@ -238,7 +229,6 @@ rust_test(
     ],
     coverage_lib = ":quality_runner_lib",
     crate_name = "quality_runner",
-    crate_root = "src/lib.rs",
     data = [
         ":tools_support",
         "//core/quality/tools/xml:quality_xml",
@@ -279,7 +269,6 @@ rust_test(
 
 rust_test(
     name = "matrix_harness_test",
-    size = "small",
     crate = ":matrix_harness",
     deps = all_crate_deps(
         normal = True,
@@ -288,7 +277,6 @@ rust_test(
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
-        "//core/quality/request:quality_real_tools",
         "//core/quality/request:quality_request",
         "//core/quality/result:quality_result",
         "//rust:prost",

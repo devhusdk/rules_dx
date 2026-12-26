@@ -72,8 +72,8 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
 +        files = depset([ctx.file._llvm_ar, ctx.file._llvm_strip] + hs.toolchain.darwin_tools.files + ctx.files._macos_sdk),
 +    )
 +
-+def _xcode_execution_info(ctx, hs, env):
-+    if not hs.toolchain.is_darwin:
++def _xcode_execution_info(ctx, darwin_tools, env):
++    if not (darwin_tools and darwin_tools.xcode):
 +        return {}
 +    xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
 +    env.pop("SDKROOT", None)
@@ -169,7 +169,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          paths.append(c.env["PATH"])
      paths.extend([t.executable.dirname for t in attr_tools])
      c.env["PATH"] = join_path_list(hs.toolchain.is_windows, paths)
-+    execution_requirements = _xcode_execution_info(ctx, hs, c.env)
++    execution_requirements = _xcode_execution_info(ctx, darwin_tools, c.env)
  
      ctx.actions.run(
          executable = c.cabal_wrapper,
@@ -253,7 +253,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          hs.toolchain.is_windows,
          [_python_dir(ctx)] + ([c.env["PATH"]] if "PATH" in c.env else []),
      )
-+    execution_requirements = _xcode_execution_info(ctx, hs, c.env)
++    execution_requirements = _xcode_execution_info(ctx, darwin_tools, c.env)
      ctx.actions.run(
          executable = c.cabal_wrapper,
          arguments = [json_args.path],

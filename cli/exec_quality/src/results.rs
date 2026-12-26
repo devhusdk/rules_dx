@@ -5,8 +5,9 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use std::fs;
 
+use dx_atomic_fs::path_io::{read_file_if_exists, read_reason};
 use dx_output::{DiagnosticEvent, Origin, RelatedEvent, Severity, Snapshot};
-use dx_plan::plan::OUTPUT_GROUP;
+use dx_path::bazel_package::PACKAGE_FILES;
 use std::path::{Path, PathBuf};
 
 use crate::quality_emit::equivalent;
@@ -20,6 +21,7 @@ use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
 struct Staged {
     build_deps: BTreeMap<BuildDepKey, Option<Insert>>,
     changes: Vec<FileChange>,
+    checked: Checked,
     digests: Vec<(String, [u8; 32])>,
     initial: Vec<DiagnosticEvent>,
     originals: Vec<(String, [u8; 32])>,
@@ -28,32 +30,64 @@ struct Staged {
     unstable: Vec<Unstable>,
 }
 
-const BUILD_NAMES: [&str; 2] = ["BUILD.bazel", "BUILD"];
+const NOT_UTF8: &str =
+    "the BUILD file is not UTF-8; save it as UTF-8, then run `dx check --apply` again";
 
 pub(crate) type RepoMapping<'input> = &'input dyn Fn() -> Option<BTreeMap<String, String>>;
 
 type BuildDepKey = (String, u64, u64, String, Option<String>, String);
 
+struct BuildFile {
+    path: String,
+    text: String,
+    utf8: bool,
+}
+
 struct BuildFiles<'input> {
-    texts: BTreeMap<String, Option<String>>,
+    files: BTreeMap<String, Option<BuildFile>>,
+    problems: Vec<String>,
     workspace: &'input Path,
 }
 
 impl<'input> BuildFiles<'input> {
     const fn new(workspace: &'input Path) -> Self {
         Self {
-            texts: BTreeMap::new(),
+            files: BTreeMap::new(),
+            problems: Vec::new(),
             workspace,
         }
     }
 
-    fn text(&mut self, relative: &str) -> Option<&str> {
-        let workspace = self.workspace;
-        self.texts
-            .entry(relative.to_owned())
-            .or_insert_with(|| fs::read_to_string(workspace.join(relative)).ok())
-            .as_deref()
+    fn of_package(&mut self, package: &str) -> Option<&BuildFile> {
+        if !self.files.contains_key(package) {
+            let found = read_build_file(self.workspace, package).unwrap_or_else(|problem| {
+                self.problems.push(problem);
+                None
+            });
+            let _absent = self.files.insert(package.to_owned(), found);
+        }
+        self.files.get(package)?.as_ref()
     }
+}
+
+fn read_build_file(workspace: &Path, package: &str) -> Result<Option<BuildFile>, String> {
+    for name in PACKAGE_FILES {
+        let path = build_file(package, name);
+        let full = workspace.join(&path);
+        let read = read_file_if_exists(&full)
+            .map_err(|error| format!("cannot read {path}: {}", read_reason(&full, &error)))?;
+        if let Some(bytes) = read {
+            let (text, utf8) = match String::from_utf8(bytes) {
+                Ok(text) => (text, true),
+                Err(error) => (
+                    String::from_utf8_lossy(error.as_bytes()).into_owned(),
+                    false,
+                ),
+            };
+            return Ok(Some(BuildFile { path, text, utf8 }));
+        }
+    }
+    Ok(None)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,15 +129,20 @@ impl Unstable {
 
 pub(crate) type SkipNotes = BTreeMap<String, BTreeSet<String>>;
 
+pub(crate) type Checked = BTreeSet<(String, String)>;
+
 pub(crate) struct Collected {
     pub changes: Vec<FileChange>,
+    pub checked: Checked,
     pub complete: bool,
     pub conflicts: Vec<Conflict>,
+    pub filtered: BTreeSet<String>,
     pub initial: Vec<DiagnosticEvent>,
     pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
     pub quiet: BTreeSet<String>,
     pub skip_notes: SkipNotes,
+    pub skipped: Vec<(Option<String>, dx_bep::EventGap)>,
     pub targets: BTreeSet<String>,
     pub terminal: Vec<DiagnosticEvent>,
     pub terminal_digests: BTreeMap<String, [u8; 32]>,
@@ -123,8 +162,10 @@ impl Collected {
                 self.changes.push(change);
             }
         }
+        self.checked.extend(other.checked);
         self.complete = self.complete && other.complete;
         self.conflicts.extend(other.conflicts);
+        self.filtered.extend(other.filtered);
         fold_diagnostics(&mut self.initial, other.initial);
         for (path, digest) in other.original_digests {
             let _unused12 = self.original_digests.entry(path).or_insert(digest);
@@ -138,6 +179,7 @@ impl Collected {
         for (label, notes) in other.skip_notes {
             self.skip_notes.entry(label).or_default().extend(notes);
         }
+        self.skipped.extend(other.skipped);
         self.targets.extend(other.targets);
         fold_diagnostics(&mut self.terminal, other.terminal);
         for (path, digest) in other.terminal_digests {
@@ -155,7 +197,11 @@ impl Collected {
     }
 
     pub(crate) fn absorb_host_result(&mut self, bytes: &[u8], label: &str, workspace: &Path) {
-        let Some(mut staged) = stage_artifact(bytes, &mut BuildFiles::new(workspace)) else {
+        let mut files = BuildFiles::new(workspace);
+        let staged = stage_artifact(bytes, &mut files);
+        self.complete &= files.problems.is_empty();
+        self.problems.append(&mut files.problems);
+        let Some(mut staged) = staged else {
             self.problems
                 .push(format!("{label} reported an invalid quality result"));
             return;
@@ -291,6 +337,12 @@ fn stage_result(result: &proto::QualityResult, files: &mut BuildFiles<'_>) -> Op
     let mut staged = Staged::default();
     for stage in &result.stages {
         staged.tools.push(stage.tool_id.clone());
+        staged.checked.extend(
+            stage
+                .source_paths
+                .iter()
+                .map(|path| (stage.tool_id.clone(), path.clone())),
+        );
     }
     if let Some(convergence) = quality_result::unstable(result.convergence) {
         staged.unstable.push(Unstable {
@@ -356,23 +408,22 @@ fn build_file(package: &str, name: &str) -> String {
     }
 }
 
-fn place_build_dep(
-    dep: &proto::BuildDep,
-    files: &mut BuildFiles<'_>,
-) -> Option<(String, (u64, u64))> {
-    for name in BUILD_NAMES {
-        let relative = build_file(&dep.package, name);
-        let Some(text) = files.text(&relative) else {
-            continue;
-        };
-        let (start, end) = if dep.missing {
-            build_deps::locate_deps_list(text, &dep.target)?
-        } else {
-            build_deps::locate(text, &dep.target, &dep.dependency)?
-        };
-        return Some((relative, (start as u64, end as u64)));
-    }
-    None
+struct Placed {
+    path: String,
+    range: Option<(u64, u64)>,
+}
+
+fn place_build_dep(dep: &proto::BuildDep, files: &mut BuildFiles<'_>) -> Option<Placed> {
+    let file = files.of_package(&dep.package)?;
+    let (start, end) = if dep.missing {
+        build_deps::locate_deps_list(&file.text, &dep.target)?
+    } else {
+        build_deps::locate(&file.text, &dep.target, &dep.dependency)?
+    };
+    Some(Placed {
+        path: file.path.clone(),
+        range: file.utf8.then_some((start as u64, end as u64)),
+    })
 }
 
 fn record_placed_build_files<'input>(
@@ -404,11 +455,9 @@ fn kept_by_tag(diagnostic: &proto::Diagnostic, files: &mut BuildFiles<'_>) -> bo
     let Some(dep) = &diagnostic.build_dep else {
         return false;
     };
-    BUILD_NAMES.iter().any(|name| {
-        files
-            .text(&build_file(&dep.package, name))
-            .is_some_and(|text| build_deps::has_keep_tag(text, &dep.target))
-    })
+    files
+        .of_package(&dep.package)
+        .is_some_and(|file| build_deps::has_keep_tag(&file.text, &dep.target))
 }
 
 fn map_diagnostic(
@@ -422,11 +471,15 @@ fn map_diagnostic(
         _ => return None,
     };
     let mut path = (!diagnostic.path.is_empty()).then(|| diagnostic.path.clone());
+    let mut unfixable_reason = diagnostic.unfixable_reason.clone();
     if let (None, Some(dep)) = (&path, &diagnostic.build_dep)
-        && let Some((found, at)) = place_build_dep(dep, files)
+        && let Some(placed) = place_build_dep(dep, files)
     {
-        path = Some(found);
-        range = Some(at);
+        if placed.range.is_none() {
+            NOT_UTF8.clone_into(&mut unfixable_reason);
+        }
+        path = Some(placed.path);
+        range = placed.range;
     }
     if path.is_none() && range.is_some() {
         return None;
@@ -437,8 +490,7 @@ fn map_diagnostic(
         range,
         snapshot,
         fixable: diagnostic.fixable,
-        unfixable_reason: (!diagnostic.unfixable_reason.is_empty())
-            .then(|| diagnostic.unfixable_reason.clone()),
+        unfixable_reason: (!unfixable_reason.is_empty()).then_some(unfixable_reason),
         related: diagnostic.related.iter().map(map_related).collect(),
         ..DiagnosticEvent::new(
             map_severity(diagnostic.severity)?,
@@ -481,7 +533,7 @@ fn map_change(change: &proto::FileEdits) -> Option<FileChange> {
 }
 
 fn build_dep_producer(
-    workspace: &Path,
+    files: &mut BuildFiles<'_>,
     keys: &BTreeMap<BuildDepKey, Option<Insert>>,
 ) -> (Option<Producer>, BTreeSet<BuildDepKey>) {
     let mut by_path: BTreeMap<&str, Vec<(&BuildDepKey, &Option<Insert>)>> = BTreeMap::new();
@@ -499,12 +551,12 @@ fn build_dep_producer(
     producer.tools.dedup();
     let mut fixed = BTreeSet::new();
     for (path, items) in by_path {
-        let Ok(bytes) = fs::read(workspace.join(path)) else {
+        let package = path.rsplit_once('/').map_or("", |(package, _)| package);
+        let Some(file) = files.of_package(package) else {
             continue;
         };
-        let Ok(text) = core::str::from_utf8(&bytes) else {
-            continue;
-        };
+        let text = file.text.as_str();
+        let bytes = text.as_bytes();
         let mut cuts: Vec<(usize, usize)> = items
             .iter()
             .filter(|(_, fix)| fix.is_none())
@@ -529,7 +581,7 @@ fn build_dep_producer(
             kept_end = to;
             edits.push((from as u64, to as u64, String::new()));
         }
-        let Some(removed) = apply_to_bytes(&bytes, &edits) else {
+        let Some(removed) = apply_to_bytes(bytes, &edits) else {
             continue;
         };
         let Ok(mut after) = String::from_utf8(removed) else {
@@ -553,11 +605,11 @@ fn build_dep_producer(
                 }
             }
         }
-        let Some(edit) = whole_edit(&bytes, after.as_bytes()) else {
+        let Some(edit) = whole_edit(bytes, after.as_bytes()) else {
             continue;
         };
         let file_edits = vec![edit];
-        let original = dx_digest::blake3(&bytes);
+        let original = dx_digest::blake3(bytes);
         producer.originals.push((path.to_owned(), original));
         producer
             .digests
@@ -591,17 +643,6 @@ fn whole_edit(before: &[u8], after: &[u8]) -> Option<(u64, u64, String)> {
     Some((prefix as u64, (before.len() - suffix) as u64, middle))
 }
 
-pub(crate) fn invert_repo_mapping(json: &[u8]) -> Option<BTreeMap<String, String>> {
-    let map: BTreeMap<String, String> = serde_json::from_slice(json).ok()?;
-    let mut inverted = BTreeMap::new();
-    for (apparent, canonical) in map {
-        if !apparent.is_empty() && !canonical.is_empty() {
-            let _unused9 = inverted.entry(canonical).or_insert(apparent);
-        }
-    }
-    Some(inverted)
-}
-
 fn name_external_repos(
     keys: &mut BTreeMap<BuildDepKey, Option<Insert>>,
     repo_mapping: RepoMapping<'_>,
@@ -620,29 +661,36 @@ fn name_external_repos(
     });
 }
 
-pub(crate) fn collect_results(
-    events: &dx_bep::OutputEvents,
-    foreign: &dx_bep::Foreign,
-    workspace: &Path,
-    repo_mapping: RepoMapping<'_>,
-) -> Result<Collected, dx_error::DxError> {
-    collect_results_in(events, foreign, OUTPUT_GROUP, workspace, repo_mapping)
-}
-
 fn account_problems(account: &dx_bep::OutputAccount) -> Vec<String> {
     let mut problems = Vec::new();
     if let Some(problem) = &account.problem {
         problems.push(format!("build events cut off at {problem}"));
     }
-    let missing =
-        |gap: &&dx_bep::EventGap| !gap.is_skipped() && gap.aborted.as_deref() != Some("NO_BUILD");
-    for gap in account.gaps.iter().filter(missing) {
+    for gap in account.missing_events() {
         problems.push(gap.describe());
     }
     if !account.ended {
         problems.push("build events ended before Bazel's last event".to_owned());
     }
     problems
+}
+
+fn skipped_checks(
+    gaps: Vec<dx_bep::EventGap>,
+    foreign: &dx_bep::Foreign,
+) -> Vec<(Option<String>, dx_bep::EventGap)> {
+    let owners: BTreeSet<&String> = foreign.owners.values().collect();
+    gaps.into_iter()
+        .filter(|gap| {
+            gap.is_skipped()
+                && gap.aspect.is_none()
+                && gap
+                    .label
+                    .as_ref()
+                    .is_some_and(|label| owners.contains(label))
+        })
+        .map(|gap| (None, gap))
+        .collect()
 }
 
 fn label_origins(staged: &mut Staged, target: &dx_bep::TargetOutput) {
@@ -708,7 +756,7 @@ fn mark_removals_fixable(
     }
 }
 
-pub(crate) fn collect_results_in(
+pub(crate) fn collect_results(
     events: &dx_bep::OutputEvents,
     foreign: &dx_bep::Foreign,
     group: &str,
@@ -717,6 +765,7 @@ pub(crate) fn collect_results_in(
 ) -> Result<Collected, dx_error::DxError> {
     let account = own_account(events, group, workspace, foreign)?;
     let mut tools = BTreeSet::new();
+    let mut checked = Checked::new();
     let mut initial = Vec::new();
     let mut producers = Vec::new();
     let mut originals: BTreeMap<String, Option<[u8; 32]>> = BTreeMap::new();
@@ -739,10 +788,7 @@ pub(crate) fn collect_results_in(
                 target.label
             ));
         }
-        if !target.success {
-            complete = false;
-            continue;
-        }
+        complete &= target.success;
         let Some(parts) = stage_target(target, &mut build_files, &mut seen) else {
             problems.push(format!(
                 "{} reported an invalid quality result",
@@ -750,15 +796,16 @@ pub(crate) fn collect_results_in(
             ));
             continue;
         };
-        if target.artifacts.is_empty() {
-            let _quiet = quiet.insert(target.label.clone());
-        } else {
+        if !target.artifacts.is_empty() {
             let _unused11 = reported.insert(target.label.clone());
+        } else if target.success {
+            let _quiet = quiet.insert(target.label.clone());
         }
         let mut target_initial = Vec::new();
         for mut staged in parts {
             label_origins(&mut staged, target);
             tools.extend(staged.tools.iter().cloned());
+            checked.extend(staged.checked);
             for mut item in staged.unstable {
                 item.label.clone_from(&target.label);
                 item.configuration.clone_from(&target.configuration);
@@ -781,7 +828,8 @@ pub(crate) fn collect_results_in(
     unstable
         .sort_by(|left_value: &Unstable, second: &Unstable| left_value.label.cmp(&second.label));
     name_external_repos(&mut build_dep_keys, repo_mapping);
-    let (removal, fixed) = build_dep_producer(workspace, &build_dep_keys);
+    let (removal, fixed) = build_dep_producer(&mut build_files, &build_dep_keys);
+    problems.append(&mut build_files.problems);
     let removed: BTreeSet<&str> = removal
         .iter()
         .flat_map(|producer| producer.changes.iter().map(|change| change.path.as_str()))
@@ -806,6 +854,7 @@ pub(crate) fn collect_results_in(
         &mut terminal_digests,
     );
     Ok(Collected {
+        checked,
         tools: tools.into_iter().collect(),
         targets: reported,
         initial,
@@ -817,11 +866,18 @@ pub(crate) fn collect_results_in(
             .filter_map(|(path, digest)| Some((path, digest?)))
             .collect(),
         conflicts: reconciled.conflicts,
+        filtered: foreign
+            .owners
+            .iter()
+            .filter(|(check, _)| events.filtered_out(check))
+            .map(|(_, owner)| owner.clone())
+            .collect(),
         unstable,
         complete: complete && problems.is_empty(),
         problems,
         quiet,
         skip_notes: BTreeMap::new(),
+        skipped: skipped_checks(account.gaps, foreign),
         unrecognized: Unrecognized::new(),
     })
 }

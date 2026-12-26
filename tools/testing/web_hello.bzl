@@ -60,7 +60,5 @@ def dx_web_app(build, library, library_srcs, srcs, tests, size, library_name = "
             srcs = [src],
             config = ":jest_config",
             data = data,
-            node_modules = "//:node_modules",
             node_options = ["--experimental-vm-modules"],
-            package_json = "//:package_json",
         )

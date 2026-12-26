@@ -20,8 +20,8 @@ mod tests {
     use quality_finding::{ColumnEncoding, ToolSeverity};
     use quality_parsers_markup::{
         asciidoctor, biome, chktex, djlint, docstrfmt, eslint, gplint, latexindent, lychee,
-        markdown, notebook_outputs, prettier, remark, stylelint, taplo, tinymist, tombi, tsc,
-        typos, typstyle, vale, xml_check, yamlfmt, yamllint,
+        markdown, notebook_outputs, prettier, remark, schema_check, stylelint, taplo, tinymist,
+        tombi, tsc, typos, typstyle, vale, xml_check, yamlfmt, yamllint,
     };
     use quality_parsers_scripting::{
         jet, julia_format, julialint, luals, perlcritic, perltidy, phpcs, phpstan,
@@ -257,6 +257,9 @@ mod tests {
         }),
         ("markdown_findings", |input, code, files| {
             markdown::parse_markdown_findings(input, code, files)
+        }),
+        ("schema_findings", |input, code, files| {
+            schema_check::parse_schema_findings(input, code, files)
         }),
         ("notebook_outputs", |input, code, files| {
             notebook_outputs::parse_notebook_outputs(input, code, files)

@@ -1,0 +1,16 @@
+Upstream: held (bazel-contrib/rules_perl)
+Why: a perl_binary or perl_test whose script is killed by a signal exits 0, so the test passes
+diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
+--- a/perl/private/entrypoint.pl
++++ b/perl/private/entrypoint.pl
+@@ -90,6 +90,8 @@ if (defined $ENV{RULES_PERL_DEBUG}) {
+     warn "[DEBUG] Subprocess command: @cmd\n";
+ }
+ 
+-# Run the command in a subprocess, exit with its code
++# Run the command in a subprocess, exit with its code, or with 128 plus the
++# number of the signal that killed it, as a shell does
+ my $exit = system(@cmd);
+-exit($exit >> 8);
++my $signal = $exit & 127;
++exit($signal ? 128 + $signal : $exit >> 8);

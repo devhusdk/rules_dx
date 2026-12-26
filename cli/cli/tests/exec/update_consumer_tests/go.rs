@@ -161,7 +161,7 @@ fn consumer_go_failing_run_fails_only_its_set() {
 }
 
 #[test]
-fn consumer_go_offline_and_frozen_apply_never_launch() {
+fn consumer_go_offline_and_package_updates_never_launch() {
     let harness = go_harness("go-offline");
     for (argv, want) in [
         (vec!["update", "--offline", "go"], "offline_required"),
@@ -169,7 +169,6 @@ fn consumer_go_offline_and_frozen_apply_never_launch() {
             vec!["update", "--apply", "--offline", "go"],
             "offline_required",
         ),
-        (vec!["update", "--apply", "--frozen", "go"], "frozen_locked"),
         (
             vec!["update", "--apply", "go:github.com/google/go-cmp"],
             "whole module graph",
@@ -183,25 +182,32 @@ fn consumer_go_offline_and_frozen_apply_never_launch() {
         assert!(text.contains(want), "{argv:?}: {text}");
         assert!(!text.contains("lockfile current"), "{argv:?}");
     }
-    let runner = ScriptRunner::new(&[]);
-    stage(&runner, &[("go.sum", "old\n"), ("go.mod", GO_MOD)]);
-    let (code, out, err) = run_with(&["update", "--frozen", "go"], &runner, &harness);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert_eq!(runner.launches.borrow().len(), 1);
 }
 
 #[test]
 fn consumer_go_layout_refusal_never_launches() {
-    let harness = go_harness("go-layout");
-    harness.write_source(
-        "third_party/go/go.mod",
-        &format!("{GO_MOD}\nreplace example.com/x => ../x\n"),
-    );
-    for mode in ["--output=text", "--apply"] {
-        let runner = ScriptRunner::new(&[]);
-        let (code, out, err) = run_with(&["update", mode, "go"], &runner, &harness);
-        assert_ne!(code, 0i32, "{out}{err}");
-        assert!(runner.launches.borrow().is_empty());
-        assert!(format!("{out}{err}").contains("local path"), "{out}{err}");
+    let replaced = format!("{GO_MOD}\nreplace example.com/x => ../x\n");
+    let proxy = "common --repo_env=GOPROXY=https://go.example.com\n";
+    for (case, file, text, want) in [
+        (
+            "go-layout",
+            "third_party/go/go.mod",
+            replaced.as_str(),
+            "local path",
+        ),
+        ("go-proxy", ".bazelrc", proxy, "GOPROXY"),
+    ] {
+        let harness = go_harness(case);
+        harness.write_source(file, text);
+        for mode in ["--output=text", "--apply", "--outdated"] {
+            let runner = ScriptRunner::new(&[]);
+            let (code, out, err) = run_with(&["update", mode, "go"], &runner, &harness);
+            assert_ne!(code, 0i32, "{case} {mode}: {out}{err}");
+            assert!(runner.launches.borrow().is_empty(), "{case} {mode}");
+            assert!(
+                format!("{out}{err}").contains(want),
+                "{case} {mode}: {out}{err}"
+            );
+        }
     }
 }

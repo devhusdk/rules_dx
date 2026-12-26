@@ -20,7 +20,7 @@ settings_subject = rule(
     doc = "Analysis subject reporting the canonical quality settings.",
     attrs = {
         "_prebuilt": attr.label(default = "//config:prebuilt"),
-        "_python_version": attr.label(default = "//config:python_version"),
+        "_python_version": attr.label(default = "@rules_py//py/private/interpreter:python_version"),
         "_workspace": attr.label(default = "//config:workspace"),
     },
 )

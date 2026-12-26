@@ -58,7 +58,10 @@ fn a_second_run_renders_again_and_writes_nothing() {
 #[test]
 fn removing_a_tool_deletes_its_base() {
     let dir = synced();
-    add_tag(&dir, "dx.tools(language = \"python\", disabled = True)");
+    add_tag(
+        &dir,
+        "dx.tools(language = \"python\", lint = [], format = [], typecheck = [])",
+    );
     let mut count = 0;
     let report = run(dir.path(), &mut count);
     assert_eq!(count, 1);
@@ -142,33 +145,6 @@ fn a_stale_pins_file_and_strays_go() {
     assert!(dir.path().join(".cache/dx/setups/keep").exists());
     assert!(!dir.path().join(".dx/stray").exists());
     assert!(dir.path().join("notes.txt").exists());
-}
-
-#[test]
-fn files_in_dx_local_are_refused_not_deleted() {
-    let dir = synced();
-    let crash = dir.path().join(".dx/local/fuzz/crash");
-    write(dir.path(), ".dx/local/fuzz/crash", "x").unwrap();
-    write(dir.path(), ".dx/a-stray", "x").unwrap();
-    fs::remove_file(dir.path().join(RUFF_BASE)).expect("remove");
-    let refused = try_run(dir.path(), &mut 0).unwrap_err();
-    assert!(
-        matches!(refused, SyncError::NotDxState { ref path } if *path == dir.path().join(".dx/local")),
-        "{refused}"
-    );
-    assert!(crash.exists());
-    assert!(dir.path().join(".dx/a-stray").exists());
-    assert!(!dir.path().join(RUFF_BASE).exists());
-}
-
-#[test]
-fn an_empty_dx_local_is_removed() {
-    let dir = synced();
-    let local = dir.path().join(".dx/local");
-    fs::create_dir_all(&local).expect("local");
-    let report = run(dir.path(), &mut 0);
-    assert_eq!(report.deleted, Vec::<String>::new());
-    assert!(!local.exists());
 }
 
 #[test]
@@ -315,4 +291,21 @@ fn planning_over_unwritten_files_matches_planning_after_writing_them() {
     );
     assert!(before == after, "the planned contents differ");
     assert!(before.contains_key(RUFF_BASE));
+}
+
+#[test]
+fn a_schema_is_kept_only_while_its_config_names_it() {
+    for schema in dx_audit_schema::ALL {
+        let dir = synced();
+        let root = dir.path();
+        write(root, schema.config, &format!("{}\n", schema.directive())).unwrap();
+        assert_eq!(run(root, &mut 0).written, [schema.path()]);
+        assert_eq!(read_file(root, &schema.path()), schema.text);
+        assert_eq!(run(root, &mut 0), SyncReport::default());
+        write(root, schema.config, "#:schema ./own.json\n").unwrap();
+        assert_eq!(run(root, &mut 0).deleted, [schema.path()]);
+        assert!(!root.join(state::SCHEMA_DIR).exists());
+        fs::write(root.join(schema.config), [0xff]).unwrap();
+        assert_eq!(run(root, &mut 0), SyncReport::default());
+    }
 }

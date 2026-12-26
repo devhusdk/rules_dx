@@ -47,7 +47,7 @@ the flags of every command on one page.
 - [`dx format`](quality.md): check or rewrite formatting.
 - [`dx check`](check.md): run generate, format, lint and typecheck in order.
 - [`dx clean`](clean.md): reset the rebuildable state in `.cache/dx`.
-- [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
+- [`dx lock`](lock.md): check that `MODULE.bazel.lock` is current, or update it with `--apply`.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
 - [`dx security`](audit.md): run the security audit.
@@ -107,16 +107,15 @@ pages list the rest.
 
 | Flag | What it does | Commands |
 | --- | --- | --- |
-| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy`, `completion` and `explain`. |
+| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
-| `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
-| `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
+| `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update --outdated`. |
+| `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
-| `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
-| `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
-| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
-| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `run`. |
+| `--offline` | Use no network. Commands that build use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `update`. |
+| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `bench`, `run`, `deploy`, `fetch`, `watch`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `bench`, `run`. |
 | `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
@@ -157,22 +156,23 @@ dx lint //... --output=json
 ```
 
 - Every object has an `event` name and a `schema` with `major` and `minor`.
-- `dx bench` is the exception: it prints one result document instead of events.
 - The stream starts with `command_started` and ends with `command_finished`.
 - `command_finished` carries `exit_code` and `status`: `ok` for exit code 0,
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
-- An `error` event has a `file` when the problem is in one, such as a `MODULE.bazel`
-  or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
-  is relative to the workspace root. A file outside the workspace has its
-  absolute path.
+- An `error` event has a `path` when the problem is in a file or directory, such
+  as a `MODULE.bazel` or `BUILD.bazel` that does not parse, and a `line` when dx
+  knows it. The path is relative to the workspace root. A file outside the
+  workspace has its absolute path.
+- An `error` event has an `exit_code` when a program dx ran failed: the exit code
+  of that program. The one of dx is in `command_finished`.
 - Accept added fields and any `minor`. Reject a `major` you do not know.
 
 The schema is
 [`cli/output/schema/events.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/output/schema/events.schema.json).
 
-`dx deploy`, `dx completion` and `dx explain` print text only.
+`dx completion` and `dx explain` print text only.
 
 When a coding agent runs dx, the default output is `json`. dx sees an agent
 when one of these is set to a non-empty value: `CLAUDECODE`,
@@ -188,7 +188,9 @@ off. More for agents: [`dx worktree`](worktree.md).
 | `0` | Success. |
 | `1` | A check failed, or the command failed. |
 | `2` | Usage error: a bad flag, scope or owner. |
-| `3` | Infrastructure failure, such as a host I/O error. |
+| `3` | Tests failed. |
+| `4` | No tests in the scope you named. |
+| `36` | Infrastructure failure, such as a host I/O error. |
 | Bazel's code | Bazel failed, and the command passes its code on. `dx <command> --help` lists the codes of each command. |
 | `1` after success | A dx-owned Bazel call lost Bazel state. See [Bazel State Loss](#bazel-state-loss). |
 | `101` | dx crashed. |
@@ -222,7 +224,7 @@ Any other finding only reports, and the exit code stays as it was.
 
 These discards are not findings:
 
-- a `dx lint --platforms` host build where only `--platforms` changed;
+- a `dx lint --hosts` host build where only `--platforms` changed;
 - a switch between coverage and plain runs, when the changed options are
   `--collect_code_coverage` and, at most, `--instrument_test_targets` and
   `--instrumentation_filter`.
@@ -293,6 +295,14 @@ A flag on the command line wins over these.
 | `DX_OUTPUT=<mode>` | Default for `--output`. |
 | `DX_BUILD_SLOT_MEMORY=<size>` | Memory planned per `dx worktree` lane. Default `8g`. |
 | `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Overrides the low-disk notice threshold in bytes. Default 20 GiB. |
+| `DX_CACHE_DIR=<dir>` | Absolute path of the dx cache root. Default `$XDG_CACHE_HOME/dx`, else `~/.cache/dx` (`%USERPROFILE%\.cache\dx` on Windows). |
+| `DX_PROFILE_DIR=<dir>` | Keeps a trace of each Bazel `build`, `test`, `coverage` and `run` call dx makes. See [Timings](build.md#timings). |
+| `DX_WORKTREE_MAX_SLOTS=<n>` | Most slots `dx worktree` makes. Default `24`, `0` for no limit. |
+| `DX_REMOTE_CACHE_KEY=<key>` | Key of the [remote cache](../../remote-cache.md). Wins over the key files. |
+| `DX_REMOTE_CACHE_OFF=1` | Turns the remote cache off for one run. |
+| `DX_REMOTE_CACHE_READ_ONLY=1` | Turns remote cache uploads off for one run. `0` turns them on in a `dx worktree` slot. |
+| `DX_AUDIT_TODAY=<YYYY-MM-DD>` | The date `dx security` and `dx license` use for expiry and the advisory cache. Default today in UTC. |
+| `DX_ADVISORY_BASE=<url>` | Mirror that `dx security` reads advisory downloads from. See [Advisory data](audit.md#advisory-data). |
 | `DX_STOP_AT=<seconds>` | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results, and exits non-zero. |
 | `DX_AGENT_BYPASS=1` | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |
 | `NO_COLOR=<non-empty>` | Turn off color in `auto` mode. |
@@ -398,8 +408,8 @@ Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 ## Main Entry Points
 
-Binary and test rules pick the source file they run the same way, unless you
-set `main`:
+Binary, test, benchmark and fuzz rules pick the source file they run the same
+way, unless you set `main`. `zig_library` picks its root file this way too:
 
 1. The source named `<name>.<ext>`, where `<name>` is the target name.
 2. Otherwise, the only file in `srcs`.

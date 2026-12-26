@@ -6,10 +6,11 @@ load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
-load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load(":defs.bzl", "javascript_forward_test", "javascript_test_rejection")
+load("//javascript/private/quality:checks.bzl", "FRAMEWORK_CHECKS", "JAVASCRIPT_CHECKS")
+load(":defs.bzl", "javascript_forward_test")
 
 visibility(["//..."])
 
@@ -58,15 +59,13 @@ def dx_framework_forward_rule(language, ext):
         ),
     )
 
-def dx_framework_library(name, srcs, upstream_rule, forward_rule, visibility = None, **kwargs):
+def dx_framework_library(name, language, srcs, upstream_rule, forward_rule, visibility = None, **kwargs):
     """Instantiates one JS-framework library."""
-    dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, **kwargs)
+    dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, checks = FRAMEWORK_CHECKS[language], **kwargs)
 
-def dx_framework_test(name, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
+def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose transform compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""
-    if "config" in kwargs:
-        fail(name + ": config is set by the framework test rule")
-    rejection = javascript_test_rejection("jest", node_modules, None, kwargs)
+    rejection = node_fixed_runner_rejection(kind, name, "jest", node_modules, kwargs)
     if rejection != None:
         fail(rejection)
     config_name = name + "_dx_jest_config"
@@ -80,7 +79,7 @@ def dx_framework_test(name, srcs, config, packages, node_modules, data = None, p
     upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
     upstream_data = list(srcs) + list(data or []) + [node_modules + "/" + package for package in packages]
     a = node_test_wrap_args(name, srcs, upstream_data, package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, _jest_test, javascript_forward_test, None, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = {"data": upstream_data} | a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, _jest_test, javascript_forward_test, None, visibility = visibility, checks = JAVASCRIPT_CHECKS, quality_srcs = dx_entry_quality_srcs(None, srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = {"data": upstream_data} | a.extra_forward_kwargs, **a.kwargs)
 
 def _dx_framework_web_app_impl(ctx):
     """Stages one built framework dist tree as a bundled web app."""
@@ -177,7 +176,7 @@ _dx_framework_inputs = rule(
     attrs = {"srcs": attr.label_list(allow_files = True, doc = "The srcs of the build.", mandatory = True)},
 )
 
-def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None):
+def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
     inputs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
         name = name + "_dx_inputs",
@@ -200,6 +199,7 @@ def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, 
         tags = tags,
         testonly = testonly,
         target_compatible_with = target_compatible_with,
+        deprecation = deprecation,
     )
 
 def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, builder = "vite", **kwargs):
@@ -212,4 +212,4 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
     _dx_framework_run(dist, builder, dist + ".out", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, ["//visibility:private"], tags, testonly, compatible, tool)
     _dx_framework_web_app(name = name, dist = ":" + dist, what = what, visibility = visibility, **kwargs)
     if ssr_entry:
-        _dx_framework_run(name + "_ssr", builder, name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry)
+        _dx_framework_run(name + "_ssr", builder, name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))

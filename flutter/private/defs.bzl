@@ -3,7 +3,7 @@
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 load("@rules_flutter//flutter:android.bzl", _flutter_android_app = "flutter_android_app", _flutter_android_build = "flutter_android_build")
-load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_application", _flutter_font = "flutter_font", _flutter_font_family = "flutter_font_family", _flutter_gen_l10n = "flutter_gen_l10n", _flutter_library = "flutter_library", _flutter_test = "flutter_test")
+load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_application", _flutter_font_family = "flutter_font_family", _flutter_gen_l10n = "flutter_gen_l10n", _flutter_library = "flutter_library", _flutter_test = "flutter_test")
 load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
 load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterApplicationInputsInfo", "FlutterInfo")
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
@@ -13,15 +13,14 @@ load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_cand
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "PLATFORM_LABELS", "platform_labels")
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
-load("//dart/private:defs.bzl", "DART_QUALITY_TOOLS", "DART_SOURCE_SPECS")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//dart/private/quality:checks.bzl", "DART_SOURCE_SPECS")
+load("//flutter/private:checks.bzl", "FLUTTER_CHECKS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
 
 visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
 
 flutter_gen_l10n = _flutter_gen_l10n
-
-flutter_font = _flutter_font
 
 flutter_font_family = _flutter_font_family
 
@@ -31,12 +30,12 @@ FLUTTER_COMPATIBLE_WITH = compatible_with(FLUTTER_SUPPORT)
 
 _ANDROID_PLATFORMS = ["android_arm64", "android_x86_64"]
 
-_FLUTTER = dx_language_spec(what = "flutter_*", quality_specs = DART_SOURCE_SPECS, allow_files = FLUTTER_SOURCE_EXTS, quality_tools = DART_QUALITY_TOOLS)
+_FLUTTER = dx_language_spec(what = "flutter_*", quality_specs = DART_SOURCE_SPECS, allow_files = FLUTTER_SOURCE_EXTS)
 
 _flutter_library_forward = dx_library_forward_rule(
     _FLUTTER,
     dx_forward_spec(
-        provides = [DartAnalyzableInfo, DartInfo, DefaultInfo, FlutterInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo],
+        provides = [DartAnalyzableInfo, DartInfo, DefaultInfo, FlutterInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DartInfo, "DartInfo"), (DartAnalyzableInfo, "DartAnalyzableInfo"), (FlutterInfo, "FlutterInfo")],
         upstream_providers = [[DartInfo, DartAnalyzableInfo, FlutterInfo]],
         runtime = "besteffort",
@@ -47,7 +46,7 @@ _flutter_forward_test = dx_executable_forward_rule(
     _FLUTTER,
     "test",
     dx_forward_spec(
-        provides = DX_EXEC_PROVIDES + [DartAnalyzableInfo, QualityToolsInfo],
+        provides = DX_EXEC_PROVIDES + [DartAnalyzableInfo],
         required_providers = [(DartAnalyzableInfo, "DartAnalyzableInfo")],
         upstream_providers = [[DartAnalyzableInfo]],
         extra_attrs = dx_lcov_merger_attr(),
@@ -57,7 +56,7 @@ _flutter_forward_test = dx_executable_forward_rule(
 _flutter_web_forward = dx_library_forward_rule(
     _FLUTTER,
     dx_forward_spec(
-        provides = [DartAnalyzableInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo],
+        provides = [DartAnalyzableInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DartAnalyzableInfo, "DartAnalyzableInfo")],
         upstream_providers = [[DartAnalyzableInfo]],
         runtime = "besteffort",
@@ -67,7 +66,7 @@ _flutter_web_forward = dx_library_forward_rule(
 _flutter_application_forward = dx_library_forward_rule(
     _FLUTTER,
     dx_forward_spec(
-        provides = [DefaultInfo, FlutterApplicationInputsInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo],
+        provides = [DefaultInfo, FlutterApplicationInputsInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(FlutterApplicationInputsInfo, "FlutterApplicationInputsInfo")],
         upstream_providers = [[FlutterApplicationInputsInfo]],
         quiet_providers = [DartAnalyzableInfo, FlutterApplicationInfo],
@@ -97,13 +96,13 @@ def _declare_invalid(name, message, kwargs, visibility):
 
 def flutter_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_library."""
-    dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
+    dx_wrap(name, _flutter_library, _flutter_library_forward, srcs or [], visibility = visibility, checks = FLUTTER_CHECKS, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
 def flutter_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_test. main is name.dart, then test/name.dart, else the single src."""
     main = dx_infer_main("flutter_test", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
-    dx_wrap_test(name, _flutter_test, _flutter_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _flutter_test, _flutter_forward_test, srcs, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def flutter_application(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_application. main is name.dart, then lib/main.dart, else the single src."""
@@ -115,6 +114,7 @@ def flutter_application(name, *, srcs = None, main = None, visibility = None, **
         _flutter_application_forward,
         srcs,
         visibility = visibility,
+        checks = FLUTTER_CHECKS,
         upstream_kwargs = dict(kwargs, main = main),
         quality_srcs = dx_entry_quality_srcs(main, srcs),
         **kwargs,
@@ -123,25 +123,29 @@ def flutter_application(name, *, srcs = None, main = None, visibility = None, **
 def flutter_web_app(name, *, application, visibility = None, **kwargs):
     """Thin wrapper over flutter_web_app, the web bundle of a flutter_application."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
-    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, upstream_kwargs = dict(kwargs, application = application), extra_forward_kwargs = {"sets_min_os": True}, **kwargs)
+    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, application = application), extra_forward_kwargs = {"sets_min_os": True}, **kwargs)
 
 def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""
     _flutter_web_bundle(name = name, application = application, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
-def flutter_android_app(name, application, application_id, platforms = ["android_arm64"], visibility = None, **kwargs):
+def flutter_android_app(name, application, app_id, platforms = ["android_arm64"], visibility = None, **kwargs):
     """Thin wrapper over flutter_android_app, one APK that holds the ABI of each of its platforms."""
     android_platforms = platform_labels(platforms)
     known = [PLATFORM_LABELS[platform] for platform in _ANDROID_PLATFORMS]
     if not platforms or [label for label in android_platforms if label not in known]:
         _declare_invalid(name, "flutter_android_app: platforms {} must name one or more of {}".format(platforms, ", ".join(_ANDROID_PLATFORMS)), kwargs, visibility)
         return
+    manifest_values = kwargs.get("manifest_values")
+    if type(manifest_values) == "dict" and "applicationId" in manifest_values:
+        _declare_invalid(name, "flutter_android_app: set applicationId with app_id, not in manifest_values", kwargs, visibility)
+        return
     app_kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
     tags = app_kwargs.get("tags") or []
     _flutter_android_app(
         name = name + "_apk",
         application = application,
-        application_id = application_id,
+        application_id = app_id,
         visibility = ["//visibility:private"],
         **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"]),
     )
@@ -151,6 +155,7 @@ def flutter_android_app(name, application, application_id, platforms = ["android
         targets = [":" + name + "_apk"],
         tags = tags,
         testonly = app_kwargs.get("testonly"),
+        deprecation = app_kwargs.get("deprecation"),
         visibility = visibility,
         **dx_platform_kwargs(app_kwargs),
     )
@@ -198,6 +203,7 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
         bundle = ":" + name + "_bundle",
         tags = tags,
         testonly = testonly,
+        deprecation = kwargs.get("deprecation"),
         visibility = visibility,
-        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = APPLE_BUILD_HOST)),
+        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = (kwargs.get("target_compatible_with") or []) + APPLE_BUILD_HOST)),
     )

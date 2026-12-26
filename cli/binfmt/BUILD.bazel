@@ -1,15 +1,10 @@
 load("@dx_crates//dx_binfmt:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
 package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
-
-exports_files([
-    "src/lib.rs",
-])
 
 real_source_target(
     name = "corpus_sources",
@@ -21,8 +16,6 @@ real_source_target(
 rust_library(
     name = "dx_binfmt",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_binfmt",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
         "//cc/tests/msvc_x86_64:__pkg__",
         "//core/portable_git:__pkg__",
@@ -32,23 +25,16 @@ rust_library(
 
 rust_test(
     name = "dx_binfmt_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
     ],
     coverage_lib = ":dx_binfmt",
     crate_name = "dx_binfmt",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ),
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
+use super::{Fetch, Findings, Latest, Scope, compare_declared, release_cmp};
 use core::cmp::Ordering;
 use serde_json::Value;
 
@@ -10,12 +10,12 @@ pub const DEFAULT_BASE: &str = "https://hex.pm";
 pub fn outdated(
     set: &str,
     pins: &[(String, String)],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    compare_declared(set, pins.iter().cloned(), only, release_cmp, |name| {
+    compare_declared(set, pins.iter().cloned(), scope, release_cmp, |name| {
         let url = format!("{base}/api/packages/{name}");
         let (latest, published) = fetch
             .get(&url)
@@ -89,7 +89,14 @@ mod tests {
 
     #[test]
     fn lists_outdated_and_skips_current() {
-        let found = outdated("deps", &pins(), &[], false, DEFAULT_BASE, &api);
+        let found = outdated(
+            "deps",
+            &pins(),
+            Scope::public(&[]),
+            false,
+            DEFAULT_BASE,
+            &api,
+        );
         let listed: Vec<_> = found
             .candidates
             .iter()
@@ -107,19 +114,39 @@ mod tests {
     fn prereleases_need_the_flag() {
         let only = ["pre".to_owned()];
         assert_eq!(
-            outdated("deps", &pins(), &only, false, DEFAULT_BASE, &api).candidates,
+            outdated(
+                "deps",
+                &pins(),
+                Scope::public(&only),
+                false,
+                DEFAULT_BASE,
+                &api
+            )
+            .candidates,
             Vec::<Candidate>::new()
         );
-        let found = outdated("deps", &pins(), &only, true, DEFAULT_BASE, &api);
+        let found = outdated(
+            "deps",
+            &pins(),
+            Scope::public(&only),
+            true,
+            DEFAULT_BASE,
+            &api,
+        );
         assert_eq!(found.candidates[0].latest, "2.0.0-rc.1");
         assert!(found.candidates[0].prerelease);
     }
 
     #[test]
     fn a_failed_lookup_is_reported() {
-        let found = outdated("deps", &pins(), &[], false, DEFAULT_BASE, &|_: &str| {
-            Err(DxError::failure("down"))
-        });
+        let found = outdated(
+            "deps",
+            &pins(),
+            Scope::public(&[]),
+            false,
+            DEFAULT_BASE,
+            &|_: &str| Err(DxError::failure("down")),
+        );
         assert_eq!(found.errors.len(), 3);
     }
 }

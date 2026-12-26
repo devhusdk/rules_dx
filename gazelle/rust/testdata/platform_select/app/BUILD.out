@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:platform_key.bzl", "on_windows")
 load("@rules_dx//rust:defs.bzl", "rust_binary")
 
@@ -13,4 +14,10 @@ rust_binary(
         [],
         ["//sys:ops"],
     ),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

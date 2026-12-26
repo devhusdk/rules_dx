@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rego:defs.bzl", "rego_library", "rego_test")
 
 rego_library(
@@ -8,7 +9,12 @@ rego_library(
 
 rego_test(
     name = "greet_test",
-    size = "small",
     srcs = ["greet_test.rego"],
     deps = [":policy"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

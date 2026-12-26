@@ -5,6 +5,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_android//rules:rules.bzl", "aar_import")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/packaging:repos.bzl", "ABI_PLATFORMS")
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core/testing:defs.bzl", "target_test")
 load("//python:defs.bzl", "python_test")
 
@@ -68,7 +69,7 @@ _aar = rule(
     implementation = _aar_impl,
     doc = "Packs an AAR with a native library for every ABI, whose content is the name of the ABI.",
     attrs = {
-        "entries": attr.label_keyed_string_dict(mandatory = True, allow_files = True, doc = "The files of the AAR and their paths in it."),
+        "entries": attr.label_keyed_string_dict(mandatory = True, allow_files = True, cfg = no_coverage_transition, doc = "The files of the AAR and their paths in it, built without coverage as those of a published AAR are."),
         "_zipper": attr.label(default = Label("@bazel_tools//tools/zip:zipper"), executable = True, cfg = "exec"),
     },
 )

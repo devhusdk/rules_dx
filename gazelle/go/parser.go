@@ -1,9 +1,9 @@
 package golang
 
 import (
-	"bytes"
 	"go/ast"
 	"go/build/constraint"
+	"go/doc"
 	"go/parser"
 	"go/token"
 	"maps"
@@ -52,29 +52,48 @@ func ParseFile(content []byte) (File, error) {
 	return file, err
 }
 
-func HasBenchmarks(content []byte) (bool, error) {
-	if !bytes.Contains(content, []byte("Benchmark")) {
-		return false, nil
+type Tests struct {
+	Any        bool
+	Benchmarks bool
+}
+
+func ParseTests(content []byte) (Tests, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), "source_test.go", content, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		return Tests{}, err
 	}
-	f, err := parser.ParseFile(token.NewFileSet(), "source.go", content, parser.SkipObjectResolution)
+	tests := Tests{Any: slices.ContainsFunc(doc.Examples(f), func(e *doc.Example) bool { return e.Output != "" || e.EmptyOutput })}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Benchmark") || len(fn.Type.Params.List) != 1 {
+		if !ok || fn.Recv != nil {
 			continue
 		}
-		rest := strings.TrimPrefix(fn.Name.Name, "Benchmark")
-		if rest != "" && unicode.IsLower([]rune(rest)[0]) {
-			continue
-		}
-		star, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr)
-		if !ok {
-			continue
-		}
-		if sel, selOK := star.X.(*ast.SelectorExpr); selOK && sel.Sel.Name == "B" {
-			return true, nil
+		switch {
+		case isTestFunc(fn, "Benchmark", "B"):
+			return Tests{Any: true, Benchmarks: true}, nil
+		case isTestFunc(fn, "Test", "T"), isTestFunc(fn, "Fuzz", "F"):
+			tests.Any = true
 		}
 	}
-	return false, err
+	return tests, nil
+}
+
+func isTestFunc(fn *ast.FuncDecl, prefix, param string) bool {
+	rest, ok := strings.CutPrefix(fn.Name.Name, prefix)
+	if !ok || len(fn.Type.Params.List) != 1 || rest != "" && unicode.IsLower([]rune(rest)[0]) {
+		return false
+	}
+	star, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	switch x := star.X.(type) {
+	case *ast.SelectorExpr:
+		return x.Sel.Name == param
+	case *ast.Ident:
+		return x.Name == param
+	}
+	return false
 }
 
 func buildConstraint(f *ast.File) (constraint.Expr, error) {

@@ -1,0 +1,30 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: `bazel coverage` compiled the C and C++ libraries in `data` of `rb_bundle_install` with coverage. The install links native gems without the profile runtime, so a gem could not find such a library. The whole rule is built without coverage, because `data` and `gems` can name files of one output directory. `//ruby/tests/fixtures/native_gem:native_gem_test` checks it in a run with coverage
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -299,6 +299,17 @@
+         ),
+     ]
+ 
++def _without_coverage_impl(_settings, _attr):
++    return {"//command_line_option:collect_code_coverage": False}
++
++# The linker of a gem's extconf.rb has no profile runtime for an instrumented library in `data`.
++# The whole rule is without coverage, so that `data` and `gems` stay in one output directory.
++_without_coverage = transition(
++    implementation = _without_coverage_impl,
++    inputs = [],
++    outputs = ["//command_line_option:collect_code_coverage"],
++)
++
+ rb_bundle_install = rule(
+     _rb_bundle_install_impl,
+     attrs = {
+@@ -390,6 +401,7 @@
+             default = "@platforms//os:windows",
+         ),
+     },
++    cfg = _without_coverage,
+     fragments = ["apple"],
+     # JRuby runs Ruby and Java tools in the same action, on the same platform.
+     exec_groups = {

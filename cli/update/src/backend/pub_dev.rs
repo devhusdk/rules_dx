@@ -9,7 +9,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     request.online()?;
-    request.unfrozen()?;
     let mut command = vec!["upgrade"];
     if let Selection::Packages(ref packages) = *selection {
         command.extend(packages.iter().map(String::as_str));

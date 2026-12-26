@@ -424,6 +424,102 @@ fn ruby_inserts_after_the_last_top_level_gem() {
 }
 
 #[test]
+fn ruby_inserts_after_a_gem_that_spans_lines() {
+    for gem in [
+        "gem \"rake\",\n  \"~> 13.0\"\n",
+        "gem \"rake\",\n  # why\n  \"~> 13.0\", # low\n  require: false\n",
+        "gem \"rake\", [\n  \">= 13\",\n  \"< 14\",\n]\n",
+    ] {
+        for eol in ["\n", "\r\n"] {
+            let rest = "\ngroup :test do\n  gem \"rspec\"\nend\n";
+            let before = format!("{gem}{rest}").replace('\n', eol);
+            let want = format!("{gem}gem \"rails\", \"~> 7.0\"\n{rest}").replace('\n', eol);
+            assert_eq!(add("ruby:rails", "7.0.8.1", &before).expect(gem), want);
+        }
+    }
+}
+
+#[test]
+fn ruby_never_inserts_inside_a_block() {
+    let new = "gem \"rails\", \"~> 7.0\"\n";
+    let group = "group :test do\ngem \"rspec\"\nend\n";
+    let nested = "if ENV[\"CI\"]\ngroup :test do\ngem \"rspec\"\nend\ngem \"rake\"\nend\n";
+    let braces = "group(:test) {\ngem \"rspec\"\n}\n";
+    for block in [group, nested, braces] {
+        let after = format!("gem \"rake\" if true\n{block}");
+        assert_eq!(
+            add("ruby:rails", "7.0.8.1", &after).expect(block),
+            format!("gem \"rake\" if true\n{new}{block}")
+        );
+        assert_eq!(
+            add("ruby:rails", "7.0.8.1", block).expect(block),
+            format!("{block}{new}")
+        );
+    }
+}
+
+#[test]
+fn ruby_stays_outside_every_form_that_ruby_can_nest() {
+    let new = "gem \"rails\", \"~> 7.0\"\n";
+    let first = "source \"https://rubygems.org\"\nruby \"3.4\"\n\n# build\ngem \"rake\"\n";
+    for rest in [
+        "group :test do\n  v = if ENV[\"CI\"] then \"3.0\" else \"3.1\" end\n  gem \"rspec\", v\nend\n",
+        "group :test do\nv = if ENV[\"CI\"] then \"3.0\" else \"3.1\" end\ngem \"rspec\", v\nend\n",
+        "group :test do\nv = case ENV[\"CI\"] when nil then \"3.0\" else \"3.1\" end\ngem \"rspec\", v\nend\n",
+        "group :test do\nv = begin\n\"3.0\"\nend\ngem \"rspec\", v\nend\n",
+        "group :test do\nv = 1\nwhile v < 3 do\nv += 1\nend\ngem \"rspec\"\nend\n",
+        "group :test do\nputs \"end\" if ENV[\"CI\"]\ngem \"rspec\"\nend\n",
+        "group :test do\nputs <<~TEXT\nend\nTEXT\ngem \"rspec\"\nend\n",
+        "group :test do\nputs %q(\nend\n)\ngem \"rspec\"\nend\n",
+        "source \"https://example.com\" do\ngem \"rspec\"\nend\n",
+        "source(\"https://example.com\") {\ngem \"rspec\"\n}\n",
+        "__END__\ngem \"rspec\"\n",
+    ] {
+        let before = format!("{first}{rest}");
+        assert_eq!(
+            add("ruby:rails", "7.0.8.1", &before).expect(rest),
+            format!("{first}{new}{rest}")
+        );
+    }
+    for whole in [
+        "v = if ENV[\"CI\"]\ngem \"rake\"\n\"1\"\nend\n",
+        "begin\ngem \"rake\"\nend\n",
+        "while x do\ngem \"rake\"\nend\n",
+        "text = <<~TEXT\ngem \"rake\"\nTEXT\n",
+        "=begin\ngem \"rake\"\n=end\n",
+        "%w[a b].each do |name|\ngem \"rspec\"\nend\n",
+        "gem \"rake\", if ENV[\"CI\"]\n  \"1\"\nelse\n  \"2\"\nend\n",
+        "gem \"rake\",\nrequire: false\n",
+        "gem \"rake\",\ngroup: :test\n",
+        "gem \"rake\"; group :test do\ngem \"rspec\"\nend\n",
+        "gem \"rake\"\n%w[a b].each do |name|\ngem \"rspec\"\nend\n",
+        "gem \"rake\"\n  if ENV[\"CI\"]\ngem \"rspec\"\n  end\n",
+    ] {
+        assert_eq!(
+            add("ruby:rails", "7.0.8.1", whole).expect(whole),
+            format!("{whole}{new}")
+        );
+    }
+}
+
+#[test]
+fn ruby_appends_before_the_data_of_the_file() {
+    let new = "gem \"rails\", \"~> 7.0\"\n";
+    for eol in ["\n", "\r\n"] {
+        for code in [
+            "source \"https://rubygems.org\"\ngit_source(:github) { |repo| \"https://github.com/#{repo}\" }\ngem \"rake\"\n",
+            "source \"https://rubygems.org\"\n",
+            "",
+        ] {
+            let data = "__END__\nnotes\n";
+            let before = format!("{code}{data}").replace('\n', eol);
+            let want = format!("{code}{new}{data}").replace('\n', eol);
+            assert_eq!(add("ruby:rails", "7.0.8.1", &before).expect(code), want);
+        }
+    }
+}
+
+#[test]
 fn ruby_appends_when_no_gem_exists() {
     let after = add("ruby:rails", "7", "source \"https://rubygems.org\"").expect("insert");
     assert_eq!(

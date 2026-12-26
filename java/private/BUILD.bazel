@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//java:__subpackages__"])
 
 exports_files([
-    "defs.bzl",
     "kwargs.bzl",
 ])
 

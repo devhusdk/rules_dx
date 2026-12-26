@@ -4,7 +4,7 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "cc_coverage_settings")
 
 visibility(["//cuda/private", "//cuda/tests"])
 
-_STATIC_RUNTIME = str(Label("//cuda/private/toolchain:static_runtime"))
+_STATIC_RUNTIME = str(Label("//cuda/private/settings:static_runtime"))
 CUDA_HOST_COMPILER_SETTING = str(Label("//cc:target_compiler"))
 
 def cuda_host_settings(settings, host_compiler):

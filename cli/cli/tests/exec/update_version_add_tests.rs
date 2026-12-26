@@ -202,11 +202,9 @@ fn configured_cargo_set_add_refusals_write_nothing_and_launch_nothing() {
     let harness = Harness::new("update-add-consumer-cargo-refuse");
     seed_cargo_set(&harness);
     let files = [("rs/a/Cargo.toml", CARGO_A), ("rs/b/Cargo.toml", CARGO_B)];
-    for flag in ["--offline", "--frozen"] {
-        let (code, _, err) = harness.run(&["update", "crates:anyhow", "1.0.0", flag, "--apply"]);
-        assert_eq!(code, 1i32, "{err}");
-        assert_unchanged(&harness, &files);
-    }
+    let (code, _, err) = harness.run(&["update", "crates:anyhow", "1.0.0", "--offline", "--apply"]);
+    assert_eq!(code, 1i32, "{err}");
+    assert_unchanged(&harness, &files);
     assert!(harness.build_argv.borrow().is_empty());
 }
 

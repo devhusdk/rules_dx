@@ -2,7 +2,6 @@ load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "st
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
-load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,8 +11,8 @@ load(":cross_tests.bzl", "cross_tests_flag")
 load(":cross_tests_tests.bzl", "cross_tests_tests")
 load(":settings_tests.bzl", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
-load(":tool_defaults.bzl", "TOOL_DEFAULTS")
-load(":tool_flag.bzl", "TOOL_FALLBACKS", "TOOL_HOSTED_JARS", "quality_tool_flag")
+load(":tool_defaults.bzl", "HELPER_DEFAULTS", "TOOL_DEFAULTS", "TOOL_FALLBACKS")
+load(":tool_flag.bzl", "TOOL_HOSTED_JARS", "quality_helper", "quality_tool_flag", "resolved_quality_tool")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -102,29 +101,14 @@ alias(
     actual = "@rules_cuda//cuda:runtime",
 )
 
-alias(
-    name = "python_version",
-    actual = "@rules_py//py/private/interpreter:python_version",
-)
-
 config_setting(
     name = "toolchains_on",
     flag_values = {":toolchains": "true"},
 )
 
-bool_flag(
-    name = "toolchains_gate_open",
-    build_setting_default = True,
-)
-
-config_setting(
-    name = "toolchains_gate_open_on",
-    flag_values = {":toolchains_gate_open": "true"},
-)
-
 alias(
     name = "toolchains_gate",
-    actual = ":toolchains_on" if package_relative_label(":toolchains_on").repo_name == "" else ":toolchains_gate_open_on",
+    actual = ":toolchains_on" if package_relative_label(":toolchains_on").repo_name == "" else "@bazel_skylib//lib:always_true",
 )
 
 label_flag(
@@ -156,12 +140,17 @@ filegroup(
 ]
 
 [
+    quality_helper(name = name)
+    for name in HELPER_DEFAULTS
+]
+
+[
     filegroup(name = "no_" + name.removeprefix("tool_"))
     for name in TOOL_FALLBACKS
 ]
 
 [
-    dx_quality_tool(
+    resolved_quality_tool(
         name = name + "_fallback",
         binary = binary,
     )
@@ -174,7 +163,7 @@ dx_unavailable_tool(
     tool = "off_tool",
 )
 
-dx_quality_tool(
+resolved_quality_tool(
     name = "off_tool",
     binary = ":off_tool_stub",
 )
@@ -195,13 +184,13 @@ alias(
 )
 
 alias(
-    name = "clippy_flag",
-    actual = "@rules_rust//rust/settings:clippy_flag",
+    name = "nested_clippy_configs",
+    actual = "@rules_rust//rust/settings:nested_clippy_configs",
 )
 
 alias(
-    name = "pipelined_compilation",
-    actual = "@rules_rust//rust/settings:pipelined_compilation",
+    name = "workspace_nested_clippy_configs",
+    actual = "@dx_workspace//:nested_clippy_configs",
 )
 
 alias(
@@ -210,18 +199,23 @@ alias(
 )
 
 alias(
-    name = "extra_rustc_flag",
-    actual = "@rules_rust//rust/settings:extra_rustc_flag",
-)
-
-alias(
     name = "rustc_output_diagnostics",
     actual = "@rules_rust//rust/settings:rustc_output_diagnostics",
 )
 
 alias(
+    name = "rust_test_browser",
+    actual = "//rust/private/toolchain:test_browser",
+)
+
+alias(
     name = "toolchain_linker_preference",
     actual = "@rules_rust//rust/settings:toolchain_linker_preference",
+)
+
+alias(
+    name = "toolchain_linker_wrapper",
+    actual = "@rules_rust//rust/settings:toolchain_linker_wrapper",
 )
 
 alias(
@@ -255,19 +249,6 @@ workspace_policy_tests(name = "workspace_policy")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 
-exports_files(
-    [
-        "cross_tests.bzl",
-        "runtime_reset.bzl",
-    ],
-    visibility = ["//cli/prebuilt:__pkg__"],
-)
-
-exports_files(
-    ["tool_defaults.bzl"],
-    visibility = ["//core/quality/workspace_repo_test:__pkg__"],
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
@@ -275,6 +256,7 @@ real_source_target(
         "config_flag.bzl",
         "config_flags.bzl",
         "lang_settings.bzl",
+        "optional_cc.bzl",
         "runtime_reset.bzl",
         "settings_tests.bzl",
         "subject.bzl",

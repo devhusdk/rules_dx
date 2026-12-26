@@ -68,19 +68,6 @@ fn consumer_swiftpm_refusals_launch_nothing_and_keep_the_manifest() {
         );
         assert_ne!(code, 0i32, "{package}: {err}");
     }
-    let (code, _, err) = run_with(
-        &[
-            "update",
-            "--apply",
-            "--frozen",
-            "swiftpm:swift-argument-parser",
-            "1.9.0",
-        ],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code, 1i32, "{err}");
-    assert!(err.contains("frozen_locked"), "{err}");
     assert_eq!(read_bytes(&harness, SWIFT_MANIFEST), before);
     assert!(runner.launches.borrow().is_empty());
 }

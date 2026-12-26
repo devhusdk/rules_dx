@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting")
 load("//core:platform.bzl", "package_relative_label")
-load("//core:platform_key.bzl", "except_on", "only_on", "platform_constraints")
+load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
 load(":lint_test.bzl", "crate_on_host", "cross_lint_crates", "cross_lint_test", "lint_hosts", "lint_test", "platform_match")
@@ -24,8 +24,6 @@ _LOCATION_FUNCTIONS = [
 ]
 
 _NO_COVERAGE = "no-coverage"
-
-_COVERAGE_ON = Label("//core:coverage_on")
 
 def clippy_host():
     """Returns a select for the platform key of the host a lint test runs on, empty when it is not one of the HOST_PLATFORMS."""
@@ -153,17 +151,18 @@ def with_lint_hosts(name, kwargs):
     )
     return kwargs | {"aspect_hints": (kwargs.get("aspect_hints") or []) + [":" + hint]}
 
-def rust_target_lint(name, kwargs):
-    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts; kwargs are those of the target. Both are manual when the target is, and incompatible under coverage, where clippy would only lint the instrumented build again. An incompatible test skips analysis of its targets. Returns kwargs as with_lint_hosts does."""
-    if native.repo_name() != _HOME_REPO:
-        return kwargs
-    manual = [tag for tag in kwargs.get("tags") or [] if tag == "manual"]
+def rust_lint_tests(name, kwargs, compatible_with = None):
+    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts, unless the target is tagged no-lint; kwargs are those of the target. Both are manual when the target is. An incompatible test skips analysis of its targets. compatible_with limits <name>_lint_test when the target does not carry the target_compatible_with in kwargs."""
+    tags = kwargs.get("tags") or []
+    if native.repo_name() != _HOME_REPO or "no-lint" in tags:
+        return
+    manual = [tag for tag in tags if tag == "manual"]
     lint_test(
         name = name + "_lint_test",
         size = "small",
         host = clippy_host(),
         tags = [CLIPPY_LINT_TAG, _NO_COVERAGE] + manual,
-        target_compatible_with = except_on([_COVERAGE_ON]),
+        target_compatible_with = compatible_with,
         targets = [":" + name],
         visibility = ["//:__subpackages__"],
     )
@@ -174,8 +173,12 @@ def rust_target_lint(name, kwargs):
         host = clippy_host(),
         platforms = CLIPPY_HOSTS.keys(),
         tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG, _NO_COVERAGE] + manual,
-        target_compatible_with = only_on([_all_hosts_from(host) for host in _linters()]) + except_on([_COVERAGE_ON]),
+        target_compatible_with = only_on([_all_hosts_from(host) for host in _linters()]),
         targets = cross_lint_targets(cross_name, ":" + name, kwargs.get("target_compatible_with")),
         visibility = ["//:__subpackages__"],
     )
+
+def rust_target_lint(name, kwargs, checked_target = None):
+    """Declares the rust_lint_tests of checked_target, or of name when it is None, and returns the kwargs of name as with_lint_hosts does."""
+    rust_lint_tests(checked_target or name, kwargs)
     return with_lint_hosts(name, kwargs)

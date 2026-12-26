@@ -29,6 +29,7 @@ TOOLS = [
                 fix = "check_only",
             ),
         ],
+        unsafe_fixes = True,
     ),
     tool(
         id = "sorbet",

@@ -398,6 +398,7 @@ use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSetBuilder};
 
+use dx_atomic_fs::path_io::{if_exists, read_reason};
 pub use dx_conflict::is_conflict_marker;
 use dx_error::stdio;
 use dx_families::Hub;
@@ -469,6 +470,15 @@ pub struct Spec {
 }
 
 impl Spec {
+    #[inline]
+    pub fn digests(
+        &self,
+        sources: &[String],
+        dir: &Path,
+    ) -> Result<BTreeMap<String, String>, Error> {
+        Inputs::of(self, sources, dir)?.digests(dir, &[])
+    }
+
     #[must_use]
     #[inline]
     pub fn lock_name(&self) -> String {
@@ -831,16 +841,19 @@ pub fn run(
     let lock_path = dir.join(spec.lock_name());
     let inputs = Inputs::of(spec, &resolver.sources(), dir)?;
     let toolchain = resolver.toolchain_inputs();
-    let old_text = fs::read_to_string(&lock_path).ok();
+    let old_text = if_exists(fs::read(&lock_path)).map_err(|error| {
+        let reason = read_reason(&lock_path, &error);
+        Error::new(format!("{}: {reason}", spec.lock_name()))
+    })?;
     let old = old_text
         .as_deref()
-        .and_then(|text| Lock::from_json(text).ok())
+        .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())
         .filter(|lock| lock.ecosystem == spec.ecosystem);
     if args.upgrade.is_empty()
         && old.as_ref().is_some_and(|lock| {
             inputs
                 .digests(dir, &toolchain)
-                .is_ok_and(|now| now == lock.inputs)
+                .is_ok_and(|now| lock.is_fresh(&spec.ecosystem, &now))
         })
     {
         return Ok(Outcome::Fresh);
@@ -898,7 +911,7 @@ pub fn run(
     }
     .digests(dir, &toolchain)?;
     let text = lock.to_bytes();
-    if old_text.as_deref() != Some(text.as_str()) {
+    if old_text.as_deref() != Some(text.as_bytes()) {
         write(&lock_path, text.as_bytes())?;
     }
     Ok(Outcome::Written)

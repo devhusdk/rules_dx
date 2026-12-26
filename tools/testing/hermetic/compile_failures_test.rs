@@ -1,21 +1,7 @@
 #[cfg(test)]
 mod tests {
+    use dx_tool_sys::text::strip_ansi;
     use std::collections::BTreeMap;
-
-    fn plain(text: &str) -> String {
-        let mut out = String::new();
-        let mut rest = text;
-        while let Some(start) = rest.find("\x1b[") {
-            out.push_str(rest.get(..start).expect("string slice within bounds"));
-            let tail = rest
-                .get(start.saturating_add(2)..)
-                .expect("string slice within bounds");
-            let end = tail.find('m').map_or(tail.len(), |at| at.saturating_add(1));
-            rest = tail.get(end..).expect("string slice within bounds");
-        }
-        out.push_str(rest);
-        out
-    }
 
     #[test]
     fn each_source_fails_with_its_message() {
@@ -24,7 +10,8 @@ mod tests {
                 .expect("DX_COMPILE_FAILURES maps logs to messages");
         let mut wrong = Vec::new();
         for (log, want) in messages {
-            let text = plain(&dx_testing::read(&dx_testing::resolve_runfiles(&log)));
+            let raw = dx_testing::read(&dx_testing::resolve_runfiles(&log));
+            let text = strip_ansi(&raw);
             let (first, output) = text.split_once('\n').expect("the log has an exit line");
             let code: i32 = first
                 .strip_prefix("exit: ")

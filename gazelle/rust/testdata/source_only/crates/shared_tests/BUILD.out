@@ -1,8 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
 rust_test(
     name = "a_test",
-    size = "small",
     srcs = [
         "tests/a.rs",
         "tests/common/mod.rs",
@@ -13,11 +13,16 @@ rust_test(
 
 rust_test(
     name = "b_test",
-    size = "small",
     srcs = [
         "tests/b.rs",
         "tests/common/mod.rs",
     ],
     crate_name = "b",
     crate_root = "tests/b.rs",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

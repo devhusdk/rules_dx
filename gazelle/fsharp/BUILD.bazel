@@ -50,19 +50,6 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/binaries/README.md",
-        "testdata/entries/README.md",
-        "testdata/keep_handwritten_library/README.md",
-        "testdata/merge/README.md",
-        "testdata/module_per_file/README.md",
-        "testdata/namespace_open/README.md",
-        "testdata/nested_module/README.md",
-        "testdata/order/README.md",
-        "testdata/signature/README.md",
-        "testdata/source_only/README.md",
-        "testdata/unqualified_ref/README.md",
-    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -5,7 +5,7 @@ use yaml_serde::Value as Yaml;
 
 use crate::{DepInfo, DepcheckError, LockVersions};
 
-use super::{normalize_lower, push_version, put};
+use super::{manifest_text, normalize_lower, push_version, put};
 
 const fn manifest_error(message: String) -> DepcheckError {
     DepcheckError::ManifestParse(message)
@@ -24,24 +24,23 @@ fn constraint(value: &Yaml) -> String {
 }
 
 #[inline]
-pub fn parse_dart_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    manifest_deps(path, true)
+pub fn parse_dart_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    manifest_deps(text, true)
 }
 
 #[inline]
 pub fn parse_dart_manifest_packages(
     path: &Path,
 ) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    manifest_deps(path, false)
+    manifest_deps(&manifest_text(path)?, false)
 }
 
 fn is_sdk(value: &Yaml) -> bool {
     value.get("sdk").is_some()
 }
 
-fn manifest_deps(path: &Path, with_sdk: bool) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let root: Yaml = yaml_serde::from_str(&text)
+fn manifest_deps(text: &str, with_sdk: bool) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let root: Yaml = yaml_serde::from_str(text)
         .map_err(|error| manifest_error(format!("invalid pubspec manifest: {error}")))?;
     let mut deps = BTreeMap::new();
     for (section, category) in [("dependencies", "prod"), ("dev_dependencies", "dev")] {
@@ -95,7 +94,7 @@ pub fn parse_dart_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
 pub fn lock_candidates(path: &Path) -> Result<Vec<String>, DepcheckError> {
     Ok(locked_packages(path)?
         .into_iter()
-        .filter(|package| matches!(package.source, Source::Git | Source::Hosted))
+        .filter(|package| matches!(package.source, Source::Git(_) | Source::Hosted(_)))
         .map(|package| normalize_lower(&package.name))
         .collect())
 }

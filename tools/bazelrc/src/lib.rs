@@ -203,7 +203,7 @@ const WINDOWS_FLAGS: [Flag; 6] = [
     ),
 ];
 
-const MACOS_FLAGS: [Flag; 8] = [
+const MACOS_FLAGS: [Flag; 6] = [
     (
         "common:macos --action_env=PATH=/bin:/usr/bin",
         "On macOS, give actions only the system directories, so a Homebrew program in /usr/local/bin cannot change a result.",
@@ -223,14 +223,6 @@ const MACOS_FLAGS: [Flag; 8] = [
     (
         "common:macos --host_macos_minimum_os=14.0",
         "On macOS, build host tools for macOS 14.0 too.",
-    ),
-    (
-        "common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-        "On macOS, give Cargo build scripts the same macOS 14.0 deployment target.",
-    ),
-    (
-        "common:macos --host_action_env=MACOSX_DEPLOYMENT_TARGET=14.0",
-        "On macOS, give host-tool Cargo build scripts the same macOS 14.0 deployment target.",
     ),
     (
         "build:macos --sandbox_default_allow_network=false",
@@ -564,14 +556,6 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
 
 pub const DEFAULT_REPO: &str = "rules_dx";
 
-const CC_OFF_FLAGS: [&str; 5] = [
-    "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
-    "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --repo_env=DX_CC_TOOLCHAINS=off",
-    "common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
-    "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
-];
-
 const SETTINGS_OFF_FLAG: &str = "common --repo_env=DX_LANG_SETTINGS_OFF=";
 
 const USER_BAZELRC: &str = "user.bazelrc";
@@ -656,17 +640,6 @@ pub fn page() -> String {
             let (flag, comment) = (&entry.0, &entry.1);
             writeln!(out, "| `{flag}` | {comment} |").unwrap_or_default();
         }
-    }
-    out
-}
-
-#[must_use]
-#[inline]
-pub fn render_cc_off(repo: &str) -> String {
-    let mut out = String::from("\n# No family needs a C or C++ toolchain.\n");
-    for flag in CC_OFF_FLAGS {
-        out.push_str(&flag.replace("@rules_dx//", &format!("@{repo}//")));
-        out.push('\n');
     }
     out
 }
@@ -1091,9 +1064,7 @@ mod tests {
         let versions: BTreeSet<&str> = MACOS_FLAGS
             .iter()
             .filter_map(|(line, _)| line.rsplit_once('='))
-            .filter(|(name, _)| {
-                name.ends_with("macos_minimum_os") || name.ends_with("MACOSX_DEPLOYMENT_TARGET")
-            })
+            .filter(|(name, _)| name.ends_with("macos_minimum_os"))
             .map(|(_, version)| version)
             .collect();
         assert_eq!(versions.len(), 1, "{versions:?}");
@@ -1246,7 +1217,6 @@ mod tests {
     fn no_rc_the_preset_writes_or_the_repo_uses_defines_a_remote_executor() {
         for rc in [
             render(DEFAULT_REPO),
-            render_cc_off(DEFAULT_REPO),
             include_str!("../../../.bazelrc").to_owned(),
         ] {
             assert_eq!(executor_settings(&rc), Vec::<String>::new());

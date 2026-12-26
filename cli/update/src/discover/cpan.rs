@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared};
+use super::{Fetch, Findings, Latest, Scope, compare_declared};
 use core::cmp::Ordering;
 use dx_lockfiles::cpanfile::Requirement;
 use dx_version_order::CpanVersion;
@@ -18,7 +18,7 @@ pub fn outdated(
     fetch: &dyn Fetch,
 ) -> Findings {
     let declared = cpanfiles.iter().flatten().filter_map(declaration);
-    compare_declared(set, declared, only, version_cmp, |name| {
+    compare_declared(set, declared, Scope::public(only), version_cmp, |name| {
         let url = format!("{base}/v1/module/{name}?fields=version,date,maturity");
         let (latest, published, prerelease) = fetch.get(&url).and_then(|body| newest(&body))?;
         if prerelease && !prereleases {

@@ -1,11 +1,4 @@
-name: flutter_app
-publish_to: none
-version: 0.0.1
-
-environment:
-  sdk: ^3.13.0
-  flutter: ">=3.47.0"
-
+---
 dependencies:
   collection: ^1.19.0
   cupertino_ui: ^1.1.7
@@ -15,17 +8,21 @@ dependencies:
     sdk: flutter
   intl: ^0.20.0
   material_ui: ^1.12.0
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
+environment:
+  flutter: ">=3.47.0"
+  sdk: ^3.13.0
 flutter:
-  generate: true
-  uses-material-design: true
   assets:
     - assets/items.json
   fonts:
     - family: DxSquare
       fonts:
         - asset: assets/fonts/DxSquare.ttf
+  generate: true
+  uses-material-design: true
+name: flutter_app
+publish_to: none
+version: 0.0.1

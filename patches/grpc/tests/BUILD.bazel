@@ -1,8 +1,8 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load(":protoc_tests.bzl", "grpc_protoc_tests")
 
-proto_library(
+protobuf_library(
     name = "echo_proto",
     testonly = True,
     srcs = ["v1/echo.proto"],

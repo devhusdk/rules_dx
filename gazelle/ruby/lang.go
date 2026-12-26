@@ -56,7 +56,7 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: LoadPath(pkg, src)},
 			resolve.ImportSpec{Lang: languageName, Imp: RelativeKey(pkg, src)})
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
@@ -82,6 +82,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 		Parse:    func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
+		Siblings: func(c []byte) map[string]string { return requiredSiblings(c, args.Rel) },
 		IsStdLib: IsStdLib,
 		Wrap:     common.WrapImportSet,
 		Tests: &common.TestSpec{
@@ -97,7 +98,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return r, nil
 			},
 		},
-		OwnsByName: true,
 	}, rep)
 	for i, r := range result.Gen {
 		if runner := runners[r.Name()]; runner != "" {
@@ -149,7 +149,7 @@ func setSpecMain(c *config.Config, r *rule.Rule, src string, imports []string, w
 
 func gemRepo(c *config.Config, name string) string {
 	if common.MappedByOverride(c, languageName, name) {
-		mapped, _ := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
+		mapped, _ := common.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
 		return mapped.Repo
 	}
 	labels, _ := common.ExternalLabels(c, languageName, name)

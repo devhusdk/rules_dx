@@ -49,7 +49,7 @@ MARKDOWN_CASES = [
         binary = _MARKDOWN_VALE_BINARIES,
         source_class = "markdown",
         generated = {
-            "matrix/markdown_dirty.md": "# Matrix dirty\n\n# Again\n",
+            "matrix/a=b.md": "# Matrix dirty\n\n# Again\n",
         },
         **_VALE_TEST_CONFIG,
     ),

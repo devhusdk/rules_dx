@@ -27,11 +27,11 @@ build --tool_java_runtime_version=remotejdk_25
 build --tool_java_language_version=17
 ```
 
-To change the defaults, add one `android.configure` tag:
+To change the defaults, add one `android.toolchain` tag:
 
 ```python
 android = use_extension("@rules_dx//android:extensions.bzl", "android")
-android.configure(
+android.toolchain(
     api_level = 33,
     extra_packages = ["platform-tools"],
 )
@@ -52,7 +52,7 @@ your own rules. Name it in `use_repo(android, "dx_android_sdk")` to use them.
 builds for arm64 and x86_64 read, without `ndk-build`, `simpleperf` and the
 other tools.
 
-Only the tag in your root module counts. Without one, the defaults apply,
+Only the one tag in your root module counts. Without one, the defaults apply,
 plus the `extra_packages` your dependencies ask for.
 
 Builds run on Linux x86_64, macOS arm64, Windows x86_64 and Windows arm64.
@@ -131,13 +131,16 @@ the APK with the debug key. Builds never use a release key.
   `{"android": "33"}`. The generated manifest and the native libraries use
   it. The default is 31, the lowest supported. Your own `manifest` must
   declare the same `minSdkVersion`.
-- `app_id`, `permissions`, `version_code`, and `version_name`: you set
-  these.
+- `app_id`: the application ID of the APK and the App Bundle, also with your
+  own `manifest`.
+- `activity`, `permissions`, `version_code` and `version_name`: go into the
+  generated manifest. With your own `manifest`, write them there: setting
+  them on `android_apk` is an error.
 
 Analysis, the step where Bazel reads BUILD files before it runs
 anything, fails on unknown ABIs, an empty ABI set, a malformed app ID, a
 `min_os` below 31, a non-positive version code, an empty launch
-activity, or an adb launcher without a serial.
+activity, a setting your own `manifest` would drop, or an adb launcher without a serial.
 
 The unsigned package is `:app_apk_unsigned_file` and the App Bundle is
 `:app_apk_aab_file`. See [Release signing](#release-signing) and
@@ -332,6 +335,9 @@ The rule runs `bundletool build-apks` and `extract-apks` with the
 rules_android debug key, so the APKs are for development only. Its
 default output is the directory `<name>_apks` of APKs. The `apks` output
 group holds the `.apks` archive.
+
+bundletool runs the `aapt2` of your Android SDK toolchain. Bazel skips the
+rule on Linux arm64, which has no Android SDK.
 
 - A bundle that does not match the spec fails the build with
   `dx-android-apk-set: device spec ... does not match ...` and exit 1.

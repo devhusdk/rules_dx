@@ -1,14 +1,17 @@
 use crate::bazel_hint;
-use crate::common::{emit_event, flush_out, stdout_output_code};
+use crate::common::{BAZEL_NO_TESTS, emit_built, emit_event, flush_out, stdout_output_code};
+use crate::lock_files::LockFilesError;
+use crate::lock_scope::LockScopeError;
 use dx_adopt::dependency_sets::DependencySetsError;
 use dx_error::code::{Cause, ErrorCode};
 use dx_error::{EXIT_INFRA, Location};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
+    with_correlation,
 };
 use dx_plan::args::Command;
 use dx_plan::args::help;
-use dx_plan::resolve::{QueryFailure, ResolveError};
+use dx_plan::resolve::{QueryFailure, ResolveError, UsedRepositoriesError};
 use dx_process::{interrupted_code, operational_code, pre_exec_code};
 use dx_process_core::interrupted;
 use std::io;
@@ -63,15 +66,14 @@ impl Failure {
     pub fn dependency_sets(error: &DependencySetsError) -> Self {
         let (code, exit) = match *error {
             DependencySetsError::Read { .. } => (ErrorCode::IoFailed, EXIT_INFRA),
-            DependencySetsError::InvalidPackage { .. }
-            | DependencySetsError::NoOwningSet { .. }
-            | DependencySetsError::UnknownSelector { .. } => {
+            DependencySetsError::InvalidPackage { .. } => {
                 (ErrorCode::InvalidArguments, pre_exec_code())
             }
             DependencySetsError::ConflictingOwnership { .. }
             | DependencySetsError::DuplicateName { .. }
             | DependencySetsError::EscapingPath { .. }
             | DependencySetsError::Hubs { .. }
+            | DependencySetsError::InvalidLock { .. }
             | DependencySetsError::InvalidManifest { .. }
             | DependencySetsError::InvalidName { .. }
             | DependencySetsError::InvalidRepository { .. }
@@ -91,6 +93,35 @@ impl Failure {
             }
         };
         Self::new(code, &error.to_string(), exit).with_location(error.location())
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn lock_scope(error: &LockScopeError) -> Self {
+        let cause = match error {
+            LockScopeError::Locks { error, scopes } => match error.as_ref() {
+                LockFilesError::Graph(UsedRepositoriesError::DownloadNeeded { .. }) => {
+                    let mut failure = Self::new(ErrorCode::QueryFailed, "", pre_exec_code());
+                    let scope = scopes.join(" ");
+                    failure.next = Some(format!("run `dx fetch {scope}`, then try again"));
+                    failure
+                }
+                LockFilesError::Graph(UsedRepositoriesError::NotLoaded { failure, .. }) => {
+                    Self::resolve(failure)
+                }
+                LockFilesError::Graph(UsedRepositoriesError::Query(failure))
+                | LockFilesError::Mapping(failure) => Self::resolve(failure),
+                LockFilesError::Sets(sets) => Self::dependency_sets(sets),
+            },
+            LockScopeError::NoTarget { .. } => {
+                Self::new(ErrorCode::InvalidScope, "", pre_exec_code())
+            }
+            LockScopeError::Scope { error, .. } => Self::resolve(error),
+        };
+        Self {
+            message: error.to_string(),
+            ..cause
+        }
     }
 
     #[inline]
@@ -118,13 +149,15 @@ impl Failure {
             | ResolveError::DeployScope { .. }
             | ResolveError::AllExcluded { .. } => (ErrorCode::InvalidScope, pre_exec_code()),
             ResolveError::NoOwner { .. } => (ErrorCode::NoOwner, pre_exec_code()),
-            ResolveError::NoTests { .. } => (ErrorCode::NoTests, operational_code()),
+            ResolveError::NoTests { .. } => (ErrorCode::NoTests, BAZEL_NO_TESTS),
             ResolveError::NoRunnable { .. } => (ErrorCode::NoRunnable, pre_exec_code()),
             ResolveError::AmbiguousRunnable { .. } => {
                 (ErrorCode::AmbiguousRunnable, pre_exec_code())
             }
             ResolveError::NotDeployable { .. } => (ErrorCode::NotDeployable, pre_exec_code()),
-            ResolveError::Config(_) => (ErrorCode::InvalidConfig, pre_exec_code()),
+            ResolveError::MissingCheck { .. } | ResolveError::Config(_) => {
+                (ErrorCode::InvalidConfig, pre_exec_code())
+            }
         };
         let mut failure = Self::new(code, &error.to_string(), exit);
         failure.location = error.location().cloned();
@@ -174,6 +207,7 @@ impl Failure {
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
+            | ResolveError::MissingCheck { .. }
             | ResolveError::Config(_)
             | ResolveError::AllExcluded { .. }
             | ResolveError::QueryFailed { .. } => {}
@@ -394,16 +428,7 @@ pub fn install_panic_hint() {
     }));
 }
 
-#[inline]
-pub fn report_failure(
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    failure: &Failure,
-) -> i32 {
-    if let Some(signo) = interrupted() {
-        return cancel(output, out, err, signo);
-    }
+fn print_failure(err: &mut dyn Write, failure: &Failure) {
     if failure.code == ErrorCode::InvalidArguments {
         dx_output::write_stderr(err, format_args!("dx: {}\n", failure.message));
     } else {
@@ -425,12 +450,46 @@ pub fn report_failure(
     } else if let Some(next) = next_hint(failure) {
         dx_output::write_stderr(err, format_args!("{next}\n"));
     }
+}
+
+#[inline]
+pub fn report_failure(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+) -> i32 {
+    if let Some(signo) = interrupted() {
+        return cancel(output, out, err, signo);
+    }
+    print_failure(err, failure);
     if output == OutputMode::Json
         && let Err(exit) = emit_failure_events(out, failure)
     {
         return exit;
     }
     failure.exit
+}
+
+#[inline]
+pub fn report_target_failure(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+    correlation: &str,
+) -> Result<i32, i32> {
+    if let Some(signo) = interrupted() {
+        return Err(cancel(output, out, err, signo));
+    }
+    print_failure(err, failure);
+    if output == OutputMode::Json {
+        emit_built(
+            out,
+            error_event_of(failure).map(|event| with_correlation(event, correlation))?,
+        )?;
+    }
+    Ok(failure.exit)
 }
 
 #[inline]
@@ -525,7 +584,7 @@ mod tests {
                     rel: rel.clone(),
                 },
                 ErrorCode::IoFailed,
-                3i32,
+                36i32,
             ),
             (
                 DependencySetsError::InvalidToml {
@@ -706,7 +765,7 @@ mod tests {
         let next = event["next"].as_str().expect("next");
         assert!(next.contains("/w/a/BUILD.bazel:7:8"), "{next}");
         assert!(!next.starts_with("next: "), "{next}");
-        assert_eq!(event["file"], "a/BUILD.bazel");
+        assert_eq!(event["path"], "a/BUILD.bazel");
         assert_eq!(event["line"], 7u64);
     }
 
@@ -723,10 +782,10 @@ mod tests {
             .expect_err("broken");
         let event = error_event_of(&Failure::resolve(&error)).expect("event");
         assert_eq!(event["code"], "invalid_config");
-        assert_eq!(event["file"], "pkg/BUILD.bazel");
+        assert_eq!(event["path"], "pkg/BUILD.bazel");
         assert_eq!(event["line"], 4u64);
         let unplaced = error_event_of(&Failure::resolve(&ResolveError::EmptyScope)).expect("event");
-        assert_eq!((unplaced.get("file"), unplaced.get("line")), (None, None));
+        assert_eq!((unplaced.get("path"), unplaced.get("line")), (None, None));
     }
 
     #[test]
@@ -756,7 +815,7 @@ mod tests {
                     owners: vec!["//a:lib".to_owned()],
                 },
                 "no_tests",
-                operational,
+                4i32,
             ),
             (
                 ResolveError::NoRunnable {
@@ -861,7 +920,7 @@ mod tests {
         assert_eq!(events[0]["event"], "error");
         assert_eq!(events[0]["code"], "query_failed");
         assert_eq!(events[0]["cause"], "query");
-        assert_eq!(events[0]["status"], 7u64);
+        assert_eq!(events[0]["exit_code"], 7u64);
         assert_eq!(events[0]["phase"], "resolve");
         assert_eq!(events[0]["excerpt"], "Loading: 1 package\nERROR: boom");
         assert_eq!(events[0]["truncated"], false);

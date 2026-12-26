@@ -30,6 +30,23 @@ Sources in different packages may share a file name, such as `kinds.f90`.
 The intrinsic modules (`iso_fortran_env`, `iso_c_binding`, `ieee_*`) need
 no dependency.
 
+`dx generate --apply` writes these targets and their `deps`. The sources of a
+directory become one `fortran_library`, each source with a `program` statement
+a `fortran_binary`, and each `*_test` program a `fortran_test`. A file that a
+source includes from its own directory goes into `hdrs`. Each `use` and
+`submodule` statement is matched to the target or locked package that declares
+the module. A target of your own wins over a locked package. Outside an
+`#if`, the run fails if nothing declares the module, or if several do and none
+of them is the target itself or in its `deps`. To choose one, add a directive
+to a BUILD file:
+
+```starlark
+# gazelle:resolve fortran <module> //path/to:target
+```
+
+A target you wrote under a name of your own keeps its sources, and you maintain
+its `deps`.
+
 ### Locked packages
 
 List git dependencies in `fpm.toml`. Each one needs a
@@ -51,10 +68,13 @@ dependencies are skipped.
    locked package.
 2. Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and
    of every archive they name, and writes `fpm.lock.json`.
-3. Depend on a package as `@fpm//<package>`.
+   The lock also records the modules each package provides, so the same command
+   adds `@fpm//<package>` to the `deps` of the targets that `use` one.
 
-Each package compiles the Fortran sources under its `src` tree and depends on
-the packages its own `fpm.toml` lists. `dx security` and `dx license` list
+Each package compiles the Fortran sources under the `source-dir` of the
+`[library]` table in its `fpm.toml`, `src` by default, and depends on the
+packages that file lists. Modules in its tests, examples and programs are not
+provided. `dx security` and `dx license` list
 the locked packages.
 
 ## Quality
@@ -76,11 +96,29 @@ usage warning Flang has. Flang names the warning in each message, and
 `copts = ["-Wno-<name>"]` turns that one off. Flang does not take gfortran's
 warning names, nor `-fcheck`, `-ffpe-trap`, `-finit-real` and `-fbacktrace`.
 Locked fpm packages build without these flags. Set `warnings_as_errors = False`
-on one target to drop them, or turn them off for the whole build in `.bazelrc`:
+on one target to drop only `-Werror`, or turn it off for the whole build in
+`.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false
 ```
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:solver
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Fortran target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
 
 ## API docs
 

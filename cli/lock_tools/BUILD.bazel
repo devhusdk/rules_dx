@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//cli:rust.bzl", "rust_library")
 load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -29,8 +29,6 @@ write_file(
 rust_library(
     name = "dx_lock_tools",
     srcs = [":lock_tools_rs"],
-    crate_name = "dx_lock_tools",
-    crate_root = ":lock_tools_rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = [
         "{}:{}_lib".format(package, name)

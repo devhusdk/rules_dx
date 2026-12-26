@@ -13,3 +13,11 @@ pub fn dx_identity(input: TokenStream) -> TokenStream {
     }
     input
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn links_the_library_dependency() {
+        assert_eq!(proc_macro_exec_macro_only::ANSWER, 42);
+    }
+}

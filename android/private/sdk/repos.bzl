@@ -2,6 +2,7 @@
 
 load("//core:cells.bzl", "unsupported")
 load("//core:host.bzl", "host_cell")
+load("//core:module_tags.bzl", "merged_list", "only_tag")
 load("//core:platform_table.bzl", "exe_suffix", "platform_constraints", "platform_key", "platform_name")
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
 load("//core/pins:dx_android.bzl", "DATA")
@@ -348,23 +349,17 @@ def default_request():
         mirror = "",
     )
 
-def select_request(root_requests, other_requests, default):
-    """Returns struct(request, error): the root tag, else default plus every other module's extra_packages."""
-    if len(root_requests) > 1:
-        return struct(request = None, error = "android: configure the Android SDK once")
-    if len(root_requests) == 1:
-        return struct(request = root_requests[0], error = "")
-    packages = list(default.extra_packages)
-    for request in other_requests:
-        packages.extend([name for name in request.extra_packages if name not in packages])
-    merged = struct(
+def select_request(modules, default):
+    """Returns the acquisition request of the root module's android.toolchain tag, else the default plus the extra_packages of every dependency."""
+    tag = only_tag(modules, "android", "toolchain")
+    chosen = tag or default
+    return struct(
         accept_licenses = default.accept_licenses,
-        api_level = default.api_level,
-        enabled = default.enabled,
-        extra_packages = packages,
-        mirror = default.mirror,
+        api_level = chosen.api_level,
+        enabled = chosen.enabled,
+        extra_packages = list(tag.extra_packages) if tag else merged_list(modules, "toolchain", "extra_packages", OPT_IN_PACKAGES),
+        mirror = chosen.mirror,
     )
-    return struct(request = merged, error = "")
 
 def license_errors(request):
     """Returns the error for each required license the request leaves unaccepted."""

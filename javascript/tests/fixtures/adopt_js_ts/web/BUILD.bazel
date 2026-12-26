@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 
@@ -6,7 +6,6 @@ typescript_library(
     name = "app",
     testonly = True,
     srcs = ["app.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
     deps = [":util"],
@@ -17,10 +16,7 @@ typescript_test(
     testonly = True,
     srcs = ["app_test.ts"],
     config = "jest.config.cjs",
-    declaration = True,
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
     deps = [":app"],
@@ -29,7 +25,6 @@ typescript_test(
 typescript_test(
     name = "plain_test",
     srcs = ["plain_test.ts"],
-    declaration = True,
     main = "plain_test.js",
     package_json = "//:package_json",
     runner = "node",
@@ -45,7 +40,6 @@ typescript_library(
     name = "test_setup",
     testonly = True,
     srcs = ["test_setup.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
     deps = [":util"],
@@ -55,16 +49,8 @@ typescript_library(
     name = "util",
     testonly = True,
     srcs = ["util.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 javascript_library(
@@ -76,8 +62,19 @@ javascript_library(
 typescript_library(
     name = "types",
     testonly = True,
-    declaration = True,
     declaration_srcs = ["types.d.ts"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["tsconfig.json"],
 )

@@ -1,15 +1,10 @@
 load("@dx_crates//dx_setup:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
-
-exports_files([
-    "src/lib.rs",
-])
 
 rust_library(
     name = "dx_setup",
@@ -22,8 +17,6 @@ rust_library(
         "src/prune/planning.rs",
         "src/prune/records.rs",
     ],
-    crate_name = "dx_setup",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -36,7 +29,6 @@ rust_library(
 
 rust_test(
     name = "dx_setup_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
@@ -50,7 +42,6 @@ rust_test(
     ],
     coverage_lib = ":dx_setup",
     crate_name = "dx_setup",
-    crate_root = "src/lib.rs",
     data = ["//tools/testing/process_probe"],
     env = {
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
@@ -78,11 +69,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

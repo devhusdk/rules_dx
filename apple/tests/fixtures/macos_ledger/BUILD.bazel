@@ -1,6 +1,5 @@
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 
 _MACOS_ARM64 = platform_constraints("macos_arm64")
@@ -30,4 +29,10 @@ cc_test(
 exports_files(
     ["BUILD.bazel"],
     visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

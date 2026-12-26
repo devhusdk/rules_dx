@@ -54,10 +54,10 @@ def _protobuf_doc_shard_impl(ctx):
     toolchain = ctx.toolchains[PROTO_TOOLCHAIN]
     if toolchain == None:
         fail("api_spec_protobuf_doc_shard " + str(ctx.label) + ": no protobuf toolchain is registered for this platform")
-    package = ctx.attr.package or ctx.attr.proto.label.name
+    package = ctx.attr.package or ctx.attr.lib.label.name
     action = protobuf_shard_action(
         ctx,
-        ctx.attr.proto[ProtoInfo],
+        ctx.attr.lib[ProtoInfo],
         toolchain.proto.proto_compiler,
         ctx.attr._exec_os[ExecOsInfo].windows,
         package,
@@ -74,12 +74,12 @@ api_spec_protobuf_doc_shard = rule(
     doc = "Converts one proto_library's messages, enums and services into a DocIr shard with protoc.",
     implementation = _protobuf_doc_shard_impl,
     attrs = {
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of proto."),
-        "proto": attr.label(
+        "lib": attr.label(
             mandatory = True,
             providers = [ProtoInfo],
             doc = "The documented proto_library; its own .proto srcs are documented.",
         ),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
         "_exec_os": attr.label(
             default = Label("//cli/exec_os"),
             cfg = "exec",

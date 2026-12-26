@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_perl//perl:defs.bzl", upstream_perl_library = "perl_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
@@ -40,21 +41,8 @@ upstream_perl_library(
     tags = ["manual"],
 )
 
-perl_binary(
-    name = "hello",
-    srcs = ["main.pl"],
-    deps = [":conformance"],
-)
-
-perl_binary(
-    name = "lock_hello",
-    srcs = ["lock_main.pl"],
-    deps = ["@perl_cpan//Text-CSV"],
-)
-
 perl_test(
     name = "pass_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["t/pass_test.t"],
     tags = ["manual"],
@@ -63,11 +51,17 @@ perl_test(
 
 perl_test(
     name = "fail_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["t/fail_test.t"],
     tags = ["manual"],
     deps = [":conformance"],
+)
+
+perl_test(
+    name = "empty_subject_test",
+    testonly = True,
+    srcs = ["t/empty_test.t"],
+    tags = ["manual"],
 )
 
 perl_binary(
@@ -80,8 +74,9 @@ perl_binary(
 dx_conformance_suite(
     name = "",
     size = "small",
-    binary = ":hello",
+    binary = ":main_bin",
     covered_source = "lib/Greet.pm",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "not ok 1 - {case}",
@@ -92,13 +87,13 @@ dx_conformance_suite(
             "DxDocsPod",
         ],
         "targets": [
-            ":lock_hello",
+            ":lock_main_bin",
             "//tools/docs/perl/fixture:geometry_docs",
         ],
     },
     lang = "perl",
     lock = {
-        "binary": ":lock_hello",
+        "binary": ":lock_main_bin",
         "ecosystem": "perl",
         "expected": "hello lock",
         "lockfile": "//perl/tests/fixtures/perl_app/third_party:cpanfile.snapshot",
@@ -124,9 +119,40 @@ dx_conformance_suite(
     },
 )
 
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": [],
+            "lint": [
+                "perl",
+                "text",
+            ],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "main_bin",
+        "pass_subject_test",
+    ]
+]
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+perl_binary(
+    name = "lock_main_bin",
+    srcs = ["lock_main.pl"],
+    deps = ["@perl_cpan//Text-CSV"],
+)
+
+perl_binary(
+    name = "main_bin",
+    srcs = ["main.pl"],
+    deps = [":conformance"],
 )

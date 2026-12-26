@@ -5,6 +5,8 @@ mod tests {
     use std::fs;
     use std::process::Command;
 
+    const REPO: &str = "dx";
+
     const PROBE: &str = "DX_SCOPE_EXECUTED";
 
     fn args(items: &[&str]) -> Vec<String> {
@@ -13,8 +15,12 @@ mod tests {
 
     #[test]
     fn valid_scopes_reach_bazel_as_separate_arguments() {
-        let argv = lint_argv("//... //docs:all @dep//pkg:tgt", &args(&["--config=ci"]))
-            .expect("valid scopes");
+        let argv = lint_argv(
+            REPO,
+            "//... //docs:all @dep//pkg:tgt",
+            &args(&["--config=ci"]),
+        )
+        .expect("valid scopes");
         let lint = argv.iter().position(|arg| arg == "lint").expect("lint");
         let scopes = argv.get(lint + 1..lint + 4).expect("scopes follow lint");
         assert_eq!(scopes, args(&["//...", "//docs:all", "@dep//pkg:tgt"]));
@@ -30,19 +36,20 @@ mod tests {
             "@//:z",
             "  //...   //a  ",
         ] {
-            let _unused = lint_argv(scope, &[]).unwrap_or_else(|error| panic!("{scope}: {error}"));
+            let _unused =
+                lint_argv(REPO, scope, &[]).unwrap_or_else(|error| panic!("{scope}: {error}"));
         }
     }
 
     #[test]
     fn tilde_repo_names_are_rejected() {
-        let error = lint_argv("@@repo~1//x:y", &[]).unwrap_err();
+        let error = lint_argv(REPO, "@@repo~1//x:y", &[]).unwrap_err();
         assert!(!error.is_empty(), "the rejection explains itself");
     }
 
     #[test]
     fn substitution_is_rejected() {
-        let error = lint_argv(&format!("//...$(printf {PROBE} >&2)"), &[]).unwrap_err();
+        let error = lint_argv(REPO, &format!("//...$(printf {PROBE} >&2)"), &[]).unwrap_err();
         assert!(error.contains("not a target pattern"), "{error}");
     }
 
@@ -65,7 +72,7 @@ mod tests {
             "",
             "   ",
         ] {
-            let error = lint_argv(scope, &[]).unwrap_err();
+            let error = lint_argv(REPO, scope, &[]).unwrap_err();
             assert!(!error.is_empty(), "{scope:?}");
         }
     }
@@ -82,6 +89,7 @@ mod tests {
         let done = run_captured(
             Command::new(exe)
                 .current_dir(scratch.path())
+                .env("RULES_DX_REPO", REPO)
                 .env("DX_DOCS_SCOPE", "//... //docs:all")
                 .env("DX_STUB_ARGV", &log)
                 .env("BAZEL_CONFIG", "--config=ci")
@@ -104,6 +112,7 @@ mod tests {
             Some(&["//...", "//docs:all"][..])
         );
         assert_eq!(lines.last(), Some(&"--config=ci"));
+        assert!(lines.contains(&"@dx//dx/launch:dx"), "{lines:?}");
     }
 
     #[test]
@@ -118,6 +127,7 @@ mod tests {
             let done = run_captured(
                 Command::new(dx_testing::env_file("DX_DOCS_SCOPE_BIN"))
                     .env("BUILD_WORKING_DIRECTORY", dir)
+                    .env("RULES_DX_REPO", REPO)
                     .env("DX_DOCS_SCOPE", scope)
                     .env("PATH", scratch.path()),
                 dx_test_wait::time_left(),

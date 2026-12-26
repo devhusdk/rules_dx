@@ -1,9 +1,11 @@
 use super::{
-    clean_runner, consumer_harness, findings, package_licenses, results_complete, run_with,
+    MANIFEST, MANIFEST_DIGEST, clean_runner, consumer_harness, error_event, findings, hub_lock,
+    package_licenses, results_complete, run_with,
 };
 use crate::test_support::{UV_LOCK, event_codes, json_events};
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
+use std::path::Path;
 
 struct LicensedSet {
     ecosystem: Ecosystem,
@@ -228,6 +230,9 @@ zig.lock(name = "zig_pkgs", lock = "//zig:zig.lock.json")"#,
 fn consumer_license_evaluates_the_packages_of_every_set() {
     let modules: Vec<&str> = LICENSED_SETS.iter().map(|set| set.module).collect();
     let harness = consumer_harness("license-sets", &format!("{}\n", modules.join("\n")), false);
+    for unused in ["apps", "services"] {
+        fs::remove_dir_all(harness.workspace.join(unused)).expect("remove unused manifests");
+    }
     for (path, text) in LICENSED_SETS.iter().flat_map(|set| set.files) {
         harness.write_source(path, text);
     }
@@ -258,7 +263,7 @@ fn consumer_license_evaluates_the_packages_of_every_set() {
             [
                 "[[inventory]]\npackage = \"",
                 set.package,
-                "\"\nset = \"",
+                "\"\nfamily = \"",
                 set.ecosystem.name(),
                 "\"\nlicense = \"MIT\"\nversions = \"",
                 set.versions,
@@ -304,9 +309,17 @@ fn consumer_security_leaves_sets_without_an_advisory_check_out() {
             .find(|set| set.ecosystem == ecosystem)
             .expect("set");
         let harness = consumer_harness("unchecked-sets", &format!("{}\n", set.module), false);
-        for &(path, text) in set.files {
-            harness.write_source(path, text);
-        }
+        let manifest = ecosystem.manifest_name().replace('*', "main");
+        let dir = Path::new(set.lock).parent().expect("folder");
+        harness.write_source(&dir.join(&manifest).to_string_lossy(), MANIFEST);
+        harness.write_source(
+            set.lock,
+            &hub_lock(
+                ecosystem,
+                &serde_json::json!({manifest: MANIFEST_DIGEST}),
+                (set.package, set.version),
+            ),
+        );
         let (code, out, err) = run_with(
             &["security", "--output=json", name],
             &clean_runner(),
@@ -314,5 +327,30 @@ fn consumer_security_leaves_sets_without_an_advisory_check_out() {
         );
         assert_eq!(code, 0i32, "{name}: {out}{err}");
         assert_eq!(findings(&out), [], "{name}: {out}");
+    }
+}
+
+#[test]
+fn consumer_audit_names_a_broken_manifest_or_lock_of_a_set_once() {
+    for (ecosystem, broken) in [
+        (Ecosystem::Julia, "jl/Project.toml"),
+        (Ecosystem::Uv, "py/uv.lock"),
+    ] {
+        let set = LICENSED_SETS
+            .iter()
+            .find(|set| set.ecosystem == ecosystem)
+            .expect("set");
+        for command in ["security", "license"] {
+            let harness = consumer_harness("broken-set", &format!("{}\n", set.module), false);
+            for (path, text) in set.files {
+                harness.write_source(path, text);
+            }
+            harness.write_source(broken, "[workspace\n");
+            let (code, out, err) = run_with(&[command, "--output=json"], &clean_runner(), &harness);
+            assert_ne!(code, 0i32, "{command} {broken}: {out}{err}");
+            let (_, message) = error_event(&out);
+            let named = message.lines().filter(|line| line.contains(broken)).count();
+            assert_eq!(named, 1, "{command} {broken}: {message}");
+        }
     }
 }

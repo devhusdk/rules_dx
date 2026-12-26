@@ -1,0 +1,9 @@
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.install(
+    lock_file = "//jvm:a.json",
+)
+maven.install(
+    name = "two",
+    lock_file = "//jvm:b.json",
+)
+use_repo(maven, "two", jvm = "maven")

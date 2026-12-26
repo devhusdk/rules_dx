@@ -8,6 +8,18 @@ edition = "2024"
 name = "dx_symbols"
 path = "src/lib.rs"
 
+[[bin]]
+name = "symbols_dsym"
+path = "src/bin/symbols_dsym.rs"
+
+[[bin]]
+name = "symbols_pdb"
+path = "src/bin/symbols_pdb.rs"
+
+[[bin]]
+name = "symbols_split"
+path = "src/bin/symbols_split.rs"
+
 [dependencies]
 hex = "0.4"
 object = { version = "0.36", default-features = false, features = [
@@ -16,3 +28,15 @@ object = { version = "0.36", default-features = false, features = [
 ] }
 serde_json = "1"
 thiserror = "2"
+
+[[test]]
+name = "dsym_test"
+path = "dsym_test.rs"
+
+[[test]]
+name = "pdb_test"
+path = "pdb_test.rs"
+
+[[test]]
+name = "symbols_test"
+path = "symbols_test.rs"

@@ -2,7 +2,6 @@
 mod tests {
     use dx_nested_core as nested;
     use std::collections::BTreeSet;
-    use std::fs;
 
     const MODULE: &str = r#"module(name = "rules_dx")
 
@@ -10,6 +9,7 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "css", format = [], lint = ["ast_grep"])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
@@ -31,6 +31,11 @@ def dx_generated_policy(name, **_kwargs):
 "#;
 
     const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python";
+
+    const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
+
+[filegroup(name = flag) for flag in OFF_TOOL_FLAGS]
+"#;
 
     const BASE: &str = ".cache/dx/config/ruff/base.toml";
 
@@ -201,17 +206,7 @@ def dx_generated_policy(name, **_kwargs):
         let case = nested::case("workspace_repo");
         case.write("BUILD.bazel", "");
         case.write("MODULE.bazel", MODULE);
-        for source in dx_testing::env_rootpaths("DX_WORKSPACE_REPO_SOURCES") {
-            let text = dx_testing::must(fs::read_to_string(source.resolve()), source.as_str());
-            case.write(source.as_str(), &text);
-            let folder = source.parent().expect("a source inside a package");
-            let package = folder
-                .as_str()
-                .split_once("/styles/")
-                .map_or(folder.as_str(), |(package, _)| package);
-            case.write(format!("{package}/BUILD.bazel"), "");
-        }
-        case.write("core/BUILD.bazel", "");
+        case.write_sources("DX_WORKSPACE_REPO_SOURCES");
         case.write("core/defs.bzl", CORE_DEFS);
         case.write("core/extensions.bzl", EXTENSIONS);
 
@@ -247,6 +242,24 @@ def dx_generated_policy(name, **_kwargs):
                 }
             }
         }
+
+        let made = set(&[".cache/dx/config/biome/base.json", "biome.json"]);
+        let unowned = "--repo_env=DX_CONFIGS=";
+        assert_eq!(
+            bound(&case, unowned, "biome", "no biome config"),
+            made,
+            "biome matches paths from the folder of its root config"
+        );
+        let unowned_build = case.bazel(&["build", FAMILIES, unowned, "@dx_workspace//:biome"]);
+        assert!(
+            unowned_build.status.success(),
+            "{}",
+            unowned_build.combined()
+        );
+        assert!(
+            !case.root().join("biome.json").exists(),
+            "biome.json is written in the workspace"
+        );
 
         let configs = "--repo_env=DX_CONFIGS=web/biome.json";
         case.write("web/biome.json", "{}\n");
@@ -315,6 +328,77 @@ def dx_generated_policy(name, **_kwargs):
             ]),
             "a package that was added later"
         );
+        links("web/", "eslint");
+        case.write("web/eslint.config.mjs", "import \"eslint/config\";\n");
+        assert_eq!(
+            packages(),
+            set(&[
+                "//:node_modules/eslint-plugin-acme",
+                "//web:node_modules/eslint",
+            ]),
+            "a package that rules_dx ships and the user links"
+        );
+
+        let clippy = |listed: &str| {
+            let listing = format!("--repo_env=DX_CONFIGS={listed}");
+            let rust = "--repo_env=DX_FAMILIES=rust";
+            let target = "@dx_workspace//:nested_clippy_configs";
+            let labels = case.bazel(&["query", rust, &listing, &format!("labels(srcs, {target})")]);
+            assert!(labels.status.success(), "{}", labels.combined());
+            let files = labels
+                .stdout
+                .lines()
+                .filter_map(|line| line.split_once("dx_workspace//:"))
+                .map(|(_, path)| path.to_owned())
+                .collect::<BTreeSet<_>>();
+            (files, case.bazel(&["build", rust, &listing, target]))
+        };
+        case.write("web/clippy.toml", "");
+        let (files, built) = clippy("gone/clippy.toml,web/.clippy.toml,web/clippy.toml");
+        assert_eq!(files, set(&["web/clippy.toml"]));
+        assert!(built.status.success(), "{}", built.combined());
+        #[cfg(unix)]
+        {
+            let link = case.root().join("web/.clippy.toml");
+            std::os::unix::fs::symlink("missing.toml", link).expect("a link that leads nowhere");
+            let (bound, broken) = clippy("web/.clippy.toml,web/clippy.toml");
+            assert_eq!(bound, set(&["web/.clippy.toml"]), "no fallback");
+            assert!(
+                !broken.status.success(),
+                "a config that cannot be read builds"
+            );
+            assert!(
+                broken.combined().contains("web/.clippy.toml"),
+                "{}",
+                broken.combined()
+            );
+        }
+
+        case.write("off_tools/BUILD.bazel", OFF_TOOLS_BUILD);
+        let off_tools: [(&str, &[&str]); 4] = [
+            ("lua", &["tool_ast_grep", "tool_tombi"]),
+            ("css,lua", &["tool_tombi"]),
+            ("lua,toml", &["tool_ast_grep"]),
+            ("css,lua,toml", &[]),
+        ];
+        for (families, want) in off_tools {
+            let listed = format!("--repo_env=DX_FAMILIES={families}");
+            let flags = case.bazel(&[
+                "query",
+                &listed,
+                "--repo_env=DX_CONFIGS=",
+                "//off_tools:all",
+            ]);
+            assert!(flags.status.success(), "{families}:\n{}", flags.combined());
+            let off = flags
+                .stdout
+                .lines()
+                .filter_map(|line| line.strip_prefix("//off_tools:"))
+                .filter(|flag| ["tool_ast_grep", "tool_tombi"].contains(flag))
+                .map(str::to_owned)
+                .collect::<BTreeSet<_>>();
+            assert_eq!(off, set(want), "{families}: tools that are off");
+        }
 
         let tag = "dx.tools(language = \"pythn\")\n";
         case.write("MODULE.bazel", &format!("{MODULE}{tag}"));

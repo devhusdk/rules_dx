@@ -14,7 +14,6 @@ use crate::table::{AttrSpec, FamilyTools, Kind, Overlap, TagSpec};
 
 _KINDS = {
     "choice": "Choice",
-    "flag": "Flag",
     "header": "Header",
     "list": "List",
     "paths": "Paths",

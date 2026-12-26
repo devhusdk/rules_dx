@@ -8,7 +8,7 @@ visibility(["//java/tests"])
 def _scalac_toolchain_jars_impl(ctx):
     jars = scalac_toolchain_jars(ctx.toolchains[SCALA_TOOLCHAIN_TYPE])
     if jars == None:
-        fail("the registered rules_scala toolchain is not a Scala 2.13 or 3.3+ toolchain")
+        fail("the registered rules_scala toolchain has no Scala compiler and library jars")
     return [DefaultInfo(files = depset(transitive = [jars.compiler, jars.library]))]
 
 scalac_toolchain_jars_rule = rule(

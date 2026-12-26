@@ -126,13 +126,6 @@ fn consumer_cpan_refusals_launch_nothing() {
     let (code, _, err) = run_with(&["update", "--offline", "cpan_deps"], &runner, &harness);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code_6, _, err_6) = run_with(
-        &["update", "--apply", "--frozen", "cpan_deps:Text::CSV"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code_6, 1i32, "{err_6}");
-    assert!(err_6.contains("frozen_locked"), "{err_6}");
     let (code_5, _, err_5) = run_with(
         &["update", "--apply", "--offline", "cpan_deps:Text::CSV"],
         &runner,

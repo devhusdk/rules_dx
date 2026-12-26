@@ -5,7 +5,7 @@ mod tests;
 use crate::AdoptError;
 use crate::includes::module_include;
 use crate::module_pin;
-use crate::module_pin::{ModuleEdit, read_error, read_if_exists};
+use crate::module_pin::{ModuleEdit, list_error, read_if_exists};
 use alloc::collections::BTreeSet;
 use core::cmp::Reverse;
 use core::fmt::Display;
@@ -35,7 +35,8 @@ const INCLUDE_LABEL: &str = "//third_party/rules_dx:rules_dx.MODULE.bazel";
 
 const HEADER: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\n";
 
-const BUILD_HEADER: &str = "# Managed by dx generate; it rewrites this directory.\n\n";
+const BUILD_HEADER: &str =
+    "# Managed by dx generate; it rewrites this directory.\n# gazelle:ignore\n\n";
 
 const OTHER_OVERRIDES: [&str; 4] = [
     "archive_override",
@@ -59,10 +60,6 @@ const GO_SDK_TAGS: [&str; 4] = ["download", "from_file", "host", "wrap"];
 const GO_SHADOW_TAG: &str = "ignore_shadowed_dependency_sdks";
 
 const LLVM_MODULE: &str = "llvm";
-
-const LLVM_RUNTIMES_PATCH: &str = "prebuilt_runtimes.patch";
-
-const LLVM_PATCHES: &str = "_DX_LLVM_PATCHES";
 
 const LLVM_BINDING: &str = "dx_llvm";
 
@@ -140,9 +137,12 @@ fn is_dev(call: &Call) -> bool {
     matches!(call.arg("dev_dependency"), Some(Value::Ident(ident)) if ident == "True")
 }
 
-fn include_text(dev: bool) -> String {
-    let flag = if dev { ", dev_dependency = True" } else { "" };
-    format!("include(\"{INCLUDE_LABEL}\"{flag})")
+fn include_text(dev: bool, eol: &str) -> String {
+    if dev {
+        format!("include({eol}    \"{INCLUDE_LABEL}\",{eol}    dev_dependency = True,{eol})")
+    } else {
+        format!("include(\"{INCLUDE_LABEL}\")")
+    }
 }
 
 fn our_includes(file: &ModuleFile) -> impl Iterator<Item = &Call> {
@@ -217,23 +217,13 @@ pub fn plan_over<'src>(
             }
             Decision::Include => {
                 let args = [("version".to_owned(), version)];
-                let listed = if module.name == LLVM_MODULE
-                    && module
-                        .patches
-                        .iter()
-                        .any(|patch| patch.file == LLVM_RUNTIMES_PATCH)
-                {
-                    llvm = Some(module.version);
-                    writeln!(body, "{LLVM_PATCHES} = {}\n", string_list(&refs(&ours), 0))
-                        .unwrap_or_default();
-                    Some(LLVM_PATCHES.to_owned())
-                } else {
-                    patch_list(&ours)
-                };
+                if module.patches.iter().any(|patch| patch.runtimes) {
+                    llvm = Some(module);
+                }
                 body.push_str(&override_text(
                     module.name,
                     module.patch_strip,
-                    listed.as_deref(),
+                    patch_list(&ours).as_deref(),
                     &args,
                 ));
                 body.push_str("\n\n");
@@ -295,18 +285,18 @@ pub fn plan_over<'src>(
     if let Some(version) = go {
         body.push_str(&go_sdk_text(&user, &included_next, version));
     }
-    if let Some(version) = llvm {
-        let runtimes = llvm_runtimes_text(&user, &included_next, rules_dx, version);
+    if let Some(module) = llvm {
+        let runtimes = llvm_runtimes_text(&user, &included_next, rules_dx, module);
         if !runtimes.is_empty() && !body.ends_with("\n\n") {
             body.push('\n');
         }
         body.push_str(&runtimes);
     }
     let present = include_lines(&text, &file);
+    let eol = block::eol(&text);
     if body.is_empty() {
         edits.extend(present.into_iter().map(|range| (range, String::new())));
     } else if present.is_empty() {
-        let eol = block::eol(&text);
         let mut below = text.get(rules_dx.span.end..).unwrap_or_default().lines();
         let at = rules_dx.span.end + below.next().map_or(0, str::len);
         let gap = if below.next().is_none_or(|line| line.trim().is_empty()) {
@@ -316,13 +306,13 @@ pub fn plan_over<'src>(
         };
         edits.push((
             at..at,
-            format!("{eol}{eol}{}{gap}", include_text(is_dev(rules_dx))),
+            format!("{eol}{eol}{}{gap}", include_text(is_dev(rules_dx), eol)),
         ));
     } else {
         edits.extend(
             our_includes(&file)
                 .filter(|call| is_dev(call) != is_dev(rules_dx))
-                .map(|call| (call.span.clone(), include_text(is_dev(rules_dx)))),
+                .map(|call| (call.span.clone(), include_text(is_dev(rules_dx), eol))),
         );
     }
     let mut out = text.clone();
@@ -446,10 +436,10 @@ fn file_edit(root: &Path, path: String, want: &str) -> Result<Option<ModuleEdit>
 }
 
 fn stale_files(root: &Path, wanted: &BTreeSet<String>) -> Result<Vec<String>, AdoptError> {
-    let Some(listed) = if_exists(fs::read_dir(root.join(DIR))).map_err(read_error(DIR))? else {
+    let Some(listed) = if_exists(fs::read_dir(root.join(DIR))).map_err(list_error(DIR))? else {
         return Ok(Vec::new());
     };
-    let entries: Vec<fs::DirEntry> = listed.collect::<Result<_, _>>().map_err(read_error(DIR))?;
+    let entries: Vec<fs::DirEntry> = listed.collect::<Result<_, _>>().map_err(list_error(DIR))?;
     let mut stale: Vec<String> = entries
         .into_iter()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
@@ -464,11 +454,15 @@ fn file_name(module: &Module, patch: &str) -> String {
     format!("{}.{patch}", module.name)
 }
 
+fn label(module: &Module, patch: &Patch) -> String {
+    format!("{PACKAGE}{}", file_name(module, patch.file))
+}
+
 fn labels(module: &Module) -> Vec<String> {
     module
         .patches
         .iter()
-        .map(|patch| format!("{PACKAGE}{}", file_name(module, patch.file)))
+        .map(|patch| label(module, patch))
         .collect()
 }
 
@@ -651,7 +645,7 @@ fn llvm_runtimes_text(
     user: &[&Call],
     included: &[&Call],
     rules_dx: &Call,
-    version: &str,
+    module: &Module,
 ) -> String {
     let all: Vec<&Call> = user.iter().chain(included).copied().collect();
     let (dep, repo) = dependency(&all, LLVM_MODULE);
@@ -663,17 +657,25 @@ fn llvm_runtimes_text(
     if dep.is_none() {
         writeln!(
             text,
-            "bazel_dep(name = \"{LLVM_MODULE}\", version = \"{version}\", dev_dependency = True)\n"
+            "bazel_dep(name = \"{LLVM_MODULE}\", version = \"{}\", dev_dependency = True)\n",
+            module.version
         )
         .unwrap_or_default();
     }
+    let keyed: Vec<String> = module
+        .patches
+        .iter()
+        .filter(|patch| patch.runtimes)
+        .map(|patch| label(module, patch))
+        .collect();
     let index_repo = rules_dx
         .str("repo_name")
         .or_else(|| rules_dx.str("name"))
         .unwrap_or_default();
     writeln!(
         text,
-        "{LLVM_BINDING} = use_extension(\"{bzl}\", \"{LLVM_MODULE}\", dev_dependency = True)\n{LLVM_BINDING}.{LLVM_RUNTIMES_TAG}(\n    index = \"@{index_repo}{LLVM_RUNTIMES_INDEX}\",\n    patches = {LLVM_PATCHES},\n)"
+        "{LLVM_BINDING} = use_extension(\"{bzl}\", \"{LLVM_MODULE}\", dev_dependency = True)\n{LLVM_BINDING}.{LLVM_RUNTIMES_TAG}(\n    index = \"@{index_repo}{LLVM_RUNTIMES_INDEX}\",\n    patches = {},\n)",
+        string_list(&refs(&keyed), 4)
     )
     .unwrap_or_default();
     // Why: the extension asks the root module for this repository, so `bazel mod tidy` would add

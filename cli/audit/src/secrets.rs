@@ -44,8 +44,8 @@ pub struct SecretFinding {
 
 #[must_use]
 #[inline]
-pub fn resolve_command() -> String {
-    format!("export \"$(dx tool_resolve --label {TOOL_LABEL} --var {TOOL_ENV_VAR} --print)\"")
+pub fn resolve_command(label: &str) -> String {
+    format!("export \"$(dx tool_resolve --label {label} --var {TOOL_ENV_VAR} --print)\"")
 }
 
 #[must_use]
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn resolve_hint_runs_the_prebuilt_dx() {
-        let hint = resolve_command();
+        let hint = resolve_command(TOOL_LABEL);
         assert!(!hint.contains("bazel run"), "{hint}");
         assert!(hint.contains("dx tool_resolve --label"), "{hint}");
     }

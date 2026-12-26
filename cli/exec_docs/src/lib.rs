@@ -2,18 +2,17 @@ mod docs_index;
 
 use docs_index::{build_index, built_shards, group_account};
 use dx_bep::OutputEvents;
-use dx_error::Location;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    Env, Failure, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
-    emit_built, emit_event, kept_child, operational, pre_exec, read_output_events, report_dx_error,
-    report_failure, resolve_failed, run_bazel, temp_path_not_utf8,
+    Env, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write, emit_built,
+    emit_event, kept_child, operational, pre_exec, read_output_events, report_dx_error,
+    resolve_failed, run_bazel, temp_path_not_utf8,
 };
 use dx_output::{FinishedCounts, OutputMode, command_finished, command_started, operation_event};
 use dx_path::host::Os;
 use dx_plan::args::Invocation;
-use dx_plan::plan::{Consumer, DOCS_SITE_OUTPUT_GROUP, bep_path, plan_docs};
-use dx_plan::resolve::resolve;
+use dx_plan::plan::{DOCS_SITE_OUTPUT_GROUP, bep_path, plan_docs};
+use dx_plan::resolve::{languages_in_scope, resolve};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -219,24 +218,20 @@ fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPla
             &temp_path_not_utf8(Os::host()),
         ));
     };
-    let extensions = dx_adopt::consumer_file_extensions(env.tree).map_err(|error| {
-        report_failure(
-            invocation.output,
-            env.out,
-            env.err,
-            &Failure::invalid_arguments(&error.to_string())
-                .with_location(Some(Location::within(env.workspace, error.path()))),
-        )
-    })?;
-    let consumer = extensions
-        .as_ref()
-        .map(|extensions| Consumer { extensions });
+    let languages = languages_in_scope(
+        &resolved.targets,
+        &resolved.excluded,
+        env.workspace,
+        env.query_runner,
+        &invocation.bazel_startup_options,
+    )
+    .map_err(|error| resolve_failed(invocation.output, env.out, env.err, &error))?;
     let plan = plan_docs(
         &resolved,
         &invocation.quiet_bazel_options(),
         bep_text,
         &invocation.bazel_startup_options,
-        consumer,
+        &languages,
     )
     .map_err(|error| pre_exec(invocation.output, env.out, env.err, &format!("{error}")))?;
     Ok(DocsPlan {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
@@ -55,14 +57,13 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mjs" {
 		t.Errorf("test srcs = %q", got)
 	}
-	if got := test.AttrString("node_modules"); got != common.RootNodeModules {
-		t.Errorf("test node_modules = %q, want %q", got, common.RootNodeModules)
+	if test.Attr("size") != nil {
+		t.Errorf("test size = %q, want none", test.AttrString("size"))
 	}
-	if got := test.AttrString("size"); got != "small" {
-		t.Errorf("test size = %q, want small", got)
-	}
-	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
-		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
+	for _, attr := range []string{"node_modules", "package_json"} {
+		if test.Attr(attr) != nil {
+			t.Errorf("test writes the default %s = %q", attr, test.AttrString(attr))
+		}
 	}
 	testImports := common.RefRoots(importRefs(result.Imports[testIdx]))
 	if strings.Join(testImports, ",") != "pkg/demo/helper" {
@@ -112,35 +113,48 @@ func TestGenerateRelativeStdlibCollision(t *testing.T) {
 	}
 }
 
-func TestGenerateESLintConfigTargets(t *testing.T) {
-	const base = "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n"
-	const nested = "import root from \"../../eslint.config.mjs\";\nexport default [...root];\n"
-	const viaHelper = "import shared from \"../../tools/shared.mjs\";\nexport default [...shared];\n"
-	const own = "import js from \"@eslint/js\";\nexport default [js.configs.recommended];\n"
-	cases := []struct {
-		name string
-		root string
-		pkg  string
-		want int
-	}{
-		{"extends a helper that extends the base", own, viaHelper, 0},
-		{"extends the base", own, "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n", 0},
-		{"extends a root config that extends the base", base, nested, 0},
-		{"extends a root config of its own", own, nested, 1},
-		{"extends nothing of dx", base, own, 1},
+func TestGenerateListsConfigsThatExtendTheESLintBase(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"eslint.config.mjs":          "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
+		"pkg/demo/eslint.config.mjs": "import root from \"../../eslint.config.mjs\";\nexport default [...root];\n",
+		"pkg/demo/helper.mjs":        "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nimport \"./own.mjs\";\nexport default [...base];\n",
+		"pkg/demo/own.mjs":           "export default [];\n",
+		"pkg/demo/required.cjs":      "module.exports = require(\"../../.cache/dx/config/eslint/base.mjs\");\n",
+	}, []string{"eslint.config.mjs", "helper.mjs", "own.mjs", "required.cjs"})
+	want := map[string]string{
+		"eslint_config": "eslint.config",
+		"helper":        "pkg/demo/own",
+		"own":           "",
+		"required":      "",
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := fixture.Generate(t, NewLanguage(), map[string]string{
-				"eslint.config.mjs":          tc.root,
-				"pkg/demo/eslint.config.mjs": tc.pkg,
-				"pkg/demo/helper.mjs":        "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
-				"tools/shared.mjs":           "import base from \"../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
-			}, []string{"eslint.config.mjs", "helper.mjs"})
-			if len(result.Gen) != tc.want {
-				t.Errorf("generated %d rules, want %d", len(result.Gen), tc.want)
-			}
-		})
+	if len(result.Gen) != len(want) {
+		t.Fatalf("generated %d rules, want %d", len(result.Gen), len(want))
+	}
+	for i, r := range result.Gen {
+		imports, listed := want[r.Name()]
+		if got := strings.Join(common.RefRoots(importRefs(result.Imports[i])), ","); !listed || r.Kind() != libraryKind || got != imports {
+			t.Errorf("generated %s %q with imports %q, want %s with %q", r.Kind(), r.Name(), got, libraryKind, imports)
+		}
+	}
+}
+
+func TestGenerateSkipsTheRootConfigGitIgnores(t *testing.T) {
+	files := map[string]string{
+		".gitignore":        "/eslint.config.mjs\n/own.mjs\n",
+		"eslint.config.mjs": "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
+		"own.mjs":           "export default [];\n",
+	}
+	var names []string
+	for _, r := range fixture.GenerateRoot(t, NewLanguage(), "demo", files).Gen {
+		names = append(names, r.Name())
+	}
+	if !slices.Equal(names, []string{"own"}) {
+		t.Errorf("generated %q in the root, want only own", names)
+	}
+	files["pkg/demo/eslint.config.mjs"] = "import root from \"../../eslint.config.mjs\";\nimport own from \"../../own.mjs\";\nexport default [...root, ...own];\n"
+	result := fixture.Generate(t, NewLanguage(), files, []string{"eslint.config.mjs"})
+	if len(result.Gen) != 1 || !slices.Equal(common.RefRoots(importRefs(result.Imports[0])), []string{"own"}) {
+		t.Errorf("generated %+v, want one library that imports only own", result)
 	}
 }
 
@@ -356,7 +370,6 @@ func TestResolveTestData(t *testing.T) {
 	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(testKind, "app_test")
 	r.SetAttr("srcs", []string{"app_test.js"})
-	r.SetAttr("node_modules", common.RootNodeModules)
 	l.Resolve(cfg, index, nil, r, refs("lib/a/a"), label.New("", "app", "app_test"))
 	if got := strings.Join(r.AttrStrings("data"), ","); got != "//lib/a:a" && got != "//lib/a" {
 		t.Errorf("test data = %q, want //lib/a", got)
@@ -444,11 +457,12 @@ func TestGenerateEntryCollision(t *testing.T) {
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"main.js", "main_bin.js"},
 	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want none", len(result.Gen))
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name())
 	}
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
-		t.Errorf("errors = %v, want main_bin collision", l.Errors())
+	if want := []string{libraryKind + " main", libraryKind + " main_bin"}; !slices.Equal(got, want) || len(l.Errors()) != 0 {
+		t.Errorf("generated %q (errors %v), want %q", got, l.Errors(), want)
 	}
 }
 
@@ -502,6 +516,28 @@ func binaries(file *rule.File) map[string]*rule.Rule {
 		}
 	}
 	return found
+}
+
+func TestUpdatesABinaryThatNamesItsLibraryByTheFullLabel(t *testing.T) {
+	for _, main := range []string{"tool.js", ":tool.js", "//pkg/demo:tool.js"} {
+		found := binaries(regenerate(t, map[string]string{"tool.js": "#!/usr/bin/env node\nconsole.log(1);\n"}, `javascript_library(
+    name = "tool",
+    srcs = ["tool.js"],
+)
+
+javascript_binary(
+    name = "tool_bin",
+    data = ["//pkg/demo:tool"],
+    main = "`+main+`",
+)
+`))
+		if len(found) != 1 || found["tool_bin"] == nil {
+			t.Fatalf("main %q: binaries = %v, want only tool_bin", main, found)
+		}
+		if got := found["tool_bin"].AttrString("main"); got != "tool.js" {
+			t.Errorf("main %q: tool_bin main = %q, want tool.js", main, got)
+		}
+	}
 }
 
 func TestMergeStaleCleansBinary(t *testing.T) {
@@ -635,8 +671,10 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 	if test == nil {
 		t.Fatalf("missing %s in %v", testKind, result.Gen)
 	}
-	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
-		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
+	for _, attr := range []string{"node_modules", "package_json"} {
+		if test.Attr(attr) != nil {
+			t.Errorf("test writes the default %s = %q", attr, test.AttrString(attr))
+		}
 	}
 }
 
@@ -675,23 +713,17 @@ func TestGenerateTestWithoutJestConfigOrESM(t *testing.T) {
 	}
 }
 
-func TestMergeKeepsHandSetPackageJSON(t *testing.T) {
-	info := testKindInfo()
-	if info.MergeableAttrs["package_json"] {
-		t.Fatal("package_json must not be mergeable, or Gazelle overwrites a hand-set nearest manifest")
-	}
-	gen := rule.NewRule(testKind, "helper_test")
-	gen.SetAttr("package_json", common.RootPackageJSON)
+func TestMergeKeepsHandSetNpmInputs(t *testing.T) {
 	hand := rule.NewRule(testKind, "helper_test")
-	hand.SetAttr("package_json", "//pkg:package_json")
-	rule.MergeRules(gen, hand, info.MergeableAttrs, "BUILD.bazel")
-	if got := hand.AttrString("package_json"); got != "//pkg:package_json" {
-		t.Errorf("merged package_json = %q, want the hand-set //pkg:package_json", got)
+	want := map[string]string{"node_modules": "//pkg:node_modules", "package_json": "//pkg:package_json"}
+	for attr, value := range want {
+		hand.SetAttr(attr, value)
 	}
-	missing := rule.NewRule(testKind, "helper_test")
-	rule.MergeRules(gen, missing, info.MergeableAttrs, "BUILD.bazel")
-	if got := missing.AttrString("package_json"); got != common.RootPackageJSON {
-		t.Errorf("merged package_json = %q, want %q added to a rule without one", got, common.RootPackageJSON)
+	rule.MergeRules(rule.NewRule(testKind, "helper_test"), hand, testKindInfo().MergeableAttrs, "BUILD.bazel")
+	for attr, value := range want {
+		if got := hand.AttrString(attr); got != value {
+			t.Errorf("merged %s = %q, want the hand-set %s", attr, got, value)
+		}
 	}
 }
 
@@ -944,6 +976,7 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 		{"unreadable pnpm-workspace.yaml", member, map[string]string{"pnpm-workspace.yaml/child": ""}, "app.js", []string{"(pnpm-workspace.yaml)"}},
 		{"malformed workspace package.json", member, map[string]string{"package.json": "{"}, "app.js", []string{"(package.json)"}},
 		{"unsupported workspaces", member, map[string]string{"package.json": `{"workspaces": 3}`}, "app.js", []string{`"workspaces" is neither`}},
+		{"unsupported bin", nil, map[string]string{"pkg/demo/package.json": `{"bin": ["app.js"]}`}, "app.js", []string{`"bin" is neither a path nor an object`}},
 		{"valid jest setup", jest, nil, "app.test.js", nil},
 		{"malformed jest package.json", jest, map[string]string{"package.json": "{"}, "app.test.js", []string{"cannot read the manifest: "}},
 		{"malformed owning package.json", jest, map[string]string{"pkg/demo/package.json": "{"}, "app.test.js", []string{"(pkg/demo/package.json)"}},
@@ -963,6 +996,35 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 			fixture.WantErrors(t, l.Errors(), tc.want...)
 			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
 				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
+	}
+}
+
+func TestLockThatCannotBeReadIsNotAbsent(t *testing.T) {
+	const lock = "pnpm-lock.yaml"
+	for name, place := range map[string]func(t *testing.T, path string){
+		"dangling link":  func(t *testing.T, path string) { linktest.Link(t, "missing", path) },
+		"link to itself": func(t *testing.T, path string) { linktest.Link(t, lock, path) },
+		"folder": func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			place(t, filepath.Join(root, lock))
+			cfg := config.New()
+			cfg.RepoRoot = root
+			configured := newLang()
+			configured.Configure(cfg, "", nil)
+			fixture.WantErrors(t, configured.Errors(), "("+lock+")")
+			generated := newLang()
+			result := generated.GenerateRules(language.GenerateArgs{Config: cfg, Dir: root})
+			fixture.WantErrors(t, generated.Errors(), "("+lock+")")
+			if len(result.Gen) != 0 {
+				t.Errorf("generated %v beside a lock that cannot be read", result.Gen)
 			}
 		})
 	}

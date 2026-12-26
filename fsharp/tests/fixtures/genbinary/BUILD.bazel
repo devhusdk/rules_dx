@@ -38,7 +38,6 @@ fsharp_binary(
 
 fsharp_test(
     name = "greeter_test",
-    size = "small",
     srcs = ["GreeterTest.fs"],
     deps = [":genbinary"],
 )

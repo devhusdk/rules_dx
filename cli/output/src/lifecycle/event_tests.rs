@@ -33,11 +33,11 @@ fn failure_events_carry_cause_status_and_excerpt() {
     .expect("event");
     assert_eq!(event["event"], "error");
     assert_eq!(event["cause"], "query");
-    assert_eq!(event["status"], 7u64);
+    assert_eq!(event["exit_code"], 7u64);
     assert_eq!(event["excerpt"], "ERROR: boom");
     assert_eq!(event["truncated"], true);
     assert_eq!(event["next"], "free disk space.");
-    assert_eq!(event["file"], "app/BUILD.bazel");
+    assert_eq!(event["path"], "app/BUILD.bazel");
     assert_eq!(event["line"], 3u64);
     let bare = failure_event(
         ErrorCode::InvalidScope,
@@ -53,11 +53,11 @@ fn failure_events_carry_cause_status_and_excerpt() {
     )
     .expect("event");
     assert_eq!(bare["phase"], "resolve");
-    assert_eq!(bare.get("status"), None);
+    assert_eq!(bare.get("exit_code"), None);
     assert_eq!(bare.get("excerpt"), None);
     assert_eq!(bare.get("truncated"), None);
     assert_eq!(bare.get("next"), None);
-    assert_eq!(bare.get("file"), None);
+    assert_eq!(bare.get("path"), None);
     assert_eq!(bare.get("line"), None);
     let whole_file = failure_event(
         ErrorCode::InvalidConfig,
@@ -72,7 +72,7 @@ fn failure_events_carry_cause_status_and_excerpt() {
         },
     )
     .expect("event");
-    assert_eq!(whole_file["file"], "security.toml");
+    assert_eq!(whole_file["path"], "security.toml");
     assert_eq!(whole_file.get("line"), None);
     let _error41 = failure_event(
         ErrorCode::InvalidScope,
@@ -175,7 +175,7 @@ fn generation_error_event_carries_kind_import_and_fix() {
     assert_eq!(event["kind"], "unresolved_import");
     assert!(event["next"].is_string(), "{event}");
     assert_eq!(event["import"], "x");
-    assert_eq!(event["fix"]["file"], "app/BUILD.bazel");
+    assert_eq!(event["fix"]["path"], "app/BUILD.bazel");
     assert_eq!(event["fix"]["directive"], "# gazelle:dx_ignore_import py x");
     let bare = generation_error_event(
         ErrorCode::GenerationFailed,
@@ -382,9 +382,9 @@ fn finished_renders_bes_url_and_phase_walls() {
     assert_eq!(
         event["phases"],
         serde_json::json!([
-            {"phase": "test", "wall_ms": 134_000u64, "processes": {"total": 2u64, "by_kind": {"local": 2u64}}},
-            {"phase": "build", "wall_ms": 90u64, "configured_targets": 1200u64, "critical_path_ms": 60u64, "mnemonics": [{"mnemonic": "Rustc", "cpu_ms": 40u64, "executed": 2u64}]},
-            {"phase": "lint", "wall_ms": 5u64},
+            {"phase": "test", "duration_ms": 134_000u64, "processes": {"total": 2u64, "by_kind": {"local": 2u64}}},
+            {"phase": "build", "duration_ms": 90u64, "configured_targets": 1200u64, "critical_path_ms": 60u64, "mnemonics": [{"mnemonic": "Rustc", "cpu_ms": 40u64, "executed": 2u64}]},
+            {"phase": "lint", "duration_ms": 5u64},
         ])
     );
     assert_eq!(

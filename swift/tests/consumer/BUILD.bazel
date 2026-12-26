@@ -1,17 +1,41 @@
-load("@rules_dx//swift:defs.bzl", "swift_library", "swift_test")
-
 # dx: written once, yours to edit
+
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
+load("@rules_dx//swift:defs.bzl", "swift_library", "swift_test")
 
 swift_library(
     name = "my_project",
     srcs = ["Greet.swift"],
-    module_name = "my_project",
     visibility = ["//visibility:public"],
 )
 
 swift_test(
     name = "greet_tests",
-    size = "small",
     srcs = ["GreetTests.swift"],
     deps = [":my_project"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["AGENTS.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/dx-update.yml",
+    ],
+    visibility = ["//visibility:public"],
 )

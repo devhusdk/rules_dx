@@ -1,21 +1,24 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "pkl_library", "starlark_library")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality/testdata:__pkg__",
-    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
-real_source_target(
+pkl_library(
     name = "mismatch",
-    pkl_srcs = ["mismatch.pkl"],
+    srcs = ["mismatch.pkl"],
 )
 
-real_source_target(
+pkl_library(
     name = "unused",
-    pkl_srcs = ["unused.pkl"],
+    srcs = ["unused.pkl"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

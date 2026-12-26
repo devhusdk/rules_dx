@@ -33,8 +33,11 @@ DxQualityToolInfo = provider(
     },
 )
 
+def _providers(info):
+    return [info, platform_common.ToolchainInfo(tool = info)]
+
 def _dx_quality_tool_impl(ctx):
-    return [DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = None)]
+    return _providers(DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = None))
 
 _ATTRS = {
     "binary": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The tool: an executable target or a single file."),
@@ -50,7 +53,7 @@ dx_quality_tool = rule(
 )
 
 def _hosted_quality_tool_impl(ctx):
-    return [DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = ctx.attr.jars[DefaultInfo].files)]
+    return _providers(DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = ctx.attr.jars[DefaultInfo].files))
 
 hosted_quality_tool = rule(
     implementation = _hosted_quality_tool_impl,
@@ -60,6 +63,25 @@ hosted_quality_tool = rule(
     cfg = _CFG,
     doc = "A dx_quality_tool the JVM host can run in its own process.",
 )
+
+def _check_helper_impl(ctx):
+    return _providers(DxQualityToolInfo(binary = ctx.attr.binary, hosted_jars = None))
+
+check_helper = rule(
+    implementation = _check_helper_impl,
+    attrs = {
+        "binary": attr.label(allow_files = True, mandatory = True, doc = "The target the checks use."),
+    },
+    doc = "Wraps a target that checks need beside their tools; it is built in the configuration of the helper_attr that names it.",
+)
+
+def helper_attr(name, cfg = "exec", doc = ""):
+    """Returns the aspect attribute of the HELPER_DEFAULTS target helper_<name>; read it with helper_target."""
+    return attr.label(cfg = cfg, doc = doc, default = Label("//config:helper_" + name))
+
+def helper_target(dep):
+    """Returns the target behind a helper_attr."""
+    return dep[DxQualityToolInfo].binary
 
 def quality_tool_binary(flag_target, tool):
     """Returns the execution-platform tool target the tool_<tool> flag names; an incompatible wrapper, which has no files, stands for itself."""

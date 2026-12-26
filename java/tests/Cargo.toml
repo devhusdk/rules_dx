@@ -4,6 +4,9 @@ name = "quality_tools_jvm"
 version = "0.0.0"
 edition = "2024"
 
+[dev-dependencies]
+serde_json = "1"
+
 [[test]]
 name = "pkl_lsp_smoke_test"
 path = "pkl_lsp_smoke_test.rs"

@@ -1,0 +1,74 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_test_tags_sources//:packages.bzl", "BUILD_FILES")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+[
+    filegroup(
+        name = "unexplained_" + kind,
+        tags = ["no-" + kind],
+    )
+    for kind in [
+        "format",
+        "lint",
+        "typecheck",
+    ]
+]
+
+[
+    filegroup(
+        name = "explained_by_" + reason,
+        tags = [
+            "no-lint",
+            reason,
+        ],
+    )
+    for reason in [
+        "issue-1",
+        "negative-fixture",
+    ]
+]
+
+filegroup(
+    name = "private_target",
+    tags = ["dx:no-lint"],
+)
+
+genquery(
+    name = "unexplained",
+    testonly = True,
+    expression = """
+let all = siblings(set({})) in
+attr(tags, '[\\[ ]no-(format|lint|typecheck)[,\\]]', $all)
+except attr(tags, '[\\[ ](negative-fixture|issue-[0-9]+)[,\\]]', $all)
+""".format(" ".join(BUILD_FILES)),
+    scope = BUILD_FILES,
+)
+
+write_file(
+    name = "unexplained_samples",
+    out = "unexplained_samples.txt",
+    content = [
+        "//tools/testing/opt_out_tags:unexplained_format",
+        "//tools/testing/opt_out_tags:unexplained_lint",
+        "//tools/testing/opt_out_tags:unexplained_typecheck",
+        "",
+    ],
+)
+
+diff_test(
+    name = "opt_out_tags_test",
+    size = "small",
+    failure_message = "only the samples of //tools/testing/opt_out_tags may have no-format, no-lint or no-typecheck without a reason: remove the tag from the other targets and fix what the check reports, or add the tag negative-fixture to a fixture that is broken on purpose or tests the tag, or issue-<number> for a known gap with an open issue",
+    file1 = ":unexplained",
+    file2 = ":unexplained_samples",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

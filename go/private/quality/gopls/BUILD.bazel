@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 # gazelle:ignore
 load("//rust:defs.bzl", "rust_binary")
@@ -10,7 +10,6 @@ rust_binary(
     name = "gen",
     srcs = ["//core/quality/configs/gopls:gen.rs"],
     crate_name = "gopls_gen",
-    crate_root = "//core/quality/configs/gopls:gen.rs",
 )
 
 genrule(
@@ -24,12 +23,9 @@ genrule(
     tools = [":gen"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)
-
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

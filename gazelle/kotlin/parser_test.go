@@ -195,6 +195,24 @@ func TestFileClass(t *testing.T) {
 	}
 }
 
+func TestParseFileFacade(t *testing.T) {
+	for _, tc := range []struct {
+		src    string
+		facade bool
+		name   string
+	}{
+		{"package a\nfun open() {}\n", true, ""},
+		{"package a\nval greeting = \"hello\"\n", true, ""},
+		{"@file:JvmName(\"Texts\")\npackage a\nfun open() {}\n", true, "Texts"},
+		{"@file:JvmName(NAME)\npackage a\nfun open() {}\n", false, ""},
+		{"package a\nclass Reader {\n  fun open() {}\n}\n", false, ""},
+	} {
+		if got := Parse([]byte(tc.src)); got.Facade != tc.facade || got.FacadeName != tc.name {
+			t.Errorf("Parse(%q) facade = %v %q, want %v %q", tc.src, got.Facade, got.FacadeName, tc.facade, tc.name)
+		}
+	}
+}
+
 func TestParseReportsPackageMainAndImports(t *testing.T) {
 	got := Parse([]byte("package demo\n\nimport com.example.Widget\n\nfun main() {}\n"))
 	if got.Package != "demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"com.example.Widget"}) {

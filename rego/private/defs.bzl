@@ -4,51 +4,32 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources")
+load("//rego/private/quality:checks.bzl", "REGO_CHECKS", "REGO_SOURCE_SPECS")
+load(":library.bzl", _rego_library = "rego_library")
 load(":providers.bzl", "RegoInfo")
 
 visibility(["//rego", "//rego/tests"])
 
-def _rego_library_impl(ctx):
-    transitive_srcs = depset(
-        ctx.files.srcs,
-        transitive = [dep[RegoInfo].transitive_srcs for dep in ctx.attr.deps],
-    )
-    transitive_data = depset(
-        ctx.files.data,
-        transitive = [dep[RegoInfo].transitive_data for dep in ctx.attr.deps],
-    )
-    return [
-        DefaultInfo(files = depset(transitive = [transitive_srcs, transitive_data])),
-        RegoInfo(transitive_srcs = transitive_srcs, transitive_data = transitive_data),
-        dx_quality_sources(ctx.files.srcs, [("rego", ["rego"])], str(ctx.label)),
-    ]
+def rego_library(name, **kwargs):
+    """Owns the Rego files of one package for dx quality."""
+    dx_declare_checked(_rego_library, name = name, checks = REGO_CHECKS, **kwargs)
 
-rego_library = rule(
-    implementation = _rego_library_impl,
-    doc = "Owns the Rego files of one package for dx quality.",
-    attrs = {
-        "srcs": attr.label_list(allow_files = [".rego"], doc = "Rego files of this package."),
-        "data": attr.label_list(allow_files = [".json", ".yaml", ".yml"], doc = "Data files loaded with the Rego files; not checked by dx quality."),
-        "deps": attr.label_list(providers = [RegoInfo], doc = "Rego libraries this package depends on."),
-    },
-)
-
-def _staged_dest(f):
+def _staged_dest(f, label):
     """Returns the repository-relative path a file is staged at."""
     path = f.short_path
     if path.startswith("../"):
         parts = path[3:].split("/", 1)
         if len(parts) != 2:
-            fail("rego_test: cannot stage " + path)
+            fail("{}: cannot stage {}".format(label, path))
         path = parts[1]
     if "\t" in path or "\n" in path:
-        fail("rego_test: unsupported characters in " + path)
+        fail("{}: unsupported characters in {}".format(label, path))
     return path
 
 def _rego_test_impl(ctx):
     if len(ctx.files.srcs) == 0:
-        fail("rego_test: srcs must be non-empty")
+        fail("{}: needs srcs.".format(ctx.label))
     transitive_srcs = depset(
         ctx.files.srcs,
         transitive = [dep[RegoInfo].transitive_srcs for dep in ctx.attr.deps],
@@ -59,9 +40,9 @@ def _rego_test_impl(ctx):
     )
     staged = {}
     for f in sorted(depset(transitive = [transitive_srcs, transitive_data]).to_list(), key = lambda f: f.short_path):
-        dest = _staged_dest(f)
+        dest = _staged_dest(f, ctx.label)
         if dest in staged and staged[dest] != f:
-            fail("rego_test: {} and {} both stage as {}".format(staged[dest].path, f.path, dest))
+            fail("{}: {} and {} both stage as {}".format(ctx.label, staged[dest].path, f.path, dest))
         staged[dest] = f
     opa = ctx.file._opa
     lines = ["opa=" + rlocation_path(ctx, opa)]
@@ -78,7 +59,7 @@ def _rego_test_impl(ctx):
         RunEnvironmentInfo({"DX_REGO_TEST_MANIFEST": rlocation_path(ctx, manifest), "DX_RUNTIME_TOOL": "opa_test"}),
         OutputGroupInfo(rego_test_manifest = depset([manifest])),
         RegoInfo(transitive_srcs = transitive_srcs, transitive_data = transitive_data),
-        dx_quality_sources(ctx.files.srcs, [("rego", ["rego"])], str(ctx.label)),
+        dx_quality_sources(ctx.files.srcs, REGO_SOURCE_SPECS, str(ctx.label)),
     ]
 
 _REGO_TEST_ATTRS = {
@@ -107,4 +88,4 @@ rego_exec = rule(
 def rego_test(name, *, srcs, visibility = None, **kwargs):
     """Runs opa test over Rego files and their library dependencies."""
     kwargs.setdefault("size", "small")
-    _rego_test(name = name, srcs = srcs, visibility = visibility, **kwargs)
+    dx_declare_checked(_rego_test, name = name, checks = REGO_CHECKS, srcs = srcs, visibility = visibility, **kwargs)

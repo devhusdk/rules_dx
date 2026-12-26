@@ -2,6 +2,7 @@ package capnproto.tests;
 
 import dx.api.KindSchema;
 import dx.api.ShapeSchema;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import org.capnproto.ArrayOutputStream;
 import org.capnproto.MessageBuilder;
@@ -13,7 +14,7 @@ public final class JavaRoundtripTest {
   private JavaRoundtripTest() {}
 
   /** Runs the round trip. */
-  public static void main(final String[] args) throws Exception {
+  public static void main(final String[] args) throws IOException {
     final MessageBuilder message = new MessageBuilder();
     final ShapeSchema.Shape.Builder shape = message.initRoot(ShapeSchema.Shape.factory);
     shape.setName("circle");
@@ -29,8 +30,8 @@ public final class JavaRoundtripTest {
     final MessageReader reader = Serialize.read(bytes);
     final ShapeSchema.Shape.Reader read = reader.getRoot(ShapeSchema.Shape.factory);
     if (!read.getName().toString().equals("circle")
-        || read.getOrigin().getX() != 1.5F
-        || read.getOrigin().getY() != -2.0F
+        || Float.compare(read.getOrigin().getX(), 1.5F) != 0
+        || Float.compare(read.getOrigin().getY(), -2.0F) != 0
         || read.getKind() != KindSchema.Kind.SQUARE) {
       throw new AssertionError("round trip mismatch");
     }

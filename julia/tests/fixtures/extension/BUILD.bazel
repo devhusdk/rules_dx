@@ -16,7 +16,6 @@ julia_library(
 
 julia_test(
     name = "room_test",
-    size = "small",
     srcs = ["room_test.jl"],
     deps = [
         ":Room",

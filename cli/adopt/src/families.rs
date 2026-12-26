@@ -3,12 +3,13 @@ extern crate alloc;
 use crate::AdoptError;
 use crate::licenses;
 use crate::module_deps;
-use crate::module_pin::{listed_text, read_error, read_listed};
+use crate::module_pin::{listed_text, parse_error, read_error, read_listed};
 use crate::source_tree::SourceTree;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_atomic_fs::path_io::PathIoError;
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_settings::{FamilySelection, Settings};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -334,16 +335,22 @@ fn extensions_of<'path>(paths: impl IntoIterator<Item = &'path str>) -> BTreeSet
 pub fn quality_marks(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
     let root = tree.root();
     let mut marks = file_extensions(tree).map_err(|error| AdoptError::path_io(root, &error))?;
-    marks.extend(license_marks(&module_deps::module_text(root)?));
+    marks.extend(license_marks(
+        &module_deps::module_text(root)?,
+        &module_deps::rules_dx_repo(root)?,
+    )?);
     Ok(marks)
 }
 
-fn license_marks(module: &str) -> impl Iterator<Item = String> {
-    dx_module_bazel::ModuleFile::parse(module)
-        .map(|file| licenses::accepted_license_ids(&file))
-        .unwrap_or_default()
+fn license_marks(
+    module: &str,
+    repo: &str,
+) -> Result<impl Iterator<Item = String> + use<>, AdoptError> {
+    let file = ModuleFile::parse(module)
+        .map_err(|error| parse_error(MODULE_BAZEL, error.line())(error))?;
+    Ok(licenses::accepted_license_ids(&file, repo)
         .into_iter()
-        .map(|id| dx_families::license_mark(&id))
+        .map(|id| dx_families::license_mark(&id)))
 }
 
 #[inline]
@@ -390,6 +397,7 @@ pub fn owned_quality_marks(
 fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks, AdoptError> {
     let root = tree.root();
     let module = module_deps::module_text(root)?;
+    let repo = module_deps::rules_dx_repo(root)?;
     let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
     let mut marks = content_marks_of(tree, files, &listed_text)?;
     let (paths, unread) =
@@ -398,16 +406,8 @@ fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks,
     marks.unread.extend(unread);
     marks
         .found
-        .extend(project_quality_marks(paths, &module, &settings));
+        .extend(project_quality_marks(paths, &module, &repo, &settings)?);
     Ok(marks)
-}
-
-#[inline]
-pub fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
-    let listing = tree
-        .listing()
-        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
-    content_marks_of(tree, &listing.files, &listed_text)
 }
 
 fn content_marks_of(
@@ -437,7 +437,7 @@ fn content_marks_of(
                 denied.push((path, error));
                 continue;
             }
-            Err(error) => return Err(read_error(path)(error)),
+            Err(error) => return Err(read_error(tree.root(), path)(error)),
         };
         let (found, rest): (Vec<&[String]>, Vec<&[String]>) = pending
             .into_iter()
@@ -447,8 +447,8 @@ fn content_marks_of(
             .extend(found.into_iter().map(dx_families::yaml_keys_mark));
         pending = rest;
     }
-    marks.unread =
-        untracked_unread(tree, denied).map_err(|(path, error)| read_error(path)(error))?;
+    marks.unread = untracked_unread(tree, denied)
+        .map_err(|(path, error)| read_error(tree.root(), path)(error))?;
     Ok(marks)
 }
 
@@ -506,10 +506,11 @@ fn under_tree(dir: &str, path: &str) -> bool {
 pub fn project_quality_marks<'path>(
     paths: impl IntoIterator<Item = &'path str>,
     module: &str,
+    repo: &str,
     settings: &Settings,
-) -> BTreeSet<String> {
+) -> Result<BTreeSet<String>, AdoptError> {
     let mut marks = extensions_of(paths);
-    marks.extend(license_marks(module));
+    marks.extend(license_marks(module, repo)?);
     marks.extend(
         settings
             .families
@@ -519,20 +520,12 @@ pub fn project_quality_marks<'path>(
     );
     marks.extend(
         settings
-            .disabled
+            .families
             .iter()
-            .map(|id| dx_families::disabled_mark(id)),
+            .filter(|(_, selection)| selection.tools().next().is_none())
+            .map(|(id, _)| dx_families::disabled_mark(id)),
     );
-    marks
-}
-
-#[inline]
-pub fn consumer_file_extensions(
-    tree: &SourceTree,
-) -> Result<Option<BTreeSet<String>>, PathIoError> {
-    (!module_deps::is_rules_dx_root(tree.root()))
-        .then(|| file_extensions(tree))
-        .transpose()
+    Ok(marks)
 }
 
 pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
@@ -585,7 +578,7 @@ mod tests {
     const MODULE: &str =
         "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
     #[test]
-    fn a_disabled_family_adds_its_mark() {
+    fn a_family_without_tools_adds_its_mark() {
         let settings = |tags: &str| {
             dx_settings::parse(&format!(
                 "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tags}\n"
@@ -596,8 +589,10 @@ mod tests {
         let marks = project_quality_marks(
             paths.iter().map(String::as_str),
             "",
-            &settings("dx.tools(language = \"go\", disabled = True)"),
-        );
+            dx_module_bazel::RULES_DX,
+            &settings("dx.tools(language = \"go\", lint = [], format = [], typecheck = [])"),
+        )
+        .expect("marks");
         assert!(
             marks.contains(&dx_families::disabled_mark("go")),
             "{marks:?}"
@@ -606,12 +601,24 @@ mod tests {
             !marks.contains(&dx_families::disabled_mark("rust")),
             "{marks:?}"
         );
-        let plain_marks =
-            project_quality_marks(paths.iter().map(String::as_str), "", &settings(""));
+        let plain_marks = project_quality_marks(
+            paths.iter().map(String::as_str),
+            "",
+            dx_module_bazel::RULES_DX,
+            &settings(""),
+        )
+        .expect("marks");
         assert!(
             !plain_marks.contains(&dx_families::disabled_mark("go")),
             "{plain_marks:?}"
         );
+    }
+
+    fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
+        let listing = tree
+            .listing()
+            .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
+        content_marks_of(tree, &listing.files, &listed_text)
     }
 
     fn walked(dir: &Path) -> Vec<String> {
@@ -786,6 +793,22 @@ mod tests {
             assert!(
                 ids.contains(id.as_str()),
                 "{id} is no language of `dx.tools`"
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_with_any_extension_of_a_language_turns_it_on() {
+        for (path, family) in [
+            ("schema/ping.avdl", "avro"),
+            ("schema/ping.avsc", "avro"),
+            ("lib/Greet.pm", "perl"),
+            ("t/greet.t", "perl"),
+        ] {
+            assert_eq!(
+                families_of([path]),
+                BTreeSet::from([family.to_owned()]),
+                "{path}"
             );
         }
     }
@@ -1126,23 +1149,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn docs_treat_a_workspace_without_module_deps_as_a_consumer_and_rules_dx_not() {
-        let dir = tempdir("families");
-        write(dir.path(), MODULE_FILE, "").unwrap();
-        write(dir.path(), "src/a.go", "").unwrap();
-        let extensions = consumer_file_extensions(&SourceTree::changing(dir.path()))
-            .unwrap()
-            .expect("consumer extensions");
-        assert!(extensions.contains(".go"), "{extensions:?}");
-        assert!(!extensions.contains(".rs"), "{extensions:?}");
-        write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
-        assert_eq!(
-            consumer_file_extensions(&SourceTree::changing(dir.path())).unwrap(),
-            None
-        );
-    }
-
     fn workspace(files: &[&str], with_git: bool) -> dx_test_scratch::TempDir {
         let dir = tempdir("families");
         write(dir.path(), MODULE_FILE, MODULE).unwrap();
@@ -1260,14 +1266,35 @@ mod tests {
     fn an_unreadable_module_file_is_an_error_and_not_a_missing_license() {
         let dir = tempdir("families");
         fs::create_dir_all(dir.path().join(MODULE_FILE)).unwrap();
-        let tree = SourceTree::changing(dir.path());
         let whole = ["//...".to_owned()];
         for result in [
-            quality_marks(&tree),
-            consumer_quality_marks(&tree, &whole).map(|marks| marks.found),
+            quality_marks(&SourceTree::changing(dir.path())),
+            consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
+                .map(|marks| marks.found),
         ] {
             let error = result.expect_err("unreadable module file");
             assert!(error.to_string().contains(MODULE_FILE), "{error}");
+        }
+        fs::remove_dir(dir.path().join(MODULE_FILE)).unwrap();
+        let broken = "module(name = \"m\")\nx = = 1\n";
+        let defaults = dx_settings::load(dir.path()).unwrap();
+        fs::write(dir.path().join(MODULE_FILE), broken).unwrap();
+        let tree = SourceTree::changing(dir.path());
+        for result in [
+            quality_marks(&tree),
+            consumer_quality_marks(&tree, &whole).map(|marks| marks.found),
+            project_quality_marks(
+                core::iter::empty(),
+                broken,
+                dx_module_bazel::RULES_DX,
+                &defaults,
+            ),
+        ] {
+            let error = result.expect_err("broken module file");
+            assert_eq!(
+                error.location(),
+                Some(dx_error::Location::new(MODULE_FILE).with_line(Some(2)))
+            );
         }
     }
 

@@ -1,12 +1,13 @@
 """Golden tests for the coverage source manifest aspect."""
 
+load("@bazel_skylib//lib:new_sets.bzl", "sets")
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("//core:platform_key.bzl", "only_on")
 load("//core/testing:defs.bzl", "target_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
-load(":coverage_sources.bzl", "DX_COVERAGE_SOURCES_OUTPUT_GROUP", "DxCoverageSourcesInfo", "dx_coverage_sources_aspect")
+load(":coverage_sources.bzl", "DX_BUILT_OUTPUT_GROUP", "DX_COVERAGE_SOURCES_OUTPUT_GROUP", "DxCoverageSourcesInfo", "dx_coverage_sources_aspect")
 
 visibility(["//core/..."])
 
@@ -37,6 +38,19 @@ coverage_fixture = rule(
         "srcs": attr.label_list(allow_files = True, doc = "Instrumented files."),
         "deps": attr.label_list(doc = "Targets whose instrumented files are also reported."),
     },
+)
+
+def _executable_fixture_impl(ctx):
+    """Writes an executable that needs its data to run."""
+    out = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(out, "", is_executable = True)
+    return [DefaultInfo(executable = out, runfiles = ctx.runfiles(files = ctx.files.data))]
+
+executable_fixture = rule(
+    implementation = _executable_fixture_impl,
+    doc = "Toolchain-free executable without instrumented files.",
+    attrs = {"data": attr.label_list(allow_files = True, doc = "Runfiles.")},
+    executable = True,
 )
 
 def _coverage_transition_impl(settings, attr):
@@ -98,6 +112,18 @@ _generated_test = target_test(
     extra_target_under_test_aspects = [dx_coverage_sources_aspect],
 )
 
+def _built_impl(env, target):
+    """Checks which files the group of a build by output groups holds for the target."""
+    groups = target[OutputGroupInfo] if OutputGroupInfo in target else {}
+    built = groups[DX_BUILT_OUTPUT_GROUP].to_list() if DX_BUILT_OUTPUT_GROUP in groups else []
+    asserts.set_equals(env, sets.make(env.ctx.attr.built), sets.make([file.basename for file in built]))
+
+_built_test = target_test(
+    _built_impl,
+    attrs = {"built": attr.string_list(doc = "Expected file names.")},
+    extra_target_under_test_aspects = [dx_coverage_sources_aspect],
+)
+
 def _rows(kind, names):
     """Returns the expected rows for fixture source files."""
     return ["%s source %s%s" % (kind, _PACKAGE, name) for name in names]
@@ -146,4 +172,13 @@ def coverage_sources_analysis_tests(name):
         tests.append(case)
     _generated_test(name = name + "_generated", size = "small", target_under_test = _FIXTURES + "generated_lib")
     tests.append(name + "_generated")
+    for fixture, built in [
+        ("gen", ["gen.cc"]),
+        ("tool", ["tool", "gen.cc"]),
+        ("testonly_tool", ["testonly_tool", "gen.cc"]),
+        ("dep_test", []),
+    ]:
+        case = name + "_built_" + fixture
+        _built_test(name = case, size = "small", built = built, target_under_test = _FIXTURES + fixture)
+        tests.append(case)
     native.test_suite(name = name, tests = tests)

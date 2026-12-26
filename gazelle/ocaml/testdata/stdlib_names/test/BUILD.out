@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_test")
+
+ocaml_test(
+    name = "written_test",
+    size = "small",
+    main = "written_test.ml",
+    deps = ["//src:queue"],
+)
+
+ocaml_test(
+    name = "domain_test",
+    main = "domain_test.ml",
+    deps = ["//src:domain"],
+)
+
+ocaml_test(
+    name = "other_test",
+    main = "other_test.ml",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

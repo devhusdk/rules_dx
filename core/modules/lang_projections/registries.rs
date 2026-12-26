@@ -1,9 +1,22 @@
+use crate::aspects::splice;
 use crate::manifests::{pretty, str_at};
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
 pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
+
+pub(super) const LOCK_FILES_BEGIN: &str = "  # BEGIN GENERATED LOCK FILES\n";
+
+pub(super) const LOCK_FILES_END: &str = "  # END GENERATED LOCK FILES\n";
+
+pub(super) fn typos_config_toml(lock_files: &Value, current: &str) -> Result<String, String> {
+    let mut names = String::new();
+    for name in lock_files.as_array().ok_or("lock files: not a list")? {
+        writeln!(names, "  {name},").map_err(|error| error.to_string())?;
+    }
+    splice(current, LOCK_FILES_BEGIN, LOCK_FILES_END, &names)
+}
 
 pub(super) fn lock_registry_entries(
     manifests: &BTreeMap<String, Value>,
@@ -19,19 +32,23 @@ pub(super) fn lock_registry_entries(
                 continue;
             }
             let ecosystem = str_at(&hub["ecosystem"], "setup.hubs ecosystem")?.to_owned();
-            let previous = entries.insert(
-                ecosystem.clone(),
-                serde_json::json!({
-                    "ecosystem": ecosystem,
-                    "manifest": hub["manifest"],
-                    "lock": hub["lock"],
-                    "hub": hub["hub"],
-                    "imports": hub["imports"],
-                    "state": hub["state"],
-                    "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
-                    "toolchain_inputs": hub.get("toolchain_inputs").cloned().unwrap_or_else(|| serde_json::json!([])),
-                }),
-            );
+            let mut entry = serde_json::json!({
+                "ecosystem": ecosystem,
+                "extension": hub["extension"],
+                "tag": hub["tag"],
+                "manifest": hub["manifest"],
+                "lock": hub["lock"],
+                "hub": hub["hub"],
+                "imports": hub["imports"],
+                "state": hub["state"],
+                "resolver": hub["resolver"],
+                "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
+                "toolchain_inputs": hub.get("toolchain_inputs").cloned().unwrap_or_else(|| serde_json::json!([])),
+            });
+            if let (Some(declares), Some(fields)) = (hub.get("declares"), entry.as_object_mut()) {
+                fields.extend([("declares".to_owned(), declares.clone())]);
+            }
+            let previous = entries.insert(ecosystem.clone(), entry);
             if previous.is_some() {
                 return Err(format!("setup.hubs ecosystem {ecosystem} has two locks"));
             }
@@ -102,17 +119,23 @@ pub(super) fn ecosystems_languages_json(
 ) -> Result<String, String> {
     let mut rows = Vec::new();
     for manifest in manifests.values() {
-        if manifest["depcheck"].is_null() {
+        if manifest["semver"].is_null() {
             continue;
         }
         let mut row = Map::new();
-        for key in ["name", "depcheck", "semver", "ecosystems"] {
+        for key in ["name", "semver", "ecosystems"] {
             let _previous = row.insert(key.to_owned(), manifest[key].clone());
         }
-        for key in ["unmanaged_lockfiles", "unmanaged_manifests"] {
-            if let Some(unmanaged) = manifest.get(key) {
-                let _previous = row.insert(key.to_owned(), unmanaged.clone());
+        for key in ["depcheck", "unmanaged_lockfiles", "unmanaged_manifests"] {
+            if let Some(value) = manifest.get(key) {
+                let _previous = row.insert(key.to_owned(), value.clone());
             }
+        }
+        if let Some(locks) = manifest["lockfiles"]
+            .as_array()
+            .filter(|locks| !locks.is_empty())
+        {
+            let _previous = row.insert("lockfiles".to_owned(), locks.clone().into());
         }
         rows.push((
             str_at(&manifest["name"], "name")?.to_owned(),
@@ -141,7 +164,14 @@ pub(super) fn families_languages_json(
     for manifest in manifests.values() {
         let mut row = Map::new();
         let _previous_1 = row.insert("name".to_owned(), manifest["name"].clone());
-        for key in ["quality", "docs", "setup", "commands"] {
+        for key in [
+            "rule_files",
+            "shared_rule_files",
+            "quality",
+            "docs",
+            "setup",
+            "commands",
+        ] {
             if !manifest[key].is_null() {
                 let _previous_2 = row.insert(key.to_owned(), manifest[key].clone());
             }

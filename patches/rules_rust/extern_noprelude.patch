@@ -1,0 +1,32 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: `aliases` can name a dependency `noprelude:<name>`, which keeps the name out of the extern prelude of the crate. `rust_test` passes its test harness that way, so a crate with its own `mod test` compiles. rustc accepts the `noprelude` option only with `-Zunstable-options`
+An alias that starts with `noprelude:` reaches rustc as `--extern=noprelude:<name>=<path>`, which needs `-Zunstable-options`. A stable toolchain then runs with `RUSTC_BOOTSTRAP` set to the crate name and with `-Zallow-features=`, so the crate still cannot turn on an unstable feature. A nightly toolchain, or a crate that `RUSTC_BOOTSTRAP` or `-Zallow-features` already covers, keeps its own settings. A `RUSTC_BOOTSTRAP` from `--action_env` that names only other crates does not cover it.
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -1824,6 +1824,25 @@
+         # otherwise limit the opt-in to this bootstrap crate.
+         env.setdefault("RUSTC_BOOTSTRAP", ctx.configuration.default_shell_env.get("RUSTC_BOOTSTRAP", crate_info.name))
+ 
++    if any([alias.startswith("noprelude:") for alias in crate_info.aliases.values()]):
++        # `--extern noprelude:<name>=<path>` is unstable. The crate itself gets
++        # no unstable feature, unless its toolchain or its own settings allow it.
++        rustc_flags.add("-Zunstable-options")
++        settings = ctx.configuration.default_shell_env | env
++
++        # A value that names only other crates grants this one nothing.
++        bootstrap = settings.get("RUSTC_BOOTSTRAP", "")
++        if bootstrap != "1" and crate_info.name not in bootstrap.split(","):
++            settings.pop("RUSTC_BOOTSTRAP", None)
++        if toolchain.channel != "nightly" and not _user_manages_bootstrap(
++            ctx,
++            attr,
++            settings,
++            collect_extra_rustc_flags(ctx, toolchain, crate_info.root, crate_info.type),
++        ):
++            env["RUSTC_BOOTSTRAP"] = crate_info.name
++            rustc_flags.add("-Zallow-features=")
++
+     # Strip any `-Zallow-features=` entries out of the toolchain's extra
+     # rustc flags into `all_allowed_unstable_features` and, when
+     # `unstable_rust_features_config` is configured to a concrete list,

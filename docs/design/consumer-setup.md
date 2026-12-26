@@ -12,6 +12,12 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 - A second run changes no file.
 - In an existing Bazel repo it adds what is missing. It never rewrites a stanza that names the same lockfile, SDK or toolchain.
 
+## BUILD files
+
+- A source file belongs to a normal `<name>_library`, `<name>_binary` or `<name>_test`. A home-made kind exists only where no normal rule fits. Both hold in rules_dx too.
+- `dx generate` writes the targets, from `MODULE.bazel`, the locks and the files. When these don't give one answer, it fails with a clear error.
+- A `# gazelle:` line, in the narrowest package, says only what they can't: which of several answers, a name no lock gives, or a setting such as `dx_cuda_gpu_archs`. Gazelle's `map_kind`, `alias_kind` and `lang`, its test data and deliberately broken fixtures stay.
+
 ## Consumer MODULE.bazel
 
 - A consumer has one `bazel_dep`: `rules_dx`. A rule-set user writes `bazel_dep(name = "rules_<lang>")` and needs no dx setup.
@@ -64,7 +70,7 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 - A rule that chooses what to build for takes `platforms` and applies a transition. No consumer sets `--platforms`, a minimum OS flag or an SDK version flag.
 - A flag Bazel can take only from an rc file is in the manifest `setup.flags`. dx writes it into `.dx/bazelrc` when the workspace has that language's files.
 - The `.bazelrc` that `dx init` writes holds the `try-import` line of `.dx/bazelrc`. It holds no other flag.
-- Root `.bazelrc` gets language flags from the same generated `.dx/bazelrc`. It sets no other build flag.
+- Root `.bazelrc` gets language flags from the same generated `.dx/bazelrc`. Each other flag it sets has a reason in `tools/ci/root_flags.json`.
 
 ## Platform families
 
@@ -85,7 +91,7 @@ What a consumer writes beyond its sources:
 ## Manifest
 
 - `setup` is a field of `<lang>/lang.json`. Its keys are `licenses`, `flags`, `hubs`, `cc_toolchains` and `build_settings`.
-- `cc_toolchains` is true for a language whose rules need a C or C++ toolchain. When the workspace has a detected language and none sets it, `.dx/bazelrc` turns off the rules_dx C and C++ toolchains and Bazel's host detection on Linux and macOS.
+- `cc_toolchains` is true for a language whose rules need a C or C++ toolchain. rules_dx always registers its own, because its tools need them. Rules that can do without one ask for `OPTIONAL_CC_TOOLCHAINS`, which is empty when languages are detected and none sets `cc_toolchains`. Then nothing fetches it, and a `cc_*` target of the workspace or a Go target with `cgo = True` fails and names `dx init --apply` and `dx.tools(language = "cc")`.
 - `build_settings` is true for a language whose rule set has settings that a transition shared by other languages names. When the workspace has a detected language, `.dx/bazelrc` lists every such language it does not have in `DX_LANG_SETTINGS_OFF`, and those transitions leave its settings out.
 - `hubs` holds the ecosystem entries that `locks.md` fixes.
 - `dx init` reads `setup`. No Rust file repeats an extension label, a tag name or a rule-set version.

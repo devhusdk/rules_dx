@@ -8,8 +8,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
-        "extensions.bzl",
         "yard_dump.rb",
     ],
     visibility = VIS_TOOLS,
@@ -31,10 +29,7 @@ filegroup(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         "yard_dump.rb",
         ":fixture_yard_json",

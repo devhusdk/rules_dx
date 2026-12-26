@@ -1,5 +1,6 @@
-"""erlang_app and test_erlang_app: compile an application, write its .app file and collect it."""
+"""erlang_app and erlang_test_app: compile an application, write its .app file and collect it."""
 
+load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
 load(":compile.bzl", "DEFAULT_ERLC_OPTS", "DEFAULT_TEST_ERLC_OPTS", "erlang_bytecode", _erlc_opts = "erlc_opts")
 load(":erl_libs.bzl", "app_providers")
 load(":providers.bzl", "ErlangAppInfo")
@@ -146,17 +147,19 @@ _copy = rule(
     },
 )
 
-def _check_prebuilt(name, beam_files, erlc_opts, extras):
+def erlang_app_rejection(kind, name, beam_files, erlc_opts, extras):
+    """Returns the rejection for an app that lists its files and also sets erlc_opts for prebuilt beams or an extra_* attribute, or None."""
     if beam_files != None and erlc_opts != None:
-        fail(name + ": erlc_opts cannot be combined with beam_files")
+        return dx_rejection(kind, name, "cannot combine erlc_opts with beam_files.")
     for attr, value in extras.items():
         if value:
-            fail(name + ": " + attr + " cannot be combined with beam_files, hdrs, srcs, priv or license_files")
+            return dx_rejection(kind, name, "cannot combine {} with beam_files, hdrs, srcs, priv or license_files.".format(attr))
+    return None
 
 def _app(
         test,
-        name = None,
-        app_name = "",
+        name,
+        app_name = None,
         app_version = "",
         app_description = "",
         app_module = "",
@@ -180,14 +183,20 @@ def _app(
         srcs = None,
         priv = None,
         license_files = None):
-    common = {"tags": tags, "target_compatible_with": target_compatible_with}
+    kind = "erlang_test_app" if test else "erlang_app"
+    app_name = app_name or name
+    testonly = test or testonly
+    ebin = name if test else "ebin"
+    common = {"tags": tags, "target_compatible_with": target_compatible_with, "testonly": testonly}
     if beam_files != None or hdrs != None or srcs != None or priv != None or license_files != None:
-        _check_prebuilt(name, beam_files, erlc_opts, {
+        rejection = erlang_app_rejection(kind, name, beam_files, erlc_opts, {
             "extra_hdrs": extra_hdrs,
             "extra_srcs": extra_srcs,
             "extra_priv": extra_priv,
             "extra_license_files": extra_license_files,
         })
+        if rejection != None:
+            fail(rejection)
     if erlc_opts == None:
         erlc_opts = DEFAULT_TEST_ERLC_OPTS if test else DEFAULT_ERLC_OPTS
 
@@ -202,13 +211,13 @@ def _app(
             public_hdrs = native.glob(["include/**/*.hrl"], exclude = extra_hdrs, allow_empty = True) + extra_hdrs
         else:
             public_hdrs = hdrs
+        dx_require_srcs(kind, name, erl)
         srcs = erl + private_hdrs + public_hdrs
         hdrs = private_hdrs + public_hdrs if test else public_hdrs
-        bytecode = "test_beam_files" if test else "beam_files"
+        bytecode = name + "_beam_files"
         _erlc_opts(
             name = bytecode + "_erlc_opts",
             values = erlc_opts,
-            testonly = test or testonly,
             visibility = ["//visibility:private"],
             **common,
         )
@@ -218,9 +227,8 @@ def _app(
             hdrs = private_hdrs + public_hdrs,
             srcs = erl,
             erlc_opts = ":" + bytecode + "_erlc_opts",
-            dest = "test" if test else "ebin",
+            dest = ebin,
             deps = build_deps + deps,
-            testonly = test or testonly,
             **common,
         )
         beam_files = [":" + bytecode]
@@ -230,34 +238,31 @@ def _app(
     if native.glob([app_path], allow_empty = True):
         app = app_path
     else:
-        if not test:
-            app_file(
-                name = "app_file",
-                app_name = app_name,
-                app_src = app_srcs[0] if app_srcs else None,
-                app_version = app_version,
-                app_description = app_description,
-                app_module = app_module,
-                app_registered = app_registered,
-                app_env = app_env,
-                app_extra_keys = app_extra_keys,
-                extra_apps = extra_apps,
-                modules = beam_files,
-                deps = deps + runtime_deps,
-                out = app_path,
-                testonly = testonly,
-                **common,
-            )
-        app = ":app_file"
+        app_file(
+            name = name + "_app_file",
+            app_name = app_name,
+            app_src = app_srcs[0] if app_srcs else None,
+            app_version = app_version,
+            app_description = app_description,
+            app_module = app_module,
+            app_registered = app_registered,
+            app_env = app_env,
+            app_extra_keys = app_extra_keys,
+            extra_apps = extra_apps,
+            modules = beam_files,
+            deps = deps + runtime_deps,
+            out = ebin + "/" + app_name + ".app",
+            **common,
+        )
+        app = ":" + name + "_app_file"
 
     appup = "ebin/" + app_name + ".appup"
     appup_src = "src/" + app_name + ".appup"
     if native.glob([appup], allow_empty = True):
         beam_files = beam_files + [appup]
     elif native.glob([appup_src], allow_empty = True):
-        if not test:
-            _copy(name = "appup", src = appup_src, out = appup, **common)
-        beam_files = beam_files + [":appup"]
+        _copy(name = name + "_appup", src = appup_src, out = ebin + "/" + app_name + ".appup", **common)
+        beam_files = beam_files + [":" + name + "_appup"]
 
     if priv == None:
         priv = native.glob(["priv/**/*"], exclude = extra_priv, allow_empty = True) + extra_priv
@@ -275,15 +280,14 @@ def _app(
         license_files = license_files,
         srcs = srcs,
         deps = deps + runtime_deps,
-        testonly = test or testonly,
         visibility = ["//visibility:public"],
         **common,
     )
 
-def erlang_app(name = "erlang_app", **kwargs):
+def erlang_app(name, **kwargs):
     """Compiles srcs, or src/ when unset, into ebin/, writes ebin/<app_name>.app and provides ErlangAppInfo."""
-    _app(False, name = name, **kwargs)
+    _app(False, name, **kwargs)
 
-def test_erlang_app(name = "test_erlang_app", **kwargs):
-    """Compiles src/ with the test options into test/ and provides ErlangAppInfo with private headers."""
-    _app(True, name = name, **kwargs)
+def erlang_test_app(name, **kwargs):
+    """Compiles srcs, or src/ when unset, with the test options into <name>/ and provides ErlangAppInfo with private headers."""
+    _app(True, name, **kwargs)

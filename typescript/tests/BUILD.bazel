@@ -2,12 +2,11 @@
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
-load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
+load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_library_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_project_defaults", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
+load("//typescript/private:kwargs.bzl", "typescript_inner_kwargs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
 load(":playwright_tests.bzl", "playwright_compatibility_tests")
@@ -26,7 +25,7 @@ build_test(
         "//svelte/tests/fixtures/app:site",
         "//tools/docs/components/fixture/svelte:ui_docs",
         "//tools/docs/typescript/fixture:geometry_docs",
-        "//typescript/tests/fixtures/hello:hello_lib",
+        "//typescript/tests/fixtures/hello",
         "//typescript/tests/fixtures/proto:event_proto_ts",
         "//typescript/tests/fixtures/proto:user_proto_ts",
     ],
@@ -50,13 +49,12 @@ test_suite(
         ":windows_ts_actions_build_test",
         "//svelte/tests/fixtures/typecheck:clean_exit_test",
         "//svelte/tests/fixtures/typecheck:clean_stdout_test",
-        "//typescript/tests/fixtures/hello:hello_typecheck_test",
+        "//typescript/tests/fixtures/hello:main_bin_typecheck_test",
     ],
 )
 
 javascript_test(
     name = "playwright_pins_test",
-    size = "small",
     srcs = ["playwright_pins_test.cjs"],
     data = [
         "//:node_modules",
@@ -75,8 +73,20 @@ javascript_test(
 )
 
 javascript_test(
+    name = "playwright_runner_test",
+    srcs = ["playwright_runner_test.cjs"],
+    data = [
+        "//typescript/private/playwright:pins",
+        "//typescript/private/playwright:runfiles_links",
+        "//typescript/private/playwright:runner",
+    ],
+    env = {"DX_PLAYWRIGHT_RUNNER": "$(rlocationpath //typescript/private/playwright:runner)"},
+    main = "playwright_runner_test.cjs",
+    runner = "node",
+)
+
+javascript_test(
     name = "playwright_chromium_env_test",
-    size = "small",
     srcs = ["playwright_chromium_env_test.cjs"],
     data = ["//typescript/private/playwright:chromium_env"],
     env = {"DX_PLAYWRIGHT_CHROMIUM_ENV": "$(rlocationpath //typescript/private/playwright:chromium_env)"},
@@ -86,7 +96,6 @@ javascript_test(
 
 javascript_test(
     name = "playwright_closure_test",
-    size = "small",
     srcs = ["playwright_closure_test.cjs"],
     data = [
         "@dx_playwright_chromium//:browsers",
@@ -114,16 +123,6 @@ js_test(
     entry_point = "tsc_gate_test.mjs",
     env = {"DX_TSC_GATE": "$(rlocationpath //typescript/private/quality:tsc_gate.mjs)"},
     no_copy_to_bin = ["//typescript/private/quality:tsc_gate.mjs"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "playwright_tests.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 dx_wrapper_contract_tests(
@@ -218,6 +217,15 @@ dx_wrapper_contract_tests(
             "only; list real sources in srcs instead: main.ts",
         ),
         expect_equal(
+            "declaration inputs of a test name the test",
+            typescript_declaration_srcs_rejection(
+                ["main.ts"],
+                "typescript_test",
+            ),
+            "typescript_test declaration_srcs takes declaration files " +
+            "only; list real sources in srcs instead: main.ts",
+        ),
+        expect_equal(
             "mixed declaration inputs reject only the real sources",
             typescript_declaration_srcs_rejection([
                 "types.d.ts",
@@ -274,6 +282,27 @@ dx_wrapper_contract_tests(
             True,
         ),
         expect_equal(
+            "binary main from another package is rejected",
+            typescript_binary_rejection(
+                ["//other:tool.ts"],
+                "//other:tool.ts",
+            ),
+            "typescript_binary main must be a file in this package, not a label: //other:tool.ts",
+        ),
+        expect_equal(
+            "main is not matched in another package",
+            typescript_main(
+                "k",
+                "tool",
+                None,
+                [
+                    "//other:tool.ts",
+                    "sub/tool.ts",
+                ],
+            ),
+            "sub/tool.ts",
+        ),
+        expect_equal(
             "binary rejects tsx and declaration mains",
             [typescript_binary_rejection(
                 [main],
@@ -285,6 +314,38 @@ dx_wrapper_contract_tests(
             [
                 True,
                 True,
+            ],
+        ),
+        expect_equal(
+            "binary of a library rejects srcs, a missing main and compile settings",
+            [
+                typescript_binary_library_rejection(
+                    [],
+                    "a.ts",
+                    {"tsconfig": None},
+                ),
+                typescript_binary_library_rejection(
+                    ["a.ts"],
+                    "a.ts",
+                    {},
+                ),
+                typescript_binary_library_rejection([], None, {}),
+                typescript_binary_library_rejection(
+                    [],
+                    "a.ts",
+                    {
+                        "deps": [],
+                        "tsconfig": "//:t",
+                    },
+                ),
+                typescript_binary_library_rejection([], "//x:a.ts", {}),
+            ],
+            [
+                None,
+                "typescript_binary takes srcs or library, not both",
+                "typescript_binary with library needs main, a source of the library",
+                "typescript_binary with library compiles nothing; set these on the library: deps, tsconfig",
+                "typescript_binary main must be a file in this package, not a label: //x:a.ts",
             ],
         ),
         expect_equal(
@@ -304,7 +365,7 @@ dx_wrapper_contract_tests(
             "binary upstream gets args and data, not env",
             [
                 typescript_binary_upstream_kwargs(
-                    "b",
+                    ":b_ts_upstream",
                     "a.ts",
                     ["//d"],
                     ["x.txt"],
@@ -314,7 +375,7 @@ dx_wrapper_contract_tests(
                     },
                 ).get("args"),
                 typescript_binary_upstream_kwargs(
-                    "b",
+                    ":b_ts_upstream",
                     "a.ts",
                     ["//d"],
                     ["x.txt"],
@@ -324,7 +385,7 @@ dx_wrapper_contract_tests(
                     },
                 ).get("data"),
                 typescript_binary_upstream_kwargs(
-                    "b",
+                    ":b_ts_upstream",
                     "a.ts",
                     ["//d"],
                     ["x.txt"],
@@ -347,8 +408,8 @@ dx_wrapper_contract_tests(
         expect_equal(
             "binary upstream entry follows mts and cts mains",
             [
-                typescript_binary_upstream_kwargs("b", "sub/a.mts", None, None, {})["entry_point"],
-                typescript_binary_upstream_kwargs("b", "a.cts", None, None, {})["entry_point"],
+                typescript_binary_upstream_kwargs(":b_ts_upstream", "sub/a.mts", None, None, {})["entry_point"],
+                typescript_binary_upstream_kwargs(":b_ts_upstream", "a.cts", None, None, {})["entry_point"],
             ],
             [
                 ":sub/a.mjs",
@@ -529,52 +590,55 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "unknown runner is rejected",
-            typescript_test_rejection("vitest", "//:nm", None, {}),
-            "typescript_test runner must be \"jest\" or \"node\", got \"vitest\".",
+            typescript_test_rejection("t", "vitest", "//:nm", None, {}),
+            "typescript_test //typescript/tests:t runner must be \"jest\" or \"node\", got \"vitest\".",
         ),
         expect_equal(
-            "jest needs node_modules",
-            typescript_test_rejection("jest", None, None, {}),
-            "typescript_test with runner = \"jest\" needs node_modules.",
+            "jest without node_modules is clean",
+            typescript_test_rejection("t", "jest", None, None, {}),
+            None,
         ),
         expect_equal(
             "jest rejects main",
-            typescript_test_rejection("jest", "//:nm", "main.js", {}),
-            "typescript_test with runner = \"jest\" runs jest; set runner = \"node\" to use main.",
+            typescript_test_rejection("t", "jest", "//:nm", "main.js", {}),
+            "typescript_test //typescript/tests:t with runner = \"jest\" runs jest; set runner = \"node\" to use main.",
         ),
         expect_equal(
             "jest rejects disabled reporters",
             typescript_test_rejection(
+                "t",
                 "jest",
                 "//:nm",
                 None,
                 {"auto_configure_reporters": False},
             ),
-            "typescript_test with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
+            "typescript_test //typescript/tests:t with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
         ),
         expect_equal(
             "node needs main",
-            typescript_test_rejection("node", None, None, {}),
-            "typescript_test with runner = \"node\" needs main.",
+            typescript_test_rejection("t", "node", None, None, {}),
+            "typescript_test //typescript/tests:t with runner = \"node\" needs main.",
         ),
         expect_equal(
             "node rejects node_modules",
-            typescript_test_rejection("node", "//:nm", "main.js", {}),
-            "typescript_test with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
+            typescript_test_rejection("t", "node", "//:nm", "main.js", {}),
+            "typescript_test //typescript/tests:t with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
         ),
         expect_equal(
             "node rejects the jest config",
             typescript_test_rejection(
+                "t",
                 "node",
                 None,
                 "main.js",
                 {"config": "jest.config.cjs"},
             ),
-            "typescript_test with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
+            "typescript_test //typescript/tests:t with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
         ),
         expect_equal(
             "jest with ordinary kwargs is clean",
             typescript_test_rejection(
+                "t",
                 "jest",
                 "//:nm",
                 None,
@@ -589,6 +653,7 @@ dx_wrapper_contract_tests(
         expect_equal(
             "node with ordinary kwargs is clean",
             typescript_test_rejection(
+                "t",
                 "node",
                 None,
                 "main.js",
@@ -665,9 +730,53 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
-            "missing tsconfig passes kwargs through",
-            dx_scoped_tsconfig_kwargs({"declaration": True}),
-            {"declaration": True},
+            "an unset tsconfig is the one of the root package",
+            [typescript_project_defaults(kwargs)["tsconfig"] for kwargs in [
+                {},
+                {"tsconfig": None},
+                {"tsconfig": "tsconfig.json"},
+                {"tsconfig": {}},
+            ]],
+            [
+                "//:tsconfig",
+                "//:tsconfig",
+                "tsconfig.json",
+                {},
+            ],
+        ),
+        expect_equal(
+            "extends without tsconfig compiles with the config it names",
+            [
+                (
+                    typescript_scoped_tsconfig_rejection(kwargs),
+                    dx_scoped_tsconfig_kwargs(kwargs),
+                )
+                for kwargs in [typescript_project_defaults({"extends": "//cfg:base"})]
+            ],
+            [
+                (
+                    None,
+                    {
+                        "declaration": True,
+                        "extends": "//cfg:base",
+                        "isolated_typecheck": True,
+                        "tsconfig": {},
+                    },
+                ),
+            ],
+        ),
+        expect_equal(
+            "declaration is on unless set",
+            [typescript_project_defaults(kwargs)["declaration"] for kwargs in [
+                {},
+                {"declaration": None},
+                {"declaration": False},
+            ]],
+            [
+                True,
+                True,
+                False,
+            ],
         ),
         expect_equal(
             "extends rejection names the contract",
@@ -705,11 +814,6 @@ dx_wrapper_contract_tests(
                 "tsconfig": "tsconfig.json",
                 "isolated_typecheck": False,
             }),
-            None,
-        ),
-        expect_equal(
-            "missing tsconfig is clean",
-            typescript_scoped_tsconfig_rejection({"declaration": True}),
             None,
         ),
         expect_equal(
@@ -768,19 +872,6 @@ dx_wrapper_contract_tests(
             {"tags": ["block-network"]},
         ),
         expect_equal(
-            "project forwarder keeps target_compatible_with",
-            typescript_forward_kwargs({
-                "target_compatible_with": ["@platforms//:incompatible"],
-                "visibility": [],
-            }),
-            {"target_compatible_with": ["@platforms//:incompatible"]},
-        ),
-        expect_equal(
-            "project forwarder omits unset target_compatible_with",
-            typescript_forward_kwargs({}),
-            {},
-        ),
-        expect_equal(
             "inner kwargs forward target_compatible_with",
             typescript_inner_kwargs({"target_compatible_with": ["@platforms//:incompatible"]}),
             {"target_compatible_with": ["@platforms//:incompatible"]},
@@ -816,6 +907,7 @@ test_suite(
         "//typescript/tests/fixtures/fuzz:parse_fuzz_run_test",
         "//typescript/tests/fixtures/named_main:named_main_test",
         "//typescript/tests/fixtures/playwright:hello_test",
+        "//typescript/tests/fixtures/playwright:unpatched_fs_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_exit_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_manual_test",
         "//typescript/tests/fixtures/typecheck_config:alias_test",
@@ -823,4 +915,11 @@ test_suite(
     ],
 )
 
-module_srcs(name = "module_srcs")
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "playwright_tests.bzl",
+    ],
+)

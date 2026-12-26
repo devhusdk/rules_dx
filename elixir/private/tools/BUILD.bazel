@@ -1,3 +1,4 @@
+load("@rules_dx//elixir:defs.bzl", "elixir_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:compile.bzl", "elixir_stdlib")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
@@ -10,8 +11,6 @@ load(":mix_format.bzl", "mix_format")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["elixir_driver.exs"])
-
-exports_files(["credo_driver.exs"])
 
 elixir_driver(
     name = "elixir_driver",
@@ -44,7 +43,7 @@ mix_format(
 
 elixir_driver(
     name = "credo",
-    apps = ["@dx_credo//credo:erlang_app"],
+    apps = ["@dx_credo//credo"],
     driver = "credo_driver.exs",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
@@ -81,3 +80,11 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+elixir_library(
+    name = "elixir_files",
+    srcs = [
+        "credo_driver.exs",
+        "elixir_driver.exs",
+    ],
+)

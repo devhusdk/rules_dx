@@ -13,7 +13,6 @@ ruby_library(
 
 ruby_test(
     name = "greet_spec",
-    size = "small",
     srcs = ["greet_spec.rb"],
     args = ["$(rootpath greet_spec.rb)"],
     main = "@gems//bin:rspec",

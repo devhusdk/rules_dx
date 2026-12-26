@@ -18,6 +18,7 @@ const languageName = "perl"
 var perlKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	TestKind:    common.LibraryKindInfo(),
+	BinaryKind:  common.LibraryKindInfo(),
 }
 
 type perlLang struct {
@@ -28,11 +29,12 @@ func NewLanguage() language.Language {
 	return &perlLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{TestKind, BinaryKind},
 		Kinds:          perlKinds,
 		DefsPackage:    "perl:defs.bzl",
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
+		Places:         func(name string) bool { return isSupported(name) || common.HasExt(name, []string{testExt, scriptExt}) },
 		IsStdLib:       IsStdLib,
 		External:       "cpan",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
@@ -65,17 +67,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
-		Language: languageName,
+		Language:    languageName,
+		ProgramKind: BinaryKind,
 		Sources: func() ([]string, []string, error) {
 			srcs, err := moduleSources(args, tree)
 			if err != nil {
 				return nil, nil, err
 			}
 			tests, err := testSources(tree)
-			return srcs, tests, err
+			return srcs, common.FileOwners(args, kinds).WithoutHidden(tests, TestKind, TestTargetName), err
 		},
 		Libraries: func(libName string, srcs []string) []common.PlannedRule {
-			srcs = withoutOwned(args.File, libName, srcs)
+			srcs = common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName)
 			if len(srcs) == 0 {
 				return nil
 			}
@@ -84,29 +87,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Test: func(src string) (common.PlannedRule, error) {
 			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)
 		},
+		Programs: func() ([]common.PlannedRule, error) {
+			programs, err := packagePrograms(args)
+			return planPrograms(args, programs), err
+		},
 	})
-}
-
-func withoutOwned(file *rule.File, libName string, srcs []string) []string {
-	if file == nil {
-		return srcs
-	}
-	owned := make(map[string]bool)
-	for _, r := range file.Rules {
-		if r.Kind() != LibraryKind || r.Name() == libName {
-			continue
-		}
-		for _, src := range common.LocalSources(file, r, "srcs") {
-			owned[src] = true
-		}
-	}
-	kept := srcs[:0:0]
-	for _, src := range srcs {
-		if !owned[src] {
-			kept = append(kept, src)
-		}
-	}
-	return kept
 }
 
 func moduleSources(args language.GenerateArgs, tree common.SourceTree) ([]string, error) {

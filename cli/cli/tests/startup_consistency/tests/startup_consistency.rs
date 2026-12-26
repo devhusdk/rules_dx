@@ -107,10 +107,10 @@ mod tests {
         let build = plan_run_build(&targets, &[], BuildMode::Dev, &startup()).expect("plan");
         assert_prefix(&build.argv, "build");
         let deploy_build =
-            plan_deploy_build("//a:x", BuildMode::Release, &startup()).expect("plan");
+            plan_deploy_build("//a:x", &[], BuildMode::Release, &startup()).expect("plan");
         assert_prefix(&deploy_build.argv, "build");
         let deploy_run =
-            plan_deploy_run("//a:x", &[], BuildMode::Release, &startup()).expect("plan");
+            plan_deploy_run("//a:x", &[], &[], BuildMode::Release, &startup()).expect("plan");
         assert_prefix(&deploy_run.argv, "run");
     }
 

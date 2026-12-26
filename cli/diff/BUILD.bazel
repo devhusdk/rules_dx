@@ -1,27 +1,19 @@
 load("@dx_crates//dx_diff:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_CLI")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
 
-package(default_visibility = VIS_CLI)
-
-exports_files([
-    "src/lib.rs",
-])
+package(default_visibility = VIS_CLI_TOOLS)
 
 rust_library(
     name = "dx_diff",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_diff",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/path:dx_path"],
 )
 
 rust_test(
     name = "dx_diff_test",
-    size = "small",
     crate = ":dx_diff",
     deps = all_crate_deps(
         normal = True,
@@ -34,11 +26,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

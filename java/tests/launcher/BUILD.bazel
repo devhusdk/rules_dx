@@ -31,10 +31,7 @@ source_launcher_binary(
 
 rust_test(
     name = "launcher_test",
-    size = "small",
     srcs = ["launcher_test.rs"],
-    crate_name = "launcher_test",
-    crate_root = "launcher_test.rs",
     data = [":source_launcher_app"],
     env = {"LAUNCHER_APP": "$(rootpath :source_launcher_app)"},
     target_compatible_with = ["@platforms//os:windows"],

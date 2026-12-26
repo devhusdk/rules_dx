@@ -75,13 +75,9 @@ func (m moduleFiles) onlyInBinaries(args language.GenerateArgs, rep common.Repor
 	if err != nil || m.hasRoot(args, name) {
 		return nil
 	}
-	if args.File != nil {
-		for _, r := range args.File.Rules {
-			if r.Kind() == BinaryKind {
-				mains = append(mains, common.LocalSources(args.File, r, "srcs")...)
-			}
-		}
-	}
+	mains = slices.AppendSeq(mains, maps.Keys(common.FileOwners(args, zigKinds).Where(func(o common.Owner) bool {
+		return o.Ours() && o.Kind == BinaryKind && o.Attr == "srcs"
+	})))
 	only := m.reach(mains...)
 	var others []string
 	for file := range m {

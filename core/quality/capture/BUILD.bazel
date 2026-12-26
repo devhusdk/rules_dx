@@ -3,7 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -11,7 +10,6 @@ rust_library(
     name = "capture_lib",
     srcs = ["src/lib.rs"],
     crate_name = "capture",
-    crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = ["//core/quality/host:dx_host"],
 )
@@ -19,35 +17,27 @@ rust_library(
 rust_binary(
     name = "capture",
     srcs = ["src/main.rs"],
-    crate_name = "capture",
-    crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
-    deps = [":capture_lib"],
-)
-
-subcommand_test(
-    name = "capture_subcommand_test",
-    binary = ":capture",
-    subcommand = "capture",
+    deps = [
+        ":capture_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_binary(
     name = "fake_tool",
     testonly = True,
     srcs = ["tests/fake_tool.rs"],
-    crate_root = "tests/fake_tool.rs",
 )
 
 rust_test(
     name = "capture_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
     ],
     coverage_lib = ":capture_lib",
     crate_name = "capture",
-    crate_root = "src/lib.rs",
     data = [":fake_tool"],
     env = {"FAKE_TOOL": "$(rlocationpath :fake_tool)"},
     deps = [
@@ -62,6 +52,7 @@ crate_allowlist_test(
     allowed = [
         "capture",
         "dx_host",
+        "dx_subcommand",
     ],
     required = ["capture"],
     target_under_test = ":capture",

@@ -1,21 +1,62 @@
-# gazelle:ignore
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-load("//cli/lock:lock_tool.bzl", "lock_tool")
-
-lock_tool(
-    name = "ruby_lock",
+rust_library(
+    name = "ruby_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
     compile_data = ["//ruby:pins.json"],
-    test_deps = [
-        "//cli/archive:dx_archive",
-        "//cli/archive:dx_archive_testing",
-        "//cli/digest:dx_digest",
-        "@dx_crates//serde_json",
-    ],
+    crate_name = "ruby_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/lock:dx_lock",
         "//cli/lockfiles:dx_lockfiles",
         "@dx_crates//serde_json",
     ],
 )
+
+rust_binary(
+    name = "ruby_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ruby_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "ruby_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    tags = ["block-network"],
+    deps = [
+        ":ruby_lock_lib",
+        "//cli/archive:dx_archive",
+        "//cli/archive/testing:dx_archive_testing",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

@@ -1,7 +1,8 @@
 """PHP real quality aspects."""
 
 load("//core:rlocation.bzl", "external_path")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//php/private:providers.bzl", "PhpInfo")
 
@@ -21,8 +22,8 @@ TOOLS = {
 }
 
 _PHPSTAN_ATTRS = {
-    "_phpstan_deprecation_rules": attr.label(default = "@dx_phpstan_deprecation_rules//:files", cfg = "exec", doc = "The pinned phpstan-deprecation-rules whose classes the shipped config registers."),
-    "_phpstan_strict_rules": attr.label(default = "@dx_phpstan_strict_rules//:files", cfg = "exec", doc = "The pinned phpstan-strict-rules whose classes the shipped config registers."),
+    "_phpstan_deprecation_rules": helper_attr("phpstan_deprecation_rules"),
+    "_phpstan_strict_rules": helper_attr("phpstan_strict_rules"),
 }
 
 SHARD_SPECS = {
@@ -41,14 +42,14 @@ def _phpstan_pkg_line(f):
 
 def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
     if PhpInfo not in target:
-        return without(resolved, "phpstan")
+        return without(resolved, "phpstan", LISTED_ONLY)
 
     info = target[PhpInfo]
     tool_files = []
     inputs = []
-    for f in ctx.files._phpstan_deprecation_rules:
+    for f in helper_target(ctx.attr._phpstan_deprecation_rules).files.to_list():
         stage(tool_files, inputs, "vendor/phpstan/phpstan-deprecation-rules/" + f.short_path.split("/", 2)[2], f)
-    for f in ctx.files._phpstan_strict_rules:
+    for f in helper_target(ctx.attr._phpstan_strict_rules).files.to_list():
         stage(tool_files, inputs, "vendor/phpstan/phpstan-strict-rules/" + f.short_path.split("/", 2)[2], f)
     return real_context(
         tool_files = tool_files,

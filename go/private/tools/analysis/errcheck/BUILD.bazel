@@ -20,7 +20,6 @@ go_library(
 
 go_test(
     name = "errcheck_test",
-    size = "small",
     srcs = [
         "errcheck_test.go",
         "main_test.go",

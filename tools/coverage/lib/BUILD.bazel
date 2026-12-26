@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "shell_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,9 +13,7 @@ exports_files(
 
 rust_test(
     name = "runfile_test",
-    size = "small",
     srcs = ["runfile_test.rs"],
-    crate_root = "runfile_test.rs",
     data = [
         "runfile.sh",
         "//tools/coverage/kcov:kcov_launcher",
@@ -37,14 +36,10 @@ real_source_target(
     tags = ["corpus"],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "runfile.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
     ],
 )
 

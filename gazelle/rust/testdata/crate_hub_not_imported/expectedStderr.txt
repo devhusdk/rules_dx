@@ -1,0 +1,2 @@
+Generation failed:
+rust: //scripts: import "serde": MODULE.bazel declares the crate hub "dx_crates" but does not import it; add "dx_crates" to a use_repo call

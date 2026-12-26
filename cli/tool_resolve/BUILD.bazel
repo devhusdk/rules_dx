@@ -1,12 +1,9 @@
 load("@dx_crates//dx_tool_resolve:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//rust:defs.bzl", "rust_test")
-load("//cli:rust.bzl", "rust_library")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
-
-exports_files(["Cargo.toml"])
 
 rust_library(
     name = "dx_tool_resolve",
@@ -14,18 +11,16 @@ rust_library(
         "src/cli.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_tool_resolve",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/error:dx_error",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
 rust_test(
     name = "dx_tool_resolve_test",
-    size = "small",
     srcs = [
         "src/cli.rs",
         "src/cli_tests.rs",
@@ -34,7 +29,6 @@ rust_test(
     ],
     coverage_lib = ":dx_tool_resolve",
     crate_name = "dx_tool_resolve",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -43,6 +37,7 @@ rust_test(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -51,13 +46,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

@@ -1,27 +1,78 @@
-# gazelle:ignore
-
 load("@dx_crates//nuget_lock:data.bzl", "all_crate_deps")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "DOTNET_VERSION")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
+rust_library(
+    name = "csharp_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "csharp_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/archive:dx_archive",
+        "//cli/digest:dx_digest",
+        "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
+    ],
+)
+
+rust_binary(
     name = "csharp_lock",
-    all_crate_deps = all_crate_deps,
-    launcher_compatible_with = platform_constraints("linux_x86_64"),
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":csharp_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
     path_args = {
         "--dotnet": "@dotnet_sdk." + DOTNET_VERSION + "_x86_64-unknown-linux-gnu//:runtime",
         "--paket": "@dx_paket//file",
     },
-    test_deps = ["//cli/archive:dx_archive_testing"],
-    test_files = {
-        "ALPHA": "testdata/alpha.core.1.2.0.nupkg",
-        "BETA": "testdata/beta.2.0.0.nupkg",
-        "GOLDEN": "testdata/golden.lock.json",
+    subcommand = "csharp_lock",
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/alpha.core.1.2.0.nupkg",
+        "testdata/beta.2.0.0.nupkg",
+        "testdata/golden.lock.json",
+    ],
+    env = {
+        "ALPHA": "$(rootpath testdata/alpha.core.1.2.0.nupkg)",
+        "BETA": "$(rootpath testdata/beta.2.0.0.nupkg)",
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
     },
-    deps = [
-        "//cli/archive:dx_archive",
-        "//cli/digest:dx_digest",
-        "//cli/lockfiles:dx_lockfiles",
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":csharp_lock_lib",
+        "//cli/archive/testing:dx_archive_testing",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
     ],
 )
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

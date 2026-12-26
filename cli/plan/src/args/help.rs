@@ -68,7 +68,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
     ),
     (Command::Check, &["check", "check --apply"]),
     (Command::Clean, &["clean", "clean --bazel"]),
-    (Command::Lock, &["lock", "lock --check --output json"]),
+    (Command::Lock, &["lock", "lock --apply"]),
     (Command::Update, &["update --outdated", "update --apply"]),
     (Command::Sync, &["sync", "sync //proto:api"]),
     (
@@ -243,7 +243,7 @@ fn render_env_help() -> String {
 
 pub(crate) fn exit_codes(command: Command) -> String {
     if command == Command::Watch {
-        return "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM.".to_owned();
+        return "Exit codes: 2 usage errors, not watchable, or CI=true; 36 infrastructure failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM.".to_owned();
     }
     let failure = if matches!(
         command,
@@ -253,20 +253,11 @@ pub(crate) fn exit_codes(command: Command) -> String {
     } else {
         "1 operational failures"
     };
-    let infrastructure = if runs_tests(command) {
-        "3 failed tests (Bazel's code) and infrastructure failures such as a host I/O error"
-    } else {
-        "3 infrastructure failures such as a host I/O error"
-    };
-    let mut codes = vec![
-        "0 success",
-        "2 usage/scope/owner errors",
-        failure,
-        infrastructure,
-    ];
-    if matches!(command, Command::Coverage | Command::Test) {
-        codes.push("4 no tests in the scope you named (Bazel's code)");
+    let mut codes = vec!["0 success", "2 usage/scope/owner errors", failure];
+    if runs_tests(command) {
+        codes.extend(["3 failed tests", "4 no tests in the scope you named"]);
     }
+    codes.push("36 infrastructure failures such as a host I/O error");
     if keeps_bazel_code(command) {
         codes.push("Bazel failures preserve Bazel's code");
     }

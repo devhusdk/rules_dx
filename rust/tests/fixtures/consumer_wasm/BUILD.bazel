@@ -1,4 +1,4 @@
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_dx//tools/testing:hello_output.bzl", "dx_hello_output_test")
 load(":acquisition.bzl", "consumer_acquisition_tests")
@@ -7,11 +7,6 @@ package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
-
-exports_files([
-    "src/lib.rs",
-    "src/main.rs",
-])
 
 rust_library(
     name = "consumer_wasm_lib",
@@ -41,17 +36,16 @@ dx_hello_output_test(
     expected = "Hello from an opt-in wasm consumer",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "acquisition.bzl",
-    ],
-    tags = ["corpus"],
-)
-
 consumer_acquisition_tests(
     name = "acquisition",
     binary = ":consumer_wasm",
     lib = ":consumer_wasm_lib",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "acquisition.bzl",
+    ],
 )

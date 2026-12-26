@@ -8,8 +8,6 @@ package(default_visibility = VIS_QUALITY + ["//cli/cli:__pkg__"])
 rust_library(
     name = "quality_worker",
     srcs = ["src/lib.rs"],
-    crate_name = "quality_worker",
-    crate_root = "src/lib.rs",
     deps = [
         "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
@@ -18,14 +16,12 @@ rust_library(
 
 rust_test(
     name = "quality_worker_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
     ],
     coverage_lib = ":quality_worker",
     crate_name = "quality_worker",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/tool_sys:dx_tool_sys",

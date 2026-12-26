@@ -13,17 +13,23 @@ load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//java/private/toolchain/hub:versions.bzl", "DX_LANGUAGE_VERSIONS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":exec_java_runtime.bzl", "exec_java_runtime")
-load(":java_toolchain_tests.bzl", "java_class_files_test", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test", "jdk_without_jmods_test", "patched_jar_runtime_test")
+load(":java_toolchain_tests.bzl", "java_class_files_test", "java_coverage_sandboxing_test", "java_lint_test", "java_multiplex_sandboxing_test", "jdk_without_jmods_test", "patched_jar_runtime_test")
 load(":patched_jar.bzl", "patched_jar")
 
 package_group(
     name = "own",
-    packages = ["//..."],
+    packages = [
+        "-//java/tests/fixtures/java_warnings",
+        "//...",
+    ],
 )
 
 java_package_configuration(
     name = "warnings_as_errors",
-    javacopts = ["-Werror"],
+    javacopts = [
+        "-Xlint:all",
+        "-Werror",
+    ],
     packages = [":own"],
 )
 
@@ -126,6 +132,19 @@ _BOOTCLASSPATHS = {
         "macos_arm64": "macos_aarch64",
         "macos_x86_64": "macos",
         "windows_x86_64": "win",
+    }.items()
+]
+
+[
+    java_lint_test(
+        name = "lint_%s_test" % name,
+        size = "small",
+        strict = strict,
+        target_under_test = target,
+    )
+    for name, (target, strict) in {
+        "dependency": ("@protobuf//java/core", False),
+        "own": ("//java/private/junit:empty_discovery", True),
     }.items()
 ]
 

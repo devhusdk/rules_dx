@@ -1,71 +1,50 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "terraform",
-  "title": "Terraform",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [
-    "*.tf"
-  ],
-  "lockfiles": [
-    "terraform.lock.json",
-    ".terraform.lock.hcl"
-  ],
-  "setup": {
-    "hubs": [
-      {
-        "ecosystem": "terraform",
-        "manifest": "*.tf",
-        "lock": "terraform.lock.json",
-        "state": ".terraform.lock.hcl",
-        "sources": [
-          "*.tf.json"
-        ],
-        "extension": "@rules_dx//terraform:extensions.bzl",
-        "tag": "lock",
-        "hub": "dx_terraform_providers",
-        "resolver": "@rules_dx//terraform/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "tools": [
-    "terraform",
-    "tflint",
-    "trivy_config"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "limits": {
-    "terraform_provider": {
-      "title": "This Terraform provider",
-      "reason": "the Terraform lock file has no archive of the provider for this platform"
-    }
-  },
-  "pins": [],
-  "quality": {
-    "bzl": "terraform/private/quality:terraform.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "tflint",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".tf",
-      ".tfvars"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "terraform",
+	"title": "Terraform",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": ["*.tf"],
+	"lockfiles": ["terraform.lock.json", ".terraform.lock.hcl"],
+	"setup": {
+		"hubs": [
+			{
+				"ecosystem": "terraform",
+				"manifest": "*.tf",
+				"lock": "terraform.lock.json",
+				"state": ".terraform.lock.hcl",
+				"sources": ["*.tf.json"],
+				"extension": "@rules_dx//terraform:extensions.bzl",
+				"tag": "lock",
+				"hub": "dx_terraform_providers",
+				"resolver": "@rules_dx//terraform/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"tools": ["terraform", "tflint", "trivy_config"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"limits": {
+		"terraform_provider": {
+			"title": "This Terraform provider",
+			"reason": "the Terraform lock file has no archive of the provider for this platform"
+		}
+	},
+	"pins": [],
+	"quality": {
+		"bzl": "terraform/private/quality:terraform.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["tflint", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".tf", ".tfvars"],
+		"capabilities": ["format", "lint", "typecheck"]
+	}
 }

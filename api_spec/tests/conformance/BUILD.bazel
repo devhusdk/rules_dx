@@ -1,42 +1,50 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("//api_spec:defs.bzl", "api_spec_library")
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
-proto_library(
-    name = "conformance",
-    srcs = ["proto/conformance/v1/greet.proto"],
-    strip_import_prefix = "proto",
-)
-
-proto_library(
-    name = "lint_dirty",
-    srcs = ["proto/dirty/lint_dirty.proto"],
-    strip_import_prefix = "proto",
-    tags = ["manual"],
-)
-
-proto_library(
-    name = "format_dirty",
-    srcs = ["proto/conformance/v1/format_dirty.proto"],
-    strip_import_prefix = "proto",
-    tags = ["manual"],
-)
-
 api_spec_library(
-    name = "spec_clean",
+    name = "conformance",
     srcs = ["spec/clean.yaml"],
 )
 
 api_spec_library(
-    name = "spec_lint_dirty",
+    name = "lint_dirty",
     srcs = ["spec/lint_dirty.yaml"],
     tags = ["manual"],
+)
+
+api_spec_library(
+    name = "format_dirty",
+    srcs = ["spec/format_dirty.yaml"],
+    tags = ["manual"],
+)
+
+json_library(
+    name = "typecheck_dirty_schema",
+    srcs = ["spec/typecheck_dirty.schema.json"],
+)
+
+api_spec_library(
+    name = "typecheck_dirty",
+    srcs = ["spec/typecheck_dirty.yaml"],
+    schemas = ["spec/typecheck_dirty.schema.json"],
+    tags = ["manual"],
+)
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = [
+        "api_spec",
+        "api_spec_ref",
+    ],
+    owner = "conformance",
 )
 
 dx_conformance_suite(
@@ -63,12 +71,21 @@ dx_conformance_suite(
     quality = {
         "clean": ":conformance",
         "format_dirty": ":format_dirty",
-        "format_source": "proto/conformance/v1/format_dirty.proto",
+        "format_source": "spec/format_dirty.yaml",
         "lint_dirty": ":lint_dirty",
-        "lint_line": 3,
-        "lint_rule": "PACKAGE_DIRECTORY_MATCH",
-        "lint_source": "proto/dirty/lint_dirty.proto",
+        "lint_line": 16,
+        "lint_rule": "operation-summary",
+        "lint_source": "spec/lint_dirty.yaml",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "api_spec",
+    line = 5,
+    rule = "schema-mismatch",
+    source = "spec/typecheck_dirty.yaml",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

@@ -3,6 +3,7 @@ use std::path::Path;
 use dx_adopt::SourceTree;
 use dx_process::Scope;
 
+use super::classify::FileScope;
 use super::{
     PackageCache, QueryRunner, ResolveError, ResolvedScope, classify_generate_scopes,
     classify_scopes, exclude, files_graph, run_label_query_file, tests_for_owners,
@@ -139,6 +140,21 @@ fn expand(
     startup_options: &[String],
     wanted: FileTargets,
 ) -> Result<ResolvedScope, ResolveError> {
+    expand_files(scopes, workspace, |files| {
+        let (graph, file_owners) = files_graph(files, workspace, runner, startup_options)?;
+        Ok(match wanted {
+            FileTargets::Checked => graph.without_forwarded(graph.with_source_users(file_owners)),
+            FileTargets::Owners => graph.without_forwarded(file_owners),
+            FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
+        })
+    })
+}
+
+pub(super) fn expand_files<E: From<ResolveError>>(
+    scopes: &[String],
+    workspace: &Path,
+    targets_of: impl FnOnce(&[FileScope]) -> Result<Vec<String>, E>,
+) -> Result<ResolvedScope, E> {
     if scopes.is_empty() {
         return Ok(whole_repo());
     }
@@ -149,13 +165,7 @@ fn expand(
     }
     let mut targets = classified.labels;
     if !classified.files.is_empty() {
-        let (graph, file_owners) =
-            files_graph(&classified.files, workspace, runner, startup_options)?;
-        targets.extend(match wanted {
-            FileTargets::Checked => graph.without_forwarded(graph.with_source_users(file_owners)),
-            FileTargets::Owners => graph.without_forwarded(file_owners),
-            FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
-        });
+        targets.extend(targets_of(&classified.files)?);
     }
     targets.extend(classified.patterns);
     targets.sort();

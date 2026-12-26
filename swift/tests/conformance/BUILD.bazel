@@ -1,7 +1,7 @@
 load("@rules_swift//swift:swift_library.bzl", upstream_swift_library = "swift_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
 # gazelle:exclude LintDirty.swift
 # gazelle:exclude FormatDirty.swift
@@ -78,7 +78,6 @@ swift_binary(
 
 swift_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["PassTest.swift"],
     tags = ["manual"],
     deps = [":conformance"],
@@ -86,7 +85,6 @@ swift_test(
 
 swift_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["FailTest.swift"],
     tags = ["manual"],
     deps = [":conformance"],
@@ -94,7 +92,6 @@ swift_test(
 
 swift_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["EmptyTest.swift"],
     tags = ["manual"],
 )
@@ -148,6 +145,24 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+dx_lint_error_test(
+    name = "check_target_swiftlint_error_test",
+    lang = "swift",
+    line = 6,
+    rule = "identical_operands",
+    source = "LintDirty.swift",
+    target = ":lint_dirty.lint",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "swift",
+    line = 3,
+    rule = "",
+    source = "TypeDirty.swift",
+    target = ":type_dirty.typecheck",
 )
 
 real_source_target(

@@ -1,10 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_escript_headers", "elixir_test")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -35,7 +38,6 @@ elixir_app(
     testonly = True,
     srcs = ["quality/lint_dirty.ex"],
     app_description = "Conformance lint fixture.",
-    app_name = "lint_dirty",
     app_version = "1.0.0",
     tags = ["manual"],
 )
@@ -45,9 +47,32 @@ elixir_app(
     testonly = True,
     srcs = ["quality/format_dirty.ex"],
     app_description = "Conformance format fixture.",
-    app_name = "format_dirty",
     app_version = "1.0.0",
     tags = ["manual"],
+)
+
+elixir_library(
+    name = "loose_dirty",
+    testonly = True,
+    srcs = [
+        "loose/.formatter.exs",
+        "loose/config/config.exs",
+        "loose/mix.exs",
+    ],
+    tags = ["manual"],
+)
+
+alias(
+    name = "loose_dirty_format",
+    actual = ":loose_dirty.format",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+elixir_library(
+    name = "loose",
+    testonly = True,
+    srcs = ["test_helper.exs"],
 )
 
 elixir_escript_archive(
@@ -55,13 +80,12 @@ elixir_escript_archive(
     testonly = True,
     app = ":hello_app",
     data = ["data.txt"],
-    headers = elixir_escript_headers("Hello"),
+    main_module = "Hello",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
 elixir_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = [
         "pass_test.exs",
         "test_helper.exs",
@@ -73,7 +97,6 @@ elixir_test(
 
 elixir_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = [
         "fail_test.exs",
         "test_helper.exs",
@@ -85,13 +108,29 @@ elixir_test(
 
 elixir_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = [
         "empty_test.exs",
         "test_helper.exs",
     ],
     tags = ["manual"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+elixir_test(
+    name = "halting_subject_test",
+    srcs = [
+        "halting_test.exs",
+        "test_helper.exs",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+dx_conformance_fail_test(
+    name = "halting_test",
+    subject = ":halting_subject_test",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    text = "stopped before ExUnit finished.",
 )
 
 elixir_app(
@@ -108,7 +147,44 @@ elixir_escript_archive(
     name = "lock_hello",
     testonly = True,
     app = ":lock_hello_app",
-    headers = elixir_escript_headers("LockHello"),
+    main_module = "LockHello",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+elixir_app(
+    name = "typecheck_dirty",
+    testonly = True,
+    srcs = ["quality/typecheck_dirty.ex"],
+    app_description = "Conformance typecheck fixture.",
+    app_version = "1.0.0",
+    tags = ["manual"],
+)
+
+elixir_app(
+    name = "old_os",
+    testonly = True,
+    srcs = ["lib/greet.ex"],
+    app_version = "1.0.0",
+    min_os = {"macos": "15.0"},
+)
+
+elixir_app(
+    name = "no_lint",
+    testonly = True,
+    srcs = ["lib/greet.ex"],
+    app_version = "1.0.0",
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+elixir_escript_archive(
+    name = "source_escript",
+    testonly = True,
+    srcs = ["escript/escript_greet.erl"],
+    app = ":hello_app",
+    main_module = "Hello",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
@@ -118,6 +194,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.ex",
     cross_runfile = "escript",
+    cross_runfile_platforms = EMULATED_BY,
     empty = {
         "subject": ":empty_subject_test",
         "text": "the suite executed no tests",
@@ -167,6 +244,60 @@ rebuilt_identical_test(
     given_toolchains = ["coreutils"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
     targets = [":hello_upstream"],
+)
+
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": [],
+            "lint": [],
+            "typecheck": [],
+        },
+        owner = owner,
+        target = target,
+    )
+    for owner, target in [
+        ("greet_app", "greet_app"),
+        ("old_os", "old_os_min_os"),
+        ("pass_subject_test", "pass_subject_test"),
+        ("source_escript", "source_escript"),
+    ]
+]
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["elixir"],
+    owner = "greet_app",
+)
+
+check_tools_tests(
+    name = "escript_own_checks",
+    only_classes = ["erlang"],
+    owner = "source_escript",
+)
+
+starlark_test(
+    name = "no_lint_checks",
+    size = "small",
+    checks = [expect_equal(
+        "a no-lint owner has the other check targets",
+        declared_check_kinds("no_lint"),
+        [
+            "format",
+            "typecheck",
+        ],
+    )],
+    mode = "load",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "elixir",
+    line = 4,
+    rule = "invalid_contract",
+    source = "quality/typecheck_dirty.ex",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

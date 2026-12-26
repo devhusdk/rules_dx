@@ -1,9 +1,10 @@
 use crate::rustc_stderr::ActionDiagnostic;
+use dx_tool_sys::text::plain_stderr;
 
 #[inline]
 #[must_use]
 pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
-    String::from_utf8_lossy(stderr)
+    plain_stderr(stderr)
         .lines()
         .filter_map(|line| colon_form(line).or_else(|| paren_form(line)))
         .collect()
@@ -127,6 +128,15 @@ mod tests {
         assert_eq!(found.file.as_deref(), Some("src/a.c"));
         assert_eq!((found.line, found.column), (Some(3), Some(5)));
         assert_eq!(found.message, "'x' undeclared (first use in this function)");
+    }
+
+    #[test]
+    fn a_coloured_clang_error_reads_like_a_plain_one() {
+        let coloured = "\u{1b}[1msrc/a.c:3:5: \u{1b}[0m\u{1b}[0;1;31merror: \u{1b}[0m\u{1b}[1muse of undeclared identifier 'x'\u{1b}[0m\n";
+        assert_eq!(
+            one(coloured),
+            one("src/a.c:3:5: error: use of undeclared identifier 'x'\n")
+        );
     }
 
     #[test]

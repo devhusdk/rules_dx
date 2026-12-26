@@ -11,6 +11,7 @@ load(":cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load(":exec_alias_hub.bzl", "exec_alias_hub")
 load(":fetch.bzl", "output_error")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
+load(":module_tags.bzl", "root_tags")
 load(":pinned_archive.bzl", "ARCHIVE_TYPES", "pinned_archive")
 load(":repo.bzl", "hub_repo")
 
@@ -152,15 +153,12 @@ dx_pins = module_extension(
 def _dx_licenses_impl(mctx):
     ids = []
     tags = []
-    for mod in mctx.modules:
-        if not mod.is_root:
-            continue
-        for tag in mod.tags.accept:
-            unknown = unknown_ids(tag.ids)
-            if unknown:
-                fail("dx_licenses: unknown license id " + ", ".join(unknown) + "; the ids are " + ", ".join(LICENSE_IDS))
-            ids.extend([name for name in tag.ids if name not in ids])
-            tags.append(tag)
+    for tag in root_tags(mctx.modules, "accept"):
+        unknown = unknown_ids(tag.ids)
+        if unknown:
+            fail("dx_licenses: unknown license id " + ", ".join(unknown) + "; the ids are " + ", ".join(LICENSE_IDS))
+        ids.extend([name for name in tag.ids if name not in ids])
+        tags.append(tag)
     terms = json.decode(mctx.read(Label(TERMS_LABEL)))
     errors = terms_errors(terms, tags)
     if errors:

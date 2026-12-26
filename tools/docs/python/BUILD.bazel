@@ -1,21 +1,15 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
+
+# gazelle:exclude fixture
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
-exports_files(
-    ["defs.bzl"],
-    visibility = VIS_TOOLS,
-)
-
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         "//tools/docs/python/fixture:mylib_docs",
         "//tools/docs/python/fixture:npylib_docs",

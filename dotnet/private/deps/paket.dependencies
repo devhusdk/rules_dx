@@ -17,6 +17,11 @@ nuget BenchmarkDotNet 0.15.8
 nuget Pragmastat = 3.2.4
 nuget SharpFuzz 2.3.0
 nuget SharpFuzz.CommandLine 2.3.0
+nuget NUnit 5.0.0
+nuget NUnitLite 5.0.0
+nuget xunit.assert 2.9.3
+nuget xunit.core 2.9.3
+nuget xunit.runner.utility 2.9.3
 
 group fsharplint
 source https://api.nuget.org/v3/index.json

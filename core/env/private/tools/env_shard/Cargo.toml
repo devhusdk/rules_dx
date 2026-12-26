@@ -8,5 +8,9 @@ edition = "2024"
 name = "env_shard"
 path = "src/lib.rs"
 
+[[bin]]
+name = "env_shard_writer"
+path = "src/main.rs"
+
 [dependencies]
 thiserror = "2"

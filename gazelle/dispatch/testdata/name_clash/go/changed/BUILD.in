@@ -1,0 +1,8 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "changed",
+    srcs = ["main.go"],
+    importpath = "example.com/name_clash/go/changed",
+    visibility = ["//visibility:public"],
+)

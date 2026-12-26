@@ -54,6 +54,19 @@ pub fn graph_rule_of_kind(name: &str, kind: &str, inputs: &[&str], tags: &[&str]
 
 #[must_use]
 #[inline]
+pub fn graph_rule_from(name: &str, class_key: &str, inputs: &[&str]) -> String {
+    let class = class_key.rsplit('%').next().unwrap_or_default();
+    serde_json::json!({"type": "RULE", "rule": {
+        "name": name,
+        "ruleClass": class,
+        "ruleClassKey": class_key,
+        "ruleInput": inputs,
+    }})
+    .to_string()
+}
+
+#[must_use]
+#[inline]
 pub fn graph_rule_with_aspect(
     name: &str,
     inputs: &[&str],

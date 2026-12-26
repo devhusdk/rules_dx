@@ -2,22 +2,15 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
 load("//android/private/packaging:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check_selection", "android_sign")
-load("//core:failure_test.bzl", "failure_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library", "xml_library")
+load("//core:failure_test.bzl", "failure_tests")
+load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":defs_tests.bzl", "android_ops_tests", "ndk_level_tests")
 load(":platforms_tests.bzl", "android_platform_tests")
 load(":rotation_tests.bzl", "keystore_properties_test")
 load(":toolchain_tests.bzl", "android_metadata_tests", "android_packaging_tests", "android_toolchain_tests")
-
-exports_files(
-    [
-        "aar_import_tests.bzl",
-        "ndk_runtime_libs_tests.bzl",
-    ],
-    visibility = ["//:__pkg__"],
-)
 
 build_test(
     name = "androidsdk_build_test",
@@ -47,7 +40,7 @@ rust_test(
     crate_root = "ops_test.rs",
     deps = [
         "//android/private/packaging/ops",
-        "//cli/archive:dx_archive_testing",
+        "//cli/archive/testing:dx_archive_testing",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
@@ -124,11 +117,37 @@ android_apk(
     deps = [],
 )
 
-failure_test(
-    name = "bad_app_id_test",
-    size = "small",
-    expected_failure_substring = "needs at least two dot-separated parts",
-    target = ":bad_app_id_manifest",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "aab_scheme_sign_test": (":aab_scheme_sign_selection", "schemes and min_sdk apply to APKs only"),
+        "apk_platforms_check_test": (":apk_platforms_check_selection", "apply to App Bundles only"),
+        "apk_set_bad_spec_test": (":apk_set_bad_spec", "device_spec names 0 json files, want exactly one"),
+        "application_id_value_test": (":application_id_value", "set applicationId with app_id, not in manifest_values"),
+        "bad_abi_aab_check_test": (":bad_abi_aab_check_selection", "//android:mips' is unknown"),
+        "bad_abi_aab_file_test": (":bad_abi_aab_file", "//android:mips' is unknown"),
+        "bad_abi_test": (":bad_abi", "//android:mips' is unknown"),
+        "bad_abis_test": (":bad_abis", "platforms must name at least one ABI"),
+        "bad_activity_test": (":bad_activity_manifest", "activity must not be empty"),
+        "bad_api_test": (":bad_api_manifest", "min_os android 29 is below 31"),
+        "bad_app_id_test": (":bad_app_id_manifest", "needs at least two dot-separated parts"),
+        "bad_dup_abis_test": (":bad_dup_abis", "platforms holds duplicates"),
+        "bad_resource_aab_check_test": (":bad_resource_aab_check_selection", "resource 'app_name' must be type/name"),
+        "bad_scheme_sign_test": (":bad_scheme_sign_selection", "scheme 'v9' is unknown"),
+        "bad_start_app_test": (":bad_start_app_selection", "needs at least two dot-separated parts"),
+        "bad_version_test": (":bad_version", "version_code 0 must be positive"),
+        "dropped_by_manifest_test": (":dropped_by_manifest", "activity, permissions, version_code, version_name cannot be set with manifest"),
+        "install_both_test": (":install_both_selection", "install takes exactly one of apk or apk_set"),
+        "install_none_test": (":install_none_selection", "install takes exactly one of apk or apk_set"),
+        "install_not_set_test": (":install_not_set_apk_set", "is not an android_apk_set"),
+        "json_sign_test": (":json_sign_selection", "built 0 .apk/.aab files, want exactly one"),
+        "low_sdk_sign_test": (":low_sdk_sign_selection", "min_sdk 21 is below 31"),
+        "multiline_activity_start_test": (":multiline_activity_start_selection", "activity must be one line"),
+        "no_serial_install_test": (":no_serial_install_selection", "serial names the target device"),
+        "no_serial_log_test": (":no_serial_log_selection", "serial names the target device"),
+        "no_serial_start_test": (":no_serial_start_selection", "serial names the target device"),
+        "v4_only_sign_test": (":v4_only_sign_selection", "v4 needs v2 or v3"),
+    },
 )
 
 android_apk(
@@ -139,20 +158,6 @@ android_apk(
     deps = [],
 )
 
-failure_test(
-    name = "bad_abi_test",
-    size = "small",
-    expected_failure_substring = "//android:mips' is unknown",
-    target = ":bad_abi",
-)
-
-failure_test(
-    name = "bad_abi_aab_file_test",
-    size = "small",
-    expected_failure_substring = "//android:mips' is unknown",
-    target = ":bad_abi_aab_file",
-)
-
 android_apk(
     name = "bad_api",
     app_id = "com.example.app",
@@ -161,26 +166,12 @@ android_apk(
     deps = [],
 )
 
-failure_test(
-    name = "bad_api_test",
-    size = "small",
-    expected_failure_substring = "min_os android 29 is below 31",
-    target = ":bad_api_manifest",
-)
-
 android_apk(
     name = "bad_version",
     app_id = "com.example.app",
     tags = ["manual"],
     version_code = 0,
     deps = [],
-)
-
-failure_test(
-    name = "bad_version_test",
-    size = "small",
-    expected_failure_substring = "version_code 0 must be positive",
-    target = ":bad_version",
 )
 
 android_apk(
@@ -202,20 +193,6 @@ android_apk(
     deps = [],
 )
 
-failure_test(
-    name = "bad_dup_abis_test",
-    size = "small",
-    expected_failure_substring = "platforms holds duplicates",
-    target = ":bad_dup_abis",
-)
-
-failure_test(
-    name = "bad_abis_test",
-    size = "small",
-    expected_failure_substring = "platforms must name at least one ABI",
-    target = ":bad_abis",
-)
-
 android_apk(
     name = "bad_activity",
     activity = "",
@@ -224,11 +201,38 @@ android_apk(
     deps = [],
 )
 
-failure_test(
-    name = "bad_activity_test",
-    size = "small",
-    expected_failure_substring = "activity must not be empty",
-    target = ":bad_activity_manifest",
+android_apk(
+    name = "dropped_by_manifest",
+    activity = "com.example.app.App",
+    app_id = "com.example.app",
+    manifest = "own/AndroidManifest.xml",
+    permissions = ["android.permission.INTERNET"],
+    tags = ["manual"],
+    version_code = 2,
+    version_name = "2.0",
+    deps = [],
+)
+
+android_apk(
+    name = "application_id_value",
+    app_id = "com.example.app",
+    manifest_values = {"applicationId": "com.example.other"},
+    tags = ["manual"],
+    deps = [],
+)
+
+android_apk(
+    name = "own_manifest",
+    app_id = "com.example.app",
+    manifest = "own/AndroidManifest.xml",
+    tags = ["manual"],
+    deps = [],
+)
+
+dx_runner_attr_test(
+    name = "own_manifest_app_id_test",
+    expected = {"manifest_values": {"applicationId": "com.example.app"}},
+    runner = "own_manifest_bin",
 )
 
 android_adb_install(
@@ -237,24 +241,10 @@ android_adb_install(
     serial = "",
 )
 
-failure_test(
-    name = "no_serial_install_test",
-    size = "small",
-    expected_failure_substring = "serial names the target device",
-    target = ":no_serial_install_selection",
-)
-
 android_adb_start(
     name = "bad_start_app",
     app_id = "app",
     serial = "emulator-5554",
-)
-
-failure_test(
-    name = "bad_start_app_test",
-    size = "small",
-    expected_failure_substring = "needs at least two dot-separated parts",
-    target = ":bad_start_app_selection",
 )
 
 android_adb_start(
@@ -263,25 +253,11 @@ android_adb_start(
     serial = "",
 )
 
-failure_test(
-    name = "no_serial_start_test",
-    size = "small",
-    expected_failure_substring = "serial names the target device",
-    target = ":no_serial_start_selection",
-)
-
 android_adb_start(
     name = "multiline_activity_start",
     activity = "android.app.NativeActivity\narg=--op=log",
     app_id = "com.example.app",
     serial = "emulator-5554",
-)
-
-failure_test(
-    name = "multiline_activity_start_test",
-    size = "small",
-    expected_failure_substring = "activity must be one line",
-    target = ":multiline_activity_start_selection",
 )
 
 android_adb_log(
@@ -301,24 +277,10 @@ android_ops_tests(
     launcher = ":emulator_log",
 )
 
-failure_test(
-    name = "no_serial_log_test",
-    size = "small",
-    expected_failure_substring = "serial names the target device",
-    target = ":no_serial_log_selection",
-)
-
 android_sign(
     name = "bad_scheme_sign",
     package = "//android/tests/fixtures/rust_apk:dummy.apk",
     schemes = ["v9"],
-)
-
-failure_test(
-    name = "bad_scheme_sign_test",
-    size = "small",
-    expected_failure_substring = "scheme 'v9' is unknown",
-    target = ":bad_scheme_sign_selection",
 )
 
 android_sign(
@@ -327,24 +289,10 @@ android_sign(
     package = "//android/tests/fixtures/rust_apk:dummy.apk",
 )
 
-failure_test(
-    name = "low_sdk_sign_test",
-    size = "small",
-    expected_failure_substring = "min_sdk 21 is below 31",
-    target = ":low_sdk_sign_selection",
-)
-
 android_sign(
     name = "v4_only_sign",
     package = "//android/tests/fixtures/rust_apk:dummy.apk",
     schemes = ["v4"],
-)
-
-failure_test(
-    name = "v4_only_sign_test",
-    size = "small",
-    expected_failure_substring = "v4 needs v2 or v3",
-    target = ":v4_only_sign_selection",
 )
 
 android_check_selection(
@@ -353,36 +301,15 @@ android_check_selection(
     platforms = ["//android:mips"],
 )
 
-failure_test(
-    name = "bad_abi_aab_check_test",
-    size = "small",
-    expected_failure_substring = "//android:mips' is unknown",
-    target = ":bad_abi_aab_check_selection",
-)
-
 android_check_selection(
     name = "bad_resource_aab_check",
     package = "//android/tests/fixtures/rust_apk:dummy.apk",
     resources = ["app_name"],
 )
 
-failure_test(
-    name = "bad_resource_aab_check_test",
-    size = "small",
-    expected_failure_substring = "resource 'app_name' must be type/name",
-    target = ":bad_resource_aab_check_selection",
-)
-
 android_sign(
     name = "json_sign",
     package = "//android/tests/fixtures/rust_apk:device_x86_64.json",
-)
-
-failure_test(
-    name = "json_sign_test",
-    size = "small",
-    expected_failure_substring = "built 0 .apk/.aab files, want exactly one",
-    target = ":json_sign_selection",
 )
 
 android_sign(
@@ -392,13 +319,6 @@ android_sign(
     schemes = ["v2"],
 )
 
-failure_test(
-    name = "aab_scheme_sign_test",
-    size = "small",
-    expected_failure_substring = "schemes and min_sdk apply to APKs only",
-    target = ":aab_scheme_sign_selection",
-)
-
 android_adb_install(
     name = "install_both",
     apk = "//android/tests/fixtures/rust_apk:dummy.apk",
@@ -406,36 +326,15 @@ android_adb_install(
     serial = "emulator-5554",
 )
 
-failure_test(
-    name = "install_both_test",
-    size = "small",
-    expected_failure_substring = "install takes exactly one of apk or apk_set",
-    target = ":install_both_selection",
-)
-
 android_adb_install(
     name = "install_none",
     serial = "emulator-5554",
-)
-
-failure_test(
-    name = "install_none_test",
-    size = "small",
-    expected_failure_substring = "install takes exactly one of apk or apk_set",
-    target = ":install_none_selection",
 )
 
 android_adb_install(
     name = "install_not_set",
     apk_set = "//android/tests/fixtures/rust_apk:dummy.apk",
     serial = "emulator-5554",
-)
-
-failure_test(
-    name = "install_not_set_test",
-    size = "small",
-    expected_failure_substring = "is not an android_apk_set",
-    target = ":install_not_set_apk_set",
 )
 
 android_apk_set(
@@ -445,36 +344,10 @@ android_apk_set(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "apk_set_bad_spec_test",
-    size = "small",
-    expected_failure_substring = "device_spec names 0 json files, want exactly one",
-    target = ":apk_set_bad_spec",
-)
-
 android_check_selection(
     name = "apk_platforms_check",
     package = "//android/tests/fixtures/rust_apk:dummy.apk",
     resources = ["string/app_name"],
-)
-
-failure_test(
-    name = "apk_platforms_check_test",
-    size = "small",
-    expected_failure_substring = "apply to App Bundles only",
-    target = ":apk_platforms_check_selection",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "platforms_tests.bzl",
-        "rotation_tests.bzl",
-        "toolchain_tests.bzl",
-    ],
-    tags = ["corpus"],
 )
 
 test_suite(
@@ -495,4 +368,23 @@ test_suite(
         "//android/tests/fixtures/native_lib:ndk_link_runtime_libs_test",
         "//android/tests/fixtures/testonly_apk:testonly_targets_analyze",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "aar_import_tests.bzl",
+        "defs_tests.bzl",
+        "ndk_runtime_libs_tests.bzl",
+        "platforms_tests.bzl",
+        "rotation_tests.bzl",
+        "toolchain_tests.bzl",
+    ],
+)
+
+xml_library(
+    name = "xml_files",
+    testonly = True,
+    srcs = ["own/AndroidManifest.xml"],
 )

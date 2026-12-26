@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//python:defs.bzl", "python_library")
 
 # gazelle:exclude site
 
@@ -13,11 +14,10 @@ exports_files(
     visibility = ["//cli/prebuilt:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_python",
+python_library(
+    name = "python_files",
     testonly = True,
-    python_srcs = glob(["site/*.py"]),
-    tags = ["corpus"],
+    srcs = glob(["site/*.py"]),
 )
 
 real_source_target(

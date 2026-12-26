@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
 
 # gazelle:dx_ignore_import powershell Pester
@@ -10,7 +11,6 @@ powershell_binary(
 
 powershell_test(
     name = "greet_test",
-    size = "small",
     srcs = ["Greet.Tests.ps1"],
     data = ["Greet.Describe.ps1"],
     deps = [":greet"],
@@ -29,5 +29,11 @@ powershell_library(
         "Greet.psm1",
         "Private.ps1",
     ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

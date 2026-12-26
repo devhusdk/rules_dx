@@ -1,8 +1,8 @@
 use super::{
-    ActionCounts, ArtifactReader, BTreeMap, Invocation, JunitCase, JunitMessage, NoticeEvent,
-    OutputLocations, OutputMode, Path, PlannedReport, QueryRunner, ReportError, TestCase,
-    TestEvents, TestOutcome, TestResultFile, TestResultRecord, WorkflowVerb, Write, emit_built,
-    notice_event, parse_test_xml, test_result_record,
+    ActionCounts, ArtifactReader, BTreeMap, Foreign, Invocation, JunitCase, JunitMessage,
+    NoticeEvent, OutputLocations, OutputMode, Path, PlannedReport, QueryRunner, ReportError,
+    TestCase, TestEvents, TestOutcome, TestResultFile, TestResultRecord, WorkflowVerb, Write,
+    emit_built, notice_event, parse_test_xml, test_result_record,
 };
 use core::fmt::Write as _;
 use dx_error::notice::NoticeCode;
@@ -61,9 +61,10 @@ pub struct TestReportsRequest<'input> {
     pub bazel_code: i32,
     pub bep: &'input Path,
     pub err: &'input mut dyn Write,
+    pub excluded: &'input [String],
     pub failure_reports: &'input [PlannedReport],
     pub invocation: &'input Invocation,
-    pub joined: bool,
+    pub joined: Option<&'input Foreign>,
     pub out: &'input mut dyn Write,
     pub planned_reports: &'input [PlannedReport],
     pub query_runner: &'input dyn QueryRunner,
@@ -84,6 +85,7 @@ impl std::fmt::Debug for TestReportsRequest<'_> {
             .field("actions", &self.actions)
             .field("bazel_code", &self.bazel_code)
             .field("bep", &self.bep)
+            .field("excluded", &self.excluded)
             .field("failure_reports", &self.failure_reports)
             .field("invocation", &self.invocation)
             .field("joined", &self.joined)
@@ -467,7 +469,7 @@ pub(super) fn account_stream(
             target: summary.label.clone(),
             configuration: summary.configuration.clone(),
             outcome: summary_outcome(status),
-            status: summary.overall_status.clone(),
+            bazel_status: summary.overall_status.clone(),
             ..TestOutcome::default()
         });
     }
@@ -566,7 +568,7 @@ pub(super) fn results_document(
         .into_iter()
         .collect::<Result<Vec<_>, _>>()?;
     let document = serde_json::json!({
-        "record_version": 1i32,
+        "record_version": 2i32,
         "run_id": run_id,
         "exit_code": bazel_code,
         "complete": complete,
@@ -583,7 +585,7 @@ pub(super) fn outcome_for(result: &TestResultRecord, summaries: &Summaries<'_>) 
         target: result.label.clone(),
         configuration: result.configuration.clone(),
         outcome: result_outcome(result.status.as_deref(), summary),
-        status: result.status.clone(),
+        bazel_status: result.status.clone(),
         cached: result.cached,
         run: Some(result.run),
         shard: Some(result.shard),

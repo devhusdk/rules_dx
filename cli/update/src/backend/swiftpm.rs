@@ -13,7 +13,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     request.online()?;
-    request.unfrozen()?;
     let mut command = vec!["package".to_owned(), "update".to_owned()];
     if let Selection::Packages(ref packages) = *selection {
         command.extend(packages.iter().map(|name| swift_identity(name)));
@@ -25,7 +24,11 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
             env: Vec::new(),
         },
         Run {
-            argv: bazel(head, "run", &[resolver(set)?, "--", "--dir", &dir]),
+            argv: bazel(
+                head,
+                "run",
+                &[&resolver(workspace, set)?, "--", "--dir", &dir],
+            ),
             env: Vec::new(),
         },
     ]))
@@ -58,7 +61,7 @@ pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
                     argv: bazel(
                         head,
                         "run",
-                        &[resolver(set)?, "--", "--dir", &dir, "--check"],
+                        &[&resolver(workspace, set)?, "--", "--dir", &dir, "--check"],
                     ),
                     env: Vec::new(),
                 },

@@ -6,7 +6,6 @@ load("//elixir/tests/fixtures/negative:negative_tests.bzl", "elixir_compile_test
 elixir_app(
     name = "base_dep",
     srcs = ["lib/base_dep.ex"],
-    app_name = "base_dep",
     app_version = "1.0.0",
     tags = ["manual"],
 )
@@ -14,7 +13,6 @@ elixir_app(
 elixir_app(
     name = "missing_dep",
     srcs = ["lib/needs_dep.ex"],
-    app_name = "missing_dep",
     app_version = "1.0.0",
     tags = ["manual"],
 )
@@ -22,7 +20,6 @@ elixir_app(
 elixir_app(
     name = "declared_dep",
     srcs = ["lib/needs_dep.ex"],
-    app_name = "declared_dep",
     app_version = "1.0.0",
     tags = ["manual"],
     deps = [":base_dep"],
@@ -31,7 +28,6 @@ elixir_app(
 elixir_app(
     name = "strict",
     srcs = ["lib/unused_variable.ex"],
-    app_name = "strict",
     app_version = "1.0.0",
     tags = ["manual"],
     warnings_as_errors = True,

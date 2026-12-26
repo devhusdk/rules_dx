@@ -1,0 +1,57 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+_SCHEMAS = [
+    "license.schema.json",
+    "security.schema.json",
+]
+
+exports_files(
+    _SCHEMAS,
+    visibility = ["//:__pkg__"],
+)
+
+genrule(
+    name = "schemas",
+    srcs = ["//core/quality/configs/biome:config.json"],
+    outs = ["generated/" + name for name in _SCHEMAS],
+    cmd = "$(execpath //cli/audit:config_schemas) $(RULEDIR)/generated && $(execpath @dx_tools//:biome) format --write --config-path=$(execpath //core/quality/configs/biome:config.json) $(OUTS)",
+    tools = [
+        "//cli/audit:config_schemas",
+        "@dx_tools//:biome",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+write_source_files(
+    name = "update",
+    check_that_out_file_exists = False,
+    files = {name: "generated/" + name for name in _SCHEMAS},
+    visibility = ["//core/modules:__pkg__"],
+)
+
+rust_library(
+    name = "dx_audit_schema",
+    srcs = ["src/lib.rs"],
+    compile_data = _SCHEMAS,
+    deps = ["//cli/path:dx_path"],
+)
+
+rust_test(
+    name = "dx_audit_schema_test",
+    crate = ":dx_audit_schema",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    json_srcs = _SCHEMAS,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

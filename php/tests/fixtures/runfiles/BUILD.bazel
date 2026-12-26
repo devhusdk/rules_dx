@@ -4,7 +4,6 @@ load("//php/tests:coverage_tests.bzl", "php_core_coverage_test", "php_forward_co
 
 php_test(
     name = "runfiles_test",
-    size = "small",
     testonly = True,
     srcs = ["RunfilesTest.php"],
     deps = ["//php:runfiles"],

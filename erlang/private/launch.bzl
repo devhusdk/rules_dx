@@ -4,7 +4,7 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher"
 load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load(":erl_libs.bzl", "erl_libs_roots", "path_join")
-load(":providers.bzl", "ErlangAppInfo")
+load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
 visibility(["//erlang/..."])
 
@@ -56,8 +56,9 @@ def _cover_dir_flags(ctx, apps):
             flags.append("--cover_dir=" + path_join(info.lib_runfiles_root, info.app_name, "ebin"))
     return flags
 
-def erlang_test_launcher(ctx, mode, flags, files, apps, runfiles = []):
-    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags` and `apps` on ERL_LIBS."""
+def erlang_test_launcher(ctx, mode, flags, files, runfiles = []):
+    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags` and the tested apps on ERL_LIBS."""
+    apps = flat_deps([ctx.attr.app] + ctx.attr.deps)
     libs = erl_libs_roots(apps)
     flags = flags + ["--erl_lib=" + root for root in libs.runfiles_roots] + _cover_dir_flags(ctx, apps)
     for flag in flags:
@@ -71,11 +72,12 @@ def erlang_test_launcher(ctx, mode, flags, files, apps, runfiles = []):
     merged = launcher_runfiles.merge(ctx.runfiles(
         files = [runner] + files,
         transitive_files = depset([otp.version_file], transitive = [otp.tree, libs.files]),
-    )).merge_all([tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools] + runfiles)
+    )).merge_all([tool[DefaultInfo].default_runfiles for tool in [ctx.attr.app] + ctx.attr.tools] + runfiles)
     return DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = merged)
 
 ERLANG_TEST_ATTRS = dict(NATIVE_LAUNCHER_ATTRS, **{
-    "compiled_suites": attr.label_list(allow_files = [".beam"], doc = "Compiled test modules; their directories go on the code path."),
+    "app": attr.label(mandatory = True, providers = [ErlangAppInfo], doc = "The application under test, built with the test options."),
+    "compiled_suites": attr.label_list(allow_files = [".beam"], doc = "Compiled test modules."),
     "data": attr.label_list(allow_files = True, doc = "Files the tests read at run time."),
     "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the tests load from ERL_LIBS."),
     "tools": attr.label_list(cfg = "target", doc = "Programs the tests run, with their runfiles."),

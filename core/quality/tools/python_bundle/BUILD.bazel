@@ -1,8 +1,9 @@
 load("@rules_dx//cli/prebuilt:tools.bzl", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name")
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:platform_key.bzl", "only_on")
-load("//python:defs.bzl", "python_test")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bundle.bzl", "python_tool_bundle")
 
@@ -15,16 +16,26 @@ sh_binary(
     srcs = ["build_bundle.sh"],
 )
 
+python_library(
+    name = "pack_bundle",
+    srcs = ["pack_bundle.py"],
+    imports = ["."],
+)
+
+python_binary(
+    name = "pack_bundle_bin",
+    imports = ["."],
+    main = "pack_bundle.py",
+    deps = [":pack_bundle"],
+)
+
 python_test(
     name = "pack_bundle_test",
-    size = "small",
-    srcs = [
-        "pack_bundle.py",
-        "pack_bundle_test.py",
-    ],
+    srcs = ["pack_bundle_test.py"],
     imports = ["."],
     main = "pack_bundle_test.py",
     runner = "plain",
+    deps = [":pack_bundle"],
 )
 
 _UV_PLATFORMS = {
@@ -68,7 +79,6 @@ _PROJECTS = {
 [
     python_test(
         name = "native_wheels_test_" + platform,
-        size = "small",
         srcs = ["native_wheels_test.py"],
         data = [
             "//python:interpreter",
@@ -102,12 +112,6 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_python",
-    python_srcs = ["pack_bundle.py"],
-    tags = ["corpus"],
-)
-
-real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
@@ -116,14 +120,10 @@ real_source_target(
     tags = ["corpus"],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "build_bundle.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
     ],
 )
 

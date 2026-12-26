@@ -33,6 +33,7 @@ type packageJSON struct {
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`
 	DevDependencies map[string]json.RawMessage `json:"devDependencies"`
 	Workspaces      workspaceGlobs             `json:"workspaces"`
+	Bin             packageBins                `json:"bin"`
 	err             error
 }
 
@@ -100,6 +101,7 @@ func JestConfig(c *config.Config, pkg string) string {
 const (
 	RootNodeModules = "//:node_modules"
 	RootPackageJSON = "//:package_json"
+	RootTSConfig    = "//:tsconfig"
 )
 
 type JestSetup struct {
@@ -123,8 +125,6 @@ func NewJestSetup(c *config.Config, pkg string) (*JestSetup, error) {
 }
 
 func (s *JestSetup) Apply(r *rule.Rule) {
-	r.SetAttr("node_modules", RootNodeModules)
-	r.SetAttr("package_json", RootPackageJSON)
 	if s.esm {
 		r.SetAttr("node_options", []string{"--experimental-vm-modules"})
 	}
@@ -138,6 +138,8 @@ func NearestTSConfig(c *config.Config, rel string) string {
 	switch {
 	case !ok:
 		return ""
+	case dir == "":
+		return RootTSConfig
 	case dir == rel:
 		return ":tsconfig"
 	}

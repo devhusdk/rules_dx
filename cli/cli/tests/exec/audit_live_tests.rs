@@ -189,7 +189,7 @@ impl Runner for AuditRunner {
     fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
         if var == TOOL_ENV_VAR {
             dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
-        } else if var == "DX_TRIVY" && self.trivy_report.is_some() {
+        } else if var == "DX_TRIVY_BIN" && self.trivy_report.is_some() {
             dx_process::PinnedVar::Path(PathBuf::from(hermetic_trivy()))
         } else {
             dx_process::PinnedVar::Unset
@@ -354,24 +354,29 @@ crate.from_cargo(
     cargo_lock = "//cc/private/tools/context:{cargo_lock}",
     cargo_toml = "//cc/private/tools/context:{cargo_manifest}",
 )
+use_repo(crate, "cargo")
 
 maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "maven",
     lock_file = "//third_party/jvm:{maven_lock}",
 )
+use_repo(maven, "maven")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "npm", pnpm_lock = "//:{npm_lock}")
 npm.npm_translate_lock(name = "npm-adopt", pnpm_lock = "//javascript/tests/fixtures/adopt_js_ts:{npm_lock}")
 npm.npm_translate_lock(name = "npm-adopt-polyglot", pnpm_lock = "//examples/adopt-polyglot:{npm_lock}")
 npm.npm_translate_lock(name = "npm-tools", pnpm_lock = "//javascript/private/quality:{npm_lock}")
+use_repo(npm, "npm", "npm-adopt", "npm-adopt-polyglot", "npm-tools")
 
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//third_party/go:{go_mod}")
+use_repo(go_deps, "com_github_google_go_cmp")
 
 nuget = use_extension("//csharp:extensions.bzl", "nuget")
 nuget.lock(name = "nuget", lock = "//third_party/dotnet:{nuget_lock}")
+use_repo(nuget, "nuget")
 "#,
         cargo_lock = Ecosystem::Cargo.lockfile(),
         cargo_manifest = manifest_of(Ecosystem::Cargo),
@@ -384,6 +389,39 @@ nuget.lock(name = "nuget", lock = "//third_party/dotnet:{nuget_lock}")
 
 pub(super) fn write_hubs(harness: &Harness) {
     harness.write_source("MODULE.bazel", &hubs_module());
+    harness.query.stand_repo_mapping(&[
+        ("cargo", "rules_rs++crate+cargo"),
+        (
+            "com_github_google_go_cmp",
+            "gazelle++go_deps+com_github_google_go_cmp",
+        ),
+        ("maven", "rules_jvm_external++maven+maven"),
+        ("npm", "aspect_rules_js++npm+npm"),
+        ("npm-adopt", "aspect_rules_js++npm+npm-adopt"),
+        (
+            "npm-adopt-polyglot",
+            "aspect_rules_js++npm+npm-adopt-polyglot",
+        ),
+        ("npm-tools", "aspect_rules_js++npm+npm-tools"),
+        ("nuget", "+nuget+nuget"),
+    ]);
+    for (target, input) in [
+        ("//:demo", "@npm//:react"),
+        ("//cc/private/tools/context:hello", "@cargo//:serde"),
+        (
+            "//examples/adopt-polyglot/frontend:frontend",
+            "@npm-adopt-polyglot//:react",
+        ),
+        (
+            "//javascript/tests/fixtures/adopt_js_ts:app",
+            "@npm-adopt//:react",
+        ),
+        ("//third_party/dotnet:dotnet", "@nuget//:xunit"),
+        ("//third_party/go:go", "@com_github_google_go_cmp//cmp"),
+        ("//third_party/jvm:maven_install", "@maven//:junit_junit"),
+    ] {
+        harness.query.stand_inputs(target, &[input]);
+    }
 }
 
 fn run_on(
@@ -484,7 +522,7 @@ pub(super) fn write_mit_licenses(harness: &Harness) {
 pub(super) fn write_cargo_inventory_licenses(harness: &Harness) {
     harness.write_source(
         "license.toml",
-        "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"serde\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.100\"\ntext_present = true\n",
+        "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"serde\"\nfamily = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.100\"\ntext_present = true\n",
     );
 }
 
@@ -741,13 +779,13 @@ fn unresolved_gitleaks(detail: &str) -> Reported {
         ErrorCode::AuditFailed,
         &format!(
             "audit security: secrets auditor unavailable: could not resolve {TOOL_LABEL} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
-            secrets::resolve_command()
+            secrets::resolve_command(TOOL_LABEL)
         ),
         &[],
     )
 }
 
-fn script_cquery(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
+fn script_bazel(harness: &Harness, code: i32, stdout: &str, stderr: &str) {
     harness.query.outputs.borrow_mut().push(QueryResult {
         code: Some(code),
         stdout: stdout.as_bytes().to_vec(),
@@ -765,7 +803,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
             ErrorCode::AuditFailed,
             &format!(
                 "audit security: secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {TOOL_LABEL} artifact; ambient PATH lookup is rejected; set it with: {}",
-                secrets::resolve_command()
+                secrets::resolve_command(TOOL_LABEL)
             ),
             &[]
         )
@@ -779,7 +817,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
 pub(super) fn audit_live_without_hermetic_tool_fails_closed() {
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, calls, info_calls) = run_unpinned("audit-no-tool", &runner, &|harness| {
-        script_cquery(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
+        script_bazel(harness, 1, "", "ERROR: no such repository '@dx_tools'\n");
     });
     assert_eq!(
         reported,
@@ -804,11 +842,14 @@ pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset()
     let base_text = base.path().to_string_lossy().into_owned();
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, calls, info_calls) = run_unpinned("audit-resolve-tool", &runner, &|harness| {
-        script_cquery(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "", "");
         harness.query.script_info(&format!("{base_text}\n"));
     });
     assert_eq!(reported, Reported::clean(AuditFamily::Security));
-    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(calls[1].contains(&"build".to_owned()), "{calls:?}");
+    assert_eq!(calls[1].last().map(String::as_str), Some(TOOL_LABEL));
     assert_eq!(info_calls.len(), 1, "{info_calls:?}");
     assert!(info_calls[0].ends_with(&["info".to_owned(), "output_base".to_owned()]));
     let launches = runner.0.calls.borrow();
@@ -817,12 +858,50 @@ pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset()
 }
 
 #[test]
+fn audit_live_asks_for_gitleaks_under_the_name_the_workspace_gives_rules_dx() {
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (_, calls, _) = run_unpinned("audit-renamed-tool", &runner, &|harness| {
+        let path = harness.workspace.join("MODULE.bazel");
+        let module = fs::read_to_string(&path)
+            .expect("module")
+            .replace("@rules_dx//", "@dx//");
+        harness.write_source(
+            "MODULE.bazel",
+            &format!(
+                "{module}bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n"
+            ),
+        );
+        script_bazel(harness, 1, "", "ERROR: stop here\n");
+    });
+    let want = TOOL_LABEL.replace("@rules_dx//", "@dx//");
+    assert!(calls[0].contains(&want), "{want}: {calls:?}");
+}
+
+#[test]
+pub(super) fn audit_live_failed_gitleaks_download_is_never_clean() {
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (reported, _calls, _info_calls) = run_unpinned("audit-no-download", &runner, &|harness| {
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 1, "", "ERROR: download failed\n");
+        harness.query.script_info("/base");
+    });
+    assert_eq!(
+        reported,
+        unresolved_gitleaks(&format!(
+            "build of {TOOL_LABEL} failed: exit 1: ERROR: download failed"
+        ))
+    );
+    assert!(runner.0.calls.borrow().is_empty(), "no launch");
+}
+
+#[test]
 pub(super) fn audit_live_missing_resolved_artifact_fails_closed() {
     let base = dx_test_scratch::tempdir("dx-exec-test-audit-gitleaks-missing-");
     let base_text = base.path().to_string_lossy().into_owned();
     let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
     let (reported, _calls, _info_calls) = run_unpinned("audit-missing-tool", &runner, &|harness| {
-        script_cquery(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "external/x/gitleaks\n", "");
+        script_bazel(harness, 0, "", "");
         harness.query.script_info(&base_text);
     });
     let tool = base.path().join("external").join("x").join("gitleaks");
@@ -854,7 +933,7 @@ pub(super) fn audit_live_vuln_findings_fail_and_git_is_incomplete() {
         reported,
         Reported::failed(
             ErrorCode::AuditFailed,
-            "audit security: incomplete assessment: git-dep in cargo (unsupported git revision)",
+            "audit security: incomplete assessment: git-dep in cargo comes from the Git repository https://github.com/example/git-dep at abc123\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'package:cargo:git-dep:https://github.com/example/git-dep:abc123' --reason '<reason>' --expires <YYYY-MM-DD>",
             &[]
         )
     );
@@ -865,6 +944,7 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
     let runner = AuditRunner::clean();
     let reported = run_reported(&["security"], &runner, &|harness| {
         write_cargo_lock(harness);
+        write_npm_locks(harness);
         harness.write_source(
             Ecosystem::Npm.lockfile(),
             "lockfileVersion: '9.0'\npackages:\n  'git-dep@github:user/repo#abc123':\n    resolution: {repo: 'https://github.com/user/repo.git', commit: abc123}\n",
@@ -878,7 +958,7 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
         reported,
         Reported::failed(
             ErrorCode::AuditFailed,
-            "audit security: incomplete assessment: git-dep in npm (unsupported git revision)",
+            "audit security: incomplete assessment: git-dep in npm comes from the Git repository https://github.com/user/repo.git at abc123\nadvisories cover only registry releases; use a release from the registry, or accept a package you have reviewed: dx security --accept 'package:npm:git-dep:https://github.com/user/repo.git:abc123' --reason '<reason>' --expires <YYYY-MM-DD>",
             &[]
         )
     );
@@ -888,14 +968,14 @@ pub(super) fn audit_live_npm_pnpm_git_resolution_is_incomplete() {
 pub(super) fn audit_live_npm_family_locks_are_assessed_against_the_shared_npm_snapshot() {
     for (scope, rel) in [
         (
-            "javascript/tests/fixtures/adopt_js_ts/app",
+            "//javascript/tests/fixtures/adopt_js_ts:app",
             &format!(
                 "javascript/tests/fixtures/adopt_js_ts/{}",
                 Ecosystem::Npm.lockfile()
             ),
         ),
         (
-            "examples/adopt-polyglot/frontend",
+            "//examples/adopt-polyglot/frontend:frontend",
             &format!("examples/adopt-polyglot/{}", Ecosystem::Npm.lockfile()),
         ),
         (
@@ -1197,7 +1277,7 @@ fn write_junit_exception(harness: &Harness) {
     );
     harness.write_source(
         "license.toml",
-        "[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\ntext_present = true\n",
+        "[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nfamily = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"junit:junit\"\nfamily = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\ntext_present = true\n",
     );
 }
 
@@ -1239,7 +1319,7 @@ pub(super) fn audit_live_license_skips_exceptions_for_sets_outside_the_run() {
         write_empty_cargo_lock(harness);
         harness.write_source(
                 "license.toml",
-                "[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nset = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
+                "[policy.distributed]\nallow = [\"MIT\"]\nreview = [\"EPL-1.0\"]\ndeny = []\n\n[[exception]]\npackage = \"junit:junit\"\nfamily = \"maven\"\nlicense = \"EPL-1.0\"\nversions = \"4.13.2\"\nreason = \"Test approval.\"\nexpires = \"2999-01-01\"\n\n[[inventory]]\npackage = \"react\"\nfamily = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
             );
     });
     assert_eq!(reported, Reported::clean(AuditFamily::License));
@@ -1256,7 +1336,7 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
         write_empty_cargo_lock(harness);
         harness.write_source(
                 "license.toml",
-                "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
+                "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"react\"\nfamily = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\ntext_present = true\n",
             );
     });
     assert_eq!(reported, Reported::clean(AuditFamily::License));
@@ -1304,7 +1384,7 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
             );
             harness.write_source(
                 "license.toml",
-                "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"FSharp.Core\"\nset = \"nuget\"\nlicense = \"MIT\"\nversions = \"10.1.201\"\ntext_present = true\n",
+                "[policy.distributed]\nallow = [\"MIT\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"FSharp.Core\"\nfamily = \"nuget\"\nlicense = \"MIT\"\nversions = \"10.1.201\"\ntext_present = true\n",
             );
         },
     );
@@ -1312,26 +1392,34 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
 
     let runner_3 = AuditRunner::clean();
     let reported_3 = run_reported(&["license", "//third_party/go:go"], &runner_3, &|harness| {
+        harness.query.stand_inputs(
+            "//third_party/go:go",
+            &["@@gazelle++go_deps+com_example_hello//:hello"],
+        );
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
         );
         harness.write_source(
                 "license.toml",
-                "[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\ntext_present = true\n",
+                "[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nfamily = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\ntext_present = true\n",
             );
     });
     assert_eq!(reported_3, Reported::clean(AuditFamily::License));
 
     let runner_2 = AuditRunner::clean();
     let reported_2 = run_reported(&["license", "//third_party/go:go"], &runner_2, &|harness| {
+        harness.query.stand_inputs(
+            "//third_party/go:go",
+            &["@@gazelle++go_deps+com_example_hello//:hello"],
+        );
         harness.write_source(
             &format!("third_party/go/{}", manifest_of(Ecosystem::Go)),
             "module example.com/root\n\ngo 1.24.12\n\nrequire example.com/hello v1.0.0\n",
         );
         harness.write_source(
                 "license.toml",
-                "[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nset = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\n",
+                "[policy.distributed]\nallow = [\"BSD-3-Clause\"]\nreview = []\ndeny = []\n\n[[inventory]]\npackage = \"example.com/hello\"\nfamily = \"go\"\nlicense = \"BSD-3-Clause\"\nversions = \"v1.0.0\"\n",
             );
     });
     assert_eq!(
@@ -1430,7 +1518,7 @@ pub(super) fn audit_live_consumer_with_a_lock_and_no_dependency_sets_is_an_input
     let harness = Harness::new("audit-live-no-sets");
     fs::write(
         harness.workspace.join("MODULE.bazel"),
-        "module(name = \"app\")\n",
+        "module(name = \"app\")\ntool.lock(file = \"//cc/private/tools/context:Cargo.lock\")\n",
     )
     .expect("write MODULE.bazel");
     write_cargo_lock(&harness);

@@ -5,8 +5,47 @@ module(
 
 bazel_dep(name = "rules_dx")
 
+android = use_extension("@rules_dx//android:extensions.bzl", "android")
+android.toolchain(
+    api_level = 1,
+    extra_packages = ["unknown-package"],
+)
+android.toolchain(mirror = "http://dependency.example")
+
+apple = use_extension("@rules_dx//apple:extensions.bzl", "apple")
+apple.xcode(version = "latest")
+
 python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "0.0")
 
+qt = use_extension("@rules_dx//qt:extensions.bzl", "qt")
+qt.toolchain(mirror = "http://dependency.example")
+qt.cell(
+    name = "Unknown",
+    spec = "//:missing.json",
+)
+
+scala = use_extension("@rules_dx//scala:extensions.bzl", "scala")
+scala.toolchain(scala_version = "0")
+scala.toolchain(scala_version = "1")
+
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["unknown-license"])
+
+dx_prebuilt = use_extension("@rules_dx//core:extensions.bzl", "dx_prebuilt")
+dx_prebuilt.asset(
+    name = "unknown",
+    cpu = "any",
+    os = "any",
+    sha256 = "",
+    url = "https://dependency.example",
+)
+
+dx_gazelle = use_extension("@rules_dx//core:extensions.bzl", "dx_gazelle")
+dx_gazelle.asset(
+    name = "unknown",
+    cpu = "any",
+    os = "any",
+    sha256 = "",
+    url = "https://dependency.example",
+)

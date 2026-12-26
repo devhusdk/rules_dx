@@ -1,6 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
@@ -51,9 +49,8 @@ go_test(
     env = {"TESTBRIDGE_TEST_ONLY": "TestNoSuchTest"},
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

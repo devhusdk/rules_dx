@@ -124,6 +124,26 @@ hub:
 
 ## Quality
 
+### Run one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Rust target also declares its checks as targets: `<name>.format`, `<name>.lint`
+and `<name>.typecheck`. For `rust_fuzz_test` and `rust_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
+### Warnings and unsafe code
+
 Rustc warnings fail the build. On one target, set `warnings_as_errors = False`
 to allow them. For the whole repository, add this line to `.bazelrc`:
 
@@ -134,6 +154,40 @@ common --@rules_dx//config:warnings_as_errors=false
 `dx lint` denies `unsafe` code. Set `allow_unsafe_code = True` on a target that
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
 [Quality tools](../docs/cli/commands/quality-tools.md#rust) for the other rules.
+
+## Tests
+
+A `rust_test` without a `#[test]` or `#[bench]` function fails, and so does a
+`rust_wasm_bindgen_test` without a `#[wasm_bindgen_test]` function. A filter
+that matches nothing, an empty shard or an ignored test does not. With
+`use_libtest_harness = False`, your own `main` decides what fails.
+
+`dx generate` adds a unit `rust_test` when it sees a test, or a macro or derive
+under `#[cfg(test)]` that may write one. When only a macro or derive outside
+`#[cfg(test)]` writes your tests, add the `rust_test` yourself. `dx generate`
+then keeps it.
+
+When a test compiles the sources of a library itself instead of using `crate`,
+name the library in `coverage_lib`. Coverage then counts those sources as
+production code. `dx generate` writes it for you:
+
+```python
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "parser",
+    srcs = ["src/lib.rs"],
+)
+
+rust_test(
+    name = "parser_test",
+    srcs = [
+        "src/lib.rs",
+        "src/tests.rs",
+    ],
+    coverage_lib = ":parser",
+)
+```
 
 ## Bench and fuzz
 
@@ -179,7 +233,7 @@ criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each
 
 `rust_fuzz_test` builds a libFuzzer binary for
 [`dx fuzz`](../docs/cli/commands/fuzz.md). Add `libfuzzer-sys` to your
-`Cargo.toml` and name its crate in `libfuzzer_sys`:
+`Cargo.toml` and its crate to `deps`:
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
@@ -187,8 +241,10 @@ load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
 rust_fuzz_test(
     name = "parse_fuzz",
     srcs = ["parse_fuzz.rs"],
-    libfuzzer_sys = "@crates//libfuzzer-sys",
-    deps = [":my_app"],
+    deps = [
+        ":my_app",
+        "@crates//libfuzzer-sys",
+    ],
 )
 ```
 
@@ -310,6 +366,25 @@ host building for Linux, the linker can take the library's `.so` instead, and
 the binary fails with `cannot open shared object file`. If the sandbox is off,
 set `linkstatic = True` on those `cc_library` targets.
 
+A Windows program finds a DLL that lies next to it. List the DLLs in
+`runtime_dlls` of a `rust_binary` or `rust_test`:
+
+```python
+load("@rules_dx//platforms:defs.bzl", "platform_select")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "viewer",
+    srcs = ["main.rs"],
+    runtime_dlls = platform_select({
+        "windows": ["//third_party/codec:codec.dll"],
+        "default": [],
+    }),
+)
+```
+
+Two DLLs with the same file name fail the build.
+
 To pass options to the linker, set `linkopts`. `platform_select` picks them per
 platform:
 
@@ -400,6 +475,8 @@ let input = std::fs::read_to_string(format!("/{path}")).unwrap();
 
 A test is for WASI or for other platforms, not both: write one `rust_test` for
 each. Proc macros and build scripts still build for the execution platform.
+`coverage_lib` and `runtime_dlls` are for native tests: on a WASI test they are
+an error.
 
 To check a built WASI binary from the outside, write a native `rust_test`:
 

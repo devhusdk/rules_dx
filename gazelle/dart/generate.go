@@ -98,7 +98,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			fail("%v", dartErr)
 			return language.GenerateResult{}
 		}
-		*group.out = files
+		*group.out = common.Placeable(args, kinds, files)
 	}
 	onDisk := map[string]bool{}
 	for _, list := range [][]string{lib, bin, test} {
@@ -206,9 +206,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		bin = nil
 	}
 	var entries []*entry
+	var splits map[string]bool
+	covered := false
 	if len(lib) > 0 {
-		pkgs, gen := scan(lib, true, false)
-		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(lib, gen), imports: pkgs})
+		owners, srcs := common.FileOwners(args, kinds), lib
+		if _, elsewhere := splitLibraries(owners, lib, libKind, spec.Name); !elsewhere {
+			srcs = owners.Left(lib, libKind, spec.Name)
+		}
+		pkgs, gen := scan(srcs, true, false)
+		splits, covered = splitLibraries(owners, common.UnionStrings(lib, gen), libKind, spec.Name)
+		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(srcs, gen), imports: pkgs})
 	}
 	var binSrcs, testSrcs []string
 	for _, f := range bin {
@@ -246,28 +253,37 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	var claims []common.Claimant
+	yielded := make(map[*entry]bool)
 	for _, e := range entries {
-		claims = append(claims, common.Claimant{Name: e.name, Source: path.Join(args.Rel, e.main), Kind: e.kind})
+		claim := common.Claimant{Name: e.name, Source: path.Join(args.Rel, e.main), Kind: e.kind}
+		if e.kind == BinaryKind {
+			claim.Holder = common.RunsOther(args, e.kind, e.name, e.main)
+			claim.Sole = true
+			claim.Yield = func() { yielded[e] = true }
+		}
+		claims = append(claims, claim)
 	}
-	if checkErr := common.CheckClaims(args.File, args.OtherGen, claims); checkErr != nil {
+	owns := func(r *rule.Rule) bool {
+		return r.Kind() != MetadataKind && !(r.Kind() == libKind && splits[r.Name()])
+	}
+	left := common.WithoutStale(args, kinds, owns)
+	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claims)); checkErr != nil {
 		fail("%v", checkErr)
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
-	handwritten := map[string]bool{}
 	for _, e := range entries {
+		if yielded[e] {
+			continue
+		}
 		if e.kind == libKind {
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
-			if name := handwrittenLibrary(args.File, e); name != "" {
-				handwritten[name] = true
+			if covered {
 				continue
 			}
 		}
 		r := rule.NewRule(e.kind, e.name)
-		if e.kind == testKind {
-			common.SizeSmall(r)
-		}
 		if e.kind == libKind {
 			r.SetAttr("package", ":"+MetadataName)
 		} else {
@@ -279,9 +295,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
 	}
-	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
-		return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()])
-	}, writtenMetadata(args.File)...)
+	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
 }
 
 func newMetadata(name string) *rule.Rule {
@@ -298,17 +312,16 @@ func writtenMetadata(file *rule.File) []*rule.Rule {
 	return []*rule.Rule{newMetadata(existing.AttrString("package_name"))}
 }
 
-func handwrittenLibrary(file *rule.File, e *entry) string {
-	if file == nil {
-		return ""
-	}
-	for _, r := range file.Rules {
-		if r.Kind() != e.kind || r.Name() == e.name {
-			continue
-		}
-		if slices.ContainsFunc(common.LocalSources(file, r, "srcs"), func(src string) bool { return slices.Contains(e.srcs, src) }) {
-			return r.Name()
+func splitLibraries(owners *common.Owners, files []string, kind, conventional string) (others map[string]bool, held bool) {
+	others, held = make(map[string]bool), owners.Unread(kind, conventional)
+	for _, file := range files {
+		names, unnamed := owners.Names(file, kind)
+		held = held || unnamed
+		for _, name := range names {
+			others[name] = true
 		}
 	}
-	return ""
+	own := others[conventional]
+	delete(others, conventional)
+	return others, !own && (held || len(others) > 0)
 }

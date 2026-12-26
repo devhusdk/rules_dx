@@ -3,6 +3,24 @@
 This directory helps you build, run and test Kotlin code with rules_dx.
 The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html) shows setup, every rule and the tools dx runs.
 
+## Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each `kotlin_library`, `kotlin_binary` and `kotlin_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `kotlin_fuzz_test` and `kotlin_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Dependencies
 
 ### Internal members
@@ -38,11 +56,22 @@ reads that one.
 
 ### Writing targets
 
-Warnings fail the build unless a target turns that off.
+Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
+to allow them. For the whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
 
 `kotlin_test` works out `test_class` from the sources and the package path.
-Set it to override. Other attributes pass through to `kt_jvm_library`,
-`kt_jvm_binary` and `kt_jvm_test`.
+Set it to override. The Java sources of a target get the same lint as
+`java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
+with your own `x_lint`. Kotlin and Java sources compile for the Java version in
+`--java_language_version`. To change it for one target, set `jvm_target`, such as
+`"11"`, in `kotlinc_opts`. With `jvm_target = "1.8"`, a target with Java sources
+also needs `-options` and `-classfile` in its `x_lint`, because javac warns about
+Java 8. Other attributes pass through to `kt_jvm_library`, `kt_jvm_binary` and
+`kt_jvm_test`.
 
 ## Tests
 
@@ -57,6 +86,10 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Format | `ktfmt` |
 | Lint | `detekt`, `typos` |
 | Typecheck | `kotlinc` |
+
+`dx typecheck` runs no `javac` check with Error Prone on the Java files of a
+Kotlin target, and prints a note that names them. To check them, move them to a
+`java_library`.
 
 None of them needs a config file.
 

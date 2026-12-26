@@ -1,25 +1,79 @@
 package common
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 //go:embed lock_registry.json
 var lockRegistryJSON []byte
 
+//go:embed lock_files.json
+var lockFilesJSON []byte
+
+var lockFiles = func() []string {
+	var patterns []string
+	if err := json.Unmarshal(lockFilesJSON, &patterns); err != nil {
+		panic("lock_files.json: " + err.Error())
+	}
+	return patterns
+}()
+
+func IsLockFile(name string) bool {
+	return slices.ContainsFunc(lockFiles, func(pattern string) bool {
+		matched, err := path.Match(pattern, name)
+		if err != nil {
+			panic("lock_files.json: " + pattern + ": " + err.Error())
+		}
+		return matched
+	})
+}
+
 type lockRegistryEntry struct {
 	Ecosystem string `json:"ecosystem"`
 	Manifest  string `json:"manifest"`
 	Lock      string `json:"lock"`
+	Declares  string `json:"declares"`
 	Hub       string `json:"hub"`
 	Imports   string `json:"imports"`
+	Extension string `json:"extension"`
+	Tag       string `json:"tag"`
+	Resolver  string `json:"resolver"`
+}
+
+func (e lockRegistryEntry) declared() string { return cmp.Or(e.Declares, e.Lock) }
+
+func (e lockRegistryEntry) declareLock(manifest string) string {
+	file := e.declared()
+	var steps string
+	if file != manifest {
+		steps = "for a package from " + manifest + ", "
+	}
+	if e.Resolver == "" {
+		steps += "create " + file + ", "
+	}
+	return fmt.Sprintf("%sdeclare %s in MODULE.bazel with a %s tag of %s, and run dx generate --apply", steps, file, e.Tag, e.Extension)
+}
+
+func unreadLockHint(c *config.Config, ecosystem string) string {
+	entry := registryEntry(ecosystem)
+	found := readHubLocks(c.RepoRoot, lockTag{Ecosystem: ecosystem, Hub: "name", Lock: "lock"})
+	if len(found.problems) > 0 {
+		return found.problems[0].text
+	}
+	if len(found.locks) > 0 {
+		return fmt.Sprintf("dx does not find modules in %s yet, so a package from it needs a mapping", entry.Lock)
+	}
+	return entry.declareLock(entry.Manifest) + "; dx does not find modules in that lock yet, so also add a mapping"
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {
@@ -74,6 +128,7 @@ func init() {
 			Discover:    e.Lock,
 			DefaultRepo: e.Hub,
 			HubPerSet:   true,
+			Tag:         &lockTag{Ecosystem: e.Ecosystem, Hub: "name", Lock: "lock"},
 			Parse:       parseLockManifest(e),
 		}
 	}

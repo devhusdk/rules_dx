@@ -1,1 +1,0 @@
-A proto_library with a service lists @rules_dx//rust:tonic_runtime in data and keeps the data entries it already had; one without a service loses the entry. `choice` shows the same for entries beside a `select()`, including a file that is not there yet.

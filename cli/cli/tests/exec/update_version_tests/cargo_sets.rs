@@ -145,10 +145,6 @@ fn consumer_cargo_set_refusals_write_nothing_and_launch_nothing() {
     let (code, _, err) = harness.run(&["update", "crates:serde", "2.0.0", "--offline", "--apply"]);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code_16, _, err_15) =
-        harness.run(&["update", "crates:serde", "2.0.0", "--frozen", "--apply"]);
-    assert_eq!(code_16, 1i32, "{err_15}");
-    assert!(err_15.contains("frozen_locked"), "{err_15}");
     let (code_15, _, err_14) = harness.run(&["update", "crates", "2.0.0", "--apply"]);
     assert_eq!(code_15, 2i32, "{err_14}");
     let (code_14, _, err_13) = harness.run(&[

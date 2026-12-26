@@ -9,14 +9,24 @@ This page fixes how dx supplies a quality tool on a host where upstream ships no
 - A support row lists a host only when a matrix case ran there.
 - An unlisted host carries an `unsupported` reason, and the tool attribute resolves to `dx_unavailable_tool` there, which prints that reason.
 
+## One source per tool
+
+- A tool comes from one source on all its platforms: the official program, or our own build. Never mix them.
+- Its platforms are the platforms we support that the tool itself supports. Do not port a tool to a platform its project does not support. A platform is a gap only when the project supports it but ships no program for it.
+- Use the official program when it runs on all these platforms, does what we need, and has no bug that crashes it, gives wrong output, or makes its output differ between runs or machines.
+- Otherwise build it for all these platforms, from the pinned source plus our patches, and send each fix upstream. Go back to the official program once a release has the fixes and covers the platforms.
+- Only a bug with none of these effects may wait for upstream.
+- Libraries are fetched at a pinned version and patched when needed.
+- Never copy third-party source into the repo.
+
 ## Source order
 
-Each tool and host takes the first rule that applies.
+Each tool takes the first rule that applies.
 
-1. **Fetch upstream.** The upstream release carries a binary for the host, and the binary is static or its ABI floor is inside the hub floor.
+1. **Fetch upstream.** The official program passes the rule above, and each binary is static or its ABI floor is inside the hub floor.
 2. **Consumer build.** The tool belongs to a language family whose rule set the consumer loads and reads compiler output of the consumer's toolchain.
-3. **Release build.** The tool is a core default, upstream ships no usable binary for the host, and the locked source builds there with a hermetic toolchain.
-4. **Unsupported.** The source does not build on the host, or its toolchain has no build for it.
+3. **Release build.** The tool is a core default, the official program does not pass the rule above, and the locked source builds with a hermetic toolchain.
+4. **Unsupported.** The project does not support the host, the source does not build there, or its toolchain has no build for it.
 
 ## Fetch upstream
 
@@ -44,7 +54,11 @@ Each tool and host takes the first rule that applies.
 - `//tools/prebuilt:recipes` builds the host's prebuilt tools, one manual recipe per tool and platform named `<tool>_<key>`.
 - A recipe builds its tool in the exec configuration of `FIXED_SETTINGS` in `tools/prebuilt/recipe.bzl`, so the shipped bytes do not depend on the command line. The rest of the exec configuration, such as the base `host_features`, the Windows static CRT and the linker wrapper, comes from `.dx/bazelrc`, which every host's build reads.
 - A Linux recipe of a static family builds on the `musl` execution platform. A Haskell recipe on Linux adds `fully_static_link` to `features` in the configuration of the tool alone, because `host_features` would also reach the exec tools that build it.
+- On a macOS host a recipe compiles and links with `@llvm` and the pinned `@macos_sdk`, not with Xcode: `FIXED_SETTINGS` turns on `//cc/private/toolchain:macos_llvm`, which puts that toolchain ahead of the Xcode one. The Xcode of the runner image therefore does not reach the shipped bytes or the cache keys.
+- With that toolchain GHC merges a module's object with its C stub through the pinned Zig, because `ld64.lld` cannot write a merged object (`-r`). No other Haskell build fetches Zig.
+- `FIXED_SETTINGS` also sets the minimum macOS of every recipe to `min_os` in `platforms/platforms.json`. The rc files set it only on a macOS host, so a Linux host would build for another version.
 - `recipe_tests` checks each recipe of the host: the actions of a recipe built under a command line of leaked target and host flags equal those under a plain one.
+- `recipe_tests_no_xcode`, on a macOS host, fails when an action of any recipe names an Xcode in its environment.
 - A recipe writes four assets:
   - `<asset>`: the binary.
   - `<asset>.source.tar.gz`: every source file the recipe's targets list, under its repo name, plus `<asset>.SOURCE`. Prebuilt imports such as GHC's libraries and toolchains, including the macOS SDK a Rust rule links against through `macos_sdkroot`, are left out.
@@ -53,6 +67,7 @@ Each tool and host takes the first rule that applies.
 - Package metadata gives the other repos their texts:
   - A `pinned_archive`, such as a `dx_pins` archive, with `license` set writes a `package_metadata` and a `license` per text into the fetched repo, and makes it the repo's default. `license_texts` names the texts when they are not the licence-named files at the root.
   - A Bazel module whose targets carry no metadata, such as `rules_go`, `rules_rust`, `gazelle` and `elfutils`, gets it from a patch in `patches/`, and a `build_file` overlay such as tree-sitter's declares its own.
+- `<recipe>_pin_test`, from `//tools/prebuilt:pin.bzl`, takes the recipe's ordinary cached build and fails when its sha256 is not the one `cli/prebuilt/prebuilt.json` pins, or when an archive's key is not the pinned key. A change that alters the shipped bytes therefore turns the check job red until a dispatch pins the new file. A recipe without a pin fails too, and the message names the recipe, the platform and that dispatch.
 - `tools/prebuilt/build.sh`, the only script that stages files to publish, builds the recipes of the host once without a remote, disk, repository or repository contents cache. Two jobs per host run it at the same time on separate runners, so neither can touch the other's files, and a cache entry that a branch job wrote reaches neither.
   - `first` also runs `recipe_tests`. `second` builds in another output base with another `HOME`, `USER`, `LANG` and `TZ`, so a random value or a path of the host shows as a difference.
   - Every `release` command takes both builds and fails when a file differs or is missing in one. The error names the tool, the platform, the file and both sha256s.
@@ -71,10 +86,11 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
 - `gather` runs `release plan` of the branch, built without the remote cache. It compares both builds of every file. It refuses the assets when a tool lacks one or its `.SOURCE` has an `unlicensed` line. The plan names each asset's tool, platform and release, `prebuilt-<tool>-<digest>` from the sha256 of each asset, and lists the sha256 of every file.
 - `check` runs only code of `main`, built without the remote cache, and holds no secret. `release check` compares both builds again, checks the plan against the files and lists the sha256 of every file as it computed them.
 - `attest` signs the sha256 of every file that `check` listed, sources and licence texts included, in two attestations stored in `rules_dx`: the build provenance, which names the workflow run on `main`, and one of type `https://github.com/devhusdk/rules_dx/prebuilt-source/v1` with the branch and the commit that were built. It checks out nothing and runs before `publish`. It takes the list by the artifact ID that `check` returned, so an artifact that branch code uploads cannot replace it. A signature proves that both build jobs of this run, which run the code of that commit, handed over the same bytes. It does not prove that the commit was reviewed or what its code did to make them.
+- `landing` runs `tools/prebuilt/landing.sh` of `main` and holds no secret. It merges the branch into the present `main` in a new worktree and builds `//tools/prebuilt:archive_inputs` there, the key of each prebuilt archive once the branch is merged. A conflict fails the job: merge `main` into the branch, then re-run the failed jobs, or dispatch again when `prebuilt.json` changed since the build. The error names which.
 - `publish` is the only job that writes releases and pins. It runs only code of `main`, built without the remote cache that branch jobs can write, and it treats the plan and the assets as untrusted: `release publish` compares both builds again, since the branch can change the comparison that `gather` runs, computes every hash and release name again and stops at the first difference. It also takes the list that `attest` signed, by the same artifact ID, and refuses a file that the list lacks or names with another sha256, and a list that names a file it lacks, so it uploads no unsigned file.
   - A public release never changes. When it holds the built bytes, nothing happens. A different binary, or a missing file, fails the run before anything is created. A different source or licence bundle is kept and reported.
   - A missing release is created as a draft with all its files and becomes public only when GitHub reports the expected digest of each. A run that stops halfway leaves whole public releases and at most a draft, which the next run replaces. When GitHub limits the writes and names a time, the tool waits that long, 30 minutes in all, and sends the same request again. Any other refusal ends the run.
-  - `release pin` then writes the pins on top of the branch, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
+  - `release pin` then writes the pins on top of the branch, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again. An archive built from another key than `landing` computed, or one that `landing` does not list, keeps the pin it has, and the job warns about it, because either branch can change the archives while the run builds. An archive without a key that `landing` lists with one fails the job.
 - Every job that downloads the two sets names the artifact of each host and build, never a wildcard: branch code runs in the build jobs and could upload another artifact that replaces files of a set. A set that lacks files stops `release plan`, `release check`, `release publish` and `release pin`.
 - One `publish` runs at a time and one waits. GitHub cancels the waiting one when a third arrives: re-run that job, the builds stay.
 - Only `app`, `publish` and the cleanup name the App secrets, in the `update-app` environment. No job that runs the branch's code does.
@@ -97,8 +113,11 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
 
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
 - `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each Windows platform has two archives: `windows_<cpu>_msvc` links the dynamic MSVC CRT, and `windows_<cpu>_msvc_static_crt` links the static CRT for builds with `static_link_msvcrt`, such as the exec tools of a Windows host. Each ships with its source bundle and licence texts and is built twice like a tool.
-- `prebuilt.yml` publishes and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
-- The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source until a dispatch pins archives of the new key.
+- `prebuilt.yml` publishes and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names, as `inputs_sha256`, the key that the recipe's `.SOURCE` records.
+- The key is the SHA-256 of the llvm module version, the LLVM version and the patches of the root module's `llvm.prebuilt_runtimes` tag, which the llvm extension computes. A patch that can't change the runtimes goes only in the llvm override, and `<recipe>_pin_test` fails if it does change them. The extension takes the archives only when the pinned `inputs_sha256` is its own key, so a commit that changes a patch of the tag builds the runtimes from source until a dispatch pins archives of the new key.
+
+- The `source_files` archive has no key: it holds only pinned files. `raw.githubusercontent.com` is not made for downloads, so every file a `pins.json` or `license.toml` pins there is also in this archive, at `<sha256>/<file name>`, with its licence text beside it when it is not one itself. `@dx_source_index` lists those files without a download, so a file that is not one of them, such as a pin of a consumer, never fetches the archive. `fetch_pinned` and `fetch_files` copy a file from `@dx_source_files` only when `SOURCES` in the archive names its URL. Any other file comes from its origin, so a new URL with an old `sha256` fails.
+- `//cli/prebuilt:source_pins.bzl` derives the content from the pins data. `redistributable`, set to `false` in a `pins.json` pin or a `license.toml` text, keeps a file whose licence does not allow copies out of the archive. A new or changed pin on that host changes the archive and fails `source_files_any_pin_test` until a dispatch pins it. Write such a pin in a `pins.json`, not in a `.bzl` file, and pin the licence of a file that is not a licence text there too.
 
 ## Rule-set tools
 
@@ -117,9 +136,9 @@ A rule-set module (`rules_php`, `rules_lua`, `rules_qt`) builds its Rust tools w
 
 - Every redistributed asset ships the upstream licence text, and the artifact record names the licence and its source URL.
 - When upstream ships no licence file, the repo ships a checked-in copy of the notice, and a test matches it against the pinned source.
-- MPL-2.0 and BSD-3-Clause tools are redistributed unmodified.
+- MPL-2.0 and BSD-3-Clause tools are redistributed unmodified, except `ldc2`, which is built with the patches in `patches/ldc`.
 - GPL-3.0 and LGPL-3.0 tools are redistributed only with the exact source archive the binary was built from, published as an asset of the same release.
-- A tool built with patches publishes the patches with that source archive.
+- A tool built with patches publishes them: its source archive holds the patched sources, and the `rules_dx` commit that its release names holds the patch files in `patches/`.
 
 ## Tools
 
@@ -134,6 +153,7 @@ taplo | MIT | static Linux, macOS and Windows binaries | rel | rel | rel | rel
 kcov | GPL-2.0 | source only | rel | rel | no | no
 zanuda | LGPL-3.0 | source only | rel | rel | rel | no
 odoc | ISC | source only | rel | rel | rel | no
+ldc2 | BSD-3-Clause | Linux, macOS and Windows archives | rel | rel | rel | rel
 weeder | BSD-3-Clause | source only | rel | rel | rel | rel
 hlint | BSD-3-Clause | Linux x86_64 and Windows x86_64 binaries | up | rel | rel | up
 ormolu | BSD-3-Clause | Linux x86_64, macOS arm64 and Windows x86_64 binaries | up | rel | up | up
@@ -143,6 +163,7 @@ core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
 - taplo: the upstream binaries exit before they write their last log lines, so findings are lost. `patches/taplo-common` flushes each line, so every host is release-built. Gate it on `//core/quality/tools/taplo/tests:findings_test`.
 - zanuda and odoc read `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell. Both are built for the single pinned OCaml, so the binaries match the OCaml a consumer compiles with.
+- ldc2: the upstream compiler writes different ELF objects from run to run. `patches/ldc` gives each module its own target machine. Every host that LDC supports and a D toolchain runs on is release-built from `@dx_d_ldc` and the pinned `@llvm-project`, for the x86 and AArch64 targets only and without LTO, PGO, LLD, plugins and compressed debug sections. LDC has no windows_arm64 compiler, so that host runs the windows_x86_64 one. The Linux binaries link glibc dynamically, because upstream's druntime and phobos do. The upstream compiler only builds ldc2; `ldmd2`, which starts the `ldc2` beside it, druntime and phobos stay upstream's. Gate it on `//d/tests:d_compile_rebuilt_identical_test` and the D conformance tests.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
 - hlint, ormolu and nixfmt: the prebuilt recipe builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships the licence texts of the locked source archive.
 - Core Python tools: the `python-tools` job in `release-tools.yml` packs one `dx-<tool>-<python>-<host>.tar.gz` archive per tool and host: the tool's main script beside the wheels of its locked dependency closure in `uv.lock`, compiling nothing. `<python>` is the tag of `PYTHON_VERSION` in `core/modules/versions.bzl`, such as `cp312`, because native wheels load in that Python only. An archive never carries an interpreter. `dx_bundle_tool` runs every archive with the python-build-standalone interpreter of that version (`//python:interpreter`), so a consumer downloads one interpreter plus the wheels of the Python tools it runs. ansible-lint is unsupported on Windows. A consumer on a host with no archive, such as macos_x86_64, gets an unavailable stub and skips that tool.

@@ -1,8 +1,6 @@
 load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check", "android_sign")
 load("//cc:defs.bzl", "cc_library")
-
-# gazelle:dx_rust_corpus false
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library", "xml_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
 
@@ -12,10 +10,7 @@ package(
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//android:__subpackages__",
-    ],
+    visibility = ["//android:__subpackages__"],
 )
 
 rust_static_library(
@@ -25,7 +20,6 @@ rust_static_library(
     crate_name = "consumer_android",
     crate_root = "src/lib.rs",
     edition = "2021",
-    tags = ["no-lint"],
 )
 
 rust_test(
@@ -87,4 +81,16 @@ android_adb_start(
 android_adb_log(
     name = "consumer_android_log",
     serial = "emulator-5554",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+xml_library(
+    name = "xml_files",
+    testonly = True,
+    srcs = ["res/values/strings.xml"],
 )

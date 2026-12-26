@@ -1,0 +1,15 @@
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "item_macro_kept",
+    srcs = ["src/lib.rs"],
+    crate_name = "item_macro_kept",
+    crate_root = "src/lib.rs",
+    visibility = ["//visibility:public"],
+)
+
+rust_test(
+    name = "item_macro_kept_test",
+    size = "small",
+    crate = ":item_macro_kept",
+)

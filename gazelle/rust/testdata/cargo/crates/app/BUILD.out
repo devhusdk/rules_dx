@@ -1,18 +1,16 @@
 load("@crates//cargo-app:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 rust_library(
     name = "cargo_core",
     srcs = ["source/core.rs"],
-    crate_name = "cargo_core",
-    crate_root = "source/core.rs",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "cargo_core_test",
-    size = "small",
     crate = ":cargo_core",
     deps = all_crate_deps(
         normal = True,
@@ -23,20 +21,27 @@ rust_test(
 rust_binary(
     name = "cargo_tool",
     srcs = ["source/main.rs"],
-    crate_name = "cargo_tool",
-    crate_root = "source/main.rs",
     deps = all_crate_deps(normal = True) + [":cargo_core"],
 )
 
 rust_test(
     name = "acceptance",
-    size = "small",
     srcs = ["spec/acceptance.rs"],
-    crate_name = "acceptance",
-    crate_root = "spec/acceptance.rs",
     use_libtest_harness = False,
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ) + [":cargo_core"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

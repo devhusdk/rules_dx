@@ -25,7 +25,7 @@ dx lint cli/src/main.rs
 dx lint --diff //cli/...
 dx lint --apply --unsafe //cli/...
 dx lint --breaking-against=origin/main //proto/...
-dx lint --platforms=windows_x86_64,macos_arm64 //cli/...
+dx lint --hosts=windows_x86_64,macos_arm64 //cli/...
 dx lint --report sarif=lint.sarif
 dx typecheck --fail-on error //cli/...
 ```
@@ -33,24 +33,25 @@ dx typecheck --fail-on error //cli/...
 ## Usage
 
 ```text
-dx lint [--apply] [--diff] [--unsafe] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
-dx typecheck [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
-dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
+dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
+dx typecheck [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
+dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
+| `--offline` | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools. |
 | `--apply` | Writes the fixes. |
 | `--diff` | Prints the fixes as a patch on stdout instead of the findings, and writes nothing. With `--apply`, prints the patch of what was written. Not with `--output json`. |
-| `--unsafe` | Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`. |
+| `--unsafe` | `lint` only. Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`. |
 | `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
 | `--report sarif=<dest>` | `lint` and `typecheck` only. Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
 | `--here` | Uses the current directory tree. Not with scopes. |
-| `--online` | `lint` only. Also checks external links. Needs network. |
+| `--online` | `lint` only. Also checks external links. Needs network. Not with `--offline`. |
 | `--breaking-against[=REF]` | `lint` only. Also reports [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). `REF` defaults to `origin/HEAD`. |
-| `--platforms <host,...>` | `lint` only. Lints [for other platforms](#lint-for-other-platforms). Repeatable. Not with `--apply` or `--diff`. |
+| `--hosts <host,...>` | `lint` only. Lints [for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`. |
 | `--max-findings <n>` | Prints at most `n` findings per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`. |
 | `--include-edits` | Adds the full edits to the JSON `change` events. Needs `--output json`. |
 | `-o`, `--output` | [Shared flag](README.md#shared-flags). |
@@ -65,6 +66,8 @@ A scope is a Bazel target, a pattern, a file or a directory. A target is somethi
 - When dx does not know how the rule of a selected target uses a source file, and no other target checks that file, dx warns with `files_unchecked` and names the rule and the files. It does not warn about files that such a target lists only through a `filegroup`.
 - A file that no target uses exits `2`.
 - Targets that do not fit the target platform are skipped.
+- A target tagged `dx-has-checks` has its own check targets, named after it, such as `mylib.lint` for `mylib`. dx runs them when you check the target and reports the results under its name. To turn one command off for a target, tag it `no-format`, `no-lint` or `no-typecheck`. A tagged target that has no check target for a command, and no such tag, fails that command with `invalid_config`.
+- A pattern leaves out the check targets of a target tagged `manual`. Name the target to check it. dx prints a `targets_skipped` note for each target it leaves out this way, by a `no-` tag, because the target does not fit the platform, because its package has errors, or because a Bazel filter such as `--build_tag_filters` leaves out its check target.
 - Changing a file that `.bazelrc` names can affect every target. When you pass such a file, dx checks its owners and tells you to run `dx check` for the rest.
 
 See [Scope defaults](scope-defaults.md).
@@ -115,7 +118,7 @@ A finding is `info`, `warning` or `error`. By default warnings and errors fail t
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, a file that needs changes, a fix that was not applied, or a run that did not complete. |
 | `2` | A usage or scope error. |
-| `3` | `git` or `buf` could not run, or dx could not read a path in the scope or write its temporary files. |
+| `36` | `git` or `buf` could not run, or dx could not read a path in the scope or write its temporary files. |
 | Bazel's code | Bazel failed. |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
@@ -146,7 +149,7 @@ To accept a `trivy_config` or `trivy_image_config` finding, add an exception to 
 
 ```toml
 [[exception]]
-set = "trivy_config"
+scanner = "trivy_config"
 advisory = "DS-0002"
 package = "app/Dockerfile"
 versions = "*"
@@ -154,7 +157,7 @@ reason = "The base image needs root."
 expires = "2027-06-01"
 ```
 
-`set` is the tool, `advisory` is the rule and `package` is the file. `package = "*"` covers every file. The finding comes back after `expires`. See the [`[[exception]]` table](config.md#securitytoml-exception).
+`scanner` is the tool, `advisory` is the rule and `package` is the file. `package = "*"` covers every file. The finding comes back after `expires`. See the [`[[exception]]` table](config.md#securitytoml-exception).
 
 ## Choose tools
 
@@ -169,13 +172,17 @@ dx.tools(
     format = ["taplo"],
     lint = ["taplo"],
 )
-dx.tools(language = "go", disabled = True)
+dx.tools(
+    language = "go",
+    format = [],
+    lint = [],
+    typecheck = [],
+)
 ```
 
 - A plain list replaces the default tools of that language.
 - A list where each entry starts with `+` or `-` adds to the defaults or removes from them.
-- An empty list, such as `format = []`, turns that check off for the language.
-- `disabled = True` turns the whole language off.
+- An empty list, such as `format = []`, turns that check off for the language. Set all three lists to `[]` to turn the language off.
 - `skip_tools` drops a tool from every language.
 
 Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools` reference](config.md#dxtools) for every attribute. To leave a folder out, use [`# dx:exclude`](config.md#leave-out-a-folder).
@@ -184,14 +191,14 @@ Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools`
 
 [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. A language that is not in that table, such as `csharp` or `ruby`, runs no tool until you list some in a `dx.tools` tag.
 
-dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `disabled = True` to that tag.
+dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `lint = []` to that tag.
 
-## Lint for other platforms
+## Lint for other hosts
 
-`--platforms` lints your code as it builds for other hosts, from the machine you are on:
+`--hosts` lints your code as it builds for other hosts, from the machine you are on:
 
 ```sh
-dx lint --platforms=windows_x86_64,linux_arm64 //cli/...
+dx lint --hosts=windows_x86_64,linux_arm64 //cli/...
 ```
 
 It finds problems in platform-specific Rust, Go, C and C++ code. dx runs one build per host and reports the findings of all hosts together. When one host's build fails, the run fails with Bazel's exit code. An unknown host name exits `2`.
@@ -205,6 +212,8 @@ dx lint --breaking-against=origin/main //proto/...
 ```
 
 Each target compares its own proto files, so a deleted proto file is not reported. The command fails when `REF` names no commit or shares no history with `HEAD`. In CI, fetch the full history first.
+
+buf is `DX_BUF_BIN` when set, an absolute path, else `@dx_tools//:buf`.
 
 ## Lint external links
 

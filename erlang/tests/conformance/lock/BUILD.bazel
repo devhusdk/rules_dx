@@ -1,8 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive")
 
-# gazelle:dx_external hex erlang/tests/conformance/lock/hex.lock.json erlang_lock_deps
-
 package(
     default_testonly = True,
     default_visibility = ["//erlang/tests/conformance:__pkg__"],
@@ -14,7 +12,7 @@ exports_files([
 ])
 
 erlang_app(
-    name = "erlang_app",
+    name = "lock_hello_app",
     testonly = True,
     srcs = ["src/lock_hello.erl"],
     app_description = "Conformance locked package.",
@@ -25,7 +23,7 @@ erlang_app(
 
 erlang_escript_archive(
     name = "lock_hello",
-    app = ":erlang_app",
+    app = ":lock_hello_app",
     headers = [
         "shebang",
         "{emu_args, \"-escript main lock_hello\"}",

@@ -1,40 +1,28 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "rego",
-  "title": "Rego",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [],
-  "lockfiles": [],
-  "tools": [
-    "opa",
-    "regal"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "rego/private/quality:rego.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "regal",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".rego"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "rego",
+	"title": "Rego",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"tools": ["opa", "regal"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "rego/private/quality:rego.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["regal", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".rego"],
+		"capabilities": ["format", "lint", "typecheck"]
+	}
 }

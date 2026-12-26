@@ -1,7 +1,7 @@
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# gazelle:exclude bench
 load(":defs.bzl", "lua_library")
+
+# gazelle:exclude runtime
 
 package(default_visibility = ["//lua:__subpackages__"])
 
@@ -17,6 +17,7 @@ exports_files([
     "lua_LICENSE.txt",
     "luals.BUILD.bazel",
     "providers.bzl",
+    "source_specs.bzl",
 ])
 
 lua_library(

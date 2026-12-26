@@ -1,0 +1,69 @@
+Upstream: held (bazelbuild/rules_swift)
+Why: `standalone_toolchain` wrote the 1.6 GB payload of the macOS package to disk, unpacked all 5.2 GB of it with `gunzip | cpio`, and kept the payload and the package. On an Intel macOS runner that passed the 600 s limit, and the pipe hid a failure of `gunzip`. With this patch the tar of macOS reads the payload straight from the package, a failure of either side of the pipe fails the fetch, the package is deleted, and the new `exclude` attribute names files that are not unpacked. Not posted upstream yet; drop when a rules_swift release has it
+diff --git a/swift/internal/extensions/standalone_toolchain.bzl b/swift/internal/extensions/standalone_toolchain.bzl
+index e5c8b7f..0ac83cc 100644
+--- a/swift/internal/extensions/standalone_toolchain.bzl
++++ b/swift/internal/extensions/standalone_toolchain.bzl
+@@ -109,6 +109,19 @@ def _run(repository_ctx, command, timeout = 600, environment = {}):
+ 
+     return result.stdout.strip()
+ 
++def _extract_pkg(repository_ctx, pkg, exclude):
++    # The tar of macOS reads the package and the payload in it, so the payload
++    # never lands on disk, and only the files that are not excluded are written.
++    _run(repository_ctx, [
++        "/bin/bash",
++        "-o",
++        "pipefail",
++        "-c",
++        """pkg="$1"; shift; /usr/bin/tar -xOf "$pkg" '*.pkg/Payload' | /usr/bin/tar -xf - "$@" """.strip(),
++        "extract_pkg",
++        pkg,
++    ] + [arg for pattern in exclude for arg in ["--exclude", pattern]])
++
+ def _extract_windows_installer(repository_ctx, installer, cpu):
+     if not repository_ctx.os.name.startswith("windows"):
+         fail("The Swift Windows toolchain can only be extracted on a Windows host")
+@@ -225,18 +238,8 @@ def _standalone_toolchain_impl(repository_ctx):
+         if repository_ctx.os.name != "mac os x":
+             fail("Swift MacOS toolchain cannot be extracted on Linux")
+ 
+-        _run(repository_ctx, [
+-            "pkgutil",
+-            "--expand",
+-            filename,
+-            "tmp",
+-        ])
+-        payload_path = "tmp/{}/Payload".format(filename.replace(".pkg", "-package.pkg"))
+-        _run(repository_ctx, [
+-            "sh",
+-            "-c",
+-            "gunzip -c {} | cpio -idm".format(payload_path),
+-        ])
++        _extract_pkg(repository_ctx, filename, repository_ctx.attr.exclude)
++        repository_ctx.delete(filename)
+     else:
+         repository_ctx.extract(
+             archive = filename,
+@@ -245,7 +248,7 @@ def _standalone_toolchain_impl(repository_ctx):
+ 
+     # llvm-objcopy and llvm-strip are provided by the same multicall binary,
+     # but standalone Swift toolchains do not include the llvm-strip symlink.
+-    if not repository_ctx.path("usr/bin/llvm-strip").exists:
++    if repository_ctx.path("usr/bin/llvm-objcopy").exists and not repository_ctx.path("usr/bin/llvm-strip").exists:
+         repository_ctx.symlink("usr/bin/llvm-objcopy", "usr/bin/llvm-strip")
+ 
+     repository_ctx.file(".swift-version", repository_ctx.attr.swift_version)
+@@ -269,6 +272,12 @@ def _standalone_toolchain_impl(repository_ctx):
+ standalone_toolchain = repository_rule(
+     implementation = _standalone_toolchain_impl,
+     attrs = {
++        "exclude": attr.string_list(
++            doc = """\
++Patterns, as `tar --exclude` takes them, of the files of a macOS package to leave
++out. The package unpacks to about 5 GB, most of which a build does not read.
++""",
++        ),
+         "platform": attr.string(
+             doc = "The host platform name in the swift package download URL",
+             mandatory = True,

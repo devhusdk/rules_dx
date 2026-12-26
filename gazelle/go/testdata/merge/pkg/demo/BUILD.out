@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 
 filegroup(
@@ -19,7 +20,6 @@ go_library(
 
 go_test(
     name = "demo_test",
-    size = "small",
     srcs = ["demo_test.go"],
     embed = [":demo"],
 )
@@ -28,4 +28,10 @@ go_test(
 filegroup(
     name = "retained",
     srcs = ["removed.txt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

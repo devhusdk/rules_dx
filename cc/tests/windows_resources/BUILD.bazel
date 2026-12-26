@@ -46,10 +46,7 @@ cc_toolchain_files(
 
 rust_test(
     name = "windows_resources_test",
-    size = "small",
     srcs = ["windows_resources.rs"],
-    crate_name = "windows_resources_test",
-    crate_root = "windows_resources.rs",
     data = [":windows_greeting"],
     env = {"GREETING_RES": "$(rootpath :windows_greeting)"},
     deps = ["//tools/testing:dx_testing"],

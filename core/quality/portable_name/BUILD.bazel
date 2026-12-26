@@ -7,13 +7,10 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "dx_portable_name",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_portable_name",
-    crate_root = "src/lib.rs",
 )
 
 rust_test(
     name = "dx_portable_name_test",
-    size = "small",
     crate = ":dx_portable_name",
 )
 

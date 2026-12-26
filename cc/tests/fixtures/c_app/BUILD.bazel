@@ -1,21 +1,16 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//core:defs.bzl", "markdown_library", "starlark_library")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(["cjson.BUILD.bazel"])
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "cjson.BUILD.bazel",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["cjson.BUILD.bazel"],
 )

@@ -62,7 +62,6 @@ SortFilter
 SortedMaxMin
 SortedMaxMinOption
 StringPlusAny
-SynchronizedValueBasedClasses
 ThreadSleep
 Throw
 ToString

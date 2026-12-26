@@ -1,9 +1,8 @@
-load("//cli:rust.bzl", "rust_binary", "rust_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/pins:dx_portable_git.bzl", _PORTABLE_GIT = "DATA")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:crate_tests.bzl", "rust_msvc_opt_pdb_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -50,8 +49,6 @@ rust_library(
         "src/shim_flags.rs",
         "src/state_loss_output.rs",
     ],
-    crate_name = "dx_cli",
-    crate_root = "src/lib.rs",
     rustc_env = _PORTABLE_GIT_ENV,
     deps = [
         "//cli/adopt:dx_adopt",
@@ -113,8 +110,6 @@ rust_binary(
     name = "dx",
     srcs = ["src/main.rs"],
     allow_unsafe_code = True,
-    crate_name = "dx",
-    crate_root = "src/main.rs",
     rustc_flags = select({
         ":linux_fastbuild": ["-Cstrip=symbols"],
         ":macos_fastbuild": ["-Cstrip=symbols"],
@@ -224,9 +219,7 @@ github_deploy(
 
 rust_binary(
     name = "dx_man",
-    srcs = ["src/bin_man.rs"],
-    crate_name = "dx_man",
-    crate_root = "src/bin_man.rs",
+    srcs = ["src/bin/man.rs"],
     deps = [
         "//cli/error:dx_error",
         "//cli/output:dx_output",
@@ -279,7 +272,6 @@ genrule(
 
 rust_test(
     name = "dx_man_test",
-    size = "small",
     crate = ":dx_man",
     deps = [
         "//cli/error:dx_error",
@@ -298,7 +290,6 @@ binary_exit_test(
 
 rust_test(
     name = "dx_cli_test",
-    size = "small",
     srcs = [
         "src/after_first_line.rs",
         "src/exec.rs",
@@ -319,17 +310,16 @@ rust_test(
     ],
     coverage_lib = ":dx_cli",
     crate_name = "dx_cli",
-    crate_root = "src/lib.rs",
     data = glob(["src/**/*.rs"]) + _LAUNCHER_TEST_DATA,
     env = _LAUNCHER_TEST_ENV,
     rustc_env = _PORTABLE_GIT_ENV,
     shard_count = 8,
     tags = ["resources:cpu:2"],
     deps = [
-        ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/codegen:dx_codegen",
         "//cli/diff:dx_diff",
         "//cli/ecosystems:dx_ecosystems",
@@ -378,46 +368,8 @@ rust_test(
     ),
 )
 
-rust_library(
-    name = "dx_cli_testing",
-    testonly = True,
-    srcs = [
-        "testing/delivery_sink.rs",
-        "testing/lib.rs",
-    ],
-    crate_name = "dx_cli_testing",
-    crate_root = "testing/lib.rs",
-    deps = [
-        "//cli/adopt:dx_adopt",
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/bep:dx_bep",
-        "//cli/bep/testing:dx_bep_testing",
-        "//cli/codegen:dx_codegen",
-        "//cli/env_plan:dx_env_plan",
-        "//cli/exec_core:dx_exec_core",
-        "//cli/exec_quality:dx_exec_quality",
-        "//cli/exec_quality:dx_exec_quality_testing",
-        "//cli/families:dx_families",
-        "//cli/path:dx_path",
-        "//cli/plan:dx_plan",
-        "//cli/process:dx_process",
-        "//cli/process_core:dx_process_core",
-        "//cli/setup:dx_setup",
-        "//cli/test_git:dx_test_git",
-        "//cli/test_scratch:dx_test_scratch",
-        "//core/quality/result:quality_result",
-        "//tools/testing:dx_testing",
-        "@dx_crates//base64",
-        "@dx_crates//serde_json",
-    ] + on_windows(
-        [],
-        ["//cli/os_sys:dx_os_sys"],
-    ),
-)
-
 rust_test(
     name = "exec_audit_test",
-    size = "small",
     srcs = [
         "tests/exec/audit.rs",
         "tests/exec/audit_consumer_tests/cargo_locks.rs",
@@ -433,17 +385,16 @@ rust_test(
         "tests/exec/audit_reports_tests.rs",
         "tests/exec/test_support.rs",
     ],
-    crate_name = "exec_audit_test",
     crate_root = "tests/exec/audit.rs",
     data = ["@dx_tools//:gitleaks"],
     env = _EXEC_TEST_ENV | {"DX_TEST_GITLEAKS": "$(rootpath @dx_tools//:gitleaks)"},
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/exec_audit:dx_exec_audit",
@@ -467,7 +418,6 @@ rust_test(
 
 rust_test(
     name = "exec_launchers_test",
-    size = "small",
     srcs = [
         "tests/exec/build_failure_launcher_tests.rs",
         "tests/exec/error_boundary_launcher_tests.rs",
@@ -481,7 +431,6 @@ rust_test(
         "tests/exec/test_case_launcher_tests.rs",
         "tests/exec/test_support.rs",
     ],
-    crate_name = "exec_launchers_test",
     crate_root = "tests/exec/launchers.rs",
     data = _LAUNCHER_TEST_DATA + ["//tools/testing/stub_tool"],
     env = dict(
@@ -491,11 +440,12 @@ rust_test(
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/digest:dx_digest",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
@@ -517,7 +467,6 @@ rust_test(
 
 rust_test(
     name = "exec_output_test",
-    size = "small",
     srcs = [
         "tests/exec/bench_tests.rs",
         "tests/exec/build_failures_tests.rs",
@@ -535,17 +484,16 @@ rust_test(
         "tests/exec/text_output_tests.rs",
         "tests/exec/workflow_delivery_tests.rs",
     ],
-    crate_name = "exec_output_test",
     crate_root = "tests/exec/output.rs",
     data = ["@dx_tools//:lychee"],
     env = _EXEC_TEST_ENV | {"DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)"},
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/codegen:dx_codegen",
         "//cli/env_plan:dx_env_plan",
         "//cli/error:dx_error",
@@ -571,7 +519,6 @@ rust_test(
 
 rust_test(
     name = "exec_quality_test",
-    size = "small",
     srcs = [
         "tests/exec/quality.rs",
         "tests/exec/quality_build_tests.rs",
@@ -584,13 +531,12 @@ rust_test(
         "tests/exec/quality_shared_tests.rs",
         "tests/exec/test_support.rs",
     ],
-    crate_name = "exec_quality_test",
     crate_root = "tests/exec/quality.rs",
     env = _EXEC_TEST_ENV,
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/diff:dx_diff",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -616,17 +562,15 @@ rust_test(
 
 rust_test(
     name = "exec_stop_test",
-    size = "small",
     srcs = [
         "tests/exec/stop.rs",
         "tests/exec/test_support.rs",
     ],
-    crate_name = "exec_stop_test",
     crate_root = "tests/exec/stop.rs",
     env = _EXEC_TEST_ENV,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/exec_core:dx_exec_core",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
@@ -638,7 +582,6 @@ rust_test(
 
 rust_test(
     name = "exec_test_reports_test",
-    size = "small",
     srcs = [
         "tests/exec/test_reports.rs",
         "tests/exec/test_reports_basic_tests.rs",
@@ -655,15 +598,14 @@ rust_test(
         "tests/exec/test_reports_sources_tests.rs",
         "tests/exec/test_support.rs",
     ],
-    crate_name = "exec_test_reports_test",
     crate_root = "tests/exec/test_reports.rs",
     env = _EXEC_TEST_ENV,
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_test_reports:dx_exec_test_reports",
         "//cli/lcov:dx_lcov",
@@ -677,7 +619,6 @@ rust_test(
 
 rust_test(
     name = "exec_update_test",
-    size = "small",
     srcs = [
         "tests/exec/test_support.rs",
         "tests/exec/update.rs",
@@ -709,14 +650,13 @@ rust_test(
         "tests/exec/update_version_tests/unchanged_and_check_reports.rs",
         "tests/exec/update_version_tests/uv_ruby_composer_cpan_sets.rs",
     ],
-    crate_name = "exec_update_test",
     crate_root = "tests/exec/update.rs",
     env = _EXEC_TEST_ENV,
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
@@ -734,11 +674,6 @@ rust_test(
 exports_files(
     [
         "BUILD.bazel",
-        "Cargo.toml",
-        "src/bin_man.rs",
-        "src/after_first_line.rs",
-        "src/lib.rs",
-        "src/main.rs",
     ],
     visibility = ["//visibility:public"],
 )

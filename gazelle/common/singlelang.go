@@ -17,6 +17,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
+const rulesDxModule = "rules_dx"
+
 type ImportSet struct {
 	Names    []string
 	Optional bool
@@ -50,6 +52,8 @@ func (s RefImportSet) Roots() []string { return RefRoots(s.Refs) }
 
 type GenerateFunc func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult
 
+type ResolveFunc func(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label)
+
 type SingleLangSpec struct {
 	LanguageName        string
 	DisplayName         string
@@ -62,25 +66,32 @@ type SingleLangSpec struct {
 	PathIdentity        bool
 	IsImportSource      func(name string) bool
 	IsTestSource        func(name string) bool
+	Places              func(name string) bool
 	IsStdLib            func(name string) bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
+	SharedNames         bool
 	Fallback            []string
+	Peers               []string
 	ImplicitDeps        []string
+	CompileDeps         []string
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	Generate            GenerateFunc
+	Resolve             ResolveFunc
 
-	KindDefs      map[string]string
-	IndexKinds    []string
-	IsIndexSource func(name string) bool
-	Directives    []string
-	External      string
-	Source        func(path string) ([]string, SourceAPI, error)
-	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
+	KindDefs         map[string]string
+	IndexKinds       []string
+	IsIndexSource    func(name string) bool
+	Directives       []string
+	External         string
+	ExternalManifest string
+	UnreadLock       string
+	Source           func(path string) ([]string, SourceAPI, error)
+	ConfigureExt     func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
 type SingleLang struct {
@@ -91,6 +102,8 @@ type SingleLang struct {
 	generated GeneratedRels
 	exposed   exposedAPI
 	uses      map[string]map[string]map[string]bool
+	adoptions []Adoption
+	provided  map[label.Label][]string
 }
 
 func NewSingleLang(spec SingleLangSpec) *SingleLang { return &SingleLang{spec: spec} }
@@ -101,6 +114,7 @@ func (l *SingleLang) Before(context.Context) {
 	l.generated = GeneratedRels{}
 	l.exposed = nil
 	l.uses = nil
+	l.provided = nil
 	Errors.Reset()
 }
 
@@ -123,6 +137,7 @@ func (l *SingleLang) KnownDirectives() []string {
 
 func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 	ConfigureExcludes(c, rel, f)
+	ConfigureBuildGraph(c, rel, f)
 	declared, errs := DeclaredIgnores(l.spec.LanguageName, rel, f)
 	for _, msg := range errs {
 		l.fail(InPackage(rel), "%s", msg)
@@ -130,8 +145,8 @@ func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 	l.ignores = append(l.ignores, declared...)
 	c.Exts[l.spec.LanguageName] = &IgnoreConfig{Ignores: MergeIgnores(InheritedIgnores(c, l.spec.LanguageName), declared)}
 	if l.spec.External != "" {
-		for _, msg := range ConfigureExternal(c, rel, f) {
-			l.fail(InPackage(rel), "%s", msg)
+		for _, failure := range ConfigureExternal(c, rel, f) {
+			l.fail(failure.Package, "%s", failure.Message)
 		}
 	}
 	if l.spec.ConfigureExt != nil {
@@ -167,11 +182,20 @@ func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []r
 	})
 }
 
+func RulesDxLabel(c *config.Config, pkg, name string) label.Label {
+	if c.ModuleToApparentName != nil {
+		if repo := c.ModuleToApparentName(rulesDxModule); repo != "" {
+			return label.New(repo, pkg, name)
+		}
+	}
+	return label.New(rulesDxModule, pkg, name)
+}
+
 func loadLabel(defs string, apparentName func(string) string) string {
 	if module, rest, ok := strings.Cut(strings.TrimPrefix(defs, "@"), "//"); ok && strings.HasPrefix(defs, "@") {
 		return "@" + apparentName(module) + "//" + rest
 	}
-	return "@" + apparentName("rules_dx") + "//" + defs
+	return "@" + apparentName(rulesDxModule) + "//" + defs
 }
 
 func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
@@ -248,7 +272,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			add(id)
 		}
 	}
-	return specs
+	return l.Indexed(r, f, specs)
 }
 
 func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
@@ -264,7 +288,7 @@ func (l *SingleLang) Finish(args language.GenerateArgs, finish GenerateFunc) (la
 	return result, rep.errors
 }
 
-func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc, rep Reporter) language.GenerateResult {
+func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc, rep *SingleLang) language.GenerateResult {
 	defer OriginalKinds(args, l.spec.Kinds)()
 	if args.File == nil {
 		if owner, ok := AncestorOwner(args.Config, args.Rel); ok {
@@ -275,9 +299,13 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 			return language.GenerateResult{}
 		}
 	}
+	args.RegularFiles = l.placeable(args)
+	rep.adoptions = nil
 	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
+	rememberDepended(args, l.spec.Kinds, result.Gen)
+	forgetRegenerated(args, l.spec.Kinds, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {
@@ -286,7 +314,21 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 			}
 		}
 	}
-	return result
+	return rep.adoptWritten(args, result)
+}
+
+func (l *SingleLang) placeable(args language.GenerateArgs) []string {
+	places := l.spec.Places
+	if places == nil {
+		places = func(name string) bool {
+			return l.spec.IsImportSource != nil && l.spec.IsImportSource(name) || l.spec.IsTestSource != nil && l.spec.IsTestSource(name)
+		}
+	}
+	placed := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !places(name) })
+	left := Placeable(args, l.spec.Kinds, placed)
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool {
+		return places(name) && !slices.Contains(left, name)
+	})
 }
 
 type discardReporter struct{ failed bool }
@@ -325,15 +367,36 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		names := set.Names
 		spec.Optional = func(string) bool { return set.Optional }
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
-			optional := make(map[string]bool, len(extra))
+			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
-				optional[name] = true
+				spec.Derived[name] = true
 			}
-			spec.Optional = func(name string) bool { return set.Optional || optional[name] }
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
 		}
 	}
 	ResolveSingle(c, ix, r, raw, from, spec)
+}
+
+func depsAttr(info rule.KindInfo) string {
+	if len(info.ResolveAttrs) == 1 {
+		for attr := range info.ResolveAttrs {
+			return attr
+		}
+	}
+	return "deps"
+}
+
+func (l *SingleLang) missingExternal(c *config.Config, pkg, name string) string {
+	var hints []string
+	if l.spec.MissingExternalHint != nil {
+		hints = append(hints, l.spec.MissingExternalHint(c, pkg, name))
+	}
+	if l.spec.UnreadLock != "" {
+		hints = append(hints, unreadLockHint(c, l.spec.UnreadLock))
+	} else if hint := noLockHint(c, l.spec.LanguageName, l.spec.External, l.spec.ExternalManifest, name); hint != "" {
+		hints = append(hints, hint)
+	}
+	return strings.Join(hints, "; ")
 }
 
 func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.Label) ResolveSpec {
@@ -341,30 +404,34 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	if slices.Contains(l.spec.ExtraKinds, r.Kind()) {
 		want = r.Kind()
 	}
-	attr := "deps"
-	if info, ok := l.spec.Kinds[want]; ok && len(info.ResolveAttrs) == 1 {
-		for a := range info.ResolveAttrs {
-			attr = a
-		}
-	}
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
 		external = func(name string) ([]label.Label, string) { return ExternalLabels(c, eco, name) }
 	}
 	var missing func(pkg, name string) string
-	if hint := l.spec.MissingExternalHint; hint != nil {
-		missing = func(pkg, name string) string { return hint(c, pkg, name) }
+	if l.spec.External != "" || l.spec.UnreadLock != "" {
+		missing = func(pkg, name string) string { return l.missingExternal(c, pkg, name) }
+	}
+	report := func(err GenerationError) { l.errors = append(l.errors, err) }
+	var reachable func(label.Label) bool
+	if adopted, ok := adoptionOf(r); ok {
+		report = noticeUnplaced
+		reachable = l.reachable(adopted, from.Pkg)
 	}
 	return ResolveSpec{
+		Reachable:           reachable,
 		LanguageName:        l.spec.LanguageName,
 		WantKind:            want,
-		Attr:                attr,
+		Attr:                depsAttr(l.spec.Kinds[want]),
+		CompileDeps:         l.spec.CompileDeps,
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
 		Fallback:            l.spec.Fallback,
+		Peers:               l.spec.Peers,
 		Implicit:            l.spec.ImplicitDeps,
 		IsStdLib:            l.spec.IsStdLib,
 		Candidates:          l.spec.Candidates,
+		SharedNames:         l.spec.SharedNames,
 		Lookups:             l.spec.Lookups,
 		WellKnown:           l.spec.WellKnown,
 		Find:                l.spec.Find,
@@ -382,15 +449,15 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		},
 		FailUnresolved: func(from label.Label, name string, hint string) {
 			if hint == "" && l.spec.External != "" {
-				hint = ExternalElsewhere(c, l.spec.External, name)
+				hint = ExternalElsewhere(c, l.spec.LanguageName, l.spec.External, name)
 			}
 			if hint != "" {
 				hint += "; "
 			}
-			l.errors = append(l.errors, UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint))
+			report(UnresolvedImportError(c, l.spec.LanguageName, from, name, hint+l.spec.UnresolvedHint))
 		},
 		FailAmbiguous: func(from label.Label, name string, matches string) {
-			l.errors = append(l.errors, AmbiguousImportError(c, l.spec.LanguageName, from, name, matches))
+			report(AmbiguousImportError(c, l.spec.LanguageName, from, name, matches))
 		},
 	}
 }

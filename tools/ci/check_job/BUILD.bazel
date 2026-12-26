@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,10 +13,7 @@ filegroup(
 
 rust_test(
     name = "check_job_test",
-    size = "small",
     srcs = ["check_job_test.rs"],
-    crate_name = "check_job_test",
-    crate_root = "check_job_test.rs",
     data = [
         "pin_base.sh",
         "server_logs.sh",
@@ -34,13 +32,9 @@ rust_test(
     ],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = glob(["*.sh"]),
-    tags = [
-        "corpus",
-        "no-format",
-    ],
+shell_library(
+    name = "shell_files",
+    srcs = glob(["*.sh"]),
 )
 
 real_source_target(

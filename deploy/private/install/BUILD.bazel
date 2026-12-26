@@ -11,8 +11,6 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "dx_install_tools",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_install_tools",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -28,8 +26,6 @@ rust_library(
 rust_binary(
     name = "dx_verify",
     srcs = ["src/main.rs"],
-    crate_name = "dx_verify",
-    crate_root = "src/main.rs",
     deps = [
         ":dx_install_tools",
         "//deploy/private:dx_deploy_tools",
@@ -38,7 +34,6 @@ rust_binary(
 
 rust_test(
     name = "dx_verify_bin_test",
-    size = "small",
     crate = ":dx_verify",
     data = ["//tools/testing/stub_tool"],
     env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
@@ -60,7 +55,6 @@ binary_exit_test(
 
 rust_test(
     name = "dx_install_tools_test",
-    size = "small",
     allow_unsafe_code = True,
     crate = ":dx_install_tools",
     data = ["//tools/testing/stub_tool"],
@@ -76,10 +70,7 @@ rust_test(
 
 rust_test(
     name = "cosign_real_test",
-    size = "small",
     srcs = ["tests/cosign_real.rs"],
-    crate_name = "cosign_real_test",
-    crate_root = "tests/cosign_real.rs",
     data = [
         "tests/fixtures/artifact.bin",
         "tests/fixtures/artifact.bundle",

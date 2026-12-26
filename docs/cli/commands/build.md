@@ -124,14 +124,14 @@ dx drops the command lines Bazel prints. `redacted_lines` counts them.
 | `0` | Success, also when Bazel skipped targets. |
 | `1` | dx could not start the build, read its results or write a report. |
 | `2` | A usage or scope error, or a file that no target uses. |
-| `3` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
+| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
 | Bazel's code | Bazel failed. |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 ## Build modes
 
-A build mode sets how code is compiled. `dx build`, `dx test` and `dx run` use `dx_build_dev` unless you pass `--debug` or `--release`. The two flags conflict with each other, and with another dx build mode passed as `--config` after `--`. `dx coverage` sets no build mode.
+A build mode sets how code is compiled. `dx build`, `dx test`, `dx bench` and `dx run` use `dx_build_dev` unless you pass `--debug` or `--release`. The two flags conflict with each other, and with another dx build mode passed as `--config` after `--`. `dx coverage` sets no build mode.
 
 `dx generate`, `format`, `lint`, `typecheck`, `check`, `docs` and `sync` also use `dx_build_dev` when a `.bazelrc` file defines it, unless you pass another dx build mode after `--`. Bazel can then reuse its work between `dx check` and `dx test`.
 

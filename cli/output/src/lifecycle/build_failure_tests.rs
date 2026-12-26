@@ -165,7 +165,7 @@ fn coverage_event_carries_every_count() {
             "excluded_files": 1u64,
             "unsupported_files": 5u64,
             "minimum": 100u64,
-            "result": "fail",
+            "status": "fail",
             "errors": 2u64,
             "dx_version": "1.2.3",
         })
@@ -201,7 +201,7 @@ fn changed_line_coverage_event_carries_the_gate() {
             "eligible_lines": 4u64,
             "uncovered": [{"path": "src/a.rs", "line": 7i32}],
             "uninstrumented": ["src/b.rs"],
-            "result": "incomplete",
+            "status": "incomplete",
             "dx_version": "1.2.3",
         })
     );

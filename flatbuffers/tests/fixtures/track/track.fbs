@@ -1,0 +1,16 @@
+include "flatbuffers/tests/fixtures/base/common.fbs";
+
+namespace dx.track;
+
+union Detail {
+  dx.base.Note,
+}
+
+table Track {
+  start: dx.base.Point;
+  points: [dx.base.Point];
+  unit: dx.base.Unit = Foot;
+  detail: Detail;
+}
+
+root_type Track;

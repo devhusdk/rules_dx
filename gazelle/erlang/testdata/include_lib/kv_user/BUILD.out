@@ -1,13 +1,41 @@
-load("@rules_dx//erlang:defs.bzl", "erlang_app")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
+
+erlang_test(
+    name = "kv_user_test",
+    size = "small",
+    srcs = [
+        "test/kv_user_tests.erl",
+        "test/support/expected.hrl",
+        "test/support/nested/limits.hrl",
+    ],
+    app = ":kv_user",
+    deps = [
+        "//kv_check",
+        "//kv_probe",
+        "@hex//meck",
+    ],
+)
 
 erlang_app(
-    name = "erlang_app",
-    srcs = ["src/kv_user.erl"],
-    hdrs = ["include/kv_user.hrl"],
-    app_name = "kv_user",
+    name = "kv_user",
+    srcs = [
+        "src/kv_user.erl",
+        "src/private/state.hrl",
+    ],
+    hdrs = [
+        "include/detail/limits.hrl",
+        "include/kv_user.hrl",
+    ],
     visibility = ["//visibility:public"],
     deps = [
-        "//kv_base:erlang_app",
-        "@erlang_app_mapped//:erlang_app",
+        "//kv_base",
+        "@hex//mapped",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

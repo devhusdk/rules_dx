@@ -488,9 +488,14 @@ fn wart_names(jar_env: &str) -> Set {
 fn wartremover_config_is_the_curated_set_of_each_pinned_plugin() {
     let excluded = grouped(WART_EXCLUDED);
     let common = unique(lines("wartremover/config.txt"), "common warts");
+    let newer = "wartremover/plugin_3_6.txt";
     for (extras, jar) in [
-        ("wartremover/scala2.txt", "WARTREMOVER_2_13_JAR"),
-        ("wartremover/scala3.txt", "WARTREMOVER_3_JAR"),
+        (
+            vec!["wartremover/scala2.txt", newer],
+            "WARTREMOVER_2_13_JAR",
+        ),
+        (vec!["wartremover/scala3.txt", newer], "WARTREMOVER_3_JAR"),
+        (vec!["wartremover/scala3.txt"], "WARTREMOVER_3_6_JAR"),
     ] {
         let all: Set = wart_names(jar)
             .into_iter()
@@ -503,11 +508,11 @@ fn wartremover_config_is_the_curated_set_of_each_pinned_plugin() {
             })
             .collect();
         assert!(!all.is_empty(), "{jar}: read no warts");
-        let own = unique(lines(extras), extras);
+        let own = unique(extras.iter().flat_map(|path| lines(path)).collect(), jar);
         assert_eq!(
             common.intersection(&own).collect::<Vec<_>>(),
             Vec::<&String>::new(),
-            "{extras} repeats a common wart"
+            "{jar}: a list repeats a common wart"
         );
         let shipped: Set = common.union(&own).cloned().collect();
         assert_eq!(

@@ -1,7 +1,4 @@
-name: dx_dart_apitool
-publish_to: none
-environment:
-  sdk: ^3.0.0
+---
 dependencies:
   args: any
   colorize_lumberdash: any
@@ -10,3 +7,7 @@ dependencies:
 dependency_overrides:
   analyzer: 14.7.0
   package_config: 3.0.0
+environment:
+  sdk: ^3.0.0
+name: dx_dart_apitool
+publish_to: none

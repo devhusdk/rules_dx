@@ -1,7 +1,7 @@
 """Local-first opam-repository pull request opener for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "deploy_attrs", "deploy_config")
+load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
 load(":deployment.bzl", "tool_deployment")
 load(":validate_opam.bzl", "opam_file_error", "opam_name_error", "opam_version_error")
 
@@ -49,13 +49,13 @@ _opam_config = rule(
     },
 )
 
-def opam_deploy(name, package, version, opam_file, build_mode = "release", sbom = None, size_budget = "", tags = [], visibility = None, testonly = False, target_compatible_with = []):
+def opam_deploy(name, version, opam_file, package = "", build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Opens a pull request to ocaml/opam-repository that adds one package version."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
-    where = " (in " + native.package_name() + ":" + name + ")"
-    for error in [opam_name_error(package), opam_version_error(version)]:
-        if error != "":
-            fail(error + where)
+    version_error = opam_version_error(version)
+    if version_error != "":
+        fail(version_error + " (in " + native.package_name() + ":" + name + ")")
+    package, version = deploy_identity(name, package, version, opam_name_error, opam_version_error)
 
     _opam_config(
         name = name + "_config",

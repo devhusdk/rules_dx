@@ -11,16 +11,19 @@ load("//cloudformation/private/quality:cloudformation.bzl", _CLOUDFORMATION_MEMB
 load("//cmake/private/quality:cmake.bzl", _CMAKE_MEMBER = "MEMBER", _real_cmake_format_aspect = "real_cmake_format_aspect", _real_cmake_lint_aspect = "real_cmake_lint_aspect")
 load("//core/quality:families/core.bzl", _CORE_MEMBER = "MEMBER", _real_asciidoctor_lint_aspect = "real_asciidoctor_lint_aspect", _real_biome_format_aspect = "real_biome_format_aspect", _real_biome_lint_aspect = "real_biome_lint_aspect", _real_docstrfmt_format_aspect = "real_docstrfmt_format_aspect", _real_format_aspect = "real_format_aspect", _real_lint_aspect = "real_lint_aspect", _real_typecheck_aspect = "real_typecheck_aspect", _real_vale_lint_aspect = "real_vale_lint_aspect")
 load("//core/quality:families/cue.bzl", _CUE_MEMBER = "MEMBER", _real_cue_format_aspect = "real_cue_format_aspect", _real_cue_typecheck_aspect = "real_cue_typecheck_aspect")
+load("//core/quality:families/go_module.bzl", _GO_MODULE_MEMBER = "MEMBER", _real_go_module_format_aspect = "real_go_module_format_aspect")
 load("//core/quality:families/html_template.bzl", _HTML_TEMPLATE_MEMBER = "MEMBER", _real_html_template_format_aspect = "real_html_template_format_aspect", _real_html_template_lint_aspect = "real_html_template_lint_aspect")
 load("//core/quality:families/jsonnet.bzl", _JSONNET_MEMBER = "MEMBER", _real_jsonnet_format_aspect = "real_jsonnet_format_aspect", _real_jsonnet_lint_aspect = "real_jsonnet_lint_aspect")
+load("//core/quality:families/jupyter.bzl", _JUPYTER_MEMBER = "MEMBER", _real_jupyter_format_aspect = "real_jupyter_format_aspect", _real_jupyter_lint_aspect = "real_jupyter_lint_aspect", _real_jupyter_typecheck_aspect = "real_jupyter_typecheck_aspect")
 load("//core/quality:families/latex.bzl", _LATEX_MEMBER = "MEMBER", _real_latex_format_aspect = "real_latex_format_aspect", _real_latex_lint_aspect = "real_latex_lint_aspect")
 load("//core/quality:families/nix.bzl", _NIX_MEMBER = "MEMBER", _real_nix_format_aspect = "real_nix_format_aspect", _real_nix_lint_aspect = "real_nix_lint_aspect")
 load("//core/quality:families/oci_image.bzl", _OCI_IMAGE_MEMBER = "MEMBER", _real_oci_image_lint_aspect = "real_oci_image_lint_aspect", _real_oci_image_typecheck_aspect = "real_oci_image_typecheck_aspect")
-load("//core/quality:families/pkl.bzl", _PKL_MEMBER = "MEMBER", _real_pkl_format_aspect = "real_pkl_format_aspect", _real_pkl_typecheck_aspect = "real_pkl_typecheck_aspect")
+load("//core/quality:families/pkl.bzl", _PKL_MEMBER = "MEMBER", _real_pkl_format_aspect = "real_pkl_format_aspect", _real_pkl_lint_aspect = "real_pkl_lint_aspect", _real_pkl_typecheck_aspect = "real_pkl_typecheck_aspect")
 load("//core/quality:families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER", _PROTOBUF_RECOGNIZERS = "RECOGNIZERS", _real_protobuf_format_aspect = "real_protobuf_format_aspect", _real_protobuf_lint_aspect = "real_protobuf_lint_aspect", _real_protobuf_typecheck_aspect = "real_protobuf_typecheck_aspect")
 load("//core/quality:families/shell.bzl", _SHELL_MEMBER = "MEMBER", _SHELL_RECOGNIZER = "RECOGNIZER", _real_shell_format_aspect = "real_shell_format_aspect", _real_shell_lint_aspect = "real_shell_lint_aspect")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER", _real_text_lint_aspect = "real_text_lint_aspect")
 load("//core/quality:families/typst.bzl", _TYPST_MEMBER = "MEMBER", _real_typst_format_aspect = "real_typst_format_aspect", _real_typst_lint_aspect = "real_typst_lint_aspect")
+load("//core/quality:families/web.bzl", _WEB_MEMBER = "MEMBER", _real_js_gplint_lint_aspect = "real_js_gplint_lint_aspect")
 load("//core/quality:families/xml.bzl", _XML_MEMBER = "MEMBER", _real_xml_lint_aspect = "real_xml_lint_aspect")
 load("//core/quality:families/yaml.bzl", _YAML_MEMBER = "MEMBER", _real_yaml_format_aspect = "real_yaml_format_aspect", _real_yaml_lint_aspect = "real_yaml_lint_aspect")
 load("//core/quality:real_core.bzl", "real_merged_config", "real_upstream_direct_sources", _real_policy_error = "real_policy_error", _real_shard_result_stems = "real_shard_result_stems", _real_skip_notes = "real_skip_notes", _real_tool_table_error = "real_tool_table_error", _real_tool_table_shape_error = "real_tool_table_shape_error", _real_unavailable_tools = "real_unavailable_tools", _real_wired_capabilities = "real_wired_capabilities")
@@ -33,8 +36,8 @@ load("//flatbuffers/private/quality:flatbuffers.bzl", _FLATBUFFERS_MEMBER = "MEM
 load("//fortran/private/quality:fortran.bzl", _FORTRAN_MEMBER = "MEMBER", _real_fortran_lint_aspect = "real_fortran_lint_aspect", _real_fortran_typecheck_aspect = "real_fortran_typecheck_aspect")
 load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER", _GO_RECOGNIZER = "RECOGNIZER", _real_go_format_aspect = "real_go_format_aspect", _real_go_lint_aspect = "real_go_lint_aspect", _real_go_typecheck_aspect = "real_go_typecheck_aspect")
 load("//haskell/private/quality:haskell.bzl", _HASKELL_MEMBER = "MEMBER", _real_haskell_format_aspect = "real_haskell_format_aspect", _real_haskell_lint_aspect = "real_haskell_lint_aspect", _real_haskell_typecheck_aspect = "real_haskell_typecheck_aspect")
-load("//java/private/quality:jvm.bzl", _JVM_MEMBER = "MEMBER", _JVM_RECOGNIZER = "RECOGNIZER", _real_jvm_format_aspect = "real_jvm_format_aspect", _real_jvm_lint_aspect = "real_jvm_lint_aspect", _real_jvm_typecheck_aspect = "real_jvm_typecheck_aspect", _real_pkl_lint_aspect = "real_pkl_lint_aspect")
-load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER", _JS_RECOGNIZER = "RECOGNIZER", _real_js_eslint_lint_aspect = "real_js_eslint_lint_aspect", _real_js_gplint_lint_aspect = "real_js_gplint_lint_aspect", _real_js_graphql_eslint_lint_aspect = "real_js_graphql_eslint_lint_aspect", _real_js_graphql_eslint_typecheck_aspect = "real_js_graphql_eslint_typecheck_aspect", _real_js_prettier_format_aspect = "real_js_prettier_format_aspect", _real_js_redocly_lint_aspect = "real_js_redocly_lint_aspect", _real_js_remark_format_aspect = "real_js_remark_format_aspect", _real_js_stylelint_lint_aspect = "real_js_stylelint_lint_aspect", _real_js_typecheck_aspect = "real_js_typecheck_aspect")
+load("//java/private/quality:jvm.bzl", _JVM_MEMBER = "MEMBER", _JVM_RECOGNIZER = "RECOGNIZER", _real_jvm_format_aspect = "real_jvm_format_aspect", _real_jvm_lint_aspect = "real_jvm_lint_aspect", _real_jvm_typecheck_aspect = "real_jvm_typecheck_aspect")
+load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER", _JS_RECOGNIZER = "RECOGNIZER", _real_js_eslint_lint_aspect = "real_js_eslint_lint_aspect", _real_js_graphql_eslint_lint_aspect = "real_js_graphql_eslint_lint_aspect", _real_js_graphql_eslint_typecheck_aspect = "real_js_graphql_eslint_typecheck_aspect", _real_js_prettier_format_aspect = "real_js_prettier_format_aspect", _real_js_redocly_lint_aspect = "real_js_redocly_lint_aspect", _real_js_remark_format_aspect = "real_js_remark_format_aspect", _real_js_stylelint_lint_aspect = "real_js_stylelint_lint_aspect", _real_js_typecheck_aspect = "real_js_typecheck_aspect")
 load("//julia/private/quality:julia.bzl", _JULIA_MEMBER = "MEMBER", _JULIA_RECOGNIZER = "RECOGNIZER", _real_julia_format_aspect = "real_julia_format_aspect", _real_julia_lint_aspect = "real_julia_lint_aspect", _real_julia_typecheck_aspect = "real_julia_typecheck_aspect")
 load("//kotlin/private/quality:kotlin.bzl", _KOTLIN_MEMBER = "MEMBER", _real_kotlin_format_aspect = "real_kotlin_format_aspect", _real_kotlin_lint_aspect = "real_kotlin_lint_aspect", _real_kotlin_typecheck_aspect = "real_kotlin_typecheck_aspect")
 load("//kubernetes/private/quality:kubernetes.bzl", _KUBERNETES_MEMBER = "MEMBER", _real_kubernetes_lint_aspect = "real_kubernetes_lint_aspect")
@@ -137,6 +140,8 @@ real_cue_format_aspect = _real_cue_format_aspect
 
 real_cue_typecheck_aspect = _real_cue_typecheck_aspect
 
+real_go_module_format_aspect = _real_go_module_format_aspect
+
 real_html_template_format_aspect = _real_html_template_format_aspect
 
 real_html_template_lint_aspect = _real_html_template_lint_aspect
@@ -144,6 +149,12 @@ real_html_template_lint_aspect = _real_html_template_lint_aspect
 real_jsonnet_format_aspect = _real_jsonnet_format_aspect
 
 real_jsonnet_lint_aspect = _real_jsonnet_lint_aspect
+
+real_jupyter_format_aspect = _real_jupyter_format_aspect
+
+real_jupyter_lint_aspect = _real_jupyter_lint_aspect
+
+real_jupyter_typecheck_aspect = _real_jupyter_typecheck_aspect
 
 real_latex_format_aspect = _real_latex_format_aspect
 
@@ -158,6 +169,8 @@ real_oci_image_lint_aspect = _real_oci_image_lint_aspect
 real_oci_image_typecheck_aspect = _real_oci_image_typecheck_aspect
 
 real_pkl_format_aspect = _real_pkl_format_aspect
+
+real_pkl_lint_aspect = _real_pkl_lint_aspect
 
 real_pkl_typecheck_aspect = _real_pkl_typecheck_aspect
 
@@ -176,6 +189,8 @@ real_text_lint_aspect = _real_text_lint_aspect
 real_typst_format_aspect = _real_typst_format_aspect
 
 real_typst_lint_aspect = _real_typst_lint_aspect
+
+real_js_gplint_lint_aspect = _real_js_gplint_lint_aspect
 
 real_xml_lint_aspect = _real_xml_lint_aspect
 
@@ -237,11 +252,7 @@ real_jvm_lint_aspect = _real_jvm_lint_aspect
 
 real_jvm_typecheck_aspect = _real_jvm_typecheck_aspect
 
-real_pkl_lint_aspect = _real_pkl_lint_aspect
-
 real_js_eslint_lint_aspect = _real_js_eslint_lint_aspect
-
-real_js_gplint_lint_aspect = _real_js_gplint_lint_aspect
 
 real_js_graphql_eslint_lint_aspect = _real_js_graphql_eslint_lint_aspect
 
@@ -413,11 +424,67 @@ real_zig_typecheck_aspect = _real_zig_typecheck_aspect
 # END GENERATED LANG ASPECT EXPORTS
 
 # BEGIN GENERATED FAMILY TABLES
-_FAMILY_MEMBERS = [_ANDROID_SDK_MEMBER, _ANSIBLE_MEMBER, _AVRO_MEMBER, _BICEP_MEMBER, _CAPNPROTO_MEMBER, _CC_MEMBER, _CLOUDFORMATION_MEMBER, _CMAKE_MEMBER, _CORE_MEMBER, _CUE_MEMBER, _HTML_TEMPLATE_MEMBER, _JSONNET_MEMBER, _LATEX_MEMBER, _NIX_MEMBER, _OCI_IMAGE_MEMBER, _PKL_MEMBER, _PROTOBUF_MEMBER, _SHELL_MEMBER, _TEXT_MEMBER, _TYPST_MEMBER, _XML_MEMBER, _YAML_MEMBER, _D_MEMBER, _DART_MEMBER, _DOCKERFILE_MEMBER, _DOTNET_MEMBER, _BEAM_MEMBER, _FLATBUFFERS_MEMBER, _FORTRAN_MEMBER, _GO_MEMBER, _HASKELL_MEMBER, _JVM_MEMBER, _JS_MEMBER, _JULIA_MEMBER, _KOTLIN_MEMBER, _KUBERNETES_MEMBER, _LUA_MEMBER, _MAKE_MEMBER, _OCAML_MEMBER, _PERL_MEMBER, _PHP_MEMBER, _POWERSHELL_MEMBER, _PYTHON_MEMBER, _REGO_MEMBER, _RUBY_MEMBER, _RUST_MEMBER, _SCALA_MEMBER, _SQL_MEMBER, _SWIFT_MEMBER, _TERRAFORM_MEMBER, _THRIFT_MEMBER, _ZIG_MEMBER]
+FAMILY_MEMBERS = {
+    "@rules_dx//android/private/quality:android_sdk.bzl": _ANDROID_SDK_MEMBER,
+    "@rules_dx//ansible/private/quality:ansible.bzl": _ANSIBLE_MEMBER,
+    "@rules_dx//avro/private/quality:avro.bzl": _AVRO_MEMBER,
+    "@rules_dx//bicep/private/quality:bicep.bzl": _BICEP_MEMBER,
+    "@rules_dx//capnproto/private/quality:capnproto.bzl": _CAPNPROTO_MEMBER,
+    "@rules_dx//cc/private/quality:cc.bzl": _CC_MEMBER,
+    "@rules_dx//cloudformation/private/quality:cloudformation.bzl": _CLOUDFORMATION_MEMBER,
+    "@rules_dx//cmake/private/quality:cmake.bzl": _CMAKE_MEMBER,
+    "@rules_dx//core/quality:families/core.bzl": _CORE_MEMBER,
+    "@rules_dx//core/quality:families/cue.bzl": _CUE_MEMBER,
+    "@rules_dx//core/quality:families/go_module.bzl": _GO_MODULE_MEMBER,
+    "@rules_dx//core/quality:families/html_template.bzl": _HTML_TEMPLATE_MEMBER,
+    "@rules_dx//core/quality:families/jsonnet.bzl": _JSONNET_MEMBER,
+    "@rules_dx//core/quality:families/jupyter.bzl": _JUPYTER_MEMBER,
+    "@rules_dx//core/quality:families/latex.bzl": _LATEX_MEMBER,
+    "@rules_dx//core/quality:families/nix.bzl": _NIX_MEMBER,
+    "@rules_dx//core/quality:families/oci_image.bzl": _OCI_IMAGE_MEMBER,
+    "@rules_dx//core/quality:families/pkl.bzl": _PKL_MEMBER,
+    "@rules_dx//core/quality:families/protobuf.bzl": _PROTOBUF_MEMBER,
+    "@rules_dx//core/quality:families/shell.bzl": _SHELL_MEMBER,
+    "@rules_dx//core/quality:families/text.bzl": _TEXT_MEMBER,
+    "@rules_dx//core/quality:families/typst.bzl": _TYPST_MEMBER,
+    "@rules_dx//core/quality:families/web.bzl": _WEB_MEMBER,
+    "@rules_dx//core/quality:families/xml.bzl": _XML_MEMBER,
+    "@rules_dx//core/quality:families/yaml.bzl": _YAML_MEMBER,
+    "@rules_dx//d/private/quality:d.bzl": _D_MEMBER,
+    "@rules_dx//dart/private/quality:dart.bzl": _DART_MEMBER,
+    "@rules_dx//dockerfile/private/quality:dockerfile.bzl": _DOCKERFILE_MEMBER,
+    "@rules_dx//dotnet/private/quality:dotnet.bzl": _DOTNET_MEMBER,
+    "@rules_dx//erlang/private/quality:beam.bzl": _BEAM_MEMBER,
+    "@rules_dx//flatbuffers/private/quality:flatbuffers.bzl": _FLATBUFFERS_MEMBER,
+    "@rules_dx//fortran/private/quality:fortran.bzl": _FORTRAN_MEMBER,
+    "@rules_dx//go/private/quality:go.bzl": _GO_MEMBER,
+    "@rules_dx//haskell/private/quality:haskell.bzl": _HASKELL_MEMBER,
+    "@rules_dx//java/private/quality:jvm.bzl": _JVM_MEMBER,
+    "@rules_dx//javascript/private/quality:js.bzl": _JS_MEMBER,
+    "@rules_dx//julia/private/quality:julia.bzl": _JULIA_MEMBER,
+    "@rules_dx//kotlin/private/quality:kotlin.bzl": _KOTLIN_MEMBER,
+    "@rules_dx//kubernetes/private/quality:kubernetes.bzl": _KUBERNETES_MEMBER,
+    "@rules_dx//lua/private/quality:lua.bzl": _LUA_MEMBER,
+    "@rules_dx//make/private/quality:make.bzl": _MAKE_MEMBER,
+    "@rules_dx//ocaml/private/quality:ocaml.bzl": _OCAML_MEMBER,
+    "@rules_dx//perl/private/quality:perl.bzl": _PERL_MEMBER,
+    "@rules_dx//php/private/quality:php.bzl": _PHP_MEMBER,
+    "@rules_dx//powershell/private/quality:powershell.bzl": _POWERSHELL_MEMBER,
+    "@rules_dx//python/private/quality:python.bzl": _PYTHON_MEMBER,
+    "@rules_dx//rego/private/quality:rego.bzl": _REGO_MEMBER,
+    "@rules_dx//ruby/private/quality:ruby.bzl": _RUBY_MEMBER,
+    "@rules_dx//rust/private/quality:rust.bzl": _RUST_MEMBER,
+    "@rules_dx//scala/private/quality:scala.bzl": _SCALA_MEMBER,
+    "@rules_dx//sql/private/quality:sql.bzl": _SQL_MEMBER,
+    "@rules_dx//swift/private/quality:swift.bzl": _SWIFT_MEMBER,
+    "@rules_dx//terraform/private/quality:terraform.bzl": _TERRAFORM_MEMBER,
+    "@rules_dx//thrift/private/quality:thrift.bzl": _THRIFT_MEMBER,
+    "@rules_dx//zig/private/quality:zig.bzl": _ZIG_MEMBER,
+}
 # END GENERATED FAMILY TABLES
 
 _CFG = real_merged_config(
-    [member.cfg for member in _FAMILY_MEMBERS],
+    [member.cfg for member in FAMILY_MEMBERS.values()],
     source_recognizers = _PROTOBUF_RECOGNIZERS + [_RUST_RECOGNIZER, _CC_RECOGNIZER, _GO_RECOGNIZER, _JVM_RECOGNIZER, _PYTHON_RECOGNIZER, _SHELL_RECOGNIZER, _DOTNET_RECOGNIZER, _JS_RECOGNIZER, _JULIA_RECOGNIZER, _PERL_RECOGNIZER, _SWIFT_RECOGNIZER],
     harness_sources = _RUST_HARNESS_SOURCES,
     toolchain = _RUST_TOOLCHAIN,
@@ -530,6 +597,7 @@ _SHARD_ASPECTS = {
     "real_fortran_typecheck": _real_fortran_typecheck_aspect,
     "real_go_format": _real_go_format_aspect,
     "real_go_lint": _real_go_lint_aspect,
+    "real_go_module_format": _real_go_module_format_aspect,
     "real_go_typecheck": _real_go_typecheck_aspect,
     "real_haskell_format": _real_haskell_format_aspect,
     "real_haskell_lint": _real_haskell_lint_aspect,
@@ -550,6 +618,9 @@ _SHARD_ASPECTS = {
     "real_julia_format": _real_julia_format_aspect,
     "real_julia_lint": _real_julia_lint_aspect,
     "real_julia_typecheck": _real_julia_typecheck_aspect,
+    "real_jupyter_format": _real_jupyter_format_aspect,
+    "real_jupyter_lint": _real_jupyter_lint_aspect,
+    "real_jupyter_typecheck": _real_jupyter_typecheck_aspect,
     "real_jvm_format": _real_jvm_format_aspect,
     "real_jvm_lint": _real_jvm_lint_aspect,
     "real_jvm_typecheck": _real_jvm_typecheck_aspect,

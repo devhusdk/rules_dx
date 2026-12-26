@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//sql:defs.bzl", "sql_library")
 load(":defs_tests.bzl", "dialect_unit_tests")
@@ -28,6 +29,16 @@ failure_test(
 )
 
 dialect_unit_tests(name = "dialect_unit")
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [],
+        "typecheck": [],
+    },
+    owner = "docs",
+)
 
 real_source_target(
     name = "corpus_sources",

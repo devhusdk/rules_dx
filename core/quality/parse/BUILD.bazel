@@ -1,7 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "QUALITY_PARSE_CRATES", "crate_allowlist_test")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
@@ -18,7 +17,6 @@ rust_library(
         "src/session.rs",
     ],
     crate_name = "quality_parse",
-    crate_root = "src/lib.rs",
     visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
     deps = [
         "//cli/digest:dx_digest",
@@ -41,7 +39,6 @@ rust_library(
 
 rust_test(
     name = "quality_parse_lib_test",
-    size = "small",
     srcs = [
         "src/action.rs",
         "src/action_tests.rs",
@@ -56,7 +53,6 @@ rust_test(
     ],
     coverage_lib = ":quality_parse_lib",
     crate_name = "quality_parse",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/digest:dx_digest",
         "//cli/path_core:dx_path_core",
@@ -78,10 +74,14 @@ rust_test(
     ],
 )
 
-subcommand_binary(
+rust_binary(
     name = "quality_parse",
-    entry = "quality_parse::action::parse_cli",
-    lib = ":quality_parse_lib",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":quality_parse_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 binary_exit_test(

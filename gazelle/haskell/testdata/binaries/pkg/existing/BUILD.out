@@ -1,9 +1,11 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library")
 
 haskell_binary(
     name = "server",
     srcs = ["Main.hs"],
     tags = ["manual"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 haskell_binary(
@@ -22,4 +24,10 @@ haskell_library(
     srcs = ["Helper.hs"],
     visibility = ["//visibility:public"],
     deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

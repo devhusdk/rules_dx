@@ -32,6 +32,16 @@ def oci_tag_error(tag):
                 "': want at most " + str(_OCI_TAG_MAX) + " characters")
     return ""
 
+def oci_scan_severity_error(scan, severity):
+    """Validates one scan_severity value, None when unset."""
+    if severity == None:
+        return ""
+    if severity not in ["LOW", "MEDIUM", "HIGH", "CRITICAL"]:
+        return "oci_deploy: invalid scan_severity '" + str(severity) + "': want LOW, MEDIUM, HIGH or CRITICAL"
+    if scan == "off":
+        return "oci_deploy: scan_severity has no effect with scan = \"off\"; remove it"
+    return ""
+
 def oci_registry_error(registry):
     """Validates one registry value."""
     if type(registry) != "string" or registry == "":

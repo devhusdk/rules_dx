@@ -1,19 +1,21 @@
+use dx_audit::exception::{Scanner, live_exceptions_for_scanner};
 use dx_exec_core::audit_policy;
 use dx_output::{DiagnosticEvent, Severity};
 use dx_path::posix_str;
 use std::path::Path;
 
-const TOOLS: [&str; 2] = ["trivy_config", "trivy_image_config"];
+const SCANNERS: [Scanner; 2] = [Scanner::TrivyConfig, Scanner::TrivyImageConfig];
 
 pub(crate) fn drop_excepted_findings(
     workspace: &Path,
     audit_today: Option<&str>,
     status: &mut Vec<DiagnosticEvent>,
 ) {
-    if !status
-        .iter()
-        .any(|diagnostic| TOOLS.contains(&diagnostic.tool.as_str()))
-    {
+    if !status.iter().any(|diagnostic| {
+        SCANNERS
+            .iter()
+            .any(|scanner| scanner.name() == diagnostic.tool)
+    }) {
         return;
     }
     let policy = match audit_policy::load_security_policy(workspace) {
@@ -21,21 +23,24 @@ pub(crate) fn drop_excepted_findings(
         Err(error) => {
             status.push(DiagnosticEvent {
                 path: Some("security.toml".to_owned()),
-                ..DiagnosticEvent::new(Severity::Error, TOOLS[0], error.to_string())
+                ..DiagnosticEvent::new(
+                    Severity::Error,
+                    Scanner::TrivyConfig.name(),
+                    error.to_string(),
+                )
             });
             return;
         }
     };
     let today = audit_policy::today_utc(audit_today);
-    let live: Vec<_> = TOOLS
-        .iter()
-        .map(|tool| dx_audit::exception::live_exceptions_for_set(&policy, tool, &today))
-        .collect();
+    let live = SCANNERS.map(|scanner| {
+        (
+            scanner,
+            live_exceptions_for_scanner(&policy, scanner, &today),
+        )
+    });
     status.retain(|diagnostic| {
-        let Some(exceptions) = TOOLS
-            .iter()
-            .position(|tool| *tool == diagnostic.tool)
-            .and_then(|index| live.get(index))
+        let Some((_, exceptions)) = live.iter().find(|entry| entry.0.name() == diagnostic.tool)
         else {
             return true;
         };
@@ -53,7 +58,7 @@ mod tests {
     use super::*;
     use std::fs;
 
-    const TOOL: &str = TOOLS[0];
+    const TOOL: &str = Scanner::TrivyConfig.name();
     const TODAY: Option<&str> = Some("2026-11-06");
 
     fn finding(tool: &str, rule: &str, path: &str) -> DiagnosticEvent {
@@ -67,12 +72,12 @@ mod tests {
     fn exception(
         advisory: &str,
         package: &str,
-        set: &str,
+        scanner: &str,
         versions: &str,
         expires: &str,
     ) -> String {
         format!(
-            "[[exception]]\nadvisory = \"{advisory}\"\npackage = \"{package}\"\nset = \"{set}\"\nversions = \"{versions}\"\nreason = \"accepted\"\nexpires = \"{expires}\"\n"
+            "[[exception]]\nadvisory = \"{advisory}\"\npackage = \"{package}\"\nscanner = \"{scanner}\"\nversions = \"{versions}\"\nreason = \"accepted\"\nexpires = \"{expires}\"\n"
         )
     }
 
@@ -144,7 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn image_config_findings_follow_their_own_set() {
+    fn image_config_findings_follow_their_own_scanner() {
         let findings = vec![finding("trivy_image_config", "DS-0002", "BUILD.bazel")];
         let text = exception(
             "DS-0002",

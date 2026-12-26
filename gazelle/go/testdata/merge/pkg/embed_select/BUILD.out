@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library")
 
 genrule(
@@ -16,5 +17,11 @@ go_library(
     ] + select({
         "//conditions:default": ["//x:other.txt"],
     }),
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

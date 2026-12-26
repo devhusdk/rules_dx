@@ -1,15 +1,10 @@
 load("@dx_crates//dx_bep:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_CLI_TOOLS")
 
 package(default_visibility = VIS_CLI)
-
-exports_files([
-    "src/lib.rs",
-])
 
 rust_library(
     name = "dx_bep",
@@ -20,11 +15,10 @@ rust_library(
         "src/log_tail.rs",
         "src/metrics.rs",
         "src/outputs.rs",
+        "src/root_causes.rs",
         "src/shards.rs",
         "src/test_outputs/mod.rs",
     ],
-    crate_name = "dx_bep",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_TOOLS,
     deps = all_crate_deps(normal = True) + [
         "//cli/bep/proto:build_event_stream_rs",
@@ -35,7 +29,6 @@ rust_library(
 
 rust_test(
     name = "dx_bep_test",
-    size = "small",
     srcs = [
         "src/failures.rs",
         "src/ledger.rs",
@@ -43,6 +36,7 @@ rust_test(
         "src/log_tail.rs",
         "src/metrics.rs",
         "src/outputs.rs",
+        "src/root_causes.rs",
         "src/shards.rs",
         "src/test_outputs/mod.rs",
         "src/test_outputs/tests/bytestream.rs",
@@ -52,7 +46,6 @@ rust_test(
     ],
     coverage_lib = ":dx_bep",
     crate_name = "dx_bep",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -70,11 +63,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

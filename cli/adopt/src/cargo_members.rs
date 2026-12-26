@@ -1,17 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::iter;
 use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
+use dx_error::line_at;
 use dx_lockfiles::cargo::{self, Package};
 use globset::{GlobBuilder, GlobMatcher};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value, value};
 
 use crate::AdoptError;
+use crate::cargo_paths::declared_paths;
 use crate::dependency_sets::{GLOB_META, cargo_workspace_manifests};
 use crate::lock_hubs::{Excludes, in_dir, skipped_dir};
-use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
+use crate::module_pin::{
+    ModuleEdit, parse_error, read_error, read_if_exists, read_listed, toml_table,
+};
 use crate::source_tree::{Listing, SourceTree};
 
 const DEFAULT_MEMBERS: &str = "default-members";
@@ -46,7 +49,10 @@ fn under(dir: &str, parent: &str) -> bool {
 }
 
 fn manifest(root: &Path, dir: &str) -> Result<Option<toml::Table>, AdoptError> {
-    Ok(read_listed(root, &in_dir(dir, MANIFEST))?.and_then(|text| text.parse().ok()))
+    let rel = in_dir(dir, MANIFEST);
+    read_listed(root, &rel)?
+        .map(|text| toml_table(&rel, &text))
+        .transpose()
 }
 
 fn joins_root_workspace(root: &Path, listing: &Listing, dir: &str) -> Result<bool, AdoptError> {
@@ -73,37 +79,11 @@ fn joins_root_workspace(root: &Path, listing: &Listing, dir: &str) -> Result<boo
 }
 
 fn path_dependencies(dir: &str, table: &toml::Table, root: &toml::Table) -> Vec<String> {
-    let inherited = root
-        .get("workspace")
-        .and_then(|workspace| workspace.get("dependencies"));
-    let targets = table
-        .get("target")
-        .and_then(toml::Value::as_table)
+    declared_paths(table, Some(root), true)
         .into_iter()
-        .flat_map(toml::Table::values)
-        .filter_map(toml::Value::as_table);
-    iter::once(table)
-        .chain(targets)
-        .flat_map(|owner| {
-            [
-                "dependencies",
-                "dev-dependencies",
-                "dev_dependencies",
-                "build-dependencies",
-                "build_dependencies",
-            ]
-            .into_iter()
-            .filter_map(|kind| owner.get(kind)?.as_table())
-        })
-        .flatten()
-        .filter_map(|(name, dependency)| {
-            let (from, declared) =
-                if dependency.get("workspace").and_then(toml::Value::as_bool) == Some(true) {
-                    ("", inherited?.get(name)?)
-                } else {
-                    (dir, dependency)
-                };
-            dx_path_core::join_relative(from, declared.get("path")?.as_str()?)
+        .filter_map(|declared| {
+            let from = if declared.is_inherited { "" } else { dir };
+            dx_path_core::join_relative(from, declared.path)
         })
         .collect()
 }
@@ -186,9 +166,12 @@ fn missing(
             && !listing.in_nested_module(file)
             && !is_vendored(tree.root(), dir)
             && !excludes.covers(dir)?
-            && joins_root_workspace(tree.root(), &listing, dir)?
         {
-            found.push(dir.to_owned());
+            match joins_root_workspace(tree.root(), &listing, dir) {
+                Ok(true) => found.push(dir.to_owned()),
+                Ok(false) | Err(AdoptError::ParseFile { .. }) => {}
+                Err(error) => return Err(error),
+            }
         }
     }
     Ok(found)
@@ -200,7 +183,7 @@ fn is_gone(root: &Path, member: &str) -> Result<bool, AdoptError> {
     }
     let rel = in_dir(member, MANIFEST);
     Ok(if_exists(fs::metadata(root.join(&rel)))
-        .map_err(read_error(&rel))?
+        .map_err(read_error(root, &rel))?
         .is_none())
 }
 
@@ -419,9 +402,11 @@ pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, Ado
     let Some(old) = read_if_exists(root, MANIFEST)? else {
         return Ok(None);
     };
-    let Ok(mut doc) = old.replace("\r\n", "\n").parse::<DocumentMut>() else {
-        return Ok(None);
-    };
+    let unix = old.replace("\r\n", "\n");
+    let mut doc = unix.parse::<DocumentMut>().map_err(|error| {
+        let line = error.span().map(|span| line_at(&unix, span.start));
+        parse_error(MANIFEST, line)(error.message())
+    })?;
     let Some(workspace) = doc.get_mut("workspace").and_then(Item::as_table_like_mut) else {
         return Ok(None);
     };
@@ -476,6 +461,7 @@ mod tests {
     use dx_test_scratch::{tempdir, write};
 
     const CRATE: &str = "[package]\nname = \"a\"\n";
+    const TEMPLATE: &str = "[package]\n{% if lib %}\nname = \"a\"\n{% endif %}\n";
 
     fn plan(files: &[(&str, &str)]) -> Result<Option<CargoMembers>, AdoptError> {
         let dir = tempdir("cargo_members");
@@ -595,7 +581,8 @@ mod tests {
                 None,
             ),
             ("a/Cargo.toml", "[workspace.dependencies]\n", None),
-            ("a/Cargo.toml", "[package\n", None),
+            ("a/Cargo.toml", TEMPLATE, None),
+            ("a/b/Cargo.toml", CRATE, Some(("a/Cargo.toml", TEMPLATE))),
             (
                 "a/b/Cargo.toml",
                 CRATE,
@@ -776,9 +763,26 @@ mod tests {
             plan(&[("Cargo.toml", CRATE), ("a/Cargo.toml", CRATE)]),
             Ok(None)
         );
-        assert_eq!(
-            plan(&[("Cargo.toml", "[workspace\n"), ("a/Cargo.toml", CRATE)]),
-            Ok(None)
-        );
+    }
+
+    #[test]
+    fn a_manifest_that_is_not_toml_is_named_with_its_line() {
+        let member = ("Cargo.toml", "[workspace]\nmembers = [\"a\"]\n");
+        let path = "[package]\nname = \"a\"\n[dependencies]\nb = { path = \"../b\" }\n";
+        for (rel, files) in [
+            ("Cargo.toml", vec![("Cargo.toml", "[a]\n[workspace\n")]),
+            ("a/Cargo.toml", vec![member, ("a/Cargo.toml", TEMPLATE)]),
+            (
+                "b/Cargo.toml",
+                vec![member, ("a/Cargo.toml", path), ("b/Cargo.toml", TEMPLATE)],
+            ),
+        ] {
+            let error = plan(&files).expect_err(rel);
+            assert_eq!(
+                error.location(),
+                Some(Location::new(rel).with_line(Some(2))),
+                "{files:?}"
+            );
+        }
     }
 }

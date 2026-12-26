@@ -1,21 +1,12 @@
 load("@dx_crates//dx_settings:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
 load("//core/quality:settings_cases.bzl", "settings_cases_json")
 load("//core/quality:settings_gen.bzl", "settings_gen")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
-
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-    ],
-    visibility = ["//visibility:public"],
-)
 
 settings_gen(
     name = "settings_table_gen",
@@ -40,8 +31,6 @@ rust_library(
         ":settings_cases",
         ":settings_table_gen",
     ],
-    crate_name = "dx_settings",
-    crate_root = "src/lib.rs",
     rustc_env = {
         "DX_SETTINGS_CASES": "$(execpath :settings_cases)",
         "DX_SETTINGS_TABLE_GEN": "$(execpath :settings_table_gen)",
@@ -54,7 +43,6 @@ rust_library(
 
 rust_test(
     name = "dx_settings_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/resolve.rs",
@@ -69,7 +57,6 @@ rust_test(
     ],
     coverage_lib = ":dx_settings",
     crate_name = "dx_settings",
-    crate_root = "src/lib.rs",
     rustc_env = {
         "DX_SETTINGS_CASES": "$(execpath :settings_cases)",
         "DX_SETTINGS_TABLE_GEN": "$(execpath :settings_table_gen)",

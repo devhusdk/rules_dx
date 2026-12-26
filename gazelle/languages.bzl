@@ -3,6 +3,7 @@
 visibility(["//cli/prebuilt", "//gazelle/..."])
 
 GAZELLE_LANGUAGES = [
+    "ansible",
     "astro",
     "avro",
     "capnproto",
@@ -13,6 +14,7 @@ GAZELLE_LANGUAGES = [
     "elixir",
     "erlang",
     "flatbuffers",
+    "fortran",
     "fsharp",
     "go",
     "haskell",
@@ -45,6 +47,7 @@ GAZELLE_SUPPORT_PACKAGES = [
     "common",
     "dispatch",
     "dotnetplatform",
+    "generation_tests",
 ]
 
 def gazelle_languages_test_source(name):

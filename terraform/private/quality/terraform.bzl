@@ -2,10 +2,11 @@
 
 load("//core/quality:family_hooks.bzl", "default_files_hook")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//terraform/private:providers.bzl", "TerraformModuleInfo")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "terraform": {
@@ -27,7 +28,7 @@ TOOLS = {
 }
 
 _PREFLIGHT_ATTRS = {
-    "_terraform_preflight": attr.label(default = "@dx_prebuilt//:terraform_preflight", executable = True, cfg = "exec", doc = "Rejects unsafe module sources before terraform or trivy reads them."),
+    "_terraform_preflight": helper_attr("terraform_preflight"),
 }
 
 SHARD_SPECS = {
@@ -42,9 +43,10 @@ SHARD_SPECS = {
 
 def _preflight_context(ctx):
     """Returns the inputs and options that put terraform_preflight on the tool's path tools."""
+    preflight = helper_target(ctx.attr._terraform_preflight).files_to_run.executable
     return {
-        "inputs": [ctx.executable._terraform_preflight],
-        "options": {"path_tools": [("terraform_preflight", ctx.executable._terraform_preflight)]},
+        "inputs": [preflight],
+        "options": {"path_tools": [("terraform_preflight", preflight)]},
     }
 
 def _trivy_hook(target, ctx, resolved, capability, what, shared):

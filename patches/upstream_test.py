@@ -1,5 +1,6 @@
 """Tests for upstream."""
 
+import json
 import tempfile
 from pathlib import Path
 
@@ -86,10 +87,11 @@ class TestHeader:
         with pytest.raises(ValueError, match="not an owner/repo#N ref"):
             upstream.refs("held (rules_dx only)")
 
-    def test_released_without_an_output_path_prints_usage(self) -> None:
-        """Check --released without an output path exits with usage."""
+    @pytest.mark.parametrize("args", [[], ["out.json"]])
+    def test_released_without_both_paths_prints_usage(self, args: list[str]) -> None:
+        """Check --released without the output or the list exits with usage."""
         with pytest.raises(SystemExit, match=r"usage: upstream\.py --released"):
-            upstream.main(["upstream.py", "--released"])
+            upstream.main(["upstream.py", "--released", *args])
 
     def test_owner_starting_with_none_is_a_ref(self) -> None:
         """Check an owner whose name starts with none parses as a ref."""
@@ -437,6 +439,26 @@ class TestReport:
             "## Upstream ref closed without a merge: find where the fix went\n\n"
             "- `patches/m/issue.patch`: [o/r#8](https://github.com/o/r/pull/8)\n"
         )
+
+    def test_released_reads_the_patches_to_check_from_a_file(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """Check only the listed patches are written."""
+        for name in ("a", "b", "c"):
+            _write(
+                str(tmp_path),
+                f"p/{name}.patch",
+                f"Upstream: fixed upstream in {name}\n",
+            )
+        listed = tmp_path / "listed.txt"
+        listed.write_text("p/a.patch\np/b.patch\n", encoding="utf-8")
+        out = tmp_path / "out.json"
+        monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(tmp_path))
+        upstream.main(["upstream.py", "--released", str(out), str(listed)])
+        assert json.loads(out.read_text(encoding="utf-8")) == {
+            "p/a.patch": ["a"],
+            "p/b.patch": ["b"],
+        }
 
     def test_empty_when_nothing_to_do(self) -> None:
         """Check empty when nothing to do."""

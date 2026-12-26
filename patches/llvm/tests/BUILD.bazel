@@ -29,12 +29,13 @@ load(
     "msvc_llvm_shared_instrumented_test",
     "msvc_llvm_shared_not_instrumented_test",
 )
-load(":crt1_runtime_configuration_test.bzl", "crt1_runtime_configuration_test")
+load(":crt1_runtime_configuration_test.bzl", "crt1_copy", "crt1_runtime_configuration_test")
 load(":fuzzer_build.bzl", "fuzzer_build")
 load(":glibc_include_order_test.bzl", "glibc_include_order_test")
 load(
     ":msvc_analysis.bzl",
     "asan_rejected_test",
+    "clang_cl_flags_test",
     "coverage_features_test",
     "coverage_flags_test",
     "features_probe",
@@ -58,6 +59,12 @@ fuzzer_build(
         "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_interceptors.static",
         "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static",
     ],
+)
+
+filegroup(
+    name = "msvc_profile_runtime",
+    srcs = ["@llvm//runtimes/compiler-rt:clang_rt.profile.static"],
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 platform_transition_filegroup(
@@ -243,19 +250,24 @@ glibc_include_order_test(
     target_under_test = "@glibc//:glibc_Scrt1.object",
 )
 
+crt1_copy(
+    name = "crt1_copy",
+    crt1 = "@llvm//runtimes/glibc:glibc_crt1.object",
+    runtime = "@llvm//runtimes/glibc:glibc_Scrt1.object",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 crt1_runtime_configuration_test(
     name = "crt1_runtime_configuration_test",
     size = "small",
-    runtime = "@llvm//runtimes/glibc:glibc_Scrt1.object",
     target_compatible_with = ["@platforms//os:linux"],
-    target_under_test = "@llvm//runtimes/glibc:glibc_crt1.object",
+    target_under_test = ":crt1_copy",
 )
 
 rust_test(
     name = "lse_atomic_sources_test",
-    size = "small",
     srcs = ["lse_atomic_sources_test.rs"],
-    crate_root = "lse_atomic_sources_test.rs",
     data = [":aarch64_selected_builtins"],
     env = {"DX_AARCH64_BUILTINS": "$(rootpath :aarch64_selected_builtins)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -264,9 +276,7 @@ rust_test(
 
 rust_test(
     name = "macos_sdk_symlinks_test",
-    size = "small",
     srcs = ["macos_sdk_symlinks_test.rs"],
-    crate_root = "macos_sdk_symlinks_test.rs",
     data = ["@macos_sdk//sysroot"],
     env = {"DX_MACOS_SYSROOT": "$(rootpath @macos_sdk//sysroot)"},
     deps = ["//tools/testing:dx_testing"],
@@ -311,9 +321,7 @@ platform_transition_filegroup(
 
 rust_test(
     name = "mingw_coff_no_timestamp_test",
-    size = "small",
     srcs = ["mingw_coff_no_timestamp_test.rs"],
-    crate_root = "mingw_coff_no_timestamp_test.rs",
     data = [":mingw_coff_windows_x86_64"],
     env = {"DX_MINGW_COFF_OBJECTS": "$(rootpaths :mingw_coff_windows_x86_64)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -383,7 +391,6 @@ rust_library(
 [
     rust_test(
         name = "prebuilt_runtimes_parity_{}_test".format(platform.replace(".", "_")),
-        size = "small",
         crate = ":prebuilt_runtimes_parity_test_crate",
         data = [
             ":{}_archive".format(platform.replace(".", "_")),
@@ -619,6 +626,18 @@ fuzzer_accepted_test(
     size = "small",
     target_under_test = ":msvc_fixture",
 )
+
+[
+    clang_cl_flags_test(
+        name = "msvc_%s_flags_test" % runtime,
+        size = "small",
+        target_under_test = "@llvm//runtimes/compiler-rt:clang_rt.%s.static" % runtime,
+    )
+    for runtime in [
+        "fuzzer",
+        "profile",
+    ]
+]
 
 coverage_flags_test(
     name = "msvc_coverage_flags_test",

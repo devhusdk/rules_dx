@@ -9,8 +9,10 @@ use crate::{DepInfo, DepcheckError};
 use super::{normalize_lower, put};
 
 #[inline]
-pub fn parse_d_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+pub fn parse_d_manifest(
+    path: &Path,
+    text: &str,
+) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
     if path.extension().is_some_and(|ext| ext == "sdl") {
         let line_re =
@@ -35,7 +37,7 @@ pub fn parse_d_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depche
         }
         return Ok(deps);
     }
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)?;
+    let data: Value = serde_json::from_str(text).map_err(DepcheckError::ManifestJson)?;
     for (name, value) in data
         .get("dependencies")
         .and_then(|found| found.as_object())
@@ -95,7 +97,7 @@ pub fn parse_d_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckErr
         .into_iter()
         .map(|(name, selection)| {
             let version = match selection {
-                Selection::Path | Selection::Repository(_) => "*".to_owned(),
+                Selection::Path(_) | Selection::Repository { .. } => "*".to_owned(),
                 Selection::Version(version) => version,
             };
             (normalize_lower(&name), version)

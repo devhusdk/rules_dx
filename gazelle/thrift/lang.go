@@ -28,7 +28,7 @@ func NewLanguage() language.Language {
 		Defs:        "thrift:defs.bzl",
 		Exts:        SupportedExts,
 		StdPrefix:   "",
-		Bindings:    common.IDLBindings("thrift", "library", false),
+		Bindings:    common.IDLBindings("thrift", true),
 		AbsoluteDep: false,
 	}, ParseImports, "add a thrift_library that owns that file or an exact # gazelle:resolve thrift mapping")
 }

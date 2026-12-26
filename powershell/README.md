@@ -62,16 +62,38 @@ $path = Resolve-BazelRunfile '_main/app/data.txt'
 modules and a `powershell_test` per `*.Tests.ps1` script. The
 `powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
 
+A PowerShell file that no other target lists goes in a
+`powershell_source_library` named `powershell_files`, so dx checks it. When a module in
+the directory starts to use the script, the script moves to the target of the module. If a
+script has a `using module` line, add the module to `deps` by hand. `dx generate` keeps
+these `deps`. See
+[Files that are only checked](https://devhusdk.github.io/rules_dx/docs/cli/commands/generate.html#files-that-are-only-checked).
+
 ## Quality
 
 ### Pester
 
-To test with the pinned Pester 5.7.1, add `@rules_dx//powershell:pester` to
-the `deps` of a `powershell_test` and import it by version:
+A Pester test is two files: one holds the `Describe` blocks, and the test's
+script runs it with the pinned Pester 5.7.1:
 
 ```powershell
-Import-Module Pester -RequiredVersion 5.7.1
+Import-Module DxCoverage
+
+Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')
 ```
+
+Put the first file in `data`, the script in `srcs` and
+`@rules_dx//powershell:dx_coverage` in `deps` of the `powershell_test`.
+
+- `Invoke-DxPester` ends the script with exit code 1 when a test fails, or
+  when the files hold no test. Skipped tests count as tests.
+- A script that runs `Describe` or `Context` itself fails, also in a function or
+  in a file it dot-sources: Pester does not report an empty file there. A script
+  that sets `$ExecutionContext.InvokeCommand.PostCommandLookupAction` turns this
+  check off.
+- A script that calls `Invoke-Pester` directly sets its own exit code. Make it
+  exit with 1 when the `Result` is `Failed` or the `TotalCount` is 0.
+- A script that does not use Pester is one test: its exit code.
 
 ### Formatting and linting
 
@@ -91,17 +113,31 @@ bazel run @rules_dx//dx/launch:dx -- lint //scripts/...
 [Quality tools](../docs/cli/commands/quality-tools.md#powershell) covers the
 extra rules.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //scripts:deploy
+```
+
+Use `dx format` for the other check.
+
+To turn one check off for a target, add the tag `no-format` or `no-lint`.
+
+Each PowerShell target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Coverage
 
-Pester tests write LCOV under `bazel coverage` and `dx coverage`:
-
-1. Add `@rules_dx//powershell:dx_coverage` to the test's `deps`.
-2. Build the Pester configuration with `Get-DxPesterConfiguration`.
-3. After `Invoke-Pester`, call `Write-DxPesterCoverage -Result $result`.
+A test that runs `Invoke-DxPester` writes LCOV under `bazel coverage` and
+`dx coverage`.
 
 Only the first-party `.ps1` and `.psm1` sources the test depends on are
 measured. A line counts as covered when Pester ran a command on it. A test
-that does not call these functions writes no coverage.
+that does not call `Invoke-DxPester` writes no coverage.
 
 ## Platforms
 

@@ -1,7 +1,11 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//gazelle:generation.bzl", "language_generation_test")
+load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
+load("//core/quality:tools.bzl", "TOOLS")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test", "testdata_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -14,12 +18,58 @@ exports_files(
     ],
 )
 
+LOCK_SETS = {"DX_GENERATE_LOCK_SETS": json.encode([
+    {
+        "dir": "php",
+        "ecosystem": "composer",
+        "name": "web",
+    },
+    {
+        "dir": "jvm/scala3",
+        "ecosystem": "maven",
+        "name": "scala3",
+    },
+    {
+        "dir": ".",
+        "ecosystem": "cabal",
+        "name": "hackage",
+    },
+])}
+
+write_file(
+    name = "source_extensions",
+    out = "source_extensions.json",
+    content = [json.encode({
+        "html_template_engines": HTML_TEMPLATE_ENGINES,
+        "languages": SOURCE_EXTENSIONS,
+        "leftovers": LEFTOVER_NAMES,
+        "lists_findings": [tool.id for tool in TOOLS if tool.config.lists_findings],
+    })],
+)
+
+copy_file(
+    name = "shells",
+    src = "//core/quality/adapter/preflight:src/shells.txt",
+    out = "shells.txt",
+)
+
+exports_files(
+    ["schema_testdata/cases.json"],
+    visibility = ["//core/quality/schema_check:__pkg__"],
+)
+
 go_library(
     name = "ownership",
     srcs = [
         "doc.go",
         "lang.go",
+        "leftovers.go",
         "lockcheck.go",
+        "schemas.go",
+    ],
+    embedsrcs = [
+        ":shells",
+        ":source_extensions",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ownership",
     visibility = [
@@ -28,42 +78,68 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "@com_github_bazelbuild_buildtools//build",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//v2/label",
         "@gazelle//v2/rule",
+        "@in_yaml_go_yaml_v3//:yaml",
     ],
 )
 
-language_generation_test(name = "generation_test")
+language_generation_test(
+    name = "generation_test",
+    by_content = {
+        "html_template": [
+            "testdata/web_files/became_page/mail.html",
+            "testdata/web_files/became_template/index.html",
+            "testdata/web_files/plain/legacy.html",
+            "testdata/web_files/plain/list.htm",
+            "testdata/web_files/plain/mail.html",
+        ],
+        "shell": ["testdata/leftover_files/app/run"],
+    },
+    schemas = [
+        "testdata/leftover_files/app/one.schema.json",
+        "testdata/leftover_files/app/shared/s.json",
+        "testdata/leftover_files/app/sub/two.schema.json",
+    ],
+)
+
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
+)
 
 filegroup(
     name = "lock_check_testdata",
     srcs = glob(["lock_check_testdata/**"]),
 )
 
+testdata_files(
+    name = "lock_check_testdata_files",
+    dir = "lock_check_testdata",
+)
+
+testdata_files(
+    name = "schema_testdata_files",
+    dir = "schema_testdata",
+)
+
 gazelle_generation_test(
     name = "lock_check_generation_test",
     size = "small",
-    env = {"DX_GENERATE_LOCK_SETS": json.encode([
-        {
-            "dir": "php",
-            "ecosystem": "composer",
-            "name": "web",
-        },
-        {
-            "dir": "jvm/scala3",
-            "ecosystem": "maven",
-            "name": "scala3",
-        },
-        {
-            "dir": ".",
-            "ecosystem": "cabal",
-            "name": "hackage",
-        },
-    ])},
-    gazelle_binary = "@dx_gazelle//:gazelle",
+    env = LOCK_SETS,
+    gazelle_binary = "//gazelle:gazelle_without_coverage",
     tags = ["no-coverage"],
     test_data = [":lock_check_testdata"],
+)
+
+second_run_test(
+    name = "lock_check_second_run_test",
+    env = LOCK_SETS,
+    testdata = ":lock_check_testdata",
 )
 
 go_test(
@@ -72,11 +148,14 @@ go_test(
     srcs = [
         "lang_symlink_test.go",
         "lang_test.go",
+        "schemas_test.go",
     ],
+    data = ["schema_testdata/cases.json"],
     embed = [":ownership"],
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
+        "@gazelle//merger",
     ],
 )
 
@@ -84,14 +163,64 @@ module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_sources",
+    css_srcs = [
+        "testdata/web_files/listed/app.css",
+        "testdata/web_files/listed/free.css",
+        "testdata/web_files/listed/theme.css",
+        "testdata/web_files/plain/site.css",
+        "testdata/web_files_in_corpus/site/site.css",
+    ],
+    graphql_srcs = [
+        "testdata/web_files/listed/app.graphql",
+        "testdata/web_files/plain/schema.graphql",
+        "testdata/web_files/plain/sub/hello.gql",
+    ],
+    html_srcs = [
+        "testdata/by_name/leftovers_alone/index.html",
+        "testdata/leftover_owners/checked/index.html",
+        "testdata/leftover_owners/published/index.html",
+        "testdata/web_files/became_page/index.html",
+        "testdata/web_files/listed/index.html",
+        "testdata/web_files/listed/footer.html",
+        "testdata/web_files/listed/page.html",
+        "testdata/web_files/plain/about.htm",
+        "testdata/web_files/plain/index.html",
+        "testdata/web_files_in_corpus/site/index.html",
+    ],
+    html_template_srcs = [
+        "testdata/by_name/core_sources/page.html.j2",
+        "testdata/web_files/became_page/mail.html",
+        "testdata/web_files/became_template/index.html",
+        "testdata/web_files/plain/legacy.html",
+        "testdata/web_files/plain/list.htm",
+        "testdata/web_files/plain/mail.html",
+    ],
+    javascript_srcs = ["testdata/web_files/listed/app.js"],
+    json5_srcs = [
+        "testdata/web_files/listed/app.json5",
+        "testdata/web_files/plain/app.json5",
+    ],
     markdown_srcs = [
-        "lock_check_testdata/lock_sets/README.md",
-        "testdata/ancestor_owned/README.md",
-        "testdata/by_name/README.md",
-        "testdata/oci_image/README.md",
-        "testdata/yaml/README.md",
-        "testdata/new_package/README.md",
-        "testdata/removed_binary/README.md",
+        "testdata/leftover_files/app/README.md",
+        "testdata/leftover_files/app/ignored/a.md",
+        "testdata/leftover_files/app/inner/inner.md",
+        "testdata/leftover_files/app/sub/deep/notes.md",
+        "testdata/leftover_owners/published/README.md",
+        "testdata/leftover_owners/taken/README.md",
+        "testdata/leftover_owners/theirs/README.md",
+        "testdata/corpus_off/notes.md",
+    ],
+    starlark_srcs = [
+        "testdata/families/nested_workspace/nested/MODULE.bazel",
+        "testdata/families/nested_workspace_listed/nested/MODULE.bazel",
+        "testdata/leftover_files/app/sub/defs.bzl",
+        "testdata/corpus_off/listed/defs.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = [
+        "testdata/leftover_files/app/sub/conf.toml",
+        "testdata/corpus_off/sub/conf.toml",
+        "testdata/bound_configs/app/strict.toml",
+        "testdata/bound_configs/app/words.toml",
+    ],
 )

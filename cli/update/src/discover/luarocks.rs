@@ -1,4 +1,4 @@
-use super::{Fetch, Findings, Latest, LookupError, compare_declared, wanted};
+use super::{Fetch, Findings, Latest, LookupError, Scope, compare_declared, wanted};
 use core::cmp::Ordering;
 use dx_error::DxError;
 use serde_json::Value;
@@ -51,23 +51,29 @@ pub fn outdated(
             return found;
         }
     };
-    compare_declared(set, pins.iter().cloned(), only, version_cmp, |name| {
-        let versions = manifest_json
-            .get("repository")
-            .and_then(|repository| repository.get(name))
-            .and_then(Value::as_object)
-            .ok_or_else(|| DxError::failure(format!("{name} is not in {MANIFEST}")))?;
-        Ok(versions
-            .keys()
-            .filter(|version| prereleases || !is_prerelease(version))
-            .max_by(|first, second| version_cmp(first, second))
-            .map(|version| Latest {
-                prerelease: is_prerelease(version),
-                published: None,
-                repo: None,
-                version: version.clone(),
-            }))
-    })
+    compare_declared(
+        set,
+        pins.iter().cloned(),
+        Scope::public(only),
+        version_cmp,
+        |name| {
+            let versions = manifest_json
+                .get("repository")
+                .and_then(|repository| repository.get(name))
+                .and_then(Value::as_object)
+                .ok_or_else(|| DxError::failure(format!("{name} is not in {MANIFEST}")))?;
+            Ok(versions
+                .keys()
+                .filter(|version| prereleases || !is_prerelease(version))
+                .max_by(|first, second| version_cmp(first, second))
+                .map(|version| Latest {
+                    prerelease: is_prerelease(version),
+                    published: None,
+                    repo: None,
+                    version: version.clone(),
+                }))
+        },
+    )
 }
 
 fn delta(word: &str) -> i64 {

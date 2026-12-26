@@ -177,8 +177,6 @@ pub(crate) struct Flags {
     pub budget: Option<String>,
     pub bundle: Option<String>,
     pub capabilities: bool,
-    pub cases: bool,
-    pub check: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
     pub color: Option<String>,
@@ -195,7 +193,6 @@ pub(crate) struct Flags {
     pub fail_on: Option<String>,
     pub files: bool,
     pub force: bool,
-    pub frozen: bool,
     pub here: bool,
     pub host: Option<String>,
     pub include_edits: bool,
@@ -204,6 +201,7 @@ pub(crate) struct Flags {
     pub max_prs: Option<u16>,
     pub max_regression: Option<u32>,
     pub min_age: Option<u32>,
+    pub no_coverage_min: bool,
     pub no_generate: bool,
     pub offline: bool,
     pub online: bool,
@@ -214,7 +212,7 @@ pub(crate) struct Flags {
     pub plan_only: bool,
     pub platform: Option<String>,
     pub all_platforms: bool,
-    pub platforms: Vec<String>,
+    pub hosts: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
     pub pr: bool,
@@ -322,7 +320,7 @@ impl NoScopeTail {
 #[command(
     name = "dx",
     about = "Run Bazel workflows",
-    long_about = "dx <command> [flags] [scope ...] [-- bazel-options ...]\n\nScopes: labels, patterns, files, or dirs. No scope means //... for commands that take scopes.\n\nExit codes: 0 success, 1 failed check, 2 usage error, 3 infrastructure failure, or failed tests (Bazel's code).",
+    long_about = "dx <command> [flags] [scope ...] [-- bazel-options ...]\n\nScopes: labels, patterns, files, or dirs. No scope means //... for commands that take scopes.\n\nExit codes: 0 success, 1 failed check, 2 usage error, 3 failed tests, 4 no tests in the scope you named, 36 infrastructure failure.",
     version = dx_adopt::DX_VERSION,
     disable_help_subcommand = true
 )]
@@ -523,7 +521,7 @@ flag_group! {
 }
 
 flag_group! {
-    PlatformsFlag, {
+    HostsFlag, {
         #[arg(
             long,
             value_delimiter = ',',
@@ -531,13 +529,13 @@ flag_group! {
             value_parser = host_key,
             help = "Lint for each listed host, such as linux_arm64, from this host (comma list; repeatable; not with --apply or --diff)"
         )]
-        platforms: Vec<String>,
+        hosts: Vec<String>,
     }
 }
 
 flag_group! {
     OnlineFlag, {
-        #[arg(long, overrides_with = "online", help = "Check external links too (lychee, needs network)")]
+        #[arg(long, overrides_with = "online", conflicts_with = "offline", help = "Check external links too (lychee, needs network; not with --offline)")]
         online: bool,
     }
 }
@@ -664,7 +662,7 @@ flag_group! {
 
 flag_group! {
     BazelOfflineFlag, {
-        #[arg(long, overrides_with = "offline", help = "Never download; use only what dx fetch already fetched")]
+        #[arg(long, overrides_with = "offline", help = "Never download; use only what dx fetch or an earlier run fetched")]
         offline: bool,
     }
 }
@@ -686,13 +684,6 @@ flag_group! {
 }
 
 flag_group! {
-    FrozenFlag, {
-        #[arg(long, overrides_with = "frozen", help = "Keep manifest and lock resolution unchanged")]
-        frozen: bool,
-    }
-}
-
-flag_group! {
     OutdatedFlag, {
         #[arg(long, overrides_with = "outdated", help = "List packages whose newest stable version is outside the declared range (not with --apply, --pr or a version)")]
         outdated: bool,
@@ -701,35 +692,28 @@ flag_group! {
 
 flag_group! {
     CleanBazelFlag, {
-        #[arg(long = "bazel", overrides_with = "clean_bazel", help = "Also run `bazel clean`")]
+        #[arg(long = "bazel", overrides_with = "clean_bazel", conflicts_with = "expunge", help = "Also run `bazel clean` (not with --expunge)")]
         clean_bazel: bool,
     }
 }
 
 flag_group! {
-    CheckFlag, {
-        #[arg(long, overrides_with = "check", help = "Only check: exit 1 if the lock is stale; never write")]
-        check: bool,
-    }
-}
-
-flag_group! {
     ExpungeFlag, {
-        #[arg(long, overrides_with = "expunge", help = "Also run `bazel clean --expunge`")]
+        #[arg(long, overrides_with = "expunge", conflicts_with = "clean_bazel", help = "Also run `bazel clean --expunge` (not with --bazel)")]
         expunge: bool,
     }
 }
 
 flag_group! {
     PruneFlag, {
-        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply; not with --frozen)")]
+        #[arg(long, overrides_with = "prune", help = "Remove unused dependencies from the manifests (needs --apply)")]
         prune: bool,
     }
 }
 
 flag_group! {
     AddMissingFlag, {
-        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest stable version (needs --apply; not with --frozen or --offline)")]
+        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare imported but undeclared dependencies at their latest stable version (needs --apply; not with --offline)")]
         add_missing: bool,
     }
 }
@@ -932,8 +916,15 @@ composite_group! {
 
 flag_group! {
     CoverageFlag, {
-        #[arg(long, overrides_with = "coverage", help = "Run the tests that take coverage under coverage (whole-repository scope only; not with --apply)")]
+        #[arg(long, overrides_with = "coverage", help = "Run the tests under coverage (whole-repository scope only; not with --apply)")]
         coverage: bool,
+    }
+}
+
+flag_group! {
+    NoCoverageMinFlag, {
+        #[arg(long, overrides_with = "no_coverage_min", help = "Report coverage_min without failing below it (needs --coverage)")]
+        no_coverage_min: bool,
     }
 }
 
@@ -975,7 +966,6 @@ command_args! {
     Security => 0, BazelTail, {
         output: OutputFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         fail_on: FailOnFlag,
         accept: AcceptArgs,
         verify: VerifyArgs,
@@ -985,7 +975,6 @@ command_args! {
     License => 1, NoPassthroughTail, {
         output: OutputFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         fail_on: FailOnFlag,
         accept: AcceptArgs,
         report: ReportFlag,
@@ -999,7 +988,8 @@ command_args! {
         apply: ApplyFlag,
         unsafe_fixes: UnsafeFlag,
         online: OnlineFlag,
-        platforms: PlatformsFlag,
+        hosts: HostsFlag,
+        offline: BazelOfflineFlag,
         breaking_against: BreakingAgainstFlag,
         fail_on: FailOnFlag,
         report: ReportFlag,
@@ -1007,22 +997,22 @@ command_args! {
     };
     Typecheck => 3, BazelTail, {
         output: OutputFlag,
+        offline: BazelOfflineFlag,
         diff: DiffFlag,
         include_edits: IncludeEditsFlag,
         max_findings: MaxFindingsFlag,
         apply: ApplyFlag,
-        unsafe_fixes: UnsafeFlag,
         fail_on: FailOnFlag,
         report: ReportFlag,
         here: HereFlag,
     };
     Format => 4, BazelTail, {
         output: OutputFlag,
+        offline: BazelOfflineFlag,
         diff: DiffFlag,
         include_edits: IncludeEditsFlag,
         max_findings: MaxFindingsFlag,
         apply: ApplyFlag,
-        unsafe_fixes: UnsafeFlag,
         fail_on: FailOnFlag,
         here: HereFlag,
     };
@@ -1055,6 +1045,7 @@ command_args! {
     };
     Coverage => 8, BazelTail, {
         output: OutputFlag,
+        offline: BazelOfflineFlag,
         fail_on: FailOnFlag,
         platform: PlatformFlag,
         timings: TimingsFlag,
@@ -1064,12 +1055,16 @@ command_args! {
     };
     Bench => 9, BazelTail, {
         output: OutputFlag,
+        offline: BazelOfflineFlag,
+        own: BuildModeArgs,
+        platform: PlatformFlag,
         max_regression: MaxRegressionFlag,
         compare: CompareFlag,
         here: HereFlag,
     };
     Run => 10, AppTail, {
         output: OutputFlag,
+        offline: BazelOfflineFlag,
         own: BuildModeArgs,
         platform: PlatformFlag,
         timings: TimingsFlag,
@@ -1077,10 +1072,12 @@ command_args! {
     };
     Deploy => 11, AppTail, {
         own: BuildModeArgs,
+        output: OutputFlag,
         apply: ApplyFlag,
     };
     Check => 12, BazelTail, {
         output: OutputFlag,
+        offline: BazelOfflineFlag,
         diff: DiffFlag,
         include_edits: IncludeEditsFlag,
         max_findings: MaxFindingsFlag,
@@ -1090,6 +1087,7 @@ command_args! {
         report: ReportFlag,
         here: HereFlag,
         coverage: CoverageFlag,
+        no_coverage_min: NoCoverageMinFlag,
     };
     Clean => 13, NoScopeTail, {
         output: OutputFlag,
@@ -1100,7 +1098,6 @@ command_args! {
         output: OutputFlag,
         fail_on: FailOnFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         apply: ApplyFlag,
         outdated: OutdatedFlag,
         prune: PruneFlag,
@@ -1156,7 +1153,12 @@ command_args! {
         bases: BasesFlag,
         download_age: DownloadAgeFlag,
     };
-    Fuzz => 23, NoPassthroughTail, { output: OutputFlag, own: FuzzArgs, here: HereFlag, };
+    Fuzz => 23, NoPassthroughTail, {
+        output: OutputFlag,
+        offline: BazelOfflineFlag,
+        own: FuzzArgs,
+        here: HereFlag,
+    };
     Config => 24, NoPassthroughTail, { output: OutputFlag, };
     Fetch => 25, BazelTail, {
         output: OutputFlag,
@@ -1164,7 +1166,7 @@ command_args! {
         own: BuildModeArgs,
         here: HereFlag,
     };
-    Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
+    Lock => 26, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, };
     Explain => 27, ErrorCodeTail, {};
 }
 

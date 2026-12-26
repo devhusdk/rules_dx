@@ -1,11 +1,9 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 # gazelle:ignore
 load("//flatbuffers:defs.bzl", "flatbuffers_library", "flatbuffers_rust_library")
 
 package(default_visibility = ["//flatbuffers:__subpackages__"])
-
-exports_files(["hidden.fbs"])
 
 flatbuffers_library(
     name = "lost",
@@ -19,10 +17,8 @@ flatbuffers_rust_library(
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
 )

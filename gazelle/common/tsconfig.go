@@ -130,7 +130,7 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 			Paths   map[string][]string `json:"paths"`
 		} `json:"compilerOptions"`
 	}
-	if unmarshalErr := unmarshalJSONC(data, &doc); unmarshalErr != nil {
+	if unmarshalErr := UnmarshalJSONC(data, &doc); unmarshalErr != nil {
 		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
 	out := tsConfigFile{baseURL: doc.CompilerOptions.BaseURL, paths: doc.CompilerOptions.Paths}
@@ -344,7 +344,7 @@ func (t *TSPaths) Candidates(spec string) []string {
 	return out
 }
 
-func unmarshalJSONC(data []byte, v any) error {
+func UnmarshalJSONC(data []byte, v any) error {
 	std, err := hujson.Standardize(data)
 	if err != nil {
 		return err

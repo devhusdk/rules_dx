@@ -2,7 +2,7 @@ use crate::patch_drop;
 use crate::patch_drop::PatchDrops;
 use crate::test_env;
 use crate::test_env::Released;
-use crate::test_env::{Content, HUBS, TestEnv, UNUSABLE_MANIFESTS};
+use crate::test_env::{Content, GraphRules, HUBS, TestEnv, UNUSABLE_MANIFESTS};
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
 use crate::update_pr::pull_request::Progress;
@@ -14,7 +14,7 @@ use crate::update_pr::tests::fixtures::fixture_at;
 use crate::update_pr::tests::fixtures::manifest_of;
 use crate::update_pr::tests::fixtures::publish_main;
 use alloc::collections::BTreeMap;
-use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::{self, Ecosystem};
 use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_error::DxError;
@@ -34,6 +34,8 @@ use dx_update::pr::Item;
 use dx_update::pr::plan;
 use std::fs;
 
+const SERDE_LOCK: &str = "[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+
 fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, String, Fixture) {
     let harness = TestEnv::new("update-pr-run");
     let root = &harness.workspace;
@@ -51,7 +53,7 @@ fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, Str
         "[dependencies]\nserde = \"1\"\n",
     )
     .expect("manifest");
-    fs::write(root.join(Ecosystem::Cargo.lockfile()), "a\n").expect("lock");
+    fs::write(root.join(Ecosystem::Cargo.lockfile()), SERDE_LOCK).expect("lock");
     let registry = harness.temp.join("registry");
     let dir = registry.join("index.crates.io/se/rd");
     fs::create_dir_all(&dir).expect("mkdir");
@@ -117,6 +119,57 @@ fn a_policy_skip_keeps_the_open_pull_request() {
     assert!(out.contains("skipped crates:serde"), "{out}");
     assert_eq!(fx.listed(), ["main"]);
     assert!(fx.closed().is_empty(), "{:?}", fx.calls());
+}
+
+#[test]
+fn a_scope_updates_only_the_sets_its_targets_use() {
+    let harness = TestEnv::new("update-pr-scope");
+    harness.cargo_set(
+        &Content::Bytes(b"[dependencies]\nserde = \"1\"\n"),
+        SERDE_LOCK,
+    );
+    let registry = harness.temp.join("registry");
+    dx_test_scratch::write_file(
+        &registry,
+        "index.crates.io/se/rd/serde",
+        "{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"2.0.0\",\"yanked\":false}\n",
+    );
+    publish(&harness);
+    let graph = GraphRules {
+        hub: "",
+        rules: &[("//app:app", &["@dx_crates//:serde"]), ("//docs:site", &[])],
+    };
+    for (scope, is_used) in [("//app:app", true), ("//docs:site", false)] {
+        let fx = fixture_at(
+            harness.workspace.clone(),
+            harness.temp.join("origin.git"),
+            "[]",
+            None,
+        );
+        let inv = args::parse(&cli::strings(&["update", "--pr", scope])).expect("parse");
+        let runner = TestEnv::runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let env = Env {
+            query_runner: &graph,
+            ..harness.env(&runner, &mut out, &mut err)
+        };
+        let code = run(
+            &inv,
+            env,
+            &DirFetch(registry.clone()),
+            &fx.tools,
+            &test_env::dispatch,
+        );
+        let stdout = String::from_utf8_lossy(&out);
+        let context = format!("{scope}: {stdout}{}", String::from_utf8_lossy(&err));
+        assert_eq!(code, 0i32, "{context}");
+        assert_eq!(
+            stdout.contains("skipped dx_crates:serde"),
+            is_used,
+            "{context}"
+        );
+        assert_eq!(stdout.contains("not checked: "), !is_used, "{context}");
+    }
 }
 
 fn failed_branches(err: &str) -> Vec<&str> {
@@ -230,7 +283,7 @@ fn an_archive_dx_cannot_follow_is_named_in_text_and_json() {
 }
 
 #[test]
-fn a_manifest_dx_cannot_read_exits_3_for_every_hub() {
+fn a_manifest_dx_cannot_read_is_an_infrastructure_failure_for_every_hub() {
     for hub in HUBS {
         let harness = TestEnv::new("update-pr-unreadable");
         harness.hub_set(hub, &Content::Directory);
@@ -258,13 +311,42 @@ fn a_cargo_manifest_dx_cannot_use_exits_by_cause() {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Child {
+    Bazel(i32),
+    Dx(i32),
+    Program(i32),
+}
+
 #[test]
 fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
-    let checks: [(&str, i32, i32); 4] = [
-        ("Bazel's code for failed tests", 3, dx_error::EXIT_FAILURE),
-        ("Bazel's code for a failed build", 1, dx_error::EXIT_FAILURE),
-        ("a host failure in dx", 0, dx_error::EXIT_INFRA),
-        ("a passing check", 0, 0),
+    let checks: [(&str, Child, i32); 6] = [
+        (
+            "Bazel's code for failed tests",
+            Child::Bazel(3),
+            dx_error::EXIT_FAILURE,
+        ),
+        (
+            "Bazel's code for a failed build",
+            Child::Bazel(1),
+            dx_error::EXIT_FAILURE,
+        ),
+        (
+            "Bazel's code for a broken host",
+            Child::Bazel(36),
+            dx_error::EXIT_INFRA,
+        ),
+        (
+            "a program's own code",
+            Child::Program(36),
+            dx_error::EXIT_FAILURE,
+        ),
+        (
+            "a host failure in dx",
+            Child::Dx(dx_error::EXIT_INFRA),
+            dx_error::EXIT_INFRA,
+        ),
+        ("a passing check", Child::Bazel(0), 0),
     ];
     let harness = published(
         &[(
@@ -276,22 +358,27 @@ fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
             "{\"versions\":[\"1.0.0\",\"1.1.0\"]}",
         )],
     );
-    for (name, bazel, expected) in checks {
+    for (name, child, expected) in checks {
+        let (Child::Bazel(exit) | Child::Dx(exit) | Child::Program(exit)) = child;
         let (code, out, err) = run_pr_steps(
             &harness,
             &["bazel:rules_x"],
-            &Released::new("", bazel),
+            &Released::new("", exit),
             &|invocation, env| {
                 if invocation.command != Command::Check {
                     dx_test_scratch::write_file(env.workspace, "MODULE.bazel", "\n");
                     return 0;
                 }
-                let child = env.runner.run(&[], env.workspace, &[]).expect("child").code;
-                if expected == dx_error::EXIT_INFRA {
-                    expected
-                } else {
-                    child.expect("code")
-                }
+                let status = match child {
+                    Child::Dx(code) => return code,
+                    Child::Bazel(_) => env.runner.run(&[], env.workspace, &[]).expect("bazel"),
+                    Child::Program(_) => env
+                        .runner
+                        .run_app(&[], env.workspace, &[], None, &[])
+                        .expect("program")
+                        .expect("not withdrawn"),
+                };
+                status.code.expect("code")
             },
         );
         assert_eq!(code, expected, "{name}: {out}{err}");
@@ -310,7 +397,7 @@ fn an_advisory_file_dx_cannot_use_exits_by_cause() {
         let harness = TestEnv::new("update-pr-advisory-file");
         harness.cargo_set(
             &Content::Bytes(b"[dependencies]\nserde = \"=1.0.0\"\n"),
-            "version = 4\n",
+            SERDE_LOCK,
         );
         dx_test_scratch::write_file(&harness.workspace, ".gitignore", ".cache/\n");
         dx_test_scratch::write_file(
@@ -429,10 +516,10 @@ fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
     let widen = "update bazel:rules_x 1.1.0 --apply";
     assert_eq!(apply(), [widen, "check"]);
     fs::write(dir.path().join(ROOT_LOCK), "{}\n").expect("lock");
-    assert_eq!(apply(), [widen, "lock", "check"]);
+    assert_eq!(apply(), [widen, "lock --apply", "check"]);
     dx_test_scratch::write_file(dir.path(), pins::DATA_FILE, "");
     let generated = format!("run {}", pins::GENERATED_TARGET);
-    assert_eq!(apply(), [widen, "lock", &generated, "check"]);
+    assert_eq!(apply(), [widen, "lock --apply", &generated, "check"]);
 }
 
 #[test]
@@ -458,7 +545,7 @@ fn run_groups_go_sets() {
 #[test]
 fn run_plans_ruby_sets() {
     let gemfile = manifest_of(Ecosystem::Ruby);
-    let gemfile_lock = Ecosystem::Ruby.lockfile();
+    let gemfile_lock = dependency_sets::gemfile_lock().expect("gemfile lock");
     let hub_lock = lock_hubs::lock_of("ruby").expect("ruby lock");
     let module = format!(
         "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//:{hub_lock}\")\n"
@@ -467,7 +554,10 @@ fn run_plans_ruby_sets() {
         &[
             ("MODULE.bazel", module.as_str()),
             (gemfile, "gem 'rake', '1.0'\n"),
-            (gemfile_lock, "a\n"),
+            (
+                gemfile_lock,
+                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake (1.0)\n",
+            ),
         ],
         &[(
             "rubygems.org/api/v1/versions/rake.json",

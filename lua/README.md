@@ -60,8 +60,9 @@ The hub has one `lua_library` per rock. What the lock accepts:
   `a.b`.
 
 `dx security` and `dx license` read `luarocks.lock.json`. OSV has no
-LuaRocks ecosystem, so `dx security` reports the set as uncovered. Accept
-that with `--accept uncovered:<set>`.
+LuaRocks ecosystem, so `dx security` reports the set as not checked.
+It fails when the lock has no `inputs`, as in a lock you wrote by hand. Run
+`dx generate --apply` to write a complete lock.
 
 ### The lock without dx
 
@@ -175,6 +176,23 @@ dx.tools(language = "lua", format = ["+stylua"])
 The [config reference](../docs/cli/commands/config.md#dxtools) covers
 `dx.tools`. Bind a tool's config with `dx_tool_config` from
 `@rules_dx//core:defs.bzl`.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Lua target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ### Format with StyLua
 

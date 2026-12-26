@@ -5,7 +5,7 @@ issues="$(gh issue list --state open --limit 1000 --json number,title,labels,cre
   --jq ".[] | select(.createdAt < \"${cutoff}\") | select(.isPinned | not) | select([.labels[].name | test(\"^P[0-3]\$\")] | any | not) | \"#\(.number) \(.title)\"")"
 found=()
 if [[ -n ${issues} ]]; then
-  mapfile -t found <<< "${issues}"
+  mapfile -t found <<<"${issues}"
 fi
 {
   echo "### Open issues without P0 to P3 (created before ${cutoff}): ${#found[@]}"
@@ -13,7 +13,7 @@ fi
   for issue in "${found[@]}"; do
     echo "- ${issue}"
   done
-} >> "${GITHUB_STEP_SUMMARY:?}"
+} >>"${GITHUB_STEP_SUMMARY:?}"
 for issue in "${found[@]}"; do
   echo "::warning title=Unlabelled issue::${issue} needs a P0 to P3 label"
 done

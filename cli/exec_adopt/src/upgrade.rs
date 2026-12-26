@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use dx_error::code::ErrorCode;
-use dx_error::{DxError, ErrorKind, Location};
+use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, emit_started};
 use dx_output::{
     FinishedCounts, NoticeEvent, StatusEvent, command_finished, command_started, notice_event,
@@ -21,15 +21,15 @@ use super::pinned_lock::{
     pinned_bazel, put_back, read_lock, refresh_lock, refresh_with_pinned_bazel,
 };
 use super::{AdoptEnv, from_adopt, init_files, pre_exec, summaries_suppressed};
-use dx_adopt::Applied;
 use dx_adopt::ownership;
 use dx_adopt::user_patches;
+use dx_adopt::{AdoptError, Applied};
 use dx_atomic_fs::path_io::{self, if_exists, read_if_exists, read_to_string_if_exists};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_merge::merge3::Merge3;
-use dx_module_bazel::{ModuleFile, rules_dx_repo};
+use dx_module_bazel::{ModuleFile, workspace_label};
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
@@ -176,17 +176,16 @@ fn hand_off(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let repo = match rules_dx_repo(workspace) {
-        Ok(repo) => repo,
+    let label = match workspace_label(workspace, dx_families::DX) {
+        Ok(label) => label,
         Err(error) => {
             let message = format!("upgrade refused: {error}; rules_dx is at {to}");
             let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code())
-                .with_location(Some(Location::within(workspace, error.path())));
+                .with_location(error.location().cloned());
             return fail(invocation, out, err, &failure);
         }
     };
     let mut argv = with_program(bazel, invocation.bazel_head().argv("run"));
-    let label = dx_families::DX.replacen("rules_dx", &repo, 1);
     argv.extend([label.as_str(), "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
     if invocation.output == OutputMode::Json {
         argv.push("--output=json".to_owned());
@@ -392,15 +391,19 @@ fn upgrade_with(
         apply: invocation.applies(),
         workspace: invocation.workspace.clone(),
     };
-    let Some(pin) = dx_adopt::module_rules_dx_version(workspace)
-        .or_else(|| dx_adopt::read_version_pin(workspace).ok())
-    else {
-        return refuse(
-            invocation,
-            out,
-            err,
-            &DxError::failure("no rules_dx bazel_dep; run `dx init --apply`"),
-        );
+    let pin = match dx_adopt::module_rules_dx_version(workspace)
+        .and_then(|pin| pin.map_or_else(|| dx_adopt::read_version_pin(workspace), Ok))
+    {
+        Ok(pin) => pin,
+        Err(AdoptError::MissingVersionPin { .. }) => {
+            return refuse(
+                invocation,
+                out,
+                err,
+                &DxError::failure("no rules_dx bazel_dep; run `dx init --apply`"),
+            );
+        }
+        Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
     };
     let rerun = dx_adopt::version_pin_matches_module(&pin, to);
     let hands_off = !dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION);
@@ -1325,6 +1328,39 @@ mod tests {
     }
 
     #[test]
+    fn a_module_file_dx_cannot_read_is_not_a_missing_pin() {
+        for (is_dir, reason) in [
+            (true, "read MODULE.bazel: "),
+            (false, "MODULE.bazel or its includes: "),
+        ] {
+            for words in [
+                &["init"][..],
+                &["init", "--apply"],
+                &["upgrade", "--to=9.9.9"],
+                &["upgrade", "--to=9.9.9", "--apply"],
+            ] {
+                let scratch = dx_test_scratch::tempdir("dx-adopt-unread-module-");
+                let root = scratch.path().to_path_buf();
+                let module = root.join("MODULE.bazel");
+                if is_dir {
+                    fs::create_dir_all(&module).expect("a directory as the module file");
+                } else {
+                    fs::write(&module, "bazel_dep(name = \"rules_dx\"").expect("module");
+                }
+                let before = snapshot(&root);
+                let (code, out, err) = run(&invocation(words), &root);
+                assert_ne!(code, 0i32, "{words:?}: {out}{err}");
+                assert!(err.contains("MODULE.bazel"), "{words:?}: {err}");
+                assert!(!err.contains("no rules_dx bazel_dep"), "{words:?}: {err}");
+                if words[0] == "upgrade" {
+                    assert!(err.contains(reason), "{words:?}: {err}");
+                }
+                assert_eq!(snapshot(&root), before, "{words:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_missing_pin_points_at_init() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-upgrade-nopin-");
         let root = scratch.path().to_path_buf();
@@ -1408,7 +1444,7 @@ mod tests {
         failed(
             &err,
             &format!(
-                "upgrade refused: cannot read {}: {blocked}; rules_dx is at 2.0.0",
+                "upgrade refused: cannot read {}: {blocked}; rename or remove the folder with this name; rules_dx is at 2.0.0",
                 module.display()
             ),
         );
@@ -1566,13 +1602,13 @@ mod tests {
         fs::create_dir_all(root.join("MODULE.bazel.lock")).expect("lock dir");
         let runner = Recorder::default();
         let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 3i32, "{err}");
+        assert_eq!(code, 36i32, "{err}");
         let unreadable =
             fs::read_to_string(root.join("MODULE.bazel.lock")).expect_err("a directory");
         refused(
             &err,
             &format!(
-                "cannot read {}: {unreadable}",
+                "cannot read {}: {unreadable}; rename or remove the folder with this name",
                 root.join("MODULE.bazel.lock").display()
             ),
         );

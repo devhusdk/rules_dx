@@ -10,7 +10,7 @@ use crate::{Detected, GITIGNORE, SyncReport, sync};
 
 const BLOCK: &str = "# dx:begin\n/ruff.toml\n# dx:end\n";
 const MODULE: &str = "module(name = \"ws\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
-const OFF: &str = "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"python\", disabled = True)\n";
+const OFF: &str = "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"python\", lint = [], format = [], typecheck = [])\n";
 const RECORD: &str = ".cache/dx/config/ruff/root.toml";
 const RUFF: &str = "ruff.toml";
 const VALE: &str = ".vale.ini";
@@ -185,6 +185,16 @@ fn the_config_list_names_the_files_the_selected_tools_read() {
     assert_one_warning(&report, &["\"b c/ruff.toml\"", "characters"]);
     assert_eq!(listed(dir.path()), ".ruff.toml,a/ruff.toml");
     assert!(!dir.path().join(RUFF).exists());
+}
+
+#[test]
+fn a_nested_clippy_config_is_listed_while_clippy_runs() {
+    let owned = ["a/.clippy.toml", "a/b/clippy.toml", "clippy.toml"];
+    for (language, want) in [("python", String::new()), ("rust", owned.join(","))] {
+        let dir = workspace(&owned.map(|path| (path, "")));
+        let _report = run_for(dir.path(), language, &owned);
+        assert_eq!(listed(dir.path()), want, "{language}");
+    }
 }
 
 #[test]

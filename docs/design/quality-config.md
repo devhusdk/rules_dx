@@ -8,7 +8,8 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - The config lists each stable rule that is generally recommended long term, even when it makes code harder to write. It never enables a whole group or category. It leaves out style-only rules that the formatter or taste covers, preview and deprecated rules, all but one rule of each contradicting pair, and rules that depend on project input. Type checkers run in their strict modes.
 - It also turns on guard rules: checks that catch code which silences or bypasses a check, such as a suppression without a reason.
 - A config lists its rules explicitly and is self-contained.
-- A config that disables a rule names the class of reason next to it: preview, deprecated, formatter conflict, contradicting pair or project input.
+- A config that disables a rule gives the reason next to it, as a class and a sentence: preview, deprecated, formatter conflict, contradicting pair or project input. A line that disables several rules gives one reason per rule, by name.
+- Where the format has no comments, or the rule is left out rather than disabled, `excluded.txt` next to the config records it as `<rule>: <class>, <reason>`.
 - Formatters run on tool defaults. A formatter knob stays only with a good reason: it is the generally recommended setting, it matches a linter or another formatter, or it fixes a cross-host bug. The config records the reason and its class next to the knob. A knob without a reason is dropped.
 - Compiler warning sets and the `security.toml` and `license.toml` bases are fixed. A plain Bazel build matches dx.
 - To change rules, the user edits the root file, adds one in a subfolder, or binds a `dx_tool_config`.
@@ -40,9 +41,9 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 ## Overlap
 
-- Each concern has one owner per family.
-- Each file type has one formatter. A linter that formats is that formatter.
-- CI enforces both rules.
+- Two tools overlap when both write the same files for the same concern. A formatter always writes. A linter writes when it has fixes.
+- A family never selects two tools that overlap. Linters that only check never overlap.
+- CI enforces this.
 
 ## Fixes
 
@@ -62,12 +63,22 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - For a tool whose row in `core/quality/tool_defs.bzl` sets `extend_base`, dx writes a root file that extends the base. dx compares the file with the text it last wrote, in `.cache/dx/config/<tool>/root.*`, to notice an edit.
 - `dx sync` links the npm packages the shipped ESLint config imports next to that base, only when a selected language runs eslint.
 - For every other tool, a user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
-- `DX_CONFIGS` in `.dx/bazelrc` lists the configs the user owns. Bazel reads no other config from the workspace, so an ignored file never changes a result. Where a config names the base, Bazel supplies its own copy.
+- `DX_CONFIGS` in `.dx/bazelrc` lists the configs the user owns. Bazel reads no other config from the workspace, so an ignored file never changes a result. Where a config names the base, Bazel supplies its own copy. When the user owns no `biome.json`, Bazel makes a root one itself, because Biome matches the paths in a config from the folder of its root config.
 - `.dx/bazelrc` is committed. `.cache/dx/` is gitignored and holds the base configs and machine-local settings.
+
+## Schemas
+
+- A schema is a local file. dx never downloads one that a file names.
+- The library target of a file carries its schema, as in `toml_library`, `json_library` and `yaml_library`. No separate target binds the two.
+- Gazelle fills in the schema from the schema line in the file.
+- A schema that dx can't find is an error, never a file left unchecked.
 
 ## Security scope and advisory data
 
 - Static analysis and infrastructure-as-code checks are lint.
 - Dependency, secret and image scans belong to `dx security`.
+- `dx security` checks every package list that `MODULE.bazel` uses. One that is missing, unreadable or stale is a failure.
+- `dx security` itself names as not checked a list that `MODULE.bazel` doesn't use, and an ecosystem without advisories. They need no config entry and don't fail the run, but its result doesn't say clean.
+- A package from Git or a URL fails the run until someone has reviewed it and an `[[exception]]` accepts it.
 - SBOM is a report format, not a check.
 - Advisory data is downloaded when `dx security` runs and cached for the day in `.cache/dx/advisory/<date>/`.

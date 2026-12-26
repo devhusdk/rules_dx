@@ -16,14 +16,14 @@ erlang_nif(
 )
 
 erlang_app(
-    app_name = "nif_escript",
+    name = "nif_escript",
     app_version = "1.0.0",
     nifs = [":probe_nif"],
 )
 
 erlang_escript_archive(
     name = "nif_cli",
-    app = ":erlang_app",
+    app = ":nif_escript",
     tags = ["manual"],
 )
 

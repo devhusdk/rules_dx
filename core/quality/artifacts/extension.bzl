@@ -1,8 +1,9 @@
 """Standalone tool acquisition."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
+load("//core:module_tags.bzl", "only_tag")
 load("//core:repo.bzl", "hub_repo")
-load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "hub_build", "platform_repeat_message")
+load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "hub_build")
 load("//core/quality/artifacts:tool_repo.bzl", "standalone_tool_repo")
 
 visibility("private")
@@ -45,19 +46,8 @@ def _source_repo(source):
         fail("dx_tools: unsupported source kind for '%s': %s" % (source["repo"], kind))
 
 def _dx_tools_impl(ctx):
-    os_linux, os_macos, os_windows, cpu_x86_64, cpu_arm64 = None, None, None, None, None
-    declarer = None
-    for module in ctx.modules:
-        for tag in module.tags.platform:
-            if os_linux != None:
-                fail(platform_repeat_message(declarer, "%s %s" % (module.name, module.version)))
-            declarer = "%s %s" % (module.name, module.version)
-            os_linux = str(tag.os_linux)
-            os_macos = str(tag.os_macos)
-            os_windows = str(tag.os_windows)
-            cpu_x86_64 = str(tag.cpu_x86_64)
-            cpu_arm64 = str(tag.cpu_arm64)
-    if os_linux == None:
+    platform_tag = only_tag(ctx.modules, "dx_tools", "platform", owner = "rules_dx")
+    if platform_tag == None:
         fail("dx_tools.platform(os_linux, os_macos, os_windows, cpu_x86_64, cpu_arm64) is required in MODULE.bazel")
     artifacts = _read_artifacts(ctx)
     errors = artifact_metadata_errors(artifacts)
@@ -84,11 +74,11 @@ def _dx_tools_impl(ctx):
     hub_repo(
         name = "dx_tools",
         files = {"BUILD.bazel": hub_build(by_tool, {
-            "cpu_arm64": cpu_arm64,
-            "cpu_x86_64": cpu_x86_64,
-            "os_linux": os_linux,
-            "os_macos": os_macos,
-            "os_windows": os_windows,
+            "cpu_arm64": str(platform_tag.cpu_arm64),
+            "cpu_x86_64": str(platform_tag.cpu_x86_64),
+            "os_linux": str(platform_tag.os_linux),
+            "os_macos": str(platform_tag.os_macos),
+            "os_windows": str(platform_tag.os_windows),
         })},
     )
     for source in _read_sources(ctx):

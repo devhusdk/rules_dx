@@ -13,7 +13,8 @@ convert(Coverdata, Lcov) ->
 record(Module, Dirs, Root) ->
     case source(atom_to_list(Module) ++ ".erl", Dirs, Root) of
         {ok, Source} ->
-            {ok, Lines} = cover:analyse(Module, calls, line),
+            {ok, Analysed} = cover:analyse(Module, calls, line),
+            Lines = [Line || {{_, N}, _} = Line <- Analysed, N > 0],
             Hit = length([Calls || {_, Calls} <- Lines, Calls > 0]),
             [
                 io_lib:format("SF:~ts~n", [Source]),

@@ -1,7 +1,6 @@
 load("@dx_crates//dx_env_plan:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -10,8 +9,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_env_plan",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_env_plan",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/bep:dx_bep",
         "//cli/digest:dx_digest",
@@ -23,14 +20,12 @@ rust_library(
 
 rust_test(
     name = "dx_env_plan_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":dx_env_plan",
     crate_name = "dx_env_plan",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -48,15 +43,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files([
-    "src/lib.rs",
-])
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
@@ -530,28 +530,39 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
 }
 
 #[test]
-fn consumer_dependency_set_fixtures_fail_closed() {
-    for (key, message) in [
+fn a_consumer_set_without_its_lock_fails() {
+    let output = read("DX_SETS_NOLOCK").unwrap();
+    let error = error_event(&output).unwrap();
+    assert_eq!(
+        (&error["code"], &error["message"]),
         (
-            "DX_SETS_NOLOCK",
-            "audit license: failed to assess pypi-frontend: could not read apps/frontend/uv.lock: no such file",
+            &"audit_failed".into(),
+            &"audit license: failed to assess pypi-frontend: could not read apps/frontend/uv.lock: no such file".into()
         ),
-        (
-            "DX_SETS_SECURITY_LUAROCKS",
-            "audit security: failed to assess rocks: no advisory backend for LuaRocks rocks; OSV defines no LuaRocks ecosystem (https://ossf.github.io/osv-schema/); accept it with an [[uncovered]] entry in security.toml; no advisory coverage for rocks",
-        ),
-    ] {
-        let output = read(key).unwrap();
-        let error = error_event(&output).unwrap();
-        assert_eq!(
-            (&error["code"], &error["message"]),
-            (&"audit_failed".into(), &message.into()),
-            "{key}"
-        );
-        assert_eq!(
-            finished(&output),
-            Some((1.into(), false.into())),
-            "{key}: {output}"
-        );
-    }
+        "{output}"
+    );
+    assert_eq!(
+        finished(&output),
+        Some((1.into(), false.into())),
+        "{output}"
+    );
+}
+
+#[test]
+fn a_consumer_set_without_advisories_is_named_as_not_checked() {
+    let output = read("DX_SETS_SECURITY_LUAROCKS").unwrap();
+    let notices: Vec<Value> = events(&output)
+        .into_iter()
+        .filter(|event| event["event"] == "notice")
+        .map(|event| json!([event["code"], event["message"]]))
+        .collect();
+    assert_eq!(
+        notices,
+        [json!([
+            "audit_not_checked",
+            "no findings; not checked: luarocks, 1 package"
+        ])],
+        "{output}"
+    );
+    assert_eq!(finished(&output), Some((0.into(), true.into())), "{output}");
 }

@@ -1,4 +1,4 @@
-use api_proto_rs::User;
+use api_proto::User;
 use prost::Message;
 
 pub fn name(user: &User) -> &str {

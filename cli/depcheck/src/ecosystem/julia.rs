@@ -9,9 +9,8 @@ use super::put;
 const STDLIB: &str = "stdlib";
 
 #[inline]
-pub fn parse_julia_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let project = julia::project(&text).map_err(DepcheckError::ManifestFile)?;
+pub fn parse_julia_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let project = julia::project(text).map_err(DepcheckError::ManifestFile)?;
     let mut deps = BTreeMap::new();
     for (category, optional, table) in [
         ("prod", false, project.deps),

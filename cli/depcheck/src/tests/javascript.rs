@@ -1,5 +1,6 @@
 use super::support::{exit_code, js_consistency};
-use crate::{cmd_consistency, parse_js_manifest, parse_pnpm_lock};
+use crate::consistency::load_manifest;
+use crate::{cmd_consistency, parse_pnpm_lock};
 use dx_ecosystems::Language;
 use std::path::Path;
 
@@ -14,7 +15,7 @@ fn js_manifest_concrete_dependency_survives_matching_peer() {
         r#"{"peerDependencies":{"react":">=16"},"dependencies":{"react":"^18.0.0"}}"#,
     ] {
         dx_testing::write(&man, text);
-        let deps = parse_js_manifest(&man).expect("parse");
+        let deps = load_manifest(Language::Js, &man).expect("parse");
         assert_eq!(deps["react"].spec, "^18.0.0");
         assert_eq!(deps["react"].category, "prod");
         assert!(!deps["react"].peer);
@@ -23,7 +24,7 @@ fn js_manifest_concrete_dependency_survives_matching_peer() {
         &man,
         r#"{"peerDependencies":{"react":">=16"},"devDependencies":{"react":"^18.0.0"}}"#,
     );
-    let deps = parse_js_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Js, &man).expect("parse");
     assert_eq!(deps["react"].category, "dev");
     assert!(!deps["react"].peer);
 }
@@ -36,14 +37,14 @@ fn js_manifest_conflicting_concrete_requirements_fail() {
         &man,
         r#"{"dependencies":{"react":"^18.0.0"},"devDependencies":{"react":"^17.0.0"}}"#,
     );
-    let err = parse_js_manifest(&man).expect_err("conflict");
+    let err = load_manifest(Language::Js, &man).expect_err("conflict");
     assert!(err.to_string().contains("conflicting"), "{err}");
 
     dx_testing::write(
         &man,
         r#"{"dependencies":{"react":"^18.0.0"},"devDependencies":{"react":"^18.0.0"}}"#,
     );
-    let deps = parse_js_manifest(&man).expect("same spec merges");
+    let deps = load_manifest(Language::Js, &man).expect("same spec merges");
     assert_eq!(deps["react"].category, "prod");
 }
 
@@ -55,7 +56,7 @@ fn js_manifest_marks_peer_and_optional() {
         &man,
         r#"{"dependencies": {"jest": "30.2.0"}, "devDependencies": {"dev": "1"}, "optionalDependencies": {"opt": "1"}, "peerDependencies": {"peer": "1"}}"#,
     );
-    let deps = parse_js_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Js, &man).expect("parse");
     assert_eq!(deps["jest"].category, "prod");
     assert_eq!(deps["dev"].category, "dev");
     assert!(deps["opt"].optional);
@@ -70,7 +71,7 @@ fn js_manifest_peer_only_stays_peer() {
         &man,
         r#"{"peerDependencies":{"react":">=16","opt":"1"},"peerDependenciesMeta":{"opt":{"optional":true}}}"#,
     );
-    let deps = parse_js_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Js, &man).expect("parse");
     assert!(deps["react"].peer);
     assert!(deps["opt"].peer);
 }
@@ -86,7 +87,7 @@ fn js_manifest_rejects_malformed_values() {
         r#"{"peerDependencies":"react"}"#,
     ] {
         dx_testing::write(&man, text);
-        assert!(parse_js_manifest(&man).is_err(), "{text}");
+        assert!(load_manifest(Language::Js, &man).is_err(), "{text}");
     }
 }
 

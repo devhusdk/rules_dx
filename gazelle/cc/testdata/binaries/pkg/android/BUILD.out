@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 cc_binary(
     name = "logger",
@@ -11,5 +12,11 @@ cc_binary(
 cc_library(
     name = "android",
     srcs = ["helper.cc"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

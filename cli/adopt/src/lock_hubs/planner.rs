@@ -1,18 +1,21 @@
 use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
-use super::paths::{Excludes, dir_label, in_dir, root_label, root_match, skipped_dir};
+use super::paths::{
+    Excludes, dir_label, in_dir, npm_hub_name, root_label, root_match, skipped_dir,
+};
 use super::tags::{string, tag};
-use super::unlocked::{declares_dependency, package_json};
+use super::unlocked::{declares_dependency, package_json, unsupported_mix_lock};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::includes::module_include;
-use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
+use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use dx_families::Hub;
-use dx_module_bazel::{Arg, ModuleFile, NewTag, Value, rules_dx_repo_in};
+use dx_module_bazel::{
+    Arg, ModuleError, ModuleFile, NewTag, Value, respell_rules_dx, rules_dx_repo_of_files,
+};
 use dx_platforms::RUST_TRIPLES;
-use std::fs;
 use std::path::Path;
 
 pub(super) const LOCK_TAG_ECOSYSTEMS: [&str; 10] = [
@@ -32,10 +35,7 @@ struct Planner<'plan> {
 impl Planner<'_> {
     fn add(&mut self, eco: &Hub, tags: &[NewTag], hubs: &[&str]) -> Result<(), AdoptError> {
         let file = ModuleFile::parse(&self.text).map_err(refuse)?;
-        let extension = eco.extension.strip_prefix("@rules_dx//").map_or_else(
-            || eco.extension.clone(),
-            |rest| format!("@{}//{rest}", self.repo),
-        );
+        let extension = respell_rules_dx(&self.repo, &eco.extension);
         let binding =
             if let Some(first) = file.extension_bindings(&extension, &eco.ecosystem).first() {
                 first.0.to_owned()
@@ -138,7 +138,11 @@ impl Planner<'_> {
 
     fn go(&mut self) -> Result<(), AdoptError> {
         let go = hub_of("go")?;
-        if !self.exists(&go.manifest) || !self.go_requires_modules(&go.manifest) {
+        let Some(text) = read_listed(self.root, &go.manifest)? else {
+            return Ok(());
+        };
+        let parsed = dx_gomod::parse_mod(&text).map_err(parse_error(&go.manifest, None))?;
+        if parsed.require.is_empty() {
             return Ok(());
         }
         let manifest = root_label(&go.manifest);
@@ -158,23 +162,19 @@ impl Planner<'_> {
         self.add(go, &tags, &[])
     }
 
-    fn go_requires_modules(&self, rel: &str) -> bool {
-        fs::read_to_string(self.root.join(rel))
-            .ok()
-            .and_then(|text| dx_gomod::parse_mod(&text).ok())
-            .is_none_or(|parsed| !parsed.require.is_empty())
+    fn listing(&self) -> Result<Arc<Listing>, AdoptError> {
+        if let Some(listing) = self.tree_files.get() {
+            return Ok(Arc::clone(listing));
+        }
+        let listing = self
+            .tree
+            .listing()
+            .map_err(|error| AdoptError::path_io(self.root, &error))?;
+        Ok(Arc::clone(self.tree_files.get_or_init(|| listing)))
     }
 
     fn lock_dirs(&self, lock: &str, manifest: &str) -> Result<Vec<String>, AdoptError> {
-        let listing = if let Some(listing) = self.tree_files.get() {
-            Arc::clone(listing)
-        } else {
-            let listing = self
-                .tree
-                .listing()
-                .map_err(|error| AdoptError::path_io(self.root, &error))?;
-            Arc::clone(self.tree_files.get_or_init(|| listing))
-        };
+        let listing = self.listing()?;
         let mut candidates: Vec<&str> = listing
             .files
             .iter()
@@ -182,20 +182,12 @@ impl Planner<'_> {
                 let (dir, name) = file.rsplit_once('/')?;
                 (name == lock).then_some(dir)
             })
-            .filter(|dir| {
-                listing.has(&in_dir(dir, manifest))
-                    && !dir.split('/').any(skipped_dir)
-                    && !listing.in_nested_module(&in_dir(dir, lock))
-            })
             .collect();
         candidates.insert(0, "");
         let mut excludes = Excludes::new(self.root);
         let mut found: Vec<String> = Vec::new();
         for dir in candidates {
-            if self.exists(&in_dir(dir, lock))
-                && self.exists(&in_dir(dir, manifest))
-                && !excludes.covers(dir)?
-            {
+            if self.exists(&in_dir(dir, lock)) && self.takes(dir, manifest, &mut excludes)? {
                 found.push(dir.to_owned());
             }
         }
@@ -215,12 +207,18 @@ impl Planner<'_> {
         {
             return Ok(());
         }
-        let Some(lock) = self.root_file(lock_pattern)? else {
-            return Ok(());
-        };
         if self.root_file(&eco.manifest)?.is_none() {
             return Ok(());
         }
+        let Some(lock) = self.root_file(lock_pattern)? else {
+            if ecosystem == "hex"
+                && let Some(reason) = unsupported_mix_lock(self.root)?
+            {
+                self.notes
+                    .push(format!("{lock_pattern} not created: {reason}"));
+            }
+            return Ok(());
+        };
         let tags = vec![tag(
             tag_name,
             vec![
@@ -269,9 +267,19 @@ impl Planner<'_> {
     fn npm(&mut self) -> Result<(), AdoptError> {
         let npm = hub_of("npm")?;
         let npm_manifest = manifest_of("npm")?;
-        let wired = self.wired_pnpm_locks();
+        let lock_dirs = self.lock_dirs(lock_of("npm")?, npm_manifest)?;
+        if lock_dirs.is_empty() {
+            return Ok(());
+        }
+        let Ok(wired) = self.wired_pnpm_locks() else {
+            self.notes.push(format!(
+                "an npm.npm_translate_lock has computed arguments; cannot tell whether {} is wired",
+                lock_of("npm")?
+            ));
+            return Ok(());
+        };
         let mut dirs: Vec<String> = Vec::new();
-        for dir in self.lock_dirs(lock_of("npm")?, npm_manifest)? {
+        for dir in lock_dirs {
             let lock = in_dir(&dir, lock_of("npm")?);
             if wired.contains(&lock) {
                 continue;
@@ -287,39 +295,16 @@ impl Planner<'_> {
         }
         let mut existing: Vec<&str> = Vec::new();
         for file in self.files {
-            let Ok(locks) = file.npm_translate_locks() else {
-                self.notes.push(format!(
-                    "an npm.npm_translate_lock has computed arguments; {} not wired",
-                    lock_of("npm")?
-                ));
-                return Ok(());
-            };
+            let locks = file.npm_translate_locks().map_err(refuse)?;
             existing.extend(locks.iter().map(|lock| lock.name));
         }
         let mut tags = Vec::new();
-        let mut hubs = Vec::new();
+        let mut hubs: Vec<String> = Vec::new();
         for dir in dirs {
             let lock = dir_label(&dir, lock_of("npm")?);
-            let hub = if dir.is_empty() {
-                npm.hub.clone()
-            } else {
-                format!("{}_{}", npm.hub, dir.replace('/', "_"))
-            };
-            if existing.contains(&hub.as_str()) {
-                self.notes.push(format!(
-                    "npm.npm_translate_lock \"{hub}\" reads another lock; {} in {} not wired",
-                    lock_of("npm")?,
-                    if dir.is_empty() { "." } else { &dir }
-                ));
-                continue;
-            }
-            if hubs.contains(&hub) {
-                self.notes.push(format!(
-                    "npm hub \"{hub}\" is planned for another lock; {} in {dir} not wired",
-                    lock_of("npm")?
-                ));
-                continue;
-            }
+            let hub = npm_hub_name(npm, &dir, &|name| {
+                existing.contains(&name) || hubs.iter().any(|planned| planned == name)
+            });
             tags.push(tag(
                 "npm_translate_lock",
                 vec![("name", string(&hub)), ("pnpm_lock", string(&lock))],
@@ -335,7 +320,10 @@ impl Planner<'_> {
 
     fn pnpm_settings(&self) -> Result<Vec<String>, AdoptError> {
         let mut paths: Vec<String> = Vec::new();
-        for path in self.wired_pnpm_locks() {
+        let Ok(wired) = self.wired_pnpm_locks() else {
+            return Ok(paths);
+        };
+        for path in wired {
             let beside = |name: &str| match path.rsplit_once('/') {
                 Some((dir, _)) => format!("{dir}/{name}"),
                 None => name.to_owned(),
@@ -383,15 +371,16 @@ impl Planner<'_> {
     }
 
     fn report_extra_cargo_locks(&mut self) -> Result<(), AdoptError> {
+        let mut named: Vec<&str> = Vec::new();
+        for file in self.files {
+            let Ok(hubs) = file.cargo_hubs() else {
+                return Ok(());
+            };
+            named.extend(hubs.iter().filter_map(|hub| hub.cargo_lock));
+        }
         for dir in self.lock_dirs(lock_of("cargo")?, manifest_of("cargo")?)? {
             let label = dir_label(&dir, lock_of("cargo")?);
-            let named = self.files.iter().any(|file| {
-                file.cargo_hubs().is_ok_and(|hubs| {
-                    hubs.iter()
-                        .any(|hub| hub.cargo_lock == Some(label.as_str()))
-                })
-            });
-            if !dir.is_empty() && !named {
+            if !dir.is_empty() && !named.contains(&label.as_str()) {
                 self.notes.push(format!(
                     "{dir}/{} is not wired; add a crate.from_cargo for it",
                     lock_of("cargo")?
@@ -404,14 +393,32 @@ impl Planner<'_> {
     fn report_missing_locks(&mut self) {
         let mut labels: Vec<String> = Vec::new();
         for file in self.files {
-            for hub in file.cargo_hubs().unwrap_or_default() {
-                labels.extend(hub.cargo_lock.map(str::to_owned));
-            }
-            for project in file.uv_projects().unwrap_or_default() {
-                labels.push(project.lock.to_owned());
-            }
-            for lock in file.npm_translate_locks().unwrap_or_default() {
-                labels.extend(lock.pnpm_lock.map(str::to_owned));
+            let named = [
+                file.cargo_hubs().map(|hubs| {
+                    hubs.iter()
+                        .filter_map(|hub| hub.cargo_lock.map(str::to_owned))
+                        .collect()
+                }),
+                file.uv_projects().map(|projects| {
+                    projects
+                        .iter()
+                        .map(|project| project.lock.to_owned())
+                        .collect()
+                }),
+                file.npm_translate_locks().map(|locks| {
+                    locks
+                        .iter()
+                        .filter_map(|lock| lock.pnpm_lock.map(str::to_owned))
+                        .collect::<Vec<_>>()
+                }),
+            ];
+            for found in named {
+                match found {
+                    Ok(found) => labels.extend(found),
+                    Err(error) => self
+                        .notes
+                        .push(format!("{error}; cannot check that its lock exists")),
+                }
             }
         }
         for label in labels {
@@ -425,7 +432,22 @@ impl Planner<'_> {
     }
 
     fn root_file(&self, pattern: &str) -> Result<Option<String>, AdoptError> {
-        root_match(self.root, pattern).map_err(read_error(pattern))
+        root_match(self.root, pattern).map_err(read_error(self.root, pattern))
+    }
+
+    fn takes(
+        &self,
+        dir: &str,
+        manifest: &str,
+        excludes: &mut Excludes<'_>,
+    ) -> Result<bool, AdoptError> {
+        let rel = in_dir(dir, manifest);
+        let listing = self.listing()?;
+        let is_listed = dir.is_empty()
+            || (listing.has(&rel)
+                && !dir.split('/').any(skipped_dir)
+                && !listing.in_nested_module(&rel));
+        Ok(is_listed && self.exists(&rel) && !excludes.covers(dir)?)
     }
 
     fn uv(&mut self) -> Result<(), AdoptError> {
@@ -476,12 +498,16 @@ impl Planner<'_> {
         self.add(uv, &tags, &[uv.hub.as_str()])
     }
 
-    fn wired_pnpm_locks(&self) -> Vec<String> {
-        self.files
-            .iter()
-            .flat_map(|file| file.npm_translate_locks().unwrap_or_default())
-            .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok())
-            .collect()
+    fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
+        let mut wired = Vec::new();
+        for file in self.files {
+            wired.extend(
+                file.npm_translate_locks()?
+                    .into_iter()
+                    .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok()),
+            );
+        }
+        Ok(wired)
     }
 }
 
@@ -541,6 +567,18 @@ pub fn plan_pnpm_tool(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     plan_with(tree, add_pnpm)
 }
 
+#[inline]
+pub fn wires_npm_folder(tree: &SourceTree, dir: &str) -> Result<bool, AdoptError> {
+    let manifest = manifest_of("npm")?;
+    let mut is_wired = false;
+    drop(plan_with(tree, |plan| {
+        is_wired = plan.takes(dir, manifest, &mut Excludes::new(plan.root))?
+            && declares_dependency(plan.root, &in_dir(dir, manifest))?;
+        Ok(())
+    })?);
+    Ok(is_wired)
+}
+
 fn add_pnpm(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
     let pnpm = hub_of("pnpm")?;
     if plan.files.iter().any(|file| binds_name(file, pnpm)) {
@@ -571,10 +609,13 @@ fn plan_over(
     .map_err(|error| error.into_error(refuse_at))?;
     let files: Vec<&ModuleFile> = loaded.iter().map(|entry| &entry.1).collect();
 
+    let repo = rules_dx_repo_of_files(&loaded)
+        .map_err(refuse_at)?
+        .to_owned();
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
-        repo: rules_dx_repo_in(files.iter().copied()),
+        repo,
         root,
         text: text.clone(),
         tree,

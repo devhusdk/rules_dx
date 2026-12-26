@@ -44,14 +44,10 @@ package per folder that holds a `pubspec.yaml`:
 - one `dart_test` per `test/**/*_test.dart`. The other `.dart` files under
   `test/` go into each test's `srcs`.
 
-Point Gazelle at the lock so pub imports resolve to hub targets:
-
-```python
-# gazelle:dx_external pub third_party/dart/pubspec.lock my_pub_deps
-```
-
-Without the directive, Gazelle finds a `pubspec.lock` next to the pubspec or
-in a parent folder and uses the hub `pub_deps`. An import resolves to a
+Gazelle reads the lock and the hub name from the `from_lock` tag in
+`MODULE.bazel`, so pub imports resolve to hub targets. Without a tag, it finds
+a `pubspec.lock` next to the pubspec or in a parent folder and uses the hub
+`pub_deps`. An import resolves to a
 library in your repository first, so workspace members and `path:` packages
 need no hub entry.
 
@@ -108,7 +104,9 @@ dart_config(
 
 Then set `aspect_hints = [":analysis_options"]` on your targets. Format
 ignores `deps`. The analyzer checks `analysis_options.yaml` too, so an
-include it cannot load or an unknown lint is an error.
+include it cannot load or an unknown lint is an error. `dx generate` lists the
+file in a `yaml_library`, whose checks read it as YAML. If you do not use
+`dx generate`, list it yourself.
 
 ### Shipped config
 
@@ -121,6 +119,23 @@ uses the analyzer's own lint names.
 
 A test reads the pinned analyzer's lint list, so a lint added by an SDK upgrade
 fails until it is enabled or excluded with a reason.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:greet
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Dart target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
 
 ## API docs
 

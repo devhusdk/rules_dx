@@ -53,6 +53,7 @@ fn local_policy() -> BazelRcPolicy {
         disk_cache: Some("/c/dx/disk-cache".to_owned()),
         gc_idle_delay_secs: None,
         profile_dir: None,
+        nested_remote_root: None,
         nested_shared: None,
         rc_color: BazelRcColor::NONE,
         rc_lines: Vec::new(),

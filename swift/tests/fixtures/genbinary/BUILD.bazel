@@ -23,7 +23,6 @@ real_source_target(
 swift_library(
     name = "genbinary",
     srcs = ["Greeting.swift"],
-    module_name = "genbinary",
 )
 
 swift_binary(

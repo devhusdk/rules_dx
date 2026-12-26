@@ -116,15 +116,17 @@ fn label_of(rule: &Value) -> String {
         .to_owned()
 }
 
-// Why: a wrapper macro passes its tags on to a private target that it marks manual and names after
-// the public one. generator_name cannot tell them apart: a suite macro gives all its tests one
-// name, and a list comprehension gives each rule its own.
+// Why: a wrapper macro passes its tags on to its private targets. It marks some dx-public-<name>, and
+// others only manual, named after the public one. generator_name cannot tell those apart: a suite
+// macro gives all its tests one name, and a list comprehension gives each rule its own.
 fn is_private(rule: &Value, tagged: &BTreeSet<String>) -> bool {
     let label = label_of(rule);
-    strings(rule, "tags").iter().any(|tag| tag == "manual")
-        && tagged
-            .iter()
-            .any(|public| *public != label && label.starts_with(public.as_str()))
+    let tags = strings(rule, "tags");
+    tags.iter().any(|tag| tag.starts_with("dx-public-"))
+        || (tags.iter().any(|tag| tag == "manual")
+            && tagged
+                .iter()
+                .any(|public| *public != label && label.starts_with(public.as_str())))
 }
 
 fn labels_by_row(rules: &[Value], prefix: &str) -> BTreeMap<String, BTreeSet<String>> {

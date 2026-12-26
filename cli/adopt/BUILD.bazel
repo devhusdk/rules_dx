@@ -1,7 +1,6 @@
 load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -13,11 +12,14 @@ rust_library(
         "src/avro_cpp.rs",
         "src/build_output.rs",
         "src/cargo_members.rs",
+        "src/cargo_paths.rs",
         "src/configs.rs",
         "src/defaults.rs",
         "src/dependency_sets/backends.rs",
         "src/dependency_sets/discovery.rs",
         "src/dependency_sets/file_checks.rs",
+        "src/dependency_sets/go_settings.rs",
+        "src/dependency_sets/hub_repositories.rs",
         "src/dependency_sets/hubs.rs",
         "src/dependency_sets/layouts.rs",
         "src/dependency_sets/lock_files.rs",
@@ -76,8 +78,6 @@ rust_library(
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
     ],
-    crate_name = "dx_adopt",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
         "//.devcontainer:__pkg__",
         "//core/modules:__pkg__",
@@ -88,6 +88,8 @@ rust_library(
         "//tools/ci/fill_pins:__pkg__",
         "//tools/ci/maintenance:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
+        "//tools/quality/check_coverage:__pkg__",
+        "//tools/quality/check_scale:__pkg__",
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",
         "//tools/testing/nested:__pkg__",
@@ -116,6 +118,7 @@ rust_library(
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",
         "//core/quality/portable_name:dx_portable_name",
+        "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
     ],
@@ -123,16 +126,18 @@ rust_library(
 
 rust_test(
     name = "dx_adopt_test",
-    size = "small",
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
         "src/cargo_members.rs",
+        "src/cargo_paths.rs",
         "src/configs.rs",
         "src/defaults.rs",
         "src/dependency_sets/backends.rs",
         "src/dependency_sets/discovery.rs",
         "src/dependency_sets/file_checks.rs",
+        "src/dependency_sets/go_settings.rs",
+        "src/dependency_sets/hub_repositories.rs",
         "src/dependency_sets/hubs.rs",
         "src/dependency_sets/layouts.rs",
         "src/dependency_sets/lock_files.rs",
@@ -233,7 +238,6 @@ rust_test(
     ],
     coverage_lib = ":dx_adopt",
     crate_name = "dx_adopt",
-    crate_root = "src/lib.rs",
     data = glob(["src/*.rs"]) + [
         "//:.bazelversion",
         "//:.gitattributes",
@@ -297,16 +301,12 @@ rust_test(
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",
         "//core/quality/portable_name:dx_portable_name",
+        "//elixir/private/tools/lock:elixir_lock_lib",
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
     ],
 )
-
-exports_files([
-    "src/lib.rs",
-    "src/version.rs",
-])
 
 exports_files(
     ["templates/dx-update.yml"],
@@ -321,11 +321,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

@@ -1,0 +1,2 @@
+Generation failed:
+go: //pkg: unresolved import "github.com/bazelbuild/rules_go/go/runfiles"; add bazel_dep(name = "rules_go") to MODULE.bazel; add a go_library with that importpath, require its module directly in go.mod, or an exact # gazelle:resolve mapping; or add "# gazelle:dx_ignore_import go github.com/bazelbuild/rules_go/go/runfiles" to pkg/BUILD.bazel

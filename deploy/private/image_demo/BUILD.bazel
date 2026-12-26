@@ -3,7 +3,8 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@rules_dotnet//dotnet:defs.bzl", "csharp_binary")
 load("//cc:defs.bzl", "cc_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//go:defs.bzl", "go_binary")
@@ -26,9 +27,20 @@ oci_image_from_binary(
     structure_tests = ["image_structure_test.yaml"],
 )
 
+rust_binary(
+    name = "hello_static",
+    srcs = ["hello.rs"],
+    platforms = ["//tools/platforms:linux_x86_64_musl"],
+)
+
+oci_image_from_binary(
+    name = "image_static",
+    binary = ":hello_static",
+)
+
 oci_deploy(
     name = "publish",
-    image_tar = ":image",
+    image_tar = ":image_static",
     platforms = ["linux_x86_64"],
 )
 
@@ -158,13 +170,29 @@ oci_image_from_binary(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
+check_results_tests(
+    name = "image_checks",
+    families = {
+        "format": [],
+        "lint": ["oci_image"],
+        "typecheck": ["oci_image"],
+    },
+    owner = "image_quality",
 )
 
 module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["image_structure_test.yaml"],
+)

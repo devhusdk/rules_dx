@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
@@ -95,28 +96,47 @@ func readDir(c *config.Config, rel string) ([]fs.DirEntry, error) {
 	return listing.entries, listing.err
 }
 
-func pathKind(c *config.Config, rel string) (exists, dir bool) {
+func pathKind(c *config.Config, rel string) (exists, dir bool, err error) {
 	if _, ok := c.Exts[dirCacheKey].(*dirCache); ok && rel != "" && !strings.Contains(rel, "..") {
 		parent, base := path.Split(rel)
-		if entries, err := readDir(c, strings.TrimSuffix(parent, "/")); err == nil {
+		if entries, listErr := readDir(c, strings.TrimSuffix(parent, "/")); listErr == nil {
 			i, found := slices.BinarySearchFunc(entries, base, func(e fs.DirEntry, name string) int {
 				return strings.Compare(e.Name(), name)
 			})
 			if !found {
-				return false, false
+				return false, false, nil
 			}
 			if entries[i].Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
-				return true, entries[i].IsDir()
+				return true, entries[i].IsDir(), nil
 			}
 		}
 	}
 	info, err := os.Stat(absPath(c, rel))
-	return err == nil, err == nil && info.IsDir()
+	if err == nil {
+		return true, info.IsDir(), nil
+	}
+	if _, linkErr := os.Lstat(absPath(c, rel)); errors.Is(linkErr, fs.ErrNotExist) || errors.Is(linkErr, syscall.ENOTDIR) {
+		return false, false, nil
+	}
+	return false, false, err
 }
 
 func IsFile(c *config.Config, rel string) bool {
-	exists, dir := pathKind(c, rel)
-	return exists && !dir
+	exists, dir, err := pathKind(c, rel)
+	return err == nil && exists && !dir
+}
+
+var errDirectory = errors.New("is a directory")
+
+func HasManifest(c *config.Config, rel string) (bool, error) {
+	exists, dir, err := pathKind(c, rel)
+	if dir {
+		err = errDirectory
+	}
+	if err != nil {
+		return false, &ManifestError{Path: rel, Err: err}
+	}
+	return exists, nil
 }
 
 var ErrNotRegular = errors.New("not a regular file")
@@ -136,8 +156,8 @@ func CheckRegular(name string) error {
 func RegularFile(name string) bool { return CheckRegular(name) == nil }
 
 func Exists(c *config.Config, rel string) bool {
-	exists, _ := pathKind(c, rel)
-	return exists
+	exists, _, err := pathKind(c, rel)
+	return err == nil && exists
 }
 
 func HasBuildFile(c *config.Config, rel string) bool {

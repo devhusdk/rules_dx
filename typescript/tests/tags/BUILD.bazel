@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core:tag_probe.bzl", "tag_subject")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//typescript:defs.bzl", "typescript_library")
 
@@ -9,9 +9,9 @@ typescript_library(
     name = "tagged",
     testonly = True,
     srcs = ["tagged.ts"],
-    declaration = True,
     tags = [
         "manual",
+        "negative-fixture",
         "no-lint",
     ],
     tsconfig = "base_tagged.json",
@@ -21,7 +21,6 @@ typescript_library(
     name = "plain",
     testonly = True,
     srcs = ["plain.ts"],
-    declaration = True,
     tsconfig = "base_plain.json",
 )
 
@@ -36,7 +35,6 @@ typescript_library(
     name = "testonly_srcs",
     testonly = True,
     srcs = [":testonly_source.ts"],
-    declaration = True,
     tsconfig = "base_plain.json",
 )
 
@@ -61,19 +59,26 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //typescript/tests/tags:tags_subject
-field plain=(none)
+field plain=dx-has-checks
 field plain_upstream=manual
-field tagged=manual,no-lint
-field tagged_upstream=dx:no-lint,manual
+field tagged=dx-has-checks,manual,negative-fixture,no-lint
+field tagged_upstream=dx:no-lint,manual,negative-fixture
 """,
     mode = "analysis",
     subjects = [":tags_subject"],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//:__pkg__"],
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = [
+        "base_plain.json",
+        "base_tagged.json",
+    ],
 )

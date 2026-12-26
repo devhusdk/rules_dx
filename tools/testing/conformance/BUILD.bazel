@@ -1,10 +1,12 @@
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_langs", "suite_langs")
+load(":build_tools.bzl", "build_tools_test", "tool_carrier")
+load(":defs.bzl", "CASE_FILTER", "dx_conformance_manifest", "pending_issues", "pending_langs", "suite_langs")
 load(":defs_tests.bzl", "conformance_defs_tests")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -18,8 +20,6 @@ rust_library(
     name = "conformance_quality",
     testonly = True,
     srcs = ["quality.rs"],
-    crate_name = "conformance_quality",
-    crate_root = "quality.rs",
     edition = "2024",
     deps = [
         "//core/quality/result:quality_result",
@@ -29,7 +29,6 @@ rust_library(
 
 rust_test(
     name = "cross_runner",
-    size = "small",
     srcs = [
         "cross_test.rs",
         "runfiles_manifest.rs",
@@ -47,7 +46,6 @@ rust_test(
 
 rust_test(
     name = "runner",
-    size = "small",
     srcs = [
         "runfiles_manifest.rs",
         "runner_test.rs",
@@ -67,6 +65,34 @@ conformance_defs_tests(
     size = "small",
 )
 
+[
+    tool_carrier(
+        name = name + "_carrier",
+        testonly = True,
+        tool = tool,
+    )
+    for name, tool in {
+        "alias": "//perl/private/tools:perltidy",
+        "label": "//perl/private/tools:perlcritic",
+        "toolchain": "//config:tool_shfmt_default",
+    }.items()
+]
+
+[
+    build_tools_test(
+        name = "build_tools_%s_test" % name,
+        size = "small",
+        expected = [tool],
+        subjects = [":%s_carrier" % name],
+        tools = ["perltidy"],
+    )
+    for name, tool in {
+        "alias": "tool_perltidy",
+        "label": "tool_perlcritic",
+        "toolchain": "tool_shfmt",
+    }.items()
+]
+
 dx_conformance_manifest(
     name = "manifest",
     testonly = True,
@@ -74,16 +100,22 @@ dx_conformance_manifest(
     pending_langs = pending_langs(),
 )
 
+write_file(
+    name = "pending_issues",
+    out = "pending_issues.json",
+    content = [json.encode(pending_issues())],
+)
+
 rust_test(
     name = "pending_test",
-    size = "small",
     srcs = ["pending_test.rs"],
-    crate_root = "pending_test.rs",
     data = [
         "pending.bzl",
         ":manifest",
+        ":pending_issues",
     ],
     env = {
+        "DX_CONFORMANCE_ISSUES": "$(rlocationpath :pending_issues)",
         "DX_CONFORMANCE_MANIFEST": "$(rlocationpath :manifest)",
         "DX_CONFORMANCE_PENDING": "$(rlocationpath pending.bzl)",
     },
@@ -97,6 +129,7 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "build_tools.bzl",
         "defs.bzl",
         "defs_tests.bzl",
         "pending.bzl",

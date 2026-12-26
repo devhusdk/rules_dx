@@ -5,24 +5,15 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    ["src/lib.rs"],
-    visibility = VIS_TOOLS,
-)
-
 rust_library(
     name = "docs_scope",
     srcs = ["src/lib.rs"],
-    crate_name = "docs_scope",
-    crate_root = "src/lib.rs",
     deps = [],
 )
 
 rust_binary(
     name = "docs_scope_bin",
     srcs = ["src/main.rs"],
-    crate_name = "docs_scope_bin",
-    crate_root = "src/main.rs",
     visibility = VIS_TOOLS_PUBLIC,
     deps = [
         ":docs_scope",
@@ -35,13 +26,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    [
-        "src/main.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

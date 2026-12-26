@@ -3,7 +3,7 @@ use dx_error::DxError;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "dotnet",
-    needs: Needs::Files(&["cs", "fs", "fsi", "fsx"]),
+    needs: Needs::Languages(&["csharp", "fsharp"]),
     commands: &[("csharp", "dotnet_tool"), ("fsharp", "dotnet_tool")],
     outputs: &["root"],
     write,

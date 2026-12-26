@@ -76,7 +76,7 @@ alias(
         "//core/platforms:msvc": ":msvc_link_exec",
         "//conditions:default": ":no_linker",
     }),
-    visibility = ["//visibility:public"],
+    visibility = ["//rust:__pkg__"],
 )
 
 rust_binary(
@@ -148,13 +148,6 @@ real_source_target(
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
-)
-
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

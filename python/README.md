@@ -21,8 +21,7 @@ use_repo(uv, "pypi")
 ```
 
 An import whose top-level module matches a package in `uv.lock` resolves to
-`@pypi//<name>`. To use another hub name, add
-`# gazelle:dx_external python <path> <repo>` to a `BUILD` file.
+`@pypi//<name>`. With another `hub_name`, it resolves to that hub.
 
 dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
 machine has. When a package only has wheels for a newer version, set that
@@ -65,15 +64,15 @@ benchmark becomes one row of `dx-bench.json`, in seconds.
 ### gRPC
 
 `python_grpc_library` generates the client and server stubs of the services in
-a `proto_library`. The `proto_library` can be in any package. Add `grpcio` to
+a `protobuf_library`. The `protobuf_library` can be in any package. Add `grpcio` to
 `pyproject.toml`, then:
 
 ```starlark
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//python:grpc.bzl", "python_grpc_library")
 
-proto_library(
+protobuf_library(
     name = "greeter_proto",
     srcs = ["greeter.proto"],
 )
@@ -91,7 +90,7 @@ python_grpc_library(
 ```
 
 - It generates stubs for the `.proto` files of `proto` only. Give each
-  `proto_library` with a service its own `python_grpc_library`.
+  `protobuf_library` with a service its own `python_grpc_library`.
 - `grpc` names the `grpcio` target. The default is `@pypi//grpcio`.
 
 The stubs need a `grpcio` at least as new as the `grpcio-tools` that
@@ -149,6 +148,24 @@ dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "python", lint = ["+pydoclint"])
 ```
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Python target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `python_fuzz_test`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Toolchain
 
 rules_dx fetches its own Python. To name the version in your root
@@ -159,8 +176,8 @@ python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
 ```
 
-A version rules_dx does not pin fails and lists the pinned ones. Only the root
-module's `python.toolchain` tag counts. A tag in a dependency's `MODULE.bazel`
+A version rules_dx does not pin fails and lists the pinned ones. Only the one
+`python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`
 is ignored.
 
 rules_dx registers only its own Python. To use the interpreters of `rules_python`

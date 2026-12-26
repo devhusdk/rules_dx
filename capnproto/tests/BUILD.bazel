@@ -1,19 +1,26 @@
 # gazelle:ignore
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs_tests.bzl", "capnp_library_tests")
 load(":failure_tests.bzl", "capnp_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
-capnp_library_tests(name = "capnp_library_tests")
+capnp_library_tests(
+    name = "capnp_library_tests",
+    base = "fixtures/closure/base.capnp",
+    dashed = "fixtures/naming/two-factor.capnp",
+    digit = "fixtures/naming/2fa.capnp",
+    leaf = "fixtures/closure/leaf.capnp",
+    top = "fixtures/closure/top.capnp",
+)
 
 capnproto_cc_library(
     name = "shapes_cc",
@@ -121,7 +128,6 @@ java_test(
     name = "JavaRoundtripTest",
     srcs = ["JavaRoundtripTest.java"],
     main_class = "capnproto.tests.JavaRoundtripTest",
-    tags = ["no-lint"],
     test_class = "capnproto.tests.JavaRoundtripTest",
     use_testrunner = False,
     visibility = ["//capnproto/tests/conformance:__pkg__"],
@@ -147,35 +153,18 @@ capnproto_rust_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "rust_missing_crate_dep_test",
-    expected_failure_substring = "has no capnproto_rust_library in deps",
-    target = ":api_rs_nodep_generated",
-)
-
-failure_test(
-    name = "rust_duplicate_module_test",
-    expected_failure_substring = "generate module common_capnp",
-    target = "//capnproto/tests/fixtures/dup:dup_rs_generated",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "rust_missing_crate_dep_test": (":api_rs_nodep_generated", "has no capnproto_rust_library in deps"),
+        "rust_duplicate_module_test": ("//capnproto/tests/fixtures/dup:dup_rs_generated", "generate module common_capnp"),
+    },
 )
 
 capnp_undeclared_rust_test(
     name = "undeclared_rs_test",
     size = "small",
     target_under_test = "//capnproto/tests/fixtures/lost:lost_rs_generated",
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "failure_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//:__pkg__"],
 )
 
 rust_test(
@@ -187,11 +176,6 @@ rust_test(
         ":base_rs",
         "//capnproto:runtime_rust",
     ],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
 )
 
 capnproto_library(
@@ -211,7 +195,6 @@ java_test(
     name = "JavaGroupTest",
     srcs = ["JavaRoundtripTest.java"],
     main_class = "capnproto.tests.JavaRoundtripTest",
-    tags = ["no-lint"],
     test_class = "capnproto.tests.JavaRoundtripTest",
     use_testrunner = False,
     deps = [":group_java"],
@@ -238,4 +221,22 @@ cc_test(
         ["-std=c++17"],
     ),
     deps = [":relative_cc"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "failure_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
 )

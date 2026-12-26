@@ -1,6 +1,7 @@
 use crate::AdoptError;
 use crate::module_pin::read_build_file;
 use dx_atomic_fs::path_io::if_exists;
+use dx_families::Hub;
 use globset::{GlobBuilder, GlobMatcher};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -97,6 +98,25 @@ pub(crate) fn in_dir(dir: &str, name: &str) -> String {
     } else {
         format!("{dir}/{name}")
     }
+}
+
+pub(super) fn npm_hub_name(npm: &Hub, dir: &str, is_taken: &dyn Fn(&str) -> bool) -> String {
+    let base = if dir.is_empty() {
+        npm.hub.clone()
+    } else {
+        let suffix = dir.replace(
+            |ch: char| !ch.is_ascii_alphanumeric() && !matches!(ch, '-' | '.' | '_'),
+            "_",
+        );
+        format!("{}_{suffix}", npm.hub)
+    };
+    let mut name = base.clone();
+    let mut number = 2u32;
+    while is_taken(&name) {
+        name = format!("{base}_{number}");
+        number = number.saturating_add(1);
+    }
+    name
 }
 
 pub(crate) fn skipped_dir(name: &str) -> bool {

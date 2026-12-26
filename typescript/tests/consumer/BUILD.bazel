@@ -1,7 +1,8 @@
+# dx: written once, yours to edit
+
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library")
-
-# dx: written once, yours to edit
 
 javascript_library(
     name = "package_json",
@@ -18,8 +19,6 @@ typescript_config(
 typescript_library(
     name = "greet",
     srcs = ["greet.ts"],
-    declaration = True,
-    tsconfig = ":tsconfig",
     visibility = ["//visibility:public"],
 )
 
@@ -27,6 +26,30 @@ typescript_binary(
     name = "main_bin",
     srcs = ["main.ts"],
     main = "main.ts",
-    tsconfig = ":tsconfig",
     deps = [":greet"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["AGENTS.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/dx-update.yml",
+    ],
+    visibility = ["//visibility:public"],
 )

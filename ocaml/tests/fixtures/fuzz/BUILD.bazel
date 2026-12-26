@@ -1,6 +1,7 @@
 load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_fuzz_test")
 
 package(
@@ -12,7 +13,6 @@ exports_files(
     [
         "BUILD.bazel",
         "ocaml_fuzz.opam.locked",
-        "opam.lock.json",
     ],
     visibility = ["//visibility:public"],
 )
@@ -24,16 +24,37 @@ ocaml_fuzz_test(
         "200",
     ],
     main = "reverse_fuzz.ml",
+    tags = [
+        "dx-fuzz",
+        "gpu",
+    ],
     deps = ["@ocaml_fuzz//crowbar"],
 )
 
 dx_runner_attr_test(
     name = "reverse_fuzz_test_run_attrs",
-    expected = {"args": [
-        "crowbar",
-        "$(rootpath :reverse_fuzz_test)",
-    ]},
+    expected = {
+        "args": [
+            "crowbar",
+            "$(rootpath :reverse_fuzz_test)",
+            "--program-args",
+            "-r",
+            "200",
+            "--end-program-args",
+        ],
+        "tags": ["gpu"],
+    },
     runner = "reverse_fuzz_test_run",
+)
+
+check_results_tests(
+    name = "reverse_fuzz_test_checks",
+    families = {
+        "format": ["ocaml"],
+        "lint": ["text"],
+        "typecheck": [],
+    },
+    owner = "reverse_fuzz_test",
 )
 
 real_source_target(

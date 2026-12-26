@@ -1,7 +1,8 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//csharp:proto.bzl", "csharp_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
-proto_library(
+protobuf_library(
     name = "common_proto",
     srcs = ["money.proto"],
     strip_import_prefix = "/",
@@ -13,4 +14,10 @@ csharp_proto_library(
     proto = ":common_proto",
     visibility = ["//visibility:public"],
     deps = ["@nuget//google.protobuf"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

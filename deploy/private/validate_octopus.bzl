@@ -4,8 +4,6 @@ load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_check", "charset_e
 
 visibility("private")
 
-OCTOPUS_DEFAULT_REGISTRY_URL = "https://octopus.example.invalid"
-
 octopus_project_error = charset_check("octopus_deploy", "project", NAME_CHARS, "a non-empty project (for example 'octopus_demo')", "only [A-Za-z0-9._-]")
 
 octopus_channel_error = charset_check("octopus_deploy", "channel", NAME_CHARS, "a non-empty channel (for example 'Default')", "only [A-Za-z0-9._-]")
@@ -27,7 +25,7 @@ def octopus_space_error(space):
         "only [A-Za-z0-9._-]",
     )
 
-octopus_registry_url_error = https_url_check("octopus_deploy", "registry_url", "a non-empty https URL (for example '" + OCTOPUS_DEFAULT_REGISTRY_URL + "')", "an https URL so pushes never go over plaintext")
+octopus_registry_url_error = https_url_check("octopus_deploy", "registry_url", "a non-empty https URL (for example 'https://octopus.example.com')", "an https URL so pushes never go over plaintext")
 
 octopus_package_id_error = charset_check("octopus_deploy", "package", NAME_CHARS, "a non-empty package id (for example 'octopus_demo')", "only [A-Za-z0-9._-]")
 

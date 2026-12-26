@@ -26,12 +26,6 @@ fn backend_and_runner_failures_pick_status_and_lead() {
             true,
         ),
         (
-            BackendFailure::FrozenLocked {
-                set: "go".to_owned(),
-            },
-            true,
-        ),
-        (
             BackendFailure::BackendUnavailable {
                 set: "go".to_owned(),
                 tool: "uv",

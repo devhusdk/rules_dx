@@ -4,8 +4,9 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use dx_apple_ops::sim_lock::{hold, holder};
 use dx_apple_ops::simctl::template;
-use dx_apple_ops::util::System;
+use dx_apple_ops::util::{System, process_env};
 use dx_apple_ops::xcode::{APPLICATIONS, Tools, XCRUN, developer_dir};
 
 fn env(name: &str) -> String {
@@ -138,6 +139,8 @@ fn the_app_launches_on_the_booted_template() {
     };
     let udid = template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
         .unwrap_or_else(|failure| panic!("{}", failure.message));
+    let user = holder(&process_env, &std::process::id().to_string());
+    let _lock = hold(&tools, &udid, &user).unwrap_or_else(|failure| panic!("{}", failure.message));
     step(start, "find");
     let deadline = Instant::now() + dx_test_wait::time_left();
 

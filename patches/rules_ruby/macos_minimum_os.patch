@@ -1,0 +1,96 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: `BundleInstall` and `GemInstall` get `MACOSX_DEPLOYMENT_TARGET` from `--macos_minimum_os`, so the native extensions of a gem are built for the minimum macOS version of the build and not for the version of the SDK. The `env` attribute of `rb_bundle_install` still wins
+diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -6,6 +6,7 @@
+     "//ruby/private:utils.bzl",
+     _convert_env_to_script = "convert_env_to_script",
+     _is_windows = "is_windows",
++    _macos_minimum_os_env = "macos_minimum_os_env",
+     _normalize_path = "normalize_path",
+     _resolve_bundle_build_env = "resolve_bundle_build_env",
+     _to_rlocation_path = "to_rlocation_path",
+@@ -196,6 +197,7 @@
+         progress_message = "Running bundle install (%{label})",
+         tools = tools,
+         execution_requirements = {"supports-path-mapping": "1"} if path_mapped else {},
++        env = _macos_minimum_os_env(ctx),
+         use_default_shell_env = True,
+     )
+ 
+@@ -296,10 +298,14 @@
+             allow_single_file = True,
+             default = "@rules_ruby//ruby/private/bundle_install:bundle_install.cmd.tpl",
+         ),
++        "_macos_constraint": attr.label(
++            default = "@platforms//os:macos",
++        ),
+         "_windows_constraint": attr.label(
+             default = "@platforms//os:windows",
+         ),
+     },
++    fragments = ["apple"],
+     # JRuby runs Ruby and Java tools in the same action, on the same platform.
+     exec_groups = {
+         "ruby": exec_group(toolchains = [
+diff --git a/ruby/private/gem_install.bzl b/ruby/private/gem_install.bzl
+--- a/ruby/private/gem_install.bzl
++++ b/ruby/private/gem_install.bzl
+@@ -5,6 +5,7 @@
+     "//ruby/private:utils.bzl",
+     _convert_env_to_script = "convert_env_to_script",
+     _is_windows = "is_windows",
++    _macos_minimum_os_env = "macos_minimum_os_env",
+     _normalize_path = "normalize_path",
+     _resolve_bundle_build_env = "resolve_bundle_build_env",
+ )
+@@ -58,6 +59,7 @@
+         mnemonic = "GemInstall",
+         progress_message = "Installing %{input} (%{label})",
+         tools = tools,
++        env = _macos_minimum_os_env(ctx),
+         use_default_shell_env = True,
+     )
+ 
+@@ -89,10 +91,14 @@
+             allow_single_file = True,
+             default = "@rules_ruby//ruby/private/gem_install:gem_install.sh.tpl",
+         ),
++        "_macos_constraint": attr.label(
++            default = "@platforms//os:macos",
++        ),
+         "_windows_constraint": attr.label(
+             default = "@platforms//os:windows",
+         ),
+     },
++    fragments = ["apple"],
+     # JRuby runs Ruby and Java tools in the same action, on the same platform.
+     exec_groups = {
+         "ruby": exec_group(toolchains = [
+diff --git a/ruby/private/utils.bzl b/ruby/private/utils.bzl
+--- a/ruby/private/utils.bzl
++++ b/ruby/private/utils.bzl
+@@ -101,6 +101,22 @@
+     windows_constraint = ctx.attr._windows_constraint[platform_common.ConstraintValueInfo]
+     return ctx.target_platform_has_constraint(windows_constraint)
+ 
++def macos_minimum_os_env(ctx):
++    """Returns the variable that clang and Ruby's mkmf read the minimum macOS version from.
++
++    Args:
++        ctx: rule context
++
++    Returns:
++        a dictionary with `MACOSX_DEPLOYMENT_TARGET`, empty when the target is not macOS or
++        `--macos_minimum_os` is not set.
++    """
++    macos_constraint = ctx.attr._macos_constraint[platform_common.ConstraintValueInfo]
++    version = ctx.fragments.apple.macos_minimum_os_flag
++    if not version or not ctx.target_platform_has_constraint(macos_constraint):
++        return {}
++    return {"MACOSX_DEPLOYMENT_TARGET": str(version)}
++
+ def convert_env_to_script(ctx, env):
+     """Converts an env dictionary to a string of batch/shell commands.
+ 

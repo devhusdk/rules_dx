@@ -9,7 +9,7 @@ dx fetch --vendor //...
 
 A *target* is one thing Bazel can build or test. A *repository* is a dependency Bazel downloads, such as a toolchain or a crate. Bazel keeps downloaded repositories in its *repository cache*.
 
-`dx fetch` runs `bazel fetch` with the same `.bazelrc`, cache settings and build mode as `dx build`. The repositories land in the repository cache. Afterwards, `dx build` and `dx test` with their [offline flag](build.md#flags) use only that cache, with no network.
+`dx fetch` runs `bazel fetch` with the same `.bazelrc`, cache settings and build mode as `dx build`. The repositories land in the repository cache. Afterwards, `dx build`, `dx test`, `dx bench`, `dx run` and `dx fuzz` with `--offline` use only that cache, with no network.
 
 ## Usage
 
@@ -42,7 +42,11 @@ Args after `--` go to Bazel. Bazel startup options after `--` exit `2`.
 
 ## Offline builds
 
-The offline flag of `dx build` and `dx test` passes `--repository_disable_download` to Bazel and to the queries that resolve the scope. A repository missing from the cache then fails the build instead of downloading.
+`--offline` passes `--repository_disable_download` to Bazel and to the queries that resolve the scope. A repository missing from the cache then fails the build instead of downloading.
+
+`dx fetch` does not download the tools of `dx check`, `dx lint`, `dx typecheck`, `dx format` and `dx coverage`. Run the command once online. After that, it runs with `--offline`.
+
+`security`, `license` and `update` also take `--offline`. They then use the advisories and packages already on disk.
 
 ## Output
 
@@ -57,5 +61,5 @@ Output is the same as `dx build`: Bazel's output, the process and action summary
 | `0` | Success. |
 | `1` | Operational failure. |
 | `2` | Usage, scope, or owner error. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | Bazel failed. |

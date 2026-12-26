@@ -9,9 +9,13 @@ use std::process::Command;
 
 pub const NO_PATH: &str = "/dx_no_path";
 
+const PROFILE: &str = "LLVM_PROFILE_FILE";
+
 const HEAD_ARGS: usize = 6;
 
 pub(crate) const SH_TOOLCHAIN_PATH: &str = env!("DX_NESTED_SH_TOOLCHAIN_PATH");
+
+const SH_TOOLCHAIN_SHELL: &str = env!("DX_NESTED_SH_TOOLCHAIN_SHELL");
 
 pub const STARTUP: &[&str] = &["--nohome_rc", "--nosystem_rc"];
 
@@ -42,6 +46,17 @@ pub(crate) const fn sh_toolchain_applies(os: Os, path: &str) -> bool {
     !matches!(os, Os::Linux) && !path.is_empty()
 }
 
+#[track_caller]
+pub(crate) fn toolchain_bash() -> Option<PathBuf> {
+    if SH_TOOLCHAIN_SHELL.is_empty() {
+        return sh_toolchain_applies(Os::host(), SH_TOOLCHAIN_PATH)
+            .then(|| PathBuf::from(SH_TOOLCHAIN_PATH));
+    }
+    let bash = dx_testing::rlocation(SH_TOOLCHAIN_SHELL)
+        .unwrap_or_else(|error| panic!("nested bazel: {SH_TOOLCHAIN_SHELL}: {error}"));
+    Some(bash)
+}
+
 pub(crate) fn apply_env_at(
     home: &Path,
     command: &mut Command,
@@ -63,11 +78,15 @@ pub(crate) fn apply_env_at(
             let _pinned = command.env(key, value);
         }
     }
+    // Why: without it an instrumented program writes its profile into its working directory.
+    if env::var_os(PROFILE).is_none() && !explicit.iter().any(|name| name == PROFILE) {
+        let _profile = command.env(PROFILE, home.join("%m.profraw"));
+    }
     let user_home = home.join(HOME_DIR);
     let _home = command.env("HOME", &user_home);
     let _profile = command.env("USERPROFILE", &user_home);
-    if sh_toolchain_applies(Os::host(), SH_TOOLCHAIN_PATH) {
-        let _sh = command.env("BAZEL_SH", SH_TOOLCHAIN_PATH);
+    if let Some(bash) = toolchain_bash() {
+        let _sh = command.env("BAZEL_SH", bash);
     }
     let mut path = None;
     for &(key, value) in envs {

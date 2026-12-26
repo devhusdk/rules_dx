@@ -64,9 +64,7 @@ rebuilt_identical_test(
 
 rust_test(
     name = "fsc_log_test",
-    size = "small",
     srcs = ["fsc_log_test.rs"],
-    crate_root = "fsc_log_test.rs",
     data = [
         ":matrix_logs",
         ":nullness_logs",

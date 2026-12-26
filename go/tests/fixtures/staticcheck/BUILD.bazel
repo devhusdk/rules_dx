@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//go:defs.bzl", "go_library")
 
@@ -6,11 +6,6 @@ package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
-
-exports_files([
-    "Sample.go",
-    "check_findings.json",
-])
 
 filegroup(
     name = "sample_source",
@@ -29,15 +24,6 @@ go_library(
     srcs = ["Sample.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/dirty",
     tags = ["manual"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
 )
 
 go_library(
@@ -91,4 +77,10 @@ go_library(
     srcs = ["unused_value.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/unusedvalue",
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

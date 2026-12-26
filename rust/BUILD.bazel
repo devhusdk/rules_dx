@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_transform")
+load("//core:tool_files.bzl", "tool_files")
 load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -11,6 +12,12 @@ exports_files([
     "pins.json",
     "wasm_bindgen.bzl",
 ])
+
+alias(
+    name = "toolchain_linker",
+    actual = "//rust/private/tools/msvc_paths:toolchain_linker",
+    visibility = ["//visibility:public"],
+)
 
 alias(
     name = "msvc_librarian",
@@ -36,9 +43,10 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-alias(
+tool_files(
     name = "rustc_binary",
-    actual = "@rules_rust//rust/toolchain:current_rustc_files",
+    files = ["@rules_rust//rust/toolchain:current_rustc_lib_files"],
+    tool = "@rules_rust//rust/toolchain:current_rustc_files",
     visibility = ["//visibility:public"],
 )
 
@@ -85,8 +93,6 @@ rust_library(
     name = "wasi_run",
     testonly = True,
     srcs = ["//rust/private:wasi_run.rs"],
-    crate_name = "wasi_run",
-    crate_root = "//rust/private:wasi_run.rs",
     visibility = ["//visibility:public"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -109,7 +115,7 @@ module_srcs(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = [
+    links = [
         "//docs:cli/commands/fuzz.md",
         "//docs:cli/commands/quality-tools.md",
     ],

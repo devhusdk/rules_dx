@@ -53,20 +53,13 @@ fn bare_commands_check_by_default_and_check_spelling_agrees() {
             "dx {} must not apply unasked",
             command_second.name()
         );
-        let want = if matches!(command_second, Command::Sync | Command::Lock) {
+        let want = if command_second == Command::Sync {
             OperationMode::Apply
         } else {
             OperationMode::Check
         };
         assert_eq!(bare.operation(), want, "dx {}", command_second.name());
     }
-}
-
-#[test]
-fn lock_check_never_applies() {
-    let check = parse(&strings(&["lock", "--check"])).expect("lock --check parses");
-    assert_eq!(check.operation(), OperationMode::Check);
-    assert!(!check.applies());
 }
 
 #[test]
@@ -493,7 +486,7 @@ fn verify_takes_a_repository_and_nothing_to_scan() {
             option: "--repo <owner/name>".to_owned(),
         })
     );
-    let scanning = "--verify with scopes, --here or --report";
+    let scanning = "--verify with scopes, --here, --fail-on or --report";
     for (words, option) in [
         (
             vec!["security", "--repo=owner/name"],
@@ -513,6 +506,7 @@ fn verify_takes_a_repository_and_nothing_to_scan() {
         ),
         ([&verify[..], &["//pkg:target"]].concat(), scanning),
         ([&verify[..], &["--here"]].concat(), scanning),
+        ([&verify[..], &["--fail-on=error"]].concat(), scanning),
         (
             [&verify[..], &["--report=sarif=out.sarif"]].concat(),
             scanning,
@@ -539,8 +533,8 @@ fn check_writes_a_coverage_report_only_with_coverage() {
         let report = format!("--report={format}=out");
         assert_eq!(
             parse(&strings(&["check", "--report=sarif=out.sarif", &report])),
-            Err(ArgsError::ReportNeedsCoverage {
-                format: format.to_owned(),
+            Err(ArgsError::NeedsCoverage {
+                option: format!("--report={format}"),
             }),
             "{format}"
         );

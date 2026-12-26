@@ -6,11 +6,12 @@ use crate::{Error, checked};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Entry<'text> {
     Dependency(&'text str),
+    File(&'text str, Option<&'text str>),
     Files(&'text str),
     Git(&'text str, &'text str),
     Group(&'text str),
     Package(&'text str, &'text str),
-    Remote(&'text str),
+    Remote(&'text str, &'text str),
 }
 
 #[inline]
@@ -53,7 +54,7 @@ pub fn entries(input: &str) -> Result<Vec<(usize, Entry<'_>)>, Error> {
             (2, _) if body == "specs:" => continue,
             (2, _) => {
                 remote = body.strip_prefix("remote: ").ok_or_else(unreadable)?.trim();
-                Entry::Remote(remote)
+                Entry::Remote(section, remote)
             }
             (4 | 5, _) if remote.is_empty() => {
                 return Err(Error::at(number, "a package before its remote"));
@@ -78,7 +79,7 @@ pub fn entries(input: &str) -> Result<Vec<(usize, Entry<'_>)>, Error> {
                     hash.filter(|text| is_word(text)).ok_or_else(unreadable)?,
                 )
             }
-            (4, _) => continue,
+            (4, _) => file(body),
             (6, _) if !has_package => {
                 return Err(Error::at(number, "a dependency before its package"));
             }
@@ -145,6 +146,11 @@ fn package(body: &str) -> Option<(&str, &str)> {
     (is_word(name) && is_word(version)).then_some((name, version))
 }
 
+fn file(body: &str) -> Entry<'_> {
+    let (name, rest) = body.rsplit_once(" (").unwrap_or((body, ""));
+    Entry::File(name, rest.rsplit_once(')').map(|(place, _)| place))
+}
+
 fn dependency(body: &str) -> Option<&str> {
     let text = body.split_once(" - ").map_or(body, |(text, _)| text);
     let name = match text.split_once(" (") {
@@ -195,18 +201,19 @@ GIT
         let api = "https://api.nuget.org/v3/index.json";
         let git = "https://example.com/g.git";
         let want = vec![
-            (4, Entry::Remote(api)),
+            (4, Entry::Remote("NUGET", api)),
             (5, Entry::Package("A.Core", "1.2")),
             (6, Entry::Package("B", "2.0.0-beta.1")),
             (7, Entry::Dependency("A.Core")),
             (8, Entry::Dependency("C")),
             (9, Entry::Files("GITHUB")),
-            (10, Entry::Remote("o/r")),
+            (10, Entry::Remote("GITHUB", "o/r")),
+            (11, Entry::File("src/x.fs", Some("0341a2e"))),
             (14, Entry::Group("Build")),
-            (16, Entry::Remote(api)),
+            (16, Entry::Remote("NUGET", api)),
             (17, Entry::Package("a.core", "1.3")),
             (18, Entry::Files("GIT")),
-            (19, Entry::Remote(git)),
+            (19, Entry::Remote("GIT", git)),
             (20, Entry::Git(git, "abc123")),
             (22, Entry::Git("Named", "def456")),
         ];

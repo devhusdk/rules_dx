@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 
 rust_binary(
@@ -17,7 +18,22 @@ rust_binary(
 
 rust_test(
     name = "gating_tool_bin_test",
-    size = "small",
     crate = ":gating_tool",
     deps = ["@crates//serde"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

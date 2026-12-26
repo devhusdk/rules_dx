@@ -114,9 +114,9 @@ def curated_defaults_unit_tests(name):
                 2 + len(CURATED_DEFAULTS),
             ),
             expect_equal(
-                "the default tools table names each tool and marks an empty capability disabled",
+                "the default tools table names each tool",
                 [row for row in default_tools_table() if row.startswith("| `core` ")],
-                ["| `core` | `yamlfmt` | `actionlint`, `zizmor` | disabled |"],
+                ["| `core` | `yamlfmt` | `actionlint`, `zizmor` | `schema_check` |"],
             ),
         ],
     )

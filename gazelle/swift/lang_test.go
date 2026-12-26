@@ -1,12 +1,15 @@
 package swift
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/rules_go/go/runfiles"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -14,6 +17,10 @@ func TestImportsUsesModuleName(t *testing.T) {
 	l := &swiftLang{}
 	plain := rule.NewRule(LibraryKind, "greeter")
 	if got := l.Imports(nil, plain, nil); len(got) != 1 || got[0].Imp != "greeter" {
+		t.Errorf("Imports = %v", got)
+	}
+	dashed := rule.NewRule(LibraryKind, "nine-lives")
+	if got := l.Imports(nil, dashed, nil); len(got) != 1 || got[0].Imp != "nine_lives" {
 		t.Errorf("Imports = %v", got)
 	}
 	named := rule.NewRule(LibraryKind, "greeter")
@@ -32,10 +39,30 @@ func TestIsTestSource(t *testing.T) {
 	}
 }
 
-func TestModuleName(t *testing.T) {
-	for in, want := range map[string]string{"greeter": "greeter", "9lives": "_9lives"} {
+func TestModuleNameIsTheDefaultOfTheRule(t *testing.T) {
+	path, err := runfiles.Rlocation(os.Getenv("MODULE_NAMES"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names map[string]string
+	if err = json.Unmarshal(data, &names); err != nil {
+		t.Fatal(err)
+	}
+	if len(names) == 0 {
+		t.Fatalf("%s names no module", path)
+	}
+	for in, want := range names {
 		if got := ModuleName(in); got != want {
 			t.Errorf("ModuleName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for name := range reservedNames {
+		if _, ok := names[name]; !ok {
+			t.Errorf("the rule does not reserve %q", name)
 		}
 	}
 }
@@ -52,6 +79,25 @@ func TestGenerateReportsAnUnreadableSourceOfAHandwrittenRule(t *testing.T) {
 		args.File = file
 		return args
 	})
+}
+
+func TestGenerateSkipsPackageManifests(t *testing.T) {
+	const manifest = "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(name: \"greet\")\n"
+	const greet = "public let greeting = 1\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string]string
+	}{
+		{"with sources", map[string]string{"Package.swift": manifest, "Package@swift-5.swift": manifest, "Package@swift-5.10.1.swift": manifest, "Greet.swift": greet}, map[string]string{"demo.srcs": `["Greet.swift"]`}},
+		{"alone", map[string]string{"Package.swift": manifest}, map[string]string{"demo": ""}},
+		{"a type named Package", map[string]string{"Package.swift": "public struct Package {}\n"}, map[string]string{"demo.srcs": `["Package.swift"]`}},
+		{"another file name", map[string]string{"PackageWriter.swift": greet}, map[string]string{"demo.srcs": `["PackageWriter.swift"]`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "", fixture.Step{Write: tc.files, Want: tc.want})
+		})
+	}
 }
 
 func TestGenerateMain(t *testing.T) {

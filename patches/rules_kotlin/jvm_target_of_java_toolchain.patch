@@ -1,0 +1,54 @@
+Upstream: held (bazel-contrib/rules_kotlin)
+Why: A Kotlin toolchain without a `jvm_target` compiles Kotlin and Java sources for the target version of the Java toolchain, so `--java_language_version` holds for them too and a Java `record` compiles in a Kotlin target
+diff --git a/kotlin/internal/toolchains.bzl b/kotlin/internal/toolchains.bzl
+index fb701c6..c2cbae3 100644
+--- a/kotlin/internal/toolchains.bzl
++++ b/kotlin/internal/toolchains.bzl
+@@ -39,6 +39,7 @@ load("@rules_java//java:defs.bzl", "JavaInfo", "java_common")
+ load("//kotlin/internal:btapi_runtime.bzl", "BtapiRuntimeInfo")
+ load(
+     "//kotlin/internal:defs.bzl",
++    _JAVA_TOOLCHAIN_TYPE = "JAVA_TOOLCHAIN_TYPE",
+     _KT_COMPILER_REPO = "KT_COMPILER_REPO",
+     _TOOLCHAIN_TYPE = "TOOLCHAIN_TYPE",
+ )
+@@ -86,6 +87,11 @@ def _stdlib_providers(target, neverlink):
+         ))
+     return providers
+ 
++def _java_toolchain_jvm_target(java_toolchain):
++    """The bytecode level the Java toolchain compiles for, in the form `-jvm-target` takes."""
++    level = java_toolchain.target_version or str(java_toolchain.java_runtime.version)
++    return "1." + level if level in ["6", "8"] else level
++
+ def _kotlin_toolchain_impl(ctx):
+     compile_time_providers = [
+         provider
+@@ -107,7 +113,7 @@ def _kotlin_toolchain_impl(ctx):
+         language_version = ctx.attr.language_version,
+         api_version = ctx.attr.api_version,
+         debug = ctx.attr.debug,
+-        jvm_target = ctx.attr.jvm_target,
++        jvm_target = ctx.attr.jvm_target or _java_toolchain_jvm_target(ctx.toolchains[_JAVA_TOOLCHAIN_TYPE].java),
+         kotlinbuilder = ctx.attr.kotlinbuilder,
+         builder_args = ctx.attr.builder_args,
+         jdeps_merger = ctx.attr.jdeps_merger,
+@@ -322,8 +328,8 @@ _kt_toolchain = rule(
+             cfg = "target",
+         ),
+         "jvm_target": attr.string(
+-            doc = "Default JVM bytecode target for Kotlin compilation (-jvm-target).",
+-            default = "1.8",
++            doc = "Default JVM bytecode target for Kotlin compilation (-jvm-target). " +
++                  "Unset, it is the target version of the Java toolchain.",
+             values = [
+                 "1.6",
+                 "1.8",
+@@ -445,6 +451,7 @@ _kt_toolchain = rule(
+     },
+     implementation = _kotlin_toolchain_impl,
+     provides = [platform_common.ToolchainInfo],
++    toolchains = [_JAVA_TOOLCHAIN_TYPE],
+ )
+ 
+ # Evaluating the select in the context of bzl file to get its repository

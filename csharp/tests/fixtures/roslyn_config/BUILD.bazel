@@ -89,9 +89,7 @@ roslyn_sarif(
 
 rust_test(
     name = "roslyn_config_test",
-    size = "small",
     srcs = ["roslyn_config_test.rs"],
-    crate_root = "roslyn_config_test.rs",
     data = [
         ":analyzers_excluded_sarif",
         ":analyzers_off_sarif",

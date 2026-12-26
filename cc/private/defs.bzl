@@ -1,24 +1,26 @@
 """Minimal C, C++ and Objective-C wrappers."""
 
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_dx//core:platform_key.bzl", "on_os")
+load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
+load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE")
+load("//core:cc_driver.bzl", "on_cl")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
-visibility(["//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//qt/private"])
+visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//qt/private"])
 
 _DX_CC_LIBRARY_PROVIDES = [
     CcInfo,
@@ -27,9 +29,11 @@ _DX_CC_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_CC_SOURCE_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
+def _validate_cc_language(ctx):
+    if MISSING_CC_LANGUAGE and not ctx.label.repo_name:
+        fail(str(ctx.label) + ": " + MISSING_CC_LANGUAGE)
 
-_CC = dx_language_spec(what = "cc_*", quality_specs = _DX_CC_SOURCE_SPECS, allow_files = True, wasm = True)
+_CC = dx_language_spec(what = "cc_*", quality_specs = CC_SOURCE_SPECS, allow_files = True, validate = _validate_cc_language, wasm = True)
 
 _cc_library_forward = dx_library_forward_rule(
     _CC,
@@ -127,7 +131,7 @@ def _cc_coverage_probe_impl(ctx):
 cc_coverage_probe = rule(implementation = _cc_coverage_probe_impl, doc = "Reports whether LLVM coverage maps are enabled in the test configuration.")
 
 def _cc_test_coverage(ctx, upstream):
-    toolchain = find_cc_toolchain(ctx, mandatory = False)
+    toolchain = dx_optional_cc_toolchain(ctx)
     reason = cc_coverage_unsupported(toolchain.compiler if toolchain else "")
     if reason:
         fail(reason)
@@ -165,11 +169,7 @@ _cc_wasi_forward_test = dx_wasi_test_rule(
     quiet_providers = [CcInfo],
 )
 
-_CC_WARNINGS = select({
-    Label("@rules_cc//cc/compiler:clang-cl"): ["/W4"],
-    Label("@rules_cc//cc/compiler:msvc-cl"): ["/W4"],
-    "//conditions:default": ["-Wall", "-Wextra"],
-})
+_CC_WARNINGS = on_cl(["/W4"], ["-Wall", "-Wextra"])
 
 _GNU_COMMON_WARNINGS = [
     "-Wpedantic",
@@ -288,27 +288,35 @@ def cc_library(name, srcs = None, hdrs = None, visibility = None, **kwargs):
     kwargs = _cc_warnings_as_errors(kwargs)
     effective_srcs = srcs if srcs != None else []
     effective_hdrs = hdrs if hdrs != None else []
-    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, **kwargs)
+    dx_wrap(name, _cc_library, _cc_library_forward, effective_srcs, visibility = visibility, hdrs = effective_hdrs, extra_forward_kwargs = {"hdrs": effective_hdrs}, checks = CC_CHECKS, **kwargs)
+
+def declare_cc_objc_library(name, checks = None, **kwargs):
+    """Declares a cc_objc_library, with check targets when checks maps each kind to its check rule."""
+    rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
+    dx_declare_checked(_objc_library, name = name, checks = checks, **dx_append_flags(rest, "features", flag))
 
 def cc_objc_library(name, visibility = None, **kwargs):
     """The upstream objc_library under the caller's name, so rules_apple and rules_swift see it unchanged."""
-    rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    _objc_library(name = name, visibility = visibility, **dx_append_flags(rest, "features", flag))
+    declare_cc_objc_library(name, checks = CC_CHECKS, visibility = visibility, **kwargs)
 
-def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_binary."""
+def declare_cc_binary(name, srcs = None, visibility = None, checks = None, **kwargs):
+    """Declares a cc_binary, with check targets when checks maps each kind to its check rule."""
     kwargs = _cc_warnings_as_errors(kwargs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
-    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS, linkopts = build_id + linkopts, **kwargs)
+    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS, linkopts = build_id + linkopts, checks = checks, **kwargs)
 
-def cc_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over cc_test."""
+def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
+    """Minimal wrapper over cc_binary."""
+    declare_cc_binary(name, srcs = srcs, visibility = visibility, checks = CC_CHECKS, **kwargs)
+
+def declare_cc_test(name, srcs = None, visibility = None, checks = None, **kwargs):
+    """Declares a cc_test, with check targets when checks maps each kind to its check rule."""
     kwargs = _cc_warnings_as_errors(kwargs)
     kwargs["env"] = {"GTEST_FAIL_IF_NO_TEST_LINKED": "1"} | (kwargs.get("env") or {})
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
         kwargs.setdefault("linkstatic", True)
-        dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, **kwargs)
+        dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, checks = checks, **kwargs)
         return
     gcc_env = select({
         Label("@rules_cc//cc/compiler:gcc"): {"ASAN_OPTIONS": "verify_asan_link_order=0"},
@@ -317,7 +325,11 @@ def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs["env"] = gcc_env | kwargs["env"]
     if "linkstatic" not in kwargs:
         kwargs["linkstatic"] = on_windows(True, False)
-    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, **kwargs)
+    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, checks = checks, **kwargs)
+
+def cc_test(name, *, srcs = None, visibility = None, **kwargs):
+    """Minimal wrapper over cc_test."""
+    declare_cc_test(name, srcs = srcs, visibility = visibility, checks = CC_CHECKS, **kwargs)
 
 _cc_driver_lib = dx_private_dep_rule(
     Label("//cc/private:fuzz_driver"),

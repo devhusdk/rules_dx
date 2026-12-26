@@ -18,7 +18,6 @@ cuda_binary(
 
 cc_test(
     name = "output_test",
-    size = "small",
     srcs = ["output_test.cc"],
     args = ["$(rlocationpath :cuda_app)"],
     data = [":cuda_app"],

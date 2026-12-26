@@ -6,6 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/rule"
 )
 
 func mustParse(t *testing.T, path, src string) *FileFacts {
@@ -52,7 +56,7 @@ extern crate serde;
 	if len(facts.Externs) != 1 || facts.Externs[0].Name != "serde" {
 		t.Errorf("externs = %+v", facts.Externs)
 	}
-	if facts.HasTestAttr || facts.HasCfgTest {
+	if facts.HasTests || facts.HasExpansion {
 		t.Error("plain lib must not report test markers")
 	}
 }
@@ -78,7 +82,7 @@ macro_rules! gen {
 	if len(facts.Uses) != 0 {
 		t.Errorf("uses = %+v, macro body must be inert", facts.Uses)
 	}
-	if facts.HasTestAttr {
+	if facts.HasTests {
 		t.Error("comment/string/macro #[test] must not trigger a unit-test target")
 	}
 }
@@ -152,11 +156,8 @@ use test_only::Helper;
 fn passes() {}
 fn other() {}
 `)
-	if !facts.HasTestAttr {
-		t.Error("expected HasTestAttr from #[test] fn")
-	}
-	if !facts.HasCfgTest {
-		t.Error("expected HasCfgTest from #[cfg(test)] items")
+	if !facts.HasTests {
+		t.Error("expected HasTests from #[test] fn")
 	}
 	testMods := 0
 	for _, m := range facts.Modules {
@@ -194,7 +195,7 @@ mod inner {
     fn it_works() {}
 }
 `)
-	if !facts.HasTestAttr || !facts.HasCfgTest {
+	if !facts.HasTests {
 		t.Errorf("expected test markers, got %+v", facts)
 	}
 	for _, u := range facts.Uses {
@@ -314,31 +315,54 @@ func TestParseInnerCfgTest(t *testing.T) {
 	}
 }
 
-func TestParseCfgAllTestIsTestOnly(t *testing.T) {
-	facts := mustParse(t, "src/lib.rs", "#[cfg(all(test, not(unix)))]\nuse only_tests::Thing;\n#[cfg(all(unix, test))]\nuse also_tests::Other;\n")
-	if len(facts.Uses) != 2 {
-		t.Fatalf("uses = %+v, want 2", facts.Uses)
-	}
-	for _, u := range facts.Uses {
-		if !u.CfgTest {
-			t.Errorf("use %+v under cfg(all(test, ...)) must be test-only", u)
+func TestParseCfgPredicateDecidesTestOnly(t *testing.T) {
+	for predicate, testOnly := range map[string]bool{
+		`test`:                               true,
+		`test,`:                              true,
+		`all(test, not(unix))`:               true,
+		`all(unix, test)`:                    true,
+		`all(unix, any(test, all(test)))`:    true,
+		`not(not(test))`:                     true,
+		`not(any(unix, not(test)))`:          true,
+		`all(test, feature = "),(")`:         true,
+		`any(test, feature = "x")`:           false,
+		`any(target_os = "linux", test)`:     false,
+		`any(unix, all(test, windows))`:      false,
+		`all(any(test, unix), unix)`:         false,
+		`not(test)`:                          false,
+		`all(unix, not(test))`:               false,
+		`not(all(test, unix))`:               false,
+		`any()`:                              false,
+		`all()`:                              false,
+		`feature = "test"`:                   false,
+		`all(test, not(test))`:               false,
+		`any(/* test */ unix, /* c */ test)`: false,
+	} {
+		facts := mustParse(t, "src/lib.rs", "#[cfg("+predicate+")]\nuse dep::Thing;\n#[cfg("+predicate+")]\nmod m;\n#[cfg("+predicate+")]\nfn f() { other::g(); }\n")
+		if len(facts.Uses) != 1 || facts.Uses[0].CfgTest != testOnly {
+			t.Errorf("cfg(%s): uses = %+v, want test-only %v", predicate, facts.Uses, testOnly)
+		}
+		if len(facts.Modules) != 1 || facts.Modules[0].CfgTest != testOnly {
+			t.Errorf("cfg(%s): modules = %+v, want test-only %v", predicate, facts.Modules, testOnly)
+		}
+		if len(facts.PathRefs) != 1 || facts.PathRefs[0].CfgTest != testOnly {
+			t.Errorf("cfg(%s): path refs = %+v, want test-only %v", predicate, facts.PathRefs, testOnly)
 		}
 	}
 }
 
-func TestParseAmbiguousCfgFails(t *testing.T) {
+func TestParseAmbiguousAttributeFails(t *testing.T) {
 	for _, tc := range []struct {
 		src       string
 		line, col int
 		attr      string
 	}{
-		{"#[cfg(any(test, feature = \"x\"))]\nmod maybe;\n", 1, 1, "#[cfg(any(test, feature = \"x\"))]"},
-		{"#[cfg(all(unix, not(test)))]\nuse maybe::Thing;\n", 1, 1, "#[cfg(all(unix, not(test)))]"},
+		{"#[cfg_attr(test, path = \"fake.rs\")]\nmod maybe;\n", 1, 1, "#[cfg_attr(test, path = \"fake.rs\")]"},
+		{"#[cfg_attr(test, allow(unused))]\nuse maybe::Thing;\n", 1, 1, "#[cfg_attr(test, allow(unused))]"},
 		{"#[cfg_attr(test, ignore)]\nfn flaky() {}\n", 1, 1, "#[cfg_attr(test, ignore)]"},
-		{"#[cfg(not(test))]\nmod also_mentions;\n", 1, 1, "#[cfg(not(test))]"},
-		{"// c\nconst S: &str = \"a\nb\";\nfn a() {}\n\n#[cfg(any(target_os = \"linux\", test))]\nfn b() {}\n", 6, 1, "#[cfg(any(target_os = \"linux\", test))]"},
-		{"mod x {\n    #[test]\n    #[cfg(any(unix, test))]\n    fn b() {}\n}\n", 3, 5, "#[cfg(any(unix, test))]"},
-		{"const S: &str = \"é\"; #[cfg(all(any(test, unix), unix))] fn b() {}\n", 1, 23, "#[cfg(all(any(test, unix), unix))]"},
+		{"// c\nconst S: &str = \"a\nb\";\nfn a() {}\n\n#[cfg_attr(any(target_os = \"linux\", test), inline)]\nfn b() {}\n", 6, 1, "#[cfg_attr(any(target_os = \"linux\", test), inline)]"},
+		{"mod x {\n    #[test]\n    #[cfg_attr(test, ignore)]\n    fn b() {}\n}\n", 3, 5, "#[cfg_attr(test, ignore)]"},
+		{"const S: &str = \"é\"; #[cfg_attr(test, ignore)] fn b() {}\n", 1, 23, "#[cfg_attr(test, ignore)]"},
 	} {
 		_, err := ParseFacts("src/lib.rs", []byte(tc.src))
 		var amb *AmbiguousError
@@ -436,17 +460,17 @@ mod inline {
     fn nested() {}
 }
 `)
-	if !facts.HasCfgTest || !facts.HasTestAttr || !facts.Uses[0].CfgTest || !facts.Externs[0].CfgTest || !facts.Modules[0].CfgTest {
+	if !facts.HasTests || !facts.Uses[0].CfgTest || !facts.Externs[0].CfgTest || !facts.Modules[0].CfgTest {
 		t.Errorf("test attributes = %+v", facts)
 	}
 }
 
 func TestParseAmbiguousAttributesOnAllItems(t *testing.T) {
 	for _, source := range []string{
-		"#[cfg(any(test, unix))] use maybe::Thing;",
-		"#[cfg(any(test, unix))] extern crate maybe;",
-		"mod inline { #[cfg(any(test, unix))] use maybe::Thing; }",
-		"fn f() { #[cfg(any(test, unix))] use m::T; }",
+		"#[cfg_attr(test, allow(unused))] use maybe::Thing;",
+		"#[cfg_attr(test, allow(unused))] extern crate maybe;",
+		"mod inline { #[cfg_attr(test, allow(unused))] use maybe::Thing; }",
+		"fn f() { #[cfg_attr(test, allow(unused))] use m::T; }",
 	} {
 		if _, err := ParseFacts("ambiguous.rs", []byte(source)); err == nil {
 			t.Errorf("ambiguous item accepted: %s", source)
@@ -538,8 +562,8 @@ func TestParseFnBodyUses(t *testing.T) {
 	if facts := mustParse(t, "inner.rs", "fn f() { #![cfg(test)] }"); facts.InnerCfgTest {
 		t.Errorf("inner cfg(test) in fn body set InnerCfgTest")
 	}
-	if facts := mustParse(t, "t.rs", "#[test] fn t() { }"); !facts.HasTestAttr {
-		t.Errorf("HasTestAttr unset")
+	if facts := mustParse(t, "t.rs", "#[test] fn t() { }"); !facts.HasTests {
+		t.Errorf("HasTests unset")
 	}
 }
 
@@ -601,11 +625,11 @@ fn declaration();
 		}
 	}
 	for _, source := range []string{"#[cfg(feature = \"test\")] mod a;", "#[cfg(unix)] mod a;", "#[derive(Debug)] struct S;"} {
-		if attrFacts := mustParse(t, "attr.rs", source); attrFacts.HasCfgTest {
+		if attrFacts := mustParse(t, "attr.rs", source); attrFacts.Modules != nil && attrFacts.Modules[0].CfgTest {
 			t.Errorf("source %q marked cfg(test)", source)
 		}
 	}
-	if attrFacts := mustParse(t, "attr.rs", "#[ cfg ( test ) ] mod a;"); !attrFacts.HasCfgTest {
+	if attrFacts := mustParse(t, "attr.rs", "#[ cfg ( test ) ] mod a;"); !attrFacts.Modules[0].CfgTest {
 		t.Error("spaced cfg(test) not recognized")
 	}
 }
@@ -628,8 +652,8 @@ func TestParseTestMacroMarksTest(t *testing.T) {
 		for _, ref := range facts.PathRefs {
 			refs = append(refs, fmt.Sprintf("%s:%v", ref.Path, ref.CfgTest))
 		}
-		if got := strings.Join(refs, " "); got != tc.refs || !facts.HasTestAttr {
-			t.Errorf("%s: refs = %q, test = %v, want %q and a test", tc.name, got, facts.HasTestAttr, tc.refs)
+		if got := strings.Join(refs, " "); got != tc.refs || !facts.HasTests {
+			t.Errorf("%s: refs = %q, test = %v, want %q and a test", tc.name, got, facts.HasTests, tc.refs)
 		}
 	}
 }
@@ -679,7 +703,7 @@ func TestParserCoverageClosure(t *testing.T) {
 	if _, err := ParseFacts("closure.rs", []byte("extern C foo;\n")); err == nil {
 		t.Error("malformed extern accepted")
 	}
-	if _, err := ParseFacts("closure.rs", []byte("#[doc = \"a\\\\b\"] #[cfg(any(test, unix))] mod m;")); err == nil {
+	if _, err := ParseFacts("closure.rs", []byte("#[doc = \"a\\\\b\"] #[cfg_attr(test, path = \"n.rs\")] mod m;")); err == nil {
 		t.Error("escaped string hid the test token")
 	}
 }
@@ -689,12 +713,8 @@ func TestPrivateScannerBranches(t *testing.T) {
 	if len(facts.Modules) != 2 || facts.Modules[0].Path != `a\b.rs` || facts.Modules[1].Path != `q"uote` {
 		t.Errorf("escaped paths = %+v", facts.Modules)
 	}
-	facts = mustParse(t, "branch.rs", "#[cfg(test)]\nfn declaration();\n")
-	if !facts.HasTestAttr {
-		t.Error("cfg(test) function signature not marked")
-	}
 	facts = mustParse(t, "branch.rs", "#[cfg(test)] extern crate name;\n#[cfg(test)] use body;\n")
-	if !facts.HasCfgTest || !facts.Externs[0].CfgTest || !facts.Uses[0].CfgTest {
+	if !facts.Externs[0].CfgTest || !facts.Uses[0].CfgTest {
 		t.Errorf("direct test items = %+v", facts)
 	}
 }
@@ -711,13 +731,13 @@ func TestParseNestedMacroItemsKeepFilePositions(t *testing.T) {
 	if len(facts.Modules) != 1 || facts.Modules[0].Name != "inner" || strings.Join(usePaths(facts), ",") != "dep::X,real::Dep" {
 		t.Errorf("facts = %+v", facts)
 	}
-	src := "// lead\nwrap! {\n  odd + syntax {\n    #[cfg(any(test, unix))]\n    mod m;\n  }\n}\n"
+	src := "// lead\nwrap! {\n  odd + syntax {\n    #[cfg_attr(test, path = \"n.rs\")]\n    mod m;\n  }\n}\n"
 	_, err := ParseFacts("src/lib.rs", []byte(src))
 	var amb *AmbiguousError
 	if !errors.As(err, &amb) {
 		t.Fatalf("expected ambiguous-context error, got %v", err)
 	}
-	if amb.Line != 4 || amb.Col != 5 || src[amb.StartByte:amb.EndByte] != "#[cfg(any(test, unix))]" {
+	if amb.Line != 4 || amb.Col != 5 || src[amb.StartByte:amb.EndByte] != "#[cfg_attr(test, path = \"n.rs\")]" {
 		t.Errorf("got %d:%d span %q", amb.Line, amb.Col, src[amb.StartByte:amb.EndByte])
 	}
 }
@@ -995,6 +1015,61 @@ func TestParseIncludes(t *testing.T) {
 			}
 			if got := slices.Compact(facts.Includes); !slices.Equal(got, tc.want) {
 				t.Errorf("includes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTestsOfCrate(t *testing.T) {
+	for name, c := range map[string]struct {
+		root, module      string
+		unit, integration bool
+	}{
+		"nothing":                          {root: "fn f() {}\n"},
+		"a test":                           {root: "#[test]\nfn t() {}\n", unit: true, integration: true},
+		"a test for one system":            {root: "#[cfg(windows)]\n#[test]\nfn t() {}\n", unit: true, integration: true},
+		"a benchmark in test scope":        {root: "#[cfg(test)]\nmod t {\n#[bench]\nfn b() {}\n}\n", unit: true, integration: true},
+		"a helper in test scope":           {root: "#[cfg(test)]\nfn helper() { println!(); }\n"},
+		"helpers in a test module":         {root: "#[cfg(test)]\nmod t {\nuse a::B;\n#[derive(Debug, Clone)]\n#[allow(dead_code)]\nstruct S;\nfn f() {}\n}\n"},
+		"a macro value in a test module":   {root: "#[cfg(test)]\nmod t {\nconst S: &str = concat!(\"a\", \"b\");\n}\n"},
+		"a test nested in a function":      {root: "fn f() {\n#[test]\nfn t() {}\n}\n"},
+		"rstest in a test module":          {root: "#[cfg(test)]\nmod t {\n#[rstest]\nfn t() {}\n}\n", unit: true, integration: true},
+		"proptest in a test module":        {root: "#[cfg(test)]\nmod t {\nproptest! {\n#[test]\nfn t(x in 0..9) {}\n}\n}\n", unit: true, integration: true},
+		"a macro call in a test module":    {root: "#[cfg(test)]\nmod t {\nmake_tests!(a, b);\n}\n", unit: true, integration: true},
+		"a derive in a test module":        {root: "#[cfg(test)]\nmod t {\n#[derive(TS)]\nstruct S;\n}\n", unit: true, integration: true},
+		"a macro call outside test scope":  {root: "make_items!(a, b);\n", integration: true},
+		"a derive outside test scope":      {root: "#[derive(TS)]\nstruct S;\n", integration: true},
+		"a test in a test file":            {root: "#[cfg(test)]\nmod m;\n", module: "#[test]\nfn t() {}\n", unit: true, integration: true},
+		"rstest in a test file":            {root: "#[cfg(test)]\nmod m;\n", module: "#[rstest]\nfn t() {}\n", unit: true, integration: true},
+		"helpers in a test file":           {root: "#[cfg(test)]\nmod m;\n", module: "pub fn helper() {}\n"},
+		"rstest in a file with inner cfg":  {root: "mod m;\n", module: "#![cfg(test)]\n#[rstest]\nfn t() {}\n", unit: true, integration: true},
+		"helpers in a file with inner cfg": {root: "mod m;\n", module: "#![cfg(test)]\npub fn helper() {}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			read, exists := memFS(map[string]string{"src/lib.rs": c.root, "src/m.rs": c.module})
+			tree, err := LoadCrate("src/lib.rs", read, exists)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if integration := mayHoldTests(tree); integration != c.integration {
+				t.Errorf("integration = %v, want %v", integration, c.integration)
+			}
+			crate := crateRule(libraryKind, "a", "a", "src/lib.rs", tree, "", false)
+			const lib = `rust_library(name = "a", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")` + "\n"
+			for build, want := range map[string]bool{
+				"": c.unit,
+				lib + `rust_test(name = "other", crate = ":b")`:                             c.unit,
+				lib + `rust_test(name = "own", crate = ":a")`:                               c.integration,
+				`rust_test(name = "own", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")`: c.integration,
+			} {
+				file, loadErr := rule.LoadData("BUILD.bazel", "", []byte(build))
+				if loadErr != nil {
+					t.Fatal(loadErr)
+				}
+				args := language.GenerateArgs{Config: config.New(), File: file}
+				if got := needsUnitTest(args, crate, tree); got != want {
+					t.Errorf("unit test = %v, want %v, with BUILD file %q", got, want, build)
+				}
 			}
 		})
 	}

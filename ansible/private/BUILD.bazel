@@ -3,7 +3,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//ansible:__subpackages__"])
 
-exports_files(["defs.bzl"])
+exports_files(
+    ["library.bzl"],
+    visibility = ["//tools/api:__pkg__"],
+)
 
 real_source_target(
     name = "corpus_sources",
@@ -11,6 +14,7 @@ real_source_target(
         "BUILD.bazel",
         "defs.bzl",
         "layout.bzl",
+        "library.bzl",
     ],
     tags = ["corpus"],
 )

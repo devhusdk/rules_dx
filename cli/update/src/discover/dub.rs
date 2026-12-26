@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared, release_cmp};
+use super::{Fetch, Findings, Latest, Scope, compare_declared, release_cmp};
 use alloc::collections::BTreeMap;
 use dx_lockfiles::dub::Selection;
 
@@ -16,7 +16,7 @@ pub fn outdated(
     fetch: &dyn Fetch,
 ) -> Findings {
     let declared = locks.iter().flat_map(pinned);
-    compare_declared(set, declared, only, release_cmp, |name| {
+    compare_declared(set, declared, Scope::public(only), release_cmp, |name| {
         let version = latest(&fetch.get(&format!("{base}/api/packages/{name}/latest"))?)?;
         let prerelease = version.contains('-');
         Ok((prereleases || !prerelease).then_some(Latest {
@@ -37,7 +37,7 @@ fn pinned(selections: &BTreeMap<String, Selection>) -> impl Iterator<Item = (Str
             {
                 Some((name.clone(), version.clone()))
             }
-            Selection::Path | Selection::Repository(_) | Selection::Version(_) => None,
+            Selection::Path(_) | Selection::Repository { .. } | Selection::Version(_) => None,
         })
 }
 

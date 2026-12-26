@@ -12,7 +12,6 @@ typescript_binary(
     size = "small",
     testonly = True,
     srcs = ["main.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
     deps = ["//typescript/tests/fixtures/root_dir/lib"],

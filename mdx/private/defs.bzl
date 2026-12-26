@@ -15,7 +15,7 @@ _mdx_library_forward = dx_framework_forward_rule("mdx", ".mdx")
 
 def mdx_library(name, srcs, visibility = None, **kwargs):
     """Source-only wrapper over js_library for MDX documents."""
-    dx_framework_library(name, srcs, _js_library, _mdx_library_forward, visibility = visibility, **kwargs)
+    dx_framework_library(name, "mdx", srcs, _js_library, _mdx_library_forward, visibility = visibility, **kwargs)
 
 def mdx_build(name, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, **kwargs):
     """Builds one Vite MDX app into a bundled web app tree and an optional SSR tree."""
@@ -23,4 +23,4 @@ def mdx_build(name, srcs, config, node_modules, package_json = None, public = No
 
 def mdx_test(name, *, srcs, node_modules, data = None, **kwargs):
     """Runs jest over MDX components, compiled by the linked @mdx-js/mdx. Coverage maps back to the .mdx sources."""
-    dx_framework_test(name, srcs, _jest_config, ["@mdx-js/mdx", "source-map"], node_modules, data = data, **kwargs)
+    dx_framework_test(name, "mdx_test", srcs, _jest_config, ["@mdx-js/mdx", "source-map"], node_modules, data = data, **kwargs)

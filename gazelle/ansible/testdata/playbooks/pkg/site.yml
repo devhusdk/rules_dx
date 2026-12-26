@@ -1,0 +1,4 @@
+---
+- hosts: all
+  name: Site
+  tasks: []

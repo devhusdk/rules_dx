@@ -9,11 +9,6 @@ package(
     default_visibility = VIS_TOOLS,
 )
 
-exports_files(
-    ["tsconfig.json"],
-    visibility = VIS_TOOLS,
-)
-
 javascript_doc_shard(
     name = "greeting_docs",
     srcs = glob(["src/*.js"]),

@@ -14,7 +14,9 @@ the root `package.json` resolves to `//:node_modules/<package>`.
 `javascript_binary` runs `main` with Node. Without `main`, it runs the file
 named after the target, such as `<name>.js`, or its only source.
 
-`javascript_test` runs `jest` by default and needs `node_modules`. To run the
+`javascript_test` runs `jest` by default, with the packages of
+`//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
+`package_json` to use those of another package. To run the
 file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
 coverage uses the v8 provider.
 
@@ -36,11 +38,31 @@ dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "javascript", lint = ["+eslint"])
 ```
 
+### Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each JavaScript target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `javascript_fuzz_test`, they start with `<name>_bin`
+instead of `<name>`. Svelte, Vue, Astro and MDX libraries and tests declare them too.
+These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Bench and fuzz
 
 `javascript_bench` runs a tinybench `Bench` for `dx bench`.
 `javascript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List `tinybench`
-or `@jazzer.js/core` in `package.json` and pass `node_modules`. See
+or `@jazzer.js/core` in the root `package.json`, or set `node_modules` to the
+packages of another one. See
 [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md)
 and [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md).
 

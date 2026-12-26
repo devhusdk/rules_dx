@@ -6,12 +6,12 @@ mod tests {
     use std::process::Command;
 
     const SLOW: &str = r#"{"results":[
-        {"target":"//a:fast","outcome":"passed","shard":1,"duration_millis":1500,"size":"small","timeout_seconds":60},
-        {"target":"//a:slow","outcome":"passed","shard":2,"duration_millis":90250,"size":"large","timeout_seconds":900,"cached":true}
+        {"target":"//a:fast","status":"passed","shard":1,"duration_ms":1500,"size":"small","timeout_seconds":60},
+        {"target":"//a:slow","status":"passed","shard":2,"duration_ms":90250,"size":"large","timeout_seconds":900,"cached":true}
     ]}"#;
     const OTHER: &str = r#"{"results":[
-        {"target":"//b:mid","outcome":"passed","shard":1,"duration_millis":4000},
-        {"target":"//b:unbuilt","outcome":"failed_to_build"}
+        {"target":"//b:mid","status":"passed","shard":1,"duration_ms":4000},
+        {"target":"//b:unbuilt","status":"failed_to_build"}
     ]}"#;
 
     fn summary(dir: &std::path::Path, count: &str) -> String {

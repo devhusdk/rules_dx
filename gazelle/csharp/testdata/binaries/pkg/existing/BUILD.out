@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
 
 csharp_binary(
@@ -19,5 +20,11 @@ csharp_binary(
 csharp_library(
     name = "existing",
     srcs = ["Helper.cs"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

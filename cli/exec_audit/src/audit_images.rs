@@ -1,14 +1,15 @@
 use super::audit_accept::VulnCandidate;
 use super::audit_thresholds::severity_for_level;
-use dx_audit::exception::{RiskException, SecurityPolicy};
+use dx_audit::exception::{ExceptionTarget, RiskException, SecurityPolicy};
 use dx_audit::image_scan;
 use dx_audit::image_scan::{IMAGE_SET, ImageFinding, SEVERITIES, covers, parse_report, trivy_args};
 use dx_audit::vuln::{AdvisoryKind, normalize_level};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
+use dx_module_bazel::workspace_label;
 use dx_output::{DiagnosticEvent, Severity, Threshold};
-use dx_path::pattern::is_valid_pattern;
+use dx_path::pattern::pattern_covers;
 use dx_plan::plan;
 use dx_plan::resolve;
 use dx_plan::resolve::exclude;
@@ -20,10 +21,7 @@ use std::path::{Path, PathBuf};
 #[path = "audit_images_tests.rs"]
 mod tests;
 
-const TRIVY: PinnedTool<'static> = PinnedTool {
-    var: "DX_TRIVY",
-    label: dx_families::TRIVY,
-};
+const TRIVY_VAR: &str = "DX_TRIVY_BIN";
 
 const CONFIG_KIND: &str = "_oci_config";
 const IMAGE_GROUP: &str = "--output_groups=dx_oci_image";
@@ -49,6 +47,7 @@ pub(super) struct ImagesInputs<'input> {
 pub(super) struct ImagesResult {
     pub candidates: Vec<VulnCandidate>,
     pub diagnostics: Vec<DiagnosticEvent>,
+    pub excluded: Vec<String>,
     pub failing: usize,
     pub incomplete: Option<DxError>,
     pub rows: Vec<String>,
@@ -63,6 +62,13 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
             return result;
         }
     };
+    let (configs, excluded): (Vec<String>, Vec<String>) = configs
+        .into_iter()
+        .partition(|config| is_asked_for(inputs, config));
+    result.excluded = excluded
+        .iter()
+        .map(|config| image_of(config).to_owned())
+        .collect();
     if configs.is_empty() {
         return result;
     }
@@ -70,19 +76,28 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
         result.incomplete = Some(error);
         return result;
     }
-    let trivy = match resolve_pinned(inputs.runner, inputs.bazel, &TRIVY, inputs.offline) {
+    let trivy_label = match workspace_label(inputs.workspace, dx_families::TRIVY) {
+        Ok(label) => label,
+        Err(error) => {
+            result.incomplete = Some(error.with_context("image scanner unavailable"));
+            return result;
+        }
+    };
+    let tool = PinnedTool {
+        var: TRIVY_VAR,
+        label: &trivy_label,
+    };
+    let trivy = match resolve_pinned(inputs.runner, inputs.bazel, &tool, inputs.offline) {
         Ok(path) => path,
         Err(PinnedToolError::Invalid) => {
             result.incomplete = Some(DxError::failure(format!(
-                "image scanner unavailable: {} must be an absolute path to the pinned {}",
-                TRIVY.var, TRIVY.label
+                "image scanner unavailable: {TRIVY_VAR} must be an absolute path to the pinned {trivy_label}"
             )));
             return result;
         }
         Err(PinnedToolError::Unresolved { detail }) => {
             result.incomplete = Some(DxError::failure(format!(
-                "image scanner unavailable: could not resolve {} through Bazel ({detail})",
-                TRIVY.label
+                "image scanner unavailable: could not resolve {trivy_label} through Bazel ({detail})"
             )));
             return result;
         }
@@ -95,7 +110,7 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
         }
     };
     for config in &configs {
-        let label = config.strip_suffix("_config").unwrap_or(config);
+        let label = image_of(config);
         match scanner.scan(inputs, config) {
             Ok(findings) => report_image(inputs, label, findings, &mut result),
             Err(error) => {
@@ -110,29 +125,46 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
     result
 }
 
+fn image_of(config: &str) -> &str {
+    config.strip_suffix("_config").unwrap_or(config)
+}
+
+fn is_asked_for(inputs: &ImagesInputs<'_>, config: &str) -> bool {
+    !exclude::covered(inputs.excludes, config)
+        || inputs.scopes.iter().any(|scope| {
+            exclude::covered(inputs.excludes, scope)
+                && [config, image_of(config)]
+                    .iter()
+                    .any(|label| pattern_covers(scope, label))
+        })
+}
+
 fn image_configs(inputs: &ImagesInputs<'_>) -> Result<Vec<String>, DxError> {
-    let scopes: Vec<&str> = inputs
-        .scopes
-        .iter()
-        .map(String::as_str)
-        .filter(|scope| is_valid_pattern(scope))
-        .collect();
-    if scopes.is_empty() {
+    if inputs.scopes.is_empty() {
         return Ok(Vec::new());
     }
-    let expression = format!("kind(\"{CONFIG_KIND}\", {})", scopes.join(" + "));
-    let labels = resolve::run_label_query_file(
+    let mut scope = format!("set({})", resolve::quote_set(inputs.scopes));
+    let named: Vec<String> = inputs
+        .scopes
+        .iter()
+        .filter(|entry| !resolve::is_pattern(entry))
+        .cloned()
+        .collect();
+    if !named.is_empty() {
+        scope = format!(
+            "{scope} + labels(config, set({}))",
+            resolve::quote_set(&named)
+        );
+    }
+    let expression = format!("kind(\"{CONFIG_KIND}\", {scope})");
+    resolve::run_label_query_file(
         &expression,
         &expression,
         inputs.workspace,
         inputs.bazel.query_runner,
         inputs.bazel.startup,
     )
-    .map_err(|error| DxError::failure(format!("failed to find images: {error}")))?;
-    Ok(labels
-        .into_iter()
-        .filter(|label| !exclude::covered(inputs.excludes, label))
-        .collect())
+    .map_err(|error| DxError::failure(format!("failed to find images: {error}")))
 }
 
 fn build_images(inputs: &ImagesInputs<'_>, configs: &[String]) -> Result<(), DxError> {
@@ -225,30 +257,43 @@ impl<'trivy> Scanner<'trivy> {
             .map(str::trim)
             .find(|line| !line.is_empty())
             .ok_or_else(|| DxError::failure("the image output group is empty"))?;
-        let image_path = self.root.join(image);
-        let report = inputs.temp_dir.join(format!(
-            "audit-trivy-{}-{}-{}.json",
+        let built = self.root.join(image);
+        let name = format!(
+            "audit-trivy-{}-{}-{}",
             inputs.pid,
             inputs.nonce,
             config.replace(['/', ':', '@'], "_")
-        ));
+        );
+        let report = inputs.temp_dir.join(format!("{name}.json"));
+        let layout = inputs.temp_dir.join(name);
+        if !built.is_dir() {
+            return self.scan_input(inputs, &built, &report);
+        }
+        let findings = dx_tool_sys::tree::copy(&built, &layout)
+            .map_err(|error| DxError::from_io(format!("image layout: {error}"), &error))
+            .and_then(|()| self.scan_input(inputs, &layout, &report));
+        dx_atomic_fs::discard_dir(&layout);
+        findings
+    }
+
+    fn scan_input(
+        &self,
+        inputs: &ImagesInputs<'_>,
+        image: &Path,
+        report: &Path,
+    ) -> Result<Vec<ImageFinding>, DxError> {
         let mut argv = vec![self.trivy.to_string_lossy().into_owned()];
         argv.extend(
-            trivy_args(
-                &image_path,
-                &self.severities,
-                self.cache.as_deref(),
-                Some(&report),
-            )
-            .iter()
-            .map(|arg| arg.to_string_lossy().into_owned()),
+            trivy_args(image, &self.severities, self.cache.as_deref(), Some(report))
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned()),
         );
         let status = inputs
             .runner
             .run_hermetic(&argv, inputs.workspace, &[])
             .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
-        let text = fs::read_to_string(&report);
-        dx_atomic_fs::discard_file(&report);
+        let text = fs::read_to_string(report);
+        dx_atomic_fs::discard_file(report);
         if status.code != Some(0i32) {
             return Err(DxError::failure(format!(
                 "trivy exited with {:?}",
@@ -279,7 +324,7 @@ fn report_image(
         result.candidates.push(VulnCandidate {
             advisory: found.id.clone(),
             package: found.package.clone(),
-            set: label.to_owned(),
+            target: ExceptionTarget::Path(label.to_owned()),
             lock_set: IMAGE_SET.to_owned(),
             version: found.installed.clone(),
         });

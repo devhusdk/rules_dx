@@ -6,12 +6,11 @@ package(default_visibility = [
     "//swift:__subpackages__",
 ])
 
-exports_files(["swift.bzl"])
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "swift.bzl",
         "swift_tools.bzl",
     ],

@@ -11,14 +11,11 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_latex_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_rust_typecheck_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
-load(":exec_os.bzl", "ExecOsInfo")
 load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
 
 visibility("private")
 
 _SHARED = {str(Label(flag)): value for flag, value in TEST_CONFIGS["shared"].items()}
-
-_TOML_TYPECHECK = dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_toml_policy"))})
 
 def _typecheck_policy(family):
     """The shared test config with a policy that runs only the family's typecheck."""
@@ -89,11 +86,12 @@ def _basenames(files):
     return [f.basename for f in files.to_list()]
 
 def _shard(plan, actions):
-    """Returns the exec mnemonics a plan feeds and the tools its requests run, which together name one shard."""
+    """Returns the exec mnemonics a plan feeds the tools its requests run and whether they take unsafe fixes, which together name one run of a shard."""
     plan_file = _basenames(plan.outputs)[0]
     execs = sorted([a.mnemonic for a in actions if a.mnemonic.startswith("DxRealQuality") and plan_file in _basenames(a.inputs)])
-    tools = sorted([tool for request in action_requests(plan) for tool in request.doc["tools"]])
-    return (execs, tools)
+    docs = [request.doc for request in action_requests(plan)]
+    tools = sorted([tool for doc in docs for tool in doc["tools"]])
+    return (execs, tools, any([doc.get("unsafe_fixes", False) for doc in docs]))
 
 def _runfiles_trees(action):
     """Returns the runfiles trees an action stages, which only the tools it declares bring."""
@@ -120,14 +118,9 @@ def _exec_key_impl(ctx):
     actions = target.actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
     parses = [a for a in actions if a.mnemonic == "DxQualityParse" and not action_requests(a)]
-    if getattr(ctx.attr, "windows_arm64_exec_skipped", False) and ctx.attr._exec_os[ExecOsInfo].windows_arm64:
-        skips = target[OutputGroupInfo].dx_skips.to_list() if OutputGroupInfo in target and "dx_skips" in target[OutputGroupInfo] else []
-        asserts.true(env, len(skips) > 0, "a windows_arm64 execution platform skips the shard without a skip note")
-        asserts.equals(env, [], [_basenames(a.outputs)[0] for a in plans], "a skipped shard still plans")
-        return analysistest.end(env)
     asserts.true(env, len(plans) > 0, "no DxQualityPlan action on the target")
     shards = [_shard(plan, actions) for plan in plans]
-    asserts.equals(env, [], [shard for i, shard in enumerate(shards) if shard in shards[:i]], "a split shard plans more than once: %s" % shards)
+    asserts.equals(env, [], [shard for i, shard in enumerate(shards) if shard in shards[:i]], "a run of a split shard plans more than once: %s" % shards)
     asserts.equals(env, len(plans), len(parses), "every plan has one parse")
     for plan in plans:
         plan_file = _basenames(plan.outputs)[0]
@@ -182,8 +175,6 @@ def _default_exec_key_test(aspect, config = _DEFAULT):
         attrs = {
             "runtime": attr.string_list(),
             "unused": attr.string_list(),
-            "windows_arm64_exec_skipped": attr.bool(doc = "Whether a Windows arm64 execution platform skips the shard because its tool has no windows_arm64 build."),
-            "_exec_os": attr.label(cfg = "exec", default = Label("//core/quality/testdata:exec_os"), providers = [ExecOsInfo]),
         },
         extra_target_under_test_aspects = [aspect],
         config_settings = config,
@@ -266,7 +257,7 @@ def _typecheck_split_test(aspect, config):
         config_settings = config,
     )
 
-quality_typecheck_runner_test = _typecheck_split_test(real_typecheck_aspect, _TOML_TYPECHECK)
+quality_typecheck_runner_test = _typecheck_split_test(real_typecheck_aspect, _typecheck_policy("schemas"))
 
 quality_typecheck_split_erlang_test = _typecheck_split_test(real_erlang_typecheck_aspect, _typecheck_policy("erlang"))
 

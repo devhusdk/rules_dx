@@ -19,7 +19,6 @@ python_test(
 
 python_test(
     name = "terms_check_unit_test",
-    size = "small",
     srcs = [
         "terms_check.py",
         "terms_check_test.py",

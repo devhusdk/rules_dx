@@ -24,9 +24,8 @@ def _checks():
     return [
         expect_equal("no tag selects the default", _selected([]), ("16.4", "")),
         expect_equal("the root tag replaces the default", _selected(["26.1"]), ("26.1", "")),
-        expect_equal("a dependency cannot select the Xcode", _selected([], ["26.1"]), ("", "apple: xcode comes from module 'rules_dx'; only the root module may call apple.xcode")),
-        expect_equal("a dependency cannot add to the root tag", _selected(["26.1"], ["26.1"]), ("", "apple: xcode comes from module 'rules_dx'; only the root module may call apple.xcode")),
-        expect_equal("two tags fail", _selected(["16.4", "26.1"]), ("", "apple: call apple.xcode at most once")),
+        expect_equal("a dependency cannot select the Xcode", _selected([], ["26.1"]), ("16.4", "")),
+        expect_equal("a dependency cannot fail the root tag", _selected(["26.1"], ["latest", "15.0"]), ("26.1", "")),
         expect_equal("a freeform version fails", _selected(["latest"]), ("", "apple: xcode version 'latest' is not a dotted version such as 16.4")),
         expect_equal("an empty version fails", _selected([""]), ("", "apple: xcode version '' is not a dotted version such as 16.4")),
         expect_equal("a build number after the version matches", version_matches("16.4", "16.4.0.16F6"), True),

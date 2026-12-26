@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library", "typescript_test")
 
@@ -16,7 +17,6 @@ typescript_config(
 typescript_library(
     name = "sums",
     srcs = ["sums.ts"],
-    declaration = True,
     tsconfig = ":tsconfig",
     visibility = ["//visibility:public"],
 )
@@ -24,7 +24,6 @@ typescript_library(
 typescript_library(
     name = "totals",
     srcs = ["totals.ts"],
-    declaration = True,
     tsconfig = ":tsconfig",
     visibility = ["//visibility:public"],
     deps = [":sums"],
@@ -35,10 +34,13 @@ typescript_test(
     size = "small",
     srcs = ["totals_test.ts"],
     config = "jest.config.cjs",
-    declaration = True,
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
     tsconfig = ":tsconfig",
     deps = [":totals"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

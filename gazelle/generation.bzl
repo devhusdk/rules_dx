@@ -1,20 +1,145 @@
-"""The generation test every Gazelle language package declares."""
+"""The generation test every Gazelle language package declares, and the file targets of its testdata."""
 
+load("@dx_langs//:langs.bzl", "LOCK_FILES")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
+load(
+    "//core:defs.bzl",
+    "css_library",
+    "go_module_library",
+    "graphql_library",
+    "html_library",
+    "html_template_library",
+    "json_library",
+    "markdown_library",
+    "shell_library",
+    "starlark_library",
+    "toml_library",
+    "xml_library",
+    "yaml_library",
+)
+load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:wrapper.bzl", "dx_symlink_default_info")
+load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "LEFTOVER_NAMES", "SOURCE_EXTENSIONS")
+load("//elixir:defs.bzl", "elixir_library")
+load("//powershell:defs.bzl", "powershell_source_library")
 
 visibility(["//gazelle/..."])
 
-def language_generation_test(name, size = "small", testdata_visibility = None):
-    """Declares the generation_testdata filegroup and the test that runs the repository's Gazelle binary on it."""
+def _gazelle_without_coverage_impl(ctx):
+    return [dx_symlink_default_info(ctx, "gazelle_without_coverage")]
+
+gazelle_without_coverage = rule(
+    implementation = _gazelle_without_coverage_impl,
+    doc = "Runs a Gazelle binary built without coverage: a Go program with coverage warns on stderr when no test collects it, and the generation tests compare stderr.",
+    executable = True,
+    attrs = {
+        "upstream": attr.label(doc = "The Gazelle binary.", cfg = no_coverage_transition, executable = True, mandatory = True),
+    },
+)
+
+_LIBRARIES = {
+    "css": css_library,
+    "elixir": elixir_library,
+    "go_module": go_module_library,
+    "graphql": graphql_library,
+    "html": html_library,
+    "html_template": html_template_library,
+    "json": json_library,
+    "markdown": markdown_library,
+    "powershell": powershell_source_library,
+    "shell": shell_library,
+    "starlark": starlark_library,
+    "toml": toml_library,
+    "xml": xml_library,
+    "yaml": yaml_library,
+}
+
+_SCHEMA_KINDS = ["json", "yaml"]
+
+_BROKEN_TAGS = ["negative-fixture", "no-format", "no-lint", "no-typecheck"]
+
+def _suffixes(extensions):
+    return {"names": [], "suffixes": ["." + extension for extension in extensions]}
+
+_KINDS = LEFTOVER_NAMES | {
+    "html_template": _suffixes(
+        [extension for extension in SOURCE_EXTENSIONS["html_template"] if extension not in HTML_TEMPLATE_ENGINES and "." + extension not in LEFTOVER_NAMES["html"]["suffixes"]] +
+        [page.removeprefix(".") + "." + engine for page in LEFTOVER_NAMES["html"]["suffixes"] for engine in HTML_TEMPLATE_ENGINES],
+    ),
+    "xml": _suffixes(SOURCE_EXTENSIONS["xml"]),
+    "yaml": _suffixes(SOURCE_EXTENSIONS["yaml"]),
+}
+
+def _has_kind(file, names):
+    basename = file.rpartition("/")[2]
+    return basename in names["names"] or basename not in names["suffixes"] and basename.endswith(tuple(names["suffixes"]))
+
+def testdata_files(name, dir, broken = [], by_content = {}, schemas = []):
+    """Declares a file library, name + "_" + kind, for each kind of file below dir, except lock files. broken lists the files whose fault a test needs, which no check reads; by_content maps a kind to the files that only their content shows to be of that kind; schemas lists the JSON Schemas that JSON and YAML files name."""
+    listed = {file: True for files in [broken] + by_content.values() for file in files}
+    files = native.glob([dir + "/**"], exclude = [dir + "/**/" + lock for lock in LOCK_FILES] + listed.keys())
+    for kind, names in _KINDS.items():
+        srcs = sorted([file for file in files if _has_kind(file, names)] + by_content.get(kind, []))
+        if srcs:
+            _LIBRARIES[kind](name = name + "_" + kind, srcs = srcs, **({"schemas": schemas} if schemas and kind in _SCHEMA_KINDS else {}))
+    if broken:
+        native.filegroup(name = name + "_broken", srcs = broken, tags = _BROKEN_TAGS)
+
+def language_generation_test(name, size = "small", testdata_visibility = None, broken = [], by_content = {}, schemas = []):
+    """Declares the generation_testdata filegroup with the file libraries of testdata, and the test that runs the repository's Gazelle binary on it."""
     native.filegroup(
         name = "generation_testdata",
         srcs = native.glob(["testdata/**"]),
         visibility = testdata_visibility,
     )
+    testdata_files(
+        name = "testdata_files",
+        broken = broken,
+        by_content = by_content,
+        dir = "testdata",
+        schemas = schemas,
+    )
     gazelle_generation_test(
         name = name,
         size = size,
-        gazelle_binary = "@dx_gazelle//:gazelle",
+        gazelle_binary = "//gazelle:gazelle_without_coverage",
         tags = ["no-coverage"],
         test_data = [":generation_testdata"],
+    )
+
+def _second_run_testdata_impl(ctx):
+    golden = {src.dirname: True for src in ctx.files.srcs if src.basename == "BUILD.out"}
+    package = ctx.label.package + "/"
+    copies = []
+    for src in ctx.files.srcs:
+        if src.basename == "BUILD.in" and src.dirname in golden:
+            continue
+        names = ["BUILD.in", "BUILD.out"] if src.basename == "BUILD.out" else [src.basename]
+        for name in names:
+            path = src.short_path.removeprefix(package).removesuffix(src.basename) + name
+            copy = ctx.actions.declare_file(ctx.label.name + "/" + path)
+            ctx.actions.symlink(output = copy, target_file = src)
+            copies.append(copy)
+    return [DefaultInfo(files = depset(copies))]
+
+_second_run_testdata = rule(
+    implementation = _second_run_testdata_impl,
+    doc = "Copies golden cases so that each starts from the BUILD files the first run leaves.",
+    attrs = {"srcs": attr.label_list(allow_files = True, mandatory = True)},
+)
+
+def second_run_test(name, testdata, size = "small", env = {}):
+    """Declares the test that a second Gazelle run changes nothing in any golden case of testdata."""
+    _second_run_testdata(
+        name = name + "_testdata",
+        srcs = [testdata],
+        testonly = True,
+    )
+    gazelle_generation_test(
+        name = name,
+        size = size,
+        env = env,
+        gazelle_binary = "//gazelle:gazelle_without_coverage",
+        tags = ["no-coverage"],
+        test_data = [":" + name + "_testdata"],
     )

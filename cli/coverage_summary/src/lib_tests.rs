@@ -110,7 +110,7 @@ fn the_below_minimum_error_wins_over_a_pass_event() {
     let mut cell = inputs("");
     cell.dx_rc = Some("1".to_owned());
     cell.events = [
-        r#"{"event":"coverage","result":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
+        r#"{"event":"coverage","status":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
         "not json",
         r#"{"event":"error","code":"coverage_below_minimum","message":"coverage 50% below 80%"}"#,
     ]
@@ -129,8 +129,8 @@ fn the_below_minimum_error_wins_over_a_pass_event() {
 fn a_pass_with_a_minimum_names_the_counts() {
     let mut cell = inputs("");
     cell.events = [
-        r#"{"event":"coverage","result":"pass","minimum":null,"covered_lines":1,"eligible_lines":2,"cell":"y"}"#,
-        r#"{"event":"coverage","result":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
+        r#"{"event":"coverage","status":"pass","minimum":null,"covered_lines":1,"eligible_lines":2,"cell":"y"}"#,
+        r#"{"event":"coverage","status":"pass","minimum":80,"covered_lines":9,"eligible_lines":10,"cell":"x"}"#,
     ]
     .join("\n");
     assert_eq!(
@@ -167,11 +167,11 @@ fn profiles_with_cached_actions_render_one_line_each() {
     cell.profiles = vec![
         (
             "build".to_owned(),
-            r#"{"cache":{"actions":3,"hit_percent":66.7,"remote_hits":1,"disk_hits":1},"wall_micros":125500000,"critical_path_micros":5000000}"#.to_owned(),
+            r#"{"cache":{"actions":3,"hit_percent":66.7,"remote_hits":1,"disk_hits":1},"duration_micros":125500000,"critical_path_micros":5000000}"#.to_owned(),
         ),
         (
             "test".to_owned(),
-            r#"{"cache":{"actions":0,"hit_percent":0,"remote_hits":0,"disk_hits":0},"wall_micros":1,"critical_path_micros":1}"#.to_owned(),
+            r#"{"cache":{"actions":0,"hit_percent":0,"remote_hits":0,"disk_hits":0},"duration_micros":1,"critical_path_micros":1}"#.to_owned(),
         ),
     ];
     assert_eq!(
@@ -234,7 +234,7 @@ fn cache_percentages_stay_between_zero_and_one_hundred() {
     let mut cell = inputs("");
     cell.profiles = vec![(
         "build".to_owned(),
-        r#"{"cache":{"actions":2,"hit_percent":100,"remote_hits":9,"disk_hits":-4},"wall_micros":0,"critical_path_micros":0}"#.to_owned(),
+        r#"{"cache":{"actions":2,"hit_percent":100,"remote_hits":9,"disk_hits":-4},"duration_micros":0,"critical_path_micros":0}"#.to_owned(),
     )];
     assert_eq!(
         beside_clean_run(&render(&cell)).1,

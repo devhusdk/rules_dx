@@ -4,7 +4,6 @@ load("@rules_dx//julia:defs.bzl", "julia_pkg_resolve", "julia_pkg_resolve_test")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "Manifest.bazel.json",
     "Manifest.toml",
     "Project.toml",
 ])

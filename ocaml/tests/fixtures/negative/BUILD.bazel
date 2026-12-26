@@ -5,6 +5,8 @@ load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test",
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 
+# gazelle:exclude user.ml
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
@@ -18,13 +20,14 @@ real_source_target(
 
 ocaml_module(
     name = "clean",
-    struct = "clean.ml",
+    src = "clean.ml",
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )
 
 ocaml_module(
     name = "options_off",
+    src = "clean.ml",
     opts = [
         "-no-bin-annot",
         "-no-g",
@@ -32,8 +35,8 @@ ocaml_module(
         "-no-opaque",
         "-no-short-paths",
     ],
-    struct = "clean.ml",
     tags = ["manual"],
+    visibility = ["//visibility:public"],
 )
 
 ocaml_toolchain_options_test(
@@ -54,13 +57,13 @@ ocaml_toolchain_options_test(
 
 ocaml_module(
     name = "undeclared_dep",
-    struct = "user.ml",
+    src = "user.ml",
     tags = ["manual"],
 )
 
 ocaml_module(
     name = "declared_dep",
-    struct = "user.ml",
+    src = "user.ml",
     tags = ["manual"],
     deps = [":clean"],
 )
@@ -87,19 +90,11 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
-ocaml_module(
-    name = "binding",
-    testonly = True,
-    cc_deps = [":stub"],
-    struct = "binding.ml",
-    tags = ["manual"],
-    visibility = ["//visibility:public"],
-)
-
 ocaml_binary(
     name = "app",
     testonly = True,
-    main = ":binding",
+    cc_deps = [":stub"],
+    main = "binding.ml",
     tags = ["manual"],
 )
 
@@ -116,8 +111,8 @@ ocaml_link_archive_test(
 
 ocaml_module(
     name = "interface",
+    src = "interface.ml",
     sig = "interface.mli",
-    struct = "interface.ml",
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )

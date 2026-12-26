@@ -7,7 +7,7 @@ use pep440_rs::{Version, VersionSpecifiers};
 use toml::Value;
 use toml::map::Map;
 
-use crate::toml_util::parse_toml_file;
+use crate::toml_util::parse_toml;
 use crate::{DepInfo, DepcheckError};
 
 use super::{push_version, put};
@@ -100,8 +100,8 @@ fn put_list(deps: &mut BTreeMap<String, DepInfo>, list: &Value, category: &str, 
 }
 
 #[inline]
-pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let data = parse_toml_file(path)?;
+pub fn parse_python_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let data = parse_toml(text)?;
     let project = data.get("project");
     let mut deps = BTreeMap::new();
     if let Some(list) = project.and_then(|table| table.get("dependencies")) {

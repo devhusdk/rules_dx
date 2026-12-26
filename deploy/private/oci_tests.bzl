@@ -1,7 +1,7 @@
 """Unit and analysis tests for the OCI publisher."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_tag_error")
+load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_scan_severity_error", "oci_tag_error")
 
 visibility("private")
 
@@ -31,6 +31,13 @@ def oci_unit_tests(name):
                 oci_tag_error("v1.0;curl evil"),
                 "oci_deploy: invalid image_tag 'v1.0;curl evil': want " +
                 "only [A-Za-z0-9._-]",
+            ),
+            expect_equal("scan_severity may be unset with the scan off", oci_scan_severity_error("off", None), ""),
+            expect_equal("scan_severity applies to a scan", oci_scan_severity_error("warn", "LOW"), ""),
+            expect_equal(
+                "scan_severity needs a scan",
+                oci_scan_severity_error("off", "HIGH"),
+                "oci_deploy: scan_severity has no effect with scan = \"off\"; remove it",
             ),
             expect_equal(
                 "oci_registry_error accepts the default registry",

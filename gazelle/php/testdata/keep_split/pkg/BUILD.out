@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library")
 
 php_library(
@@ -17,4 +18,10 @@ php_binary(
     name = "pkg",
     main = "bin/pkg.php",
     deps = [":greeter"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

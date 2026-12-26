@@ -107,14 +107,13 @@ fn package_spec(args: &str) -> Result<String, DepcheckError> {
 }
 
 #[inline]
-pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text =
-        strip_comments(&dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?);
+pub fn parse_swift_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let code = strip_comments(text);
     let url_re = Regex::new(r#"\burl:\s*"([^"]+)""#).map_err(DepcheckError::ManifestRegex)?;
     let product_re = Regex::new(r#"name:\s*"([^"]+)"\s*,\s*package:\s*"([^"]+)""#)
         .map_err(DepcheckError::ManifestRegex)?;
     let mut specs: BTreeMap<String, String> = BTreeMap::new();
-    for args in calls(&text, ".package(") {
+    for args in calls(&code, ".package(") {
         let Some(caps) = url_re.captures(args) else {
             continue;
         };
@@ -128,7 +127,7 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
         (".plugin(", "prod"),
         (".testTarget(", "dev"),
     ] {
-        for target in calls(&text, head) {
+        for target in calls(&code, head) {
             for caps in product_re.captures_iter(target) {
                 let package = identity(&caps[2]);
                 let Some(spec) = specs.get(&package) else {

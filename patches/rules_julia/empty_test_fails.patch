@@ -1,0 +1,201 @@
+Upstream: held (periareon/rules_julia)
+Why: a julia_test that loads Test and makes no test result passes
+--- a/julia/private/julia.bzl
++++ b/julia/private/julia.bzl
+@@ -251,6 +251,7 @@
+         env = env,
+         main = ctx.file.main,
+         julia_flags = ctx.attr.julia_flags,
++        test = True,
+     )
+ 
+ julia_test = rule(
+--- a/julia/private/julia_common.bzl
++++ b/julia/private/julia_common.bzl
+@@ -265,10 +265,10 @@
+     """Map function for formatting include paths."""
+     return "    \"{}\",".format(include)
+ 
+-def _create_config_file(ctx, includes, runfiles, depots, name = None, artifact_depots = None):
++def _create_config_file(ctx, includes, runfiles, depots, name = None, artifact_depots = None, test = False):
+     """Create a configuration file for Julia execution.
+ 
+-    The config file contains three sections:
++    The config file contains three sections, and `test = true` for a test:
+     1. [includes] - Include paths for LOAD_PATH
+     2. [depots] - Depot directories holding build-time precompile caches and artifacts
+     3. [runfiles] - All runfiles paths (excluding toolchain files) for manifest mode
+@@ -280,6 +280,7 @@
+         depots: depset of depot directories (Files).
+         name: Optional basename for the config file (defaults to the target name).
+         artifact_depots: Optional depset of runfiles-relative artifact depot directories (strings).
++        test: Whether the config is the one of a test.
+ 
+     Returns:
+         File: The config file.
+@@ -293,6 +294,9 @@
+     def runfiles_map(file):
+         return "    \"{}\",".format(_rlocationpath(file, workspace_name))
+ 
++    if test:
++        args.add("test = true")
++        args.add("")
+     args.add("includes = [")
+     args.add_all(includes, map_each = _includes_map)
+     args.add("]")
+@@ -449,7 +453,8 @@
+         env,
+         main = None,
+         sysimage = None,
+-        julia_flags = []):
++        julia_flags = [],
++        test = False):
+     """Common implementation for julia_binary and julia_test rules.
+ 
+     Args:
+@@ -462,6 +467,7 @@
+         main: Optional main File object.
+         sysimage: Optional custom system image File to start Julia with.
+         julia_flags: Optional flags for the `julia` interpreter itself; validated by `validate_julia_flags`.
++        test: Whether the target is a test, which fails when it loads `Test` and has no result.
+ 
+     Returns:
+         list: List of providers [JuliaInfo, DefaultInfo, RunEnvironmentInfo].
+@@ -508,7 +514,7 @@
+     depots = _collect_depots(deps) if sysimage == None else depset()
+     artifact_depots = _collect_artifact_depots(deps)
+ 
+-    config = _create_config_file(ctx, includes, runfiles, depots, artifact_depots = artifact_depots)
++    config = _create_config_file(ctx, includes, runfiles, depots, artifact_depots = artifact_depots, test = test)
+ 
+     wrapper = _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage, julia_flags)
+ 
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -56,6 +56,14 @@
+ end
+ 
+ """
++    is_test(path) -> Bool
++
++Whether the rules_julia config file at `path` is the one of a `julia_test`.
++"""
++is_test(path::String) =
++    isfile(path) && get(Base.parsed_toml(path), "test", false)::Bool
++
++"""
+     install_tree(manifest, root; keep) -> Dict{String,String}
+ 
+ Materialize a runfiles-shaped tree from a manifest of `rlocationpath realpath`
+--- a/julia/private/RulesJuliaInit.jl
++++ b/julia/private/RulesJuliaInit.jl
+@@ -222,6 +222,8 @@
+     @debug "Runfiles dir: $(runfiles_dir)"
+     @debug "DEPOT_PATH: $(DEPOT_PATH)"
+ 
++    is_test(config_path) && fail_without_test_results()
++
+     # Set up ARGS for the main script
+     empty!(ARGS)
+     append!(ARGS, extra_args)
+@@ -287,12 +289,100 @@
+         push!(collect.overwritten, method)
+ end
+ 
++const TEST = Base.PkgId(Base.UUID("8dfed614-e22c-5e08-85e1-65c5234f0b40"), "Test")
++const TEST_LOADED = Threads.Atomic{Bool}(false)
++const HAS_TEST_RESULT = Threads.Atomic{Bool}(false)
++
++# A test that loads `Test` and makes no result with it has no tests. One that does
++# not load `Test` is a program, and its exit code is its result.
++function fail_without_test_results()
++    push!(Base.package_callbacks, watch_test_results)
++    atexit(report_no_test_results)
++end
++
++# `Test` records nothing for a `@test` outside a test set, and a test set of
++# another type keeps its results to itself. Every result that is not a failure is
++# made by one of these constructors, or read from the process that made it. The
++# methods are narrower than the ones they call, so they overwrite nothing and no
++# stack trace has a frame of them.
++function watch_test_results(id::Base.PkgId)
++    id == TEST || return
++    TEST_LOADED[] = true
++    for Source in (Nothing, LineNumberNode)
++        Core.eval(
++            Base.loaded_modules[id],
++            quote
++                function Pass(
++                    test_type::Symbol,
++                    @nospecialize(orig_expr),
++                    @nospecialize(data),
++                    @nospecialize(value),
++                    source::$Source,
++                    message_only::Bool,
++                )
++                    $HAS_TEST_RESULT[] = true
++                    return invoke(
++                        Pass,
++                        Tuple{Symbol,Any,Any,Any,Union{Nothing,LineNumberNode},Bool},
++                        test_type,
++                        orig_expr,
++                        data,
++                        value,
++                        source,
++                        message_only,
++                    )
++                end
++            end,
++        )
++    end
++    Core.eval(
++        Base.loaded_modules[id],
++        quote
++            function Broken(
++                test_type::Symbol,
++                @nospecialize(
++                    orig_expr::Union{AbstractString,Expr,Nothing,Number,QuoteNode,Symbol}
++                ),
++            )
++                $HAS_TEST_RESULT[] = true
++                return invoke(Broken, Tuple{Symbol,Any}, test_type, orig_expr)
++            end
++            function Serialization.deserialize(
++                s::Serialization.AbstractSerializer,
++                type::Union{Type{Pass},Type{Broken},Type{DefaultTestSet}},
++            )
++                result = invoke(
++                    Serialization.deserialize,
++                    Tuple{Serialization.AbstractSerializer,DataType},
++                    s,
++                    type,
++                )
++                if !(result isa DefaultTestSet) || result.n_passed > 0
++                    $HAS_TEST_RESULT[] = true
++                end
++                return result
++            end
++        end,
++    )
++    return
++end
++
++function report_no_test_results(code::Int32)
++    code == 0 && TEST_LOADED[] && !HAS_TEST_RESULT[] || return
++    target = get(ENV, "TEST_TARGET", "This target")
++    println(stderr, target, " contains no tests. Add one, or remove the target.")
++    exit(1)
++end
++
+ # Every start runs these, so the cache of this package holds their native code. A
+ # start without the cache compiles them when they run.
+ if ccall(:jl_generating_output, Cint, ()) == 1
+     precompile(debugging, ())
+     precompile(initialize, ())
+     precompile(fail_on_overwritten_methods, ())
++    precompile(fail_without_test_results, ())
++    precompile(watch_test_results, (Base.PkgId,))
++    precompile(report_no_test_results, (Int32,))
+     precompile(report_overwritten_methods, (UInt, Int32))
+     precompile(Base.visit, (CollectOverwritten, Core.TypeMapEntry))
+ end

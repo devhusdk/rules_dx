@@ -24,6 +24,11 @@ var goManifestFile = common.ManifestName("go")
 
 const languageName = "go"
 
+const (
+	runfilesImport = "github.com/bazelbuild/rules_go/go/runfiles"
+	rulesGoModule  = "rules_go"
+)
+
 var goKinds = map[string]rule.KindInfo{
 	LibraryKind:   common.LibraryKindInfo("importpath", "embedsrcs"),
 	BinaryKind:    common.LibraryKindInfo("embedsrcs"),
@@ -44,6 +49,7 @@ func newLang() *goLang {
 		ExtraKinds:     []string{BinaryKind, TestKind, BenchmarkKind},
 		Kinds:          goKinds,
 		DefsPackage:    "go:defs.bzl",
+		Places:         func(name string) bool { return common.HasExt(name, SupportedExts) && !ignoredByGo(name) },
 		IsStdLib:       IsStdLib,
 		External:       "go",
 		UnresolvedHint: "add a go_library with that importpath, require its module directly in " + goManifestFile + ", or an exact # gazelle:resolve mapping",
@@ -51,7 +57,7 @@ func newLang() *goLang {
 	})}
 }
 
-func (*goLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.ImportSpec {
+func (l *goLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind {
 		return nil
 	}
@@ -59,14 +65,16 @@ func (*goLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.I
 	if importpath == "" {
 		return nil
 	}
-	return []resolve.ImportSpec{{Lang: languageName, Imp: importpath}}
+	return l.Indexed(r, f, []resolve.ImportSpec{{Lang: languageName, Imp: importpath}})
 }
 
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	var testSources []string
-	hasBench := false
 	files := make(map[string]File)
+	tests := make(map[string]Tests)
+	joins := make(map[string][]string)
+	rep.Adopt(adoption(args, files, joins, rep))
 	for _, name := range args.RegularFiles {
 		if !common.HasExt(name, SupportedExts) || ignoredByGo(name) {
 			continue
@@ -87,8 +95,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		files[name] = file
 		if IsTestSource(name) {
 			testSources = append(testSources, name)
-			bench, hasErr := HasBenchmarks(content)
-			hasBench = hasBench || bench || hasErr != nil && hasKind(args.File, BenchmarkKind)
+			found, testsErr := ParseTests(content)
+			tests[name] = Tests{
+				Any:        found.Any || testsErr != nil,
+				Benchmarks: found.Benchmarks || testsErr != nil && hasKind(args.File, BenchmarkKind),
+			}
 			continue
 		}
 		sources = append(sources, name)
@@ -138,7 +149,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	for _, src := range sources {
 		packages[files[src].Package] = true
 	}
-	imports := newImports(sources)
+	allImports := newImports(sources)
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
@@ -158,32 +169,103 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			rep.Fail(common.InPackage(args.Rel), "go: %s: %s declares package %s, want %s or %s_test; split the directory before adopting generation", args.Rel, src, pkg, libPkg, libPkg)
 		}
 	}
-	testImports := newImports(testSources)
+	newImports(testSources)
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
 
+	owners := common.FileOwners(args, goKinds)
 	isMain := libPkg == "main"
 	kind := LibraryKind
-	testSrcs := testSources
+	var ruleSrcs []string
+	var plansRule bool
+	var library string
+	var libraryErr error
 	if isMain {
 		kind = BinaryKind
-		testSrcs = append(append([]string{}, sources...), testSources...)
-		testImports = mergeSorted(imports, testImports)
+		ruleSrcs, plansRule = binarySources(owners, sources, name)
+	} else {
+		if library, libraryErr = owners.Choose(sources, LibraryKind, name); libraryErr != nil {
+			if len(owners.Left(sources, LibraryKind, name)) > 0 {
+				rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, libraryErr)
+				return language.GenerateResult{}
+			}
+		} else if library == "" || library == name {
+			ruleSrcs = owners.Left(sources, LibraryKind, name)
+			plansRule = len(ruleSrcs) > 0
+		} else {
+			joins[library] = slices.DeleteFunc(owners.Left(sources, LibraryKind, library), func(src string) bool {
+				names, _ := owners.Names(src, LibraryKind)
+				return slices.Contains(names, library)
+			})
+		}
+		if plansRule {
+			library = name
+		}
 	}
-	handwrittenBinary := isMain && hasKind(args.File, BinaryKind)
-
-	claimants := []Claimant{{Name: name, Source: args.Rel, Kind: kind}}
-	if handwrittenBinary {
-		claimants = nil
+	clear(seen)
+	imports := newImports(ruleSrcs)
+	testSrcs := owners.Left(testSources, TestKind, testName)
+	benchSrcs := owners.Left(testSources, BenchmarkKind, benchName)
+	hasTest := slices.ContainsFunc(testSrcs, func(src string) bool { return tests[src].Any })
+	hasBench := slices.ContainsFunc(benchSrcs, func(src string) bool { return tests[src].Benchmarks })
+	inLibrary := maps.Clone(seen)
+	if !isMain && !plansRule {
+		for _, src := range sources {
+			if names, _ := owners.Names(src, LibraryKind); library != "" && (slices.Contains(names, library) || slices.Contains(joins[library], src)) {
+				for _, imported := range files[src].Imports {
+					inLibrary[imported] = true
+				}
+			}
+		}
 	}
-	if len(testSources) > 0 {
+	importsOfTests := func(srcs []string) []string {
+		clear(seen)
+		if isMain {
+			return mergeSorted(allImports, slices.DeleteFunc(newImports(srcs), func(imported string) bool { return slices.Contains(allImports, imported) }))
+		}
+		maps.Copy(seen, inLibrary)
+		return newImports(srcs)
+	}
+	embedLibrary := func(r *rule.Rule) bool {
+		old := common.ExistingRule(args.File, r.Kind(), r.Name())
+		switch {
+		case isMain:
+		case library != "":
+			r.SetAttr("embed", []string{":" + library})
+		case old == nil:
+			if libraryErr != nil {
+				rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, libraryErr)
+			}
+			return false
+		case old.Attr("embed") != nil:
+			r.SetAttr("embed", old.Attr("embed"))
+		}
+		return true
+	}
+	testRule, benchRule := rule.NewRule(TestKind, testName), rule.NewRule(BenchmarkKind, benchName)
+	hasTest, hasBench = hasTest && embedLibrary(testRule), hasBench && embedLibrary(benchRule)
+	if rep.Failed() {
+		return language.GenerateResult{}
+	}
+	var claimants []Claimant
+	if plansRule {
+		claimant := Claimant{Name: name, Source: args.Rel, Kind: kind}
+		if isMain {
+			claimant.Source = path.Join(args.Rel, slices.Concat(ruleSrcs, sources)[0])
+			claimant.Sole = !hasTest && !hasBench
+			claimant.Yield = func() { plansRule = false }
+		}
+		claimants = append(claimants, claimant)
+	}
+	if hasTest {
 		claimants = append(claimants, Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
 	if hasBench {
 		claimants = append(claimants, Claimant{Name: benchName, Source: args.Rel, Kind: BenchmarkKind})
 	}
-	if checkErr := checkClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+	left := common.WithoutStale(args, goKinds, staleRules(args, rep))
+	if checkErr := checkClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
@@ -197,37 +279,47 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
-	if !handwrittenBinary {
+	if plansRule {
 		r := rule.NewRule(kind, name)
 		if !isMain {
 			if importpath, ok := goImportPath(args.Config, args.Rel, rep); ok {
 				r.SetAttr("importpath", importpath)
 			}
 		}
-		add(r, sources, imports)
+		add(r, ruleSrcs, imports)
 		if !isMain && r.Attr("importpath") == nil && args.File != nil {
 			if old, matchErr := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); matchErr == nil && old != nil && old.Attr("importpath") != nil {
 				r.SetAttr("importpath", old.Attr("importpath"))
 			}
 		}
 	}
-	if len(testSources) > 0 {
-		t := rule.NewRule(TestKind, testName)
-		common.SizeSmall(t)
-		if !isMain {
-			t.SetAttr("embed", []string{":" + name})
+	addTests := func(r *rule.Rule, srcs []string) {
+		testImports := importsOfTests(srcs)
+		if isMain {
+			srcs = slices.Concat(sources, srcs)
 		}
-		add(t, testSrcs, testImports)
+		add(r, srcs, testImports)
+	}
+	if hasTest {
+		addTests(testRule, testSrcs)
 	}
 	if hasBench {
-		b := rule.NewRule(BenchmarkKind, benchName)
-		if !isMain {
-			b.SetAttr("embed", []string{":" + name})
-		}
-		add(b, testSrcs, testImports)
+		addTests(benchRule, benchSrcs)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args, result, rep)
+}
+
+func binarySources(owners *common.Owners, sources []string, conventional string) (srcs []string, plans bool) {
+	left := owners.Left(sources, BinaryKind, conventional)
+	holds := slices.ContainsFunc(left, func(src string) bool {
+		names, _ := owners.Names(src, BinaryKind)
+		return len(names) > 0
+	})
+	joins := len(left) > 0 && slices.ContainsFunc(sources, func(src string) bool {
+		return slices.ContainsFunc(owners.Embedding(src, BinaryKind), func(owner common.Owner) bool { return owner.Name == conventional })
+	})
+	return left, holds || joins || len(left) == len(sources)
 }
 
 func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
@@ -235,12 +327,23 @@ func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, goKinds, staleRules(args, rep))
+}
+
+func staleRules(args language.GenerateArgs, rep common.Reporter) func(*rule.Rule) bool {
 	lost := common.LostPackageBinary(args, goKinds, BinaryKind, func(file string) bool { return common.HasExt(file, SupportedExts) }, func() (string, error) {
 		return common.PackageTargetName(args, goRootHint(args, rep))
 	})
-	return common.MergeStaleOwned(args, result, goKinds, func(r *rule.Rule) bool {
-		return r.Kind() != BinaryKind || lost(r)
-	})
+	owners := common.FileOwners(args, goKinds)
+	name, err := common.PackageTargetName(args, goRootHint(args, rep))
+	conventional := map[string]string{LibraryKind: name, TestKind: name + "_test", BenchmarkKind: name + "_bench"}
+	sourcesGone := common.OwnsByName(args, "")
+	return func(r *rule.Rule) bool {
+		if r.Kind() == BinaryKind {
+			return lost(r)
+		}
+		return sourcesGone(r) || err == nil && r.Name() == conventional[r.Kind()] && !owners.Embedded(r.Name(), BinaryKind)
+	}
 }
 
 func hasKind(file *rule.File, kind string) bool {
@@ -302,10 +405,26 @@ func embeds(r *rule.Rule, from, dep label.Label) bool {
 	return false
 }
 
+func rulesGoRepo(c *config.Config) string {
+	if c.ModuleToApparentName == nil {
+		return ""
+	}
+	return c.ModuleToApparentName(rulesGoModule)
+}
+
 func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
-	if r.Kind() == TestKind || r.Kind() == BenchmarkKind {
-		spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }
+	spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }
+	if repo := rulesGoRepo(c); repo != "" {
+		spec.WellKnown = map[string]string{runfilesImport: "@" + repo + "//go/runfiles"}
+	} else {
+		missing := spec.MissingExternalHint
+		spec.MissingExternalHint = func(pkg, name string) string {
+			if name != runfilesImport {
+				return missing(pkg, name)
+			}
+			return "add bazel_dep(name = \"" + rulesGoModule + "\") to MODULE.bazel"
+		}
 	}
 	unresolved := spec.FailUnresolved
 	spec.FailUnresolved = func(from label.Label, name string, hint string) {

@@ -73,7 +73,20 @@ fn collect_report(tools: &Tools) -> Result<(), String> {
         String::new()
     };
     fs::write(&output, report)
-        .map_err(|error| format!("cannot write {}: {error}", output.display()))
+        .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+    if profiles.is_empty() && !objects.is_empty() && has_instrumented_sources()? {
+        return Err("the test has instrumented sources but left no profile".to_owned());
+    }
+    Ok(())
+}
+
+fn has_instrumented_sources() -> Result<bool, String> {
+    let Some(manifest) = env::var_os("COVERAGE_MANIFEST").map(PathBuf::from) else {
+        return Ok(false);
+    };
+    fs::read_to_string(&manifest)
+        .map(|sources| !sources.trim().is_empty())
+        .map_err(|error| format!("cannot read {}: {error}", manifest.display()))
 }
 
 fn export(

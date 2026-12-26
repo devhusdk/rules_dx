@@ -2,12 +2,8 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:resolve python grpc_tools @dx_grpc_pypi//grpcio_tools
 package(default_visibility = ["//:__subpackages__"])
-
-exports_files([
-    "pyproject.toml",
-    "uv.lock",
-])
 
 python_binary(
     name = "grpc_protoc",

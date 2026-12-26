@@ -1,11 +1,11 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//powershell:defs.bzl", "powershell_test")
 
 package(default_visibility = ["//visibility:private"])
 
 powershell_test(
     name = "analyzer_error_exit_test",
-    size = "small",
     srcs = ["analyzer_error_exit_test.ps1"],
     data = [
         "fixture.ps1",
@@ -44,7 +44,6 @@ powershell_test(
 
 powershell_test(
     name = "analyzer_guard_test",
-    size = "small",
     srcs = ["analyzer_guard_test.ps1"],
     data = [
         "//core/quality/configs/psscriptanalyzer:config.psd1",
@@ -62,7 +61,6 @@ powershell_test(
 
 powershell_test(
     name = "analyzer_parse_error_test",
-    size = "small",
     srcs = ["analyzer_parse_error_test.ps1"],
     data = [
         "//core/quality/configs/psscriptanalyzer:config.psd1",
@@ -83,4 +81,9 @@ real_source_target(
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = ["fixture.ps1"],
 )

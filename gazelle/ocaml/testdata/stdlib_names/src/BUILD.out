@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
+
+ocaml_module(
+    name = "domain",
+    src = "domain.ml",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_module(
+    name = "queue",
+    src = "queue.ml",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

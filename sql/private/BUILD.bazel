@@ -3,7 +3,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//sql:__subpackages__"])
 
-exports_files(["defs.bzl"])
+exports_files(
+    ["library.bzl"],
+    visibility = ["//tools/api:__pkg__"],
+)
 
 exports_files(
     ["providers.bzl"],
@@ -20,6 +23,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "library.bzl",
         "providers.bzl",
     ],
     tags = ["corpus"],

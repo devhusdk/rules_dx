@@ -1,13 +1,17 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality/exec:crate_allowlist_tests.bzl", "QUALITY_PLAN_CRATES", "crate_allowlist_test")
+load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-subcommand_binary(
+rust_binary(
     name = "quality_plan",
-    entry = "quality_runner::split::plan_cli",
-    lib = "//core/quality/runner:quality_runner_lib",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//cli/subcommand:dx_subcommand",
+        "//core/quality/runner:quality_runner_lib",
+    ],
 )
 
 binary_exit_test(

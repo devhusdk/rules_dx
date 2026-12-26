@@ -37,6 +37,29 @@ func TestGenerateLibrary(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsTheCabalSetup(t *testing.T) {
+	const setup = "import Distribution.Simple\n\nmain :: IO ()\nmain = defaultMain\n"
+	const greet = "module Greet where\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string]string
+	}{
+		{"beside a package", map[string]string{"Setup.hs": setup, "greet.cabal": "", "Greet.hs": greet}, map[string]string{"demo.srcs": `["Greet.hs"]`, "Setup": ""}},
+		{"only a package", map[string]string{"Setup.hs": setup, "greet.cabal": ""}, map[string]string{"demo": "", "Setup": ""}},
+		{"an hpack package", map[string]string{"Setup.hs": setup, "package.yaml": "", "Greet.hs": greet}, map[string]string{"demo.srcs": `["Greet.hs"]`, "Setup": ""}},
+		{"a custom hpack setup", map[string]string{"Setup.hs": "import qualified Distribution.Simple.Setup as Setup\n\nmain :: IO ()\nmain = pure ()\n", "package.yaml": ""}, map[string]string{"demo": "", "Setup": ""}},
+		{"a declared Main beside a package", map[string]string{"Setup.hs": "module Main (main) where\n\nmain :: IO ()\nmain = pure ()\n", "greet.cabal": ""}, map[string]string{"demo": "", "Setup": ""}},
+		{"a module named Setup beside a package", map[string]string{"Setup.hs": "module Setup where\n", "greet.cabal": "", "Greet.hs": greet}, map[string]string{"demo.srcs": `["Greet.hs","Setup.hs"]`}},
+		{"no package", map[string]string{"Setup.hs": "module Setup where\n", "Greet.hs": greet}, map[string]string{"demo.srcs": `["Greet.hs","Setup.hs"]`}},
+		{"other name", map[string]string{"SetupGreet.hs": "module SetupGreet where\n", "greet.cabal": ""}, map[string]string{"demo.srcs": `["SetupGreet.hs"]`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "", fixture.Step{Write: tc.files, Want: tc.want})
+		})
+	}
+}
+
 func TestGenerateMain(t *testing.T) {
 	const main = "module App where\n\nmain :: IO ()\nmain = pure ()\n"
 	fixture.Rerun(t, NewLanguage, "",
@@ -74,7 +97,7 @@ func TestImportsUseDeclaredModule(t *testing.T) {
 	}
 }
 
-func TestRenamedDirectoryStillGeneratesLibrary(t *testing.T) {
+func TestRenamedDirectoryKeepsLibraryName(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "bar")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -88,14 +111,12 @@ func TestRenamedDirectoryStillGeneratesLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := NewLanguage().GenerateRules(language.GenerateArgs{
+	lang := NewLanguage()
+	res := lang.GenerateRules(language.GenerateArgs{
 		Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/bar", File: file, RegularFiles: []string{"Foo.hs"},
 	})
-	if len(res.Gen) != 1 || res.Gen[0].Name() != "bar" {
-		t.Fatalf("generated %v, want the bar library", res.Gen)
-	}
-	if got, want := res.Gen[0].AttrStrings("srcs"), []string{"Foo.hs"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("srcs = %v, want %v", got, want)
+	if created := fixture.Created(t, lang, file, res); len(created) != 0 || len(res.Empty) != 0 {
+		t.Fatalf("created %v and removed %v, want the foo library to keep Foo.hs", created, res.Empty)
 	}
 }
 

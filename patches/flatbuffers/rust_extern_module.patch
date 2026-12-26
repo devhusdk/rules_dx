@@ -1,0 +1,155 @@
+Upstream: held (google/flatbuffers)
+Why: Adds `flatc --rust-extern-module FILE=MODULE`, so the Rust code of a schema names the types of the included FILE by their path in MODULE, which can be in another crate. Each `flatbuffers_rust_library` compiles only its own schemas, so the crates of two schemas share the types of a schema both include.
+--- a/include/flatbuffers/idl.h
++++ b/include/flatbuffers/idl.h
+@@ -784,6 +784,11 @@
+   // If set, generate rust types in individual files with a root module file.
+   bool rust_module_root_file;
+ 
++  // Rust modules that hold the code of included schemas, by the absolute path
++  // of the schema. The code refers to the types of these schemas by the full
++  // path in the module.
++  std::map<std::string, std::string> rust_extern_modules;
++
+   // The corresponding language bit will be set if a language is included
+   // for code generation.
+   unsigned long lang_to_generate;
+--- a/src/flatc.cpp
++++ b/src/flatc.cpp
+@@ -227,6 +227,9 @@
+      "Implement serde::Serialize on generated Rust types."},
+     {"", "rust-module-root-file", "",
+      "Generate rust code in individual files with a module root file."},
++    {"", "rust-extern-module", "FILE=MODULE",
++     "Refer to the types of the included schema FILE in the Rust module "
++     "MODULE, for example base.fbs=::base::base_generated. Can be repeated."},
+     {"", "root-type", "T", "Select or override the default root_type."},
+     {"", "require-explicit-ids", "",
+      "When parsing schemas, require explicit ids (id: x)."},
+@@ -647,6 +650,16 @@
+         opts.rust_serialize = true;
+       } else if (arg == "--rust-module-root-file") {
+         opts.rust_module_root_file = true;
++      } else if (arg == "--rust-extern-module") {
++        if (++argi >= argc) Error("missing module following: " + arg, true);
++        const std::string extern_module = argv[argi];
++        const size_t separator = extern_module.rfind('=');
++        if (separator == std::string::npos) {
++          Error("missing '=' in: " + extern_module, true);
++        }
++        opts.rust_extern_modules[flatbuffers::PosixPath(
++            flatbuffers::AbsolutePath(extern_module.substr(0, separator)))] =
++            extern_module.substr(separator + 1);
+       } else if (arg == "--require-explicit-ids") {
+         opts.require_explicit_ids = true;
+       } else if (arg == "--root-type") {
+--- a/src/idl_gen_rust.cpp
++++ b/src/idl_gen_rust.cpp
+@@ -19,6 +19,7 @@
+ #include "idl_gen_rust.h"
+ 
+ #include <cmath>
++#include <set>
+ 
+ #include "flatbuffers/code_generators.h"
+ #include "flatbuffers/flatbuffers.h"
+@@ -539,23 +540,37 @@
+   }
+ 
+   std::string NamespacedNativeName(const EnumDef& def) {
+-    return WrapInNameSpace(def.defined_namespace, namer_.ObjectType(def));
++    return WrapInNameSpace(def, namer_.ObjectType(def));
+   }
+   std::string NamespacedNativeName(const StructDef& def) {
+-    return WrapInNameSpace(def.defined_namespace, namer_.ObjectType(def));
++    return WrapInNameSpace(def, namer_.ObjectType(def));
+   }
+ 
+   std::string WrapInNameSpace(const Definition& def) const {
+-    return WrapInNameSpace(def.defined_namespace,
+-                           namer_.EscapeKeyword(def.name));
++    return WrapInNameSpace(def, namer_.EscapeKeyword(def.name));
+   }
+-  std::string WrapInNameSpace(const Namespace* ns,
++  std::string WrapInNameSpace(const Definition& def,
+                               const std::string& name) const {
++    const Namespace* ns = def.defined_namespace;
++    const std::string* extern_module = ExternModule(def.file);
++    if (extern_module) {
++      return *extern_module + "::" +
++             GetRelativeNamespaceTraversal(nullptr, ns) + name;
++    }
+     if (CurrentNameSpace() == ns) return name;
+     std::string prefix = GetRelativeNamespaceTraversal(CurrentNameSpace(), ns);
+     return prefix + name;
+   }
+ 
++  // Returns the Rust module that --rust-extern-module gives for a schema, or
++  // nullptr if the schema has none or is the one the code is generated for.
++  const std::string* ExternModule(const std::string& file) const {
++    const auto& modules = parser_.opts.rust_extern_modules;
++    if (modules.empty() || file == parser_.file_being_parsed_) return nullptr;
++    const auto it = modules.find(PosixPath(AbsolutePath(file)));
++    return it == modules.end() ? nullptr : &it->second;
++  }
++
+   // Determine the relative namespace traversal needed to reference one
+   // namespace from another namespace. This is useful because it does not force
+   // the user to have a particular file layout. (If we output absolute
+@@ -667,13 +682,11 @@
+                NumToString(type.fixed_length) + "]";
+       }
+       case ftTable: {
+-        return WrapInNameSpace(type.struct_def->defined_namespace,
+-                               type.struct_def->name) +
++        return WrapInNameSpace(*type.struct_def, type.struct_def->name) +
+                "<'a>";
+       }
+       default: {
+-        return WrapInNameSpace(type.struct_def->defined_namespace,
+-                               type.struct_def->name);
++        return WrapInNameSpace(*type.struct_def, type.struct_def->name);
+       }
+     }
+   }
+@@ -1127,7 +1140,7 @@
+         auto ev = field.value.type.enum_def->FindByValue(field.value.constant);
+         if (!ev) return "Default::default()";  // Bitflags enum.
+         return WrapInNameSpace(
+-            field.value.type.enum_def->defined_namespace,
++            *field.value.type.enum_def,
+             namer_.EnumVariant(*field.value.type.enum_def, *ev));
+       }
+       case ftUnionValue: {
+@@ -1679,10 +1692,10 @@
+       }
+       code_.SetValue(
+           "U_ELEMENT_ENUM_TYPE",
+-          WrapInNameSpace(def.defined_namespace, namer_.EnumVariant(def, ev)));
++          WrapInNameSpace(def, namer_.EnumVariant(def, ev)));
+       code_.SetValue(
+           "U_ELEMENT_TABLE_TYPE",
+-          WrapInNameSpace(ev.union_type.struct_def->defined_namespace,
++          WrapInNameSpace(*ev.union_type.struct_def,
+                           ev.union_type.struct_def->name));
+       code_.SetValue("U_ELEMENT_NAME", namer_.Function(ev.name));
+       cb(ev);
+@@ -3123,9 +3136,17 @@
+     // with users who include! generated files.
+     // See: https://github.com/google/flatbuffers/issues/6261
+     if (!parser_.opts.generate_all) {
++      std::set<std::string> extern_names;
++      for (const auto& file : parser_.files_included_per_file_) {
++        for (const IncludedFile& included_file : file.second) {
++          if (ExternModule(included_file.filename)) {
++            extern_names.insert(included_file.schema_name);
++          }
++        }
++      }
+       for (auto it = parser_.included_files_.begin();
+            it != parser_.included_files_.end(); ++it) {
+-        if (it->second.empty()) continue;
++        if (it->second.empty() || extern_names.count(it->second)) continue;
+         auto noext = flatbuffers::StripExtension(it->second);
+         auto basename = flatbuffers::StripPath(noext);
+ 

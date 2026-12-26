@@ -3,7 +3,7 @@
 load("//core:rlocation.bzl", "rlocation_path")
 load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
 load(":deployment.bzl", "tool_deployment")
-load(":validate_octopus.bzl", "OCTOPUS_DEFAULT_REGISTRY_URL", "octopus_channel_error", "octopus_environment_error", "octopus_package_error", "octopus_package_id_error", "octopus_project_error", "octopus_registry_url_error", "octopus_space_error", "octopus_version_error")
+load(":validate_octopus.bzl", "octopus_channel_error", "octopus_environment_error", "octopus_package_error", "octopus_package_id_error", "octopus_project_error", "octopus_registry_url_error", "octopus_space_error", "octopus_version_error")
 
 visibility("private")
 
@@ -51,7 +51,7 @@ _octopus_config = rule(
             mandatory = True,
         ),
         "registry_url": attr.string(
-            doc = "Default Octopus Server URL the deploy tool uses.",
+            doc = "Octopus Server URL the deploy tool uses unless OCTOPUS_URL is set.",
             mandatory = True,
         ),
         "package": attr.string(
@@ -75,7 +75,7 @@ _octopus_config = rule(
     },
 )
 
-def octopus_deploy(name, srcs, project, package = "", channel = "Default", version = "", deploy_to = [], space = "", registry_url = OCTOPUS_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def octopus_deploy(name, srcs, project, registry_url, package = "", channel = "Default", version = "", deploy_to = [], space = "", build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes one `<package>.<version>.tar.gz` archive as a local-first Octopus deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     project_error = octopus_project_error(project)

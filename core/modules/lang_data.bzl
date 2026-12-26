@@ -6,22 +6,29 @@ _STARLARK_KEYS = [
     "limits",
     "platforms",
     "quality",
+    "rule_files",
     "setup",
     "title",
     "toolchains",
+    "tools",
     "unmanaged_lockfiles",
     "unsupported",
 ]
 
-_CORE_FAMILY_KEYS = ["classes", "defaults", "file_extensions"]
+_CORE_FAMILY_KEYS = ["classes", "defaults", "file_extensions", "file_names"]
 
 _LANGS_VISIBILITY = [
     "@rules_dx//ansible/...",
-    "@rules_dx//config/tests",
+    "@rules_dx//avro/...",
+    "@rules_dx//cc/private/quality",
+    "@rules_dx//config/...",
     "@rules_dx//core/...",
+    "@rules_dx//fortran/private/quality",
+    "@rules_dx//gazelle",
     "@rules_dx//haskell/...",
     "@rules_dx//julia/...",
     "@rules_dx//ocaml/...",
+    "@rules_dx//perl/...",
     "@rules_dx//ruby/...",
     "@rules_dx//tools/...",
 ]
@@ -32,10 +39,7 @@ def with_defaults(manifest):
     quality = manifest.get("quality")
     docs = manifest.get("docs")
     if docs != None:
-        docs_defaults = {"aspects": ["real_{}_docs_aspect".format(manifest["name"])]}
-        if quality != None and "file_extensions" in quality:
-            docs_defaults["file_extensions"] = quality["file_extensions"]
-        filled["docs"] = docs_defaults | docs
+        filled["docs"] = {"aspects": ["real_{}_docs_aspect".format(manifest["name"])]} | docs
     if quality != None:
         family = quality.get("family", manifest["name"])
         filled_quality = {"classes": [family]} | quality
@@ -89,6 +93,19 @@ def core_families(core):
         if "family" in row
     }
 
+def lock_files(manifests):
+    """Returns the sorted names and patterns of every lock file that a manifest names."""
+    found = {}
+    for manifest in manifests.values():
+        for hub in manifest.get("setup", {}).get("hubs", []):
+            for key in ["lock", "state"]:
+                if hub.get(key) != None:
+                    found[hub[key]] = True
+        for key in ["lockfiles", "unmanaged_lockfiles"]:
+            for lock in manifest.get(key, []):
+                found[lock] = True
+    return sorted(found)
+
 def _rows(name, rows):
     ordered = json.decode(json.encode(rows))
     return "{} = {{\n{}}}\n".format(name, "".join(["    {}: {},\n".format(repr(key), repr(row)) for key, row in ordered.items()]))
@@ -101,4 +118,5 @@ def langs_bzl(languages, families, non_languages):
         _rows("LANGS", starlark_langs(languages)),
         _rows("CORE_FAMILIES", families),
         _rows("NON_LANGUAGES", starlark_langs(non_languages)),
+        "LOCK_FILES = {}\n".format(json.encode_indent(lock_files(languages), indent = "    ")),
     ])

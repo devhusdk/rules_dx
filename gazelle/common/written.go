@@ -121,6 +121,42 @@ func addItems(expr build.Expr, added []build.Expr) (build.Expr, bool) {
 	return expr, false
 }
 
+func dropItems(expr build.Expr, drop func(build.Expr) bool) build.Expr {
+	switch e := expr.(type) {
+	case *build.ListExpr:
+		kept := slices.DeleteFunc(slices.Clone(e.List), drop)
+		if len(kept) == len(e.List) {
+			return e
+		}
+		if len(kept) == 0 {
+			return nil
+		}
+		list := *e
+		list.List = kept
+		return &list
+	case *build.ParenExpr:
+		paren := *e
+		if paren.X = dropItems(e.X, drop); paren.X == nil {
+			return nil
+		}
+		return &paren
+	case *build.BinaryExpr:
+		if e.Op != "+" {
+			break
+		}
+		sum := *e
+		sum.X, sum.Y = dropItems(e.X, drop), dropItems(e.Y, drop)
+		if sum.X == nil {
+			return sum.Y
+		}
+		if sum.Y == nil {
+			return sum.X
+		}
+		return &sum
+	}
+	return expr
+}
+
 func NoticeUnread(from label.Label, attr string, unread []build.Expr, missing []string) {
 	if len(unread) == 0 || len(missing) == 0 {
 		return

@@ -1,0 +1,4 @@
+filegroup(
+    name = "taken",
+    srcs = ["notes.txt"],
+)

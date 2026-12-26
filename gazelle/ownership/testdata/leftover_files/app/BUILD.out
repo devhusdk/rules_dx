@@ -1,0 +1,62 @@
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "shell_library", "starlark_library", "toml_library", "yaml_library")
+
+npm_link_all_packages(name = "node_modules")
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "one.json",
+        "one.schema.json",
+        "sub/data.json",
+        "sub/two.schema.json",
+    ],
+    schemas = [
+        "one.schema.json",
+        "sub/two.schema.json",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = [
+        "README.md",
+        "sub/deep/notes.md",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+shell_library(
+    name = "shell_files",
+    srcs = [
+        "run",
+        "sub/run.sh",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "sub/defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["sub/conf.toml"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [".github/workflows/ci.yaml"],
+    schemas = [
+        "one.schema.json",
+        "sub/two.schema.json",
+    ],
+    visibility = ["//visibility:public"],
+)

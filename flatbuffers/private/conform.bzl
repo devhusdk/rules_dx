@@ -3,7 +3,8 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:stage.bzl", "schema_root")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
+load(":defs.bzl", "resolve_root")
+load(":providers.bzl", "FlatBuffersInfo")
 
 visibility(["//flatbuffers", "//flatbuffers/tests"])
 

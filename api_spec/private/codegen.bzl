@@ -7,7 +7,7 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers")
 load("//core/testing:providers.bzl", "display_label")
-load(":defs.bzl", "ApiSpecInfo")
+load(":providers.bzl", "ApiSpecInfo")
 
 visibility(["//api_spec"])
 

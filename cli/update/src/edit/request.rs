@@ -213,8 +213,6 @@ impl DepTarget {
     pub fn refresh_command(&self) -> String {
         if self.is_configured_bazel() {
             "bazel mod deps".to_owned()
-        } else if self.is_configured_ruby() {
-            "bazel run @rules_dx//ruby/private/tools/lock".to_owned()
         } else {
             format!("dx update --apply {}", self.refresh_selector())
         }

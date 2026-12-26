@@ -215,6 +215,17 @@ impl Resolver {
 
     #[must_use]
     #[inline]
+    pub fn env(&self) -> (&'static str, &Path) {
+        let name = if self.directory {
+            "RUNFILES_DIR"
+        } else {
+            "RUNFILES_MANIFEST_FILE"
+        };
+        (name, &self.source)
+    }
+
+    #[must_use]
+    #[inline]
     pub fn source(&self) -> &Path {
         &self.source
     }

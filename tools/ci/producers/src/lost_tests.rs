@@ -19,9 +19,9 @@ struct Entry {
     cases_total: Option<u64>,
     #[serde(default)]
     configuration: String,
-    outcome: String,
     #[serde(default)]
     shard: u32,
+    status: String,
     target: String,
 }
 
@@ -98,7 +98,7 @@ fn read_tests(dir: &Path) -> Result<Tests, String> {
         let mut in_report: BTreeMap<String, String> = BTreeMap::new();
         for entry in report.results {
             let ran = matches!(
-                entry.outcome.as_str(),
+                entry.status.as_str(),
                 "passed" | "passed_after_retry" | "failed" | "timeout" | "no_cases"
             );
             let test = tests.entry(entry.target.clone()).or_default();
@@ -121,7 +121,7 @@ fn read_tests(dir: &Path) -> Result<Tests, String> {
                     .and_modify(|most| *most = executed.max(*most))
                     .or_insert(executed);
             }
-            test.outcome = entry.outcome;
+            test.outcome = entry.status;
         }
     }
     if ran(&tests) == 0 {
@@ -211,11 +211,11 @@ mod tests {
     }
 
     fn unrun(target: &str, outcome: &str) -> Value {
-        json!({"target": target, "outcome": outcome, "configuration": "plain"})
+        json!({"target": target, "status": outcome, "configuration": "plain"})
     }
 
     fn skipped(target: &str, configuration: &str) -> Value {
-        json!({"target": target, "outcome": "skipped", "configuration": configuration})
+        json!({"target": target, "status": "skipped", "configuration": configuration})
     }
 
     fn passed(target: &str, cases: u64) -> Value {
@@ -225,7 +225,7 @@ mod tests {
     fn ran(target: &str, outcome: &str, configuration: &str, shard: u32, cases: u64) -> Value {
         json!({
             "target": target,
-            "outcome": outcome,
+            "status": outcome,
             "configuration": configuration,
             "shard": shard,
             "cases_total": cases,
@@ -448,7 +448,7 @@ mod tests {
                     vec![unrun("//a:t", "filtered"), passed("//a:u", 1)],
                     vec![
                         ran("//a:t", "passed", "coverage", 1, 1),
-                        json!({"target": "//a:u", "outcome": "filtered", "configuration": "coverage"}),
+                        json!({"target": "//a:u", "status": "filtered", "configuration": "coverage"}),
                     ],
                 ],
                 after: vec![vec![
@@ -468,18 +468,18 @@ mod tests {
             (
                 "incomplete",
                 Some(
-                    r#"{"complete":false,"results":[{"target":"//a:t","outcome":"passed","cases_total":1}]}"#,
+                    r#"{"complete":false,"results":[{"target":"//a:t","status":"passed","cases_total":1}]}"#,
                 ),
                 "is incomplete",
             ),
             (
                 "nothing ran",
-                Some(r#"{"complete":true,"results":[{"target":"//a:t","outcome":"skipped"}]}"#),
+                Some(r#"{"complete":true,"results":[{"target":"//a:t","status":"skipped"}]}"#),
                 "has no results of a test that ran",
             ),
             (
                 "passed without a case count",
-                Some(r#"{"complete":true,"results":[{"target":"//a:t","outcome":"passed"}]}"#),
+                Some(r#"{"complete":true,"results":[{"target":"//a:t","status":"passed"}]}"#),
                 "does not say how many cases //a:t ran",
             ),
         ];

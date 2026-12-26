@@ -29,7 +29,7 @@ def elixir_app_kwargs(kwargs, srcs):
 
 def elixir_kwargs(kwargs):
     """Returns kwargs with the Elixir platform guard appended."""
-    return dx_language_kwargs(kwargs, [], ELIXIR_COMPATIBLE_WITH)
+    return dx_language_kwargs(kwargs, ELIXIR_COMPATIBLE_WITH)
 
 COVER_LOAD = "if path = System.get_env(~s(DX_ELIXIR_COVER_SCRIPT)), do: Code.require_file(path, System.fetch_env!(~s(TEST_SRCDIR)))"
 

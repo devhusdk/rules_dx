@@ -3,6 +3,7 @@
 mod tests;
 use crate::group_lines;
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_error::DxError;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{Env, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
@@ -19,9 +20,9 @@ pub(crate) fn read(
     events: &dx_bep::OutputEvents,
     foreign: &dx_bep::Foreign,
     workspace: &Path,
-) -> Unrecognized {
+) -> Result<Unrecognized, DxError> {
     let mut found = Unrecognized::new();
-    let lines = group_lines(events, UNRECOGNIZED_OUTPUT_GROUP, foreign, workspace);
+    let lines = group_lines(events, UNRECOGNIZED_OUTPUT_GROUP, foreign, workspace)?;
     for (kind, path) in lines
         .values()
         .flatten()
@@ -32,7 +33,7 @@ pub(crate) fn read(
             .or_default()
             .insert(path.to_owned());
     }
-    found
+    Ok(found)
 }
 
 pub(crate) fn unnamed(

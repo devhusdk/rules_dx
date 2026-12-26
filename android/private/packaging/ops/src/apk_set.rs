@@ -35,6 +35,7 @@ fn rejected(ran: &Captured, spec: &Path, aab: &Path, what: &str) -> Failure {
 pub(crate) fn run(args: &[String]) -> Outcome {
     let [
         bundletool_arg,
+        aapt2_arg,
         aab_arg,
         spec_arg,
         keystore_arg,
@@ -43,11 +44,12 @@ pub(crate) fn run(args: &[String]) -> Outcome {
     ] = args
     else {
         return Err(usage(
-            "usage: apk-set <bundletool> <aab> <device_spec.json> <keystore> <out.apks> <out_dir>",
+            "usage: apk-set <bundletool> <aapt2> <aab> <device_spec.json> <keystore> <out.apks> <out_dir>",
         ));
     };
-    let [bundletool, aab, spec, keystore, apks, out_dir] = [
+    let [bundletool, aapt2, aab, spec, keystore, apks, out_dir] = [
         bundletool_arg,
+        aapt2_arg,
         aab_arg,
         spec_arg,
         keystore_arg,
@@ -57,6 +59,7 @@ pub(crate) fn run(args: &[String]) -> Outcome {
     .map(PathBuf::from);
     for (path, what) in [
         (&bundletool, "bundletool"),
+        (&aapt2, "aapt2"),
         (&aab, "app bundle"),
         (&spec, "device spec"),
         (&keystore, "debug keystore"),
@@ -72,6 +75,7 @@ pub(crate) fn run(args: &[String]) -> Outcome {
         Command::new(&bundletool)
             .arg(&tmp)
             .arg("build-apks")
+            .arg(format!("--aapt2={}", aapt2.display()))
             .arg(format!("--bundle={}", aab.display()))
             .arg(format!("--device-spec={}", spec.display()))
             .arg(format!("--ks={}", keystore.display()))

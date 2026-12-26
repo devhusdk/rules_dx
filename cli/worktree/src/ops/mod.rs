@@ -11,7 +11,8 @@ mod sweep;
 mod trash;
 
 use super::WorktreeError;
-use super::git;
+use super::git::{self, Checkout};
+use dx_atomic_fs::lease::ExclusiveLease;
 use dx_error::notice::NoticeCode;
 
 use super::host::{Download, OutputBase, Server};
@@ -594,6 +595,20 @@ enum Missed {
 impl From<WorktreeError> for Missed {
     fn from(error: WorktreeError) -> Self {
         Self::Failed(error)
+    }
+}
+
+pub(crate) struct Locked {
+    pub checkouts: Option<Vec<Checkout>>,
+    pub lock: ExclusiveLease,
+}
+
+impl From<ExclusiveLease> for Locked {
+    fn from(lock: ExclusiveLease) -> Self {
+        Self {
+            checkouts: None,
+            lock,
+        }
     }
 }
 

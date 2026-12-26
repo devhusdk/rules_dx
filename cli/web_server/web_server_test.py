@@ -1,5 +1,6 @@
 """Tests request resolution for the staged web server."""
 
+import contextlib
 import http.client
 import ipaddress
 import re
@@ -7,11 +8,13 @@ import socket
 import subprocess
 import sys
 import threading
+import uuid
 from pathlib import Path
 
 import pytest
 import web_server
 
+MARKER_FILE = "marker.txt"
 NOT_FOUND = http.HTTPStatus.NOT_FOUND
 UNSPECIFIED_IPV4 = str(ipaddress.IPv4Address(0))
 USAGE_EXIT_CODE = 2
@@ -120,14 +123,12 @@ def _launch(root: str, host: str, stderr: int | None) -> subprocess.Popen[str]:
     )
 
 
-def _request(host: str, port: int, method: str) -> tuple[int, bytes]:
+def _request(host: str, port: int, method: str, target: str = "/") -> tuple[int, bytes]:
     """Return the status and body of one request to the server."""
-    conn = http.client.HTTPConnection(host, port)
-    conn.request(method, "/")
-    response = conn.getresponse()
-    body = response.read()
-    conn.close()
-    return response.status, body
+    with contextlib.closing(http.client.HTTPConnection(host, port)) as conn:
+        conn.request(method, target)
+        response = conn.getresponse()
+        return response.status, response.read()
 
 
 def _stop(process: subprocess.Popen[str]) -> None:
@@ -146,34 +147,15 @@ def _ready_line(process: subprocess.Popen[str]) -> str:
     return process.stdout.readline()
 
 
-def _listening_inodes(port: int) -> set[str] | None:
-    """Return the socket inodes listening on the port, or None without procfs."""
-    inodes: set[str] = set()
-    tables = [
-        table
-        for table in (Path("/proc/net/tcp"), Path("/proc/net/tcp6"))
-        if table.exists()
-    ]
-    if not tables:
-        return None
-    for table in tables:
-        with table.open(encoding="utf-8") as rows:
-            next(rows, None)
-            for row in rows:
-                fields = row.split()
-                local, state, inode = fields[1], fields[3], fields[9]
-                if state == "0A" and int(local.rsplit(":", 1)[1], 16) == port:
-                    inodes.add(inode)
-    return inodes
-
-
-def _assert_port_released(listener: set[str] | None, port: int) -> None:
-    """Assert the sockets that listened on the port are gone."""
-    if listener is None:
-        return
-    remaining = _listening_inodes(port)
-    assert remaining is not None
-    assert not listener & remaining
+def _serves_marker(host: str, port: int, marker: str) -> bool:
+    """Return whether the port serves this test's marker file."""
+    try:
+        return _request(host, port, "GET", f"/{MARKER_FILE}") == (
+            http.HTTPStatus.OK,
+            marker.encode(),
+        )
+    except (ConnectionError, http.client.HTTPException):
+        return False
 
 
 def _resolved(root: str, target: str) -> str:
@@ -190,6 +172,8 @@ class TestWebServer:
     def _staged(self, tmp_path: Path) -> None:
         """Stage a served root in a temporary directory."""
         self.tmp_path, self.root = stage(tmp_path)
+        self.marker = uuid.uuid4().hex
+        (Path(self.root) / MARKER_FILE).write_text(self.marker, encoding="utf-8")
 
     def test_serves_declared_files(self) -> None:
         """Check serves declared files."""
@@ -283,14 +267,13 @@ class TestWebServer:
             assert match, ready
             port = int(match.group(1))
             assert port != 0
-            listener = _listening_inodes(port)
-            assert listener != set()
+            assert _serves_marker("::1", port, self.marker)
             assert _request("::1", port, "GET") == (200, b"home")
             assert _request("::1", port, "HEAD") == (200, b"")
         finally:
             _stop(process)
         assert process.returncode is not None
-        _assert_port_released(listener, port)
+        assert not _serves_marker("::1", port, self.marker)
 
     def test_launch_serves_on_ipv4_loopback(self) -> None:
         """Check launch serves on ipv4 loopback."""
@@ -302,13 +285,12 @@ class TestWebServer:
             )
             assert match, ready
             port = int(match.group(1))
-            listener = _listening_inodes(port)
-            assert listener != set()
+            assert _serves_marker("127.0.0.1", port, self.marker)
             assert _request("127.0.0.1", port, "GET") == (200, b"home")
         finally:
             _stop(process)
         assert process.returncode is not None
-        _assert_port_released(listener, port)
+        assert not _serves_marker("127.0.0.1", port, self.marker)
 
     def test_is_loopback(self) -> None:
         """Check is loopback."""

@@ -5,7 +5,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("//core:canonical.bzl", "strip_canonical")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
-load("//rust/private/toolchain:bindings.bzl", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
+load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUSTFMT_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 visibility(["//rust/tests/fixtures/hello"])
 
@@ -13,7 +13,7 @@ _CARGO_TOOLCHAIN_TYPE = "@rules_rust//cargo:toolchain_type"
 
 _TOOLS = {
     "cargo": _CARGO_TOOLCHAIN_TYPE,
-    "clippy_driver": RUST_TOOLCHAIN_TYPE,
+    "clippy_driver": CLIPPY_TOOLCHAIN_TYPE,
     "rustc": RUST_TOOLCHAIN_TYPE,
     "rustfmt": RUSTFMT_TOOLCHAIN_TYPE,
 }

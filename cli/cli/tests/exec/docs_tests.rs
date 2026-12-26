@@ -8,7 +8,7 @@ use dx_plan::args;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
 use dx_process::{ChildStatus, Runner};
-use dx_testing::cli::{plan_summaries, stderr_diagnostics, strings};
+use dx_testing::cli::{graph_rule_from, plan_summaries, stderr_diagnostics, strings};
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -289,6 +289,41 @@ fn docs_dir_scope_is_its_tree() {
 }
 
 #[test]
+fn docs_aspects_follow_the_rules_in_scope_and_not_the_files() {
+    let harness = Harness::new("docs-languages");
+    harness.write_source("stray.rs", "");
+    let rule = |name, key| graph_rule_from(name, &format!("@@{key}"), &[]);
+    harness.query.stand_rules(
+        0,
+        &[
+            rule("//:a", "rules_dx+//python/private:defs.bzl%py_library"),
+            rule("//:b", "rules_go+//go/private/rules:binary.bzl%go_binary"),
+        ],
+    );
+    let argv = docs_argv(&harness, &["docs", "--output=text"]);
+    let aspects = argv
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--aspects="))
+        .expect("aspects");
+    let folders: Vec<&str> = aspects
+        .split(',')
+        .filter_map(|label| label.strip_prefix("@rules_dx//tools/docs"))
+        .filter_map(|label| label.split(':').next())
+        .collect();
+    assert_eq!(folders, ["", "/go", "/python"], "{aspects}");
+}
+
+#[test]
+fn docs_stop_when_the_graph_cannot_be_read() {
+    let harness = Harness::new("docs-graph");
+    harness.query.stand_rules(1, &[]);
+    let (code, out, err) = harness.run(&["docs", "--output=text"]);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(harness.build_argv.borrow().is_empty());
+    assert_eq!(stderr_diagnostics(&err).len(), 1, "{err}");
+}
+
+#[test]
 fn docs_file_scope_is_its_owning_rule() {
     let harness = Harness::new("docs-file-scope");
     harness.write_source("a/BUILD.bazel", "");
@@ -452,6 +487,7 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     assert_eq!(event_kinds(&events), ["error", "command_finished"], "{out}");
 
     let harness_3 = Harness::new("docs-resolve-launch");
+    harness_3.query.cannot_start.set(true);
     fs::create_dir_all(harness_3.workspace.join("docs")).expect("docs dir");
     fs::write(harness_3.workspace.join("docs/page.md"), "# page\n").expect("page");
     fs::write(harness_3.workspace.join("docs/BUILD.bazel"), "").expect("build");
@@ -537,7 +573,7 @@ fn docs_full_disk_is_disk_full_not_bazel_failed() {
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], serde_json::json!("disk_full"), "{out}");
     assert_eq!(errors[0]["cause"], serde_json::json!("host"), "{out}");
-    assert_eq!(errors[0]["status"], serde_json::json!(36i32), "{out}");
+    assert_eq!(errors[0]["exit_code"], serde_json::json!(36i32), "{out}");
     assert_eq!(event_codes(&events), ["disk_low", "disk_full"], "{out}");
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(36i32), "{out}");
@@ -553,7 +589,7 @@ fn docs_bazel_failure_names_unit_and_pin() {
     let error = event(&events, "error");
     assert_eq!(error["code"], serde_json::json!("bazel_failed"), "{out}");
     assert_eq!(error["cause"], serde_json::json!("bazel"), "{out}");
-    assert_eq!(error["status"], serde_json::json!(3i32), "{out}");
+    assert_eq!(error["exit_code"], serde_json::json!(3i32), "{out}");
     assert_eq!(error["phase"], serde_json::json!("execute"), "{out}");
     assert_eq!(
         error["message"], "Bazel docs build failed with exit 3 for //... (see stderr diagnostics)",

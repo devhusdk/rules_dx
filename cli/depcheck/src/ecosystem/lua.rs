@@ -7,9 +7,8 @@ use crate::{DepInfo, DepcheckError};
 use super::put;
 
 #[inline]
-pub fn parse_lua_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let text = strip_comments(&raw);
+pub fn parse_lua_manifest(raw: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    let text = strip_comments(raw);
     let table_re =
         Regex::new(r"\b(dependencies|build_dependencies|test_dependencies)\s*=\s*\{([^}]*)\}")
             .map_err(DepcheckError::ManifestRegex)?;

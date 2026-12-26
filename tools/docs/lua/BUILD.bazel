@@ -1,7 +1,7 @@
 # gazelle:ignore
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
@@ -9,7 +9,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
         "dx_ldoc_json.lua",
     ],
     visibility = VIS_TOOLS,
@@ -24,17 +23,16 @@ cc_binary(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "aspect.bzl",
         "defs.bzl",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = ["BUILD.bazel"] + glob(["*.bzl"]),
 )

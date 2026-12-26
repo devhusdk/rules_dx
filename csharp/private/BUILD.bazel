@@ -7,13 +7,13 @@ package(default_visibility = ["//csharp:__subpackages__"])
 
 exports_files([
     "BenchMain.cs",
-    "defs.bzl",
 ])
 
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "defs.bzl",
         "proto.bzl",
     ],

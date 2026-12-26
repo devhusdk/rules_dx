@@ -67,7 +67,6 @@ fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
         set: &set,
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &closure(),
     })
@@ -83,7 +82,6 @@ fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
             set: &set,
             selection: &Selection::Full,
             offline,
-            frozen: false,
             head: &no_head(),
             closure: &closure(),
         })
@@ -106,7 +104,6 @@ fn configured_uv_plans_apply_the_per_package_build_settings() {
         set: &set,
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &closure(),
     };
@@ -173,7 +170,6 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
             set: &set,
             selection: &Selection::Full,
             offline: false,
-            frozen: false,
             head: &no_head(),
             closure: &closure,
         })
@@ -188,7 +184,6 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
             set: &set,
             selection: &Selection::Full,
             offline: false,
-            frozen: false,
             head: &no_head(),
             closure: &closure,
         })
@@ -209,7 +204,7 @@ fn configured_bazel_lock_plans_a_nested_mod_deps() {
         Vec::new(),
         vec!["--output_base=/x".to_owned()],
     );
-    let plan = plan_configured_bazel_lock(&set, false, false, &head).expect("plan");
+    let plan = plan_configured_bazel_lock(&set, false, &head).expect("plan");
     assert_eq!(plan.dir, "tools");
     assert_eq!(
         plan.argv[plan.argv.len() - 3..],
@@ -223,7 +218,7 @@ fn configured_bazel_lock_plans_a_nested_mod_deps() {
 #[test]
 fn configured_bazel_lock_at_the_root_uses_the_head() {
     let set = bazel_set(".", "MODULE.bazel.lock");
-    let plan = plan_configured_bazel_lock(&set, false, false, &no_head()).expect("plan");
+    let plan = plan_configured_bazel_lock(&set, false, &no_head()).expect("plan");
     assert_eq!(plan.dir, ".");
     assert_eq!(
         plan.argv[plan.argv.len() - 3..],
@@ -232,19 +227,15 @@ fn configured_bazel_lock_at_the_root_uses_the_head() {
 }
 
 #[test]
-fn configured_bazel_lock_refuses_frozen_offline_and_foreign_locks() {
+fn configured_bazel_lock_refuses_offline_and_foreign_locks() {
     let set = bazel_set("tools", "tools/MODULE.bazel.lock");
     assert!(matches!(
-        plan_configured_bazel_lock(&set, false, true, &no_head()),
-        Err(BackendError::FrozenLocked { .. })
-    ));
-    assert!(matches!(
-        plan_configured_bazel_lock(&set, true, false, &no_head()),
+        plan_configured_bazel_lock(&set, true, &no_head()),
         Err(BackendError::OfflineRequired { .. })
     ));
     let foreign = bazel_set("tools", "other/MODULE.bazel.lock");
     assert!(matches!(
-        plan_configured_bazel_lock(&foreign, false, false, &no_head()),
+        plan_configured_bazel_lock(&foreign, false, &no_head()),
         Err(BackendError::Unsupported { .. })
     ));
 }
@@ -278,7 +269,6 @@ fn configured_bazel_selective_points_at_update() {
         set: &set,
         selection: &request,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &closure(),
     })
@@ -288,7 +278,6 @@ fn configured_bazel_selective_points_at_update() {
         set: &set,
         selection: &request,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &closure(),
     })
@@ -315,7 +304,6 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
         set: &set,
         selection: &Selection::Packages(vec!["anyio".to_owned()]),
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &closure(),
     })
@@ -330,7 +318,6 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
         set: &set,
         selection: &Selection::Packages(vec!["anyio".to_owned()]),
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &closure(),
     })
@@ -344,7 +331,6 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
         set: &set,
         selection: &Selection::Full,
         offline: true,
-        frozen: false,
         head: &no_head(),
         closure: &closure(),
     })
@@ -356,44 +342,6 @@ fn configured_uv_selective_and_offline_update_fail_closed() {
     assert_eq!(
         error_3.coded(),
         "offline_required: cannot update frontend without network (re-run without --offline once connected)"
-    );
-}
-
-#[test]
-fn frozen_configured_update_is_locked_while_check_passes_through() {
-    let set = configured_set("apps/frontend");
-    let error = plan_configured(&Request {
-        workspace: ws(),
-        set: &set,
-        selection: &Selection::Full,
-        offline: false,
-        frozen: true,
-        head: &no_head(),
-        closure: &closure(),
-    })
-    .expect_err("configured update frozen");
-    assert!(
-        matches!(error, BackendError::FrozenLocked { .. }),
-        "{error:?}"
-    );
-    assert_eq!(
-        error.coded(),
-        "frozen_locked: cannot change frontend resolution while frozen (re-run without --frozen to allow resolver changes)"
-    );
-    let scratch = uv_workspace("");
-    let checked = check_configured(&Request {
-        workspace: scratch.path(),
-        set: &set,
-        selection: &Selection::Full,
-        offline: false,
-        frozen: true,
-        head: &no_head(),
-        closure: &closure(),
-    })
-    .expect("configured check frozen");
-    assert!(
-        matches!(checked, CheckPlan::Run { .. }),
-        "uv lock --check verifies without resolving: {checked:?}"
     );
 }
 

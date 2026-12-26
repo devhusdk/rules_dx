@@ -5,8 +5,8 @@ use crate::{Error, checked, json};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Selection {
-    Path,
-    Repository(String),
+    Path(String),
+    Repository { url: String, version: String },
     Version(String),
 }
 
@@ -25,18 +25,23 @@ fn selection(name: &str, entry: &Value) -> Result<Selection, Error> {
     if let Some(version) = entry.as_str() {
         return Ok(Selection::Version(version.to_owned()));
     }
-    if entry.get("path").is_some_and(Value::is_string) {
-        return Ok(Selection::Path);
+    if let Some(path) = entry.get("path").and_then(Value::as_str) {
+        return Ok(Selection::Path(path.to_owned()));
     }
     let version = entry
         .get("version")
         .and_then(Value::as_str)
         .ok_or_else(|| Error::new(format!("no version for {name}")))?
         .to_owned();
-    Ok(if entry.get("repository").is_some() {
-        Selection::Repository(version)
-    } else {
-        Selection::Version(version)
+    Ok(match entry.get("repository") {
+        Some(repository) => Selection::Repository {
+            url: repository
+                .as_str()
+                .ok_or_else(|| Error::new(format!("no repository URL for {name}")))?
+                .to_owned(),
+            version,
+        },
+        None => Selection::Version(version),
     })
 }
 
@@ -60,9 +65,12 @@ mod tests {
                 ("branch".to_owned(), version("~master")),
                 (
                     "forked".to_owned(),
-                    Selection::Repository("0123abc".to_owned())
+                    Selection::Repository {
+                        url: "git+https://example.com/forked.git".to_owned(),
+                        version: "0123abc".to_owned(),
+                    }
                 ),
-                ("near".to_owned(), Selection::Path),
+                ("near".to_owned(), Selection::Path("../near".to_owned())),
                 ("object".to_owned(), version("1.0.0")),
                 ("plain".to_owned(), version("2.0.0")),
             ]))
@@ -79,6 +87,11 @@ mod tests {
             ("{\"versions\": []}", "missing versions", None),
             ("{\"versions\": {\"a\": 1}}", "no version for a", None),
             ("{\"versions\": {\"a\": {}}}", "no version for a", None),
+            (
+                "{\"versions\": {\"a\": {\"version\": \"1\", \"repository\": 1}}}",
+                "no repository URL for a",
+                None,
+            ),
             ("{\n<<<<<<< HEAD\n", "merge conflict marker on line 2", None),
         ] {
             let error = selections(text).expect_err(text);

@@ -1,0 +1,17 @@
+# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
+load("//flatbuffers:defs.bzl", "flatbuffers_library")
+
+package(default_visibility = ["//flatbuffers/tests:__subpackages__"])
+
+flatbuffers_library(
+    name = "track",
+    srcs = ["track.fbs"],
+    deps = ["//flatbuffers/tests:points"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

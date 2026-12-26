@@ -9,22 +9,17 @@ import (
 )
 
 const (
-	AppKind        = "erlang_app"
-	NifKind        = "erlang_nif"
-	TestAppKind    = "erlang_test_app"
-	OptsKind       = "erlang_erlc_opts"
-	BytecodeKind   = "erlang_bytecode"
-	EunitKind      = "erlang_eunit_test"
-	AppTarget      = "erlang_app"
-	RebarConfig    = common.RebarConfig
-	SrcDir         = "src"
-	IncludeDir     = "include"
-	NifDir         = "c_src"
-	TestDir        = "test"
-	TestAppTarget  = "test_erlang_app"
-	TestOptsTarget = "test_erlc_opts"
-	TestModules    = "test_modules"
-	languageName   = "erlang"
+	AppKind      = "erlang_app"
+	NifKind      = "erlang_nif"
+	TestKind     = "erlang_test"
+	RebarConfig  = common.RebarConfig
+	SrcDir       = "src"
+	IncludeDir   = "include"
+	NifDir       = "c_src"
+	TestDir      = "test"
+	appSuffix    = "_app"
+	testSuffix   = "_test"
+	languageName = "erlang"
 )
 
 var atomPattern = regexp.MustCompile(`^[a-z][A-Za-z0-9_@]*$`)
@@ -47,6 +42,10 @@ func IsEunitSource(src string) bool {
 	return common.IsLocalPath(src) && path.Dir(src) == TestDir && strings.HasSuffix(src, "_tests.erl")
 }
 
+func IsTestHeader(src string) bool {
+	return common.IsLocalPath(src) && strings.HasPrefix(src, TestDir+"/") && strings.HasSuffix(src, ".hrl")
+}
+
 func IsNifSource(src string) bool {
 	if !common.IsLocalPath(src) || !strings.HasPrefix(src, NifDir+"/") {
 		return false
@@ -56,6 +55,10 @@ func IsNifSource(src string) bool {
 		return true
 	}
 	return false
+}
+
+func isPlaced(src string) bool {
+	return common.HasExt(src, []string{".erl", ".hrl", ".xrl", ".yrl"}) || IsNifSource(src) || IsNifHeader(src)
 }
 
 func IsNifHeader(src string) bool {

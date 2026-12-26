@@ -15,11 +15,25 @@ type CrateRoots struct {
 	RootName  string
 	LibRoot   string
 	BinRoot   string
+	FoundBins []cargoRoot
 	TestRoots []string
 }
 
+func (r CrateRoots) all() []string {
+	var roots []string
+	for _, root := range []string{r.LibRoot, r.BinRoot} {
+		if root != "" {
+			roots = append(roots, root)
+		}
+	}
+	for _, bin := range r.FoundBins {
+		roots = append(roots, path.Join(r.Dir, bin.path))
+	}
+	return append(roots, r.TestRoots...)
+}
+
 func DiscoverCrateRoots(dir string, files []string) CrateRoots {
-	roots := CrateRoots{Dir: dir}
+	roots := CrateRoots{Dir: dir, FoundBins: rootsIn(dir, cargoRootDirs[binaryKind], files)}
 	join := func(elem ...string) string {
 		rel := path.Join(elem...)
 		if dir == "" || dir == "." {
@@ -47,7 +61,7 @@ func DiscoverCrateRoots(dir string, files []string) CrateRoots {
 }
 
 func (r CrateRoots) HasRoots() bool {
-	return r.LibRoot != "" || r.BinRoot != "" || len(r.TestRoots) > 0
+	return len(r.all()) > 0
 }
 
 type TestTarget struct {
@@ -55,17 +69,22 @@ type TestTarget struct {
 	Root string
 }
 
-type CrateShape struct {
-	Dir         string
-	Name        string
-	LibTarget   string
-	BinTarget   string
-	Tests       []TestTarget
-	LibUnitTest bool
-	BinUnitTest bool
+type BinaryTarget struct {
+	Name  string
+	Crate string
+	Test  string
+	Root  string
 }
 
-func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, error) {
+type CrateShape struct {
+	Dir       string
+	Name      string
+	LibTarget string
+	Binaries  []BinaryTarget
+	Tests     []TestTarget
+}
+
+func ShapeCrate(roots CrateRoots) (*CrateShape, error) {
 	if !roots.HasRoots() {
 		return &CrateShape{Dir: roots.Dir}, nil
 	}
@@ -75,7 +94,7 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 		nameSource = roots.RootName
 	}
 	name, err := common.Normalize(nameSource)
-	if err != nil {
+	if err != nil && (roots.LibRoot != "" || roots.BinRoot != "" || len(roots.TestRoots) > 0) {
 		if base == "" || base == "." {
 			return nil, fmt.Errorf("rust: crate at the workspace root has no usable name; set module(name) in MODULE.bazel or add %s: %w", common.ManifestName("cargo"), err)
 		}
@@ -91,12 +110,23 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 		claim(name, roots.LibRoot)
 	}
 	if roots.BinRoot != "" {
+		target := name
 		if roots.LibRoot != "" {
-			shape.BinTarget = common.BinaryName(name)
-		} else {
-			shape.BinTarget = name
+			target = common.BinaryName(name)
 		}
-		claim(shape.BinTarget, roots.BinRoot)
+		shape.Binaries = append(shape.Binaries, BinaryTarget{Name: target, Crate: name, Test: common.UnitTestName(target), Root: roots.BinRoot})
+	}
+	for _, bin := range roots.FoundBins {
+		found := cargoTarget{kind: binaryKind}
+		root := path.Join(roots.Dir, bin.path)
+		if nameErr := found.setName(bin.name); nameErr != nil {
+			return nil, fmt.Errorf("rust: binary root %s: %w", root, nameErr)
+		}
+		target := found.name
+		if target == shape.LibTarget {
+			target = common.BinaryName(target)
+		}
+		shape.Binaries = append(shape.Binaries, BinaryTarget{Name: target, Crate: found.crate(), Test: common.UnitTestName(common.BinaryName(found.name)), Root: root})
 	}
 	for _, root := range roots.TestRoots {
 		stem, normalizeErr := common.Normalize(strings.TrimSuffix(path.Base(root), ".rs"))
@@ -106,12 +136,6 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 		target := IntegrationTestName(stem)
 		shape.Tests = append(shape.Tests, TestTarget{Name: target, Root: root})
 		claim(target, root)
-	}
-	if libUnitTest && roots.LibRoot != "" {
-		shape.LibUnitTest = true
-	}
-	if binUnitTest && roots.BinRoot != "" {
-		shape.BinUnitTest = true
 	}
 	if checkErr := common.CheckClaims(nil, nil, claimants); checkErr != nil {
 		return nil, checkErr
@@ -124,8 +148,9 @@ func LoadCrate(root string, read func(string) ([]byte, error), exists func(strin
 }
 
 type crateSources struct {
-	read   func(string) ([]byte, error)
-	parsed map[string]parsedFile
+	untested bool
+	read     func(string) ([]byte, error)
+	parsed   map[string]parsedFile
 }
 
 type parsedFile struct {
@@ -180,7 +205,7 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 		facts.TestOnly = outerTest
 		facts.Parent, facts.ParentScope = parent, parentScope
 		if inheritedTest || facts.InnerCfgTest {
-			facts.HasCfgTest = true
+			facts.CfgTest = true
 			for i := range facts.Modules {
 				facts.Modules[i].CfgTest = true
 			}
@@ -208,6 +233,9 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 			}
 			switch len(found) {
 			case 0:
+				if s.untested && m.CfgTest {
+					continue
+				}
 				return fmt.Errorf("rust: %s: orphan module `%s` declared in %s: no %s; add the source or remove the declaration",
 					root, m.Name, file, strings.Join(candidates, " or "))
 			case 1:

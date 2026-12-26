@@ -86,6 +86,8 @@ fn git_command(root: &Path, sandbox: &Path, args: &[&str]) -> Command {
             "commit.gpgsign=false",
             "-c",
             "tag.gpgsign=false",
+            "-c",
+            "maintenance.auto=false",
         ])
         .args(args);
     cmd
@@ -93,8 +95,25 @@ fn git_command(root: &Path, sandbox: &Path, args: &[&str]) -> Command {
 
 #[inline]
 pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String> {
+    run(root, sandbox, args, None)
+}
+
+#[inline]
+pub fn git_with_input(
+    root: &Path,
+    sandbox: &Path,
+    args: &[&str],
+    input: &[u8],
+) -> Result<String, String> {
+    run(root, sandbox, args, Some(input))
+}
+
+fn run(root: &Path, sandbox: &Path, args: &[&str], input: Option<&[u8]>) -> Result<String, String> {
     let mut cmd = git_command(root, sandbox, args);
-    match capture::run_git_command(&mut cmd, dx_test_wait::time_left()) {
+    let result = capture::run_captured_with_input(&mut cmd, input, dx_test_wait::time_left())
+        .map_err(capture::GitError::from)
+        .and_then(|output| capture::git_stdout(output.code, output.stdout, output.stderr));
+    match result {
         Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).trim().to_owned()),
         Err(capture::GitError::Exit {
             code,
@@ -139,12 +158,20 @@ pub fn init_bare(path: &Path, sandbox: &Path) {
         sandbox,
         &["init", "--quiet", "--bare", "--initial-branch=main", &path],
     ));
+    stop_upkeep(Path::new(&*path), sandbox);
 }
 
 #[inline]
 pub fn init_branch(root: &Path, sandbox: &Path, branch: &str) {
     let initial = format!("--initial-branch={branch}");
     drop(git_ok(root, sandbox, &["init", "--quiet", &initial]));
+    stop_upkeep(root, sandbox);
+}
+
+// Why: after a commit, a fetch or a push Git starts a process that outlives the command and changes files in .git.
+fn stop_upkeep(repository: &Path, sandbox: &Path) {
+    let setting = ["config", "maintenance.auto", "false"];
+    drop(git_ok(repository, sandbox, &setting));
 }
 
 #[inline]
@@ -167,9 +194,9 @@ pub fn paths_with_attribute(
     paths: &[&str],
 ) -> Vec<String> {
     init_main(root, root);
-    let mut args = vec!["check-attr", "-z", attribute, "--"];
-    args.extend(paths);
-    let output = git_ok(root, root, &args);
+    let args = ["check-attr", "--stdin", "-z", attribute];
+    let output = git_with_input(root, root, &args, paths.join("\0").as_bytes())
+        .unwrap_or_else(|error| panic!("{error}"));
     let fields: Vec<&str> = output.split('\0').collect();
     fields
         .as_chunks::<3>()
@@ -263,6 +290,56 @@ mod tests {
     }
 
     #[test]
+    fn no_command_leaves_git_running_upkeep_in_a_repository() {
+        let sandbox = scratch("git-upkeep").unwrap();
+        let root = sandbox.path();
+        let trace = root.join("trace");
+        let ran = |mut cmd: Command| {
+            let _traced: &mut Command = cmd.env("GIT_TRACE2_EVENT", &trace);
+            drop(capture::run_git_command(&mut cmd, dx_test_wait::time_left()).unwrap());
+            let events = fs::read_to_string(&trace).unwrap();
+            fs::remove_file(&trace).unwrap();
+            events
+                .lines()
+                .filter(|event| event.contains(r#""event":"start""#))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        let outside_the_helper = |dir: &str, args: &[&str]| {
+            let mut cmd = Command::new(git_program());
+            let _args: &mut Command = isolate_git(&mut cmd, root)
+                .arg("-C")
+                .arg(root.join(dir))
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args);
+            cmd
+        };
+        let work = root.join("work");
+        fs::create_dir_all(&work).unwrap();
+        init_bare(&root.join("origin"), root);
+        init_main(&work, root);
+        let commit = ["commit", "-q", "--allow-empty", "-m", "x"];
+        let push = ["push", "--quiet", "../origin", "HEAD:main"];
+        drop(git_ok(&work, root, &commit));
+        drop(git_ok(&work, root, &push));
+        drop(git_ok(root, root, &["clone", "--quiet", "origin", "copy"]));
+        for cmd in [
+            outside_the_helper("work", &commit),
+            outside_the_helper("work", &push),
+            git_command(&root.join("copy"), root, &commit),
+        ] {
+            let started = ran(cmd);
+            assert_ne!(started, Vec::<String>::new());
+            assert!(
+                started
+                    .iter()
+                    .all(|event| !event.contains(r#""maintenance""#)),
+                "{started:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_repository_and_its_clone_hold_spaced_non_ascii_and_long_paths() {
         let sandbox = scratch("git-paths").unwrap();
         let root = sandbox.path().join("a b \u{e9} \u{65e5}\u{672c}");
@@ -298,6 +375,25 @@ mod tests {
         for name in names {
             assert_eq!(fs::read_to_string(copy.join(name)).unwrap(), name);
         }
+    }
+
+    #[test]
+    fn attributes_are_read_for_more_paths_than_a_command_line_holds() {
+        let sandbox = scratch("git-attributes").unwrap();
+        dx_testing::write(&sandbox.path().join(".gitattributes"), "*.lock mark\n");
+        let deep = "a-long-directory-name/".repeat(5);
+        let paths: Vec<String> = (0..70_000u32)
+            .map(|index| {
+                let kind = if index % 2 == 0 { "lock" } else { "txt" };
+                format!("{deep}{index}.{kind}")
+            })
+            .collect();
+        let asked: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let marked: Vec<&str> = asked.iter().copied().step_by(2).collect();
+        assert_eq!(
+            paths_with_attribute(sandbox.path(), "mark", "set", &asked),
+            marked
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
-load("@rules_dx//go:defs.bzl", "go_library", "go_test")
-
 # gazelle:resolve go github.com/google/go-cmp/cmp @com_github_google_go_cmp//cmp
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 
 go_library(
     name = "app",
@@ -16,8 +17,13 @@ go_library(
 
 go_test(
     name = "app_test",
-    size = "small",
     srcs = ["app_test.go"],
     embed = [":app"],
     deps = ["//b/lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

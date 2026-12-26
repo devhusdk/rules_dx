@@ -1,6 +1,7 @@
 """Builds the Apache Thrift compiler from the release tarball."""
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//core:cc_driver.bzl", "on_cl")
 load("@rules_dx//core:platform_key.bzl", "on_windows")
 load("@rules_java//java:java_library.bzl", "java_library")
 load("@rules_rust//rust:defs.bzl", "rust_library")
@@ -23,19 +24,27 @@ cc_binary(
             "compiler/cpp/src/thrift/logging.cc",
         ],
     ),
-    copts = on_windows(
-        ["/w"],
-        ["-w"],
-    ),
+    copts = ["-w"],
     includes = ["compiler/cpp/src"],
-    linkopts = on_windows(
+    visibility = ["//visibility:public"],
+    deps = on_windows(
+        [":windows_libraries"],
+        [],
+    ),
+)
+
+cc_library(
+    name = "windows_libraries",
+    linkopts = on_cl(
         [
             "ole32.lib",
             "uuid.lib",
         ],
-        [],
+        [
+            "-lole32",
+            "-luuid",
+        ],
     ),
-    visibility = ["//visibility:public"],
 )
 
 filegroup(
@@ -80,10 +89,7 @@ cc_library(
             "lib/cpp/src/thrift/qt/**",
         ],
     ) + [":cpp_config"],
-    copts = on_windows(
-        ["/w"],
-        ["-w"],
-    ),
+    copts = ["-w"],
     includes = [
         "cpp_config",
         "lib/cpp/src",

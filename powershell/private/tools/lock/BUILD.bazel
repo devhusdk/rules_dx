@@ -1,13 +1,64 @@
-# gazelle:ignore
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-load("//cli/lock:lock_tool.bzl", "lock_tool")
-
-lock_tool(
-    name = "powershell_lock",
-    test_files = {
-        "GOLDEN": "testdata/golden.lock.json",
-        "PESTER": "testdata/pester.nupkg",
-        "PSSA": "testdata/psscriptanalyzer.nupkg",
-    },
-    deps = ["//cli/families:dx_families"],
+rust_library(
+    name = "powershell_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "powershell_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = [
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+    ],
 )
+
+rust_binary(
+    name = "powershell_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":powershell_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "powershell_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/golden.lock.json",
+        "testdata/pester.nupkg",
+        "testdata/psscriptanalyzer.nupkg",
+    ],
+    env = {
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+        "PESTER": "$(rootpath testdata/pester.nupkg)",
+        "PSSA": "$(rootpath testdata/psscriptanalyzer.nupkg)",
+    },
+    tags = ["block-network"],
+    deps = [
+        ":powershell_lock_lib",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

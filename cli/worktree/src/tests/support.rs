@@ -815,15 +815,7 @@ pub(crate) fn build_template(root: &Path) {
     dx_test_git::init_bare(&origin, &origin);
     fs::create_dir_all(&main).expect("main dir");
     dx_test_git::init_main(&main, &main);
-    for (repo, hooks) in [
-        (&origin, origin.join("hooks")),
-        (&main, main.join(".git").join("hooks")),
-    ] {
-        drop(dx_test_git::git_ok(
-            repo,
-            repo,
-            &["config", "maintenance.auto", "false"],
-        ));
+    for hooks in [origin.join("hooks"), main.join(".git").join("hooks")] {
         if hooks.exists() {
             fs::remove_dir_all(&hooks).expect("drop sample hooks");
         }

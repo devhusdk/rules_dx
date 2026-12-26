@@ -22,7 +22,7 @@ load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_application"
 load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 load("@rules_dx//qt:defs.bzl", "qt_cc_binary")
 load("@rules_dx//swift:defs.bzl", "swift_library")
-load("@rules_dx//typescript:defs.bzl", "typescript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
 
 cc_binary(
     name = "hello",
@@ -43,6 +43,11 @@ qt_cc_binary(
 typescript_library(
     name = "shout",
     srcs = ["shout.ts"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
 )
 
 csharp_library(
@@ -75,8 +80,8 @@ flutter_application(
 
 flutter_android_app(
     name = "flutter_apk",
+    app_id = "dk.devhus.hostindependent",
     application = ":flutter_app",
-    application_id = "dk.devhus.hostindependent",
 )
 "#;
 

@@ -128,4 +128,4 @@ JSON streams `command_started`, one `status` event named `pin` (severity `info`,
 | `0` | Moved, or already current. |
 | `1` | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`, a `--registry` that is [not the repository's own](lock.md#registries), or no Bazel that matches `.bazelversion`. |
 | `2` | Usage error, including no `--to` when the registry cannot be reached. |
-| `3` | A file could not be read or written, or Bazel or the `--to` binary could not start. |
+| `36` | A file could not be read or written, or Bazel or the `--to` binary could not start. |

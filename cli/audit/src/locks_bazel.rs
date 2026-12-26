@@ -4,7 +4,7 @@ use dx_process::root_lock::ROOT_LOCK;
 
 use dx_module_bazel::{Call, MODULE_BAZEL, ModuleFile, Value, compare_module_versions};
 
-use crate::vuln::LockedPackage;
+use crate::vuln::{LockedPackage, PackageSource};
 
 pub const BAZEL_SET: &str = "bazel";
 
@@ -61,9 +61,16 @@ impl BazelInput {
     #[inline]
     pub fn locked(&self) -> LockedPackage {
         LockedPackage {
-            is_git: self.source == BazelSource::GitOverride,
-            is_private: self.source == BazelSource::LocalOverride,
             location: Some(self.provenance()),
+            source: match self.source {
+                BazelSource::GitOverride => PackageSource::Git(self.origin.clone()),
+                BazelSource::LocalOverride => PackageSource::Directory(self.origin.clone()),
+                BazelSource::ArchiveOverride
+                | BazelSource::Extension
+                | BazelSource::HttpArchive
+                | BazelSource::Registry
+                | BazelSource::RepoRule => PackageSource::Registry,
+            },
             ..LockedPackage::new(BAZEL_SET, self.name.clone(), self.version.clone())
         }
     }

@@ -1,6 +1,5 @@
 """Layer-2 full-matrix runner tests (snapshot workflow)."""
 
-load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:canonical.bzl", "is_canonical", "strip_canonical")
 load("//core:platform_key.bzl", "on_os", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
@@ -8,7 +7,7 @@ load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//core/quality/private:native_config_impl.bzl", "base_dirs", "native_config_scratch_rel", "staged_config_rel")
-load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_runtime_files", "rust_toolchain_toolchains", "rust_toolchain_tools")
+load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_file", "rust_toolchain_runtime_files", "rust_toolchain_toolchains")
 
 visibility(["//core/..."])
 
@@ -78,6 +77,7 @@ def _runner_matrix_test_impl(ctx):
             if at < 0:
                 fail("runner_matrix_test: staged sibling " + f.short_path + " has no '" + marker + "'")
             sibling_staged[directory + f.short_path[at + len(marker):]] = f
+    resolves = {f.short_path: f for f in ctx.files.resolves}
 
     tools = {}
     tool_runtime = depset()
@@ -86,8 +86,7 @@ def _runner_matrix_test_impl(ctx):
     if ctx.attr.rustfmt_from_toolchain:
         if "rustfmt" in tools:
             fail("runner_matrix_test: rustfmt_from_toolchain with an explicit rustfmt binary")
-        _clippy_driver, rustfmt = rust_toolchain_tools(ctx)
-        tools["rustfmt"] = rustfmt
+        tools["rustfmt"] = rust_toolchain_file(ctx, "rustfmt")
         tool_runtime = rust_toolchain_runtime_files(ctx, "rustfmt")
 
     tool_files = []
@@ -157,6 +156,7 @@ def _runner_matrix_test_impl(ctx):
 
     manifest_sources = [_mapping(ctx, ws_path, f) for ws_path, f in staged.items()]
     manifest_siblings = [_mapping(ctx, ws_path, f) for ws_path, f in sibling_staged.items()]
+    manifest_resolves = [_mapping(ctx, ws_path, f) for ws_path, f in resolves.items()]
 
     manifest_tools = {}
     for tool in tools.keys():
@@ -198,12 +198,6 @@ def _runner_matrix_test_impl(ctx):
         })
 
     launcher_env = []
-    for launcher in ["julia_format", "pydoclint", "psscriptanalyzer"]:
-        if launcher in tools:
-            launcher_env.append({"key": "RUNFILES_DIR", "tool": launcher, "value": "$TEST_SRCDIR"})
-    for i, name in enumerate(ctx.attr.tool_names):
-        if JavaInfo in ctx.attr.tool_binaries[i]:
-            launcher_env.append({"key": "RUNFILES_DIR", "tool": name, "value": "$TEST_SRCDIR"})
     for launcher in ["asciidoctor", "eslint", "gplint", "graphql_eslint", "prettier", "redocly", "remark", "stylelint"]:
         if launcher in tools:
             launcher_env.append({"key": "JS_BINARY__NO_CD_BINDIR", "tool": launcher, "value": "1"})
@@ -228,6 +222,7 @@ def _runner_matrix_test_impl(ctx):
         "producer": producer,
         "runner_failure": ctx.attr.runner_failure,
         "drop_messages": ctx.attr.drop_messages,
+        "resolves": manifest_resolves,
         "runner_key": rlocation_path(ctx, runner),
         "siblings": manifest_siblings,
         "sources": manifest_sources,
@@ -248,6 +243,7 @@ def _runner_matrix_test_impl(ctx):
             [harness, runner, printer, expected, manifest_file] +
             list(staged.values()) +
             list(sibling_staged.values()) +
+            list(resolves.values()) +
             list(tools.values()) +
             [_tool_executable(t) for t in ctx.attr.path_tool_binaries] +
             [f for (_tool, _rel, f) in tool_files] +
@@ -277,6 +273,7 @@ def _runner_matrix_test_impl(ctx):
     for target in (
         ctx.attr.srcs +
         ctx.attr.siblings +
+        ctx.attr.resolves +
         ctx.attr.staged_siblings.keys() +
         ctx.attr.tool_binaries +
         ctx.attr.path_tool_binaries +
@@ -296,13 +293,16 @@ def _runner_matrix_test_impl(ctx):
 _runner_matrix_test = rule(
     implementation = _runner_matrix_test_impl,
     test = True,
-    toolchains = rust_toolchain_toolchains(),
+    toolchains = rust_toolchain_toolchains(["rustfmt"]),
     attrs = {
         "srcs": attr.label_list(
             allow_files = True,
         ),
         "generated": attr.string_dict(),
         "siblings": attr.label_list(
+            allow_files = True,
+        ),
+        "resolves": attr.label_list(
             allow_files = True,
         ),
         "staged_siblings": attr.label_keyed_string_dict(
@@ -439,8 +439,8 @@ def compatible(flags):
     return on_os(linux, macos = ["@platforms//cpu:aarch64"] if macos_arm64 else linux, windows = windows)
 
 def matrix_case_platforms(case):
-    """Returns the platform ids one matrix case runs on, per PLATFORM_FLAGS."""
-    return ["linux_x86_64"] + [flag for flag in PLATFORM_FLAGS if case.get(flag, False)]
+    """Returns the platform ids one matrix case runs on, per PLATFORM_FLAGS and a `linux_x86_64` flag that defaults to True."""
+    return (["linux_x86_64"] if case.get("linux_x86_64", True) else []) + [flag for flag in PLATFORM_FLAGS if case.get(flag, False)]
 
 def matrix_case_size(case):
     """Returns the Bazel test size of one matrix case: its `size` key, else "small"."""
@@ -465,6 +465,7 @@ _FORWARDED_DEFAULTS = {
     "srcs": [],
     "generated": {},
     "siblings": [],
+    "resolves": [],
     "staged_siblings": {},
     "tool_names": [],
     "tool_binaries": [],

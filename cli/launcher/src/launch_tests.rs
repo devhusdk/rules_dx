@@ -1,6 +1,6 @@
 use crate::launch::{
     Item, Plan, arguments, child_env, command, descriptor_candidates, descriptor_keys,
-    descriptor_path, exec_path_copy, parse, plan, run, run_with, runfiles_env,
+    descriptor_path, exec_path_copy, parse, plan, run, run_with,
 };
 use core::slice;
 use dx_path_resolve::Resolver;
@@ -145,7 +145,7 @@ fn finds_the_exe_runfiles_for_an_extensionless_argv0() {
     fs::write(dir.join("app.launch"), "").unwrap();
     assert_eq!(descriptor_path(&dir.join("app")), dir.join("app.launch"));
     let resolver = Resolver::for_executable(&dir.join("app")).unwrap();
-    assert_eq!(runfiles_env(&resolver), ("RUNFILES_DIR", tree));
+    assert_eq!(resolver.env(), ("RUNFILES_DIR", tree.as_path()));
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn plans_from_a_runfiles_tree() {
     fs::write(main.join("x.phar"), "").unwrap();
     fs::write(main.join("t.php/vendor/autoload.php"), "").unwrap();
     let resolver = Resolver::for_executable(&dir.join("app.exe")).unwrap();
-    assert_eq!(runfiles_env(&resolver), ("RUNFILES_DIR", tree));
+    assert_eq!(resolver.env(), ("RUNFILES_DIR", tree.as_path()));
     let descriptor = parse(GOOD).unwrap();
 
     let none = plan(&resolver, &descriptor, &|_| None).unwrap();
@@ -302,10 +302,10 @@ fn plans_from_a_manifest_with_a_tree_artifact() {
     .unwrap();
     let resolver = Resolver::for_executable(&dir.join("app.exe")).unwrap();
     assert_eq!(
-        runfiles_env(&resolver),
+        resolver.env(),
         (
             "RUNFILES_MANIFEST_FILE",
-            dir.join("app.exe.runfiles_manifest")
+            dir.join("app.exe.runfiles_manifest").as_path()
         )
     );
     let planned = plan(&resolver, &parse(GOOD).unwrap(), &|_| None).unwrap();
@@ -393,13 +393,7 @@ fn command_removes_unset_names_and_sets_runfiles() {
         program: PathBuf::from("prog"),
     };
     let unset = ["QT_PLUGIN_PATH".to_owned()];
-    let built = command(
-        &plan,
-        &unset,
-        &[],
-        ("RUNFILES_DIR", PathBuf::from("/r")),
-        &[],
-    );
+    let built = command(&plan, &unset, &[], ("RUNFILES_DIR", Path::new("/r")), &[]);
     assert!(
         built
             .get_envs()
@@ -423,7 +417,7 @@ fn command_drops_the_other_runfiles_variables() {
             .get_envs()
             .any(|pair| pair == (OsStr::new(name), None::<&OsStr>))
     };
-    let tree = command(&plan, &[], &[], ("RUNFILES_DIR", PathBuf::from("/r")), &[]);
+    let tree = command(&plan, &[], &[], ("RUNFILES_DIR", Path::new("/r")), &[]);
     assert!(removed(&tree, "RUNFILES_MANIFEST_FILE"));
     assert!(removed(&tree, "RUNFILES_MANIFEST_ONLY"));
     assert!(!removed(&tree, "RUNFILES_DIR"));
@@ -431,7 +425,7 @@ fn command_drops_the_other_runfiles_variables() {
         &plan,
         &[],
         &[],
-        ("RUNFILES_MANIFEST_FILE", PathBuf::from("/m")),
+        ("RUNFILES_MANIFEST_FILE", Path::new("/m")),
         &[],
     );
     assert!(removed(&manifest, "RUNFILES_DIR"));
@@ -473,7 +467,7 @@ fn command_sets_descriptor_env() {
         program: PathBuf::from("prog"),
     };
     let env = [("MIX_HOME".to_owned(), "/h".to_owned())];
-    let built = command(&plan, &[], &env, ("RUNFILES_DIR", PathBuf::from("/r")), &[]);
+    let built = command(&plan, &[], &env, ("RUNFILES_DIR", Path::new("/r")), &[]);
     assert!(
         built
             .get_envs()
@@ -492,7 +486,7 @@ fn command_forwards_non_utf8_arguments() {
         &plan,
         &[],
         &[],
-        ("RUNFILES_DIR", PathBuf::from("/r")),
+        ("RUNFILES_DIR", Path::new("/r")),
         slice::from_ref(&raw),
     );
     assert_eq!(built.get_args().collect::<Vec<_>>(), [raw.as_os_str()]);

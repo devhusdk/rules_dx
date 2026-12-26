@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 
@@ -52,9 +52,18 @@ dx_web_app(
     deps = _DEPS,
 )
 
-real_source_target(
-    name = "corpus_sources",
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+)
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
 )

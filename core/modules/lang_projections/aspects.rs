@@ -1,4 +1,5 @@
 use crate::manifests::str_at;
+use crate::quality::rules_dx_label;
 use crate::registries::core_manifests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
@@ -138,12 +139,15 @@ pub(super) fn table_symbols(files: &BTreeSet<String>) -> Result<Loads, String> {
 fn family_members(files: &BTreeSet<String>) -> Result<String, String> {
     let members = files
         .iter()
-        .map(|label| table_prefix(label).map(|prefix| format!("{prefix}{MEMBER}")))
+        .map(|label| {
+            table_prefix(label)
+                .map(|prefix| format!("    \"{}\": {prefix}{MEMBER},\n", rules_dx_label(label)))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     if members.is_empty() {
         return Err(format!("no quality file exports {MEMBER}"));
     }
-    Ok(format!("_FAMILY_MEMBERS = [{}]\n", members.join(", ")))
+    Ok(format!("FAMILY_MEMBERS = {{\n{}}}\n", members.concat()))
 }
 
 pub(super) fn load_lines(loads: &Loads) -> String {

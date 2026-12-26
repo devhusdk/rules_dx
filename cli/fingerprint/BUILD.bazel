@@ -1,7 +1,6 @@
 load("@dx_crates//dx_fingerprint:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY")
 
@@ -13,8 +12,6 @@ rust_library(
         "src/finding.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_fingerprint",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -24,7 +21,6 @@ rust_library(
 
 rust_test(
     name = "dx_fingerprint_test",
-    size = "small",
     crate = ":dx_fingerprint",
     deps = all_crate_deps(
         normal = True,
@@ -40,15 +36,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files([
-    "src/lib.rs",
-])
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

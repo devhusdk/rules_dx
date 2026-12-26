@@ -1,0 +1,5 @@
+namespace dx.same.b;
+
+struct Size {
+  w: int;
+}

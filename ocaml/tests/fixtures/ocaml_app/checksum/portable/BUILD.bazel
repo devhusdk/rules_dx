@@ -1,5 +1,5 @@
 load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 _PUBLIC = ["//visibility:public"]
 
@@ -7,12 +7,11 @@ package(default_visibility = _PUBLIC)
 
 ocaml_module(
     name = "portable",
+    src = "checksum.ml",
     sig = "//ocaml/tests/fixtures/ocaml_app/checksum:checksum_sig",
-    struct = "checksum.ml",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

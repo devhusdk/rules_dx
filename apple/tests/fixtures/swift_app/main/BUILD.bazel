@@ -1,11 +1,6 @@
-# gazelle:ignore
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
+load("//core:defs.bzl", "starlark_library")
 load("//swift:defs.bzl", "swift_library")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 swift_library(
     name = "ledger_main",
@@ -18,4 +13,10 @@ swift_library(
         "//apple/tests/fixtures/swift_app:ledger_core",
         "//apple/tests/fixtures/swift_app:ledger_kit",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

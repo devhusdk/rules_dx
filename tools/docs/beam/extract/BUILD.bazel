@@ -1,12 +1,48 @@
-# gazelle:ignore
-
 load("@dx_crates//beam_extract:data.bzl", "all_crate_deps")
-load("//tools/docs/ir:extractor.bzl", "docs_extractor")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
-docs_extractor(
+rust_library(
     name = "dx_docs_beam_extract",
-    all_crate_deps = all_crate_deps,
+    srcs = ["src/lib.rs"],
+    visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
+    deps = all_crate_deps(normal = True) + ["//tools/docs/ir/ir:documentation_ir"],
 )
+
+rust_binary(
+    name = "beam_extract",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_docs_beam_extract",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+rust_test(
+    name = "dx_docs_beam_extract_test",
+    size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/lib_tests.rs",
+    ],
+    coverage_lib = ":dx_docs_beam_extract",
+    crate_name = "dx_docs_beam_extract",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/docs/ir/ir:documentation_ir"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

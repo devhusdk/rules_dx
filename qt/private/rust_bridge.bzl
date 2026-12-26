@@ -8,7 +8,7 @@ load(":text.bzl", "qt_package_path", "qt_relative", "qt_stem")
 
 visibility(["//qt/tests/fixtures/other"])
 
-_CXX_QT_FILES = Label("//qt/private/tools/rust:cxx_qt_runtime_files")
+_CXX_QT_FILES = Label("//qt/private/crates:cxx_qt_runtime_files")
 
 _NO_HOST_CLANG_FORMAT = {"CLANG_FORMAT_BINARY": ""}
 

@@ -8,6 +8,7 @@ use dx_error::code::ErrorCode;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use dx_process_core::capture::RunOptions;
+use dx_tool_sys::text::plain_stderr;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,8 @@ const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ResolveError {
+    #[error("{RESOLVE_CODE}: build of {label} failed: {detail}")]
+    BuildFailed { label: String, detail: String },
     #[error("{RESOLVE_CODE}: cquery for {label} failed: {detail}")]
     CqueryFailed { label: String, detail: String },
     #[error("{RESOLVE_CODE}: could not append {var} to {path}: {detail}")]
@@ -34,10 +37,6 @@ pub enum ResolveError {
     InfoFailed { key: String, detail: String },
     #[error("{RESOLVE_CODE}: resolved {path} for {label}, but no file is there")]
     MissingArtifact { label: String, path: String },
-    #[error(
-        "{RESOLVE_CODE}: resolved {path} for {label}, but no file is there; build {label} first"
-    )]
-    MissingOutput { label: String, path: String },
     #[error("{RESOLVE_CODE}: cquery for {label} produced no artifact path")]
     NoArtifact { label: String },
     #[error("{RESOLVE_CODE}: {detail}")]
@@ -50,17 +49,18 @@ impl From<ResolveError> for dx_error::DxError {
         let message = error.to_string();
         match error {
             ResolveError::Usage { .. } => Self::usage(message),
-            ResolveError::CqueryFailed { .. }
+            ResolveError::BuildFailed { .. }
+            | ResolveError::CqueryFailed { .. }
             | ResolveError::NoArtifact { .. }
             | ResolveError::InfoFailed { .. }
             | ResolveError::MissingArtifact { .. }
-            | ResolveError::MissingOutput { .. }
             | ResolveError::EnvWrite { .. } => Self::infra(message),
         }
     }
 }
 
 pub trait Bazel {
+    fn build(&self, label: &str, args: &[String]) -> Result<(), ResolveError>;
     fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError>;
     fn execution_root(&self) -> Result<String, ResolveError>;
     fn output_base(&self) -> Result<String, ResolveError>;
@@ -74,32 +74,22 @@ pub struct CommandBazel {
 
 impl Bazel for CommandBazel {
     #[inline]
-    fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
-        let mut command_line = vec![
-            "cquery".to_owned(),
-            "--output=files".to_owned(),
-            label.to_owned(),
-        ];
-        command_line.extend(args.iter().cloned());
-        let output = capture::run_captured_with(
-            Command::new(&self.bin)
-                .args(&command_line)
-                .current_dir(&self.dir),
-            None,
-            BAZEL_TIMEOUT,
-            RunOptions::default().with_foreground(),
-        )
-        .map_err(|error| ResolveError::CqueryFailed {
-            label: label.to_owned(),
-            detail: run_detail(&self.bin, &error),
-        })?;
-        if !output.success() {
-            return Err(ResolveError::CqueryFailed {
+    fn build(&self, label: &str, args: &[String]) -> Result<(), ResolveError> {
+        self.run(&["build", label], args)
+            .map(drop)
+            .map_err(|detail| ResolveError::BuildFailed {
                 label: label.to_owned(),
-                detail: exit_detail(output.code, &output.stderr),
-            });
-        }
-        Ok(output.stdout_text())
+                detail,
+            })
+    }
+
+    #[inline]
+    fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
+        self.run(&["cquery", "--output=files", label], args)
+            .map_err(|detail| ResolveError::CqueryFailed {
+                label: label.to_owned(),
+                detail,
+            })
     }
 
     #[inline]
@@ -119,23 +109,32 @@ impl CommandBazel {
             key: key.to_owned(),
             detail,
         };
+        let value = self
+            .run(&["info", key], &[])
+            .map_err(failed)?
+            .trim()
+            .to_owned();
+        if value.is_empty() {
+            return Err(failed(format!("bazel info {key} printed nothing")));
+        }
+        Ok(value)
+    }
+
+    fn run(&self, words: &[&str], args: &[String]) -> Result<String, String> {
         let output = capture::run_captured_with(
             Command::new(&self.bin)
-                .args(["info", key])
+                .args(words)
+                .args(args)
                 .current_dir(&self.dir),
             None,
             BAZEL_TIMEOUT,
             RunOptions::default().with_foreground(),
         )
-        .map_err(|error| failed(run_detail(&self.bin, &error)))?;
+        .map_err(|error| run_detail(&self.bin, &error))?;
         if !output.success() {
-            return Err(failed(exit_detail(output.code, &output.stderr)));
+            return Err(exit_detail(output.code, &output.stderr));
         }
-        let value = output.stdout_text().trim().to_owned();
-        if value.is_empty() {
-            return Err(failed(format!("bazel info {key} printed nothing")));
-        }
-        Ok(value)
+        Ok(output.stdout_text())
     }
 }
 
@@ -182,9 +181,9 @@ pub fn first_line(stderr: &[u8]) -> Option<String> {
 #[inline]
 pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
     let code = code.unwrap_or(-1i32);
-    let text = String::from_utf8_lossy(stderr);
+    let text = plain_stderr(stderr);
     let error = text.lines().find(|line| line.starts_with("ERROR: "));
-    match first_line(error.map_or(stderr, str::as_bytes)) {
+    match first_line(error.unwrap_or(&text).as_bytes()) {
         Some(line) => format!("exit {code}: {line}"),
         None => format!("exit {code}"),
     }
@@ -304,13 +303,12 @@ pub fn append_env_file(env_file: &Path, line: &str) -> io::Result<()> {
 pub fn resolve(
     bazel: &dyn Bazel,
     label: &str,
-    cquery_args: &[String],
+    bazel_args: &[String],
 ) -> Result<PathBuf, ResolveError> {
     validate_label(label)?;
-    let stdout = bazel.cquery_files(label, cquery_args)?;
+    let stdout = bazel.cquery_files(label, bazel_args)?;
     let rel = select_artifact(&stdout, label)?;
-    let external = rel.starts_with("external/");
-    let root = if external {
+    let root = if rel.starts_with("external/") {
         bazel.output_base()?
     } else {
         bazel.execution_root()?
@@ -321,19 +319,14 @@ pub fn resolve(
             detail: format!("artifact path {rel:?} is not relative to the Bazel root"),
         });
     }
+    let mut build_args = bazel_args.to_vec();
+    build_args.push(dx_process::DOWNLOAD_TOPLEVEL_FLAG.to_owned());
+    bazel.build(label, &build_args)?;
     let path = join_under(&root, &rel);
     if !path.is_file() {
-        let shown = path.display().to_string();
-        return Err(if external {
-            ResolveError::MissingArtifact {
-                label: label.to_owned(),
-                path: shown,
-            }
-        } else {
-            ResolveError::MissingOutput {
-                label: label.to_owned(),
-                path: shown,
-            }
+        return Err(ResolveError::MissingArtifact {
+            label: label.to_owned(),
+            path: path.display().to_string(),
         });
     }
     Ok(path)

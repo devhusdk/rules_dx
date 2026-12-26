@@ -15,7 +15,7 @@ _astro_library_forward = dx_framework_forward_rule("astro", ".astro")
 
 def astro_library(name, srcs, visibility = None, **kwargs):
     """Minimal wrapper over js_library for Astro components."""
-    dx_framework_library(name, srcs, _js_library, _astro_library_forward, visibility = visibility, **kwargs)
+    dx_framework_library(name, "astro", srcs, _js_library, _astro_library_forward, visibility = visibility, **kwargs)
 
 def astro_build(name, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, **kwargs):
     """Builds one Astro site into a bundled web app tree and an optional SSR tree."""
@@ -23,4 +23,4 @@ def astro_build(name, srcs, config, node_modules, package_json = None, public = 
 
 def astro_test(name, *, srcs, node_modules, data = None, **kwargs):
     """Runs jest over Astro components, compiled by the linked @astrojs/compiler-rs."""
-    dx_framework_test(name, srcs, _jest_config, ["@astrojs/compiler-rs", "astro"], node_modules, data = data, **kwargs)
+    dx_framework_test(name, "astro_test", srcs, _jest_config, ["@astrojs/compiler-rs", "astro"], node_modules, data = data, **kwargs)

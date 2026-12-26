@@ -1,0 +1,38 @@
+load("//core:defs.bzl", "starlark_library", "toml_library")
+# gazelle:ignore
+
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "crate_carrier",
+    srcs = ["src/lib.rs"],
+)
+
+alias(
+    name = "cxx",
+    actual = "@dx_crates//cxx",
+)
+
+alias(
+    name = "cxx_qt",
+    actual = "@dx_crates//cxx-qt",
+)
+
+alias(
+    name = "cxx_qt_runtime_files",
+    actual = "@dx_crates//cxx_qt_runtime_files",
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

@@ -1,12 +1,13 @@
-use super::{NPM_EXT, UV_EXT, found, two_uv};
+use super::{NPM_EXT, UV_EXT, discovered, found, two_uv};
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
-use crate::dependency_sets::validation::validate_package;
+use crate::dependency_sets::validation::{hub_set, validate_package};
 use crate::dependency_sets::{
     DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK,
     check_backend_settings, check_files, discover, discover_with_dirs, load, missing_opam_lock,
     unbuilt_cargo_packages,
 };
 use crate::{AdoptError, SourceTree, plan_pnpm_settings};
+use dx_error::Location;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -42,7 +43,6 @@ fn cargo_hubs_become_sets_with_the_workspace_manifest_first() {
     assert_eq!(set.ecosystem, Ecosystem::Cargo);
     assert_eq!(set.manifests, ["b/Cargo.toml", "b/a/Cargo.toml"]);
     assert_eq!(set.locks, ["b/Cargo.lock"]);
-    assert_eq!(set.scopes, ["b", "b/a"]);
     assert_eq!(set.repository.as_deref(), Some("dx_crates"));
     assert_eq!(ResolvedSet::of(set).dir, "b");
 }
@@ -476,7 +476,6 @@ fn maven_installs_with_a_lock_file_become_sets() {
     assert_eq!(set.ecosystem, Ecosystem::Maven);
     assert_eq!(set.manifests, ["third_party/libs.versions.toml"]);
     assert_eq!(set.locks, ["third_party/maven_install.json"]);
-    assert_eq!(set.scopes, ["third_party"]);
     assert_eq!(set.repository.as_deref(), Some("maven"));
 }
 
@@ -495,6 +494,29 @@ fn npm_translate_locks_become_sets() {
 }
 
 #[test]
+fn an_npm_hub_whose_lock_is_not_a_pnpm_lock_is_refused() {
+    for lock in ["yarn.lock", "package-lock.json", "web.yaml"] {
+        let module = format!(
+            "{NPM_EXT}npm.npm_translate_lock(name = \"web\", pnpm_lock = \"//apps/web:{lock}\")\n"
+        );
+        let error = discovered(&module, &[]).expect_err(lock);
+        assert_eq!(
+            error,
+            DependencySetsError::InvalidLock {
+                name: "web".to_owned(),
+                path: format!("apps/web/{lock}"),
+                want: Ecosystem::Npm.lockfile(),
+            }
+        );
+        assert_eq!(error.location(), Some(Location::new(MODULE_BAZEL)));
+        let message = error.to_string();
+        for part in ["\"web\"", lock, "`pnpm import`"] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+    }
+}
+
+#[test]
 fn uv_projects_are_named_by_hub_and_directory() {
     let module = format!(
         "{UV_EXT}uv.project(hub_name = \"pypi\", lock = \"//apps/api:uv.lock\", pyproject = \"//apps/api:pyproject.toml\")\nuv.project(hub_name = \"pypi\", lock = \"//:uv.lock\", pyproject = \"//:pyproject.toml\")\n"
@@ -505,7 +527,9 @@ fn uv_projects_are_named_by_hub_and_directory() {
     assert_eq!(api.ecosystem, Ecosystem::Uv);
     assert_eq!(api.manifests, ["apps/api/pyproject.toml"]);
     assert_eq!(api.locks, ["apps/api/uv.lock"]);
-    assert_eq!(registry.find("pypi").expect("root").scopes, ["."]);
+    let root = registry.find("pypi").expect("root");
+    assert_eq!(root.manifests, ["pyproject.toml"]);
+    assert_eq!(root.locks, ["uv.lock"]);
 }
 
 #[test]
@@ -539,6 +563,27 @@ fn opam_sets_name_the_files_beside_their_lock_whatever_the_lock_holds() {
             "{case}"
         );
         assert_eq!(check_opam_layout(&ResolvedSet::of(set)), Ok(()), "{case}");
+    }
+}
+
+#[test]
+fn an_opam_manifest_ends_in_lower_case_opam_after_a_name() {
+    for (file, valid) in [
+        ("app.opam", true),
+        ("app.OPAM", false),
+        (".opam", false),
+        ("app.opam.locked", false),
+    ] {
+        let manifest = format!("ocaml/app/{file}");
+        let set = hub_set("app_opam", Ecosystem::Opam, vec![manifest.clone()], vec![]);
+        match set {
+            Ok(set) => assert!(valid, "{file}: {set:?}"),
+            Err(DependencySetsError::InvalidManifest { path, .. }) => {
+                assert!(!valid, "{file}");
+                assert_eq!(path, manifest);
+            }
+            Err(error) => panic!("{file}: {error}"),
+        }
     }
 }
 
@@ -653,7 +698,7 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         .to_string();
     assert_eq!(
         unreadable,
-        "could not read hs/cabal.project.freeze: cannot read the line \"any.safe ==0.3.20\" on line 2"
+        "invalid hs/cabal.project.freeze: cannot read the line \"any.safe ==0.3.20\" on line 2"
     );
 }
 
@@ -758,7 +803,7 @@ fn cpan_layout_names_a_snapshot_it_cannot_read() {
         let error = check_backend_settings(scratch.path(), &set).expect_err(reason);
         let message = error.to_string();
         assert!(
-            message.contains(&format!("could not read {state_path}: {reason}")),
+            message.contains(&format!("invalid {state_path}: {reason}")),
             "{message}"
         );
     }
@@ -767,10 +812,22 @@ fn cpan_layout_names_a_snapshot_it_cannot_read() {
 #[test]
 fn luarocks_locks_become_luarocks_sets() {
     let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
-    let registry = found(module, &[]);
+    let registry = found(
+        module,
+        &[
+            ("lua/.rockspec", ""),
+            ("lua/app-1.0-1.rockspec", ""),
+            ("lua/app.rockspec.orig", ""),
+            ("lua/sub/other.rockspec", ""),
+            ("lua/tool-2.0-1.rockspec", ""),
+        ],
+    );
     let set = registry.find("rocks").expect("set");
     assert_eq!(set.ecosystem, Ecosystem::LuaRocks);
-    assert_eq!(set.manifests, ["lua/*.rockspec"]);
+    assert_eq!(
+        set.manifests,
+        ["lua/app-1.0-1.rockspec", "lua/tool-2.0-1.rockspec"]
+    );
     assert_eq!(set.locks, ["lua/luarocks.lock.json"]);
     check_backend_settings(Path::new("."), &ResolvedSet::of(set)).unwrap();
     assert_eq!(Ecosystem::parse("luarocks"), Some(Ecosystem::LuaRocks));
@@ -780,16 +837,35 @@ fn luarocks_locks_become_luarocks_sets() {
 }
 
 #[test]
-fn a_glob_manifest_is_present_when_a_file_matches_it() {
-    let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
-    let registry = found(module, &[]);
-    let set = ResolvedSet::of(registry.find("rocks").expect("set"));
-    let scratch = dx_test_scratch::tempdir("glob_manifest");
-    fs::create_dir_all(scratch.path().join("lua")).expect("dir");
-    let missing = check_files(scratch.path(), &set, false).expect_err("no rockspec");
-    assert!(missing.to_string().contains("lua/*.rockspec"), "{missing}");
-    fs::write(scratch.path().join("lua/app-1.0-1.rockspec"), "").expect("rockspec");
-    assert_eq!(check_files(scratch.path(), &set, false), Ok(()));
+fn a_manifest_pattern_without_a_match_is_a_missing_file() {
+    for (language, extension, pattern, file) in [
+        ("bicep", "bicep", "app/*.bicep", "app/main.bicep"),
+        (
+            "lua",
+            "luarocks",
+            "app/*.rockspec",
+            "app/app-1.0-1.rockspec",
+        ),
+        ("ocaml", "opam", "app/*.opam", "app/app.opam"),
+    ] {
+        let scratch = dx_test_scratch::tempdir("manifest-pattern");
+        let root = scratch.path();
+        let module = format!(
+            "{extension} = use_extension(\"@rules_dx//{language}:extensions.bzl\", \"{extension}\")\n{extension}.lock(name = \"set\", lock = \"//app:{extension}.lock.json\")\n"
+        );
+        dx_test_scratch::write_file(root, MODULE_BAZEL, &module);
+        let checked = || {
+            let registry = load(root).expect("loads").expect("hubs");
+            check_files(root, &ResolvedSet::of(&registry.sets[0]), false)
+        };
+        let missing = checked().expect_err(pattern);
+        assert!(
+            matches!(missing, DependencySetsError::MissingFile { ref path, .. } if path == pattern),
+            "{missing}"
+        );
+        dx_test_scratch::write_file(root, file, "");
+        assert_eq!(checked(), Ok(()), "{file}");
+    }
 }
 
 #[test]

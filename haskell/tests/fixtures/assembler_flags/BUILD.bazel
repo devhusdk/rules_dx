@@ -1,0 +1,46 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_testonly = True)
+
+_GHC_FLAGS = [
+    "-U __PIC__",
+    "-D __PIC__",
+    "-DDEBUG",
+    "-O0",
+    "-F .",
+    "-iwithsysroot /Frameworks",
+    "-fcolor-diagnostics",
+    "-fcoverage-prefix-map=a=b",
+    "-fmacro-prefix-map=a=b",
+    "-fno-common",
+    "-fno-omit-frame-pointer",
+    "-fstack-protector",
+    "-nostdlibinc",
+    "-Xclang -internal-isystem",
+    "-Xclang include",
+]
+
+genrule(
+    name = "add",
+    srcs = ["add.s"],
+    outs = ["add.o"],
+    cmd = "CC_WRAPPER_CC_PATH=$(CC) $(execpath @rules_haskell//haskell:cc_wrapper-python) -Werror=unused-command-line-argument {} -x assembler -c $< -o $@".format(" ".join(_GHC_FLAGS)),
+    target_compatible_with = ["@platforms//os:linux"],
+    toolchains = ["@rules_cc//cc:current_cc_toolchain"],
+    tools = [
+        "@rules_cc//cc:current_cc_toolchain",
+        "@rules_haskell//haskell:cc_wrapper-python",
+    ],
+)
+
+build_test(
+    name = "assembler_flags_test",
+    targets = [":add"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

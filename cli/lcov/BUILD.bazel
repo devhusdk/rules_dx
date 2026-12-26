@@ -1,15 +1,10 @@
 load("@dx_crates//dx_lcov:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
 
 package(default_visibility = VIS_CLI_TOOLS)
-
-exports_files([
-    "src/lib.rs",
-])
 
 rust_library(
     name = "dx_lcov",
@@ -33,8 +28,6 @@ rust_library(
         "src/to_lcov.rs",
         "src/xml.rs",
     ],
-    crate_name = "dx_lcov",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_TOOLS + [
         "//php/private/coverage:__pkg__",
         "//zig/tests/fixtures/sancov:__pkg__",
@@ -49,7 +42,6 @@ rust_library(
 
 rust_test(
     name = "dx_lcov_test",
-    size = "small",
     srcs = [
         "src/accounting.rs",
         "src/accounting_tests.rs",
@@ -82,7 +74,6 @@ rust_test(
     ],
     coverage_lib = ":dx_lcov",
     crate_name = "dx_lcov",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -101,11 +92,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

@@ -7,25 +7,39 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "strip_exe")
+load("//core/testing:check_targets.bzl", "declared_check_kinds")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
+load("//erlang/private:app.bzl", "erlang_app_rejection")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_bytecode_rejection", "erlang_nif", "erlang_nif_rejection", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "split_test_sources", "test_app_label")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
+load("//erlang/private:launch.bzl", "otp_launch_descriptor")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
-visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
+visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/empty", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
 
 _macos_failure_test = failure_test_rule({"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))})
 
 def erlang_nif_min_os_test(name, size):
     """Checks that //... builds the targets of an erlang_nif with min_os only where they are built for that min_os, and that <name>_too_old fails at the erlang_nif."""
     nif = name + "_nif"
+    c_name = "_" + nif + "_c"
+    public = "dx-public-" + nif
     erlang_nif(name = nif, srcs = [], min_os = {"macos": "99.0"}, target_compatible_with = ["@platforms//:incompatible"])
     built = [target for target, rule in native.existing_rules().items() if nif in target and "manual" not in rule["tags"]]
     starlark_test(
         name = name,
         size = size,
-        checks = [expect_equal("//... builds the nif and its C library for min_os", sorted(built), ["_" + nif + "_c_min_os", nif + "_min_os"])],
+        checks = [
+            expect_equal("//... builds the nif and its C library for min_os", sorted(built), ["_" + nif + "_c_min_os", nif + "_min_os"]),
+            expect_equal("dx finds the C library by the name of the nif", public in native.existing_rule(c_name)["tags"], True),
+            expect_equal("the C library has every check target", declared_check_kinds(c_name), ["format", "lint", "typecheck"]),
+            expect_equal(
+                "dx finds the check targets of the C library by the name of the nif",
+                [kind for kind in declared_check_kinds(c_name) if public not in native.existing_rule(c_name + "." + kind)["tags"]],
+                [],
+            ),
+        ],
         mode = "unit",
     )
     needs_newer = name + "_needs_newer"
@@ -50,6 +64,7 @@ def erlang_wrapper_contract_tests(name, size):
         extra_checks = [
             expect_equal("erlang guard is a select by default", type(erlang_kwargs({})["target_compatible_with"]), "select"),
             expect_equal("erlang guard stays with a user list", type(erlang_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]), "select"),
+            expect_equal("rules that compile nothing do not hide warnings_as_errors", erlang_kwargs({"warnings_as_errors": False}).get("warnings_as_errors"), False),
             expect_equal("warnings_as_errors adds -Werror once with the strict app warnings", erlang_erlc_kwargs({"warnings_as_errors": True, "erlc_opts": ["-Werror", "+debug_info"]}, [])["erlc_opts"], ["+debug_info", "-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars", "+warn_export_all", "+warn_missing_spec"]),
             expect_equal("test code may export_all and leave out specs", erlang_erlc_kwargs({"warnings_as_errors": True, "erlc_opts": ["+debug_info"]}, [], test = True)["erlc_opts"], ["+debug_info", "-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars", "+nowarn_export_all"]),
             expect_equal("warnings_as_errors False drops -Werror", erlang_erlc_kwargs({"warnings_as_errors": False, "erlc_opts": ["-Werror", "+debug_info"]}, [])["erlc_opts"], ["+debug_info"]),
@@ -60,6 +75,32 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("bytecode hands back its erlc_opts target", erlang_bytecode_kwargs({"warnings_as_errors": True, "erlc_opts": ":opts"})[1:], (":opts", ["-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars", "+warn_export_all", "+warn_missing_spec"])),
             expect_equal("testonly bytecode may export_all and leave out specs", erlang_bytecode_kwargs({"warnings_as_errors": True, "testonly": True})[2], ["-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars", "+nowarn_export_all"]),
             expect_equal("bytecode kwargs drop erlc_opts", "erlc_opts" in erlang_bytecode_kwargs({"erlc_opts": ":opts"})[0], False),
+            expect_equal(
+                "bad attributes are rejected with the target",
+                [
+                    erlang_app_rejection("erlang_app", "a", [":beams"], ["+debug_info"], {}),
+                    erlang_app_rejection("erlang_test_app", "a", None, None, {"extra_hdrs": [], "extra_srcs": [":gen"]}),
+                    erlang_bytecode_rejection("b", None, None),
+                    erlang_bytecode_rejection("b", ["b.beam"], "ebin"),
+                    erlang_nif_rejection("c/d"),
+                ],
+                [
+                    "erlang_app //erlang/tests:a cannot combine erlc_opts with beam_files.",
+                    "erlang_test_app //erlang/tests:a cannot combine extra_srcs with beam_files, hdrs, srcs, priv or license_files.",
+                    "erlang_bytecode //erlang/tests:b needs exactly one of outs and dest.",
+                    "erlang_bytecode //erlang/tests:b needs exactly one of outs and dest.",
+                    "erlang_nif //erlang/tests:c/d needs a file name as its name, not a path.",
+                ],
+            ),
+            expect_equal(
+                "good attributes are accepted",
+                [
+                    erlang_app_rejection("erlang_app", "a", [":beams"], None, {"extra_srcs": []}),
+                    erlang_bytecode_rejection("b", None, "ebin"),
+                    erlang_nif_rejection("c"),
+                ],
+                [None, None, None],
+            ),
             expect_equal("erlang keeps user tags", erlang_kwargs({"tags": ["t"]})["tags"], ["t"]),
             expect_equal("native priv keeps libraries", native_priv_files(["priv/a.so", "priv/b.dylib", "priv/c.dll", "priv/d.txt", "priv/e.so.1"]), ["priv/a.so", "priv/b.dylib", "priv/c.dll"]),
             expect_contains("nif refusal names label", escript_nif_message("//x:cli", [("app", "x/priv/a.so")]), "//x:cli"),
@@ -71,11 +112,8 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("apps forward target_compatible_with", beam_app_forward_kwargs(False, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"target_compatible_with": ["@platforms//:incompatible"]}),
             expect_equal("test apps forward target_compatible_with", beam_app_forward_kwargs(True, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"testonly": True, "target_compatible_with": ["@platforms//:incompatible"]}),
             expect_equal("apps omit unset target_compatible_with", beam_app_forward_kwargs(False, [], None, {}), {}),
-            expect_equal(
-                "suites compile from test",
-                ct_suite_source("kv_store_SUITE"),
-                "test/kv_store_SUITE.erl",
-            ),
+            expect_equal("headers in a test's srcs are not compiled", split_test_sources(["test/a_tests.erl", "test/a.hrl"]), (["test/a_tests.erl"], ["test/a.hrl"])),
+            expect_equal("a test runs the test variant of its app", str(test_app_label("//apps/web")), str(Label("//apps/web:web_test_app"))),
             expect_equal("nifs land in the app priv directory", nif_priv_path("kv_checksum_nif"), "priv/kv_checksum_nif.so"),
             expect_equal("nifs land in priv after globbed and extra files", nif_priv({"extra_priv": ["x.txt"]}, ["//n:nif"], _glob), ["priv/**/*!x.txt", "x.txt", "//n:nif"]),
             expect_equal("label extra_priv is not excluded from the glob", nif_priv({"extra_priv": ["//p:f"]}, [], lambda patterns, exclude = [], **_k: exclude), ["//p:f"]),
@@ -210,6 +248,10 @@ _test_erl_libs_test = analysistest.make(
 def erlang_test_erl_libs_test(name, target, roots, **kwargs):
     """Asserts an eunit, ct or ExUnit test puts the apps' own ERL_LIBS roots on ERL_LIBS and in its runfiles, and links nothing but its launcher."""
     _test_erl_libs_test(name = name, size = "small", target_under_test = target, roots = roots, **kwargs)
+
+def erlang_ct_logdir_refused_test(name, target, size):
+    """Asserts an erlang_ct_test with -logdir in ct_run_extra_args fails analysis."""
+    failure_test(name = name, size = size, target = target, expected_failure_substring = "sets -logdir in ct_run_extra_args")
 
 def dialyzer_plt_needs_input_test(name, target, size):
     """Asserts a dialyzer_plt with neither apps nor beams fails analysis."""

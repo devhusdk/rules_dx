@@ -29,9 +29,13 @@ const HUB_TAGS: &[HubTag] = &[
     },
     HubTag {
         ecosystem: Ecosystem::Bicep,
-        files: &[],
+        files: &[
+            ("infra/main.bicep", ""),
+            ("infra/net.bicep", ""),
+            ("infra/sub/other.bicep", ""),
+        ],
         locks: &["infra/bicep.lock.json"],
-        manifests: &["infra/*.bicep"],
+        manifests: &["infra/main.bicep", "infra/net.bicep"],
         module: [
             r#"bicep = use_extension("//bicep:extensions.bzl", "bicep")"#,
             r#"bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")"#,
@@ -152,6 +156,17 @@ const HUB_TAGS: &[HubTag] = &[
             r#"nuget.lock(name = "nuget", lock = "//third_party/dotnet:nuget.lock.json")"#,
         ],
         set: "nuget",
+    },
+    HubTag {
+        ecosystem: Ecosystem::PowerShell,
+        files: &[],
+        locks: &["ps/powershell.lock.json"],
+        manifests: &["ps/PSGallery.requirements.psd1"],
+        module: [
+            r#"powershell = use_extension("@rules_dx//powershell:extensions.bzl", "powershell")"#,
+            r#"powershell.lock(name = "gallery", lock = "//ps:powershell.lock.json")"#,
+        ],
+        set: "gallery",
     },
     HubTag {
         ecosystem: Ecosystem::Pub,

@@ -9,7 +9,7 @@ use crate::AdoptError;
 use crate::scaffold::Applied;
 use crate::scaffold::apply::apply_scaffold;
 use crate::scaffold::editor::LANGUAGE_EDITOR_EXTENSIONS;
-use crate::scaffold::plan::plan_init_files_at;
+use crate::scaffold::plan::{Deployments, plan_init_files_at};
 use alloc::collections::BTreeSet;
 use std::path::Path;
 
@@ -22,7 +22,11 @@ pub(super) fn apply_init(
     module_name: &str,
     applied: &mut Applied,
 ) -> Result<(), AdoptError> {
-    apply_scaffold(root, &plan_init_files_at(root, module_name, None)?, applied)
+    apply_scaffold(
+        root,
+        &plan_init_files_at(root, module_name, None, Deployments::InBuildFiles)?,
+        applied,
+    )
 }
 
 pub(super) fn all_families() -> BTreeSet<String> {

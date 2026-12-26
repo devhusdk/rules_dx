@@ -7,7 +7,6 @@ exports_files(
     [
         "cpanfile",
         "cpanfile.snapshot",
-        "cpan.lock.json",
     ],
     visibility = ["//perl/tests/conformance:__pkg__"],
 )

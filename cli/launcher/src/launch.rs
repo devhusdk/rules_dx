@@ -352,20 +352,11 @@ pub(crate) fn child_env(
     Ok(out)
 }
 
-pub(crate) fn runfiles_env(resolver: &Resolver) -> (&'static str, PathBuf) {
-    let source = resolver.source().to_path_buf();
-    if source.is_dir() {
-        ("RUNFILES_DIR", source)
-    } else {
-        ("RUNFILES_MANIFEST_FILE", source)
-    }
-}
-
 pub(crate) fn command(
     plan: &Plan,
     unset: &[String],
     env: &[(String, String)],
-    runfiles: (&str, PathBuf),
+    runfiles: (&str, &Path),
     user_args: &[OsString],
 ) -> Command {
     let mut command = Command::new(&plan.program);
@@ -418,7 +409,7 @@ pub(crate) fn run_with(
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
     plan.args = arguments(&descriptor, mem::take(&mut plan.args), user_args);
     let child = child_env(&found, &descriptor, &|name| var_os(name))?;
-    start(&plan, &descriptor.unset, &child, runfiles_env(&found)).map_err(|error| {
+    start(&plan, &descriptor.unset, &child, found.env()).map_err(|error| {
         io::Error::new(
             error.kind(),
             format!("cannot run {}: {error}", plan.program.display()),
@@ -431,7 +422,7 @@ fn start(
     plan: &Plan,
     unset: &[String],
     env: &[(String, String)],
-    runfiles: (&str, PathBuf),
+    runfiles: (&str, &Path),
 ) -> io::Result<i32> {
     use std::os::unix::process::CommandExt as _;
     Err(command(plan, unset, env, runfiles, &[]).exec())
@@ -442,7 +433,7 @@ fn start(
     plan: &Plan,
     unset: &[String],
     env: &[(String, String)],
-    runfiles: (&str, PathBuf),
+    runfiles: (&str, &Path),
 ) -> io::Result<i32> {
     use dx_process_core::lifecycle::run_command_streamed;
     let exit = run_command_streamed(&command(plan, unset, env, runfiles, &[]))?;

@@ -1,11 +1,10 @@
 load("@crates//flavors-derive:data.bzl", "all_crate_deps")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_proc_macro", "rust_test")
 
 rust_proc_macro(
     name = "flavors_derive",
     srcs = ["source/derive.rs"],
-    crate_name = "flavors_derive",
-    crate_root = "source/derive.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
@@ -13,10 +12,21 @@ rust_proc_macro(
 
 rust_test(
     name = "flavors_derive_test",
-    size = "small",
     crate = ":flavors_derive",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
 )

@@ -1,34 +1,86 @@
-# gazelle:ignore
-
 load("@dx_crates//cabal_lock:data.bzl", "all_crate_deps")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
+rust_library(
+    name = "haskell_lock_lib",
+    srcs = [
+        "src/freeze.rs",
+        "src/ghc.rs",
+        "src/lib.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "haskell_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
+        "//cli/archive:dx_archive",
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
+        "//cli/path:dx_path",
+    ],
+)
+
+rust_binary(
     name = "haskell_lock",
-    all_crate_deps = all_crate_deps,
-    launcher_data = ["//haskell:ghc_files"],
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":haskell_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    data = ["//haskell:ghc_files"],
     path_args = {
         "--cabal": "//haskell:cabal",
         "--ghc": "//haskell:ghc_exe",
         "--ghc-version": "//haskell:ghc_version",
     },
-    test_deps = [
+    subcommand = "haskell_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/golden.lock.json",
+        "testdata/plan.json",
+    ],
+    env = {
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+        "PLAN": "$(rootpath testdata/plan.json)",
+    },
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":haskell_lock_lib",
         "//cli/archive:dx_archive",
-        "//cli/archive:dx_archive_testing",
+        "//cli/archive/testing:dx_archive_testing",
         "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
         "//cli/lockfiles:dx_lockfiles",
         "//tools/testing:dx_testing",
     ],
-    test_files = {
-        "GOLDEN": "testdata/golden.lock.json",
-        "PLAN": "testdata/plan.json",
-    },
-    deps = [
-        "//cli/archive:dx_archive",
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/digest:dx_digest",
-        "//cli/families:dx_families",
-        "//cli/lockfiles:dx_lockfiles",
-        "//cli/path:dx_path",
-    ],
 )
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

@@ -3,6 +3,7 @@ package ownership
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -25,8 +26,6 @@ func TestNames(t *testing.T) {
 		"guide.rst":       isRst,
 		"guide.rest":      isRst,
 		"query.sql":       isSQL,
-		"greet.f90":       isFortran,
-		"legacy.f":        isFortran,
 	} {
 		if !f(name) {
 			t.Errorf("%s should match", name)
@@ -38,10 +37,63 @@ func TestNames(t *testing.T) {
 		"key.asc":         isAsciiDoc,
 		"guide.rst.txt":   isRst,
 		"query.sql.gz":    isSQL,
-		"greet.f90.bak":   isFortran,
 	} {
 		if f(name) {
 			t.Errorf("%s should not match", name)
+		}
+	}
+}
+
+func TestLeftoverNames(t *testing.T) {
+	for name, want := range map[string]bool{
+		"index.html":       true,
+		"page.html.jinja":  true,
+		"page.htm.j2":      true,
+		"page.html.tmpl":   true,
+		"page.gohtml":      true,
+		"list.hbs":         true,
+		"nginx.conf.j2":    false,
+		"deploy.yaml.tmpl": false,
+		"base.jinja":       false,
+	} {
+		if got := isHTMLTemplate(name); got != want {
+			t.Errorf("isHTMLTemplate(%q) = %v, want %v", name, got, want)
+		}
+	}
+	for _, tc := range []struct {
+		class, name string
+		want        bool
+	}{
+		{"json", "tsconfig.json", true},
+		{"json", "settings.jsonc", true},
+		{"json", "app.json5", true},
+		{"json", ".json", false},
+		{"elixir", "mix.exs", true},
+		{"elixir", ".formatter.exs", true},
+		{"elixir", "app.ex", true},
+		{"elixir", "page.eex", false},
+		{"powershell", "Settings.psd1", true},
+		{"powershell", "run.ps1", true},
+		{"css", "site.css", true},
+		{"css", "theme.scss", true},
+		{"css", "old.less", true},
+		{"css", "indented.sass", false},
+		{"graphql", "schema.graphql", true},
+		{"graphql", "query.gql", true},
+		{"html", "index.html", true},
+		{"html", "index.htm", true},
+		{"html", "page.html.j2", false},
+		{"go_module", "go.mod", true},
+		{"go_module", "go.sum", false},
+		{"starlark", "BUILD", true},
+		{"starlark", "defs.bzl", true},
+		{"markdown", "README.md", true},
+		{"toml", "Cargo.toml", true},
+		{"shell", "run.sh", true},
+		{"shell", "run", false},
+	} {
+		if got := isLeftover(tc.class)(tc.name); got != tc.want {
+			t.Errorf("%s %q = %v, want %v", tc.class, tc.name, got, tc.want)
 		}
 	}
 }
@@ -90,17 +142,10 @@ func TestYAMLSniff(t *testing.T) {
 		f    func([]byte) bool
 		want bool
 	}{
-		{"---\n- name: Site\n  hosts: all\n", isAnsiblePlaybook, true},
-		{"- hosts: web\n", isAnsiblePlaybook, true},
-		{"- name: task\n  debug:\n    msg: x\n", isAnsiblePlaybook, false},
-		{"key: value\n", isAnsiblePlaybook, false},
 		{"AWSTemplateFormatVersion: \"2010-09-09\"\n", isCloudFormation, true},
 		{"# c\nResources:\n  B:\n", isCloudFormation, true},
 		{"  Resources:\n", isCloudFormation, false},
 		{"key: value\n", isCloudFormation, false},
-		{"module greet\nend module greet\n", isFortranModule, true},
-		{"program main\nend program main\n", isFortranModule, false},
-		{"  PROGRAM calc_test\nEND PROGRAM\n", isFortranModule, false},
 	} {
 		if got := c.f([]byte(c.head)); got != c.want {
 			t.Errorf("%q: got %v, want %v", c.head, got, c.want)
@@ -126,24 +171,6 @@ func TestOCIStale(t *testing.T) {
 	}
 	if ociStale(wrapper("app", ":app"), images) {
 		t.Error("rule without the quality suffix should not be stale")
-	}
-}
-
-func TestFortranUses(t *testing.T) {
-	for _, c := range []struct {
-		src  string
-		want bool
-	}{
-		{"module greet\nend module greet\n", true},
-		{"module a\n  use, intrinsic :: iso_fortran_env\n  USE ISO_C_BINDING\n  use :: ieee_arithmetic\nend module a\n", true},
-		{"module a\n  use b\nend module a\n", false},
-		{"module a\n  use :: b, only: f\nend module a\n", false},
-		{"module a\n  use, non_intrinsic :: iso_c_binding\nend module a\n", false},
-		{"      subroutine s\n      use b\n      end\n", false},
-	} {
-		if got := fortranUsesOnlyIntrinsics([]byte(c.src)); got != c.want {
-			t.Errorf("%q: got %v, want %v", c.src, got, c.want)
-		}
 	}
 }
 
@@ -246,21 +273,121 @@ func msixArgs(t *testing.T, manifest string) language.GenerateArgs {
 	return args
 }
 
+func msixPackages(rules []*rule.Rule) []*rule.Rule {
+	return slices.DeleteFunc(slices.Clone(rules), func(r *rule.Rule) bool { return r.Kind() != msixKind })
+}
+
 func TestGenerateReportsAnUnreadableMsixManifest(t *testing.T) {
 	fixture.CheckReads(t, NewLanguage, "pkg/demo/"+msixManifest, func(t *testing.T) language.GenerateArgs {
 		return msixArgs(t, testMsixManifest)
 	})
 }
 
-func TestGenerateSkipsDirectoriesNamedLikeSources(t *testing.T) {
-	for _, name := range []string{"conf.yaml", "greet.f90"} {
-		t.Run(name, func(t *testing.T) {
-			lang := NewLanguage()
-			result := fixture.Generate(t, lang, map[string]string{"pkg/demo/" + name + "/file": ""}, []string{name})
-			if len(result.Gen) != 0 {
-				t.Errorf("generated %d rules, want none", len(result.Gen))
+func TestGenerateSkipsADirectoryNamedLikeASource(t *testing.T) {
+	lang := NewLanguage()
+	result := fixture.Generate(t, lang, map[string]string{"pkg/demo/conf.yaml/file": ""}, []string{"conf.yaml"})
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %d rules, want none", len(result.Gen))
+	}
+	fixture.WantRefusals(t, lang, nil)
+}
+
+func TestLeftoversComeFromSourceFoldersOnly(t *testing.T) {
+	for folder, want := range map[string]bool{"sub": true, ".github": true, ".hidden": false, "node_modules": false, "sub/node_modules": false} {
+		t.Run(folder, func(t *testing.T) {
+			note := folder + "/notes.md"
+			args := fixture.Args(t, "pkg", map[string]string{"pkg/BUILD.bazel": "", "pkg/" + note: "# Notes\n"}, nil)
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, nil)
+			if err != nil {
+				t.Fatal(err)
 			}
-			fixture.WantRefusals(t, lang, nil)
+			args.File = file
+			got := slices.ContainsFunc(fixture.GenerateAndFinish(NewLanguage(), args).Gen, func(r *rule.Rule) bool {
+				return slices.Contains(r.AttrStrings("srcs"), note)
+			})
+			if got != want {
+				t.Errorf("listed %s = %v, want %v", note, got, want)
+			}
+		})
+	}
+}
+
+func pageArgs(t *testing.T, page, build string) language.GenerateArgs {
+	t.Helper()
+	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/BUILD.bazel": build, "pkg/demo/index.html": page}, []string{"BUILD.bazel", "index.html"})
+	file, err := rule.LoadFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	return args
+}
+
+func TestAPageIsATemplateWhenAnyPartOfItHasATemplateTag(t *testing.T) {
+	filler := strings.Repeat("<p>text</p>\n", sniffBytes)
+	for _, tc := range []struct{ name, page, want string }{
+		{"empty", "", "html_files"},
+		{"no tag", filler, "html_files"},
+		{"braces of a script", "<script>if (a) { b = {} }</script>", "html_files"},
+		{"expression at the end", filler + "{{ title }}", "html_template_files"},
+		{"statement at the end", filler + "{% endif %}", "html_template_files"},
+		{"server tag at the end", filler + "<%= title %>", "html_template_files"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var owners []string
+			for _, r := range fixture.GenerateAndFinish(NewLanguage(), pageArgs(t, tc.page, "")).Gen {
+				if slices.Contains(r.AttrStrings("srcs"), "index.html") {
+					owners = append(owners, r.Name())
+				}
+			}
+			if !slices.Equal(owners, []string{tc.want}) {
+				t.Errorf("listed in %q, want only %s", owners, tc.want)
+			}
+		})
+	}
+}
+
+func TestGenerateReportsAnUnreadableListedPage(t *testing.T) {
+	args := pageArgs(t, "", `html_library(name = "html_files", srcs = ["index.html"])`)
+	fixture.ReplaceWithDirectory(t, filepath.Join(args.Dir, "index.html"))
+	lang := NewLanguage()
+	fixture.GenerateAndFinish(lang, args)
+	fixture.WantRefusals(t, lang, []string{"ownership: pkg/demo: read index.html: "})
+}
+
+func TestTheBuildFileIsListedLikeOtherFiles(t *testing.T) {
+	for _, tc := range []struct {
+		name, ignore string
+		linked       bool
+		want         []string
+	}{
+		{"plain", "", false, []string{"BUILD.bazel", "defs.bzl"}},
+		{"ignored by git", "BUILD.bazel\n", false, []string{"defs.bzl"}},
+		{"link", "", true, []string{"defs.bzl"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{".gitignore": tc.ignore, "pkg/defs.bzl": "", "shared/BUILD.bazel": ""}
+			if !tc.linked {
+				files["pkg/BUILD.bazel"] = ""
+			}
+			args := fixture.Args(t, "pkg", files, []string{"BUILD.bazel", "defs.bzl"})
+			if tc.linked {
+				linktest.Link(t, filepath.Join("..", "shared", "BUILD.bazel"), filepath.Join(args.Dir, "BUILD.bazel"))
+			}
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			var got []string
+			for _, r := range fixture.GenerateAndFinish(NewLanguage(), args).Gen {
+				if r.Name() == "starlark_files" {
+					got = r.AttrStrings("srcs")
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("starlark_files lists %q, want %q", got, tc.want)
+			}
 		})
 	}
 }
@@ -278,7 +405,6 @@ func TestGenerateRefusesAListedSourceThatIsNotAFile(t *testing.T) {
 		{"own full label", `kubernetes_library(name = "kubernetes", srcs = ["//pkg/demo:conf.yaml"])`, "conf.yaml", directory, true},
 		{"rule with its own name", `kubernetes_library(name = "config", srcs = ["conf.yaml"])`, "conf.yaml", directory, true},
 		{"select", `kubernetes_library(name = "kubernetes", srcs = select({"//conditions:default": ["conf.yaml"]}))`, "conf.yaml", directory, true},
-		{"Fortran source", `fortran_library(name = "fortran", srcs = ["greet.f90"])`, "greet.f90", directory, true},
 		{"generated file", `genrule(name = "gen", outs = ["conf.yaml"], cmd = "")
 kubernetes_library(name = "kubernetes", srcs = ["conf.yaml"])`, "conf.yaml", missing, false},
 		{"own label of a missing file", `kubernetes_library(name = "kubernetes", srcs = [":conf.yaml"])`, "conf.yaml", missing, false},
@@ -336,7 +462,8 @@ func TestGenerateDecodesTheMsixManifest(t *testing.T) {
 			lang := NewLanguage()
 			result := fixture.GenerateAndFinish(lang, msixArgs(t, tc.content))
 			fixture.WantRefusals(t, lang, nil)
-			if len(result.Gen) != 1 || result.Gen[0].AttrString("publisher") != "CN=Søren" {
+			packages := msixPackages(result.Gen)
+			if len(packages) != 1 || packages[0].AttrString("publisher") != "CN=Søren" {
 				t.Fatalf("generated %+v, want one %s published by CN=Søren", result.Gen, msixKind)
 			}
 		})
@@ -370,7 +497,7 @@ func TestHandwrittenMsixPackage(t *testing.T) {
 			args.File = file
 			lang := NewLanguage()
 			var names []string
-			for _, r := range fixture.GenerateAndFinish(lang, args).Gen {
+			for _, r := range msixPackages(fixture.GenerateAndFinish(lang, args).Gen) {
 				names = append(names, r.Name())
 			}
 			if got := strings.Join(names, " "); got != tc.want {
@@ -446,25 +573,5 @@ func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {
 			fixture.GenerateAndFinish(lang, msixArgs(t, tc.content))
 			fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": "+tc.problem)
 		})
-	}
-}
-
-func TestFortranSelfContainedNeedsEverySource(t *testing.T) {
-	sources := map[string]string{"plain.f90": "module plain\nend module plain\n", "uses.f90": "module uses\n  use other\nend module uses\n"}
-	read := func(name string) ([]byte, bool) {
-		content, ok := sources[name]
-		return []byte(content), ok
-	}
-	for _, tc := range []struct {
-		srcs []string
-		want bool
-	}{
-		{[]string{"plain.f90"}, true},
-		{[]string{"plain.f90", "uses.f90"}, false},
-		{[]string{"plain.f90", "unread.f90"}, false},
-	} {
-		if got := fortranSelfContained(tc.srcs, read); got != tc.want {
-			t.Errorf("fortranSelfContained(%v) = %v, want %v", tc.srcs, got, tc.want)
-		}
 	}
 }

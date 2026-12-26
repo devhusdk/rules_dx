@@ -1,11 +1,8 @@
-use super::MODULE_BAZEL;
 use super::file_checks::in_dir;
-use super::types::{DependencySet, DependencySetsError};
+use super::types::{DependencySet, DependencySetsError, RepoHub};
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::slice;
-use dx_ecosystems::Ecosystem;
+use dx_ecosystems::{Ecosystem, name_matches};
 use dx_module_bazel::identity;
-use std::path::Path;
 
 const BAZEL_PACKAGE_CHARSET: &str = "bazel module names use [A-Za-z0-9_.-] only";
 
@@ -31,6 +28,10 @@ pub(super) const NUGET_PACKAGE_CHARSET: &str = "nuget package ids use [A-Za-z0-9
 const NPM_PACKAGE_CHARSET: &str =
     "npm package names are [@scope/]name with lowercase [a-z0-9._-] parts";
 
+pub(super) fn pattern_matches(pattern: &str, name: &str) -> bool {
+    name_matches(pattern, name) && pattern.strip_prefix('*') != Some(name)
+}
+
 pub(super) fn beside(file: &str, name: &str) -> String {
     in_dir(&manifest_dir(&[file.to_owned()]), name)
 }
@@ -41,19 +42,13 @@ pub(super) fn hub_set(
     manifests: Vec<String>,
     locks: Vec<String>,
 ) -> Result<DependencySet, DependencySetsError> {
-    let mut scopes = BTreeSet::new();
-    for file in manifests.iter().chain(&locks) {
-        if file != MODULE_BAZEL {
-            let _inserted_6 = scopes.insert(manifest_dir(slice::from_ref(file)));
-        }
-    }
     let set = DependencySet {
         ecosystem,
+        hub: RepoHub::default(),
         locks,
         manifests,
         name: name.to_owned(),
         repository: ecosystem.uses_repository().then(|| name.to_owned()),
-        scopes: scopes.into_iter().collect(),
         unread: None,
     };
     validate_set(&set)?;
@@ -76,17 +71,27 @@ fn validate_set(set: &DependencySet) -> Result<(), DependencySetsError> {
     for manifest in &set.manifests {
         let file = manifest.rsplit('/').next().unwrap_or(manifest);
         let allowed = set.ecosystem.alt_manifests().iter().any(|alt| alt == file)
-            || (set.ecosystem == Ecosystem::Opam
-                && Path::new(file)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("opam"))
-                && file != ".opam");
+            || pattern_matches(set.ecosystem.manifest_pattern(), file);
         if file != set.ecosystem.manifest_name() && !allowed {
             return Err(DependencySetsError::InvalidManifest {
                 ecosystem: set.ecosystem.name(),
                 name: name.clone(),
                 path: manifest.clone(),
                 want: set.ecosystem.manifest_name(),
+            });
+        }
+    }
+    if set.ecosystem == Ecosystem::Npm {
+        let want = set.ecosystem.lockfile();
+        if let Some(lock) = set
+            .locks
+            .iter()
+            .find(|lock| lock.rsplit('/').next() != Some(want))
+        {
+            return Err(DependencySetsError::InvalidLock {
+                name: name.clone(),
+                path: lock.clone(),
+                want,
             });
         }
     }

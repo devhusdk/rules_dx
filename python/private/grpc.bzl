@@ -70,6 +70,7 @@ def python_grpc_library(name, proto, py_proto, grpc = "@pypi//grpcio", **kwargs)
         proto = proto,
         tags = ["manual"],
         testonly = kwargs.get("testonly", False),
+        visibility = ["//visibility:private"],
     )
     python_library(
         name = name,

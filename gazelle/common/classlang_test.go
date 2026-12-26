@@ -323,7 +323,9 @@ func TestClassLangSkipsMainOwnedByHandwrittenNonLibraryRule(t *testing.T) {
 	root := t.TempDir()
 	dotFile(t, root, "pkg/demo/Demo.cls", "package demo\n")
 	dotFile(t, root, "pkg/demo/Harness.cls", "package demo\nmain()\n")
-	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
+	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`load("@rules_dx//cls:defs.bzl", "cls_fuzz_test")
+
+cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -549,8 +551,8 @@ func TestClassLangTestClass(t *testing.T) {
 				t.Fatalf("failed = %v errors = %v gen = %d", l.Failed(), l.Errors(), len(result.Gen))
 			}
 			r := result.Gen[0]
-			if r.Kind() != "cls_test" || r.Name() != "demo_test" || r.AttrString("test_class") != tc.want || r.AttrString("size") != "small" {
-				t.Errorf("test = %s(%s) test_class = %q size = %q, want cls_test(demo_test) %q small", r.Kind(), r.Name(), r.AttrString("test_class"), r.AttrString("size"), tc.want)
+			if r.Kind() != "cls_test" || r.Name() != "demo_test" || r.AttrString("test_class") != tc.want || r.Attr("size") != nil {
+				t.Errorf("test = %s(%s) test_class = %q size = %q, want cls_test(demo_test) %q without a size", r.Kind(), r.Name(), r.AttrString("test_class"), r.AttrString("size"), tc.want)
 			}
 		})
 	}

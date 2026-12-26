@@ -51,7 +51,7 @@ pub fn generation_error_event(
     if let Some((file, directive)) = detail.fix {
         let _unused87 = map.insert(
             "fix".to_owned(),
-            serde_json::json!({ "file": file, "directive": directive }),
+            serde_json::json!({ "path": file, "directive": directive }),
         );
     }
     Ok(Value::Object(map))
@@ -100,14 +100,14 @@ pub fn failure_event(
     let mut map = error_map(code, message, None, None, phase)?;
     let _unused93 = map.insert("cause".to_owned(), Value::String(facts.cause.to_owned()));
     if let Some(status) = facts.status {
-        let _unused94 = map.insert("status".to_owned(), Value::from(status));
+        let _unused94 = map.insert("exit_code".to_owned(), Value::from(status));
     }
     if let Some(excerpt) = facts.excerpt {
         let _unused95 = map.insert("excerpt".to_owned(), Value::String(excerpt.text.clone()));
         let _unused96 = map.insert("truncated".to_owned(), Value::Bool(excerpt.truncated));
     }
     if let Some(location) = facts.location {
-        let _file = map.insert("file".to_owned(), Value::String(location.file().to_owned()));
+        let _file = map.insert("path".to_owned(), Value::String(location.file().to_owned()));
         if let Some(line) = location.line() {
             let _line = map.insert("line".to_owned(), Value::from(line));
         }
@@ -169,8 +169,8 @@ fn case_value(case: &TestCase, message_limit: usize) -> Value {
     let mut map = serde_json::Map::new();
     opt_str(&mut map, "classname", case.classname.as_ref());
     let _unused100 = map.insert("name".to_owned(), Value::String(case.name.clone()));
-    let _unused101 = map.insert("outcome".to_owned(), Value::String(case.outcome.clone()));
-    opt_str(&mut map, "file", case.file.as_ref());
+    let _unused101 = map.insert("status".to_owned(), Value::String(case.outcome.clone()));
+    opt_str(&mut map, "path", case.file.as_ref());
     opt_u64(&mut map, "line", case.line.filter(|line| *line > 0));
     if let Some(message) = case.message.as_ref() {
         let _unused102 = map.insert(
@@ -186,11 +186,11 @@ fn outcome_fields(
     outcome: &TestOutcome,
 ) -> Result<(), OutputError> {
     nonempty("target", &outcome.target)?;
-    nonempty("outcome", &outcome.outcome)?;
+    nonempty("status", &outcome.outcome)?;
     let _unused103 = map.insert("target".to_owned(), Value::String(outcome.target.clone()));
     opt_str(map, "configuration", outcome.configuration.as_ref());
-    let _unused104 = map.insert("outcome".to_owned(), Value::String(outcome.outcome.clone()));
-    opt_str(map, "bazel_status", outcome.status.as_ref());
+    let _unused104 = map.insert("status".to_owned(), Value::String(outcome.outcome.clone()));
+    opt_str(map, "bazel_status", outcome.bazel_status.as_ref());
     if let Some(cached) = outcome.cached {
         let _unused105 = map.insert("cached".to_owned(), Value::Bool(cached));
     }
@@ -200,7 +200,7 @@ fn outcome_fields(
     if outcome.superseded {
         let _unused106 = map.insert("final".to_owned(), Value::Bool(false));
     }
-    opt_u64(map, "duration_millis", outcome.duration_millis);
+    opt_u64(map, "duration_ms", outcome.duration_millis);
     opt_str(map, "size", outcome.size.as_ref());
     opt_u64(map, "timeout_seconds", outcome.timeout_seconds);
     opt_u64(map, "cases_total", outcome.cases_total);

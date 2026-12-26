@@ -5,7 +5,7 @@ use crate::scaffold::editor::editor_settings_value;
 use crate::scaffold::editor::render_editor_recommendations;
 use crate::scaffold::editor::render_editor_settings;
 use crate::scaffold::plan::plan_init_files;
-use crate::scaffold::plan::plan_init_files_at;
+use crate::scaffold::plan::{Deployments, plan_init_files_at};
 use alloc::collections::BTreeSet;
 use serde_json::{Value, from_str, json};
 use std::fs;
@@ -64,7 +64,8 @@ fn a_bad_tag_is_an_error() {
     )
     .expect("write");
     let error = EditorTools::detect(&SourceTree::changing(root.path())).expect_err("broken");
-    let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");
+    let plan_error = plan_init_files_at(root.path(), "demo", None, Deployments::InBuildFiles)
+        .expect_err("broken");
     let expected = "MODULE.bazel:2: `dx.tools` needs `language`";
     assert_eq!(
         [error.to_string(), plan_error.to_string()],

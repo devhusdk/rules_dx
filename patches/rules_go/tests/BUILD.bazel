@@ -11,9 +11,7 @@ load(":tool_binary_gomaxprocs_tests.bzl", "tool_binary_gomaxprocs_test")
 
 rust_test(
     name = "root_sdk_toolchains_test",
-    size = "small",
     srcs = ["root_sdk_toolchains_test.rs"],
-    crate_root = "root_sdk_toolchains_test.rs",
     data = ["@go_toolchains//:BUILD.bazel"],
     env = {
         "DX_GO_HOST_COMPATIBLE_SDK_REPO": HOST_COMPATIBLE_SDK.repo_name,
@@ -24,9 +22,7 @@ rust_test(
 
 rust_test(
     name = "default_sdk_version_test",
-    size = "small",
     srcs = ["default_sdk_version_test.rs"],
-    crate_root = "default_sdk_version_test.rs",
     data = ["//patches/rules_go:default_sdk_version.patch"],
     env = {
         "DX_DEFAULT_SDK_VERSION_PATCH": "$(rootpath //patches/rules_go:default_sdk_version.patch)",
@@ -42,9 +38,7 @@ go_stdlib_archives(
 
 rust_test(
     name = "stdlib_unrecorded_ldflags_test",
-    size = "small",
     srcs = ["stdlib_unrecorded_ldflags_test.rs"],
-    crate_root = "stdlib_unrecorded_ldflags_test.rs",
     data = [":stdlib_archives"],
     env = {"DX_GO_STDLIB": "$(rootpath :stdlib_archives)"},
     deps = ["//tools/testing:dx_testing"],
@@ -76,9 +70,7 @@ filegroup(
 
 rust_test(
     name = "stdlib_package_list_test",
-    size = "small",
     srcs = ["stdlib_package_list_test.rs"],
-    crate_root = "stdlib_package_list_test.rs",
     data = [
         ":stdlib_cache",
         ":stdlib_package_list",
@@ -99,9 +91,7 @@ rust_binary(
 
 rust_test(
     name = "stdlib_output_dirs_test",
-    size = "small",
     srcs = ["stdlib_output_dirs_test.rs"],
-    crate_root = "stdlib_output_dirs_test.rs",
     data = [
         ":print_env",
         "@@%s//:builder" % HOST_COMPATIBLE_SDK.repo_name,
@@ -121,9 +111,7 @@ rust_binary(
 
 rust_test(
     name = "stdlib_drop_ldflags_test",
-    size = "small",
     srcs = ["stdlib_drop_ldflags_test.rs"],
-    crate_root = "stdlib_drop_ldflags_test.rs",
     data = [
         ":print_args",
         "@@%s//:builder" % HOST_COMPATIBLE_SDK.repo_name,

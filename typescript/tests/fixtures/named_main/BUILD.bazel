@@ -1,5 +1,5 @@
 # gazelle:ignore
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "json_library", "starlark_library")
 load("//core/tests:entry_point.bzl", "entry_point_test")
 load("//typescript:defs.bzl", "typescript_binary")
 
@@ -14,7 +14,6 @@ typescript_binary(
         "format.ts",
         "greeter.ts",
     ],
-    declaration = True,
     tsconfig = "tsconfig.json",
 )
 
@@ -25,9 +24,13 @@ entry_point_test(
     target_under_test = ":greeter_upstream",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["tsconfig.json"],
 )

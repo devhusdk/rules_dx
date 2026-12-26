@@ -1,12 +1,14 @@
 """Dart real quality aspects."""
 
 load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo", "DartSummaryAnalyzerInfo")
+load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_config_packages", "dart_external_root", "dart_merge_packages", "dart_package_entry", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_search_list", "real_target_tool")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 
-visibility(["//core/quality/testdata", "//dart/tests", "//flutter/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//dart/tests", "//flutter/private", "//flutter/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "dart": {
@@ -17,20 +19,23 @@ TOOLS = {
 }
 
 _SUMMARY_ANALYZER_ATTRS = {
-    "_dart_summary_analyzer": attr.label(
-        default = "@rules_dart//dart/private:summary_analyzer",
-        providers = [DartSummaryAnalyzerInfo],
-        cfg = "exec",
-        doc = "The rules_dart summary analyzer, which reads every dependency and the SDK from their summaries.",
-    ),
+    "_dart_summary_analyzer": helper_attr("dart_summary_analyzer"),
 }
 
+dart_carried_tools_aspect = carried_tools_aspect([Label("//dart/private:defs.bzl"), Label("//flutter/private:defs.bzl")], TOOLS)
+
 SHARD_SPECS = {
+    "real_dart_format": {
+        "capability": "format",
+        "requires": [dart_carried_tools_aspect],
+    },
     "real_dart_lint": {
         "extra_attrs": _SUMMARY_ANALYZER_ATTRS,
+        "requires": [dart_carried_tools_aspect],
     },
     "real_dart_typecheck": {
         "extra_attrs": _SUMMARY_ANALYZER_ATTRS,
+        "requires": [dart_carried_tools_aspect],
     },
 }
 
@@ -101,7 +106,7 @@ def _exec_path(f):
 
 def _dart_summaries(ctx, info):
     """The summary analyzer and the SDK and dependency summaries info's own files analyze against, or None when rules_dart has none for it (summaries off, an SDK with no analyzer, a rule that declares none), and analysis reads every dependency from source as `dart analyze` does."""
-    analyzer = ctx.attr._dart_summary_analyzer[DartSummaryAnalyzerInfo]
+    analyzer = helper_target(ctx.attr._dart_summary_analyzer)[DartSummaryAnalyzerInfo]
     summaries = getattr(info, "summaries", None)
     if not analyzer.enabled or analyzer.error != None or summaries == None or summaries.error != None:
         return None

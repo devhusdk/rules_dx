@@ -19,8 +19,6 @@ import (
 
 const runfilesModule = "BazelRunfiles"
 
-var runfilesLabel = label.New("rules_dx", "powershell", "runfiles")
-
 const UnresolvedHint = "add a powershell_library that owns that module, an exact # gazelle:resolve powershell mapping; module names match case-sensitively"
 
 var pwshKinds = map[string]rule.KindInfo{
@@ -49,6 +47,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "srcs",
 		Identity:       ModuleName,
 		IsImportSource: isModuleFile,
+		Places:         isLibraryOrTest,
 		IsStdLib:       IsStdLib,
 		UnresolvedHint: UnresolvedHint,
 		Generate:       generateRules,
@@ -60,7 +59,7 @@ func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
 		if name == runfilesModule {
-			return []label.Label{runfilesLabel}, ""
+			return []label.Label{common.RulesDxLabel(c, "powershell", "runfiles")}, ""
 		}
 		if external == nil {
 			return nil, ""
@@ -69,6 +68,8 @@ func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
+
+func isLibraryOrTest(src string) bool { return isLibrarySource(src) || IsTestSource(src) }
 
 func isModuleFile(src string) bool {
 	return strings.HasSuffix(src, ModuleExt) || strings.HasSuffix(src, ManifestExt)
@@ -110,6 +111,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	sort.Strings(modules)
 	sort.Strings(tests)
+	owners := common.FileOwners(args, kinds)
+	unkept := owners.WithoutKept(args.File)
+	conventional, nameErr := common.PackageTargetName(args)
+	unread := owners.Unread(LibraryKind, conventional)
+	modules = slices.DeleteFunc(modules, func(src string) bool {
+		names, unnamed := owners.Names(src, LibraryKind)
+		left, _ := unkept.Names(src, LibraryKind)
+		return len(left) == 0 && (unread || unnamed || len(names) > 0)
+	})
+	tests = owners.WithoutHidden(tests, TestKind, TestTargetName)
 	if len(modules) == 0 && len(tests) == 0 {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(args, kinds))
 	}
@@ -117,19 +128,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	name := ""
 	var libSrcs, libImports []string
 	if len(modules) > 0 {
+		var err error
+		if name, err = unkept.Choose(modules, LibraryKind, conventional); err == nil && name == "" {
+			name, err = conventional, nameErr
+		}
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)
+			return language.GenerateResult{}
+		}
+		modules = unkept.Left(modules, LibraryKind, name)
 		own := make(map[string]bool, len(modules))
 		for _, src := range modules {
 			own[ModuleName(src)] = true
 		}
 		var ok bool
 		if libSrcs, libImports, ok = scanLibrary(args, modules, present, own, rep); !ok {
-			return language.GenerateResult{}
-		}
-		var err error
-		if kept, keptOK := common.ExistingLibraryName(args.File, LibraryKind, libSrcs); keptOK {
-			name = kept
-		} else if name, err = common.PackageTargetName(args); err != nil {
-			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)
 			return language.GenerateResult{}
 		}
 		claimants = append(claimants, common.Claimant{Name: name, Source: args.Rel, Kind: LibraryKind})
@@ -162,7 +175,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return language.GenerateResult{}
 		}
 		r := rule.NewRule(TestKind, testNames[i])
-		common.SizeSmall(r)
 		r.SetAttr("srcs", []string{src})
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(script.Imports))

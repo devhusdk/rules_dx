@@ -1,8 +1,10 @@
 load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 
 # gazelle:exclude Greet.cs
@@ -53,7 +55,6 @@ csharp_binary(
 
 csharp_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["PassTest.cs"],
     tags = ["manual"],
     deps = [":greet"],
@@ -61,7 +62,6 @@ csharp_test(
 
 csharp_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["FailTest.cs"],
     tags = ["manual"],
     deps = [":greet"],
@@ -69,7 +69,6 @@ csharp_test(
 
 csharp_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["EmptyTest.cs"],
     tags = ["manual"],
     deps = [
@@ -85,7 +84,6 @@ csharp_test(
 
 csharp_test(
     name = "filtered_test",
-    size = "small",
     srcs = ["SkippedTest.cs"],
     args = [
         "-class",
@@ -104,7 +102,6 @@ csharp_test(
 
 csharp_test(
     name = "skipped_test",
-    size = "small",
     srcs = ["SkippedTest.cs"],
     deps = [
         "@nuget//microsoft.testing.platform",
@@ -136,6 +133,35 @@ rid_tests(
     binary = csharp_binary,
     upstream_binary = upstream_csharp_binary,
     deps = [":greet"],
+)
+
+csharp_library(
+    name = "typecheck_dirty",
+    srcs = ["quality/TypecheckDirty.cs"],
+    tags = ["manual"],
+)
+
+csharp_library(
+    name = "analyzer",
+    srcs = ["Greet.cs"],
+    is_analyzer = True,
+    langversion = "10.0",
+    target_frameworks = ["netstandard2.0"],
+)
+
+csharp_library(
+    name = "old_os",
+    srcs = ["Greet.cs"],
+    min_os = {"macos": "15.0"},
+)
+
+csharp_library(
+    name = "no_lint",
+    srcs = ["Greet.cs"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 dx_conformance_suite(
@@ -177,6 +203,55 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner + "_checks",
+        families = {
+            "format": [],
+            "lint": [],
+            "typecheck": [],
+        },
+        owner = owner,
+        target = target,
+    )
+    for owner, target in [
+        ("analyzer", "analyzer"),
+        ("greet", "greet"),
+        ("hello", "hello"),
+        ("old_os", "old_os_min_os"),
+        ("pass_subject_test", "pass_subject_test"),
+    ]
+]
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["csharp"],
+    owner = "greet",
+)
+
+starlark_test(
+    name = "no_lint_checks",
+    size = "small",
+    checks = [expect_equal(
+        "a no-lint owner has the other check targets",
+        declared_check_kinds("no_lint"),
+        [
+            "format",
+            "typecheck",
+        ],
+    )],
+    mode = "load",
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "csharp",
+    line = 7,
+    rule = "CS8603",
+    source = "quality/TypecheckDirty.cs",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

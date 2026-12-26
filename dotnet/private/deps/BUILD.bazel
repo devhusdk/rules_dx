@@ -5,8 +5,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
-    "dotnet-tools.json",
-    "extension.bzl",
     "nuget.lock.json",
     "paket.dependencies",
     "paket.lock",

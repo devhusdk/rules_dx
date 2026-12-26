@@ -1,0 +1,2 @@
+Generation failed:
+erlang: //:kv: unresolved import "app:absent"; no hex.lock.json is in scope; for a package from rebar.config, declare hex.lock.json in MODULE.bazel with a lock tag of @rules_dx//elixir:extensions.bzl, and run dx generate --apply; add an erlang_app that defines that module or application, or a # gazelle:resolve erlang mapping on it (for example # gazelle:resolve erlang cow_http @hex//cowlib; the application of an -include_lib is app:<name>); or add "# gazelle:dx_ignore_import erlang app:absent" to BUILD.bazel

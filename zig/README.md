@@ -36,7 +36,7 @@ path dependencies do not.
 
 ### Writing targets
 
-- `main` is the module root. `srcs` lists the other `.zig` files.
+- `main` is the module root: `<name>.zig`, else the only file in `srcs`. `srcs` lists the other `.zig` files.
 - Other code imports a `zig_library` by its target name. Set `import_name` to
   change it.
 - A `cc_library` in `deps` is imported as `@import("c")`.
@@ -126,6 +126,27 @@ dx.tools(language = "zig", typecheck = ["+zig"])
 `dx typecheck` then replays the compile action of each `zig_binary` and
 `zig_test` with `-fno-emit-bin`. Zig analyzes lazily, so it checks only code
 reachable from the root module, and never checks a `zig_library` on its own.
+dx prints a note that names the `zig_library` files in scope, except those that
+are the `main` of a `zig_binary` or `zig_test` in the same run. You can ignore
+the note for files that a `zig_binary` or `zig_test` uses. For the others, add a
+`zig_test` that uses them.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:greet
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Zig target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
 
 ## Coverage
 
@@ -149,7 +170,6 @@ load("@rules_dx//zig:defs.bzl", "zig_bench")
 
 zig_bench(
     name = "parse_bench",
-    main = "parse_bench.zig",
 )
 ```
 

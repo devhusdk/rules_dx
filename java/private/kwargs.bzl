@@ -5,6 +5,8 @@ load("//core:wrapper.bzl", "dx_append_flags", "dx_src_path", "dx_warnings_as_err
 
 visibility(["//java/tests", "//kotlin/private", "//scala/private"])
 
+JAVA_LINT = "all,-processing,-serial"
+
 JAVA_ERROR_PRONE_CHECKS = [
     "EmptyCatch",
     "CatchAndPrintStackTrace",
@@ -30,7 +32,7 @@ def java_javacopts_with_warnings_as_errors(kwargs):
     on = ["-Werror"] + ["-Xep:" + check + ":ERROR" for check in JAVA_ERROR_PRONE_CHECKS]
     off = ["-Xep:" + check + ":WARN" for check in JAVA_ERROR_PRONE_CHECKS]
     out, warning_flags = dx_warnings_as_errors(kwargs, on, off)
-    out = dx_append_flags(out, "javacopts", ["-Xlint:all,-processing,-serial", "-parameters"])
+    out = dx_append_flags(out, "javacopts", ["-Xlint:" + JAVA_LINT, "-parameters"])
     return dx_append_flags(out, "javacopts", warning_flags)
 
 _ANDROID = Label("@platforms//os:android")

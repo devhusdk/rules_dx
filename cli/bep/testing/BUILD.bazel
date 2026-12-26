@@ -1,6 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
 
@@ -13,8 +12,6 @@ rust_library(
     testonly = True,
     srcs = ["src/lib.rs"],
     compile_data = [_DESCRIPTORS],
-    crate_name = "dx_bep_testing",
-    crate_root = "src/lib.rs",
     rustc_env = {"DX_BEP_DESCRIPTORS": "$(execpath {})".format(_DESCRIPTORS)},
     deps = [
         "//rust:prost",
@@ -26,7 +23,6 @@ rust_library(
 
 rust_test(
     name = "dx_bep_testing_test",
-    size = "small",
     testonly = True,
     srcs = [
         "src/lib.rs",
@@ -35,7 +31,6 @@ rust_test(
     compile_data = [_DESCRIPTORS],
     coverage_lib = ":dx_bep_testing",
     crate_name = "dx_bep_testing",
-    crate_root = "src/lib.rs",
     rustc_env = {"DX_BEP_DESCRIPTORS": "$(execpath {})".format(_DESCRIPTORS)},
     deps = [
         "//cli/bep/proto:build_event_stream_rs",

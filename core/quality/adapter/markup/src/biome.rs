@@ -169,7 +169,6 @@ mod tests {
     use quality_finding::Place;
 
     use super::*;
-    use std::fs;
 
     const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"/s/dirty.js","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
 
@@ -336,29 +335,6 @@ mod tests {
                 .err()
                 .is_some()
         );
-    }
-
-    fn schema_version(config: &str) -> String {
-        let value: serde_json::Value = serde_json::from_str(config).expect("biome config json");
-        let url = value["$schema"].as_str().expect("$schema");
-        url.strip_prefix("https://biomejs.dev/schemas/")
-            .and_then(|rest| rest.strip_suffix("/schema.json"))
-            .expect("biome schema url")
-            .to_owned()
-    }
-
-    fn read_env_file(name: &str) -> String {
-        fs::read_to_string(dx_testing::env_file(name)).expect("read test data")
-    }
-
-    #[test]
-    fn fixture_biome_schema_matches_the_pinned_biome() {
-        let pins: serde_json::Value =
-            serde_json::from_str(&read_env_file("DX_PINS_JSON")).expect("pins json");
-        let pinned = pins["tools"]["biome"]["version"]
-            .as_str()
-            .expect("pinned biome version");
-        assert_eq!(schema_version(&read_env_file("DX_BIOME_CFG_JSON")), pinned);
     }
 
     #[test]

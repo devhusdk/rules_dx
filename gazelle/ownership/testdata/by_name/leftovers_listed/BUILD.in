@@ -1,0 +1,12 @@
+load("@rules_dx//core:defs.bzl", "xml_library")
+
+filegroup(
+    name = "layouts",
+    srcs = glob(["glob*.xml"]),
+    data = ["data.xml"],
+)
+
+xml_library(
+    name = "notes",
+    srcs = ["owned.xml"],
+)

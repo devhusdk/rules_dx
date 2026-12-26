@@ -65,6 +65,35 @@ mod tests {
         }
     }
 
+    struct Archives<'files> {
+        catalog: Catalog<'files>,
+        fetched: RefCell<Vec<String>>,
+        members: &'files [(&'files str, &'files [&'files str])],
+    }
+
+    impl Download for Archives<'_> {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            let Some(name) = url
+                .strip_prefix("https://example.com/")
+                .and_then(|rest| rest.strip_suffix(".zip"))
+            else {
+                return self.catalog.bytes(url);
+            };
+            self.fetched.borrow_mut().push(name.to_owned());
+            let (_, members) = self
+                .members
+                .iter()
+                .find(|entry| entry.0 == name)
+                .ok_or_else(|| Error::missing("not found"))?;
+            let failed = |error: io::Error| Error::new(error.to_string());
+            let mut writer = dx_archive_testing::RawZip::new();
+            for member in *members {
+                writer.add_file(member, b"<?php").map_err(failed)?;
+            }
+            writer.finish().map_err(failed)
+        }
+    }
+
     struct UnsafeArchive;
 
     impl Download for UnsafeArchive {
@@ -159,6 +188,89 @@ mod tests {
         let remote = Remote(RefCell::default());
         assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
         assert_eq!(archives(&remote), Vec::<String>::new());
+    }
+
+    fn provides(dir: &Path) -> BTreeMap<String, Vec<String>> {
+        let text = fs::read_to_string(dir.join("composer.lock.json")).expect("lock");
+        Lock::from_json(&text)
+            .expect("json")
+            .packages
+            .into_iter()
+            .map(|package| (package.name, package.provides))
+            .collect()
+    }
+
+    #[test]
+    fn a_shared_namespace_is_locked_as_the_classes_of_each_package() {
+        let package = |file: &str, psr4: Value| {
+            json!([{
+                "version": "1.0.0",
+                "dist": {"type": "zip", "url": format!("https://example.com/{file}.zip")},
+                "autoload": {"psr-4": psr4},
+            }])
+        };
+        let files = [
+            (
+                "a/one",
+                package(
+                    "one",
+                    json!({"Shared\\": ["src/", "./more"], "One\\": "own"}),
+                ),
+            ),
+            ("a/two", package("two", json!({"Shared\\": ""}))),
+            ("a/three", package("three", json!({"Three\\": "src"}))),
+        ];
+        let remote = Archives {
+            catalog: Catalog(&files),
+            fetched: RefCell::default(),
+            members: &[
+                (
+                    "one",
+                    &[
+                        "top/src/A.php",
+                        "top/src/Deep/B.php",
+                        "top/src/notes.txt",
+                        "top/src/not-a-class.php",
+                        "top/more/C.php",
+                        "top/own/D.php",
+                        "top/srcs/E.php",
+                    ],
+                ),
+                ("two", &["F.php", "lib/G.php"]),
+                ("three", &["src/H.php"]),
+            ],
+        };
+        let manifest = |names: &[&str]| {
+            let require: BTreeMap<&str, &str> = names.iter().map(|name| (*name, "^1.0")).collect();
+            json!({"require": require}).to_string()
+        };
+        let one = ["One", "Shared\\A", "Shared\\C", "Shared\\Deep\\B"].as_slice();
+        let two = ["Shared\\F", "Shared\\lib\\G"].as_slice();
+        let dir = set("{}");
+        for (names, want, fetched) in [
+            (
+                ["a/one", "a/three"].as_slice(),
+                [["One", "Shared"].as_slice(), &["Three"]].as_slice(),
+                ["one", "three"].as_slice(),
+            ),
+            (
+                &["a/one", "a/two", "a/three"],
+                &[one, &["Three"], two],
+                &["one", "two"],
+            ),
+            (&["a/one", "a/two"], &[one, two], &[]),
+            (&["a/two"], &[&["Shared"]], &[]),
+        ] {
+            fs::write(dir.path().join("composer.json"), manifest(names)).expect("edit");
+            remote.fetched.borrow_mut().clear();
+            assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written), "{names:?}");
+            assert_eq!(
+                provides(dir.path()).into_values().collect::<Vec<_>>(),
+                want,
+                "{names:?}"
+            );
+            assert_eq!(*remote.fetched.borrow(), fetched, "{names:?}");
+        }
     }
 
     #[test]
@@ -910,6 +1022,132 @@ mod tests {
                     assert_eq!(locked(dir.path()), packages, "{require}");
                 }
                 Err(text) => assert_eq!(outcome, Err(Error::new(text)), "{require}"),
+            }
+        }
+    }
+
+    #[test]
+    fn packages_that_conflict_are_never_locked_together() {
+        let conflicts = |version: &str, name: &str, range: &str| {
+            release(version, json!({"conflict": {name: range}}))
+        };
+        let plain = |version: &str| release(version, json!({}));
+        let catalog = Catalog(&[
+            (
+                "acme/app",
+                json!([conflicts("1.1.0", "acme/base", "<2.0"), plain("1.0.0")]),
+            ),
+            ("acme/base", json!([plain("2.0.0"), plain("1.0.0")])),
+            (
+                "acme/fork",
+                json!([release(
+                    "1.0.0",
+                    json!({"replace": {"acme/base": "1.5.0"}, "conflict": {"acme/base": "*"}})
+                )]),
+            ),
+            (
+                "acme/newest",
+                json!([conflicts("1.0.0", "acme/base", "^2.0")]),
+            ),
+            ("acme/odd", json!([conflicts("1.0.0", "acme/base", "^two")])),
+            (
+                "acme/php",
+                json!([
+                    conflicts("1.1.0", "php", ">=8.4"),
+                    release(
+                        "1.0.0",
+                        json!({"conflict": {"php": "<8.0", "ext-json": "two"}})
+                    ),
+                ]),
+            ),
+            (
+                "acme/provider",
+                json!([release(
+                    "1.0.0",
+                    json!({"provide": {"acme/virtual": "1.0.0"}})
+                )]),
+            ),
+            (
+                "acme/strict",
+                json!([conflicts("1.0.0", "acme/base", "<2.0")]),
+            ),
+            (
+                "acme/virtual-foe",
+                json!([conflicts("1.0.0", "acme/virtual", "*")]),
+            ),
+        ]);
+        for (manifest, want) in [
+            (
+                json!({"require": {"acme/app": "^1.0", "acme/base": "^1.0"}}),
+                Ok(&[("acme/app", "1.0.0"), ("acme/base", "1.0.0")][..]),
+            ),
+            (
+                json!({"require": {"acme/app": "^1.0", "acme/base": "*"}}),
+                Ok(&[("acme/app", "1.1.0"), ("acme/base", "2.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/base": "*", "acme/newest": "*"}}),
+                Ok(&[("acme/base", "1.0.0"), ("acme/newest", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/app": "^1.0", "acme/fork": "*"}}),
+                Ok(&[("acme/app", "1.0.0"), ("acme/fork", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/base": "*"}, "conflict": {"acme/base": "^2.0"}}),
+                Ok(&[("acme/base", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/php": "^1.0"}, "conflict": {"php": "<8.4"}}),
+                Ok(&[("acme/php", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/provider": "*", "acme/virtual-foe": "*"}}),
+                Ok(&[("acme/provider", "1.0.0"), ("acme/virtual-foe", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/base": "^1.0", "acme/strict": "*"}}),
+                Err(
+                    "acme/strict 1.0.0 conflicts with acme/base <2.0, so acme/base 1.0.0 cannot be locked with it",
+                ),
+            ),
+            (
+                json!({"require": {"acme/fork": "*", "acme/strict": "*"}}),
+                Err(
+                    "acme/strict 1.0.0 conflicts with acme/base <2.0, so acme/fork 1.0.0, which replaces acme/base 1.5.0, cannot be locked with it",
+                ),
+            ),
+            (
+                json!({"require": {"acme/base": "^2.0"}, "conflict": {"acme/base": "^2.0"}}),
+                Err(
+                    "the root conflicts with acme/base ^2.0, so acme/base 2.0.0 cannot be locked with it",
+                ),
+            ),
+            (
+                json!({"require": {"acme/base": "*"}, "conflict": {"php": "^8.4"}}),
+                Err("the root conflicts with php ^8.4, but the pinned PHP is 8.4.2"),
+            ),
+            (
+                json!({"require": {"acme/odd": "*"}}),
+                Err("acme/odd conflicts with acme/base: \"two\" is not a release version"),
+            ),
+            (
+                json!({"require": {"acme/base": "*"}, "conflict": {"acme/base": "^two"}}),
+                Err("the root conflicts with acme/base: \"two\" is not a release version"),
+            ),
+        ] {
+            let dir = set(&manifest.to_string());
+            let outcome = lock(dir.path(), &catalog);
+            match want {
+                Ok(packages) => {
+                    assert_eq!(outcome, Ok(Outcome::Written), "{manifest}");
+                    let packages: Vec<(String, String, bool)> = packages
+                        .iter()
+                        .map(|(name, version)| ((*name).to_owned(), (*version).to_owned(), false))
+                        .collect();
+                    assert_eq!(locked(dir.path()), packages, "{manifest}");
+                }
+                Err(text) => assert_eq!(outcome, Err(Error::new(text)), "{manifest}"),
             }
         }
     }
@@ -1717,6 +1955,7 @@ mod tests {
 
     #[derive(Debug)]
     struct Candidate {
+        conflicts: Needs,
         needs: Needs,
         offer: Option<(&'static str, String, &'static str)>,
         readable: bool,
@@ -1725,7 +1964,8 @@ mod tests {
 
     impl Candidate {
         fn entry(&self) -> Value {
-            let mut more = json!({"require": require(&self.needs)});
+            let mut more =
+                json!({"conflict": require(&self.conflicts), "require": require(&self.needs)});
             if let Some((key, name, version)) = &self.offer {
                 more[key] = json!({name: version});
             }
@@ -1746,7 +1986,26 @@ mod tests {
             .collect()
     }
 
+    fn conflicting(picks: &Picks<'_>) -> bool {
+        picks.iter().any(|(from, pick)| {
+            pick.conflicts.iter().any(|(name, range)| {
+                picks
+                    .iter()
+                    .filter(|other| other.0 != from)
+                    .any(|(other, found)| {
+                        let replaces = found.offer.as_ref().is_some_and(|offer| {
+                            offer.0 == "replace" && found.offers(name, *range)
+                        });
+                        replaces || (other == name && RANGES[*range].1.contains(&found.version))
+                    })
+            })
+        })
+    }
+
     fn fits(root: &Needs, picks: &Picks<'_>) -> bool {
+        if conflicting(picks) {
+            return false;
+        }
         let mut replaced = BTreeSet::new();
         let once = picks
             .values()
@@ -1811,7 +2070,7 @@ mod tests {
         found
     }
 
-    fn compare_with_every_set(seed: u64, with_offers: bool) {
+    fn compare_with_every_set(seed: u64, with_offers: bool, with_conflicts: bool) {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
         let php = pinned(PHP);
@@ -1834,7 +2093,13 @@ mod tests {
                             let other = required_names[random.below(required_names.len())];
                             let offer = (with_offers && random.below(2) == 0 && other != *name)
                                 .then(|| (key, other.to_owned(), VERSIONS[random.below(3)]));
+                            let conflicts = if with_conflicts {
+                                random.needs(&names)
+                            } else {
+                                Needs::new()
+                            };
                             kept.then_some(Candidate {
+                                conflicts,
                                 needs,
                                 offer,
                                 readable: true,
@@ -1905,12 +2170,22 @@ mod tests {
 
     #[test]
     fn a_set_is_locked_exactly_when_some_set_fits() {
-        compare_with_every_set(1, false);
+        compare_with_every_set(1, false, false);
+    }
+
+    #[test]
+    fn a_set_with_conflicts_is_locked_exactly_when_some_set_fits() {
+        compare_with_every_set(3, false, true);
+    }
+
+    #[test]
+    fn a_set_with_conflicts_and_replaced_packages_is_locked_only_when_it_fits() {
+        compare_with_every_set(4, true, true);
     }
 
     #[test]
     fn a_set_with_replaced_and_provided_packages_is_locked_only_when_it_fits() {
-        compare_with_every_set(2, true);
+        compare_with_every_set(2, true, false);
     }
 
     fn is_older(set: &Picks<'_>, better: &Picks<'_>) -> bool {
@@ -1959,6 +2234,7 @@ mod tests {
                     let candidates = VERSIONS
                         .iter()
                         .map(|version| Candidate {
+                            conflicts: Needs::new(),
                             needs: random.needs(&names),
                             offer: None,
                             readable: random.below(4) > 0,

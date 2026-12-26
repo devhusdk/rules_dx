@@ -9,3 +9,5 @@ visibility("private")
 qt_format_subject = config_subject_rule([real_cc_format_aspect], cfg = QT_PLATFORM_TRANSITION)
 
 qt_lint_subject = config_subject_rule([real_cc_lint_aspect], cfg = QT_PLATFORM_TRANSITION)
+
+qt_check_subject = config_subject_rule(cfg = QT_PLATFORM_TRANSITION)

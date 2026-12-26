@@ -11,16 +11,17 @@ erlang_xrl_yrl(
 )
 
 erlang_app(
+    name = "erlfmt_app",
     app_name = "erlfmt",
     app_version = "{version}",
     extra_srcs = ["src/erlfmt_parse.erl"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    deps = ["@dx_erlang_getopt//:erlang_app"],
+    deps = ["@dx_erlang_getopt//:getopt"],
 )
 
 erlang_escript_archive(
     name = "erlfmt",
-    app = ":erlang_app",
+    app = ":erlfmt_app",
     headers = [
         "shebang",
         "{emu_args, \"+sbtu +A0 -noinput -noshell -mode minimal -escript main erlfmt\"}",

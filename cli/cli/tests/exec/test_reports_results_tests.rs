@@ -92,8 +92,8 @@ fn readable_reports_emit_each_case_with_its_identity() {
     assert_eq!(
         outcome["failing_cases"],
         serde_json::json!([
-            {"classname": "c", "name": "fails", "outcome": "failed", "message": "expected 1"},
-            {"classname": "c", "name": "errs", "outcome": "error", "message": "panic text"},
+            {"classname": "c", "name": "fails", "status": "failed", "message": "expected 1"},
+            {"classname": "c", "name": "errs", "status": "error", "message": "panic text"},
         ])
     );
     let document: serde_json::Value = serde_json::from_slice(
@@ -109,7 +109,7 @@ fn readable_reports_emit_each_case_with_its_identity() {
         .map(|case| {
             (
                 case["name"].as_str().expect("name"),
-                case["outcome"].as_str().expect("outcome"),
+                case["status"].as_str().expect("status"),
             )
         })
         .collect();
@@ -456,7 +456,7 @@ fn results_document_run_id_matches_command_finished() {
         .expect("results file");
     let document: serde_json::Value = serde_json::from_str(&file).expect("json");
     assert_eq!(document["run_id"], run_id);
-    assert_eq!(document["record_version"], 1i32);
+    assert_eq!(document["record_version"], 2i32);
 }
 
 #[test]

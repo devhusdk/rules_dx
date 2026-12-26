@@ -7,3 +7,7 @@ edition = "2024"
 [lib]
 name = "capnpc_rust_dx"
 path = "lib.rs"
+
+[[bin]]
+name = "capnpc_rust_dx_subcommand"
+path = "src/main.rs"

@@ -85,7 +85,7 @@ fn coverage_fails_when_collectorless_tests_mix_with_lcov() {
 }
 
 #[test]
-fn coverage_skips_collectorless_tests_with_one_line_per_language() {
+fn coverage_names_collectorless_tests_with_one_line_per_language() {
     let harness = Harness::new("cov-no-collector-skip");
     let empty = write_bep_artifact(&harness, "zig4.dat", b"");
     let ok = write_bep_artifact(&harness, "rust2.dat", MINIMAL_LCOV.as_bytes());
@@ -102,7 +102,7 @@ fn coverage_skips_collectorless_tests_with_one_line_per_language() {
     let (code, _, err) = harness_7.run(&["coverage", "--output=text", "--fail-on=error"]);
     assert_eq!(code, 0i32, "{err}");
     assert_eq!(
-        err.matches("dx: skipped 2 zig tests: no coverage collector")
+        err.matches("dx: 2 zig tests ran without coverage: no coverage collector")
             .count(),
         1,
         "{err}"

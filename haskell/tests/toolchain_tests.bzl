@@ -486,6 +486,9 @@ def _ghc_pkg_inputs_test_impl(ctx):
     toolchain = ctx.toolchains[_HASKELL_TOOLCHAIN]
     inputs = toolchain.tools_config.tools_for_ghc_pkg
     asserts.equals(env, [], [f.path for f in toolchain.bindir if f not in inputs])
+    database = [f.basename for f in toolchain.libdir if f.dirname.endswith("/package.conf.d")]
+    asserts.true(env, "package.cache" in database, "the toolchain has no package cache")
+    asserts.equals(env, [], [name for name in database if name.endswith(".conf")], "ghc-pkg takes the cache for stale when a .conf file is newer")
     return unittest.end(env)
 
 ghc_pkg_inputs_test = unittest.make(

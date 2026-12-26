@@ -5,7 +5,6 @@ package(default_visibility = ["//swift:__subpackages__"])
 
 exports_files([
     "defs.bzl",
-    "swift_format.BUILD.bazel",
 ])
 
 real_source_target(
@@ -13,7 +12,9 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "module_name.bzl",
         "providers.bzl",
+        "source_specs.bzl",
         "swift_format.BUILD.bazel",
     ],
     tags = ["corpus"],

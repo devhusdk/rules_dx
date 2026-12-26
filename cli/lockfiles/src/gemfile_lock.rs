@@ -1,8 +1,10 @@
 use crate::{Error, checked};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Gem<'text> {
     pub name: &'text str,
+    pub remotes: Vec<&'text str>,
+    pub revision: Option<&'text str>,
     pub section: &'text str,
     pub version: &'text str,
 }
@@ -17,6 +19,8 @@ pub struct GemfileLock<'text> {
 pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
     let mut lock = GemfileLock::default();
     let (mut section, mut is_source, mut in_specs, mut has_source) = ("", false, false, false);
+    let mut remotes = Vec::new();
+    let mut revision = None;
     for (index, line) in checked(input)?.lines().enumerate() {
         let body = line.trim();
         if body.is_empty() {
@@ -25,7 +29,7 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
         let indent = line.len().saturating_sub(line.trim_start().len());
         let is_read = match (indent, section) {
             (0, _) => {
-                (section, in_specs) = (body, false);
+                (section, remotes, revision, in_specs) = (body, Vec::new(), None, false);
                 is_source = matches!(body, "GEM" | "GIT" | "PATH" | "PLUGIN SOURCE");
                 has_source |= is_source;
                 is_source
@@ -46,12 +50,19 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
             (2 | 3, _) if !is_source => true,
             (2, _) if !in_specs => {
                 in_specs = body == "specs:";
+                if let Some(source) = body.strip_prefix("remote:") {
+                    remotes.push(source.trim());
+                } else if let Some(commit) = body.strip_prefix("revision:") {
+                    revision = Some(commit.trim());
+                }
                 body.contains(':')
             }
             (4, _) if in_specs => pinned(body)
                 .map(|(name, version)| {
                     lock.gems.push(Gem {
                         name,
+                        remotes: remotes.clone(),
+                        revision,
                         section,
                         version,
                     });
@@ -151,8 +162,10 @@ BUNDLED WITH
 
     #[test]
     fn a_lock_lists_its_gems_and_its_bundler() {
-        let gem = |section, name, version| Gem {
+        let gem = |section, remote, name, version| Gem {
             name,
+            remotes: vec![remote],
+            revision: None,
             section,
             version,
         };
@@ -168,12 +181,20 @@ BUNDLED WITH
             assert_eq!(
                 lock.gems,
                 [
-                    gem("GIT", "git.lib", "1.0.0"),
-                    gem("PATH", "own", "0.1"),
-                    gem("PLUGIN SOURCE", "plugged", "3"),
-                    gem("GEM", "nokogiri", "1.16.0"),
-                    gem("GEM", "nokogiri", "1.16.0-x86_64-linux"),
-                    gem("GEM", "racc", "1.8.1.pre.1"),
+                    Gem {
+                        revision: Some("0123abc"),
+                        ..gem("GIT", "https://example.com/g.git", "git.lib", "1.0.0")
+                    },
+                    gem("PATH", ".", "own", "0.1"),
+                    gem("PLUGIN SOURCE", "https://example.com/p", "plugged", "3"),
+                    gem("GEM", "https://rubygems.org/", "nokogiri", "1.16.0"),
+                    gem(
+                        "GEM",
+                        "https://rubygems.org/",
+                        "nokogiri",
+                        "1.16.0-x86_64-linux"
+                    ),
+                    gem("GEM", "https://rubygems.org/", "racc", "1.8.1.pre.1"),
                 ],
                 "{text}"
             );

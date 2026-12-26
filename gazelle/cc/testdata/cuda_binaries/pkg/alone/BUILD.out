@@ -1,7 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//cuda:defs.bzl", "cuda_binary")
 
 cuda_binary(
     name = "solo",
     srcs = ["solo.cu"],
     gpu_archs = ["sm_89"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

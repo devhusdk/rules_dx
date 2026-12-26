@@ -70,7 +70,7 @@ pub(super) const FSHARPLINT: Tool = Tool {
     id: "fsharplint",
 };
 
-pub(super) const FSHARPLINT_CONTEXT: &str = r#"{"defines":["DEBUG"],"langversion":"8.0","refs":["dx-fsharplint/ref/0-lib.dll"],"sources":["src/a.fs"]}"#;
+pub(super) const FSHARPLINT_CONTEXT: &str = r#"{"assembly":"a_test","defines":["DEBUG"],"langversion":"8.0","refs":["dx-fsharplint/ref/0-lib.dll"],"sources":["src/a.fs"]}"#;
 
 pub(super) const BUF: Tool = Tool {
     class: "protobuf",

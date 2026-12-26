@@ -9,17 +9,10 @@ package(
     default_visibility = VIS_TOOLS_CLI_TEST + ["@dx_consumer_completion//:__pkg__"],
 )
 
-exports_files(
-    ["src/main.rs"],
-    visibility = VIS_TOOLS_CLI_TEST,
-)
-
 rust_binary(
     name = "process_probe",
     srcs = ["src/main.rs"],
     allow_unsafe_code = True,
-    crate_name = "process_probe",
-    crate_root = "src/main.rs",
     deps = [
         "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
@@ -30,7 +23,6 @@ rust_binary(
 
 rust_test(
     name = "process_probe_parse_test",
-    size = "small",
     allow_unsafe_code = True,
     crate = ":process_probe",
     deps = [],
@@ -38,11 +30,8 @@ rust_test(
 
 rust_test(
     name = "process_probe_test",
-    size = "small",
     srcs = ["probe_test.rs"],
     allow_unsafe_code = True,
-    crate_name = "process_probe_test",
-    crate_root = "probe_test.rs",
     data = [":process_probe"],
     env = {
         "DX_PROCESS_PROBE": "$(rootpath :process_probe)",

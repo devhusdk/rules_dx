@@ -1,0 +1,21 @@
+# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
+load("//flatbuffers:defs.bzl", "flatbuffers_library", "flatbuffers_rust_library")
+
+package(default_visibility = ["//flatbuffers/tests:__subpackages__"])
+
+flatbuffers_library(
+    name = "v1",
+    srcs = ["common.fbs"],
+)
+
+flatbuffers_rust_library(
+    name = "v1_rust",
+    library = ":v1",
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

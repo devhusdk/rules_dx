@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_jsonc_typecheck_unlisted_ref_fail
+capability TYPECHECK
+stages 1
+stage schema_check classes=jsonc sources=matrix/jsonc_schema_unlisted_ref_fail.jsonc
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR schema_check schema-missing matrix/jsonc_schema_unlisted_ref_fail.jsonc 14 14 fixable=false "not validated: the schema core/quality/testdata/schema_check/outer_ref.schema.json refers to core/quality/testdata/schema_check/inner_ref.schema.json, which is not an input; check that the file exists and add it to the schemas of the target that owns matrix/jsonc_schema_unlisted_ref_fail.jsonc"
+terminal 1
+terminal ERROR schema_check schema-missing matrix/jsonc_schema_unlisted_ref_fail.jsonc 14 14 fixable=false "not validated: the schema core/quality/testdata/schema_check/outer_ref.schema.json refers to core/quality/testdata/schema_check/inner_ref.schema.json, which is not an input; check that the file exists and add it to the schemas of the target that owns matrix/jsonc_schema_unlisted_ref_fail.jsonc"
+replacements 0

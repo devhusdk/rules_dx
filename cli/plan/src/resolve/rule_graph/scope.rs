@@ -1,6 +1,8 @@
 use dx_path::label::Label;
 
-pub(crate) fn is_pattern(scope: &str) -> bool {
+#[must_use]
+#[inline]
+pub fn is_pattern(scope: &str) -> bool {
     scope.ends_with("/...") || scope.ends_with(":all") || scope.ends_with(":*")
 }
 

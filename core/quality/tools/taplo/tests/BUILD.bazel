@@ -3,9 +3,7 @@ load("//rust:defs.bzl", "rust_test")
 
 rust_test(
     name = "findings_test",
-    size = "small",
     srcs = ["findings_test.rs"],
-    crate_root = "findings_test.rs",
     data = ["//core/quality/tools/taplo"],
     env = {"TAPLO": "$(rootpath //core/quality/tools/taplo)"},
     tags = ["no-coverage"],

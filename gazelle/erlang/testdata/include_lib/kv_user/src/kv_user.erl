@@ -3,6 +3,9 @@
 -include_lib("mapped/include/mapped.hrl").
 -include_lib("unknown/include/unknown.hrl").
 -include_lib("kv_user/include/kv_user.hrl").
+-include_lib("include/kv_user.hrl").
+-include_lib("detail/limits.hrl").
+-include_lib("private/state.hrl").
 -include_lib("kernel/include/file.hrl").
 -export([limit/0]).
 limit() -> ?KV_BASE_LIMIT.

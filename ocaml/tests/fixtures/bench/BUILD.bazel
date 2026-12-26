@@ -1,5 +1,6 @@
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_bench")
 load("//ocaml/private:defs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_native_launcher_test")
@@ -45,6 +46,16 @@ dx_runner_attr_test(
         "timeout": "long",
     },
     runner = "sized_bench",
+)
+
+check_results_tests(
+    name = "sum_bench_checks",
+    families = {
+        "format": ["ocaml"],
+        "lint": ["text"],
+        "typecheck": [],
+    },
+    owner = "sum_bench",
 )
 
 real_source_target(

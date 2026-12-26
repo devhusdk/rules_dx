@@ -17,6 +17,9 @@
       "deps": [
         "stdlib"
       ],
+      "extra": {
+        "fpm_source_dir": "src"
+      },
       "name": "fsparse",
       "provides": [
         "fsparse"
@@ -34,9 +37,12 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "fpm_source_dir": "src"
+      },
       "name": "stdlib",
       "provides": [
-        "stdlib"
+        "stdlib_kinds"
       ],
       "version": "v0.7.0"
     }

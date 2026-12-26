@@ -141,6 +141,63 @@ fn insert_maven_artifact_in_fails_closed() {
 }
 
 #[test]
+fn with_maven_installs_of_puts_back_only_the_named_repository() {
+    let module = |first: &str, app: &str, second: &str| {
+        format!(
+            "{MAVEN_HEAD}{first}\nmaven.install(\n    name = \"app\",\n    artifacts = [{app}],\n)\n{second}\nuse_repo(maven, \"maven\", \"app\")\n"
+        )
+    };
+    let original = module(
+        "maven.install(artifacts = [\"a:a:1\", \"b:b:1\"])  # é",
+        "\"c:c:1\", \"d:d:1\"",
+        "maven.install(\n    name = \"maven\",\n    artifacts = [\n        \"e:e:1\",  # why\n    ],\n)",
+    );
+    let edited = module(
+        "maven.install(artifacts = [\"b:b:1\"])  # é",
+        "\"d:d:1\"",
+        "maven.install(\n    name = \"maven\",\n    artifacts = [\n    ],\n)",
+    );
+    let before = ModuleFile::parse(&original).expect("original");
+    let after = ModuleFile::parse(&edited).expect("edited");
+    let app = after.with_maven_installs_of(&before, "app").expect("app");
+    assert_eq!(app, edited.replace("[\"d:d:1\"]", "[\"c:c:1\", \"d:d:1\"]"));
+    assert_eq!(
+        after.with_maven_installs_of(&before, "maven"),
+        Ok(original.replace("[\"c:c:1\", \"d:d:1\"]", "[\"d:d:1\"]"))
+    );
+    assert_eq!(
+        ModuleFile::parse(&app)
+            .expect("app")
+            .with_maven_installs_of(&before, "maven"),
+        Ok(original)
+    );
+    assert_eq!(after.with_maven_installs_of(&before, "other"), Ok(edited));
+}
+
+#[test]
+fn with_maven_installs_of_fails_closed_when_the_installs_do_not_match() {
+    let install = "maven.install(artifacts = [\"a:a:1\"])\n";
+    let computed = "maven.install(name = NAME, artifacts = [\"a:a:1\"])\n";
+    for (now, message) in [
+        (
+            install.repeat(2),
+            "cannot insert into MODULE.bazel: 2 maven.install tags feed the @maven repository, there were 1",
+        ),
+        (
+            computed.to_owned(),
+            "maven.install at line 3 needs a literal name and lock_file",
+        ),
+    ] {
+        let before = ModuleFile::parse(&format!("{MAVEN_HEAD}{install}")).expect("original");
+        let after = ModuleFile::parse(&format!("{MAVEN_HEAD}{now}")).expect("edited");
+        let error = after
+            .with_maven_installs_of(&before, "maven")
+            .expect_err(message);
+        assert_eq!(error.to_string(), message);
+    }
+}
+
+#[test]
 fn insert_maven_artifact_fails_closed_on_unclear_lists() {
     for body in [
         "",

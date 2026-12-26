@@ -73,7 +73,6 @@ func TestGenerateReadsOnlyTheSniffedFilesItNeeds(t *testing.T) {
 		{"listed by a library", "kubernetes_library(name = \"kubernetes\", srcs = [\"conf.yaml\"])\n", "conf.yaml", link("conf.yaml"), nil, []string{"ownership: pkg/demo: read conf.yaml: "}},
 		{"unfollowable link listed by a library", "kubernetes_library(name = \"kubernetes\", srcs = [\"conf.yaml\"])\n", "conf.yaml", intoLocked, nil, []string{"ownership: pkg/demo: read conf.yaml: "}},
 		{"named pipe listed by a library", "kubernetes_library(name = \"kubernetes\", srcs = [\"conf.yaml\"])\n", "conf.yaml", pipe, nil, []string{"ownership: pkg/demo: read conf.yaml: "}},
-		{"Fortran source", "", "greet.f90", link("greet.f90"), nil, []string{"ownership: pkg/demo: read greet.f90: "}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/BUILD.bazel": tc.build}, []string{tc.file})

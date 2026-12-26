@@ -31,10 +31,7 @@ exec_tool(
 
 rust_test(
     name = "lint_cli_test",
-    size = "small",
     srcs = ["lint_cli_test.rs"],
-    crate_name = "lint_cli_test",
-    crate_root = "lint_cli_test.rs",
     data = [
         "testdata/buggy.jl",
         "testdata/clean.jl",

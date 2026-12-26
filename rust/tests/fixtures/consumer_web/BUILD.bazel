@@ -1,6 +1,4 @@
-# gazelle:dx_rust_corpus false
-# gazelle:resolve rust wasm_bindgen @rules_rs//rs/private/wasm_bindgen:wasm_bindgen
-# gazelle:resolve rust wasm_bindgen_test @rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
 
@@ -44,7 +42,7 @@ rust_wasm_bindgen_test(
     ],
 )
 
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

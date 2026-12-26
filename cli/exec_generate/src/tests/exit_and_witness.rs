@@ -370,7 +370,7 @@ fn generate_partial_default_reports_attempted_prefix() {
         changes.iter().all(|change| change["effect"] != "proposed"),
         "{out}"
     );
-    assert_eq!(events.with_code("bazel_failed")["status"], 2i32, "{out}");
+    assert_eq!(events.with_code("bazel_failed")["exit_code"], 2i32, "{out}");
     let finished = events.finished();
     assert_eq!(finished["results_complete"], false, "{out}");
     assert_eq!(finished["exit_code"], 2i32, "{out}");
@@ -424,10 +424,7 @@ fn generate_kind_follows_the_gazelle_status() {
     );
     assert_eq!(generate_kind(2, Failed(2), true), PhaseKind::Selection);
     assert_eq!(generate_kind(8, Failed(8), true), PhaseKind::Cancelled);
-    assert_eq!(
-        generate_kind(36, Failed(36), true),
-        PhaseKind::GenerateFailed
-    );
+    assert_eq!(generate_kind(36, Failed(36), true), PhaseKind::Host);
     assert_eq!(generate_kind(0, Completed, true), PhaseKind::Clean);
 }
 
@@ -656,10 +653,15 @@ fn generate_dispatch_env_carries_scope_mode_and_witness() {
         .collect();
     assert_eq!(
         env.get(GENERATE_ENV_SCOPE).copied(),
-        Some(r#"[{"dirs":["a"],"element":"//a:one"}]"#),
+        Some(r#"[{"dirs":["a"],"element":"//a:one","excluded":[],"recursive":false}]"#),
         "{seen:?}"
     );
     assert_eq!(env.get(GENERATE_ENV_MODE).copied(), Some("default"));
+    assert_eq!(
+        env.get(GENERATE_ENV_DROP_DEPS),
+        None,
+        "dx generate --apply reports deps"
+    );
     let intended = env
         .get(GENERATE_ENV_INTENDED)
         .copied()

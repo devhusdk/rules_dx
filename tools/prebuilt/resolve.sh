@@ -19,7 +19,7 @@ commit="$(
     -f owner="$owner" \
     -f name="${repository#*/}" \
     -f ref="refs/heads/${BRANCH}" \
-    --jq '.data.repository.ref.target.oid // ""' << 'QUERY'
+    --jq '.data.repository.ref.target.oid // ""' <<'QUERY'
 query($owner: String!, $name: String!, $ref: String!) {
   repository(owner: $owner, name: $name) { ref(qualifiedName: $ref) { target { oid } } }
 }
@@ -31,4 +31,4 @@ fi
 {
   echo "commit=$commit"
   echo "$prebuilts"
-} >> "${GITHUB_OUTPUT:?}"
+} >>"${GITHUB_OUTPUT:?}"

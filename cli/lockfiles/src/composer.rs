@@ -5,7 +5,12 @@ use crate::{Error, checked, json};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Package {
     pub branch: bool,
+    pub directory: Option<String>,
+    pub download: Option<String>,
     pub name: String,
+    pub notification_url: Option<String>,
+    pub repository: Option<String>,
+    pub revision: Option<String>,
     pub version: String,
 }
 
@@ -42,9 +47,28 @@ fn package(entry: &Value, key: &str) -> Result<Package, Error> {
     let field = |name: &str| entry.get(name).and_then(Value::as_str);
     let name = field("name").ok_or_else(|| Error::new(format!("{key} entry has no name")))?;
     let version = field("version").ok_or_else(|| Error::new(format!("{name} has no version")))?;
+    let origin = |from: &str, part: &str| entry.get(from)?.get(part)?.as_str();
+    let locked = |part: &str| {
+        origin("source", part)
+            .or_else(|| origin("dist", part))
+            .map(str::to_owned)
+    };
+    let is_directory = entry
+        .get("dist")
+        .and_then(|dist| dist.get("type"))
+        .is_some_and(|kind| kind == "path");
     Ok(Package {
         branch: version.starts_with("dev-") || version.ends_with("-dev"),
+        directory: origin("dist", "url")
+            .filter(|_| is_directory)
+            .map(str::to_owned),
+        download: origin("dist", "url")
+            .filter(|_| !is_directory)
+            .map(str::to_owned),
         name: name.to_owned(),
+        notification_url: field("notification-url").map(str::to_owned),
+        repository: locked("url"),
+        revision: locked("reference"),
         version: version.strip_prefix('v').unwrap_or(version).to_owned(),
     })
 }
@@ -86,7 +110,12 @@ mod tests {
     fn both_package_lists_are_read() {
         let package = |name: &str, version: &str, branch: bool| Package {
             branch,
+            directory: None,
+            download: None,
             name: name.to_owned(),
+            notification_url: None,
+            repository: None,
+            revision: None,
             version: version.to_owned(),
         };
         for (text, expected) in [
@@ -96,6 +125,33 @@ mod tests {
                     package("a/a", "1.2.0", false),
                     package("b/b", "dev-main", true),
                     package("c/c", "1.x-dev", true),
+                ],
+            ),
+            (
+                r#"{"packages": [
+                    {"name": "a/a", "version": "dev-main", "dist": {"type": "path", "url": "../a"}},
+                    {"name": "b/b", "version": "dev-main", "source": {"url": "https://example.com/b.git", "reference": "abc123"}, "dist": {"type": "zip", "url": "https://example.com/b.zip"}},
+                    {"name": "c/c", "version": "1.0", "notification-url": "https://packagist.org/downloads/", "source": null, "dist": {"type": "zip", "url": "https://example.com/c.zip", "reference": "def456"}}
+                ]}"#,
+                vec![
+                    Package {
+                        directory: Some("../a".to_owned()),
+                        repository: Some("../a".to_owned()),
+                        ..package("a/a", "dev-main", true)
+                    },
+                    Package {
+                        download: Some("https://example.com/b.zip".to_owned()),
+                        repository: Some("https://example.com/b.git".to_owned()),
+                        revision: Some("abc123".to_owned()),
+                        ..package("b/b", "dev-main", true)
+                    },
+                    Package {
+                        download: Some("https://example.com/c.zip".to_owned()),
+                        notification_url: Some("https://packagist.org/downloads/".to_owned()),
+                        repository: Some("https://example.com/c.zip".to_owned()),
+                        revision: Some("def456".to_owned()),
+                        ..package("c/c", "1.0", false)
+                    },
                 ],
             ),
             ("{\"packages\": [], \"packages-dev\": null}", Vec::new()),

@@ -2,7 +2,7 @@
 
 load("//core:host.bzl", "host_cell")
 load("//core/patchelf:patchelf.bzl", "with_patchelf")
-load(":archives.bzl", "SWIFT_DRIVER_TOOLS", "SWIFT_HOST_LIBS", "SWIFT_LINUX_TOOLS")
+load(":archives.bzl", "SWIFT_HOST_LIBS", "SWIFT_LINUX_TOOLS")
 
 visibility("private")
 
@@ -116,7 +116,9 @@ def swift_linux_stub_filegroups(cpu):
         "swift_tool_inputs": files,
     }
 
-def _stub_build(filegroups):
+def swift_linux_stub_build(cpu):
+    """Returns the BUILD file of the Linux toolchain repository on a host that does not unpack it."""
+    filegroups = swift_linux_stub_filegroups(cpu)
     return "\n".join(
         ['package(default_visibility = ["//visibility:public"])', "", "exports_files({})".format(repr(filegroups["files"]))] + [
             "\nfilegroup(\n    name = {},\n    srcs = {},\n)".format(repr(name), repr(srcs))
@@ -124,11 +126,64 @@ def _stub_build(filegroups):
         ],
     ) + "\n"
 
-def swift_linux_stub_build(cpu):
-    """Returns the BUILD file of the Linux toolchain repository on a host that does not unpack it."""
-    return _stub_build(swift_linux_stub_filegroups(cpu))
+# Why: the package unpacks to 5 GB, which took an Intel runner over ten minutes. No action and no `swift` command for Apple platforms reads LLDB, the editor servers, the embedded standard library, the linkers for other systems, the LLVM tools Xcode has too, or the `._` copies of code signatures.
+SWIFT_MACOS_UNUSED = [
+    "._*",
+    "Developer",
+    "System",
+    "usr/bin/clangd",
+    "usr/bin/ld.lld",
+    "usr/bin/ld64.lld",
+    "usr/bin/lld",
+    "usr/bin/lld-link",
+    "usr/bin/lldb*",
+    "usr/bin/llvm-ar",
+    "usr/bin/llvm-nm",
+    "usr/bin/llvm-objcopy",
+    "usr/bin/llvm-objdump",
+    "usr/bin/llvm-profdata",
+    "usr/bin/llvm-ranlib",
+    "usr/bin/llvm-symbolizer",
+    "usr/bin/sourcekit-lsp",
+    "usr/bin/wasm-ld",
+    "usr/bin/wasmkit",
+    "usr/lib/libLTO.dylib",
+    "usr/lib/libSwiftSourceKit*",
+    "usr/lib/sourcekitd*",
+    "usr/lib/swift/FrameworkABIBaseline",
+    "usr/lib/swift/embedded",
+    "usr/lib/swift_static/embedded",
+    "usr/share/sourcekit-lsp",
+]
 
-def swift_macos_stub_build():
-    """Returns the BUILD file of the macOS toolchain repository on any other host; the names are those of rules_swift's repository."""
-    tools = ["usr/bin/" + tool for tool in SWIFT_DRIVER_TOOLS]
-    return _stub_build({"files": tools, "swift_sdk_compiler_inputs": tools})
+# Why: the BUILD file of rules_swift loads only if every pattern of its strict globs finds a file.
+_SWIFT_MACOS_STUB_FILES = [
+    "usr/bin/clang",
+    "usr/bin/swift-synthesize-interface",
+    "usr/lib/clang/21/include/stddef.h",
+    "usr/lib/swift/macosx/libswiftCore.dylib",
+    "usr/lib/swift/macosx/testing/libTesting.dylib",
+]
+
+def _swift_macos_stub_impl(repository_ctx):
+    for path in _SWIFT_MACOS_STUB_FILES:
+        repository_ctx.file(path, "")
+    repository_ctx.file(".swift-version", repository_ctx.attr.swift_version)
+    repository_ctx.template(
+        "BUILD.bazel",
+        repository_ctx.attr._build_template,
+        substitutions = {
+            "{linux_sysroot_version}": "22.04",
+            "{swift_version}": repository_ctx.attr.swift_version,
+        },
+    )
+    return repository_ctx.repo_metadata(reproducible = True)
+
+swift_macos_stub_repo = repository_rule(
+    implementation = _swift_macos_stub_impl,
+    attrs = {
+        "swift_version": attr.string(mandatory = True, doc = "The Swift version of the package."),
+        "_build_template": attr.label(default = "@rules_swift//swift/internal/extensions:toolchain.BUILD"),
+    },
+    doc = "The macOS toolchain repository on any other host: the BUILD file of rules_swift's repository with empty files, so analysis finds a label the real repository does not export.",
+)

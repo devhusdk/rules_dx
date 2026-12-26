@@ -3,7 +3,9 @@ use crate::host::Server;
 use crate::ops::PruneExternal;
 use crate::ops::PruneKept;
 use crate::ops::{self, State};
+use crate::pool::Pool;
 use core::sync::atomic::Ordering;
+use core::time::Duration;
 use dx_error::code::ErrorCode;
 use std::fs;
 use std::fs::File;
@@ -163,6 +165,25 @@ fn release_refuses_a_dirty_or_unpushed_external_worktree_until_forced() {
     fs::write(hand.join("wip.txt"), "x").expect("wip");
     let _unused192 = ops::release(&pool, &host, &me, &hand, true).expect("forced");
     assert!(!hand.exists());
+}
+
+#[test]
+fn release_looks_up_an_external_worktree_only_under_the_pool_lock() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let mut impatient = pool.clone();
+    impatient.lock_wait = Duration::ZERO;
+    let host = FakeHost::new();
+    let hand = fixture.main.with_file_name("by-hand");
+    let refusal = |from: &Pool| {
+        ops::release(from, &host, &who("s1", 10), &hand, false)
+            .expect_err("no such worktree")
+            .code
+    };
+    let lock = pool.lock().expect("lock");
+    assert_eq!(refusal(&impatient), ErrorCode::PoolBusy);
+    drop(lock);
+    assert_eq!(refusal(&pool), ErrorCode::NotASlot);
 }
 
 #[test]

@@ -3,8 +3,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:dx_rust_crates_hub dx_quality_crates
-
 package(default_visibility = ["//:__subpackages__"])
 
 real_source_target(
@@ -17,8 +15,6 @@ real_source_target(
 rust_binary(
     name = "dx_progenitor",
     srcs = ["main.rs"],
-    crate_name = "dx_progenitor",
-    crate_root = "main.rs",
     edition = "2021",
     tags = ["manual"],
     deps = all_crate_deps(normal = True),
@@ -26,7 +22,6 @@ rust_binary(
 
 rust_test(
     name = "dx_progenitor_bin_test",
-    size = "small",
     crate = ":dx_progenitor",
     deps = all_crate_deps(
         normal = True,

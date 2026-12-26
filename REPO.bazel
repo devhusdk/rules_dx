@@ -6,7 +6,6 @@ ignore_directories([
     ".cache",
     ".claude/worktrees",
     ".direnv",
-    ".dx/local",
     ".opencode",
     ".ruff_cache",
     ".tmp",

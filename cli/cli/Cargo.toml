@@ -21,10 +21,38 @@ path = "src/main.rs"
 
 [[bin]]
 name = "dx_man"
-path = "src/bin_man.rs"
+path = "src/bin/man.rs"
 
 [dev-dependencies]
 assert_cmd = "2"
 base64 = "0.23"
 predicates = "3"
 quick-junit = "0.8"
+
+[[test]]
+name = "exec_audit_test"
+path = "tests/exec/audit.rs"
+
+[[test]]
+name = "exec_launchers_test"
+path = "tests/exec/launchers.rs"
+
+[[test]]
+name = "exec_output_test"
+path = "tests/exec/output.rs"
+
+[[test]]
+name = "exec_quality_test"
+path = "tests/exec/quality.rs"
+
+[[test]]
+name = "exec_stop_test"
+path = "tests/exec/stop.rs"
+
+[[test]]
+name = "exec_test_reports_test"
+path = "tests/exec/test_reports.rs"
+
+[[test]]
+name = "exec_update_test"
+path = "tests/exec/update.rs"

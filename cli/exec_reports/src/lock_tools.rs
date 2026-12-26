@@ -135,7 +135,7 @@ mod tests {
             &'static [&'static str],
         );
         let launch_failure = "bazel cquery did not start: no bazel";
-        let cases: [Case; 5] = [
+        let cases: [Case; 6] = [
             (
                 "clean",
                 Some(answer(Some(0i32), "@@//a:lock bazel-out/x/a/lock\n", "")),
@@ -152,6 +152,16 @@ mod tests {
                 Some(
                     "ERROR: Queries based on analysis results are not allowed if incrementality state is not being kept",
                 ),
+                &[],
+            ),
+            (
+                "coloured",
+                Some(answer(
+                    Some(2i32),
+                    "",
+                    "INFO: Found 2 targets...\n\r\u{1b}[31m\u{1b}[1mERROR: \u{1b}[0mno such target '//b:lock'\n",
+                )),
+                Some("ERROR: no such target '//b:lock'"),
                 &[],
             ),
             (
@@ -281,6 +291,7 @@ mod tests {
 use dx_plan::plan::PROBE_EXPR;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{BazelHead, Runner};
+use dx_tool_sys::text::plain_stderr;
 use dx_update::backend;
 use std::collections::HashMap;
 use std::path::Path;
@@ -475,7 +486,7 @@ fn parse_probes(stdout: &str) -> HashMap<String, Probe> {
 }
 
 fn query_failure(verb: &str, result: &QueryResult) -> String {
-    let stderr = String::from_utf8_lossy(&result.stderr);
+    let stderr = plain_stderr(&result.stderr);
     stderr
         .lines()
         .map(str::trim)

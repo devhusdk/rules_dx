@@ -1,9 +1,10 @@
 """The rules_dx python extension: the pinned interpreters and one hub that names the default version's toolchains per platform."""
 
 load("@rules_py//py/private/interpreter:repository.bzl", "python_interpreter")
+load("//core:module_tags.bzl", "only_tag")
 load("//core:platform_key.bzl", "arch_name")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
-load(":pbs_stripped.bzl", "PBS_STRIPPED")
+load("//core/pins:dx_python.bzl", _PINS = "DATA")
 
 visibility(["//python", "//python/tests"])
 
@@ -57,27 +58,22 @@ _hub = repository_rule(
 )
 
 def _impl(module_ctx):
-    pins = json.decode(module_ctx.read(Label("//python:pins.json")))
-    version = PYTHON_VERSION
-    for mod in module_ctx.modules:
-        if not mod.is_root:
-            continue
-        for tag in mod.tags.toolchain:
-            version = tag.python_version
-    if version not in pins["versions"]:
-        fail("python_version {} is not pinned; pinned: {}".format(version, ", ".join(pins["versions"])))
-    index = PBS_STRIPPED.get(pins["release"], {})
+    tag = only_tag(module_ctx.modules, "python", "toolchain")
+    version = tag.python_version if tag else PYTHON_VERSION
+    if version not in _PINS["versions"]:
+        fail("python_version {} is not pinned; pinned: {}".format(version, ", ".join(_PINS["versions"])))
+    stripped = _PINS["stripped"].get(version, {})
     archives = {}
     for triple in PLATFORMS:
-        key = "{}/{}".format(version, triple)
-        if key not in index:
-            fail("python-build-standalone {} has no stripped {} in python/private/pbs_stripped.bzl".format(pins["release"], key))
-        archives[triple] = index[key]
+        if triple not in stripped:
+            fail("python-build-standalone {} has no stripped {}/{} in python/pins.json".format(_PINS["release"], version, triple))
+        archives[triple] = stripped[triple]
     compilers = {
-        triple: ["{}/{}/{}".format(_PBS_BASE_URL, pins["release"], filename), sha256]
-        for triple, (filename, sha256) in archives.items()
+        triple: ["{}/{}/{}".format(_PBS_BASE_URL, _PINS["release"], pin["archive"]), pin["sha256"]]
+        for triple, pin in archives.items()
     }
-    for triple, (filename, _) in archives.items():
+    for triple, pin in archives.items():
+        filename = pin["archive"]
         url, sha256 = compilers[triple]
         python_interpreter(
             name = _repo_name(triple),

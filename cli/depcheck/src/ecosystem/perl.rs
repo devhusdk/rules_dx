@@ -7,10 +7,9 @@ use crate::{DepInfo, DepcheckError};
 use super::put;
 
 #[inline]
-pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+pub fn parse_perl_manifest(text: &str) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let mut deps = BTreeMap::new();
-    for requirement in cpanfile::requirements(&text).map_err(DepcheckError::ManifestFile)? {
+    for requirement in cpanfile::requirements(text).map_err(DepcheckError::ManifestFile)? {
         let name = requirement.module;
         let keyword = requirement.keyword.as_str();
         let category = match (keyword, requirement.phase.as_str()) {

@@ -21,6 +21,7 @@ import (
 
 func testConfig() *config.Config {
 	return &config.Config{
+		Exts:                 map[string]any{},
 		RepoRoot:             "/repo",
 		ValidBuildFileNames:  []string{"BUILD.bazel"},
 		ModuleToApparentName: func(string) string { return "" },
@@ -50,6 +51,7 @@ func TestGenerateRulesRecordsOtherGenUnion(t *testing.T) {
 	l := &dispatchLang{}
 	l.Before(context.Background())
 	cfg := testConfig()
+	cfg.Langs = []string{languageName}
 	other := rule.NewRule("python_library", "handlers")
 	res := l.GenerateRules(language.GenerateArgs{
 		Config:   cfg,
@@ -237,7 +239,7 @@ func TestCollectUsedIgnores(t *testing.T) {
 	}
 }
 
-func readFailedManifest(t *testing.T, path string) common.IntendedManifest {
+func readManifest(t *testing.T, path string) common.IntendedManifest {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -247,6 +249,12 @@ func readFailedManifest(t *testing.T, path string) common.IntendedManifest {
 	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
 		t.Fatalf("Unmarshal manifest: %v", unmarshalErr)
 	}
+	return manifest
+}
+
+func readFailedManifest(t *testing.T, path string) common.IntendedManifest {
+	t.Helper()
+	manifest := readManifest(t, path)
 	if manifest.Result != common.IntendedResultFailed || len(manifest.Files) != 0 {
 		t.Fatalf("manifest = %+v, want a failed result without files", manifest)
 	}
@@ -592,7 +600,9 @@ func androidCheck(t *testing.T, build string, files map[string]string) (*dispatc
 	f := mustLoad(t, filepath.Join(dir, "BUILD.bazel"), "app", build)
 	l := &dispatchLang{}
 	l.Before(context.Background())
-	res := l.GenerateRules(language.GenerateArgs{Config: testConfig(), Dir: dir, Rel: "app", File: f})
+	cfg := testConfig()
+	cfg.Langs = []string{languageName}
+	res := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "app", File: f})
 	if len(res.Gen) != 0 || len(res.Empty) != 0 || len(res.Imports) != 0 {
 		t.Fatalf("android check must generate nothing, got %+v", res)
 	}

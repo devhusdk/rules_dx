@@ -1,6 +1,6 @@
 """Unit tests for the ansible hub checks of the archives."""
 
-load("//ansible/private/lock:collections_repo.bzl", "ansible_manifest_error", "ansible_missing_deps", "ansible_split_name")
+load("//ansible/private/lock:collections_repo.bzl", "ansible_manifest_error", "ansible_missing_deps", "ansible_split_name", "ansible_with_deps")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 visibility("private")
@@ -29,5 +29,16 @@ def lock_unit_tests(name):
             ["a.one depends on c.three, which is not in the lock"],
         ),
         expect_equal("dependency present", ansible_missing_deps([a, b], {"a.one": _manifest("a", "one", "1.0.0", {"b.two": "*"})}), []),
+        expect_equal("collection alone", ansible_with_deps("a.one", {"a.one": _manifest("a", "one", "1.0.0")}), ["a.one"]),
+        expect_equal(
+            "collection with its dependencies, which need each other",
+            ansible_with_deps("a.one", {
+                "a.one": _manifest("a", "one", "1.0.0", {"b.two": "*"}),
+                "b.two": _manifest("b", "two", "1.0.0", {"c.three": "*"}),
+                "c.three": _manifest("c", "three", "1.0.0", {"b.two": "*"}),
+                "d.four": _manifest("d", "four", "1.0.0"),
+            }),
+            ["a.one", "b.two", "c.three"],
+        ),
     ]
     starlark_test(name = name, mode = "unit", checks = checks)

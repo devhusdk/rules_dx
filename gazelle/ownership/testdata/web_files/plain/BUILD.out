@@ -1,0 +1,54 @@
+load("@rules_dx//core:defs.bzl", "css_library", "graphql_library", "html_library", "html_template_library", "json_library", "starlark_library")
+
+json_library(
+    name = "json_files",
+    srcs = [
+        "app.json5",
+        "app.schema.json",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = [
+        "site.css",
+        "sub/old.less",
+        "theme.scss",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+graphql_library(
+    name = "graphql_files",
+    srcs = [
+        "schema.graphql",
+        "sub/hello.gql",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = [
+        "about.htm",
+        "index.html",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+html_template_library(
+    name = "html_template_files",
+    srcs = [
+        "legacy.html",
+        "list.htm",
+        "mail.html",
+    ],
+    visibility = ["//visibility:public"],
+)

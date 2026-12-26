@@ -4,8 +4,6 @@ load(":pins.bzl", "FORTRAN_CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["extensions.bzl"])
-
 [
     config_setting(
         name = "cell_" + cell,

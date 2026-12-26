@@ -13,7 +13,6 @@ const EXTENSION: &str = "dx";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Attr {
-    Flag(bool),
     List(Vec<String>),
     Number(i32),
     Text(String),
@@ -35,10 +34,6 @@ pub(crate) struct Tag {
 }
 
 impl Tag {
-    pub(crate) fn flag(&self, key: &str) -> bool {
-        matches!(self.attrs.get(key), Some(&Attr::Flag(true)))
-    }
-
     pub(crate) fn list(&self, key: &str) -> Option<&[String]> {
         match self.attrs.get(key) {
             Some(Attr::List(items)) if *items != DEFAULT => Some(items),
@@ -72,11 +67,6 @@ impl Tag {
 
 fn read_attr(kind: Kind, value: &Value) -> Option<Attr> {
     match kind {
-        Kind::Flag => match value.as_ident() {
-            Some("True") => Some(Attr::Flag(true)),
-            Some("False") => Some(Attr::Flag(false)),
-            _ => None,
-        },
         Kind::Percent => value.as_int().map(Attr::Number),
         Kind::List | Kind::Paths | Kind::Targets => value
             .as_list()
@@ -122,7 +112,7 @@ fn read_tag(spec: &TagSpec, call: &Call) -> Result<BTreeMap<&'static str, Attr>,
 }
 
 pub(crate) fn read(files: &[(Option<String>, ModuleFile)]) -> Result<Vec<Tag>, DxError> {
-    let labels = rules_dx_labels(files, EXTENSION_FILE);
+    let labels = rules_dx_labels(files, EXTENSION_FILE)?;
     let mut tags = Vec::new();
     for entry in files {
         let (label, file) = (&entry.0, &entry.1);

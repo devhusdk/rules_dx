@@ -1,20 +1,14 @@
 load("@dx_crates//generation_result:data.bzl", "all_crate_deps")
-load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
-
-# gazelle:resolve rust proto //core/codegen/proto:result_proto_rs
-# gazelle:resolve rust result_proto //core/codegen/proto:result_proto_rs
 
 package(default_visibility = VIS_CLI)
 
 rust_library(
     name = "generation_result",
     srcs = ["src/lib.rs"],
-    crate_name = "generation_result",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
@@ -24,18 +18,12 @@ rust_library(
 
 rust_test(
     name = "generation_result_test",
-    size = "small",
     crate = ":generation_result",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ) + ["//core/codegen/proto:result_proto_rs"],
 )
-
-exports_files([
-    "Cargo.toml",
-    "src/lib.rs",
-])
 
 real_source_target(
     name = "corpus_sources",

@@ -4,8 +4,7 @@ load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//apple/tests:cell_config_tests.bzl", "apple_cell_config_test")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
 load("//cc:defs.bzl", "cc_library")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
@@ -96,6 +95,7 @@ apple_ios_app(
 apple_ios_app_test(
     name = "ledger_app_test",
     size = "large",
+    srcs = ["LedgerHostTests.m"],
     app = ":ledger_app",
     device_type = "iPhone 16",
     min_os = {"ios": "18.0"},
@@ -163,4 +163,10 @@ rust_test(
 exports_files(
     ["BUILD.bazel"],
     visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

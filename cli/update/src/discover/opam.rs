@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Findings, Latest, compare_declared};
+use super::{Findings, Latest, Scope, compare_declared};
 use core::cmp::Ordering;
 use dx_lockfiles::opam;
 use dx_version_order::OpamVersion;
@@ -19,7 +19,7 @@ pub fn outdated(
         .iter()
         .filter(|pin| !opam::is_toolchain(&pin.0))
         .cloned();
-    compare_declared(set, declared, only, version_cmp, |name| {
+    compare_declared(set, declared, Scope::public(only), version_cmp, |name| {
         let latest = newest(snapshot, name, prereleases)?;
         Ok(Some(Latest {
             prerelease: is_prerelease(&latest),

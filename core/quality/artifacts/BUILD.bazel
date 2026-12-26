@@ -1,4 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
@@ -58,29 +58,6 @@ exports_files(
     ],
 )
 
-real_source_target(
-    name = "corpus_python",
-    python_srcs = ["update.py"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "acquire.bzl",
-        "corpus_tests.bzl",
-        "extension.bzl",
-        "hub.bzl",
-        "hub_render.bzl",
-        "metadata_tests.bzl",
-        "tool_repo.bzl",
-        "upstream_tests.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],
-)
-
 alias(
     name = "gitleaks",
     actual = "@dx_tools//:gitleaks",
@@ -100,5 +77,20 @@ module_srcs(
     ]) + ["pins.json"] + [
         "BUILD.bazel",
         "lock.json",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "acquire.bzl",
+        "corpus_tests.bzl",
+        "extension.bzl",
+        "hub.bzl",
+        "hub_render.bzl",
+        "metadata_tests.bzl",
+        "tool_repo.bzl",
+        "upstream_tests.bzl",
     ],
 )

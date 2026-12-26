@@ -7,7 +7,6 @@ visibility(["//cli/settings", "//core/quality"])
 
 _UNSET = {
     "choice": "",
-    "flag": False,
     "header": "",
     "list": DEFAULT,
     "paths": [],
@@ -41,7 +40,7 @@ _MISFITS = {
 
 _CASES = {
     "a default list": [tools(language = "python", lint = DEFAULT)],
-    "a disabled language": [tools(language = "go", disabled = True), tools(language = "rust", lint = ["typos"])],
+    "a language without tools": [tools(language = "go", lint = [], format = [], typecheck = []), tools(language = "rust", lint = ["typos"])],
     "a full list with a repeated tool": [tools(language = "rust", lint = ["clippy", "clippy"])],
     "a language named without tools": [tools(language = "css"), tools(language = "python")],
     "a list for another capability": [tools(language = "rust", lint = ["rustfmt"])],
@@ -49,11 +48,11 @@ _CASES = {
     "a second settings tag": [settings(), settings(skip_tools = ["typos"])],
     "a second tag of a language": [tools(language = "go"), tools(language = "go", lint = [])],
     "a skipped tool": [settings(skip_tools = ["typos"]), tools(language = "python", lint = ["ruff", "typos"])],
-    "a skipped tool ends an overlap": [settings(skip_tools = ["biome"]), tools(language = "javascript", lint = ["eslint", "biome"])],
+    "a skipped tool ends an overlap": [settings(skip_tools = ["taplo"]), tools(language = "toml", format = ["taplo", "tombi"])],
     "an empty list": [tools(language = "python", typecheck = [])],
     "an opt-in language": [tools(language = "lua", format = ["stylua"])],
     "an unknown added tool": [tools(language = "rust", format = ["+rustfmtt"])],
-    "an unknown language": [tools(language = "go"), tools(language = "pythn", disabled = True)],
+    "an unknown language": [tools(language = "go"), tools(language = "pythn", lint = [])],
     "an unknown removed tool": [tools(language = "rust", lint = ["-yamllint"])],
     "an unknown skipped tool": [settings(skip_tools = ["nope"]), tools(language = "pythn")],
     "added and removed tools": [tools(language = "python", lint = ["+pydoclint", "-ruff"])],
@@ -67,7 +66,8 @@ _CASES = {
     )],
     "no tag": [],
     "no tool of a capability": [tools(language = "erlang", lint = ["-dialyzer"])],
-    "two owners of a concern": [tools(language = "go"), tools(language = "javascript", lint = ["eslint", "biome"])],
+    "two linters of a class": [tools(language = "javascript", lint = ["+eslint"])],
+    "two owners of a concern": [tools(language = "go"), tools(language = "toml", format = ["taplo", "tombi"])],
 }
 
 def _misfits():
@@ -101,9 +101,8 @@ def settings_cases():
             [tag for tag in tags if tag.tag == "settings"],
         )
         workspace = ([tag for tag in tags if tag.tag == "settings"] or [settings()])[0]
-        blamed = [i for i, tag in enumerate(tags) if found.tag == tag]
+        blamed = [i for i, tag in enumerate(tags) if tag in found.tags]
         rows.append({
-            "disabled": found.disabled,
             "error": found.error,
             "families": {family: entry for family, entry in found.families.items() if entry != defaults.get(family)},
             "line": blamed[-1] + 2 if blamed else None,

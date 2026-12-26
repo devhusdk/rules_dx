@@ -24,12 +24,12 @@ def _ldc_cell(cell, constraints = [], **fields):
         **fields,
     )
 
-def _unix_cell(cell, linkopts, runtime):
+def _unix_cell(cell, linkopts, runtime, compiler_flags = []):
     return _ldc_cell(
         cell,
         addon = None,
         compiler = "bin/ldmd2",
-        compiler_flags = [],
+        compiler_flags = compiler_flags,
         data_globs = [],
         druntime = "lib/libdruntime-ldc.a",
         dub = "bin/dub",
@@ -66,7 +66,7 @@ _WINDOWS_ARM64_LIB = "lib-windows-arm64"
 LDC_CELLS = {
     "linux_x86_64": _unix_cell("linux_x86_64", ["-lrt"], _LINUX_RUNTIME),
     "linux_arm64": _unix_cell("linux_arm64", ["-lrt"], _LINUX_RUNTIME),
-    "macos_arm64": _unix_cell("macos_arm64", [], []),
+    "macos_arm64": _unix_cell("macos_arm64", [], [], compiler_flags = ["-mtriple=arm64-apple-macosx{MACOS_MINIMUM_OS}"]),
     "windows_arm64": _windows_cell(
         "windows_arm64",
         _WINDOWS_ARM64_LIB,

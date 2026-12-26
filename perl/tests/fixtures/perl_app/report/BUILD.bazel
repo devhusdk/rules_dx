@@ -22,7 +22,6 @@ perl_library(
 
 perl_test(
     name = "report_test",
-    size = "small",
     testonly = True,
     srcs = ["t/report.t"],
     deps = [

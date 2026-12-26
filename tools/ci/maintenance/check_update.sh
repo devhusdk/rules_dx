@@ -14,7 +14,7 @@ refuse() {
 if [[ ! ${branch} =~ ^(dx-update/[A-Za-z0-9._-]+|locks/refresh)$ ]] || ! git check-ref-format "refs/heads/${branch}"; then
   refuse "it is not the branch of an update."
 fi
-if jq -e '.close | strings' "${folder}/update.json" > /dev/null; then
+if jq -e '.close | strings' "${folder}/update.json" >/dev/null; then
   exit 0
 fi
 if ! title="$(jq -er '.title | strings | split("\n")[0]' "${folder}/update.json")"; then
@@ -28,12 +28,12 @@ tree="$(git write-tree)"
 allowed=0
 reason="$(bash "${0%/*}/update_paths.sh" "${branch}" HEAD "${tree}")" || allowed=$?
 case "${allowed}" in
-  0) ;;
-  3)
-    echo "::warning title=Update needs a person::${branch}: ${reason} CI publishes no such change, so open its pull request with: dx update --pr --allow-major ${branch#dx-update/}"
-    exit 3
-    ;;
-  *) refuse "${reason:-its changes could not be read.}" ;;
+0) ;;
+3)
+  echo "::warning title=Update needs a person::${branch}: ${reason} CI publishes no such change, so open its pull request with: dx update --pr --allow-major ${branch#dx-update/}"
+  exit 3
+  ;;
+*) refuse "${reason:-its changes could not be read.}" ;;
 esac
 commit="$(git commit-tree "${tree}" -p HEAD -m "${title}")"
 git update-ref "refs/updates/${branch}" "${commit}"

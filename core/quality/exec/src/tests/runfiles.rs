@@ -95,6 +95,36 @@ fn an_own_if_present_command_points_the_program_at_its_manifest() {
 }
 
 #[test]
+fn runfiles_the_command_declares_win_over_those_beside_the_program() {
+    let root = temp("runfiles_declared");
+    let tool = PathBuf::from(fake_tool());
+    let name = tool.file_name().expect("tool name").to_owned();
+    let copied = root.join("bin").join(&name);
+    fs::create_dir_all(root.join("bin")).expect("bin");
+    copy_executable(&tool, &copied).expect("copy tool");
+    let mut manifest_name = name;
+    manifest_name.push(".runfiles_manifest");
+    fs::write(root.join("bin").join(manifest_name), "").expect("manifest");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = command("env");
+    check.argv = vec![
+        copied.to_str().expect("utf8").to_owned(),
+        "env".to_owned(),
+        "RUNFILES_MANIFEST_FILE".to_owned(),
+    ];
+    check
+        .env
+        .push(("RUNFILES_MANIFEST_FILE".to_owned(), "/t/m".to_owned()));
+    check.runfiles = Runfiles::Own;
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim_end(), "/t/m");
+}
+
+#[test]
 fn own_runfiles_prefer_the_manifest_beside_the_program() {
     let root = temp("runfiles_manifest");
     let program = root.join("tool");

@@ -102,10 +102,16 @@ pub fn plan_run(
 #[inline]
 pub fn plan_deploy_build(
     label: &str,
+    bazel_options: &[String],
     build_mode: BuildMode,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
-    let plan = plan_run_build(&[label.to_owned()], &[], build_mode, startup_options)?;
+    let plan = plan_run_build(
+        &[label.to_owned()],
+        bazel_options,
+        build_mode,
+        startup_options,
+    )?;
     let summary = format!("Running deploy build for {label}");
     Ok(BuildPlan {
         argv: plan.argv,
@@ -116,11 +122,12 @@ pub fn plan_deploy_build(
 #[inline]
 pub fn plan_deploy_run(
     label: &str,
+    bazel_options: &[String],
     app_args: &[String],
     build_mode: BuildMode,
     startup_options: &[String],
 ) -> Result<BuildPlan, DxError> {
-    let plan = plan_run(label, &[], app_args, build_mode, startup_options)?;
+    let plan = plan_run(label, bazel_options, app_args, build_mode, startup_options)?;
     let summary = format!("Running deploy run for {label}");
     Ok(BuildPlan {
         argv: plan.argv,
@@ -328,7 +335,7 @@ mod tests {
 
     #[test]
     fn deploy_plans_build_then_run_with_the_shared_settings() {
-        let build = plan_deploy_build("//deploy:prod", BuildMode::Release, &[]).expect("plan");
+        let build = plan_deploy_build("//deploy:prod", &[], BuildMode::Release, &[]).expect("plan");
         assert_eq!(
             build.argv,
             expected("build", &["--config=dx_build_release", "//deploy:prod"])
@@ -336,6 +343,7 @@ mod tests {
         assert_eq!(build.summary, "Running deploy build for //deploy:prod");
         let run = plan_deploy_run(
             "//deploy:prod",
+            &[],
             &strings(&["--port=8080"]),
             BuildMode::Release,
             &[],

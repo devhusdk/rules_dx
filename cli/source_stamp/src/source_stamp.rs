@@ -28,8 +28,14 @@ struct Stamped {
     racy: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Sources {
+    Contents,
+    Names,
+}
+
 impl Stamped {
-    fn new(workspace: &Path) -> Option<Self> {
+    fn new(workspace: &Path, sources: Sources) -> Option<Self> {
         let (Some(Walked { files, inputs }), Some(bounds)) =
             (walk(workspace), Bounds::new(workspace))
         else {
@@ -44,10 +50,19 @@ impl Stamped {
         )?;
         let mut text = digests.clone();
         let mut racy = false;
-        let stamps = par_map(&files, |rel| bounds.stamp(&workspace.join(rel.as_str())));
-        for (rel, (now, file_racy)) in files.iter().zip(stamps) {
-            racy |= file_racy;
-            writeln!(text, "- {rel} {now}").ok()?;
+        match sources {
+            Sources::Contents => {
+                let stamps = par_map(&files, |rel| bounds.stamp(&workspace.join(rel.as_str())));
+                for (rel, (now, file_racy)) in files.iter().zip(stamps) {
+                    racy |= file_racy;
+                    writeln!(text, "- {rel} {now}").ok()?;
+                }
+            }
+            Sources::Names => {
+                for rel in &files {
+                    writeln!(text, "- {rel}").ok()?;
+                }
+            }
         }
         Some(Self {
             bounds,
@@ -63,9 +78,19 @@ impl WorkspaceStamp {
     #[inline]
     #[must_use]
     pub fn new(workspace: &Path) -> Self {
+        Self::of(workspace, Sources::Contents)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn of_packages(workspace: &Path) -> Self {
+        Self::of(workspace, Sources::Names)
+    }
+
+    fn of(workspace: &Path, sources: Sources) -> Self {
         Self {
             content: OnceLock::new(),
-            stamped: Stamped::new(workspace),
+            stamped: Stamped::new(workspace, sources),
             workspace: workspace.to_path_buf(),
         }
     }
@@ -383,6 +408,33 @@ mod tests {
         }
         let other = probe(root, "stamp", &["other"], Vec::new());
         assert_eq!(other.read(), None, "the request is part of the key");
+    }
+
+    #[test]
+    fn a_package_stamp_holds_until_a_bazel_file_or_the_file_list_changes() {
+        let scratch = workspace();
+        let root = scratch.path();
+        let packages = || Probe {
+            stamp: WorkspaceStamp::of_packages(root),
+            ..probe(root, "packages", &["rules"], Vec::new())
+        };
+        for (rel, text, holds) in [
+            ("pkg/a.py", "x = 22\n", true),
+            ("pkg/lib.rs", "fn g() {}\n", true),
+            ("pkg/new.rs", "fn g() {}\n", false),
+            ("pkg/BUILD.bazel", "# edit\n", false),
+            ("pkg/defs.bzl", "# edit\n", false),
+            ("MODULE.bazel.lock", "{}\n", false),
+            (".bazelrc", "build --jobs=2\n", false),
+        ] {
+            packages().source().write_local(b"known\n");
+            assert!(packages().source().read_local().is_some(), "{rel}");
+            write(root, rel, text).unwrap();
+            assert_eq!(packages().source().read_local().is_some(), holds, "{rel}");
+        }
+        packages().source().write_local(b"known\n");
+        fs::remove_file(root.join("pkg/new.rs")).unwrap();
+        assert_eq!(packages().source().read_local(), None);
     }
 
     #[test]

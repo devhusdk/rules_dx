@@ -31,7 +31,10 @@ so does a package that has a `dub.sdl` instead of a `dub.json`.
 ## Generate
 
 `dx generate` writes one `d_library` per directory of D modules.
-`gazelle/d/testdata/modules/README.md` shows how modules map to targets.
+
+- A module declaration must match the path of its file: `module app.util;`
+  belongs in `app/util.d`. Otherwise generation fails.
+- Files read with `import("file")` go to `string_srcs`.
 
 Next to a `dub.json`:
 
@@ -43,11 +46,9 @@ Next to a `dub.json`:
 - An import resolves to the `@dub//<package>` that provides it in
   `dub.lock.json`.
 
-Two directives change resolution. Put them in a BUILD file:
-
-- `# gazelle:dx_external dub dub.lock.json <repo>` names the hub something other
-  than `dub`, for example `dub_packages`.
-- `# gazelle:resolve d <module> <label>` overrides one import.
+Gazelle reads the lock and the hub name from `dub.lock` in `MODULE.bazel`, so
+both can have another name. To override one import, put
+`# gazelle:resolve d <module> <label>` in a BUILD file.
 
 ## Tests
 
@@ -67,14 +68,14 @@ common --@rules_dx//config:warnings_as_errors=false
 
 `-release` and `-boundscheck=off` in `dopts` turn off bounds and contract
 checks, so a target that sets them fails to load. Set
-`unchecked_dopts = True` on that target to allow them:
+`allow_unchecked_dopts = True` on that target to allow them:
 
 ```python
 d_binary(
     name = "fast",
     srcs = ["fast.d"],
     dopts = ["-O3", "-release"],
-    unchecked_dopts = True,
+    allow_unchecked_dopts = True,
 )
 ```
 
@@ -89,6 +90,23 @@ dx.tools(language = "d", typecheck = ["+ldc"])
 ```
 
 `dx format` has no D formatter.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:greet
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each D target that takes sources also declares its checks as targets: `<name>.format`,
+`<name>.lint` and `<name>.typecheck`. These names are reserved. If your `BUILD`
+file already has a target with one of them, Bazel stops with an error that the
+name is already used. Rename your target, or turn that check off with its tag.
 
 ## Coverage
 

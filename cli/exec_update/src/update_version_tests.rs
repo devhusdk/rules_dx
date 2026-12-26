@@ -108,6 +108,14 @@ fn update_current_pins(
 }
 
 #[test]
+fn a_check_names_the_quality_lock_it_cannot_parse() {
+    let (exit, _, said, _) = update_current_pins(RUFF, &[], "<<<<<<< ours", 0i32);
+    assert_ne!(exit, 0i32);
+    let named = format!("cannot parse {}: ", pins::QUALITY_LOCK);
+    assert!(said.contains(&named), "{said}");
+}
+
+#[test]
 fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
     let failed = dx_process::operational_code();
     let lock_run = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);
@@ -115,7 +123,6 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
     let generated_run = cli::strings(&[pins::GENERATED_TARGET]);
     let both = vec![lock_run.clone(), data_run.clone(), generated_run.clone()];
     let apply: &[&str] = &["--apply"];
-    let frozen: &[&str] = &["--apply", "--frozen"];
     for (selector, flags, lock, code, exit, runs, said, locked) in [
         (
             RUFF,
@@ -160,26 +167,6 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
         (
             RUFF,
             &[],
-            RUFF_LOCKED,
-            0i32,
-            0i32,
-            vec![],
-            "no-change",
-            RUFF_LOCKED,
-        ),
-        (
-            RUFF,
-            frozen,
-            RUFF_UNLOCKED,
-            0i32,
-            failed,
-            vec![],
-            "while frozen",
-            RUFF_UNLOCKED,
-        ),
-        (
-            RUFF,
-            frozen,
             RUFF_LOCKED,
             0i32,
             0i32,

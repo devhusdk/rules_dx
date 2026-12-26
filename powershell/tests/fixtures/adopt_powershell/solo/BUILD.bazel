@@ -18,7 +18,6 @@ powershell_binary(
 
 powershell_test(
     name = "pure_test",
-    size = "small",
     srcs = ["Pure.Tests.ps1"],
     deps = [":solo"],
 )

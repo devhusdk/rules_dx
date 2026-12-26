@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+
+go_library(
+    name = "mixed",
+    srcs = ["mixed.go"],
+    importpath = "example.com/no_tests/mixed",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "mixed_test",
+    srcs = [
+        "fuzz_test.go",
+        "helpers_test.go",
+    ],
+    embed = [":mixed"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

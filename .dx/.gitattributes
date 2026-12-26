@@ -1,2 +1,3 @@
 /bazelrc linguist-generated=true
 /.gitattributes linguist-generated=true
+/schema/** linguist-generated=true

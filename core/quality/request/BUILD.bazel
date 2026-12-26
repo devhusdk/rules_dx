@@ -15,8 +15,6 @@ tools_gen(
 rust_library(
     name = "quality_real_tools",
     srcs = [":real_tools_gen"],
-    crate_name = "quality_real_tools",
-    crate_root = ":real_tools_gen",
 )
 
 rust_library(
@@ -26,8 +24,6 @@ rust_library(
         "src/lib.rs",
         "src/request.rs",
     ],
-    crate_name = "quality_request",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
         "//core/quality/exec:quality_exec_schema",
@@ -37,7 +33,6 @@ rust_library(
 
 rust_test(
     name = "quality_request_test",
-    size = "small",
     srcs = [
         "src/entry.rs",
         "src/entry_tests.rs",
@@ -46,7 +41,6 @@ rust_test(
     ],
     coverage_lib = ":quality_request",
     crate_name = "quality_request",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

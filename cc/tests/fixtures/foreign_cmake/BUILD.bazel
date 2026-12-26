@@ -1,7 +1,7 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@rules_dx//cc:defs.bzl", "cc_test")
 load("@rules_dx//cc/private/toolchain:select.bzl", "cc_toolchain_files", "cc_toolchain_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load(
@@ -26,12 +26,7 @@ exports_files(
     visibility = ["//:__subpackages__"],
 )
 
-_THIRD_PARTY = [
-    "no-coverage",
-    "no-format",
-    "no-lint",
-    "no-typecheck",
-]
+_THIRD_PARTY = ["no-coverage"]
 
 _ZLIB = {
     "CMAKE_TRY_COMPILE_CONFIGURATION": "Release",
@@ -292,11 +287,17 @@ missing_cmake_toolchain_test(
     target_under_test = ":cmake_probe_riscv64",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
+        "failure_tests.bzl",
+        "transition.bzl",
         "zlib.BUILD.bazel",
     ],
-    tags = ["corpus"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
 )

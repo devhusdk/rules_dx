@@ -4,6 +4,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/codegen:schema.bzl", "SchemaCcInfo", "SchemaJavaInfo")
+load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
 load("//rust:defs.bzl", "rust_test")
 
 visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tests", "//erlang/tests", "//python/tests", "//rust/tests", "//tools/testing"])
@@ -127,7 +128,8 @@ def _rule_tools(ctx, trees):
     """Returns the targets in the attributes of the visited rule whose executables have one of the runfiles trees."""
     tools = {}
     for attr in dir(ctx.rule.attr) if trees else []:
-        for tool in _targets(getattr(ctx.rule.attr, attr)):
+        for dep in _targets(getattr(ctx.rule.attr, attr)):
+            tool = dep[DxQualityToolInfo].binary if DxQualityToolInfo in dep else dep
             files_to_run = tool[DefaultInfo].files_to_run if DefaultInfo in tool else None
             if files_to_run and files_to_run.executable:
                 name = runfiles_path(ctx.workspace_name, files_to_run.executable.short_path)

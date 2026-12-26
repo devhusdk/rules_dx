@@ -3,6 +3,7 @@ use crate::rc::{BazelRcPolicy, RESOURCE_VERBS, RemoteSetup, flag_values};
 use crate::remote_cache::{Credential, RemoteProblem, RemoteState, RemoteStatus};
 use crate::startup_argv_with;
 use dx_error::DxError;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 #[test]
@@ -578,4 +579,77 @@ fn verb_options_add_to_user_configs_and_keep_slot_read_only() {
         "--noremote_upload_local_results".to_owned(),
     ]);
     assert_eq!([local, slot], [local_want, want]);
+}
+
+fn nested_rc_after(policy: BazelRcPolicy, before: Option<&str>) -> Option<String> {
+    let scratch = dx_test_scratch::tempdir("dx-rc-remote-");
+    let rc = scratch.path().join("remote.bazelrc");
+    if let Some(text) = before {
+        fs::write(&rc, text).unwrap();
+    }
+    BazelRcPolicy {
+        nested_remote_root: Some(scratch.path().to_path_buf()),
+        ..policy
+    }
+    .write_nested_remote_rc();
+    fs::read_to_string(&rc).ok()
+}
+
+#[test]
+fn nested_tests_get_the_remote_cache_when_a_file_holds_the_key() {
+    let policy = Machine::local().key_file().remote_policy("/ws");
+    let expected = format!(
+        "common \"--remote_cache={BUILDBUDDY}\"\ncommon \"--credential_helper=remote.buildbuddy.io=/xdg/helper.sh\"\n"
+    );
+    assert_eq!(
+        nested_rc_after(policy.clone(), None).as_deref(),
+        Some(expected.as_str())
+    );
+    assert_eq!(nested_rc_after(policy, Some("old")), Some(expected));
+}
+
+#[test]
+fn nested_tests_get_a_remote_cache_that_needs_no_key() {
+    let mut policy = Machine::local().remote_policy("/ws");
+    if let Ok(Some(state)) = policy.remote.as_mut() {
+        state.status = RemoteStatus::Active(Credential::NotNeeded);
+        state.helper = None;
+    }
+    assert_eq!(
+        nested_rc_after(policy, None),
+        Some(format!("common \"--remote_cache={BUILDBUDDY}\"\n"))
+    );
+}
+
+#[test]
+fn nested_tests_lose_the_remote_cache_without_losing_the_rc_file() {
+    let own_key = RemoteSetup::new(&[], &|_, _| true, &buildbuddy_header);
+    let rc_key = Machine::local()
+        .file(
+            "/ws/.bazelrc",
+            &format!("common --remote_cache={BUILDBUDDY}\ncommon --credential_helper=/mine.sh\n"),
+        )
+        .own_policy(&own_key);
+    assert_eq!(
+        state(&rc_key).map(|remote| &remote.status),
+        Some(&RemoteStatus::Active(Credential::RcFiles))
+    );
+    for policy in [
+        rc_key,
+        Machine::local().policy(),
+        Machine::local().remote_policy("/ws"),
+        Machine::local()
+            .env("DX_REMOTE_CACHE_KEY", "k3y")
+            .remote_policy("/ws"),
+        Machine::local()
+            .key_file()
+            .env("DX_REMOTE_CACHE_OFF", "1")
+            .remote_policy("/ws"),
+    ] {
+        assert_eq!(
+            nested_rc_after(policy.clone(), Some("common --remote_cache=old\n")).as_deref(),
+            Some("")
+        );
+        assert_eq!(nested_rc_after(policy, None), None);
+    }
 }

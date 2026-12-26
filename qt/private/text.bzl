@@ -2,7 +2,7 @@
 
 load("//core:rlocation.bzl", "repo_relative_path")
 
-visibility("private")
+visibility(["//qt/tests"])
 
 _PUNCTUATION = " !\"#$%&'()*+,.:;<=>?@[\\]^`{|}~"
 

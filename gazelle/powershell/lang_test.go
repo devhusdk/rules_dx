@@ -237,9 +237,12 @@ func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	index.Finish()
 
-	r := rule.NewRule(LibraryKind, "app")
-	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"BazelRunfiles"}), label.New("", "app", "app"))
-	if got := strings.Join(r.AttrStrings("deps"), ","); got != "@rules_dx//powershell:runfiles" || lang.Failed() {
-		t.Errorf("deps = %s (failed=%v), want @rules_dx//powershell:runfiles", got, lang.Failed())
+	for repo, apparentName := range fixture.RulesDxNames() {
+		cfg.ModuleToApparentName = apparentName
+		r := rule.NewRule(LibraryKind, "app")
+		lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"BazelRunfiles"}), label.New("", "app", "app"))
+		if got, want := strings.Join(r.AttrStrings("deps"), ","), "@"+repo+"//powershell:runfiles"; got != want || lang.Failed() {
+			t.Errorf("deps = %s (failed=%v), want %s", got, lang.Failed(), want)
+		}
 	}
 }

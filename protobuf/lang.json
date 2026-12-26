@@ -1,0 +1,32 @@
+{
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "protobuf",
+	"title": "Protocol Buffers",
+	"family": "generation",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"tools": ["buf"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"rule_files": ["@protobuf//bazel/private:proto_library_rule.bzl"],
+	"quality": {
+		"bzl": "core/quality:families/protobuf.bzl",
+		"defaults": {
+			"format": ["buf"],
+			"lint": ["buf", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".proto"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/protobuf:aspect.bzl"
+	}
+}

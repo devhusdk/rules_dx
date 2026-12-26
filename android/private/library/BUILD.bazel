@@ -5,11 +5,6 @@ load(":sdk_api.bzl", "SDK_HOST_COMPATIBLE_WITH", "android_sdk_api")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "defs.bzl",
-    "sdk_api.bzl",
-])
-
 android_system(
     name = "sdk_system",
     bootclasspath = [

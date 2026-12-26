@@ -1,105 +1,16 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "toml_library", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:dx_fixture_testonly true
-# gazelle:resolve rust dx_deploy_tools //deploy/private:dx_deploy_tools
-# gazelle:resolve rust build_event_stream_proto //cli/bep/proto:build_event_stream_rs
-# gazelle:resolve rust doc_ir_proto //tools/docs/ir/proto:doc_ir_proto_rs
-# gazelle:resolve rust marker_proto //core/env/private/proto:marker_proto_rs
-# gazelle:resolve rust proto //core/quality/result/proto:result_proto_rs
-# gazelle:resolve rust result_proto //core/quality/result/proto:result_proto_rs
-# gazelle:resolve rust runfiles @rules_rust//rust/runfiles
-# gazelle:resolve rust chrono @dx_crates//chrono
-# gazelle:resolve rust serde @dx_crates//serde
-# gazelle:resolve rust serde_json @dx_crates//serde_json
-# gazelle:resolve rust thiserror @dx_crates//thiserror
-# gazelle:resolve rust similar @dx_crates//similar
-# gazelle:resolve rust tar @dx_crates//tar
-# gazelle:resolve rust tempfile @dx_crates//tempfile
-# gazelle:resolve rust yaml_serde @dx_crates//yaml_serde
-# gazelle:resolve rust zip @dx_crates//zip
-# gazelle:resolve rust object @dx_crates//object
-# gazelle:resolve rust starlark_syntax @dx_crates//starlark_syntax
-# gazelle:resolve rust shard_test_support //tools/docs/ir/ir:shard_test_support
-# gazelle:resolve rust dx_platforms //core/modules:dx_platforms
 # gazelle:dx_rust_corpus true
 # gazelle:dx_module_srcs true
-# gazelle:dx_rust_crates_hub dx_crates
-# gazelle:dx_external maven java/private/deps/maven_install.json maven
-# gazelle:dx_external maven java/private/deps/rules_android_maven_install.json rules_android_maven
-# gazelle:dx_external maven java/private/deps/scala3_test/maven_install.json dx_scala3_test
-# gazelle:dx_external maven java/private/deps/scalafix/maven_install.json dx_scalafix
-# gazelle:dx_external maven java/private/deps/dokka/maven_install.json dx_dokka
-# gazelle:dx_external maven java/private/deps/pmd/maven_install.json dx_pmd
-# gazelle:resolve go github.com/bazelbuild/rules_go/go/runfiles @rules_go//go/runfiles
-# gazelle:dx_external go go/private/deps/go.mod
-# gazelle:exclude gazelle/*/testdata
-# gazelle:exclude gazelle/protobuf/tests
-# gazelle:exclude tools/docs/components/fixture
-# gazelle:exclude d/tests/fixtures
-# gazelle:exclude android/tests
-# gazelle:exclude apple/tests/fixtures
-# gazelle:exclude tools/testing/hermetic/consumers/cc_fixture
-# gazelle:exclude flutter/tests/fixtures/flutter_app/ios/Runner
-# gazelle:exclude tools/api/entry_macros/ios/Runner
-# gazelle:exclude go/tests/fixtures
-# gazelle:exclude javascript/tests/fixtures
-# gazelle:exclude rust/tests/fixtures
 # gazelle:exclude core/quality/tests/fixtures
-# gazelle:exclude tools/docs/python/fixture
-# gazelle:exclude tools/docs/rust/fixture
-# gazelle:exclude tools/docs/components/tests/fixture
-# gazelle:exclude lua/tests/fixtures/selene
 # gazelle:exclude core/quality/testdata
-# gazelle:exclude tools/docs/typescript/fixture
-# gazelle:exclude tools/docs/jvm/fixture
-# gazelle:exclude javascript/private/quality/bin
-# gazelle:exclude tools/docs/go/fixture
-# gazelle:exclude tools/docs/julia/fixture
-# gazelle:exclude tools/docs/avro/fixture
-# gazelle:exclude cli/depcheck/testdata
-# gazelle:exclude cc/tests/fixtures
-# gazelle:exclude qt/tests/fixtures
-# gazelle:exclude lua/private/runtime
-# gazelle:exclude avro/tests/fixtures/closure
-# gazelle:exclude capnproto/tests/fixtures/closure
-# gazelle:exclude capnproto/tests/fixtures/naming
-# gazelle:exclude thrift/tests/fixtures/closure
-# gazelle:exclude thrift/tests/fixtures/naming
-# gazelle:exclude ocaml/tests/fixtures/runtime
-# gazelle:exclude ocaml/tests/fixtures/native
-# gazelle:exclude examples/shared-rust
-# gazelle:exclude swift/tests/fixtures/swift_app
-# gazelle:exclude haskell/tests/fixtures/haskell_app
-# gazelle:exclude ocaml/tests/fixtures/ocaml_app
-# gazelle:exclude deploy/private/native_probe
-# gazelle:exclude deploy/tests/fixtures
 # gazelle:exclude core/quality/artifacts
 # gazelle:exclude core/quality/tools/python
-# gazelle:exclude astro/tests/fixtures/app
-# gazelle:exclude astro/tests/fixtures/app_config/src
-# gazelle:exclude astro/tests/fixtures/app_errors
-# gazelle:exclude astro/tests/fixtures/shared
-# gazelle:exclude astro/tests/fixtures/shared_sources
-# gazelle:exclude astro/tests/fixtures/typecheck
-# gazelle:exclude mdx/tests/fixtures/app
-# gazelle:exclude mdx/tests/fixtures/typecheck
-# gazelle:exclude svelte/tests/fixtures/app
-# gazelle:exclude svelte/tests/fixtures/app_errors
-# gazelle:exclude svelte/tests/fixtures/shared
-# gazelle:exclude svelte/tests/fixtures/typecheck
-# gazelle:exclude typescript/tests/tags
-# gazelle:exclude typescript/tests/fixtures/declarations
-# gazelle:exclude typescript/tests/fixtures/hello
-# gazelle:exclude vue/tests/fixtures/app
-# gazelle:exclude vue/tests/fixtures/typecheck
-# gazelle:exclude haskell/tests/fixtures/coverage
-# gazelle:exclude haskell/tests/fixtures/bench/src
-# gazelle:exclude lua/private/bench
-# gazelle:exclude php/tests/fixtures/hello/bin
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -109,21 +20,13 @@ javascript_library(
     visibility = ["//visibility:public"],
 )
 
-alias(
-    name = "dx",
-    actual = "//dx/launch:dx",
-    visibility = ["//visibility:public"],
-)
-
 npm_link_all_packages(name = "node_modules")
 
 exports_files([
     "AGENTS.md",
     ".claude/settings.json",
-    "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "LICENSE",
-    "RELEASING.md",
     "SECURITY.md",
     ".bazelrc",
     ".bazelversion",
@@ -131,14 +34,12 @@ exports_files([
     ".gitignore",
     "BUILD.bazel",
     "Cargo.lock",
-    "Cargo.toml",
     "MODULE.bazel",
     "MODULE.bazel.lock",
     "README.md",
     "REPO.bazel",
     "package.json",
     "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
 ])
@@ -147,53 +48,6 @@ filegroup(
     name = "audit_curator",
     srcs = ["license.toml"],
 )
-
-_MODULE_SRCS_TEST_PACKAGES = [
-    "api_spec/tests",
-    "appimage/tests",
-    "apple/tests",
-    "capnproto/tests",
-    "cc/tests",
-    "cc/tests/fixtures/c_app",
-    "cc/tests/fixtures/cpp_app",
-    "cc/tests/fixtures/hello_main",
-    "cc/tests/gcc_linux_arm64",
-    "cc/tests/gcc_linux_x86_64",
-    "cc/tests/msvc_x86_64",
-    "cli/tests/entrypoint",
-    "core/quality/artifacts/tests",
-    "core/quality/artifacts/tests/hub",
-    "core/quality/testdata",
-    "core/quality/tests",
-    "core/quality/tests/adapters",
-    "core/quality/tests/all_languages",
-    "core/quality/tests/testdata",
-    "core/quality/tests/testdata/scalafix_aux",
-    "core/quality/tests/testdata/spotbugs_owned",
-    "core/tests",
-    "core/tests/fixtures/fuzz",
-    "core/tests/negative",
-    "csharp/tests/fixtures/roslyn",
-    "cuda/tests",
-    "deploy/tests/cross",
-    "deploy/tests/runfiles",
-    "flatbuffers/tests",
-    "gazelle/protobuf/tests/grpc",
-    "java/tests",
-    "java/tests/fixtures/java_app/cli",
-    "julia/private/package_test",
-    "kotlin/tests/fixtures/kotlin_app/cli",
-    "platforms/tests",
-    "python/tests",
-    "qt/tests",
-    "rego/tests",
-    "rust/tests",
-    "rust/tests/tonic",
-    "scala/tests",
-    "thrift/tests",
-    "typescript/tests",
-    "typescript/tests/fixtures/scoped",
-]
 
 module_srcs(
     name = "module_srcs",
@@ -208,7 +62,7 @@ module_srcs(
         "license.toml",
         "security.toml",
         "//core/modules:lang_json",
-    ] + ["//{}:module_srcs".format(package) for package in _MODULE_SRCS_TEST_PACKAGES],
+    ],
 )
 
 filegroup(
@@ -222,8 +76,7 @@ filegroup(
 
 real_source_target(
     name = "corpus_sources",
-    aspect_hints = [":json_schemas"],
-    markdown_siblings = [
+    links = [
         "//docs:README.md",
         "//docs:adopting-existing-bazel.md",
         "//docs:adopting-without-bazel.md",
@@ -252,80 +105,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "MODULE.bazel",
-        "//android/tests/fixtures/android_library:BUILD.bazel",
-        "//android/tests/fixtures/android_library:android_library_tests.bzl",
-        "//android/tests/fixtures/consumer_android:BUILD.bazel",
-        "//android/tests/fixtures/rust_starter:BUILD.bazel",
-        "//android/tests/fixtures/testonly_apk:BUILD.bazel",
-        "//android/tests:aar_import_tests.bzl",
-        "//android/tests:ndk_runtime_libs_tests.bzl",
-        "//apple/tests/fixtures/macos_bundle:BUILD.bazel",
-        "//apple/tests/fixtures/macos_ledger:BUILD.bazel",
-        "//apple/tests/fixtures/rules_apple_covmap:BUILD.bazel",
-        "//apple/tests/fixtures/shared_core:BUILD.bazel",
-        "//apple/tests/fixtures/simulator_test:BUILD.bazel",
-        "//apple/tests/fixtures/swift_app/main:BUILD.bazel",
-        "//apple/tests/fixtures/swift_app:BUILD.bazel",
-        "//apple/tests/fixtures/swift_module_import:BUILD.bazel",
-        "//apple/tests/fixtures/xcframework_share:BUILD.bazel",
-        "//cc/tests/fixtures/bench:BUILD.bazel",
-        "//cc/tests/fixtures/binary_args:BUILD.bazel",
-        "//cc/tests/fixtures/foreign_cmake:failure_tests.bzl",
-        "//cc/tests/fixtures/foreign_cmake:transition.bzl",
-        "//cc/tests/fixtures/fuzz:BUILD.bazel",
-        "//cc/tests/fixtures/msvc_layout:BUILD.bazel",
-        "//cc/tests/fixtures/objc_forward:BUILD.bazel",
         "//cli/cli/tests/fake_generate:BUILD.bazel",
-        "//core/quality/testdata/buf_dirty:BUILD.bazel",
-        "//core/quality/testdata/clang_syntax:BUILD.bazel",
-        "//core/quality/testdata/coverage_sources:BUILD.bazel",
-        "//core/quality/testdata/cue_dirty:BUILD.bazel",
-        "//core/quality/testdata/d_owned:BUILD.bazel",
-        "//core/quality/testdata/depset_closure:BUILD.bazel",
-        "//core/quality/testdata/dialyzer:BUILD.bazel",
-        "//core/quality/testdata/dialyzer_clean:BUILD.bazel",
-        "//core/quality/testdata/dialyzer_dep/app:BUILD.bazel",
-        "//core/quality/testdata/dialyzer_dep/dep:BUILD.bazel",
-        "//core/quality/testdata/dotnet_owned:BUILD.bazel",
-        "//core/quality/testdata/elixirc:BUILD.bazel",
-        "//core/quality/testdata/erlc:BUILD.bazel",
-        "//core/quality/testdata/eslint_packages:BUILD.bazel",
-        "//core/quality/testdata/eslint_packages/sub:BUILD.bazel",
-        "//core/quality/testdata/eslint_typed_owned/app:BUILD.bazel",
-        "//core/quality/testdata/eslint_typed_owned/dep:BUILD.bazel",
-        "//core/quality/testdata/fsharp_owned:BUILD.bazel",
-        "//core/quality/testdata/go_owned:BUILD.bazel",
-        "//core/quality/testdata/haskell_owned:BUILD.bazel",
-        "//core/quality/testdata/helm:BUILD.bazel",
-        "//core/quality/testdata/jet_dirty:BUILD.bazel",
-        "//core/quality/testdata/jvm_owned:BUILD.bazel",
-        "//core/quality/testdata/jvmclean:BUILD.bazel",
-        "//core/quality/testdata/kubernetes_schemas:BUILD.bazel",
-        "//core/quality/testdata/luals_dirty:BUILD.bazel",
-        "//core/quality/testdata/nvcc_syntax:BUILD.bazel",
-        "//core/quality/testdata/ocaml_owned:BUILD.bazel",
-        "//core/quality/testdata/oci_image:BUILD.bazel",
-        "//core/quality/testdata/oci_image:layout.bzl",
-        "//core/quality/testdata/php_owned:BUILD.bazel",
-        "//core/quality/testdata/pkl_dirty:BUILD.bazel",
-        "//core/quality/testdata/profiles/java:BUILD.bazel",
-        "//core/quality/testdata/profiles/scala:BUILD.bazel",
-        "//core/quality/testdata/prose_dirty:BUILD.bazel",
-        "//core/quality/testdata/ruby_owned:BUILD.bazel",
-        "//core/quality/testdata/ruff_shipped:BUILD.bazel",
-        "//core/quality/testdata/rust_generated:BUILD.bazel",
-        "//core/quality/testdata/rust_owned:BUILD.bazel",
-        "//core/quality/testdata/shipped_clean:BUILD.bazel",
-        "//core/quality/testdata/shipped_dirty:BUILD.bazel",
-        "//core/quality/testdata/split_sources:BUILD.bazel",
-        "//core/quality/testdata/toml_dirty:BUILD.bazel",
-        "//core/quality/testdata/ty_typecheck:BUILD.bazel",
-        "//core/quality/testdata/zanuda_owned:BUILD.bazel",
-        "//core/quality/testdata/zig_owned:BUILD.bazel",
-        "//core/quality/tests/fixtures/buf_breaking:BUILD.bazel",
-        "//core/quality/tests/fixtures/consumer_policy/helm_chart:BUILD.bazel",
-        "//core/quality/tests/fixtures/consumer_policy/typed_ts:BUILD.bazel",
-        "//core/quality/tests/fixtures/generated_policy:BUILD.bazel",
         "//core/quality/tests/testdata/scalafix_aux:BUILD.bazel",
         "//core/quality/tests/testdata/scalafix_aux:results.bzl",
         "//core/quality/tests/testdata/spotbugs_owned/a:BUILD.bazel",
@@ -333,30 +113,18 @@ real_source_target(
         "//core/quality/tests/testdata/spotbugs_owned:BUILD.bazel",
         "//core/quality/tests/testdata/spotbugs_owned:results.bzl",
         "//core/quality/tests/testdata:BUILD.bazel",
-        "//core/quality/tools/python/docstrfmt_deps:BUILD.bazel",
-        "//core/quality/tools/python/pytest_deps:BUILD.bazel",
-        "//core/quality/tools/python/sqlfluff_deps:BUILD.bazel",
         "//cuda/private/gpu:BUILD.bazel",
         "//cuda/tests/fixtures/cublas:BUILD.bazel",
         "//cuda/tests/fixtures/executable:BUILD.bazel",
         "//cuda/tests/fixtures/rdc:BUILD.bazel",
         "//cuda/tests/fixtures/saxpy:BUILD.bazel",
-        "//d/tests/fixtures/bench:BUILD.bazel",
-        "//d/tests/fixtures/cc_interop:BUILD.bazel",
-        "//d/tests/fixtures/dub:BUILD.bazel",
-        "//d/tests/fixtures/fuzz:BUILD.bazel",
-        "//deploy/private/native_probe/dx_native_probe:BUILD.bazel",
         "//deploy/private/pins:BUILD.bazel",
         "//deploy/private/pins:apicompat.BUILD.bazel",
         "//deploy/private/pins:conan.BUILD.bazel",
         "//deploy/private/pins:gh.BUILD.bazel",
         "//deploy/private/pins:semver_checks.BUILD.bazel",
         "//deploy/private/symbols/fixture:BUILD.bazel",
-        "//deploy/tests/fixtures/helm_chart:BUILD.bazel",
-        "//deploy/tests/fixtures/hex_package:BUILD.bazel",
-        "//deploy/tests/fixtures/linux_package:BUILD.bazel",
-        "//deploy/tests/fixtures/pub_package:BUILD.bazel",
-        "//deploy/tests/fixtures/ruby_gem:BUILD.bazel",
+        "//deploy/private/symbols/fixture:gate_tests.bzl",
         "//gazelle/avro:BUILD.bazel",
         "//gazelle/avro:testdata/bindings/MODULE.bazel",
         "//gazelle/capnproto:BUILD.bazel",
@@ -374,14 +142,6 @@ real_source_target(
         "//gazelle/java:testdata/proto_import/MODULE.bazel",
         "//gazelle/javascript:testdata/npm_workspace_hub/MODULE.bazel",
         "//gazelle/ownership:BUILD.bazel",
-        "//gazelle/protobuf/tests/grpc:BUILD.bazel",
-        "//gazelle/protobuf/tests/grpc:package_tests.bzl",
-        "//gazelle/protobuf/tests/grpc:protoc_flag_tests.bzl",
-        "//gazelle/protobuf/tests/grpc_java:BUILD.bazel",
-        "//gazelle/protobuf/tests/roundtrip/api/v1:BUILD.bazel",
-        "//gazelle/protobuf/tests/roundtrip/cc_app:BUILD.bazel",
-        "//gazelle/protobuf/tests/roundtrip/grpc_app:BUILD.bazel",
-        "//gazelle/protobuf/tests/roundtrip/java_app:BUILD.bazel",
         "//gazelle/protobuf:BUILD.bazel",
         "//gazelle/protobuf:testdata/bindings/MODULE.bazel",
         "//gazelle/protobuf:testdata/grpc/MODULE.bazel",
@@ -390,9 +150,16 @@ real_source_target(
         "//gazelle/protobuf:testdata/grpc_py/MODULE.bazel",
         "//gazelle/protobuf:testdata/grpc_rust/MODULE.bazel",
         "//gazelle/protobuf:testdata/grpc_rust_dx/MODULE.bazel",
+        "//gazelle/protobuf:testdata/grpc_rust_renamed/MODULE.bazel",
         "//gazelle/protobuf:testdata/roundtrip/MODULE.bazel",
         "//gazelle/python:testdata/proto_import/MODULE.bazel",
         "//gazelle/rust:testdata/consumer_root/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_hub_not_imported/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_hubs/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_hubs_ambiguous/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_other_workspace/MODULE.bazel",
+        "//gazelle/rust:testdata/crate_versions_ambiguous/MODULE.bazel",
+        "//gazelle/rust:testdata/proto_ambiguous/MODULE.bazel",
         "//gazelle/rust:testdata/proto_import/MODULE.bazel",
         "//gazelle/scala/tests:BUILD.bazel",
         "//gazelle/thrift:BUILD.bazel",
@@ -406,29 +173,7 @@ real_source_target(
         "//go/private/tools/analysis/unit:BUILD.bazel",
         "//go/private/tools/gofumpt:BUILD.bazel",
         "//go/private/tools/modfmt:BUILD.bazel",
-        "//go/tests/fixtures/bench:BUILD.bazel",
-        "//go/tests/fixtures/cgo:toolchain_test.bzl",
-        "//go/tests/fixtures/cgo:unsupported_tests.bzl",
-        "//go/tests/fixtures/errcheck:BUILD.bazel",
-        "//go/tests/fixtures/fuzz:BUILD.bazel",
-        "//go/tests/fixtures/golint:BUILD.bazel",
-        "//go/tests/fixtures/gotype:BUILD.bazel",
-        "//go/tests/fixtures/govet:BUILD.bazel",
-        "//go/tests/fixtures/testonly_binary:BUILD.bazel",
-        "//haskell/tests/fixtures/coverage:BUILD.bazel",
         "//java/private/jmh:BUILD.bazel",
-        "//rust/tests/fixtures/ambiguous_libs:BUILD.bazel",
-        "//rust/tests/fixtures/bench:BUILD.bazel",
-        "//rust/tests/fixtures/clippy_graph:BUILD.bazel",
-        "//rust/tests/fixtures/clippy_long_type:BUILD.bazel",
-        "//rust/tests/fixtures/consumer_web:BUILD.bazel",
-        "//rust/tests/fixtures/dep_srcs:BUILD.bazel",
-        "//rust/tests/fixtures/fuzz:BUILD.bazel",
-        "//rust/tests/fixtures/macos_minimum:BUILD.bazel",
-        "//rust/tests/fixtures/out_dir_paths:BUILD.bazel",
-        "//rust/tests/fixtures/proc_macro_exec:BUILD.bazel",
-        "//rust/tests/fixtures/same_crate_name:BUILD.bazel",
-        "//rust/tests/fixtures/shared_rust_checks:BUILD.bazel",
         "//toolchains/d:BUILD.bazel",
         "//toolchains/dotnet:BUILD.bazel",
         "//toolchains/elixir:BUILD.bazel",
@@ -449,43 +194,27 @@ real_source_target(
         "//toolchains/swift:BUILD.bazel",
         "//toolchains/zig:BUILD.bazel",
         "//tools/docs/fortran/fixture:BUILD.bazel",
-        "//tools/docs/python/fixture:BUILD.bazel",
         "//gazelle/common/fixture:BUILD.bazel",
         "//gazelle/common/linktest:BUILD.bazel",
         "//gazelle/common/treetest:BUILD.bazel",
-        "//core/quality/testdata/steady_sources:BUILD.bazel",
-        "//core/quality/testdata/steady_sources:families.bzl",
     ],
     tags = ["corpus"],
-    toml_srcs = [
-        "license.toml",
-        "security.toml",
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
         "Cargo.toml",
-    ],
-)
-
-json_schema(
-    name = "security_schema",
-    src = "//cli/audit:schema/security.schema.json",
-    files = [
+        "license.toml",
         "security.toml",
     ],
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
-)
-
-json_schema(
-    name = "licenses_schema",
-    src = "//cli/audit:schema/license.schema.json",
-    files = [
-        "license.toml",
-    ],
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json",
-)
-
-json_schemas(
-    name = "json_schemas",
     schemas = [
-        ":licenses_schema",
-        ":security_schema",
+        "//cli/audit/schema:license.schema.json",
+        "//cli/audit/schema:security.schema.json",
     ],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pnpm-workspace.yaml"],
 )

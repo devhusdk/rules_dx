@@ -1,5 +1,6 @@
 use dx_host::Os;
 use dx_path_core::percent_decoded;
+use dx_tool_sys::text::strip_ansi;
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
@@ -1054,26 +1055,6 @@ pub fn unformatted_at(
         TextPosition { column, line },
         encoding,
     )
-}
-
-#[must_use]
-#[inline]
-pub fn strip_ansi(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
-            let _unused = chars.next();
-            for next in chars.by_ref() {
-                if ('@'..='~').contains(&next) {
-                    break;
-                }
-            }
-            continue;
-        }
-        out.push(ch);
-    }
-    out
 }
 
 #[cfg(test)]

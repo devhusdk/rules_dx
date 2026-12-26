@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
+    use std::collections::BTreeSet;
     use std::{env, fs};
 
     fn read(var: &str) -> String {
@@ -108,6 +109,12 @@ mod tests {
         let body = source.split("\"\"\"").nth(3usize).expect("PENDING string");
         let manifest: Value = serde_json::from_str(&read("DX_CONFORMANCE_MANIFEST")).unwrap();
         assert_eq!(problems(body, &manifest), Vec::<String>::new());
+        let named: BTreeSet<u64> = body
+            .lines()
+            .filter_map(|line| line.split(' ').nth(3)?.strip_prefix('#')?.parse().ok())
+            .collect();
+        let issues: Vec<u64> = serde_json::from_str(&read("DX_CONFORMANCE_ISSUES")).unwrap();
+        assert_eq!(issues, Vec::from_iter(named));
     }
 
     fn manifest() -> Value {

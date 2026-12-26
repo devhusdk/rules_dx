@@ -1,0 +1,25 @@
+Upstream: held (bazel-contrib/rules_d)
+Why: A compiler flag can name the minimum macOS version, which LDC writes into every object file
+diff --git a/d/toolchain.bzl b/d/toolchain.bzl
+--- a/d/toolchain.bzl
++++ b/d/toolchain.bzl
+@@ -17,7 +17,10 @@ DToolchainInfo = provider(
+ def _expand_toolchain_variables(ctx, input):
+     """Expand toolchain variables in the input string."""
+     d_compiler_root = ctx.attr.d_compiler.label.workspace_root
+-    return input.format(D_COMPILER_ROOT = d_compiler_root)
++    return input.format(
++        D_COMPILER_ROOT = d_compiler_root,
++        MACOS_MINIMUM_OS = ctx.fragments.apple.macos_minimum_os_flag or "",
++    )
+ 
+ def _d_toolchain_impl(ctx):
+     d_compiler_files = []
+@@ -97,6 +100,7 @@ d_toolchain = rule(
+             cfg = "exec",
+         ),
+     },
++    fragments = ["apple"],
+     doc = """Defines a d compiler/runtime toolchain.
+ 
+ For usage see https://docs.bazel.build/versions/main/toolchains.html#defining-toolchains.

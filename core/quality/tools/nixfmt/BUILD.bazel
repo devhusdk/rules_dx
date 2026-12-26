@@ -22,9 +22,7 @@ filegroup(
 
 rust_test(
     name = "static_test",
-    size = "small",
     srcs = ["static_test.rs"],
-    crate_root = "static_test.rs",
     data = [":nixfmt"],
     env = {"NIXFMT": "$(rlocationpath :nixfmt)"},
     target_compatible_with = platform_constraints("linux_arm64") + ["@llvm//constraints/libc:musl"],

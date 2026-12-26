@@ -1,8 +1,13 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load(":patch_tests.bzl", "edited_patch_refetches_test")
+load(":patch_tests.bzl", "edited_patch_refetches_test", "strip_only_patch_needs_no_shell_test")
 
 edited_patch_refetches_test(
     name = "edited_patch_refetches_test",
+    size = "small",
+)
+
+strip_only_patch_needs_no_shell_test(
+    name = "strip_only_patch_needs_no_shell_test",
     size = "small",
 )
 

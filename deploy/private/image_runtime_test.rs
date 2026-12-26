@@ -157,7 +157,7 @@ mod tests {
         }
         dynamic.sort();
         fixed.sort();
-        assert_eq!(fixed, ["image_go", "image_zig"]);
+        assert_eq!(fixed, ["image_go", "image_static", "image_zig"]);
         assert_eq!(
             dynamic,
             [

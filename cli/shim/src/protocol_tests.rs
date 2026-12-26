@@ -395,15 +395,39 @@ fn a_module_whose_lock_does_not_pin_the_binary_runs_bazel() {
     };
     assert!(runs_bazel(), "no lock");
     for text in [
-        "not json".to_owned(),
         "{}".to_owned(),
         lock("1.2.4", LINUX_ASSET, PINNED),
         lock("1.2.3", "dx-linux-arm64", PINNED),
-        lock("1.2.3", LINUX_ASSET, "abc"),
     ] {
         write_lock(dir.path(), &text);
         assert!(runs_bazel(), "{text}");
     }
+}
+
+#[test]
+fn a_lock_that_cannot_be_used_is_an_error_that_says_what_to_do() {
+    let dir = workspace(&module("1.2.3"));
+    let path = dir.path().join("MODULE.bazel.lock");
+    let refused = |state: &str, action: &str| {
+        let Err(err) = resolve_on(&env(&[]), dir.path(), LINUX, Some(PINNED)) else {
+            panic!("{state}: resolved");
+        };
+        assert_eq!(err.code, EXIT_FAILURE, "{state}");
+        for want in [&path.display().to_string(), action] {
+            assert!(err.message.contains(want), "{state}: {}", err.message);
+        }
+    };
+    for (state, bytes) in [
+        ("conflict", b"<<<<<<< HEAD\n{}".to_vec()),
+        ("not UTF-8", b"{\"caf\xe9\": 1}".to_vec()),
+        ("bad pin", lock("1.2.3", LINUX_ASSET, "abc").into_bytes()),
+    ] {
+        fs::write(&path, bytes).expect("lock");
+        refused(state, "bazel mod deps");
+    }
+    fs::remove_file(&path).expect("remove");
+    fs::create_dir_all(&path).expect("folder");
+    refused("folder", "cannot read");
 }
 
 #[test]

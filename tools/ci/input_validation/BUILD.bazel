@@ -8,7 +8,6 @@ package(default_visibility = VIS_TOOLS)
 exports_files(
     [
         "hosts.txt",
-        "src/lib.rs",
     ],
     visibility = VIS_TOOLS,
 )
@@ -17,16 +16,12 @@ rust_library(
     name = "input_validation",
     srcs = ["src/lib.rs"],
     compile_data = ["hosts.txt"],
-    crate_name = "input_validation",
-    crate_root = "src/lib.rs",
     deps = [],
 )
 
 rust_binary(
     name = "input_validation_bin",
     srcs = ["src/main.rs"],
-    crate_name = "input_validation_bin",
-    crate_root = "src/main.rs",
     visibility = VIS_TOOLS_PUBLIC,
     deps = [":input_validation"],
 )
@@ -36,13 +31,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    [
-        "src/main.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

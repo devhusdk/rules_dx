@@ -1,10 +1,13 @@
 """Quality tool rows for the cc family."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 visibility(["//tools/quality"])
 
 _OBJC_UNSUPPORTED = {key: "objc_library builds only with an Apple toolchain" for key in ["linux_arm64", "linux_x86_64", "windows_arm64", "windows_x86_64"]}
+
+_CUDA_WINDOWS = LANGS["cuda"]["limits"]["cuda_windows"]["platforms"]
 
 TOOLS = [
     tool(
@@ -85,6 +88,7 @@ TOOLS = [
                 family = "cuda",
                 fix = "check_only",
                 platforms = ["linux_arm64", "linux_x86_64"],
+                unsupported = LANGS["cuda"]["unsupported"] | {key: "clang-tidy does not support nvcc with an MSVC host compiler, the only one nvcc has on Windows" for key in _CUDA_WINDOWS},
             ),
             row(
                 capability = "lint",
@@ -107,7 +111,8 @@ TOOLS = [
                 context = "target_coupled",
                 family = "cuda",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "windows_x86_64"],
+                platforms = LANGS["cuda"]["platforms"],
+                unsupported = LANGS["cuda"]["unsupported"],
             ),
         ],
     ),

@@ -5,7 +5,7 @@ load("//core:host.bzl", "host_cell")
 load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:repo.bzl", "hub_repo")
 load(":archives.bzl", "swift_linux_repo")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL", "swift_libs_linux_repo", "swift_linux_stub_build", "swift_macos_stub_build", "swift_toolchain_pair")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL", "SWIFT_MACOS_UNUSED", "swift_libs_linux_repo", "swift_linux_stub_build", "swift_macos_stub_repo", "swift_toolchain_pair")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
 
 visibility(["//swift"])
@@ -20,11 +20,13 @@ _LINUX_TOOLCHAIN = """swift_linux_toolchain(
 """
 
 def swift_toolchain_build():
-    """Returns the BUILD file of the repository that declares the toolchains for Linux targets that //toolchains/swift registers."""
+    """Returns the BUILD file of the repository that declares the tools of the Xcode toolchains and the toolchains for Linux targets that //toolchains/swift registers."""
     return "\n".join([
-        'load("{}", "swift_linux_toolchain")'.format(Label(":toolchain.bzl")),
+        'load("{}", "swift_apple_tools", "swift_linux_toolchain")'.format(Label(":toolchain.bzl")),
         "",
         'package(default_visibility = ["//visibility:public"])',
+        "",
+        'swift_apple_tools(name = "swift_apple_tools")',
         "",
     ] + [
         _LINUX_TOOLCHAIN.format(
@@ -60,15 +62,17 @@ def _swift_impl(module_ctx):
             )
         else:
             hub_repo(name = "dx_swift_linux_" + cpu, files = {".swift-version": linux["version"] + "\n", "BUILD.bazel": swift_linux_stub_build(cpu)})
-    if host == SWIFT_MACOS_CELL:
+    macos = pins["swift_macos"]
+    if host in macos["cells"]:
         standalone_toolchain(
             name = "dx_swift_macos_aarch64",
+            exclude = SWIFT_MACOS_UNUSED,
             platform = "xcode",
-            sha256 = pins["swift_macos"]["cells"][SWIFT_MACOS_CELL]["sha256"],
-            swift_version = pins["swift_macos"]["version"],
+            sha256 = macos["cells"][host]["sha256"],
+            swift_version = macos["version"],
         )
     else:
-        hub_repo(name = "dx_swift_macos_aarch64", files = {"BUILD.bazel": swift_macos_stub_build()})
+        swift_macos_stub_repo(name = "dx_swift_macos_aarch64", swift_version = macos["version"])
     for cpu, windows in SWIFT_WINDOWS.items():
         if host == windows.cell:
             standalone_toolchain(

@@ -47,6 +47,7 @@ CONSUMER_FIXTURES = [
     "perl",
     "php",
     "powershell",
+    "protobuf",
     "python",
     "qt",
     "rego",
@@ -64,6 +65,10 @@ CONSUMER_FIXTURES = [
     "zig",
 ]
 
+STARTER_TESTS = [
+    "@dx_api_fixtures//ocaml/tests/consumer/test:greet_test",
+]
+
 GO_GUARD_LANGS = [
     "go",
     "lua",
@@ -71,6 +76,7 @@ GO_GUARD_LANGS = [
     "flatbuffers",
     "thrift",
     "api_spec",
+    "protobuf",
     "avro",
 ]
 
@@ -82,6 +88,16 @@ RUST_GUARD_LANGS = [
 
 JAVA_GUARD_LANGS = [
     "java",
+]
+
+WITHOUT_CC_LANGS = [
+    "erlang",
+    "go",
+    "java",
+    "kotlin",
+    "ruby",
+    "scala",
+    "zig",
 ]
 
 CONSUMER_ROWS = [
@@ -129,7 +145,7 @@ FAKE_GENERATE_ENV = {
 }
 
 def consumer_fixture_tests(name, size):
-    """Declares one native_test per consumer fixture over the shared :runner, and a suite of them."""
+    """Declares one native_test per consumer fixture over the shared :runner, and a suite of them and the starter tests."""
     tests = []
     for lang in CONSUMER_FIXTURES:
         test = lang + "_consumer_test"
@@ -140,15 +156,18 @@ def consumer_fixture_tests(name, size):
             src = ":runner",
             args = ["--ignored", "--exact", CASE_FILTER],
             data = FAKE_GENERATE_DATA + [
+                "consumer_module.tmpl",
                 "@dx_consumer_fixtures//:%s.json" % lang,
             ],
             env = FAKE_GENERATE_ENV | {
                 "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:%s.json)" % lang,
                 "DX_CONSUMER_LANG": lang,
+                "DX_CONSUMER_MODULE": "$(rootpath consumer_module.tmpl)",
+                "DX_CONSUMER_MODULE_RUNFILE": "$(rlocationpath consumer_module.tmpl)",
             },
             tags = ["consumer-row:" + lang] if lang in CONSUMER_ROWS else [],
         )
     native.test_suite(
         name = name,
-        tests = tests,
+        tests = tests + STARTER_TESTS,
     )

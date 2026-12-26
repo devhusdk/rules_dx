@@ -1,19 +1,14 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_ct_suite_test", "erlang_escript_archive", "erlang_test_app")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_escript_archive")
 
 DEPS = [
-    "//erlang/tests/fixtures/erlang_app/proto:erlang_app",
-    "//erlang/tests/fixtures/erlang_app/store:erlang_app",
+    "//erlang/tests/fixtures/erlang_app/proto:kv_proto",
+    "//erlang/tests/fixtures/erlang_app/store:kv_store",
 ]
 
 erlang_app(
+    name = "kvctl_app",
     app_description = "Command-line client for the key-value store.",
-    app_name = "kvctl",
-    app_version = "1.0.0",
-    deps = DEPS,
-)
-
-erlang_test_app(
     app_name = "kvctl",
     app_version = "1.0.0",
     deps = DEPS,
@@ -21,16 +16,17 @@ erlang_test_app(
 
 erlang_escript_archive(
     name = "kvctl",
-    app = ":erlang_app",
+    app = ":kvctl_app",
     headers = [
         "shebang",
         "{emu_args, \"-escript main kvctl\"}",
     ],
 )
 
-erlang_ct_suite_test(
+erlang_ct_test(
     name = "kvctl_SUITE",
-    app_name = "kvctl",
+    srcs = ["test/kvctl_SUITE.erl"],
+    app = ":kvctl_app",
     test_env = {"KVCTL": "$(execpath :kvctl)"},
     tools = [":kvctl"],
 )

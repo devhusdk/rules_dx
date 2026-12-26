@@ -136,7 +136,7 @@ pub(super) fn lock_sets(
                 && generate_scope_visits(resolved, &set.dir)
         })
         .collect();
-    let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver).collect();
+    let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver.as_str()).collect();
     resolvers.sort_unstable();
     resolvers.dedup();
     let readiness = lock_tools::ready(
@@ -148,7 +148,7 @@ pub(super) fn lock_sets(
         &resolvers,
     );
     for set in sets_2 {
-        let launcher = match readiness.get(set.resolver) {
+        let launcher = match readiness.get(set.resolver.as_str()) {
             Some(&lock_tools::Resolver::Incompatible) => {
                 wiring.info(
                     env.err,
@@ -177,7 +177,7 @@ pub(super) fn lock_sets(
             );
             continue;
         };
-        let argv = lock_tools::run_argv(&head, set.resolver, launcher, dir);
+        let argv = lock_tools::run_argv(&head, &set.resolver, launcher, dir);
         let mut set_env = run_env_3.clone();
         if launcher.is_some() {
             set_env.extend(lock_tools::launcher_env(workspace));

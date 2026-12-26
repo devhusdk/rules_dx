@@ -271,7 +271,12 @@ fn an_image_that_fails_a_check_never_reaches_the_registry() {
             signing: signing(sign),
             ..OciChecks::default()
         };
-        let vars = [&APPROVED, &[("DX_TRIVY", trivy_text.as_str())][..], extra].concat();
+        let vars = [
+            &APPROVED,
+            &[("DX_TRIVY_BIN", trivy_text.as_str())][..],
+            extra,
+        ]
+        .concat();
         let server = HangupServer::start();
         assert_eq!(live_main(dir, &server.host, "1.2.3", &checks, &vars), 1);
         assert_eq!(server.reached(), reached, "{name}");

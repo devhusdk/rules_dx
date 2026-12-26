@@ -1,0 +1,4 @@
+source "https://rubygems.org"
+
+gem "configure_probe", "= 1.0.0"
+gem "native_probe", "= 1.0.0"

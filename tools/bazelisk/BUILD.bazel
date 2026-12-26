@@ -2,14 +2,9 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-exports_files(["pin.env"])
-
 rust_test(
     name = "pin_test",
-    size = "small",
     srcs = ["pin_test.rs"],
-    crate_name = "pin_test",
-    crate_root = "pin_test.rs",
     data = [
         "pin.env",
         "//.github:workflows",

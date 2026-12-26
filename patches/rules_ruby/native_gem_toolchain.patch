@@ -1,0 +1,356 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the build and hides the other programs of the machine from them. It took `cc`, `pkg-config` and `pg_config` from `PATH`, which are not inputs of the action, so machines with different ones shared one cache entry. The configure script and the Makefile of a library inside a gem get the same tools. A failed gem prints its `mkmf.log`, which the script deletes
+--- a/ruby/private/BUILD
++++ b/ruby/private/BUILD
+@@ -105,9 +105,20 @@
+     visibility = ["//ruby:__subpackages__"],
+     deps = [
+         ":bundle_fetch",
++        ":cc_install",
+         ":gem_install",
+         ":providers",
+         ":utils",
++    ],
++)
++
++bzl_library(
++    name = "cc_install",
++    srcs = ["cc_install.bzl"],
++    visibility = ["//ruby:__subpackages__"],
++    deps = [
++        "@rules_cc//cc:action_names",
++        "@rules_cc//cc/common:cc_common",
+     ],
+ )
+ 
+--- a/ruby/private/bundle_install/BUILD
++++ b/ruby/private/bundle_install/BUILD
+@@ -1,4 +1,11 @@
++load("//ruby/private:cc_install.bzl", "cc_install")
++
+ exports_files([
+     "bundle_install.cmd.tpl",
+     "bundle_install.sh.tpl",
+ ])
++
++cc_install(
++    name = "cc_install",
++    visibility = ["//visibility:public"],
++)
+--- a/ruby/private/bundle_install/bundle_install.cmd.tpl
++++ b/ruby/private/bundle_install/bundle_install.cmd.tpl
+@@ -18,6 +18,12 @@
+ {binstubs_cmd}
+ set "binstubs_status=%errorlevel%"
+ 
++rem RubyGems points to mkmf.log for the reason of a failure. A finished extension has gem.build_complete.
++if not "%install_status%"=="0" for /r "%CD%\%bundle_dir%" %%G in (mkmf.log) do if exist "%%G" if not exist "%%~dpGgem.build_complete" (
++  echo The log %%G:
++  type "%%G"
++) 1>&2
++
+ rem The build logs and the extension Makefiles name the output base and a random temporary directory.
+ rem mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
+ for /r "%CD%\%bundle_dir%" %%G in (gem_make.out mkmf.log) do if exist "%%G" del "%%G"
+--- a/ruby/private/bundle_install/bundle_install.sh.tpl
++++ b/ruby/private/bundle_install/bundle_install.sh.tpl
+@@ -1,5 +1,20 @@
+ #!/usr/bin/env bash
+ 
++# With a C++ toolchain, PATH holds these tools and no others. An extconf.rb looks for programs such
++# as pkg-config and pg_config, and those name headers and libraries that are not inputs.
++if [ "$#" -gt 4 ]; then
++  tools_dir="$PWD/$1.tools"
++  tools=()
++  for tool in awk basename bash bzcat cat chmod cmp cp cut date diff dirname echo egrep env expr false fgrep \
++    find grep gzip head id install ln ls make mkdir mktemp mv od patch printf pwd readlink realpath rm \
++    rmdir sed sh sleep sort tail tar tee test touch tr true uname uniq wc xargs xz xzcat; do
++    tool="$(type -P "$tool")" && tools+=("$tool")
++  done
++  mkdir -p "$tools_dir"
++  ln -sf "${tools[@]}" "$tools_dir/"
++  export PATH="$tools_dir"
++fi
++
+ {env}
+ 
+ # The output paths are arguments because Bazel cannot map paths written into this script.
+@@ -7,6 +22,12 @@
+ binstubs_dir="$2"
+ bundler_exe="$3"
+ reproducible_paths="$4"
++if [ "$#" -gt 4 ]; then
++  export RULES_RUBY_TOOLS="$tools_dir"
++  export RULES_RUBY_CC="$PWD/$5"
++  shift 5
++  export RULES_RUBY_CC_ROOTS="$(IFS=:; echo "$*")"
++fi
+ export BUNDLE_BIN="{relative_dir}$binstubs_dir"
+ export BUNDLE_PATH="{relative_dir}$bundle_dir"
+ 
+@@ -22,14 +43,34 @@
+ {binstubs_cmd}
+ binstubs_status=$?
+ 
++# RubyGems points to mkmf.log for the reason of a failure. A finished extension has gem.build_complete.
++if [ "$install_status" -ne 0 ]; then
++  find "$bundle_dir" -name mkmf.log | while IFS= read -r log; do
++    if [ -e "${log%/*}/gem.build_complete" ]; then continue; fi
++    echo "The end of $log:"
++    tail -n 40 "$log"
++    if [ -n "${tools_dir:-}" ]; then
++      echo "Native gems compile with the C++ toolchain of the build. They do not see the headers, libraries, pkg-config or pg_config of this machine. Give a gem its library with \`data\` and BUNDLE_BUILD__<GEM> in \`env\` of rb_bundle_install."
++    fi
++  done >&2
++fi
++
+ # The build logs and the extension Makefiles name the sandbox, a random temporary directory and
+ # the Ruby toolchain. mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
+ find "$bundle_dir" \( -name gem_make.out -o -name mkmf.log \) -delete
+ find "$bundle_dir" -name extconf.rb | while IFS= read -r extconf; do rm -f "${extconf%/*}/Makefile"; done
++# The configure script of a library inside a gem leaves more files that name the sandbox, and
++# libtool links to them. Bazel rejects an output with a link to a missing file.
++for ext in "$bundle_dir"/*/*/gems/*/ext; do
++  if [ ! -d "$ext" ]; then continue; fi
++  grep -rlIF -- "$RULES_RUBY_BUILD_ROOT" "$ext" | while IFS= read -r file; do rm -f "$file"; done
++  find "$ext" -type l ! -exec test -e {} \; -exec rm -f {} \;
++done
+ 
+ # The standalone install writes a shim for Bundler itself that names the real path of Bundler's
+ # directory, outside the sandbox. The other shims name only the installed gems.
+ rm -f "$binstubs_dir/bundler"
++if [ -n "${tools_dir:-}" ]; then rm -rf "$tools_dir"; fi
+ 
+ # The script has no `set -e`: report the first failure, not the cleanup's status.
+ if [ "$install_status" -ne 0 ]; then exit "$install_status"; fi
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -1,6 +1,7 @@
+ "Implementation details for rb_bundle_install"
+ 
+ load("//ruby/private:bundle_fetch.bzl", "BINSTUBS_LOCATION")
++load("//ruby/private:cc_install.bzl", "CC_TOOLCHAIN_TYPE", "CcInstallInfo", "root_path")
+ load("//ruby/private:providers.bzl", "BundlerInfo", "GemInfo", "RubyFilesInfo")
+ load(
+     "//ruby/private:utils.bzl",
+@@ -17,12 +18,38 @@
+ # loads them, so that RUNPATH only recorded where the toolchain was unpacked.
+ # On macOS the linker records the absolute path and time of every object file. The install deletes
+ # those objects, so -S drops the records.
++# Where the build has a C++ toolchain, extensions compile and link with it. The compiler on PATH is
++# not an input of the action, so the cache would hand its result to machines with another one.
+ _REPRODUCIBLE_PATHS_RB = """require "rbconfig"
+ root = ENV["RULES_RUBY_BUILD_ROOT"].to_s
+ unless root.empty?
+   config = RbConfig::MAKEFILE_CONFIG
+   config["RULES_RUBY_BUILD_ROOT"] = root
+   config["RULES_RUBY_BUNDLE_PATH"] = ENV["RULES_RUBY_BUNDLE_PATH"]
++  cc = Hash.new { |settings, name| settings[name] = [] }
++  unless ENV["RULES_RUBY_CC"].to_s.empty?
++    roots = ENV["RULES_RUBY_CC_ROOTS"].split(":")
++    File.foreach(ENV["RULES_RUBY_CC"], chomp: true) do |line|
++      name, value = line.split("\\t", 2)
++      value = value.gsub(/@root(\\d+)@/) { roots.fetch($1.to_i) }
++      if name == "ENV"
++        variable, value = value.split("=", 2)
++        ENV[variable] = value.gsub("@execroot@", root)
++      else
++        value = value.gsub(/[^\\w\\-.,:+\\/@=]/) { |char| "\\\\#{char}" }
++        cc[name] << value.gsub("@execroot@", "$(RULES_RUBY_BUILD_ROOT)")
++      end
++    end
++    %w[CC CXX AR].each { |name| config[name] = cc[name].join(" ") }
++    config["CPP"] = "$(CC) -E"
++    config["LDSHARED"] = config["DLDSHARED"] = "$(CC) -shared"
++    config["LDSHAREDXX"] = "$(CXX) -shared"
++    config["RANLIB"] = "$(AR) s"
++    # These are for the compiler that built Ruby. mkmf tests a flag with -Werror, so one unknown
++    # warning option makes append_cflags and append_cppflags drop every flag of a gem.
++    config["warnflags"] = ""
++    %w[LDFLAGS DLDFLAGS LIBS].each { |name| config[name] = [config[name], *cc[name]].join(" ") }
++  end
+   flags = "-gno-record-gcc-switches -ffile-prefix-map=$(RULES_RUBY_BUILD_ROOT)=/proc/self/cwd -ffile-prefix-map=$(RULES_RUBY_BUNDLE_PATH)=/vendor/bundle"
+   prefix = RbConfig::CONFIG["prefix"].to_s
+   unless prefix.empty? || prefix.include?(" ")
+@@ -33,6 +60,21 @@
+   if RbConfig::CONFIG["host_os"].to_s.include?("darwin")
+     %w[LDSHARED LDSHAREDXX].each { |name| config[name] = "#{config[name]} -Wl,-S" }
+   end
++  unless cc.empty?
++    %w[CC CXX CPP LDSHARED DLDSHARED LDSHAREDXX AR RANLIB].each { |name| RbConfig::CONFIG[name] = RbConfig.expand(config[name].dup, config) }
++    # The configure script of a library inside a gem reads the tools from the environment.
++    %w[CC CXX CPP AR RANLIB].each { |name| ENV[name] ||= RbConfig::CONFIG[name] }
++    # LIBS comes after the objects, where GNU ld finds the symbols they need.
++    libraries, options = cc["LDFLAGS"].partition { |flag| flag.start_with?("-l") }
++    {"LDFLAGS" => options, "LIBS" => libraries + cc["LIBS"]}.each { |name, value| ENV[name] ||= RbConfig.expand(value.join(" "), config) }
++    program = ->(name) { `#{RbConfig::CONFIG["CC"]} #{ENV["LDFLAGS"]} -print-prog-name=#{name}`.chomp }
++    ENV["LD"] ||= program.(["ld", ENV["LDFLAGS"][/-fuse-ld=(\\S+)/, 1]].compact.join("."))
++    # Makefiles also run these by name. A toolchain need not have all of them.
++    %w[ar nm ranlib strip].each do |name|
++      tool, link = program.(name), File.join(ENV["RULES_RUBY_TOOLS"], name)
++      File.symlink(tool, link) if File.absolute_path?(tool) && File.exist?(tool) && !File.symlink?(link)
++    end
++  end
+   config["RPATHFLAG"] = ""
+   config.keys.each do |key|
+     value = config[key]
+@@ -186,12 +228,20 @@
+     args.add_all([bundle_path, binstubs], expand_directories = False)
+     args.add_all([bundler], expand_directories = False, format_each = bundler_exe_format)
+     args.add(reproducible_paths)
++    cc = ctx.attr._cc_install[CcInstallInfo]
++    cc_inputs = depset()
++    if cc.linux and not toolchain.version.startswith("jruby"):
++        if not cc.file:
++            fail("{} compiles its native gems with a C++ toolchain, and none is registered for the platform that runs Ruby. Register one for {}.".format(ctx.label, CC_TOOLCHAIN_TYPE))
++        cc_inputs = cc.inputs
++        args.add(cc.file)
++        args.add_all(cc.root_files, map_each = root_path, expand_directories = False)
+ 
+     ctx.actions.run(
+         exec_group = "ruby",
+         executable = script,
+         arguments = [args],
+-        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + jar_files),
++        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + jar_files, transitive = [cc_inputs]),
+         outputs = [binstubs, bundle_path],
+         mnemonic = "BundleInstall",
+         progress_message = "Running bundle install (%{label})",
+@@ -298,6 +348,12 @@
+             allow_single_file = True,
+             default = "@rules_ruby//ruby/private/bundle_install:bundle_install.cmd.tpl",
+         ),
++        # The Ruby toolchain is one of the execution platform, and so are the gems it loads.
++        "_cc_install": attr.label(
++            cfg = config.exec(exec_group = "ruby"),
++            default = "@rules_ruby//ruby/private/bundle_install:cc_install",
++            providers = [CcInstallInfo],
++        ),
+         "_macos_constraint": attr.label(
+             default = "@platforms//os:macos",
+         ),
+--- /dev/null
++++ b/ruby/private/cc_install.bzl
+@@ -0,0 +1,122 @@
++"The C++ toolchain as the compiler of native gems"
++
++load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
++load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
++
++CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
++
++CcInstallInfo = provider(
++    doc = "The C++ toolchain of a platform, as the compiler of native gems.",
++    fields = {
++        "file": "A line of name, tab and value per setting. None without a toolchain or off Linux.",
++        "inputs": "Depset of `file` and the files of the toolchain.",
++        "linux": "Whether the platform runs Linux.",
++        "root_files": "One file under each output root, in the order of the root tokens in `file`.",
++    },
++)
++
++_EXECROOT = "@execroot@"
++
++def _root_token(index):
++    return "@root%d@" % index
++
++def _relocatable(value, roots):
++    """Replaces the execroot and the output roots in a flag by tokens.
++
++    The installing Ruby knows both paths. So the flags are the same in every configuration.
++    """
++    for index, root in enumerate(roots):
++        value = value.replace(root + "/", _EXECROOT + "/" + _root_token(index) + "/")
++    parts = value.split("external/")
++    result = parts[0]
++    for part in parts[1:]:
++        result += ("" if result.endswith("/") else _EXECROOT + "/") + "external/" + part
++    return result
++
++def root_path(file):
++    """Returns the output root of a file, for the map_each of an Args."""
++    return file.root.path
++
++def _cc_install_impl(ctx):
++    linux = ctx.target_platform_has_constraint(ctx.attr._linux_constraint[platform_common.ConstraintValueInfo])
++    cc_toolchain = ctx.toolchains[CC_TOOLCHAIN_TYPE]
++    if not linux or not cc_toolchain:
++        return [CcInstallInfo(file = None, inputs = depset(), linux = linux, root_files = [])]
++    cc_toolchain = getattr(cc_toolchain, "cc", cc_toolchain)
++    features = cc_common.configure_features(
++        ctx = ctx,
++        cc_toolchain = cc_toolchain,
++        requested_features = ctx.features + ["static_link_cpp_runtimes"],
++        unsupported_features = ctx.disabled_features + ["layering_check", "module_maps", "thin_lto"],
++    )
++    runtimes = cc_toolchain.static_runtime_lib(feature_configuration = features)
++    inputs = depset(transitive = [cc_toolchain.all_files, runtimes])
++
++    # One file for each output root, for the paths of the roots.
++    by_root = {file.root.path: file for file in inputs.to_list() if file.root.path}
++    roots = sorted(by_root, key = lambda root: by_root[root].short_path)
++
++    compile_variables = cc_common.create_compile_variables(
++        feature_configuration = features,
++        cc_toolchain = cc_toolchain,
++        use_pic = True,
++    )
++    program_variables, extension_variables = [
++        cc_common.create_link_variables(
++            feature_configuration = features,
++            cc_toolchain = cc_toolchain,
++            is_linking_dynamic_library = shared,
++            is_static_linking_mode = True,
++        )
++        for shared in [False, True]
++    ]
++    settings = []
++    for name, action in [("CC", ACTION_NAMES.c_compile), ("CXX", ACTION_NAMES.cpp_compile), ("AR", ACTION_NAMES.cpp_link_static_library)]:
++        tool = cc_common.get_tool_for_action(feature_configuration = features, action_name = action)
++        settings.append((name, tool if tool.startswith("/") else _EXECROOT + "/" + tool))
++    for name, action, variables in [
++        ("CC", ACTION_NAMES.c_compile, compile_variables),
++        ("CXX", ACTION_NAMES.cpp_compile, compile_variables),
++        ("LDFLAGS", ACTION_NAMES.cpp_link_executable, program_variables),
++        ("DLDFLAGS", ACTION_NAMES.cpp_link_dynamic_library, extension_variables),
++    ]:
++        settings += [(name, flag) for flag in cc_common.get_memory_inefficient_command_line(
++            feature_configuration = features,
++            action_name = action,
++            variables = variables,
++        )]
++    settings += [("LIBS", library.path) for library in runtimes.to_list()]
++    for action, variables in [
++        (ACTION_NAMES.cpp_compile, compile_variables),
++        (ACTION_NAMES.cpp_link_dynamic_library, extension_variables),
++    ]:
++        environment = cc_common.get_environment_variables(
++            feature_configuration = features,
++            action_name = action,
++            variables = variables,
++        )
++        settings += [("ENV", "%s=%s" % item) for item in environment.items() if item[0] != "PATH"]
++
++    file = ctx.actions.declare_file(ctx.label.name + ".txt")
++    ctx.actions.write(file, "".join([
++        "%s\t%s\n" % (name, _relocatable(value, roots))
++        for name, value in settings
++    ]))
++
++    return [CcInstallInfo(
++        file = file,
++        inputs = depset([file], transitive = [inputs]),
++        linux = linux,
++        root_files = [by_root[root] for root in roots],
++    )]
++
++cc_install = rule(
++    implementation = _cc_install_impl,
++    attrs = {
++        "_linux_constraint": attr.label(default = "@platforms//os:linux"),
++    },
++    doc = "Describes the compiler, its flags and its files to the Ruby that installs the gems.",
++    fragments = ["cpp"],
++    provides = [CcInstallInfo],
++    toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
++)

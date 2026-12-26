@@ -7,8 +7,6 @@ load(":cells.bzl", "OCAML_PLATFORM_CELLS")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["extensions.bzl"])
-
 cell_settings(
     name = "cell",
     cells = OCAML_PLATFORM_CELLS,

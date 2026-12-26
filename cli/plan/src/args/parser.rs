@@ -321,7 +321,7 @@ where
         online,
         platform,
         all_platforms,
-        platforms,
+        hosts,
         breaking_against,
         debug,
         release,
@@ -338,11 +338,9 @@ where
         open,
         offline,
         vendor,
-        frozen,
         outdated,
         prune,
         clean_bazel,
-        check,
         expunge,
         add_missing,
         pr,
@@ -357,7 +355,6 @@ where
         verify,
         repo,
         bundle,
-        cases,
         create,
         force,
         disk,
@@ -367,6 +364,7 @@ where
         files,
         timings,
         coverage,
+        no_coverage_min,
         budget,
         jobs,
         max_regression,
@@ -393,12 +391,11 @@ where
     let agent = dx_process::is_agent(env_get);
     let output_from_flag = output.is_some();
     let fail_on_from_flag = fail_on.is_some();
-    let apply_without_output_flag = command == Command::Init && apply && !output_from_flag;
     let output_name = resolve_output_name(
         Some(command),
         output.as_deref(),
         invocation_defaults::env_string(env_get, DX_OUTPUT_ENV).as_deref(),
-        agent && !apply_without_output_flag,
+        agent,
     );
     let fail_on_name = fail_on.unwrap_or_else(|| "warning".to_owned());
     let color_name_second = color_name.unwrap_or_else(|| "auto".to_owned());
@@ -431,13 +428,18 @@ where
     if coverage && apply {
         return Err(ArgsError::CoverageWithApply);
     }
+    if no_coverage_min && !coverage {
+        return Err(ArgsError::NeedsCoverage {
+            option: "--no-coverage-min".to_owned(),
+        });
+    }
     if let Some(unmet) = reports.iter().find(|candidate| {
         !coverage
             && command == Command::Check
             && matches!(candidate.format.as_str(), "lcov" | "sources")
     }) {
-        return Err(ArgsError::ReportNeedsCoverage {
-            format: unmet.format.clone(),
+        return Err(ArgsError::NeedsCoverage {
+            option: format!("--report={}", unmet.format),
         });
     }
     for scope in &targets {
@@ -450,26 +452,12 @@ where
             return Err(scope_error(scope));
         }
     }
-    if fail_on_name == "none" {
-        return Err(ArgsError::BadFailOn {
-            value: fail_on_name,
-        });
-    }
     let parsed_fail_on =
         Threshold::parse(&fail_on_name)
             .ok()
             .ok_or_else(|| ArgsError::BadFailOn {
                 value: fail_on_name.clone(),
             })?;
-    let fail_on_second =
-        if fail_on_name != "warning" && command != Command::Watch && !command.supports_fail_on() {
-            if fail_on_from_flag {
-                return Err(unsupported(command, "--fail-on"));
-            }
-            Threshold::Warning
-        } else {
-            parsed_fail_on
-        };
     if matches!(command, Command::Clean | Command::Lock)
         && let Some(scope) = targets.first()
     {
@@ -486,7 +474,15 @@ where
     if let Some(reference) = breaking_against {
         bazel_options.insert(0, format!("{BREAKING_AGAINST_OPTION}={reference}"));
     }
-    if offline && matches!(command, Command::Build | Command::Test) {
+    if offline
+        && !matches!(
+            command,
+            Command::Security | Command::License | Command::Update
+        )
+    {
+        if command == Command::Check && apply {
+            return Err(unsupported(command, "--apply with --offline"));
+        }
         bazel_options.insert(0, OFFLINE_OPTION.to_owned());
     }
     if command.is_managed()
@@ -504,6 +500,9 @@ where
             | dx_setup::ScopeError::NotTargetLabel { value } => scope_error(&value),
         });
     }
+    if command == Command::Update && fail_on_from_flag && !outdated {
+        return Err(unsupported(command, "--fail-on without --outdated"));
+    }
     if command == Command::Update && outdated {
         let culprit = if apply {
             Some("--apply")
@@ -517,25 +516,16 @@ where
             return Err(unsupported(command, option));
         }
     }
-    if command == Command::Update && prune && (!apply || frozen) {
+    if command == Command::Update && prune && !apply {
+        return Err(unsupported(command, "--prune without --apply"));
+    }
+    if command == Command::Update && add_missing && (!apply || offline) {
         return Err(unsupported(
             command,
             if apply {
-                "--prune with --frozen"
-            } else {
-                "--prune without --apply"
-            },
-        ));
-    }
-    if command == Command::Update && add_missing && (!apply || frozen || offline) {
-        return Err(unsupported(
-            command,
-            if !apply {
-                "--add-missing without --apply"
-            } else if frozen {
-                "--add-missing with --frozen"
-            } else {
                 "--add-missing with --offline"
+            } else {
+                "--add-missing without --apply"
             },
         ));
     }
@@ -591,6 +581,12 @@ where
                     option: "--expires <YYYY-MM-DD>".to_owned(),
                 });
             }
+            if fail_on_from_flag {
+                return Err(unsupported(command, "--accept with --fail-on"));
+            }
+            if !reports.is_empty() {
+                return Err(unsupported(command, "--accept with --report"));
+            }
         }
     }
     if command == Command::Security {
@@ -610,10 +606,10 @@ where
             if !accept.is_empty() {
                 return Err(unsupported(command, "--verify with --accept"));
             }
-            if here || !reports.is_empty() || !targets.is_empty() {
+            if here || fail_on_from_flag || !reports.is_empty() || !targets.is_empty() {
                 return Err(unsupported(
                     command,
-                    "--verify with scopes, --here or --report",
+                    "--verify with scopes, --here, --fail-on or --report",
                 ));
             }
             if !bazel_options.is_empty() {
@@ -635,6 +631,9 @@ where
     {
         return Err(unsupported(command, scope.clone()));
     }
+    if max_regression.is_some() && compare.is_none() {
+        return Err(unsupported(command, "--max-regression without --compare"));
+    }
     if command == Command::Docs {
         if port.is_some() && !serve {
             return Err(unsupported(command, "--port without --serve"));
@@ -649,9 +648,6 @@ where
 
     if command == Command::Worktree {
         validate_worktree(&targets)?;
-        if path_only && targets.first().is_none_or(|verb| verb != "add") {
-            return Err(unsupported(command, "--path-only"));
-        }
     }
     if diff && output_from_flag && output_name == "json" {
         return Err(unsupported(command, "--diff"));
@@ -734,8 +730,8 @@ where
     {
         return Err(ArgsError::AllPlatformsWithPlatforms);
     }
-    if !platforms.is_empty() && (apply || diff) {
-        return Err(ArgsError::PlatformsNeedCheck);
+    if !hosts.is_empty() && (apply || diff) {
+        return Err(ArgsError::HostsNeedCheck);
     }
     if unsafe_fixes && !apply && !diff {
         return Err(ArgsError::UnsafeNeedsFixes);
@@ -747,10 +743,10 @@ where
         }
     }
     let agents_second = once;
-    let mut listed_platforms: Vec<String> = Vec::new();
-    for key in platforms {
-        if !listed_platforms.contains(&key) {
-            listed_platforms.push(key);
+    let mut listed_hosts: Vec<String> = Vec::new();
+    for key in hosts {
+        if !listed_hosts.contains(&key) {
+            listed_hosts.push(key);
         }
     }
     Ok(Invocation {
@@ -764,7 +760,7 @@ where
         color,
         output: output_second,
         reports,
-        fail_on: fail_on_second,
+        fail_on: parsed_fail_on,
         poll,
         include_edits,
         max_findings,
@@ -772,7 +768,7 @@ where
         online,
         platform,
         all_platforms,
-        platforms: listed_platforms,
+        hosts: listed_hosts,
         coverage_minimums: dx_settings::CoverageMinimums::default(),
         targets,
         bazel_options,
@@ -790,11 +786,9 @@ where
         open,
         offline,
         vendor,
-        frozen,
         outdated,
         prune,
         clean_bazel,
-        check,
         expunge,
         add_missing,
         pr,
@@ -809,7 +803,6 @@ where
         verify,
         repo,
         bundle,
-        cases,
         create,
         force,
         disk,
@@ -819,6 +812,7 @@ where
         files,
         timings,
         coverage,
+        no_coverage_min,
         budget,
         jobs,
         bench_regression: max_regression,
@@ -1019,7 +1013,7 @@ mod startup_tests {
     fn json_intent_applies_per_command_fallback() {
         let empty_env = |_: &str| None;
         let json_env = |name: &str| (name == "DX_OUTPUT").then(|| "json".to_owned());
-        for words in [&["completion"][..], &["deploy"][..]] {
+        for words in [&["completion"][..], &["explain"][..]] {
             assert!(
                 !json_output_intent(&strings(words), &json_env, false),
                 "{words:?}"
@@ -1103,8 +1097,8 @@ mod startup_tests {
                 }
             }
             assert!(
-                !json_output_intent(&strings(&["deploy", "--bogus"]), &agent, false),
-                "{marker} deploy --bogus"
+                !json_output_intent(&strings(&["explain", "--bogus"]), &agent, false),
+                "{marker} explain --bogus"
             );
             assert!(
                 json_output_intent(&strings(&["lint", "--bogus"]), &agent, false),

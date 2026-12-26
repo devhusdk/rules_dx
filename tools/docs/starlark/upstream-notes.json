@@ -4,7 +4,8 @@
 		"py_binary": ["py_library_rule"],
 		"py_library": ["py_library_rule"],
 		"py_pytest_test": ["py_test", "py_library_rule"],
-		"py_test": ["py_library_rule"]
+		"py_test": ["py_library_rule"],
+		"py_unittest_test": ["py_test", "py_library_rule"]
 	},
 	"internal": {
 		"ios_unit_test": ["platform_type"],
@@ -44,7 +45,6 @@
 		},
 		"//typescript:defs.bzl": {
 			"typescript_binary": ["entry_point"],
-			"typescript_library": ["extends"],
 			"typescript_test": ["entry_point"]
 		},
 		"//zig:defs.bzl": {
@@ -57,18 +57,19 @@
 			"ex_unit_test": "elixir_test"
 		},
 		"//erlang:defs.bzl": {
-			"ct_suite": "erlang_ct_suite_test",
+			"ct_suite": "erlang_ct_test",
 			"erlang_app": "erlang_app",
-			"erlang_bytecode": "erlang_bytecode",
 			"escript_archive": "erlang_escript_archive",
-			"eunit": "erlang_eunit_test",
-			"test_erlang_app": "erlang_test_app"
+			"eunit": "erlang_test"
 		},
 		"//java:defs.bzl": {
 			"android_library": "java_library"
 		},
 		"//kotlin:defs.bzl": {
 			"kt_android_library": "kotlin_library"
+		},
+		"//rust:defs.bzl": {
+			"rust_test_suite": "rust_test"
 		}
 	},
 	"overrides": {
@@ -166,7 +167,7 @@
 		"//d:defs.bzl": [
 			{
 				"attribute": "dopts",
-				"note": "rules_dx adds `-w` and `-de` to your list. Set `warnings_as_errors = False` to leave out both. `-release` and `-boundscheck=off` need `unchecked_dopts = True`.",
+				"note": "rules_dx adds `-w` and `-de` to your list. Set `warnings_as_errors = False` to leave out both. `-release` and `-boundscheck=off` need `allow_unchecked_dopts = True`.",
 				"rules": ["d_binary", "d_library", "d_test"]
 			}
 		],
@@ -242,7 +243,11 @@
 			{
 				"attribute": "isolated_typecheck",
 				"default": "True",
-				"note": "The default is `False` when you do not set `tsconfig`.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "declaration",
+				"default": "True",
 				"rules": ["typescript_library"]
 			},
 			{
@@ -253,7 +258,13 @@
 			},
 			{
 				"attribute": "tsconfig",
-				"doc": "Label of the `tsconfig.json` file to use, or of a `typescript_config` target. When you leave it out, the `tsconfig.json` in the package of the target is used. A dictionary is not supported.",
+				"default": "\"//:tsconfig\"",
+				"doc": "Label of the `tsconfig.json` file to use, or of a `typescript_config` target, or a dictionary with the content of a `tsconfig.json`.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "extends",
+				"doc": "Label of a `tsconfig.json` file or `typescript_config` target to inherit from. Set it alone, or with a dictionary `tsconfig`. A `tsconfig` file sets its own `extends`.",
 				"rules": ["typescript_library"]
 			},
 			{
@@ -336,7 +347,7 @@
 		"//scala:defs.bzl": [
 			{
 				"attribute": "scalacopts",
-				"note": "rules_dx adds `-deprecation`, `-feature` and `-Xfatal-warnings` to your list. Set `warnings_as_errors = False` to leave out `-Xfatal-warnings`.",
+				"note": "rules_dx adds `-deprecation`, `-feature` and `-Werror` to your list. Set `warnings_as_errors = False` to leave out `-Werror`.",
 				"rules": ["scala_binary", "scala_library", "scala_test"]
 			}
 		],

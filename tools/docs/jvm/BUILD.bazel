@@ -4,14 +4,11 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/docs/jvm:scala_version_tests.bzl", "scala_version_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
+
+# gazelle:exclude fixture
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
-
-exports_files(
-    ["defs.bzl"],
-    visibility = VIS_TOOLS,
-)
 
 filegroup(
     name = "fixture_shapes_json",
@@ -22,12 +19,10 @@ filegroup(
 
 rust_test(
     name = "java_extract_test",
-    size = "small",
     srcs = [
         "extract_driver.rs",
         "java_extract_test.rs",
     ],
-    crate_name = "java_extract_test",
     crate_root = "java_extract_test.rs",
     data = [
         ":fixture_shapes_json",
@@ -87,12 +82,10 @@ java_binary(
 
 rust_test(
     name = "kotlin_extract_test",
-    size = "small",
     srcs = [
         "extract_driver.rs",
         "kotlin_extract_test.rs",
     ],
-    crate_name = "kotlin_extract_test",
     crate_root = "kotlin_extract_test.rs",
     data = [
         ":dokka_extract_release",
@@ -122,12 +115,10 @@ rust_test(
 
 rust_test(
     name = "scala_extract_test",
-    size = "small",
     srcs = [
         "extract_driver.rs",
         "scala_extract_test.rs",
     ],
-    crate_name = "scala_extract_test",
     crate_root = "scala_extract_test.rs",
     data = [
         ":scaladoc_extract_release",

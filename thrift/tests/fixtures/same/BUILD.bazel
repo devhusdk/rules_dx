@@ -1,0 +1,32 @@
+# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
+load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
+
+package(default_visibility = ["//thrift/tests:__subpackages__"])
+
+thrift_library(
+    name = "same",
+    srcs = [
+        "common.thrift",
+        "user.thrift",
+    ],
+    deps = [
+        "//thrift/tests/fixtures/same/a/v1",
+        "//thrift/tests/fixtures/same/b/v1",
+    ],
+)
+
+thrift_rust_library(
+    name = "same_rs",
+    library = ":same",
+    deps = [
+        "//thrift/tests/fixtures/same/a/v1:1_rust",
+        "//thrift/tests/fixtures/same/b/v1:_1_rust",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

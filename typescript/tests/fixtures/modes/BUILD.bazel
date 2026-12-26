@@ -10,7 +10,6 @@ typescript_library(
     name = "ok",
     testonly = True,
     srcs = ["ok.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "base.tsconfig.json",
 )
@@ -19,7 +18,6 @@ typescript_library(
     name = "isolated",
     testonly = True,
     srcs = ["isolated.ts"],
-    declaration = True,
     isolated_typecheck = True,
     transpiler = "tsc",
     tsconfig = "base.tsconfig.json",
@@ -29,7 +27,6 @@ typescript_library(
     name = "coupled",
     testonly = True,
     srcs = ["coupled.ts"],
-    declaration = True,
     isolated_typecheck = False,
     transpiler = "tsc",
     tsconfig = "base.tsconfig.json",
@@ -39,7 +36,6 @@ typescript_library(
     name = "loose",
     testonly = True,
     srcs = ["loose.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = ":lax_config",
 )
@@ -48,7 +44,6 @@ typescript_library(
     name = "chosen",
     testonly = True,
     srcs = ["chosen.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = select({
         "//conditions:default": "base.tsconfig.json",

@@ -102,7 +102,7 @@ fn gate_line(events: &[Value]) -> Option<String> {
     events
         .iter()
         .find(|event| {
-            event["event"] == "coverage" && event["result"] == "pass" && !event["minimum"].is_null()
+            event["event"] == "coverage" && event["status"] == "pass" && !event["minimum"].is_null()
         })
         .map(|event| {
             format!(
@@ -149,7 +149,7 @@ fn profile_line(id: &str, profile: &Value) -> Option<String> {
     let actions = cache["actions"].as_i64().filter(|actions| *actions > 0)?;
     let remote = cache["remote_hits"].as_i64()?;
     let disk = cache["disk_hits"].as_i64()?;
-    let wall = profile["wall_micros"].as_i64()?;
+    let wall = profile["duration_micros"].as_i64()?;
     let critical = profile["critical_path_micros"].as_i64()?;
     Some(format!(
         "{id}: {}% cache hits (remote {}%, disk {}%), {}, critical path {}",

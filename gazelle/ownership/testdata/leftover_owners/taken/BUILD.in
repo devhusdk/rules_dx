@@ -1,0 +1,4 @@
+filegroup(
+    name = "markdown_files",
+    srcs = ["//moved:yaml_files"],
+)

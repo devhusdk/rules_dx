@@ -94,7 +94,7 @@ impl Runner for ByHost {
     }
 }
 
-fn platform_options(argv: &[String]) -> Vec<&str> {
+pub(super) fn platform_options(argv: &[String]) -> Vec<&str> {
     argv.iter()
         .filter_map(|arg| arg.strip_prefix("--platforms="))
         .collect()
@@ -122,7 +122,7 @@ fn lint_for_hosts(name: &str, tool: &str, path: &str, message: &str) -> (Harness
     drop(harness.results.insert("//test:corpus".to_owned(), result));
     let (code, out, err) = harness.run(&[
         "lint",
-        "--platforms=windows_x86_64,linux_arm64",
+        "--hosts=windows_x86_64,linux_arm64",
         "--output=json",
     ]);
     assert_eq!(err, "", "{out}");
@@ -215,7 +215,7 @@ fn lint_with_hosts(
         .parse_words(
             &[
                 "lint",
-                "--platforms=windows_x86_64,linux_arm64",
+                "--hosts=windows_x86_64,linux_arm64",
                 "--output=json",
             ],
             false,
@@ -305,7 +305,7 @@ fn a_clean_run_counts_each_target_once_across_hosts() {
         "//test:corpus".to_owned(),
         harness.valid_result(vec![], vec![]),
     ));
-    let (code, _, err) = harness.run(&["lint", "--platforms=windows_x86_64,linux_arm64"]);
+    let (code, _, err) = harness.run(&["lint", "--hosts=windows_x86_64,linux_arm64"]);
     assert_eq!(code, 0i32, "{err}");
     assert!(err.contains("no findings in 1 target(s)"), "{err}");
 }
@@ -322,7 +322,7 @@ fn failing_hosts(name: &str, codes: Vec<i32>) -> (i32, Vec<Value>) {
     };
     let (code, out, _) = failing.run(&[
         "lint",
-        "--platforms=windows_x86_64,linux_arm64",
+        "--hosts=windows_x86_64,linux_arm64",
         "--output=json",
     ]);
     (code, json_events(&out))

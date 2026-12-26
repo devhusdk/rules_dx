@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load(":defs.bzl", "wrapper_test")
 
@@ -10,7 +11,6 @@ rust_test(
     name = "handwritten",
     size = "large",
     srcs = ["named_test.rs"],
-    crate_root = "named_test.rs",
     data = [":sources"],
     env = {"MODE": "full"},
     tags = ["manual"],
@@ -36,12 +36,25 @@ wrapper_test(
 
 rust_test(
     name = "new_test",
-    size = "small",
     srcs = [
         "module_test.rs",
         "new_test.rs",
     ],
-    crate_name = "new_test",
     crate_root = "new_test.rs",
     deps = ["//lib:helpers"],
+)
+
+rust_test(
+    name = "wrapped_test",
+    srcs = ["wrapped_test.rs"],
+    deps = ["//lib:helpers"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
 )

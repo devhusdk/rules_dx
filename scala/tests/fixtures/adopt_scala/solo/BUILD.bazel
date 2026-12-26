@@ -10,7 +10,6 @@ exports_files(
 
 scala_test(
     name = "pure_test",
-    size = "small",
     srcs = ["PureTest.scala"],
     deps = [":solo"],
 )

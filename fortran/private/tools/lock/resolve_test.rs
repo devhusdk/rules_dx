@@ -6,7 +6,7 @@ mod tests {
     use dx_archive::gzip;
     use dx_archive_testing::RawTar;
     use dx_families::hub;
-    use dx_lock::{Download, Error, Outcome, Spec};
+    use dx_lock::{Download, Error, Lock, Outcome, Package, Spec};
     use dx_lock_testing::{FixtureFetch, NoFetch};
     use fortran_lock::{Fpm, read_archive};
     use std::fs;
@@ -136,19 +136,176 @@ local = { path = \"../local\" }
         );
     }
 
-    fn tar_gz(name: &str, data: &[u8]) -> Vec<u8> {
+    fn tar_gz(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut writer = RawTar::new();
-        writer.add_file(name, data).expect("append");
+        for (name, data) in files {
+            writer.add_file(name, data).expect("append");
+        }
         gzip(&writer.finish().expect("tar")).expect("tar.gz")
+    }
+
+    struct OneArchive(Vec<u8>);
+
+    impl Download for OneArchive {
+        fn bytes(&self, _: &str) -> Result<Vec<u8>, Error> {
+            Ok(self.0.clone())
+        }
+    }
+
+    const ONE_MANIFEST: &str =
+        "[dependencies]\ndemo = { git = \"https://github.com/example/demo\", tag = \"v1\" }\n";
+
+    fn lock_one(dir: &Path, files: &[(&str, &[u8])]) -> Result<Package, Error> {
+        let family = hub("fpm").expect("fpm is registered");
+        let spec = Spec::from(family);
+        let archive = OneArchive(tar_gz(files));
+        let _outcome: Outcome =
+            dx_lock_testing::lock(&spec, dir, &Fpm::new(&spec, &archive), &NoFetch)?;
+        let path = dir.join(family.lock.as_deref().expect("lock"));
+        let text = fs::read_to_string(path).expect("lock");
+        Ok(Lock::from_json(&text)?.packages.remove(0))
+    }
+
+    #[test]
+    fn only_library_sources_provide_modules() {
+        for (manifest, source_dir, want) in [
+            ("name = \"demo\"\n", "src", vec!["in_src", "nested"]),
+            (
+                "name = \"demo\"\n[library]\nsource-dir = \"./lib/core/\"\n",
+                "lib/core",
+                vec!["in_lib"],
+            ),
+        ] {
+            let package = lock_one(
+                set(ONE_MANIFEST).path(),
+                &[
+                    ("demo-1/app/main.f90", b"module in_app\nend module\n"),
+                    ("demo-1/example/e.f90", b"module in_example\nend module\n"),
+                    ("demo-1/fpm.toml", manifest.as_bytes()),
+                    ("demo-1/lib/core/a.f90", b"module in_lib\nend module\n"),
+                    ("demo-1/src/a.f90", b"module in_src\nend module\n"),
+                    ("demo-1/src/deep/b.F90", b"module Nested\nend module\n"),
+                    ("demo-1/src/notes.txt", b"module in_text\n"),
+                    ("demo-1/src2/a.f90", b"module in_src2\nend module\n"),
+                    ("demo-1/test/t.f90", b"module in_test\nend module\n"),
+                ],
+            )
+            .expect("locked");
+            assert_eq!(package.provides, want, "{manifest}");
+            assert_eq!(package.extra["fpm_source_dir"], source_dir);
+        }
+    }
+
+    #[test]
+    fn a_source_directory_outside_the_package_fails() {
+        for (source_dir, want) in [
+            ("\"..\"", "\"..\" of [library] is not a directory below"),
+            ("\"/src\"", "\"/src\" of [library] is not a directory below"),
+            ("\".\"", "\".\" of [library] is not a directory below"),
+            ("1", "source-dir of [library] is not a string"),
+        ] {
+            let manifest = format!("[library]\nsource-dir = {source_dir}\n");
+            let error = lock_one(
+                set(ONE_MANIFEST).path(),
+                &[("demo-1/fpm.toml", manifest.as_bytes())],
+            )
+            .expect_err("refused");
+            assert!(error.to_string().contains(want), "{error}");
+        }
+    }
+
+    #[test]
+    fn module_statements_are_read_in_free_and_fixed_form() {
+        for (name, source, want) in [
+            (
+                "a.f90",
+                "MODULE Upper ! note\nend module Upper\n",
+                vec!["upper"],
+            ),
+            ("a.f90", "\u{feff}module bom\nend module\n", vec!["bom"]),
+            (
+                "a.f90",
+                "module &\n  ! note\n  & joined\nend module\n",
+                vec!["joined"],
+            ),
+            (
+                "a.f90",
+                "module a; end module; module b\nend module\n",
+                vec!["a", "b"],
+            ),
+            (
+                "a.f90",
+                "! module comment\nprint *, 'x; module quoted'\n",
+                Vec::<&str>::new(),
+            ),
+            ("a.f90", "s = 'x &\nmodule quoted\n& y'\n", Vec::new()),
+            (
+                "a.f90",
+                "submodule (a) b\nmodule procedure p\nend submodule\n",
+                Vec::new(),
+            ),
+            (
+                "a.F90",
+                "#define X \\\nmodule macro\nmodule real\nend module\n",
+                vec!["real"],
+            ),
+            (
+                "a.f",
+                "      module fixed\n      end module\n",
+                vec!["fixed"],
+            ),
+            (
+                "a.f",
+                "C     module comment\n*     module star\n",
+                Vec::new(),
+            ),
+            (
+                "a.f",
+                "      module\n     & joined\n      end\n",
+                vec!["joined"],
+            ),
+            ("a.f", "\tmodule tabbed\n\tend module\n", vec!["tabbed"]),
+        ] {
+            let package = lock_one(
+                set(ONE_MANIFEST).path(),
+                &[
+                    ("demo-1/fpm.toml", b"name = \"demo\"\n"),
+                    (&format!("demo-1/src/{name}"), source.as_bytes()),
+                ],
+            )
+            .expect("locked");
+            assert_eq!(package.provides, want, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_lock_from_before_the_source_directories_is_written_again() {
+        let dir = set(MANIFEST);
+        let archives = Archives::new();
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        let family = hub("fpm").expect("fpm is registered");
+        let path = dir.path().join(family.lock.as_deref().expect("lock"));
+        let current = fs::read_to_string(&path).expect("lock");
+        let mut old = Lock::from_json(&current).expect("lock");
+        for package in &mut old.packages {
+            package.provides = vec![package.name.clone()];
+            package.extra.clear();
+        }
+        fs::write(&path, old.to_bytes()).expect("lock");
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        assert_eq!(fs::read_to_string(&path).expect("lock"), current);
     }
 
     #[test]
     fn unsafe_or_oversized_archive_members_are_refused() {
-        let error = read_archive(&tar_gz("../fpm.toml", b"name = \"x\"\n"), "fpm.toml")
+        let error = read_archive(&tar_gz(&[("../fpm.toml", b"name = \"x\"\n")]), "fpm.toml")
             .expect_err("dot dot");
         assert!(error.to_string().contains("'..'"), "{error}");
-        let oversized = read_archive(&tar_gz("top/fpm.toml", &vec![b'#'; 9 << 20]), "fpm.toml")
-            .expect_err("oversized");
+        let oversized = read_archive(
+            &tar_gz(&[("top/fpm.toml", &vec![b'#'; 9 << 20])]),
+            "fpm.toml",
+        )
+        .expect_err("oversized");
         assert!(oversized.to_string().contains("size cap"), "{oversized}");
     }
 }

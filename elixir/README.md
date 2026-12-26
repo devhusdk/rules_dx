@@ -10,7 +10,8 @@ The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html
 This is the usual way to get Hex packages. You need a `mix.exs` with its
 `mix.lock`. Then:
 
-1. In `MODULE.bazel`, declare the lock that step 2 writes:
+1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`. When
+   both files are at the workspace root, it also adds this to `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -23,8 +24,9 @@ This is the usual way to get Hex packages. You need a `mix.exs` with its
 
    `@hex` is a hub: one Bazel repository that holds a target for every
    locked package.
-2. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`.
-3. Depend on a package as `@hex//jason`.
+   In another directory, add it yourself before you run the command, with the
+   label of that directory.
+2. Depend on a package as `@hex//jason`.
 
 The hub holds one `elixir_app` per locked package. An entry that is not from
 `hexpm`, such as a `:git` or `:path` dependency, fails with a message that
@@ -62,22 +64,29 @@ Each directory with a `mix.exs` gets:
 - one `elixir_app` from `lib/**/*.ex`;
 - one `elixir_test` from `test/**/*_test.exs` and `test/test_helper.exs`.
 
-An umbrella root gets no rule. A module used in code resolves to the
+An umbrella root gets neither. A module used in code resolves to the
 `elixir_app` that defines it, or to the locked Hex package named after it:
 `Jason` is `jason`, `Phoenix.LiveView` is `phoenix_live_view`. Modules that
 ship with Elixir need no dependency.
 
+The other Elixir files, such as `mix.exs`, `.formatter.exs` and `config/*.exs`,
+go in an `elixir_library` named `elixir_files`, also in an umbrella root. It
+compiles nothing: it lists the files for `dx format` and `dx lint`. See
+[Files that are only checked](https://devhusdk.github.io/rules_dx/docs/cli/commands/generate.html#files-that-are-only-checked).
+
 What `dx generate` reads and skips:
 
 - From `mix.exs` it reads only `app:`, `version:` and `mod:`. They fill
-  `app_name`, `app_version` and `app_module` when the rule has none.
-- It does not read `config/*.exs`. Put runtime settings in `app_env`.
+  `app_version` and `app_module` when the rule has none, and `app_name` when
+  the application is not named like the rule.
+- It takes no settings from `config/*.exs`. Put runtime settings in `app_env`.
 - It compiles only `lib/`. `test/support` is not compiled.
-- An existing `elixir_app` with the same `app_name` keeps its name and other
+- An existing `elixir_app` of the same application keeps its name and other
   attributes. It must have a `name`.
 - It does not find Erlang dependencies such as `:jsx`. Add them to `deps`
   with a `# keep` comment.
-- It leaves directories without a `mix.exs` as you wrote them.
+- In a directory without a `mix.exs` it leaves your `elixir_app` and
+  `elixir_test` as you wrote them.
 - `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
   after `mix deps.get` generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
@@ -94,6 +103,14 @@ dx.tools(
     lint = ["credo", "typos"],
     typecheck = ["dialyzer"],
 )
+```
+
+Compiler warnings in an `elixir_app` fail the build. Set
+`warnings_as_errors = False` on the `elixir_app` to allow them. For the whole
+repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
 ```
 
 ### Formatting
@@ -131,10 +148,30 @@ the compiler does not.
 - Bazel builds the Elixir PLT from the pinned `elixir` and `logger`
   applications.
 - Each finding is a warning named `dialyzer/<rule>`.
+- The sources of an `elixir_test` are not checked. dx prints a note that names
+  them.
+- `dx typecheck` checks nothing in an `elixir_library`, because it compiles nothing.
 - Silence one with `@dialyzer {:nowarn_function, name: arity}`.
 
 To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_dialyzer`. Erlang uses the same flag.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:shop
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Elixir target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Coverage
 
@@ -168,7 +205,7 @@ There is no `elixir_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `elixir_app` with `elixir_doc_shard(name, app, package)`
+`dx docs` documents an `elixir_app` with `elixir_doc_shard(name, lib, package)`
 from `@rules_dx//elixir:defs.bzl`. It reads each module's docs
 with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard.
 

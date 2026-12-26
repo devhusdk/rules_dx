@@ -1,0 +1,4 @@
+name = "modules"
+
+[dependencies]
+stdlib = { git = "https://github.com/fortran-lang/stdlib", tag = "v0.7.0" }

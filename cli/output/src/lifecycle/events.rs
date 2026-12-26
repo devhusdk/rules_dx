@@ -1,6 +1,7 @@
 use super::types::{
-    CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, FamilyToolsEvent,
-    OwnedFileEvent, PlanFindingEvent, SlotEvent, StatusEvent, SummaryEvent,
+    BenchmarkEvent, BenchmarkResult, CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent,
+    CoverageEvent, FamilyToolsEvent, OwnedFileEvent, PlanFindingEvent, SlotEvent, StatusEvent,
+    SummaryEvent,
 };
 use super::{EVENTS, SCHEMA_MAJOR, SCHEMA_MINOR};
 use crate::severity::Severity;
@@ -160,6 +161,37 @@ pub fn operation_event(
 }
 
 #[inline]
+pub fn benchmark_event(event: &BenchmarkEvent) -> Result<Value, OutputError> {
+    nonempty("target", &event.target)?;
+    let mut map = base("benchmark");
+    let _unused13 = map.insert("target".to_owned(), Value::String(event.target.clone()));
+    let _unused14 = map.insert(
+        "results".to_owned(),
+        event.results.iter().map(benchmark_result).collect(),
+    );
+    Ok(Value::Object(map))
+}
+
+fn benchmark_result(result: &BenchmarkResult) -> Value {
+    let mut value = json!({
+        "name": result.name,
+        "unit": result.unit,
+        "mean": result.mean,
+        "stddev": result.stddev,
+        "iterations": result.iterations,
+    });
+    for (name, field) in [
+        ("baseline", result.baseline),
+        ("delta_pct", result.delta_pct),
+    ] {
+        if let (Some(fields), Some(number)) = (value.as_object_mut(), field) {
+            let _unused15 = fields.insert(name.to_owned(), Value::from(number));
+        }
+    }
+    value
+}
+
+#[inline]
 pub fn report_event(
     format: &str,
     path: &str,
@@ -242,11 +274,11 @@ pub fn family_tools_event(entry: &FamilyToolsEvent) -> Result<Value, OutputError
 #[inline]
 pub fn config_file_event(file: &ConfigFileEvent) -> Result<Value, OutputError> {
     nonempty("tool", &file.tool)?;
-    nonempty("file", &file.file)?;
+    nonempty("path", &file.file)?;
     nonempty("role", &file.role)?;
     let mut map = base("config_file");
     let _unused33 = map.insert("tool".to_owned(), Value::String(file.tool.clone()));
-    let _unused34 = map.insert("file".to_owned(), Value::String(file.file.clone()));
+    let _unused34 = map.insert("path".to_owned(), Value::String(file.file.clone()));
     let _unused35 = map.insert("role".to_owned(), Value::String(file.role.clone()));
     if let Some(base) = file.base.as_ref() {
         nonempty("base", base)?;
@@ -339,7 +371,7 @@ pub fn coverage_event(coverage: &CoverageEvent) -> Result<Value, OutputError> {
         let _unused53 = map.insert("minimum".to_owned(), Value::from(minimum));
     }
     let _unused54 = map.insert(
-        "result".to_owned(),
+        "status".to_owned(),
         Value::String(if coverage.passed { "pass" } else { "fail" }.to_owned()),
     );
     let _unused55 = map.insert("errors".to_owned(), Value::from(coverage.errors));
@@ -362,7 +394,7 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
     nonempty("dx_version", &gate.dx_version)?;
     if !CHANGED_LINE_RESULTS.contains(&gate.result.as_str()) {
         return Err(OutputError::BadValue {
-            field: "changed_line_coverage result",
+            field: "changed_line_coverage status",
             value: gate.result.clone(),
         });
     }
@@ -400,7 +432,7 @@ pub fn changed_line_coverage_event(gate: &ChangedLineCoverageEvent) -> Result<Va
         nonempty("uninstrumented path", path)?;
     }
     let _unused66 = map.insert("uninstrumented".to_owned(), json!(gate.uninstrumented));
-    let _unused67 = map.insert("result".to_owned(), Value::String(gate.result.clone()));
+    let _unused67 = map.insert("status".to_owned(), Value::String(gate.result.clone()));
     let _unused68 = map.insert(
         "dx_version".to_owned(),
         Value::String(gate.dx_version.clone()),

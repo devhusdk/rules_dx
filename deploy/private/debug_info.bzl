@@ -1,14 +1,15 @@
 """Splits and pairs debug info with a binary."""
 
-load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
-load("//core:native_coverage.bzl", "dx_toolchain_tool")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
+load("//core:native_coverage.bzl", "dx_native_coverage_toolchains", "dx_optional_cc_toolchain", "dx_toolchain_tool")
 load("//core:platform_key.bzl", "exe_name")
+load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/platforms:limits.bzl", "limit_by_os")
 
 visibility(["//deploy/private/symbols/fixture"])
 
 def _split_impl(ctx):
-    cc_toolchain = find_cc_toolchain(ctx, mandatory = False)
+    cc_toolchain = dx_optional_cc_toolchain(ctx)
     toolchain_objcopy = dx_toolchain_tool(cc_toolchain, "llvm-objcopy")
     objcopy = toolchain_objcopy or ctx.executable._llvm_objcopy
     stripped = ctx.actions.declare_file(ctx.label.name)
@@ -63,15 +64,14 @@ _split = rule(
             cfg = "exec",
         ),
     },
-    toolchains = use_cc_toolchain(mandatory = False),
+    toolchains = dx_native_coverage_toolchains(),
     fragments = ["cpp"],
     executable = True,
 )
 
 def split_debug_info(name, binary, **kwargs):
     """Splits the debug info of a Linux cc_binary; build the symbols output group to get it."""
-    kwargs.setdefault("target_compatible_with", limit_by_os("cc_split_debug_info"))
-    _split(name = name, binary = binary, **kwargs)
+    _split(name = name, binary = binary, **dx_language_kwargs(kwargs, compatible_with = limit_by_os("cc_split_debug_info")))
 
 _DSYM_FLAG = "//command_line_option:apple_generate_dsym"
 
@@ -153,8 +153,7 @@ _dsym_pair = rule(
 
 def dsym(name, binary, **kwargs):
     """Keeps the dSYM of a macOS cc_binary."""
-    kwargs.setdefault("target_compatible_with", limit_by_os("cc_dsym"))
-    _dsym_pair(name = name, binary = binary, **kwargs)
+    _dsym_pair(name = name, binary = binary, **dx_language_kwargs(kwargs, compatible_with = limit_by_os("cc_dsym")))
 
 _FEATURES_FLAG = "//command_line_option:features"
 
@@ -229,5 +228,4 @@ _pdb_pair = rule(
 
 def pdb(name, binary, **kwargs):
     """Keeps the PDB of a Windows cc_binary."""
-    kwargs.setdefault("target_compatible_with", limit_by_os("cc_pdb"))
-    _pdb_pair(name = name, binary = binary, **kwargs)
+    _pdb_pair(name = name, binary = binary, **dx_language_kwargs(kwargs, compatible_with = limit_by_os("cc_pdb")))

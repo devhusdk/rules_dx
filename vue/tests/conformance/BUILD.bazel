@@ -1,4 +1,5 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//javascript:defs.bzl", "javascript_library")
 
 # gazelle:ignore
@@ -38,7 +39,6 @@ vue_library(
 
 vue_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass.test.js"],
     data = [
         ":HelloWorld.vue",
@@ -51,7 +51,6 @@ vue_test(
 
 vue_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail.test.js"],
     data = [
         ":HelloWorld.vue",
@@ -64,7 +63,6 @@ vue_test(
 
 vue_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty.test.js"],
     node_modules = "//:node_modules",
     package_json = "//:package_json",
@@ -124,10 +122,33 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+check_results_tests(
+    name = "library_checks",
+    families = {
+        "format": ["prettier"],
+        "lint": [
+            "eslint",
+            "text",
+        ],
+        "typecheck": ["js"],
+    },
+    owner = "conformance",
+)
+
+check_results_tests(
+    name = "test_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = "pass_subject_test",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

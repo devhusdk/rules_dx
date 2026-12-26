@@ -12,8 +12,6 @@ rust_library(
         "src/runfiles.rs",
         "src/tree.rs",
     ],
-    crate_name = "dx_testing_base",
-    crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC,
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",

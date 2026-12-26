@@ -1,15 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//swift:defs.bzl", "swift_library", "swift_test")
 
 swift_library(
     name = "greeter",
     srcs = ["Greeter.swift"],
-    module_name = "greeter",
     visibility = ["//visibility:public"],
 )
 
 swift_test(
     name = "greeter_tests",
-    size = "small",
     srcs = ["GreeterTests.swift"],
     deps = [":greeter"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

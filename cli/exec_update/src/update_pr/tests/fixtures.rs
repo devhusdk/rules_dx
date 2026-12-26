@@ -172,10 +172,7 @@ fn configure(git_dir: &Path, section: &str) {
 fn empty_repository() -> &'static Path {
     dx_testing::cached_tree("dx-exec-update-test-update-pr-empty", |root| {
         dx_test_git::init_main(root, root);
-        configure(
-            &root.join(".git"),
-            "[core]\n\tautocrlf = false\n[maintenance]\n\tauto = false\n",
-        );
+        configure(&root.join(".git"), "[core]\n\tautocrlf = false\n");
     })
 }
 

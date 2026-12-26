@@ -1,0 +1,1 @@
+(@main)(args) = println("app")

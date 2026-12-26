@@ -2,9 +2,9 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use core::str;
-use dx_plan::args::parse_with;
 use dx_test_scratch::{TempDir, tempdir};
 use dx_testing::CommandExt as _;
+use dx_testing::cli::{events_of_kind, json_events};
 use dx_testing::{dx_binary, env_file, resolve_runfiles};
 use dx_testing::{read, write};
 use std::env;
@@ -15,6 +15,7 @@ use std::process::Command;
 struct Out {
     code: i32,
     stderr: String,
+    stdout: String,
 }
 
 fn dx(root: &Path, home: &Path, args: &[&str]) -> Out {
@@ -60,6 +61,7 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
     Out {
         code: output.status.code().unwrap_or(-1),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
     }
 }
 
@@ -136,19 +138,22 @@ fn init_in_an_empty_dir() {
 }
 
 #[test]
-fn init_apply_works_with_the_agent_json_default() {
-    let agent = |name: &str| (name == "CLAUDECODE").then(|| "1".to_owned());
-    let words = ["init", "--apply"];
-    let invocation = parse_with(&words, &agent).expect("init --apply parses under an agent");
-    assert_eq!(invocation.output.name(), "text", "dx {words:?}");
+fn init_apply_streams_events_in_an_agent_session() {
     let (_guard, root, home) = setup("adopt-agent");
-    let json = dx_with_env(
-        &root,
-        &home,
-        &["init", "--apply", "--output=json"],
-        &[("CLAUDECODE", "1")],
-    );
-    assert_eq!(json.code, 2i32, "{}", json.stderr);
+    let agent = [("CLAUDECODE", "1")];
+    let first = dx_with_env(&root, &home, &["init", "--apply"], &agent);
+    assert_eq!(first.code, 0i32, "{}", first.stderr);
+    let events = json_events(&first.stdout);
+    assert_eq!(events[0]["event"], "command_started");
+    let phases: Vec<&str> = events_of_kind(&events, "phase_finished")
+        .iter()
+        .filter_map(|event| event["phase"].as_str())
+        .collect();
+    assert_eq!(phases, ["files", "generate"]);
+    assert_eq!(events_of_kind(&events, "command_finished").len(), 1usize);
+    let finished = events.last().expect("last event");
+    assert_eq!(finished["event"], "command_finished");
+    assert_eq!(finished["exit_code"], 0i32);
 }
 
 #[test]
@@ -379,11 +384,18 @@ fn a_registry_of_one_machine_stops_dx_before_bazel_runs() {
     let config = "common:m --registry=file:///mirror\n";
     let with_config: &[&str] = &["generate", "--apply", "--", "--config=m"];
     for (name, home_rc, workspace_rc, user_rc, words, in_home) in [
-        ("lock", MIRROR, "", "", &["lock"][..], true),
+        ("lock", MIRROR, "", "", &["lock", "--apply"][..], true),
         ("generate", MIRROR, "", "", GENERATE, true),
         ("config", config, "", "", with_config, true),
         ("user", "", USER_IMPORT, MIRROR, GENERATE, false),
-        ("user-lock", "", USER_IMPORT, MIRROR, &["lock"][..], false),
+        (
+            "user-lock",
+            "",
+            USER_IMPORT,
+            MIRROR,
+            &["lock", "--apply"][..],
+            false,
+        ),
     ] {
         let (_guard, root, home) = setup(&format!("adopt-registry-{name}"));
         locked_module(&root);
@@ -419,7 +431,7 @@ fn a_registry_in_an_imported_file_stops_dx_only_when_git_ignores_the_file() {
         let path = dx_test_git::path_with_git([bin]);
         let path_text = path.to_str().expect("utf-8 PATH");
         let env = [("BAZEL_TEST", ""), ("PATH", path_text)];
-        let out = dx_with_env(&root, &home, &["lock"], &env);
+        let out = dx_with_env(&root, &home, &["lock", "--apply"], &env);
         let line = format!("{}:1", root.join("local.bazelrc").display());
         let stops = !ignored.is_empty();
         assert_eq!(out.code, i32::from(stops), "{name}: {}", out.stderr);
@@ -447,7 +459,7 @@ fn init_works_in_a_folder_that_an_outer_repository_ignores() {
 
 #[test]
 fn a_registry_of_the_workspace_keeps_the_lock_refreshing() {
-    for (name, words) in [("lock", &["lock"][..]), ("generate", GENERATE)] {
+    for (name, words) in [("lock", &["lock", "--apply"][..]), ("generate", GENERATE)] {
         let (_guard, root, home) = setup(&format!("adopt-private-{name}"));
         locked_module(&root);
         write(&root.join(".bazelrc"), PRIVATE);

@@ -1,10 +1,11 @@
 use super::*;
+use crate::vuln::PackageSource;
 
 fn sample() -> RiskException {
     RiskException {
         advisory: "GHSA-aaaa-bbbb-cccc".to_owned(),
         package: "some-copyleft-lib".to_owned(),
-        set: "cargo-lock".to_owned(),
+        target: ExceptionTarget::Set("cargo-lock".to_owned()),
         versions: ">=1.2.0, <2.0.0".to_owned(),
         reason: "Legal approved for internal fork.".to_owned(),
         expires: "2027-03-01".to_owned(),
@@ -27,26 +28,148 @@ fn valid_exception_passes_and_applies() {
 }
 
 #[test]
-fn live_exceptions_keep_only_unexpired_entries_of_the_set() {
-    let mut expired = sample();
-    expired.expires = "2026-01-01".to_owned();
-    let mut other_set = sample();
-    other_set.set = "oci".to_owned();
+fn live_exceptions_keep_only_unexpired_entries_of_the_scanner() {
+    let scanned = |target: ExceptionTarget| RiskException { target, ..sample() };
+    let live = scanned(ExceptionTarget::Scanner(Scanner::TrivyConfig));
     let policy = SecurityPolicy {
-        exceptions: vec![sample(), expired, other_set],
-        ..SecurityPolicy::default()
+        exceptions: vec![
+            live.clone(),
+            RiskException {
+                expires: "2026-01-01".to_owned(),
+                ..live.clone()
+            },
+            scanned(ExceptionTarget::Scanner(Scanner::Oci)),
+            scanned(ExceptionTarget::Set("trivy_config".to_owned())),
+        ],
+        ..load_security(None).expect("shipped base")
+    };
+    let found = |scanner| live_exceptions_for_scanner(&policy, scanner, "2026-09-14");
+    assert_eq!(found(Scanner::TrivyConfig), vec![&live]);
+    assert_eq!(found(Scanner::Oci).len(), 1);
+    assert_eq!(
+        found(Scanner::TrivyImageConfig),
+        Vec::<&RiskException>::new()
+    );
+}
+
+#[test]
+fn an_exception_path_must_be_a_label_pattern() {
+    let entry = |path: &str| RiskException {
+        target: ExceptionTarget::Path(path.to_owned()),
+        ..sample()
+    };
+    for path in ["//app/...", "//app:image", "//app:all"] {
+        assert_eq!(
+            validate_exception(&entry(path), "2026-09-14"),
+            Ok(()),
+            "{path}"
+        );
+    }
+    for path in ["app/Cargo.lock", ":image", "//app/.../image"] {
+        assert_eq!(
+            validate_exception(&entry(path), "2026-09-14"),
+            Err(ExceptionProblem::BadLabelPattern {
+                path: path.to_owned()
+            }),
+            "{path}"
+        );
+    }
+}
+
+fn package_target(package: &str) -> PackageTarget {
+    PackageTarget {
+        package: package.to_owned(),
+        revision: None,
+        set: "web".to_owned(),
+        source: "https://host/o/p".to_owned(),
+    }
+}
+
+#[test]
+fn a_blank_target_is_missing() {
+    let blank = RiskException {
+        target: ExceptionTarget::Set(" ".to_owned()),
+        ..sample()
     };
     assert_eq!(
-        live_exceptions_for_set(&policy, "cargo-lock", "2026-09-14"),
-        vec![&sample()]
+        validate_exception(&blank, "2026-09-14"),
+        Err(ExceptionProblem::MissingField { field: "set" })
     );
+    let outside = PackageException {
+        target: package_target(" "),
+        reason: "r".to_owned(),
+        expires: "2027-01-01".to_owned(),
+        line: 0,
+    };
     assert_eq!(
-        live_exceptions_for_set(&policy, "oci", "2026-09-14").len(),
-        1
+        validate_package(&outside, "2026-09-14"),
+        Err(ExceptionProblem::MissingField { field: "package" })
     );
+}
+
+#[test]
+fn an_entry_names_exactly_one_target() {
+    let set = "set = \"npm\"\n";
+    let source = "source = \"https://github.com/o/p\"\n";
+    let revision = "revision = \"0123\"\n";
+    let path = "path = \"//app/...\"\n";
+    let scanner = "scanner = \"trivy_config\"\n";
+    let advisory = "advisory = \"A\"\n";
+    let versions = "versions = \"*\"\n";
+    let entry = "[[exception]]\npackage = \"p\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
+    let schema: serde_json::Value =
+        serde_json::from_str(&crate::config_schema::security_schema()).expect("schema");
+    let validator = jsonschema::validator_for(&schema).expect("validator");
+    let one_target = Some("needs exactly one of `set`, `path` or `scanner`");
+    let one_kind = Some("needs either `advisory` and `versions`, or `source`");
+    let only_set = Some("with `source` needs `set`, without `path` or `scanner`");
+    for (keys, problem) in [
+        (vec![advisory, versions, set], None),
+        (vec![advisory, versions, path], None),
+        (vec![advisory, versions, scanner], None),
+        (vec![set, source], None),
+        (vec![set, source, revision], None),
+        (vec![advisory, versions], one_target),
+        (vec![advisory, versions, set, path], one_target),
+        (vec![advisory, versions, path, scanner], one_target),
+        (vec![advisory, versions, set, path, scanner], one_target),
+        (
+            vec![advisory, versions, "scanner = \"npm\"\n"],
+            Some("unknown variant `npm`"),
+        ),
+        (vec![set], one_kind),
+        (vec![set, revision], one_kind),
+        (vec![advisory, set], one_kind),
+        (vec![versions, set], one_kind),
+        (vec![advisory, set, source], one_kind),
+        (vec![versions, set, source], one_kind),
+        (vec![advisory, versions, set, source], one_kind),
+        (vec![advisory, versions, set, revision], one_kind),
+        (vec![advisory, versions, path, source], one_kind),
+        (vec![source], only_set),
+        (vec![path, source], only_set),
+        (vec![set, source, path], only_set),
+        (vec![set, source, scanner], only_set),
+    ] {
+        let text = format!("\n{entry}{}", keys.concat());
+        let instance: serde_json::Value = toml::from_str(&text).expect("toml");
+        assert_eq!(validator.is_valid(&instance), problem.is_none(), "{text}");
+        match (load(&text), problem) {
+            (Ok(_), None) => {}
+            (Err(error), Some(want)) => {
+                let message = error.to_string();
+                assert!(message.contains(want), "{text}: {message}");
+                assert!(message.contains("invalid TOML at line "), "{message}");
+            }
+            (found, _) => panic!("{text}: {found:?}"),
+        }
+    }
     assert_eq!(
-        live_exceptions_for_set(&policy, "npm", "2026-09-14"),
-        Vec::<&RiskException>::new()
+        load(&format!("\n{entry}{advisory}{versions}")),
+        Err(SecurityProblem::InvalidToml {
+            line: Some(2),
+            message: "invalid TOML at line 2: [[exception]] needs exactly one of `set`, `path` or `scanner`".to_owned(),
+        })
     );
 }
 
@@ -426,12 +549,12 @@ fn security_toml(entries: &[RiskException]) -> String {
     for entry in entries {
         text.push_str("[[exception]]\n");
         for (key, value) in [
-            ("advisory", &entry.advisory),
-            ("package", &entry.package),
-            ("set", &entry.set),
-            ("versions", &entry.versions),
-            ("reason", &entry.reason),
-            ("expires", &entry.expires),
+            ("advisory", entry.advisory.as_str()),
+            ("package", entry.package.as_str()),
+            entry.target.entry(),
+            ("versions", entry.versions.as_str()),
+            ("reason", entry.reason.as_str()),
+            ("expires", entry.expires.as_str()),
         ] {
             writeln!(text, "{key} = {value:?}").expect("write to string");
         }
@@ -460,13 +583,7 @@ fn security_toml_loads_every_exception_in_file_order() {
 #[test]
 fn security_toml_defaults_to_the_shipped_base() {
     let shipped = load_security(None).expect("no file");
-    assert_eq!(
-        shipped,
-        SecurityPolicy {
-            fail_on: shipped.fail_on.clone(),
-            ..SecurityPolicy::default()
-        }
-    );
+    assert!(shipped.exceptions.is_empty() && shipped.packages.is_empty());
     assert_eq!(load_security(Some("  \n")), Ok(shipped.clone()));
     assert_eq!(load("# no keys\n"), Ok(shipped));
 }
@@ -501,13 +618,13 @@ fn extends_is_an_unknown_key() {
 }
 
 #[test]
-fn security_toml_loads_uncovered_acceptances() {
-    let text = "[[uncovered]]\nset = \"powershell\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
+fn security_toml_loads_package_exceptions() {
+    let text = "[[exception]]\nset = \"web\"\npackage = \"p\"\nsource = \"https://host/o/p\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
     let policy = load(text).expect("loads");
     assert_eq!(
-        policy.uncovered,
-        vec![UncoveredAcceptance {
-            set: "powershell".to_owned(),
+        policy.packages,
+        vec![PackageException {
+            target: package_target("p"),
             reason: "r".to_owned(),
             expires: "2027-01-01".to_owned(),
             line: 1,
@@ -525,64 +642,152 @@ fn security_toml_loads_uncovered_acceptances() {
 }
 
 #[test]
-fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
-    let mut acceptance = UncoveredAcceptance {
-        set: "powershell".to_owned(),
+fn package_exceptions_need_a_reason_and_a_live_expiry() {
+    let mut exception = PackageException {
+        target: package_target("p"),
         reason: "No Gallery advisory source.".to_owned(),
         expires: "2027-01-01".to_owned(),
         line: 0,
     };
-    assert_eq!(validate_uncovered(&acceptance, "2026-10-24"), Ok(()));
+    assert_eq!(validate_package(&exception, "2026-10-24"), Ok(()));
     assert_eq!(
-        validate_uncovered(&acceptance, "2027-01-01")
+        validate_package(&exception, "2027-01-01")
             .expect_err("expired")
             .to_string(),
-        "uncovered acceptance for powershell expired 2027-01-01 (audit date 2027-01-01); renewal needs review"
+        "risk exception expired 2027-01-01 (audit date 2027-01-01); renewal needs review"
     );
-    acceptance.expires = "soon".to_owned();
+    exception.expires = "soon".to_owned();
     assert_eq!(
-        validate_uncovered(&acceptance, "2026-10-24"),
-        Err(ExceptionProblem::UncoveredInvalidDate {
-            set: "powershell".to_owned(),
+        validate_package(&exception, "2026-10-24"),
+        Err(ExceptionProblem::InvalidDate {
             value: "soon".to_owned(),
         })
     );
-    acceptance.reason = " ".to_owned();
+    exception.reason = " ".to_owned();
     assert_eq!(
-        validate_uncovered(&acceptance, "2026-10-24"),
-        Err(ExceptionProblem::MissingUncoveredField { field: "reason" })
+        validate_package(&exception, "2026-10-24"),
+        Err(ExceptionProblem::MissingField { field: "reason" })
     );
 }
 
 #[test]
-fn an_uncovered_entry_names_a_file_or_a_path_pattern() {
-    let entry = |set: &str| UncoveredAcceptance {
-        set: set.to_owned(),
-        reason: "Test data.".to_owned(),
+fn a_package_exception_covers_its_source_in_its_set_only() {
+    let entry = |set: &str, package: &str| PackageException {
+        target: PackageTarget {
+            package: package.to_owned(),
+            revision: Some("0123".to_owned()),
+            set: set.to_owned(),
+            source: "https://github.com/o/x".to_owned(),
+        },
+        reason: "Reviewed.".to_owned(),
         expires: "2027-01-01".to_owned(),
         line: 0,
     };
-    for (set, path, covered) in [
-        ("app/Cargo.lock", "app/Cargo.lock", true),
-        ("app/[id]/Cargo.lock", "app/[id]/Cargo.lock", true),
-        ("app", "app/Cargo.lock", false),
-        ("**/testdata/**", "testdata/Cargo.lock", true),
-        ("**/testdata/**", "go/testdata/a/b/go.sum", true),
-        ("**/testdata/**", "go/testdata2/go.sum", false),
-        ("app/*", "app/Cargo.lock", true),
-        ("app/*", "app/web/Cargo.lock", false),
-        ("{app,web}/Cargo.lock", "web/Cargo.lock", true),
-        ("{app,web}/Cargo.lock", "api/Cargo.lock", false),
+    let from = |url: &str| UnassessedReason::Source(PackageSource::Git(url.to_owned()));
+    let git = from("https://github.com/o/x");
+    let version = UnassessedReason::VersionSyntax;
+    for (set, package, reason, revision, covered) in [
+        ("web", "my-lib", git.clone(), Some("0123"), true),
+        ("web", "My_Lib", git.clone(), Some("0123"), true),
+        ("web", "other", git.clone(), Some("0123"), false),
+        ("api", "my-lib", git.clone(), Some("0123"), false),
+        ("web", "my-lib", git.clone(), Some("4567"), false),
+        ("web", "my-lib", git, None, false),
+        (
+            "web",
+            "my-lib",
+            from("https://github.com/o/y"),
+            Some("0123"),
+            false,
+        ),
+        ("web", "my-lib", version, Some("0123"), false),
     ] {
-        assert_eq!(entry(set).covers_file(path), covered, "{set} {path}");
+        let unassessed = Unassessed {
+            package: "my-lib".to_owned(),
+            reason,
+            revision: revision.map(str::to_owned),
+            set: "uv".to_owned(),
+        };
         assert_eq!(
-            validate_uncovered(&entry(set), "2026-10-24"),
-            Ok(()),
-            "{set}"
+            entry(set, package).covers_package("web", &unassessed),
+            covered,
+            "{set} {package} {unassessed:?}"
         );
     }
-    let problem = validate_uncovered(&entry("app/[*"), "2026-10-24").expect_err("bad pattern");
-    assert!(problem.to_string().contains("app/[*"), "{problem}");
+    assert_eq!(
+        entry("web", "my-lib").entry_label(),
+        "web:my-lib:https://github.com/o/x:0123"
+    );
+    assert_eq!(
+        validate_package(&entry("web", " "), "2026-10-24"),
+        Err(ExceptionProblem::MissingField { field: "package" })
+    );
+}
+
+#[test]
+fn a_package_exception_fits_only_the_exact_private_source() {
+    let accepted = "https://nexus.example.com/team-a/simple";
+    let target_source = |url: &str| PackageSource::PrivateRegistry(url.to_owned()).address();
+    for (source, found, covered) in [
+        (accepted, accepted, true),
+        (accepted, "https://nexus.example.com/team-a/simple/", true),
+        (
+            accepted,
+            "https://ci:made-up@nexus.example.com/team-a/simple#made-up",
+            true,
+        ),
+        (
+            accepted,
+            "https://nexus.example.com/team-a/simple?repo=made-up",
+            false,
+        ),
+        (
+            "https://nexus.example.com/simple?repo=team-a",
+            "https://nexus.example.com/simple?repo=team-b",
+            false,
+        ),
+        (accepted, "https://nexus.example.com/team-b/simple", false),
+        (accepted, "https://nexus.example.com/team-a", false),
+        (accepted, "https://nexus.example.com", false),
+        (
+            accepted,
+            "https://nexus.example.com:8443/team-a/simple",
+            false,
+        ),
+        (accepted, "http://nexus.example.com/team-a/simple", false),
+        (accepted, "https://other.example.com/team-a/simple", false),
+        ("https://[::1]:80a/a", "https://[::1]:80a/a", false),
+        ("https://[::1]:80a/a", "https://[::1]:80a/b", false),
+    ] {
+        let entry = PackageException {
+            target: PackageTarget {
+                package: "x".to_owned(),
+                revision: Some("1.0".to_owned()),
+                set: "web".to_owned(),
+                source: target_source(source),
+            },
+            reason: "Reviewed.".to_owned(),
+            expires: "2027-01-01".to_owned(),
+            line: 0,
+        };
+        for kind in [
+            PackageSource::Git,
+            PackageSource::PrivateRegistry,
+            PackageSource::Url,
+        ] {
+            let unassessed = Unassessed {
+                package: "x".to_owned(),
+                reason: UnassessedReason::Source(kind(found.to_owned())),
+                revision: Some("1.0".to_owned()),
+                set: "uv".to_owned(),
+            };
+            assert_eq!(
+                entry.covers_package("web", &unassessed),
+                covered,
+                "{source} {unassessed:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -688,4 +893,39 @@ fn unknown_kinds_are_rejected() {
             message: _message
         })
     ));
+}
+
+#[test]
+fn a_registry_mirror_is_a_plain_url() {
+    let policy = load(
+        "registry_mirrors = [\n  \"https://m.example.com/pub\",\n  \"http://n.example.com:8081\",\n]\n",
+    )
+    .expect("policy");
+    let lines: Vec<usize> = policy
+        .registry_mirrors
+        .iter()
+        .map(RegistryMirror::line)
+        .collect();
+    assert_eq!(lines, [2, 3]);
+    assert!(policy.is_mirror("https://m.example.com/pub/a"));
+    assert!(policy.is_mirror("http://n.example.com:8081/a"));
+    assert!(!policy.is_mirror("https://m.example.com/own"));
+    for refused in [
+        "",
+        "m.example.com",
+        "file:///srv/mirror",
+        "https://made-up@m.example.com",
+        "https://a:made-up@m.example.com",
+        "https://m.example.com?t=made-up",
+        "https://m.example.com#made-up",
+    ] {
+        let error = load(&format!("\nregistry_mirrors = [\"{refused}\"]\n"))
+            .expect_err(refused)
+            .to_string();
+        assert!(
+            error.contains("line 2: `registry_mirrors` needs URLs"),
+            "{error}"
+        );
+        assert!(!error.contains("made-up"), "{error}");
+    }
 }

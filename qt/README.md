@@ -9,7 +9,7 @@ Format your QML files with the pinned `qmlformat`. `dx format` runs
 `@dx_qt//:qmlformat` when a `qml` family selects `qmlformat`:
 
 ```sh
-dx format --apply -- --@rules_dx//config:tool_qmlformat=@dx_qt//:qmlformat_tool
+dx format --apply -- --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback
 ```
 
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
@@ -17,6 +17,21 @@ The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
 `misc-include-cleaner`, and `qt_cc_test` and QtTest targets skip
 `readability-convert-member-functions-to-static`. A `dx_tool_config(tool = "clang_tidy")` you bind
 replaces the profile.
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:app
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Qt target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Packaging
 
@@ -105,24 +120,23 @@ binary overrides these paths.
 Adding `rules_dx` is all you need. Every Qt module (`qtbase`,
 `qtdeclarative`, `qttools`) is declared, and Bazel fetches nothing until a
 target needs it. `qttools` carries only `lrelease`. To download from a
-mirror, call `configure` in your root `MODULE.bazel`:
+mirror, call `toolchain` in your root `MODULE.bazel`:
 
 ```python
 qt = use_extension("@rules_dx//qt:extensions.bzl", "qt")
-qt.configure(
+qt.toolchain(
     mirror = "https://mirror.example/qtsdkrepository",
 )
 ```
 
-`configure` takes:
+`toolchain` takes:
 
-- `version`: must be the pinned Qt version. Other versions fail.
 - `mirror`: an https mirror of `download.qt.io/online/qtsdkrepository`.
 - `runtime_mirror`: an https mirror of `vault.almalinux.org`, with its
   `9.6/` and `10.1/` `BaseOS/` and `AppStream/` trees.
 
-`configure` is optional, works only in the root module, and is called at
-most once.
+`toolchain` is optional. Only the one tag of the root module counts. The
+`toolchain` and `cell` tags of a dependency are ignored.
 
 Qt tools start through a small native launcher, the pinned rules_dx
 launcher for the host. To build it from source instead, which needs Rust
@@ -178,7 +192,7 @@ needs a sha256. Archives come from `mirror` (or `download.qt.io`) under
 `directory`. Runtime packages come from `runtime_mirror` (or
 `vault.almalinux.org`). The Qt release must be 6.12.0. Unknown keys fail.
 
-Only the root module may declare cells. `qt_bundle` packages a cell only
+Only the cells of the root module count. `qt_bundle` packages a cell only
 when its spec carries `needs`, and those tables must match its archives.
 Without them, `@dx_qt//:needs` fails analysis, the step where Bazel reads
 BUILD files before it runs anything, and says why.
@@ -192,6 +206,7 @@ BUILD files before it runs anything, and says why.
 | `@dx_qt//:gui` | `qtbase` | QtGui headers and library |
 | `@dx_qt//:widgets` | `qtbase` | QtWidgets headers and library |
 | `@dx_qt//:test` | `qtbase` | QtTest headers and library |
+| `@dx_qt//:count_tests` | `qtbase` | Fails a QtTest or QtQuickTest program without a test function; `qt_cc_test` links it |
 | `@dx_qt//:fonts` | `qtbase` | `fonts.conf` and the DejaVu Sans fonts |
 | `@dx_qt//:platforms` | `qtbase` | `minimal` and `offscreen` platform plugins |
 | `@dx_qt//:display_cocoa` | `qtbase` | `cocoa` platform plugin, macOS only |
@@ -269,6 +284,10 @@ int main(int argc, char **argv) {
 ```
 
 The last argument is the test directory, relative to the workspace root.
+
+A `qt_cc_test` with `test` or `quick_test` in `modules` fails when it has no
+test function. `initTestCase` and `cleanupTestCase` do not count. Tests that
+are skipped do count.
 
 `dx lint` and `dx format` see only the hand-written C, C++ and QML files.
 Generated `moc`, `uic`, `rcc` and registration sources are never checked.
@@ -366,7 +385,7 @@ newer on x86_64, 2.39 or newer on arm64.
 ### Toolchain
 
 rules_dx declares the Qt SDK and registers its toolchains. You add no
-`register_toolchains` line. The tags you may add are `qt.configure`
+`register_toolchains` line. The tags you may add are `qt.toolchain`
 and `qt.cell`.
 
 ## Platforms

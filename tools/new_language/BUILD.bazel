@@ -8,23 +8,15 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 rust_binary(
     name = "new_language",
     srcs = ["src/main.rs"],
-    crate_name = "new_language",
-    crate_root = "src/main.rs",
     deps = ["//core/modules:dx_platforms"],
 )
 
 rust_test(
     name = "new_language_test",
-    size = "small",
     crate = ":new_language",
+    data = ["@dx_tools//:biome"],
+    env = {"DX_TEST_BIOME": "$(rootpath @dx_tools//:biome)"},
     deps = ["//cli/test_scratch:dx_test_scratch"],
-)
-
-exports_files(
-    [
-        "src/main.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 real_source_target(

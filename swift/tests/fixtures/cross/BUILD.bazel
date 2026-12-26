@@ -61,10 +61,7 @@ swift_target_inputs_test(
 
 rust_test(
     name = "target_only_tool_test",
-    size = "small",
     srcs = ["target_only_tool_test.rs"],
-    crate_name = "target_only_tool_test",
-    crate_root = "target_only_tool_test.rs",
     data = ["@dx_swift_linux_aarch64//:usr/bin/swiftc"],
     env = {"SWIFTC": "$(rootpath @dx_swift_linux_aarch64//:usr/bin/swiftc)"},
     target_compatible_with = [

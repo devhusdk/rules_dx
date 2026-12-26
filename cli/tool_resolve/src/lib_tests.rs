@@ -1,14 +1,35 @@
+use core::cell::RefCell;
 use std::fs;
 
 use super::*;
 
+fn write_tool(tool: &Path) {
+    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
+    fs::write(tool, b"fake").expect("fixture");
+}
+
+type Builds = RefCell<Vec<(String, Vec<String>)>>;
+
+#[derive(Default)]
 struct FakeBazel {
+    builds: Builds,
     cquery_stdout: String,
     execution_root: String,
     output_base: String,
+    written_by_build: Option<PathBuf>,
 }
 
 impl Bazel for FakeBazel {
+    fn build(&self, label: &str, args: &[String]) -> Result<(), ResolveError> {
+        self.builds
+            .borrow_mut()
+            .push((label.to_owned(), args.to_vec()));
+        if let Some(tool) = &self.written_by_build {
+            write_tool(tool);
+        }
+        Ok(())
+    }
+
     fn cquery_files(&self, _label: &str, _args: &[String]) -> Result<String, ResolveError> {
         Ok(self.cquery_stdout.clone())
     }
@@ -27,6 +48,13 @@ struct FailingBazel {
 }
 
 impl Bazel for FailingBazel {
+    fn build(&self, label: &str, _args: &[String]) -> Result<(), ResolveError> {
+        Err(ResolveError::BuildFailed {
+            label: label.to_owned(),
+            detail: self.detail.clone(),
+        })
+    }
+
     fn cquery_files(&self, label: &str, _args: &[String]) -> Result<String, ResolveError> {
         Err(ResolveError::CqueryFailed {
             label: label.to_owned(),
@@ -48,6 +76,7 @@ fn fake_with(output_base: &str, cquery_stdout: &str) -> FakeBazel {
         cquery_stdout: cquery_stdout.to_owned(),
         execution_root: "/exec".to_owned(),
         output_base: output_base.to_owned(),
+        ..FakeBazel::default()
     }
 }
 
@@ -83,6 +112,13 @@ fn failure_summaries_stay_on_one_line() {
         exit_detail(
             Some(1i32),
             b"INFO: Invocation ID: 1\nERROR: no such package\nERROR: later\n"
+        ),
+        "exit 1: ERROR: no such package"
+    );
+    assert_eq!(
+        exit_detail(
+            Some(1i32),
+            b"INFO: Invocation ID: 1\n\r\x1b[31m\x1b[1mERROR: \x1b[0mno such package\n"
         ),
         "exit 1: ERROR: no such package"
     );
@@ -159,8 +195,7 @@ fn env_lines_reject_bad_variable_names() {
 fn resolve_joins_the_base_with_the_selected_artifact() {
     let dir = dx_test_scratch::tempdir("dx-tool-resolve-");
     let tool = dir.path().join("external/a/tool");
-    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
-    fs::write(&tool, b"fake").expect("fixture");
+    write_tool(&tool);
     let bazel = fake_with(&dir.path().to_string_lossy(), "external/a/tool\n");
     let resolved = resolve(&bazel, "@dx_tools//:gitleaks", &[]).expect("the artifact must resolve");
     assert_eq!(resolved, tool);
@@ -170,8 +205,7 @@ fn resolve_joins_the_base_with_the_selected_artifact() {
 fn resolve_joins_a_built_output_with_the_execution_root() {
     let dir = dx_test_scratch::tempdir("dx-tool-resolve-");
     let tool = dir.path().join("bazel-out/k8-fastbuild/bin/tool");
-    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
-    fs::write(&tool, b"fake").expect("fixture");
+    write_tool(&tool);
     let mut bazel = fake_with("/base", "bazel-out/k8-fastbuild/bin/tool\n");
     bazel.execution_root = dir.path().to_string_lossy().into_owned();
     let resolved = resolve(&bazel, "//:tool", &[]).expect("the output must resolve");
@@ -182,6 +216,9 @@ fn resolve_joins_a_built_output_with_the_execution_root() {
 fn resolve_never_asks_for_the_execution_root_for_external_paths() {
     struct ExternalOnly(PathBuf);
     impl Bazel for ExternalOnly {
+        fn build(&self, _label: &str, _args: &[String]) -> Result<(), ResolveError> {
+            Ok(())
+        }
         fn cquery_files(&self, _label: &str, _args: &[String]) -> Result<String, ResolveError> {
             Ok("external/a/tool\n".to_owned())
         }
@@ -196,22 +233,71 @@ fn resolve_never_asks_for_the_execution_root_for_external_paths() {
     }
     let dir = dx_test_scratch::tempdir("dx-tool-resolve-");
     let tool = dir.path().join("external/a/tool");
-    fs::create_dir_all(tool.parent().expect("parent")).expect("dir");
-    fs::write(&tool, b"fake").expect("fixture");
+    write_tool(&tool);
     let resolved = resolve(&ExternalOnly(dir.path().to_owned()), "@a//:tool", &[]).expect("path");
     assert_eq!(resolved, tool);
 }
 
 #[test]
-fn resolve_tells_the_user_to_build_a_missing_output() {
-    let bazel = fake_with("/base", "bazel-out/k8-fastbuild/bin/tool\n");
-    let error = resolve(&bazel, "//:tool", &[]).unwrap_err();
-    assert!(
-        matches!(error, ResolveError::MissingOutput { .. }),
-        "{error}"
+fn resolve_builds_a_tool_that_is_not_on_disk_yet() {
+    for rel in ["external/a/tool", "bazel-out/k8-fastbuild/bin/tool"] {
+        let dir = dx_test_scratch::tempdir("dx-tool-resolve-");
+        let root = dir.path().to_string_lossy().into_owned();
+        let tool = dir.path().join(rel);
+        let bazel = FakeBazel {
+            execution_root: root.clone(),
+            written_by_build: Some(tool.clone()),
+            ..fake_with(&root, rel)
+        };
+        assert!(!tool.exists(), "{rel}");
+        let args = ["--repository_disable_download".to_owned()];
+        let resolved = resolve(&bazel, "@dx_tools//:tool", &args).expect("the tool must resolve");
+        assert_eq!(resolved, tool);
+        assert_eq!(fs::read(&resolved).expect("tool"), b"fake");
+        assert_eq!(
+            bazel.builds.take(),
+            [(
+                "@dx_tools//:tool".to_owned(),
+                vec![
+                    args[0].clone(),
+                    dx_process::DOWNLOAD_TOPLEVEL_FLAG.to_owned()
+                ]
+            )]
+        );
+    }
+}
+
+#[test]
+fn resolve_reports_a_failed_build_even_when_an_old_file_is_there() {
+    struct BuildFails(FakeBazel);
+    impl Bazel for BuildFails {
+        fn build(&self, label: &str, _args: &[String]) -> Result<(), ResolveError> {
+            Err(ResolveError::BuildFailed {
+                label: label.to_owned(),
+                detail: "exit 1: ERROR: download failed".to_owned(),
+            })
+        }
+        fn cquery_files(&self, label: &str, args: &[String]) -> Result<String, ResolveError> {
+            self.0.cquery_files(label, args)
+        }
+        fn execution_root(&self) -> Result<String, ResolveError> {
+            self.0.execution_root()
+        }
+        fn output_base(&self) -> Result<String, ResolveError> {
+            self.0.output_base()
+        }
+    }
+    let dir = dx_test_scratch::tempdir("dx-tool-resolve-");
+    write_tool(&dir.path().join("external/a/tool"));
+    let bazel = BuildFails(fake_with(
+        &dir.path().to_string_lossy(),
+        "external/a/tool\n",
+    ));
+    let error = resolve(&bazel, "@dx_tools//:tool", &[]).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "tool_resolve_failed: build of @dx_tools//:tool failed: exit 1: ERROR: download failed"
     );
-    let text = error.to_string();
-    assert!(text.contains("build //:tool first"), "{text}");
 }
 
 #[test]
@@ -235,10 +321,10 @@ fn resolve_refuses_a_missing_artifact_file() {
             assert!(Path::new(&path).ends_with("external/gone/tool"), "{path}");
         }
         other @ (ResolveError::Usage { .. }
+        | ResolveError::BuildFailed { .. }
         | ResolveError::CqueryFailed { .. }
         | ResolveError::NoArtifact { .. }
         | ResolveError::InfoFailed { .. }
-        | ResolveError::MissingOutput { .. }
         | ResolveError::EnvWrite { .. }) => {
             panic!("missing files must fail closed: {other}")
         }
@@ -249,6 +335,11 @@ fn resolve_refuses_a_missing_artifact_file() {
 fn resolve_rejects_bad_labels_before_touching_bazel() {
     struct PanicBazel;
     impl Bazel for PanicBazel {
+        fn build(&self, _label: &str, _args: &[String]) -> Result<(), ResolveError> {
+            Err(ResolveError::Usage {
+                detail: "build must not run for a bad label".to_owned(),
+            })
+        }
         fn cquery_files(&self, _label: &str, _args: &[String]) -> Result<String, ResolveError> {
             Err(ResolveError::Usage {
                 detail: "cquery must not run for a bad label".to_owned(),
@@ -291,9 +382,9 @@ fn every_failure_diagnostic_carries_the_resolve_code() {
             key: "output_base".to_owned(),
             detail: "d".to_owned(),
         },
-        ResolveError::MissingOutput {
+        ResolveError::BuildFailed {
             label: "l".to_owned(),
-            path: "/p".to_owned(),
+            detail: "d".to_owned(),
         },
         ResolveError::MissingArtifact {
             label: "l".to_owned(),

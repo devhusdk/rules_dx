@@ -71,8 +71,8 @@ How the lock picks versions:
 
 - It keeps a package's locked version while its requirements allow it.
   Otherwise it starts with the newest stable release they allow. A release
-  whose `php` requirement excludes the pinned PHP is never picked, and a new
-  pinned PHP makes the lock stale.
+  whose `php` requirement or conflict excludes the pinned PHP is never picked,
+  and a new pinned PHP makes the lock stale.
 - A package in both `require` and `require-dev` must satisfy both constraints.
 - When these releases do not fit together, it tries older ones, always in the
   same order. If it finds no set that fits, locking fails and names the first
@@ -88,17 +88,22 @@ How the lock picks versions:
   (`dev-main`, `8.0.x-dev`), and passes over a release that requires only
   branches. A range that names a branch is not a branch: `^8.0.x-dev` allows 8.1
   and later 8.x releases, as in Composer.
-- It does not lock a `composer-plugin` release, a release with a requirement it
-  cannot read, such as `^two`, or a release whose `replace` or `provide`
-  it cannot read when the set needs that entry. It locks another set only when
-  that set is not just an older one. Otherwise it fails, and names the cause
-  and the older versions to require in `composer.json`.
-- It does not check `conflict` entries
-  ([#19814](https://github.com/devhusdk/rules_dx/issues/19814)) or `ext-*`
-  requirements.
+- It does not lock a `composer-plugin` release, a release with a requirement or
+  conflict it cannot read, such as `^two`, or a release whose `replace` or
+  `provide` it cannot read when the set needs that entry. It locks another set
+  only when that set is not just an older one. Otherwise it fails, and names the
+  cause and the older versions to require in `composer.json`.
+- It never locks a package together with a release that its `conflict` entry
+  names, or with a package that replaces such a release. The `conflict` entries
+  of `composer.json` count too. It ignores a conflict with a name that packages
+  only `provide`.
+- It does not check requirements on or conflicts with `ext-*`.
 - `dx update <set>:<package>` resolves that one package again.
-- It records each package's archive sha256 and PSR-4 namespaces, and reuses
-  unchanged packages without downloading them.
+- It records each package's archive sha256 and PSR-4 namespaces. When packages
+  share a namespace, it lists the classes of each one instead, so an import
+  resolves to the right package.
+- It reuses unchanged packages without downloading them. It downloads a package
+  again when another one starts to share its namespace.
 
 The lock refuses:
 
@@ -135,8 +140,25 @@ deprecation is missing.
 - Each package takes its own `.php` files plus every `.php` under `src/`
   that has no `BUILD` file of its own. One library holds a whole tree, so
   namespaces that refer to each other do not form dependency cycles.
-- Each `*Test.php` under `tests/` or `test/` gets one `php_test`:
-  `GreeterTest.php` becomes `greeter_test`.
+- Each `*Test.php` outside `src/` gets one `php_test`:
+  `GreeterTest.php` becomes `greeter_test`. The file must declare a class
+  that is not abstract and extends another class. A `*Test.php` without one
+  is library code, unless a `php_test` already lists it. Under `src/` a
+  `*Test.php` is always library code.
+- All other `.php` files under `tests/` and `test/` go to one `testonly`
+  library, `<package>_test_support`. A file that a hand-written `php_test`
+  lists stays there. A test class that another test uses, such as one it
+  extends, is in this library and keeps its own `php_test`.
+- Files that `autoload-dev.files` in the nearest `composer.json` names go to
+  the `autoload_files` of that library, after the files you listed there. In
+  a test directory with its own `BUILD` file they go to the library of that
+  package. An entry whose file no longer exists is removed. Composer loads
+  these files in every test, so each `php_test` depends on the library that
+  has them.
+- A new library in another directory that `autoload-dev` names is also
+  `testonly`.
+- When `autoload-dev.files` names a file outside a test directory and the
+  package library uses a name from it, the new library is not `testonly`.
 
 A class is found by what a file declares, not by its path, to match the
 classmap autoload. The parser indexes every class, interface, trait and enum
@@ -147,7 +169,7 @@ positions in the code: `extends`, `implements`, `new`, `X::`, `instanceof`,
 own rules: the current namespace and the `use` aliases.
 
 - Classes, functions and constants that ship with PHP need no dep.
-  `PHPUnit\` names need none in a `php_test`.
+  `PHPUnit\` names need none in a `php_test` or in these test libraries.
 - A Composer package resolves through the lock. You need no directive.
 - Unqualified function and constant names are skipped. `require` and `include` are not read.
 - `php_binary` targets and `bin/` scripts stay hand-written. A hand-set
@@ -182,6 +204,23 @@ dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:site
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each PHP target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
 
 ## Coverage
 

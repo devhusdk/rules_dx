@@ -137,7 +137,7 @@ fn outcome_shape_omits_defaults() {
     })
     .expect("outcome");
     assert_eq!(event["event"], "test_outcome");
-    assert_eq!(event["outcome"], "failed");
+    assert_eq!(event["status"], "failed");
     assert_eq!(event["attempt"], 2u64);
     assert_eq!(event["cases_failed"], 1u64);
     assert_eq!(event["failing_cases"].as_array().expect("cases").len(), 1);
@@ -148,7 +148,7 @@ fn outcome_shape_omits_defaults() {
     assert_eq!(event["log_tail"], "last\n");
     for field in [
         "configuration",
-        "status",
+        "bazel_status",
         "cases_error",
         "cases_skipped",
         "artifacts",

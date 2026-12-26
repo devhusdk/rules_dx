@@ -1,0 +1,2 @@
+Generation failed:
+python: //service:fetch: ambiguous import "requests" resolves to [@pypi//requests, @tools//requests]; add "# gazelle:resolve python requests <label>" to service/BUILD.bazel

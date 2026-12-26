@@ -11,14 +11,15 @@ pub(crate) use apply::scaffold_dest_within_root;
 pub use apply::{apply_scaffold, owned_file_drift, preflight_destinations, refresh_scaffold};
 pub use merge::is_dx_bazel_pin;
 pub(crate) use merge::is_older_dx_bazel_pin;
-pub use plan::{GITHUB_SETTINGS_STEPS, plan_init_files, plan_init_files_at};
-pub use workflow::{
-    CONSUMER_WORKFLOW_PIN, CiProvider, render_consumer_caller, render_gitlab_caller,
+pub use plan::{
+    Deployments, GITHUB_SETTINGS_STEPS, RELEASE_CALLER, plan_init_files, plan_init_files_at,
 };
+pub use workflow::{CONSUMER_WORKFLOW_PIN, CiProvider, render_consumer_caller};
 
 #[cfg(test)]
 use crate::AdoptError;
 use crate::Ownership;
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileKind {
@@ -46,9 +47,17 @@ pub struct Applied {
 
 #[inline]
 pub(crate) fn with_header(ownership: Ownership, path: &str, body: &str) -> String {
-    ownership
-        .header(path, None)
-        .map_or_else(|| body.to_owned(), |header| format!("{header}\n{body}"))
+    let start = if is_yaml(path) { "---\n" } else { "" };
+    ownership.header(path, None).map_or_else(
+        || format!("{start}{body}"),
+        |header| format!("{start}{header}\n{body}"),
+    )
+}
+
+fn is_yaml(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension == "yml" || extension == "yaml")
 }
 
 #[cfg(test)]

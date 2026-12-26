@@ -1,0 +1,3 @@
+---
+# yaml-language-server: $schema=../schema_check/schema.json
+a: x

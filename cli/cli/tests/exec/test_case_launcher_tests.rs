@@ -125,13 +125,13 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
     let outcomes = of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{events:?}");
     assert_eq!(outcomes[0]["target"], json!("//math:fresh"));
-    assert_eq!(outcomes[0]["outcome"], json!("failed"));
+    assert_eq!(outcomes[0]["status"], json!("failed"));
     assert_eq!(
         outcomes[0]["failing_cases"],
         json!([{
             "classname": "math",
             "name": "divides",
-            "outcome": "failed",
+            "status": "failed",
             "message": "expected 2, got 3",
         }])
     );
@@ -164,7 +164,7 @@ fn the_launcher_reports_executed_and_cached_cases_in_a_renamed_consumer() {
                     (
                         entry["target"].as_str().unwrap_or_default().to_owned(),
                         case["name"].as_str().unwrap_or_default().to_owned(),
-                        case["outcome"].as_str().unwrap_or_default().to_owned(),
+                        case["status"].as_str().unwrap_or_default().to_owned(),
                     )
                 })
                 .collect::<Vec<_>>()

@@ -1,0 +1,20 @@
+load("@rules_dx//ansible:defs.bzl", "ansible_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+
+ansible_library(
+    name = "ansible",
+    srcs = ["site.yml"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["config.yaml"],
+    visibility = ["//visibility:public"],
+)

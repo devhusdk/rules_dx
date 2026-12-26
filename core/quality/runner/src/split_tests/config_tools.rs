@@ -1,12 +1,10 @@
 use super::fixtures::{
     Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, joined,
-    parsed, plan, planned_from, run, scratch_path, staged_run, step_run, tool_request,
+    parsed, plan, planned_from, run, scratch_path, step_run, tool_request,
 };
-use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
-use quality_exec::schema::{
-    Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL, StdoutTo,
-};
-use quality_result::proto::QualityResult;
+use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
+use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, StdoutTo};
+use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::fs;
 use std::path::Path;
@@ -44,49 +42,6 @@ fn with_tool_files(request: &RequestDoc, tool_id: &str, files: &[(&str, &Path)])
                 .collect::<Vec<_>>()
         );
     });
-}
-
-#[test]
-fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
-    let (dir, root, request) = tool_request(
-        &TAPLO,
-        "typecheck",
-        "#:schema https://example.com/s.json\na = 1\n",
-    );
-    let schemas = root.join("schemas.json");
-    fs::write(
-        &schemas,
-        r#"{"schemas":[{"schema":"s.json","url":"https://example.com/s.json"}]}"#,
-    )
-    .unwrap();
-    let schema = root.join("s.json");
-    fs::write(&schema, "{}").unwrap();
-    with_tool_files(
-        &request,
-        "taplo",
-        &[
-            ("dx-taplo-schemas/schemas.json", &schemas),
-            ("dx-taplo-schemas/s.json", &schema),
-        ],
-    );
-    let (plan_path, planned) = planned_from(&root, &request);
-    let args = check_argv(&planned);
-    let pinned = format!("{SCRATCH_URL}/dx-taplo-schemas/s.json");
-    assert!(args.contains(&pinned), "{args:?}");
-    let fixture = Fixture {
-        _dir: dir,
-        plan: plan_path,
-        request,
-        root,
-    };
-    let mut clean = capture(vec![staged_run(&fixture, 0i32, Vec::new())]);
-    clean.convergence = Convergence::Stable;
-    clean.rounds = 1;
-    assert_eq!(
-        parsed(&fixture, &clean).unwrap().initial_diagnostics,
-        Vec::new(),
-        "parse sees the same stand-in, so the schema is not reported offline"
-    );
 }
 
 fn chart_scan(file: &'static str, target: &str) -> QualityResult {
@@ -344,7 +299,7 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
 }
 
 #[test]
-fn shell_tools_read_a_file_without_an_extension_only_when_its_shebang_names_a_shell() {
+fn shell_tools_name_a_file_without_an_extension_unless_its_shebang_names_a_shell() {
     for (id, capability) in [("shellcheck", "lint"), ("shfmt", "format")] {
         let shell = Tool {
             class: "shell",
@@ -378,7 +333,22 @@ fn shell_tools_read_a_file_without_an_extension_only_when_its_shebang_names_a_sh
         none.convergence = Convergence::Stable;
         none.rounds = 1;
         let result = parsed(&binary, &none).unwrap();
-        assert!(result.initial_diagnostics.is_empty(), "{id}: {result:?}");
+        let named: Vec<_> = result
+            .initial_diagnostics
+            .iter()
+            .map(|found| {
+                (
+                    found.path.as_str(),
+                    found.rule_id.as_str(),
+                    found.severity(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            [("bin/elf", "not-a-shell-script", Severity::Info)],
+            "{id}: {result:?}"
+        );
     }
 }
 
@@ -590,6 +560,7 @@ fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
     let argv = check_argv(&planned);
     let source = scratch_path(SCRATCH, "src/a.fs");
     let wanted = [
+        ("--assembly", "a_test".to_owned()),
         ("--compile", source.clone()),
         ("--ref", joined("dx-fsharplint/ref/0-lib.dll")),
         ("--define", "DEBUG".to_owned()),

@@ -18,14 +18,11 @@ rust_library(
         "src/lib.rs",
         "src/wire.rs",
     ],
-    crate_name = "dx_testing_exec_log",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//rust:prost"],
 )
 
 rust_test(
     name = "dx_testing_exec_log_test",
-    size = "small",
     compile_data = [":fixtures"],
     crate = ":dx_testing_exec_log",
     deps = all_crate_deps(
@@ -35,11 +32,6 @@ rust_test(
         "//cli/digest:dx_digest",
         "//rust:prost",
     ],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = VIS_TOOLS_CLI_TEST,
 )
 
 real_source_target(

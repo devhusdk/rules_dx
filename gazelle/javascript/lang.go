@@ -48,9 +48,8 @@ func testKindInfo() rule.KindInfo {
 		MatchAttrs:    []string{"srcs"},
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
-			"srcs":         true,
-			"data":         true,
-			"node_modules": true,
+			"srcs": true,
+			"data": true,
 		},
 		ResolveAttrs: map[string]bool{"data": true},
 	}
@@ -58,10 +57,11 @@ func testKindInfo() rule.KindInfo {
 
 func binaryKindInfo() rule.KindInfo {
 	return rule.KindInfo{
-		MatchAttrs:     []string{"main"},
-		NonEmptyAttrs:  map[string]bool{"data": true},
-		MergeableAttrs: map[string]bool{"data": true, "main": true},
-		ResolveAttrs:   map[string]bool{"data": true},
+		MatchAttrs:      []string{"main"},
+		NonEmptyAttrs:   map[string]bool{"data": true},
+		SubstituteAttrs: map[string]bool{"data": true},
+		MergeableAttrs:  map[string]bool{"data": true, "main": true},
+		ResolveAttrs:    map[string]bool{"data": true},
 	}
 }
 
@@ -82,6 +82,7 @@ func newLang() *common.SingleLang {
 		IsImportSource: func(src string) bool {
 			return common.HasExt(src, SupportedExts) || common.IsAssetSource(src)
 		},
+		Places: func(src string) bool { return common.HasExt(src, SupportedExts) },
 		Identity: func(src string) string {
 			if common.HasExt(src, SupportedExts) {
 				return ModuleName(src)
@@ -95,7 +96,9 @@ func newLang() *common.SingleLang {
 		MissingExternalHint: common.NpmMissingHint,
 		UnresolvedHint:      "add a local one-source library or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index)",
 		External:            "npm",
-		Generate:            generateRules,
+		Generate: func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+			return generateRules(args, rep)
+		},
 	})
 }
 
@@ -103,7 +106,10 @@ const npmHubKey = "javascript:npm_hub"
 
 func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	common.ConfigureTSPathsExt(c, rel, f, rep)
-	if !common.IsFile(c, path.Join(rel, npmLockFile)) {
+	if locked, err := common.HasManifest(c, path.Join(rel, npmLockFile)); !locked {
+		if err != nil {
+			common.FailManifest(rep, err)
+		}
 		return
 	}
 	ours := c.Exts[npmHubKey] == true
@@ -130,52 +136,44 @@ var naming = common.JSNaming{
 	TargetName: TargetName,
 	IsTest:     IsTestFile,
 	IsEntry:    IsEntryFile,
+	CanRun:     func(src string) bool { return common.HasExt(src, SupportedExts) && !IsTestFile(src) },
 }
 
 const syncState = ".cache/dx/"
 
-var eslintConfigs = []string{"eslint.config.cjs", "eslint.config.js", "eslint.config.mjs"}
-
-func extendsSyncState(c *config.Config, refs []common.ImportRef, seen map[string]bool) (bool, error) {
-	for _, ref := range refs {
-		if !ref.Relative {
-			continue
-		}
-		if strings.HasPrefix(ref.Root, syncState) {
-			return true, nil
-		}
-		file := ref.Root + ref.ModuleExt
-		if ref.ModuleExt == "" || seen[file] {
-			continue
-		}
-		seen[file] = true
-		content, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(file)))
-		if err != nil {
-			return false, err
-		}
-		found, err := extendsSyncState(c, common.ParseImportRefs(content, path.Dir(file)), seen)
-		if found || err != nil {
-			return found, err
-		}
-	}
-	return false, nil
+func importsSyncState(ref common.ImportRef) bool {
+	return ref.Relative && strings.HasPrefix(ref.Root, syncState)
 }
 
-func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+func madeBySync(c *config.Config, file string, rep common.Reporter) bool {
+	if !common.IsFile(c, file) || !common.GitIgnored(c, file, false, languageName, rep.Fail) {
+		return false
+	}
+	content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(file)))
+	return err == nil && slices.ContainsFunc(common.ParseImportRefs(content, path.Dir(file)), importsSyncState)
+}
+
+func generateRules(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
-		if common.HasExt(name, SupportedExts) {
+		if common.HasExt(name, SupportedExts) && !madeBySync(args.Config, path.Join(args.Rel, name), rep) {
 			sources = append(sources, name)
 		}
 	}
 	sort.Strings(sources)
+	left := common.WithoutStale(args, javascriptKinds, staleRules(args))
 	var result language.GenerateResult
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
 	if err != nil {
-		common.FailManifest(rep, languageName, err)
+		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if common.IsFile(args.Config, path.Join(args.Rel, npmLockFile)) || member {
+	locked, err := common.HasManifest(args.Config, path.Join(args.Rel, npmLockFile))
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if locked || member {
 		link := rule.NewRule(linkKind, linkName)
 		result.Gen = append(result.Gen, link)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
@@ -202,35 +200,43 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
-	// Why: git ignores the base that `dx sync` writes, so no target can provide it to a config or a helper that extends it.
-	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
-		if !slices.Contains(eslintConfigs, p.Src) {
-			return slices.ContainsFunc(p.Refs, func(ref common.ImportRef) bool {
-				return ref.Relative && strings.HasPrefix(ref.Root, syncState)
-			})
-		}
-		extends, readErr := extendsSyncState(args.Config, p.Refs, map[string]bool{})
-		if readErr != nil {
-			rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s: %v", args.Rel, p.Src, readErr)
-		}
-		return extends
-	})
+	for i := range plans {
+		// Why: git ignores the files that `dx sync` writes, so no target can provide them.
+		plans[i].Refs = slices.DeleteFunc(plans[i].Refs, func(ref common.ImportRef) bool {
+			return importsSyncState(ref) || ref.Relative && madeBySync(args.Config, ref.Root+ref.ModuleExt, rep)
+		})
+	}
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
 
-	claimants := make([]Claimant, 0, len(plans)*2)
-	for _, p := range plans {
+	owners := common.FileOwners(args, javascriptKinds)
+	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
 		kind := libraryKind
 		if p.Test {
 			kind = testKind
 		}
+		return owners.Hidden(p.Src, kind, p.Name)
+	})
+	claimants := make([]Claimant, 0, len(plans)*2)
+	for i := range plans {
+		p := &plans[i]
+		kind := libraryKind
+		if p.Test {
+			kind = testKind
+		}
+		binary := common.BinaryName(p.Name)
+		p.Entry = p.Entry && !common.CoveredBinary(left, javascriptKinds, binaryKind, binary, p.Src)
 		claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
 		if p.Entry {
-			claimants = append(claimants, Claimant{Name: common.BinaryName(p.Name), Source: p.Src, Kind: binaryKind})
+			holder, covered := common.JSBinaryHolder(left, binaryKind, binary, p.Src, manages(args.File, *p))
+			if p.Entry = !covered; covered {
+				continue
+			}
+			claimants = append(claimants, Claimant{Name: binary, Source: path.Join(args.Rel, p.Src), Kind: binaryKind, Holder: holder, Yield: func() { p.Entry = false }})
 		}
 	}
-	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
@@ -242,9 +248,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			if jest.HasCustomRunner(p) {
 				continue
 			}
-			r, jestErr := jest.Rule(p)
-			if jestErr != nil {
-				rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, jestErr)
+			r, generated := jest.Rule(p, languageName, rep)
+			if !generated {
 				return language.GenerateResult{}
 			}
 			result.Gen = append(result.Gen, r)
@@ -256,7 +261,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		libraries = append(libraries, ":"+p.Name)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
-		if p.Entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.Name), servesEntry(p.Src)) && !common.HasOwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.Name)), IsEntryFile) {
+		if p.Entry {
 			bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
 			bin.SetAttr("main", p.Src)
 			bin.SetAttr("data", []string{":" + p.Name})
@@ -285,14 +290,21 @@ func hasTypeScript(files []string) bool {
 	return false
 }
 
-func servesEntry(entry string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool { return r.AttrString("main") == entry }
+func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool {
+		data := r.AttrStrings("data")
+		return common.RunsMain(file, r, p.Src) && (IsEntryFile(p.Src) || len(data) == 1 && common.IsLibraryLabel(file, libraryKind, p, data[0]))
+	}
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
-	entries := common.NewEntries(args, javascriptKinds)
-	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
+	return common.MergeStaleOwned(args, result, javascriptKinds, staleRules(args))
+}
+
+func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
+	entries, lost := common.NewEntries(args, javascriptKinds), common.LostProgram(args, javascriptKinds)
+	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case linkKind:
 			return r.Name() == linkName && entries.Gone(npmManifestFile) && entries.Unedited(r)
@@ -301,10 +313,10 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return common.GeneratedBinary(r, "data") && !common.HasOwnMain(args, javascriptKinds, r, IsEntryFile)
+			return lost(r)
 		}
 		return true
-	})
+	}
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

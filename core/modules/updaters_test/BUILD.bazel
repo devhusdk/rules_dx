@@ -1,0 +1,31 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_test_tags_sources//:packages.bzl", "BUILD_FILES")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+genquery(
+    name = "updaters_outside_update_all",
+    testonly = True,
+    expression = "kind('write_source_file rule', siblings(set({}))) except deps(//core/modules:update_all)".format(" ".join(BUILD_FILES)),
+    scope = ["//core/modules:update_all"] + BUILD_FILES,
+)
+
+write_file(
+    name = "no_updaters_outside_update_all",
+    out = "no_updaters_outside_update_all.txt",
+    content = [],
+)
+
+diff_test(
+    name = "update_all_test",
+    size = "small",
+    failure_message = "list these write_source_files targets in additional_update_targets of //core/modules:update_all",
+    file1 = ":updaters_outside_update_all",
+    file2 = ":no_updaters_outside_update_all",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

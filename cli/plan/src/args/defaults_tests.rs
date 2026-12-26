@@ -26,7 +26,6 @@ fn path_only_is_a_worktree_add_flag() {
     let got_second =
         parse_with(&strings(&["worktree", "add", "topic"]), &env_of(&[])).expect("add");
     assert!(!got_second.path_only);
-    drop(parse_with(&strings(&["worktree", "list", "--path-only"]), &env_of(&[])).unwrap_err());
 }
 
 #[test]
@@ -87,15 +86,17 @@ fn agent_markers_default_json_and_explicit_choices_win() {
 }
 
 #[test]
-fn init_apply_ignores_the_agent_json_default() {
+fn commands_that_write_or_publish_follow_the_agent_json_default() {
     let env = env_of(&[("CLAUDECODE", "1")]);
-    let got = parse_with(&strings(&["init", "--apply"]), &env).expect("apply");
-    assert_eq!(got.output, OutputMode::Text { quiet: false });
-    let got_second = parse_with(&strings(&["init"]), &env).expect("plan");
-    assert_eq!(got_second.output, OutputMode::Json);
-    let got_third =
-        parse_with(&strings(&["init", "--apply", "--output=json"]), &env).expect("parses");
-    assert_eq!(got_third.output, OutputMode::Json);
+    for words in [
+        &["init"][..],
+        &["init", "--apply"],
+        &["deploy", "//app:deploy"],
+        &["deploy", "--apply", "//app:deploy"],
+    ] {
+        let got = parse_with(&strings(words), &env).expect("agent");
+        assert_eq!(got.output, OutputMode::Json, "{words:?}");
+    }
 }
 
 #[test]

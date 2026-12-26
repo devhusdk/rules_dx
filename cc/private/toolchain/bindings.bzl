@@ -1,12 +1,14 @@
 """Authoritative C++ toolchain binding and compiler identity."""
 
+load("//core:cc_driver.bzl", "CL_COMPILERS")
+
 visibility(["//cc", "//cc/private", "//cc/private/toolchain/msvc", "//cc/private/tools/context", "//cc/tests", "//cuda/private/toolchain", "//go/private", "//tools/docs/support_matrix"])
 
 CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
 def cc_toolchain_info(ctx):
-    """Return the resolved C++ toolchain for the target platform."""
-    info = ctx.toolchains[CC_TOOLCHAIN_TYPE]
+    """Return the resolved C++ toolchain for the target platform, or None when the rule found or asks for none."""
+    info = ctx.toolchains[CC_TOOLCHAIN_TYPE] if CC_TOOLCHAIN_TYPE in ctx.toolchains else None
     if info == None:
         return None
     return info.cc
@@ -28,12 +30,7 @@ _FAMILY = {
     "mingw-gcc": "gcc",
     "msvc-cl": "msvc",
 }
-_DRIVER = {
-    "clang": "gnu",
-    "clang-cl": "msvc",
-    "gcc": "gnu",
-    "msvc": "msvc",
-}
+_DRIVER = {compiler: "msvc" if compiler in CL_COMPILERS else "gnu" for compiler in _FAMILY}
 _COVERAGE = {
     "clang": "llvm",
     "clang-cl": "llvm",
@@ -47,7 +44,7 @@ _SYNTAX_ONLY = {
 def cc_compiler_identity(compiler, target):
     """Return family, driver, ABI and capabilities for a compiler string."""
     family = _FAMILY.get(compiler, "unknown")
-    driver = _DRIVER.get(family, "unknown")
+    driver = _DRIVER.get(compiler, "unknown")
     if driver == "msvc" or target.endswith("-msvc"):
         abi = "msvc"
     elif family == "unknown":

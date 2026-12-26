@@ -1,0 +1,35 @@
+Upstream: held (protocolbuffers/protobuf)
+Why: protobuf turns off `-Winvalid-offsetof` and `-Wunused-lambda-capture` for its own headers and generated code only when `__GNUC__` is defined, which clang-cl never defines, so every protobuf compile with clang-cl on Windows prints them; the guard now also tests `__clang__`. It also drops a leftover `#pragma message` that upb prints for each file with extensions when it builds for MSVC
+
+--- a/src/google/protobuf/port_def.inc
++++ b/src/google/protobuf/port_def.inc
+@@ -622,7 +622,7 @@
+ // Ensure we don't regress nullability annotations (related: b/383569842)
+ #pragma clang diagnostic error "-Wnullability-completeness"
+ #endif
+-#ifdef __GNUC__
++#if defined(__GNUC__) || defined(__clang__)
+ #pragma GCC diagnostic push
+ // We sometimes use "unnecessary" parenthesis in codegen to prevent ambiguity or
+ // conflicts with contextual keywords.
+--- a/src/google/protobuf/port_undef.inc
++++ b/src/google/protobuf/port_undef.inc
+@@ -85,7 +85,7 @@
+ 
+ #include "google/protobuf/os_macros_restore.inc"
+ 
+-#if defined(__GNUC__)
++#if defined(__GNUC__) || defined(__clang__)
+ #pragma GCC diagnostic pop
+ #endif
+ 
+--- a/upb/port/def.inc
++++ b/upb/port/def.inc
+@@ -707,7 +707,6 @@
+       __declspec(allocate(UPB_LINKARR_NAME(name, $j)))
+   // clang-format off
+ #define UPB_LINKARR_DECLARE(name, type)                          \
+-  __pragma(message(UPB_LINKARR_NAME(name, $j)))                  \
+   __pragma(section(UPB_LINKARR_NAME(name, $a), read))            \
+   __pragma(section(UPB_LINKARR_NAME(name, $z), read))            \
+   __declspec(allocate(UPB_LINKARR_NAME(name, $a)), selectany)    \

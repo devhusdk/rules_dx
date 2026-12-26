@@ -2,7 +2,6 @@ extern crate alloc;
 
 pub mod cue;
 pub mod entry;
-pub mod json_schema;
 pub mod outcome;
 
 pub const DART_OPTIONS_REL: &str = "analysis_options.yaml";

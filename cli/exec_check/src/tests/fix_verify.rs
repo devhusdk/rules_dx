@@ -215,7 +215,7 @@ fn check_apply_unsafe_reaches_the_quality_phases() {
         .iter()
         .filter(|argv| {
             argv.iter()
-                .any(|arg| arg == "--aspects_parameters=unsafe_fixes=true")
+                .any(|arg| arg == "--output_groups=dx_results_unsafe,dx_skips,dx_unrecognized")
         })
         .collect();
     assert_eq!(unsafe_builds.len(), 2, "{builds:?}");

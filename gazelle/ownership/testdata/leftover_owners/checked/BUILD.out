@@ -1,0 +1,27 @@
+load("@rules_dx//api_spec:defs.bzl", "api_spec_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_web_app")
+
+api_spec_library(
+    name = "spec",
+    srcs = ["//moved:a.yaml"],
+    refs = ["prod.yaml"],
+)
+
+javascript_web_app(
+    name = "app",
+    bindgen = "//moved:bindgen",
+    html = "index.html",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["other.yaml"],
+    visibility = ["//visibility:public"],
+)

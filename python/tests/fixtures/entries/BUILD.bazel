@@ -40,6 +40,7 @@ python_test(
     imports = ["."],
     deps = [
         ":helper",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )

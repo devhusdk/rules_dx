@@ -4,7 +4,7 @@ These rules hold for every test. `docs/design/test-guards.md` covers the guards 
 
 ## Default set
 
-- `bazel test` on a package pattern runs every test in it. Only a conformance subject and the targets of `//tools/api/entry_macros` carry the `manual` tag.
+- `bazel test` on a package pattern runs every test in it. Only a conformance subject and the targets of `//tools/api/entry_macros_test` carry the `manual` tag.
 - A test for only some platforms says so with `target_compatible_with`, not a tag.
 
 ## Sandbox and cache
@@ -32,7 +32,7 @@ These rules hold for every test. `docs/design/test-guards.md` covers the guards 
 - The declared device is an input of the test. The test fails when it finds another device.
 - Its rule behaviour is also proven by a unit, analysis or in-graph fixture test that needs no device.
 - `--@rules_dx//android:emulator_serial=<serial>` declares an Android emulator. Its tests read the serial from `//android:declared_emulator` and are incompatible under `//android:emulator_undeclared`.
-- `--@rules_dx//apple:simulator_runtime=<version>` declares an iOS simulator runtime. Its tests read the runtime and the Xcode version from `//apple:declared_simulator` and are incompatible under `//apple:simulator_undeclared`. They install into the booted host template simulator, then uninstall.
+- `--@rules_dx//apple:simulator_runtime=<version>` declares an iOS simulator runtime. Its tests read the runtime and the Xcode version from `//apple:declared_simulator` and are incompatible under `//apple:simulator_undeclared`. They install into the booted host template simulator, then uninstall. A test that installs an app holds that simulator's lock (`apple/private/tools/ops/src/sim_lock.rs`), because a Bazel resource counts for one server only. `apple_ios_app_test` stays compatible without the flag: it then boots a simulator of its own, as it does when the declared runtime or device differs from its own.
 - A device test carries a `resources:<device>:1` tag. The root `.bazelrc` sets `--local_resources=<device>=<n>`.
 
 ## Test kinds
@@ -57,7 +57,8 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 
 - A target that must fail is a `testonly` non-test executable such as `starlark_binary`.
 - A passing test runs that executable from runfiles and asserts its exit code and output.
-- An analysis failure is asserted with `failure_test` on the non-test target.
+- A target tagged `no-format`, `no-lint` or `no-typecheck` also carries `negative-fixture` or `issue-<number>`. `negative-fixture` marks a fixture that is broken on purpose or tests the tag. `issue-<number>` names the open issue of a known gap. `//tools/testing/opt_out_tags` checks this.
+- An analysis failure is asserted on the non-test target, with `failure_test`, or with one `failure_tests` table for several targets of a package. Both come from `//core:failure_test.bzl`.
 - A language test that must fail is a conformance subject.
 - A compile that must fail is a `manual` target in a `compile_failures_test` from `//tools/testing/hermetic:compile_log.bzl`. The test runs the failing action itself and checks its exit code and message.
 
@@ -75,6 +76,7 @@ Test | Passes when
 `coverage_test` | The passing subject test, built with `collect_code_coverage`, writes LCOV with a hit on the fixture library.
 `coverage_off_test` | The passing subject test, built without `collect_code_coverage` under the coverage environment, reports no fixture library hit. It follows `coverage_test`'s pending and `not_applicable` entries.
 `identical_test` | `rebuilt_identical_test` builds the fixture binary and the suite's `identical` targets twice, and every output and generated runfile is the same. A suite with no target to build fails to load.
+`build_tools_test` | A build of the fixture binary, the passing subject test and the suite's `identical` targets reaches exactly the check tools that the suite's `build_tools` maps to a reason.
 `lint_test` | The lint aspect reports nothing on the clean fixture.
 `lint_error_test` | The lint aspect reports the expected rule, file and line on the dirty fixture.
 `format_test` | The format aspect reports nothing on the clean fixture.

@@ -51,7 +51,7 @@ string_setting(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = [
+    links = [
         "platforms.json",
         "//android:README.md",
         "//appimage:README.md",

@@ -1,1 +1,17 @@
-# gazelle:dx_external dub dub.lock.json d_app_deps
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+
+json_library(
+    name = "json_files",
+    srcs = ["dub.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

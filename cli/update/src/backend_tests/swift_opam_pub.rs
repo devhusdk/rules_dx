@@ -33,29 +33,23 @@ fn opam_set() -> ResolvedSet {
     }
 }
 
-fn swift_update(
-    packages: &[&str],
-    offline: bool,
-    frozen: bool,
-) -> Result<BackendPlan, BackendError> {
+fn swift_update(packages: &[&str], offline: bool) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
         workspace: ws(),
         set: &swift_set(),
         selection: &Selection::Packages(strings(packages)),
         offline,
-        frozen,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
 }
 
-fn opam_update(offline: bool, frozen: bool) -> Result<BackendPlan, BackendError> {
+fn opam_update(offline: bool) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
         workspace: ws(),
         set: &opam_set(),
         selection: &Selection::Packages(vec!["astring".to_owned()]),
         offline,
-        frozen,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -68,7 +62,6 @@ fn swift_check_resolves_in_a_copy_and_compares() {
         set: &swift_set(),
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -108,7 +101,6 @@ fn swift_check_resolves_in_a_copy_and_compares() {
             set: &swift_set(),
             selection: &request,
             offline,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         })
@@ -117,9 +109,8 @@ fn swift_check_resolves_in_a_copy_and_compares() {
 }
 
 #[test]
-fn swift_update_names_identities_and_refuses_frozen_and_offline() {
-    let Ok(BackendPlan::Sequence(runs)) = swift_update(&["github.com/vapor/Vapor"], false, false)
-    else {
+fn swift_update_names_identities_and_refuses_offline() {
+    let Ok(BackendPlan::Sequence(runs)) = swift_update(&["github.com/vapor/Vapor"], false) else {
         panic!("expected a sequence");
     };
     assert_eq!(runs.len(), 2);
@@ -139,18 +130,14 @@ fn swift_update_names_identities_and_refuses_frozen_and_offline() {
     );
     assert_eq!(argv[argv.len() - 3..], ["package", "update", "vapor"]);
     assert!(matches!(
-        swift_update(&["a"], true, false),
+        swift_update(&["a"], true),
         Err(BackendError::OfflineRequired { .. })
-    ));
-    assert!(matches!(
-        swift_update(&["a"], false, true),
-        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
 #[test]
 fn opam_update_upgrades_then_relocks() {
-    let BackendPlan::Sequence(runs) = opam_update(false, false).expect("plan") else {
+    let BackendPlan::Sequence(runs) = opam_update(false).expect("plan") else {
         panic!("expected a sequence");
     };
     assert_eq!(runs.len(), 3);
@@ -183,13 +170,9 @@ fn opam_update_upgrades_then_relocks() {
 }
 
 #[test]
-fn opam_update_refuses_frozen_and_offline() {
+fn opam_update_refuses_offline() {
     assert!(matches!(
-        opam_update(false, true),
-        Err(BackendError::FrozenLocked { .. })
-    ));
-    assert!(matches!(
-        opam_update(true, false),
+        opam_update(true),
         Err(BackendError::OfflineRequired { .. })
     ));
 }
@@ -201,7 +184,6 @@ fn opam_check_dry_runs_the_locked_install() {
         set: &opam_set(),
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -226,7 +208,6 @@ fn opam_check_dry_runs_the_locked_install() {
             set: &opam_set(),
             selection: &Selection::Full,
             offline: true,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         }),
@@ -256,14 +237,12 @@ fn pub_plan(
     workspace: &Path,
     request: &Selection,
     offline: bool,
-    frozen: bool,
 ) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
         workspace,
         set: &pub_set(),
         selection: request,
         offline,
-        frozen,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -277,7 +256,6 @@ fn pub_update_runs_the_lock_step_with_upgrade() {
         dir.path(),
         &Selection::Packages(vec!["http".to_owned(), "path".to_owned()]),
         false,
-        false,
     )
     .expect("plan") else {
         panic!("expected a run");
@@ -290,7 +268,7 @@ fn pub_update_runs_the_lock_step_with_upgrade() {
     );
     let BackendPlan::Run {
         argv: plan_argv, ..
-    } = pub_plan(dir.path(), &Selection::Full, false, false).expect("plan")
+    } = pub_plan(dir.path(), &Selection::Full, false).expect("plan")
     else {
         panic!("expected a run");
     };
@@ -301,24 +279,16 @@ fn pub_update_runs_the_lock_step_with_upgrade() {
 }
 
 #[test]
-fn pub_update_refuses_frozen_and_offline() {
+fn pub_update_refuses_offline() {
     let dir = pub_workspace("name: app\n");
     assert!(matches!(
-        pub_plan(dir.path(), &Selection::Full, true, false),
+        pub_plan(dir.path(), &Selection::Full, true),
         Err(BackendError::OfflineRequired { .. })
-    ));
-    assert!(matches!(
-        pub_plan(dir.path(), &Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { .. })
     ));
     let flutter = pub_workspace(FLUTTER_PUBSPEC);
     assert!(matches!(
-        pub_plan(flutter.path(), &Selection::Full, true, false),
+        pub_plan(flutter.path(), &Selection::Full, true),
         Err(BackendError::OfflineRequired { .. })
-    ));
-    assert!(matches!(
-        pub_plan(flutter.path(), &Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -326,13 +296,12 @@ fn pub_update_refuses_frozen_and_offline() {
 fn a_pubspec_it_cannot_read_fails_the_update_and_the_check() {
     let dir = pub_workspace("");
     fs::write(dir.path().join("app/pubspec.yaml"), b"\xff").expect("bytes");
-    let update = pub_plan(dir.path(), &Selection::Full, false, false).map(|_| ());
+    let update = pub_plan(dir.path(), &Selection::Full, false).map(|_| ());
     let check = check_configured(&Request {
         workspace: dir.path(),
         set: &pub_set(),
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -354,7 +323,6 @@ fn flutter_pub_update_runs_the_rules_flutter_pub_target() {
     let BackendPlan::Run { argv, env } = pub_plan(
         dir.path(),
         &Selection::Packages(vec!["http".to_owned()]),
-        false,
         false,
     )
     .expect("plan") else {
@@ -384,7 +352,6 @@ fn flutter_pub_check_enforces_the_lockfile() {
             set: &pub_set(),
             selection: &Selection::Full,
             offline,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         })
@@ -420,7 +387,6 @@ fn pub_check_runs_the_lock_step_check() {
             set: &pub_set(),
             selection: request,
             offline,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         })

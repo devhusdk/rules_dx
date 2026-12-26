@@ -1,0 +1,4 @@
+{
+	$schema: "./app.schema.json",
+	name: "app",
+}

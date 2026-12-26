@@ -1,16 +1,16 @@
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//powershell:defs.bzl", "powershell_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
-# gazelle:resolve powershell Pester //powershell/private/gallery:pester
+# gazelle:resolve powershell DxCoverage //powershell:dx_coverage
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
         "extract.ps1",
     ],
     visibility = VIS_TOOLS,
@@ -18,10 +18,7 @@ exports_files(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         "//tools/docs/powershell/fixture:ledger_docs",
         "//tools/docs/powershell/fixture:ledger_srcs",
@@ -56,7 +53,7 @@ powershell_test(
         "//tools/docs/powershell/fixture:ledger_srcs",
         "//tools/docs/powershell/fixture:scoped_srcs",
     ],
-    deps = ["//powershell/private/gallery:pester"],
+    deps = ["//powershell:dx_coverage"],
 )
 
 real_source_target(
@@ -76,4 +73,12 @@ module_srcs(
         "BUILD.bazel",
         "Cargo.toml",
     ] + glob(["*.bzl"]),
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "extract.ps1",
+        "extract_script.Describe.ps1",
+    ],
 )

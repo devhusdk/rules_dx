@@ -7,8 +7,6 @@ load(":defs.bzl", "COREUTILS_APPLETS", "applet_file_name", "coreutils_applet_pro
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "coreutils.build",
-    "defs.bzl",
     "pins.json",
 ])
 

@@ -15,9 +15,13 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "fpm_source_dir": "src"
+      },
       "name": "test-drive",
       "provides": [
-        "test-drive"
+        "testdrive",
+        "testdrive_version"
       ],
       "version": "v0.5.0"
     }

@@ -22,9 +22,9 @@ pub struct PolicyTables {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
-pub struct SetAdjustment {
+pub struct FamilyAdjustment {
+    pub family: String,
     pub review: BTreeSet<String>,
-    pub set: String,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
@@ -54,8 +54,8 @@ pub enum PolicyProblem {
     InventoryText { message: String, package: String },
     #[error("license {identity:?} is listed in more than one policy list")]
     MultiListed { identity: String },
-    #[error("license {identity:?} for set {set:?} conflicts with the global policy table")]
-    SetConflict { identity: String, set: String },
+    #[error("license {identity:?} for family {family:?} conflicts with the global policy table")]
+    FamilyConflict { identity: String, family: String },
 }
 
 impl PolicyTables {
@@ -79,16 +79,16 @@ impl PolicyTables {
     }
 
     #[inline]
-    pub fn validate_set(&self, adjustment: &SetAdjustment) -> Result<(), PolicyProblem> {
+    pub fn validate_family(&self, adjustment: &FamilyAdjustment) -> Result<(), PolicyProblem> {
         for identity in &adjustment.review {
             if self.blocked.contains(identity)
                 || self.allow.contains(identity)
                 || self.review.contains(identity)
                 || self.deny.contains(identity)
             {
-                return Err(PolicyProblem::SetConflict {
+                return Err(PolicyProblem::FamilyConflict {
                     identity: identity.clone(),
-                    set: adjustment.set.clone(),
+                    family: adjustment.family.clone(),
                 });
             }
         }
@@ -122,7 +122,7 @@ pub struct LicenseException {
     pub line: usize,
     pub package: String,
     pub reason: String,
-    pub set: String,
+    pub family: String,
     pub versions: String,
 }
 
@@ -135,7 +135,7 @@ impl LicenseException {
             "{} for {} in {}",
             or_unknown(&self.license),
             or_unknown(&self.package),
-            or_unknown(&self.set)
+            or_unknown(&self.family)
         )
     }
 }
@@ -144,7 +144,7 @@ impl LicenseException {
 pub struct LicenseFinding {
     pub license: String,
     pub package: String,
-    pub set: String,
+    pub family: String,
     pub version: String,
 }
 
@@ -155,7 +155,7 @@ pub struct LicenseInventory {
     pub copyright: Vec<String>,
     pub license: String,
     pub package: String,
-    pub set: String,
+    pub family: String,
     #[serde(default)]
     pub text_present: bool,
     #[serde(default)]
@@ -166,15 +166,35 @@ pub struct LicenseInventory {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryText {
+    #[serde(default)]
+    pub member: Option<String>,
+    #[serde(default = "redistributable_by_default")]
+    pub redistributable: bool,
     pub sha256: String,
+    #[serde(default)]
+    pub text_sha256: Option<String>,
     pub url: String,
+}
+
+const fn redistributable_by_default() -> bool {
+    true
+}
+
+fn last_segment(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or_default()
 }
 
 impl InventoryText {
     #[must_use]
     #[inline]
     pub fn file_name(&self) -> &str {
-        self.url.rsplit('/').next().unwrap_or_default()
+        last_segment(self.member.as_deref().unwrap_or(&self.url))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn text_sha256(&self) -> &str {
+        self.text_sha256.as_deref().unwrap_or(&self.sha256)
     }
 }
 
@@ -183,7 +203,7 @@ pub struct LicensePolicy {
     pub distribution: Distribution,
     pub exceptions: Vec<LicenseException>,
     pub inventory: Vec<LicenseInventory>,
-    pub sets: Vec<SetAdjustment>,
+    pub families: Vec<FamilyAdjustment>,
     pub tables: PolicyTables,
 }
 
@@ -209,7 +229,7 @@ pub(crate) struct PolicyFile {
     #[serde(default)]
     distributed: PolicyLists,
     #[serde(default)]
-    sets: BTreeMap<String, SetReview>,
+    families: BTreeMap<String, FamilyReview>,
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
@@ -225,7 +245,7 @@ pub(crate) struct PolicyLists {
 
 #[derive(Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SetReview {
+pub(crate) struct FamilyReview {
     #[serde(default)]
     review: Vec<String>,
 }
@@ -239,7 +259,7 @@ impl LicenseException {
             line,
             package,
             reason,
-            set,
+            family,
             versions
         })
         .into_iter()
@@ -255,7 +275,7 @@ impl LicenseInventory {
             copyright,
             license,
             package,
-            set,
+            family,
             text_present,
             texts,
             versions
@@ -288,7 +308,7 @@ impl PolicyFile {
         key_names!(Self {
             blocked,
             distributed,
-            sets
+            families
         })
     }
 }
@@ -305,7 +325,7 @@ impl PolicyLists {
 }
 
 #[cfg(test)]
-impl SetReview {
+impl FamilyReview {
     pub(crate) fn key_names() -> Vec<&'static str> {
         key_names!(Self { review })
     }
@@ -318,7 +338,7 @@ pub fn validate_license_exception(
 ) -> Result<(), PolicyProblem> {
     for (field, value) in [
         ("package", exception.package.as_str()),
-        ("set", exception.set.as_str()),
+        ("family", exception.family.as_str()),
         ("license", exception.license.as_str()),
         ("versions", exception.versions.as_str()),
         ("reason", exception.reason.as_str()),
@@ -334,20 +354,20 @@ pub fn validate_license_exception(
 #[must_use]
 #[inline]
 pub fn license_exception_covers(exception: &LicenseException, finding: &LicenseFinding) -> bool {
-    if exception.set != finding.set
-        || !vuln::same_package(&finding.set, &exception.package, &finding.package)
+    if exception.family != finding.family
+        || !vuln::same_package(&finding.family, &exception.package, &finding.package)
         || exception.license != finding.license
     {
         return false;
     }
-    vuln::version_affected(&exception.set, &exception.versions, &finding.version)
+    vuln::version_affected(&exception.family, &exception.versions, &finding.version)
 }
 
 #[must_use]
 pub(crate) fn is_obsolete(exception: &LicenseException, findings: &[LicenseFinding]) -> bool {
     !findings.iter().any(|finding| {
-        vuln::same_package(&finding.set, &exception.package, &finding.package)
-            && finding.set == exception.set
+        vuln::same_package(&finding.family, &exception.package, &finding.package)
+            && finding.family == exception.family
             && finding.license == exception.license
     })
 }
@@ -373,9 +393,9 @@ pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), Policy
             field: "inventory.package",
         });
     }
-    if entry.set.trim().is_empty() {
+    if entry.family.trim().is_empty() {
         return Err(PolicyProblem::ExceptionMissingField {
-            field: "inventory.set",
+            field: "inventory.family",
         });
     }
     if entry.license.trim().is_empty() {
@@ -401,18 +421,35 @@ pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), Policy
         let named = text
             .url
             .strip_prefix("https://")
-            .is_some_and(|rest| rest.contains('/') && !text.file_name().is_empty());
+            .is_some_and(|rest| rest.contains('/') && !last_segment(rest).is_empty());
         if !named {
             return Err(problem(format!(
                 "url {:?} must be https:// and end in a file name",
                 text.url
             )));
         }
-        if !dx_digest::is_lower_hex(&text.sha256, 32) {
+        if text.member.is_some() != text.text_sha256.is_some() {
             return Err(problem(format!(
-                "sha256 of {} must be 64 lowercase hex characters",
+                "{} needs member and text_sha256 together",
                 text.url
             )));
+        }
+        if text.file_name().is_empty() {
+            return Err(problem(format!(
+                "member of {} must end in a file name",
+                text.url
+            )));
+        }
+        for (key, digest) in [
+            ("sha256", text.sha256.as_str()),
+            ("text_sha256", text.text_sha256()),
+        ] {
+            if !dx_digest::is_lower_hex(digest, 32) {
+                return Err(problem(format!(
+                    "{key} of {} must be 64 lowercase hex characters",
+                    text.url
+                )));
+            }
         }
     }
     Ok(())
@@ -449,8 +486,8 @@ fn build_policy(
     let list = |own: Option<Vec<String>>, inherited: Option<Vec<String>>| -> BTreeSet<String> {
         own.or(inherited).unwrap_or_default().into_iter().collect()
     };
-    let mut sets = base.policy.sets;
-    sets.extend(file.policy.sets);
+    let mut families = base.policy.families;
+    families.extend(file.policy.families);
     let policy = LicensePolicy {
         distribution: file.distribution.or(base.distribution).unwrap_or_default(),
         exceptions: file
@@ -465,11 +502,11 @@ fn build_policy(
             })
             .collect(),
         inventory: file.inventory,
-        sets: sets
+        families: families
             .into_iter()
-            .map(|(set, adjustment)| SetAdjustment {
+            .map(|(family, adjustment)| FamilyAdjustment {
                 review: adjustment.review.into_iter().collect(),
-                set,
+                family,
             })
             .collect(),
         tables: PolicyTables {
@@ -494,8 +531,8 @@ fn build_policy(
         });
     }
     policy.tables.validate()?;
-    for adjustment in &policy.sets {
-        policy.tables.validate_set(adjustment)?;
+    for adjustment in &policy.families {
+        policy.tables.validate_family(adjustment)?;
     }
     for entry in &policy.inventory {
         validate_license_inventory(entry)?;

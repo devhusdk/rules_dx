@@ -42,6 +42,11 @@ on:
         required: false
         default: ""
         type: string
+      rules_dx_repo:
+        description: "The repo_name your MODULE.bazel gives rules_dx."
+        required: false
+        default: "rules_dx"
+        type: string
     secrets:
       BUILDBUDDY_API_KEY:
         description: "BuildBuddy API key enabling the shared remote cache. Optional; the job skips remote-cache configuration when absent."
@@ -54,6 +59,7 @@ env:
   BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '--config=ci --config=ci-pr' || '--config=ci') || '' }}
   BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
   BAZELISK_VERSION: "1.29.0"
+  RULES_DX_REPO: ${{ inputs.rules_dx_repo }}
   DX_DOCS_SITE: ${{ inputs.site }}
   DX_DOCS_SITE_CHECK: ${{ inputs.site_check }}
   DX_DOCS_FORBID: ${{ inputs.forbid }}
@@ -109,19 +115,19 @@ jobs:
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//tools/ci/docs_scope:docs_scope_bin
+          bazel run "$@" "@$RULES_DX_REPO//tools/ci/docs_scope:docs_scope_bin"
       - name: Check the docs site sources
         if: inputs.site_check != ''
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- docs "$DX_DOCS_SITE_CHECK" -- "$@"
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- docs "$DX_DOCS_SITE_CHECK" -- "$@"
       - name: Render and validate the rendered site
         run: |
           set -euo pipefail
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- docs "$DX_DOCS_SITE" -- "$@"
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- docs "$DX_DOCS_SITE" -- "$@"
           stage="$RUNNER_TEMP/pages"
           site="$(bazel cquery "$@" --output=files "$DX_DOCS_SITE")"
           test -f "$site/index.html"
@@ -138,7 +144,7 @@ jobs:
               check+=(--forbid "$line")
             fi
           done <<< "$DX_DOCS_FORBID"
-          bazel run "$@" @rules_dx//dx/launch:dx -- site_check --rendered "$stage" "${check[@]}"
+          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- site_check --rendered "$stage" "${check[@]}"
       # docs-publish deploys this upload, so it neither renders nor
       # validates the site again.
       - name: Check the upload holds no secret

@@ -85,7 +85,7 @@ module_srcs(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = [
+    links = [
         "//docs:bazel-for-dx-users.md",
         "//docs:own-cc-toolchain.md",
     ],

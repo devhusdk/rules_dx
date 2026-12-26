@@ -4,6 +4,9 @@ name = "csharp_roslyn_fixture"
 version = "0.0.0"
 edition = "2024"
 
+[dev-dependencies]
+serde_json = "1"
+
 [[test]]
 name = "roslyn_aggregation_test"
 path = "roslyn_aggregation_test.rs"

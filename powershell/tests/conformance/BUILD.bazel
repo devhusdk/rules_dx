@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
@@ -30,6 +31,23 @@ powershell_library(
     tags = ["manual"],
 )
 
+powershell_source_library(
+    name = "loose_dirty",
+    testonly = True,
+    srcs = [
+        "loose/Settings.psd1",
+        "loose/Start.ps1",
+    ],
+    tags = ["manual"],
+)
+
+alias(
+    name = "loose_dirty_format",
+    actual = ":loose_dirty.format",
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
 powershell_binary(
     name = "hello",
     srcs = ["main.ps1"],
@@ -51,28 +69,32 @@ powershell_binary(
 
 powershell_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.ps1"],
     data = ["pass.Describe.ps1"],
     tags = ["manual"],
     deps = [
         ":conformance",
         "//powershell:dx_coverage",
-        "//powershell:pester",
     ],
 )
 
 powershell_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.ps1"],
     data = ["fail.Describe.ps1"],
     tags = ["manual"],
     deps = [
         ":conformance",
         "//powershell:dx_coverage",
-        "//powershell:pester",
     ],
+)
+
+powershell_test(
+    name = "empty_subject_test",
+    srcs = ["empty_test.ps1"],
+    data = ["empty.Describe.ps1"],
+    tags = ["manual"],
+    deps = ["//powershell:dx_coverage"],
 )
 
 dx_conformance_suite(
@@ -80,6 +102,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "Greet.psm1",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "[-] {case}",
@@ -123,9 +146,38 @@ dx_conformance_suite(
     },
 )
 
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": ["powershell"],
+            "lint": [
+                "powershell",
+                "text",
+            ],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "empty.Describe.ps1",
+        "fail.Describe.ps1",
+        "lock.psd1",
+        "pass.Describe.ps1",
+    ],
 )

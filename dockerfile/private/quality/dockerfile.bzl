@@ -2,7 +2,7 @@
 
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "hadolint": {

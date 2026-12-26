@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//fortran:defs.bzl", "fortran_library")
+
+fortran_library(
+    name = "parts",
+    srcs = [
+        "impl.f90",
+        "legacy.f",
+    ],
+    hdrs = ["limits.inc"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//intrinsic",
+        "//src",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

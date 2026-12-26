@@ -21,15 +21,15 @@ _CATALOG = struct(
 )
 
 _POLICIES = {
-    "a disabled language": ([tools(language = "web", disabled = True)], [], {"disabled": ["web"], "families": {}}),
-    "a full list, each tool once": ([tools(language = "go", lint = ["typos", "typos"])], [], {"disabled": [], "families": {"go": {"format": ["gofmt"], "lint": ["typos"]}}}),
-    "a language named with its defaults": ([tools(language = "go")], [], {"disabled": [], "families": {}}),
-    "a skipped tool": ([], [settings(skip_tools = ["typos"])], {"disabled": [], "families": {"go": {"format": ["gofmt"], "lint": ["golint"]}}}),
-    "an added and a removed tool": ([tools(language = "web", lint = ["+biome", "-eslint"])], [], {"disabled": [], "families": {"web": {"format": ["prettier"], "lint": ["biome"], "typecheck": ["tsc"]}}}),
-    "an empty list": ([tools(language = "web", typecheck = [])], [], {"disabled": [], "families": {"web": {"format": ["prettier"], "lint": ["eslint"]}}}),
-    "an opt-in language": ([tools(language = "lua", format = ["stylua"])], [], {"disabled": [], "families": {"lua": {"format": ["stylua"]}}}),
-    "an opt-in language without tools": ([tools(language = "lua")], [], {"disabled": [], "families": {"lua": {}}}),
-    "no tag": ([], [], {"disabled": [], "families": {}}),
+    "a language without tools": ([tools(language = "web", lint = [], format = [], typecheck = [])], [], {"families": {"web": {}}}),
+    "a full list, each tool once": ([tools(language = "go", lint = ["typos", "typos"])], [], {"families": {"go": {"format": ["gofmt"], "lint": ["typos"]}}}),
+    "a language named with its defaults": ([tools(language = "go")], [], {"families": {}}),
+    "a skipped tool": ([], [settings(skip_tools = ["typos"])], {"families": {"go": {"format": ["gofmt"], "lint": ["golint"]}}}),
+    "an added and a removed tool": ([tools(language = "web", lint = ["+biome", "-eslint"])], [], {"families": {"web": {"format": ["prettier"], "lint": ["biome"], "typecheck": ["tsc"]}}}),
+    "an empty list": ([tools(language = "web", typecheck = [])], [], {"families": {"web": {"format": ["prettier"], "lint": ["eslint"]}}}),
+    "an opt-in language": ([tools(language = "lua", format = ["stylua"])], [], {"families": {"lua": {"format": ["stylua"]}}}),
+    "an opt-in language without tools": ([tools(language = "lua")], [], {"families": {"lua": {}}}),
+    "no tag": ([], [], {"families": {}}),
 }
 
 _ERRORS = {
@@ -52,7 +52,7 @@ def settings_unit_tests(name):
         checks.append(expect_equal(case, customized_policy(resolve(tool_tags, settings_tags, _CATALOG), _CATALOG), policy))
     for case, (tool_tags, settings_tags, error) in _ERRORS.items():
         found = resolve(tool_tags, settings_tags, _CATALOG)
-        checks.append(expect_equal(case, [found.error, found.tag], [error, (tool_tags + settings_tags)[-1]]))
+        checks.append(expect_equal(case, [found.error, found.tags], [error, tool_tags + settings_tags]))
     starlark_test(
         name = name,
         checks = checks,

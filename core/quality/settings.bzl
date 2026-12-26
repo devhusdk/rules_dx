@@ -13,7 +13,6 @@ DEFAULT = ["default"]
 _HEADER_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
 _WANTED = {
-    "flag": "`True` or `False`",
     "header": "an HTTP header name of letters, digits, `-` and `_`",
     "list": "a list of strings",
     "paths": "a list of paths from the workspace root, with a `/` at the end of a folder",
@@ -44,7 +43,6 @@ TAGS = {
     ),
     "tools": struct(
         attrs = {capability: _tools_attr(capability) for capability in CAPABILITIES} | {
-            "disabled": _attr("flag", "Runs no quality tool on the language."),
             "language": _attr("text", "The language whose tools the tag selects.", required = True),
         },
         doc = "The quality tools of one language.",
@@ -63,8 +61,6 @@ CATALOG = struct(
 )
 
 def _tag_attr(row):
-    if row.kind == "flag":
-        return attr.bool(doc = row.doc)
     if row.kind == "list":
         return attr.string_list(default = DEFAULT, doc = row.doc)
     if row.kind in ["paths", "targets"]:
@@ -140,8 +136,8 @@ def _pick(language, capability, entries, catalog):
             picked.append(tool)
     return picked, ""
 
-def _failure(error, tag):
-    return struct(disabled = [], error = error, families = {}, tag = tag)
+def _failure(error, *tags):
+    return struct(error = error, families = {}, tags = list(tags))
 
 def _overlap_error(families, overlaps):
     for family, class_id, concern, first, second in overlaps:
@@ -151,9 +147,9 @@ def _overlap_error(families, overlaps):
     return None, ""
 
 def resolve(tools, settings, catalog = CATALOG):
-    """Returns the disabled languages and the tools of every other one, or the first error with the tag that caused it."""
+    """Returns the tools of every language, or the first error with the tags that caused it."""
     if len(settings) > 1:
-        return _failure("the workspace has more than one `settings` tag; merge them into one", settings[1])
+        return _failure("the workspace has more than one `settings` tag; merge them into one", settings[0], settings[1])
     skipped = []
     for tag in settings:
         error = _value_error(tag)
@@ -169,35 +165,30 @@ def resolve(tools, settings, catalog = CATALOG):
         for family, entry in catalog.defaults.items()
     }
     tags = {}
-    disabled = []
     for tag in tools:
         language = tag.language
         if language not in languages:
             return _failure("unknown language `%s`; %s" % (language, _choices(sorted(languages))), tag)
         if language in tags:
-            return _failure("language `%s` has more than one `tools` tag; merge them into one" % language, tag)
+            return _failure("language `%s` has more than one `tools` tag; merge them into one" % language, tags[language], tag)
         tags[language] = tag
         families[language] = {}
         for capability in CAPABILITIES:
             families[language][capability], error = _pick(language, capability, getattr(tag, capability), catalog)
             if error:
                 return _failure(error, tag)
-        if tag.disabled:
-            disabled.append(language)
-            families.pop(language)
     families = {
         family: {capability: [tool for tool in entry[capability] if tool not in skipped] for capability in CAPABILITIES}
         for family, entry in sorted(families.items())
     }
     family, error = _overlap_error(families, catalog.overlaps)
     if error:
-        return _failure(error, tags.get(family))
-    return struct(disabled = sorted(disabled), error = "", families = families, tag = None)
+        return _failure(error, *([tags[family]] if family in tags else []))
+    return struct(error = "", families = families, tags = [])
 
 def customized_policy(selection, catalog = CATALOG):
     """Returns the part of a selection that differs from the curated defaults."""
     return {
-        "disabled": selection.disabled,
         "families": {
             family: {capability: tools for capability, tools in entry.items() if tools}
             for family, entry in selection.families.items()

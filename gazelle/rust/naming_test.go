@@ -61,8 +61,8 @@ func TestSiblingLabelRejectsOtherTargets(t *testing.T) {
 		"@elsewhere//crates/demo",
 		"//crates/demo:",
 	} {
-		if isSiblingLabel(c, "crates/demo", value, "demo") {
-			t.Errorf("isSiblingLabel(%q) = true, want false", value)
+		if common.IsSiblingLabel(c, "crates/demo", value, "demo") {
+			t.Errorf("IsSiblingLabel(%q) = true, want false", value)
 		}
 	}
 }
@@ -332,7 +332,7 @@ rust_test(
 			first := pkg.generate(t, tc.build)
 			got := make(map[string]string)
 			for _, r := range pkg.tests(t, first) {
-				got[r.Name()] = r.AttrString("crate") + r.AttrString("crate_root")
+				got[r.Name()] = r.AttrString("crate") + effectiveCrateRoot(r)
 			}
 			if !maps.Equal(got, tc.want) {
 				t.Errorf("tests = %v, want %v", got, tc.want)
@@ -394,6 +394,9 @@ func (p testPackage) tests(t *testing.T, build string) []*rule.Rule {
 
 func (p testPackage) generate(t *testing.T, build string) string {
 	t.Helper()
+	p.config = p.config.Clone()
+	p.config.Exts = map[string]any{}
+	common.CacheDirs(p.config)
 	file := p.load(t, build)
 	l := &rustLang{}
 	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
@@ -421,7 +424,7 @@ func (p testPackage) subject(t *testing.T, build string, r *rule.Rule) string {
 	if crate == nil {
 		return strings.TrimPrefix(effectiveCrateRoot(r), ":")
 	}
-	name, sibling := siblingName(p.config, "crates/demo", r.AttrString("crate"))
+	name, sibling := common.SiblingName(p.config, "crates/demo", r.AttrString("crate"))
 	if !sibling {
 		return bzl.FormatString(crate)
 	}

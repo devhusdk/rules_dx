@@ -53,7 +53,7 @@ mod tests {
             (
                 Some("to_lcov"),
                 &["--from", "clover", "missing.xml", "out"],
-                3,
+                36,
                 "dx: cannot read missing.xml: ",
             ),
         ] {

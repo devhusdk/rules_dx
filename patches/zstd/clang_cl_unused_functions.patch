@@ -1,0 +1,24 @@
+Upstream: held (facebook/zstd)
+Scope: root
+Why: zstd marks its helper functions as possibly unused only when `__GNUC__` is defined, which clang-cl never defines, so clang-cl on Windows warns about two functions that only an assert calls; the guards now also test `__clang__`
+
+--- a/lib/common/compiler.h
++++ b/lib/common/compiler.h
+@@ -54,7 +54,7 @@
+ #endif
+ 
+ /* UNUSED_ATTR tells the compiler it is okay if the function is unused. */
+-#if defined(__GNUC__) || defined(__IAR_SYSTEMS_ICC__)
++#if defined(__GNUC__) || defined(__clang__) || defined(__IAR_SYSTEMS_ICC__)
+ #  define UNUSED_ATTR __attribute__((unused))
+ #else
+ #  define UNUSED_ATTR
+@@ -93,7 +93,7 @@
+  * since this name is used everywhere.
+  */
+ #ifndef MEM_STATIC  /* already defined in Linux Kernel mem.h */
+-#if defined(__GNUC__)
++#if defined(__GNUC__) || defined(__clang__)
+ #  define MEM_STATIC static __inline UNUSED_ATTR
+ #elif defined(__IAR_SYSTEMS_ICC__)
+ #  define MEM_STATIC static inline UNUSED_ATTR

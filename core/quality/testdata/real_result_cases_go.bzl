@@ -66,6 +66,6 @@ GO_CASES = [
     split_case("gofumpt", "format", "go", "clean", "//go/tests/conformance:conformance", "go/tests/conformance/greet.go", "file is not formatted", config = "default"),
     split_case("gofumpt", "format", "go", "unformatted", "//go/tests/conformance:format_dirty", "go/tests/conformance/format_dirty.go", "file is not formatted", config = "default"),
     split_case("clang_format", "format", "c", "upstream_cgo_clean", "//go/tests/fixtures/cgo:upstream_cgo", "go/tests/fixtures/cgo/add.c", "file is not formatted", config = "default"),
-    split_case("modfmt", "format", "go", "clean", "//core/quality/testdata/split_sources:go_mod_clean", "core/quality/testdata/split_sources/mod_clean/go.mod", "file is not formatted", config = "default"),
-    split_case("modfmt", "format", "go", "unformatted", "//core/quality/testdata/split_sources:go_mod_unformatted", "core/quality/testdata/split_sources/mod_dirty/go.mod", "file is not formatted", config = "default"),
+    split_case("modfmt", "format", "go_module", "clean", "//core/quality/testdata/split_sources:go_mod_clean", "core/quality/testdata/split_sources/mod_clean/go.mod", "file is not formatted", config = "default"),
+    split_case("modfmt", "format", "go_module", "unformatted", "//core/quality/testdata/split_sources:go_mod_unformatted", "core/quality/testdata/split_sources/mod_dirty/go.mod", "file is not formatted", config = "default"),
 ]

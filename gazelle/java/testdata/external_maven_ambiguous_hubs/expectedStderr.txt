@@ -1,0 +1,2 @@
+Generation failed:
+java: //pkg/demo: ambiguous import "com.google.common.collect.ImmutableList" resolves to [@one//:com_google_guava_guava, @two//:com_google_guava_guava]; add "# gazelle:resolve java com.google.common.collect.ImmutableList <label>" to pkg/demo/BUILD.bazel

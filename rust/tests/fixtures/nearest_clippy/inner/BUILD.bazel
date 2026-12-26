@@ -1,0 +1,27 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//core:defs.bzl", "starlark_library", "toml_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//rust/tests/fixtures/nearest_clippy:__pkg__"],
+)
+
+rust_library(
+    name = "inner",
+    srcs = ["lib.rs"],
+    crate_name = "nearest_clippy_inner",
+    edition = "2024",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
+        ".clippy.toml",
+        "clippy.toml",
+    ],
+)

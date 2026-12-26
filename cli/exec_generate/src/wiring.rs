@@ -2,6 +2,7 @@ use core::fmt::Display;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_error::Location;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
 use dx_exec_core::common::Env;
@@ -18,6 +19,7 @@ pub(super) struct Wiring<'tree> {
     pub(super) failed: bool,
     pub(super) notices: Vec<dx_output::NoticeEvent>,
     pub(super) pending: bool,
+    unread_manifest: Option<Location>,
     writes_to: Option<&'tree SourceTree>,
 }
 
@@ -169,7 +171,11 @@ pub(super) fn seed_cargo_builds(
             Ok(dir) if dir == "." => continue,
             Ok(dir) => dir,
             Err(broken) => {
-                wiring.failed(err, unread("Cargo packages", &broken.error));
+                let named = wiring.unread_manifest.as_ref().map(Location::file);
+                if named.is_none() || named != broken.error.location().as_ref().map(Location::file)
+                {
+                    wiring.failed(err, unread("Cargo packages", &broken.error));
+                }
                 unread_locks.extend(broken.locks);
                 continue;
             }
@@ -201,6 +207,7 @@ pub(super) fn wire_cargo_members(
             return;
         }
         Err(error) => {
+            wiring.unread_manifest = error.location();
             wiring.failed(env.err, unread("Cargo workspace members", &error));
             return;
         }
@@ -452,15 +459,22 @@ pub(super) fn seed_resolver_lock(
         wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
         return;
     };
+    let resolver = match dx_module_bazel::workspace_label(env.workspace, resolver) {
+        Ok(label) => label,
+        Err(error) => {
+            wiring.failed(env.err, format!("{lock} not created: {error}"));
+            return;
+        }
+    };
     let head = lock_tools::keep_analysis_state(request.bazel_head());
-    if lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
+    if lock_tools::incompatible(env.query_runner, env.workspace, &head, &resolver) {
         wiring.info(
             env.err,
             format!("{lock} not created: {resolver} is incompatible with this platform"),
         );
         return;
     }
-    let argv = backend::resolver_run_argv(&head, resolver, dir);
+    let argv = backend::resolver_run_argv(&head, &resolver, dir);
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_2: Vec<(&str, &str)> = run_env
         .iter()

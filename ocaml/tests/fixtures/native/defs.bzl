@@ -2,7 +2,10 @@
 
 load("//core:wrapper.bzl", "dx_lcov_merger_attr")
 
-visibility(["//ocaml/tests/fixtures/dune_lib"])
+visibility([
+    "//ocaml/tests/fixtures/dune_lib",
+    "//ocaml/tests/fixtures/stubs",
+])
 
 _EMITTER = str(Label("//ocaml/private/toolchain:emitter"))
 

@@ -10,25 +10,17 @@ rust_library(
     name = "dx_testing_msix",
     testonly = True,
     srcs = ["src/lib.rs"],
-    crate_name = "dx_testing_msix",
-    crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = ["//cli/archive:dx_archive"],
 )
 
 rust_test(
     name = "dx_testing_msix_test",
-    size = "small",
     crate = ":dx_testing_msix",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + ["//cli/archive:dx_archive_testing"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = VIS_TOOLS_CLI_TEST,
+    ) + ["//cli/archive/testing:dx_archive_testing"],
 )
 
 real_source_target(

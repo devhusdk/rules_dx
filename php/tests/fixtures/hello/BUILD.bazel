@@ -4,8 +4,6 @@ load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
-# gazelle:exclude bin
-
 package(
     default_testonly = True,
     default_visibility = ["//visibility:public"],
@@ -36,7 +34,6 @@ php_binary(
 
 php_test(
     name = "greeter_test",
-    size = "small",
     testonly = True,
     srcs = ["test/GreeterTest.php"],
     ini = {"precision": "7"},
@@ -48,14 +45,12 @@ php_test(
 
 php_test(
     name = "pcov_test",
-    size = "small",
     testonly = True,
     srcs = ["test/PcovTest.php"],
 )
 
 php_test(
     name = "cli_test",
-    size = "small",
     testonly = True,
     srcs = ["test/CliTest.php"],
     data = [

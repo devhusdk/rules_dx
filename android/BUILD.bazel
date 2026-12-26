@@ -4,6 +4,8 @@ load("//android/private/sdk:emulator.bzl", "declared_emulator")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:exclude tests
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
@@ -56,8 +58,7 @@ module_srcs(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = [
-        "//android/tests/fixtures/adopt_android:README.md",
+    links = [
         "//platforms:README.md",
     ],
     markdown_srcs = ["README.md"],

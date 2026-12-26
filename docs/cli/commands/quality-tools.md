@@ -28,7 +28,7 @@ rules_dx ships a strict config for many tools. The [config table](https://devhus
 You can change a tool's config in four ways:
 
 - **Root file.** Put the tool's own config file, such as `ruff.toml`, at the workspace root. dx uses it for every target. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
-- **Subfolder.** For ruff and biome, put the config file in a folder. It applies to the files below it. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
+- **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
 
@@ -42,6 +42,8 @@ dx_tool_config(
 )
 ```
 
+A `dx_tool_config` does not check the file in its `src`. `dx generate` lists that file in a library, such as a `toml_library`. If you do not use `dx generate`, list it yourself.
+
 To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typecheck`.
 
 ## Tool config files
@@ -50,7 +52,7 @@ Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
 - The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a `.vale.ini`, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
-- `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `proto_library`.
+- `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
 - `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
@@ -79,15 +81,17 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - Compilers and other tools that come from a Bazel toolchain, such as `clippy`, have no flag. Change the toolchain instead.
 - A flag that names any other kind of target fails and tells you how to wrap it.
 - `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
+- Bazel downloads a tool the first time a check needs it.
+- `bazel query 'deps(//...)'` downloads only the tools that your own rules depend on, such as OPA for `rego_test`, `flatc` for FlatBuffers code and Helm for `helm_chart_deploy`.
 
 ## Native languages
 
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `clang_format` | Format C, C++, CUDA, Objective-C | |
-| `clang_tidy` | Lint C, C++, CUDA, Objective-C | Objective-C: not on Linux or Windows |
+| `clang_tidy` | Lint C, C++, CUDA, Objective-C | CUDA: not on macOS or Windows; Objective-C: not on Linux or Windows |
 | `clang_syntax` | Typecheck C, C++, Objective-C with `-fsyntax-only` | Objective-C: not on Linux or Windows |
-| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | |
+| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | `macos_arm64` |
 | `rustfmt` | Format Rust | |
 | `clippy` | Lint Rust | |
 | `rustc` | Typecheck Rust with `--emit=metadata`, without linking test or binary crates | |
@@ -101,7 +105,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `dscanner` | Lint D | |
 | `ldc` | Typecheck D | |
 | `fortitude` | Lint Fortran | |
-| `flang` | Typecheck Fortran | |
+| `flang` | Typecheck Fortran | `windows_x86_64`, `windows_arm64` |
 | `swift_format` | Format Swift | |
 | `swift_lint`, `swiftlint` | Lint Swift | |
 | `swiftc` | Typecheck Swift | |
@@ -117,7 +121,8 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 - `clippy` turns warnings into errors. Tests skip some lints, such as `unwrap_used`.
 - `#[allow]` is a finding. Use `#[expect(<lint>, reason = "...")]`.
-- A `clippy.toml` or `.clippy.toml` at the workspace root applies to every crate.
+- A crate uses the nearest `clippy.toml` or `.clippy.toml`, in the folder of its root source file, such as `src/lib.rs`, or one above it. Your editor uses the same file. Files do not merge, and `.clippy.toml` wins in a folder with both. Test targets use only the file at the workspace root.
+- To give one target another file, set `clippy_config` on it.
 - `unsafe` code is a finding. Set `allow_unsafe_code = True` on the target that needs it, and write a `// SAFETY:` comment on each `unsafe` block. It can't be combined with `lint_config`.
 
 ### Go
@@ -192,10 +197,10 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `ormolu` | Format Haskell | |
 | `hlint` | Lint Haskell | |
 | `weeder` | Lint Haskell for unused code | `windows_arm64` |
-| `ghc` | Typecheck Haskell | |
+| `ghc` | Typecheck Haskell | `windows_arm64` |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml | |
+| `ocaml` | Typecheck OCaml | `windows_x86_64`, `windows_arm64` |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
@@ -253,7 +258,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `biome` | Format and lint JavaScript, TypeScript, JSON | |
-| `eslint` | Lint Astro, JavaScript, MDX, Svelte, TSX, TypeScript, Vue | |
+| `eslint` | Lint Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
 | `tsc` | Typecheck Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
 | `prettier` | Format Astro, CSS, SCSS, Less, HTML, Svelte, Vue, GraphQL, JSON5 | |
 | `stylelint` | Lint CSS, SCSS, Less | |
@@ -266,7 +271,8 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | Tool | Checks | Not on |
 | --- | --- | --- |
 | `tombi` | Format and lint TOML | |
-| `taplo` | Format, lint and typecheck TOML. Typecheck [validates against a JSON schema](#toml-schemas-with-taplo) | |
+| `schema_check` | [Check JSON, YAML and TOML against the schema a file names](#json-yaml-and-toml-schemas) | |
+| `taplo` | Format and lint TOML | |
 | `yamlfmt` | Format YAML, Ansible, Kubernetes manifests, GitHub workflows | |
 | `yamllint` | Lint YAML | |
 | `xml_check` | Check XML is well-formed | |
@@ -298,7 +304,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `pkl` | Format and typecheck Pkl | |
 | `pkl_lsp` | Lint Pkl | |
 | `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet | |
-| `redocly` | Lint OpenAPI and AsyncAPI | |
+| `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
 | `ast_grep` | Flag lint suppression comments such as `# noqa` and `eslint-disable` in CSS, JavaScript, JSON, Python, Ruby and TypeScript. Off by default. See [Block lint suppression comments](../../ast-grep.md) | |
@@ -309,26 +315,68 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 `typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes text but does not rename files.
 
-### TOML schemas with taplo
+### JSON, YAML and TOML schemas
 
-`taplo` never downloads the schema that a remote `#:schema` line names. Check in a copy and bind it to the URL:
+`dx typecheck` checks a file against the JSON Schema it names. A file that names none is not checked.
+
+| File | How it names a schema |
+| --- | --- |
+| `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object |
+| `*.yaml`, `*.yml` | `# yaml-language-server: $schema=./service.schema.json` above the document, or a top-level `$schema` key |
+| `*.toml` | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"` key |
+
+Files under the `templates/` directory of a Helm chart are not checked, because they are not YAML until Helm renders them.
+
+A file that names a schema by a web address gets a warning, because dx downloads no schema.
+
+The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target when they are in the same package:
 
 ```starlark
-load("@rules_dx//core:defs.bzl", "json_schema", "json_schemas")
+load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
 
-json_schema(
-    name = "security_schema",
-    src = "security.schema.json",
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
+json_library(
+    name = "json_files",
+    srcs = ["service.json"],
+    schemas = ["service.schema.json"],
 )
 
-json_schemas(
-    name = "json_schemas",
-    schemas = [":security_schema"],
+toml_library(
+    name = "toml_files",
+    srcs = ["service.toml"],
+    schemas = ["service.schema.json"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["service.yaml"],
+    schemas = ["service.schema.json"],
 )
 ```
 
-List `:json_schemas` in the `aspect_hints` of the target that owns the TOML file. Without a copy, `dx typecheck` warns with `taplo/schema-offline` and does not validate the file.
+`ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.json` and `*.jsonc` files in their `srcs`.
+
+`dx generate` lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
+
+| Rule | Fix |
+| --- | --- |
+| `schema_check/schema-mismatch` | Change the file so it follows the schema. |
+| `schema_check/schema-missing` | Add the file to `schemas`, or correct the path. |
+| `schema_check/schema-remote` | dx downloads no schema. Save a copy next to the file, name it with the line the finding shows, and add it to `schemas`. |
+| `schema_check/schema-invalid` | Correct the schema, which is not a usable JSON Schema. |
+| `schema_check/schema-unread` | Name one schema, written exactly as the table above shows. |
+| `schema_check/syntax` | Correct the syntax of the file. |
+
+A schema that names a JSON Schema draft in `$schema` is checked against that draft.
+
+A schema without `$schema` is read as draft 2019-09. Name draft 2020-12 to use `prefixItems` or `$dynamicRef`, and draft 4 to use `exclusiveMinimum: true`.
+
+Every `format` that the draft defines is checked, and so are `semver` and `semver-requirement`.
+
+To turn the check off for one target, give it the tag `no-typecheck`. For one language, set this in `MODULE.bazel`:
+
+```starlark
+dx.tools(language = "json", typecheck = [])
+```
 
 ### Dockerfiles
 
@@ -343,6 +391,10 @@ The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` 
 ### Kubernetes
 
 The Kubernetes tools run on charts and on YAML files with top-level `apiVersion` and `kind` keys. `kubeconform` runs with `-strict`, so duplicate keys fail.
+
+Manifests and rendered charts are checked against schemas once the target names a `kubernetes_schemas` target in `aspect_hints`. Without one, `helm` still lints and renders the chart, and `dx lint` prints which files `kubeconform` skipped.
+
+`helm` and `trivy_config` check chart files only in a `helm_library`. In any other target `dx lint` prints which chart files they skipped.
 
 ### Terraform modules
 
@@ -401,5 +453,7 @@ flatbuffers_conform_test(
 | `tinymist` | Lint Typst | |
 | `latexindent` | Format LaTeX | |
 | `chktex` | Lint LaTeX | |
+
+`vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. In any other target `dx lint` prints which files it skipped.
 
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO`, placeholders and filler words.

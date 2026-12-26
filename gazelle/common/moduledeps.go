@@ -43,13 +43,23 @@ func ModuleRepos(repoRoot string) map[string]bool {
 func readModuleRepos(repoRoot string) map[string]bool {
 	repos := map[string]bool{}
 	for _, call := range moduleCalls(repoRoot) {
-		if fn, ok := call.X.(*build.Ident); !ok || fn.Name != "use_repo" || hasStarStar(call) || len(call.List) == 0 {
+		if fn, ok := call.X.(*build.Ident); !ok || fn.Name != "use_repo" || len(call.List) == 0 {
 			continue
 		}
 		for _, arg := range call.List[1:] {
 			if assign, ok := arg.(*build.AssignExpr); ok {
 				if lhs, lhsOK := assign.LHS.(*build.Ident); lhsOK {
 					repos[lhs.Name] = true
+				}
+				continue
+			}
+			if unpacked, ok := arg.(*build.UnaryExpr); ok && unpacked.Op == "**" {
+				if dict, dictOK := unpacked.X.(*build.DictExpr); dictOK {
+					for _, entry := range dict.List {
+						if name, nameOK := stringValue(entry.Key); nameOK {
+							repos[name] = true
+						}
+					}
 				}
 				continue
 			}

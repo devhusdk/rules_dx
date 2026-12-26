@@ -138,7 +138,7 @@ fn failed_build_preserves_code_and_reports_outcomes() {
         .collect();
     assert_eq!(failed.len(), 1, "{out}");
     assert_eq!(failed[0]["cause"], serde_json::json!("bazel"), "{out}");
-    assert_eq!(failed[0]["status"], serde_json::json!(4i32), "{out}");
+    assert_eq!(failed[0]["exit_code"], serde_json::json!(4i32), "{out}");
     assert_eq!(failed[0]["phase"], serde_json::json!("execute"), "{out}");
     let finished = event(&events, "command_finished");
     assert_eq!(finished["exit_code"], serde_json::json!(4i32));
@@ -162,7 +162,7 @@ fn label_pattern_without_tests_reports_no_tests() {
     );
     let statuses: Vec<&serde_json::Value> = errors_with_code(&events, "no_tests")
         .into_iter()
-        .map(|error| &error["status"])
+        .map(|error| &error["exit_code"])
         .collect();
     assert_eq!(statuses, [&serde_json::json!(4i32)], "{out}");
     assert_eq!(
@@ -231,7 +231,7 @@ fn failing_tests_emit_tests_failed_with_counts() {
         "{out}"
     );
     assert_eq!(errors[0]["cause"], serde_json::json!("test"), "{out}");
-    assert_eq!(errors[0]["status"], serde_json::json!(3i32), "{out}");
+    assert_eq!(errors[0]["exit_code"], serde_json::json!(3i32), "{out}");
     assert_eq!(errors[0]["phase"], serde_json::json!("execute"), "{out}");
     assert_eq!(
         errors[0]["message"],
@@ -338,7 +338,7 @@ fn flaky_target_with_real_failure_counts_one_failure() {
 fn final_failures(outcomes: &[&serde_json::Value]) -> usize {
     outcomes
         .iter()
-        .filter(|outcome| outcome["outcome"] == "failed" && outcome.get("final").is_none())
+        .filter(|outcome| outcome["status"] == "failed" && outcome.get("final").is_none())
         .count()
 }
 
@@ -409,7 +409,7 @@ fn exit_three_without_failed_results_keeps_bazel_failed() {
     let failed = errors_with_code(&events, "bazel_failed");
     assert_eq!(failed.len(), 1, "{out}");
     assert_eq!(failed[0]["cause"], serde_json::json!("bazel"), "{out}");
-    assert_eq!(failed[0]["status"], serde_json::json!(3i32), "{out}");
+    assert_eq!(failed[0]["exit_code"], serde_json::json!(3i32), "{out}");
     assert_eq!(
         event(&events, "command_finished")["tests"],
         serde_json::json!({"passed": 1i32, "failed": 0i32, "cached": 0i32, "no_cases": 0i32, "skipped": 0i32})

@@ -1,6 +1,7 @@
-load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
-
 # dx: written once, yours to edit
+
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library")
 
 javascript_library(
     name = "package_json",
@@ -25,4 +26,29 @@ javascript_binary(
     name = "main_bin",
     data = [":main"],
     main = "main.js",
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["AGENTS.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "REPO.bazel",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/dx-update.yml",
+    ],
+    visibility = ["//visibility:public"],
 )

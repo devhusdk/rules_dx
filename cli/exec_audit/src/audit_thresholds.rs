@@ -37,10 +37,3 @@ pub(crate) fn meets_audit_threshold(level: &str, fail_on: Threshold) -> bool {
     let severity = severity_for_level(level);
     dx_output::meets_threshold(severity, fail_on)
 }
-
-pub(crate) fn coverage_detail(base: String, uncovered: &[&str]) -> String {
-    if uncovered.is_empty() {
-        return base;
-    }
-    format!("{base}; no advisory coverage for {}", uncovered.join(", "))
-}

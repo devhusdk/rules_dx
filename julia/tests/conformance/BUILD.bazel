@@ -1,8 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_julia//julia:defs.bzl", upstream_julia_library = "julia_library")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -56,7 +57,6 @@ julia_binary(
 
 julia_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.jl"],
     tags = ["manual"],
     deps = [":Greet"],
@@ -64,10 +64,15 @@ julia_test(
 
 julia_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.jl"],
     tags = ["manual"],
     deps = [":Greet"],
+)
+
+julia_test(
+    name = "empty_subject_test",
+    srcs = ["empty_test.jl"],
+    tags = ["manual"],
 )
 
 dx_conformance_suite(
@@ -77,6 +82,7 @@ dx_conformance_suite(
     covered_source = "Greet.jl",
     cross_runfile = "julia",
     cross_runfile_platforms = EMULATED_BY,
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing case",
     failing_pattern = "{case}: Test Failed",
@@ -87,7 +93,7 @@ dx_conformance_suite(
     },
     lang = "julia",
     lock = {
-        "binary": "//julia/tests/conformance/lock:lock_hello",
+        "binary": "//julia/tests/conformance/lock:lock_hello_bin",
         "ecosystem": "julia",
         "expected": "hello lock",
         "lockfile": "//julia/tests/fixtures/julia_app/third_party:Manifest.toml",
@@ -110,6 +116,34 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": [],
+            "lint": [
+                "julia",
+                "text",
+            ],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "Greet",
+        "hello",
+        "pass_subject_test",
+    ]
+]
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "julia",
+    line = 5,
+    rule = "jet/MethodError",
+    source = "lock_type_dirty/LockTypeDirty.jl",
+    target = ":LockTypeDirty.typecheck",
 )
 
 real_source_target(

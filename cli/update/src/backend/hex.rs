@@ -12,7 +12,7 @@ fn with_refresh(
     tail: &[&str],
 ) -> Result<StagedRun, BackendError> {
     let dir = workspace.join(&set.dir);
-    let mut argv = resolver_run_argv(head, resolver(set)?, &dir.to_string_lossy());
+    let mut argv = resolver_run_argv(head, &resolver(workspace, set)?, &dir.to_string_lossy());
     argv.extend(tail.iter().map(|arg| (*arg).to_owned()));
     Ok(StagedRun {
         refresh: vec![Run {
@@ -32,7 +32,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     let rebar = is_rebar(set)?;
-    request.unfrozen()?;
     if rebar {
         let args = match *selection {
             Selection::Full => vec!["upgrade".to_owned(), "--all".to_owned()],

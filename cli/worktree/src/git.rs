@@ -445,10 +445,7 @@ fn dx_rendered(line: &str) -> bool {
         return false;
     };
     let path = Path::new(entry.trim_end_matches('/'));
-    !entry.contains(" -> ")
-        && path.starts_with(state::DX_DIR)
-        && path != Path::new(state::DX_DIR)
-        && !path.starts_with(state::KEPT_DIR)
+    !entry.contains(" -> ") && path.starts_with(state::DX_DIR) && path != Path::new(state::DX_DIR)
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {

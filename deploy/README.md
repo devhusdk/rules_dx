@@ -78,9 +78,9 @@ of a deploy target publishes only with `DX_DEPLOY_LIVE=1`.
 ## Attributes every rule takes
 
 `size_budget` is optional, such as `25MB`. Use a decimal `B`, `KB`, `MB` or
-`GB` amount. Every `*_deploy` macro takes it except `homebrew_tap_deploy` and
-`linux_package_deploy`. The build fails when the published files together are
-larger, and prints both sizes in bytes. Empty means no budget.
+`GB` amount. Every `*_deploy` macro takes it except `homebrew_tap_deploy`. The
+build fails when the published files together are larger, and prints both sizes
+in bytes. Leave it out for no budget.
 
 `sbom` is optional. It is a [`sbom`](#sbom) target, and every `*_deploy` macro
 takes it. `dx deploy` prints `SBOM of <label>: <file> <n> packages`.
@@ -1257,6 +1257,15 @@ takes one of its `platforms`. The macro also makes:
 - `<name>_load`: loads the image into a local container runtime when you
   `dx run` it. With several platforms it loads the first one.
 - `<name>_binary`: the binary built for Linux.
+- `<image>_quality.format`, `<image>_quality.lint` and
+  `<image>_quality.typecheck`: the checks of each image. `<image>` is `<name>`
+  with one platform, and `<name>_image_<arch>`, such as `<name>_image_amd64`,
+  with several.
+
+These names are reserved. If your `BUILD` file already has a target with one of
+them, Bazel stops with an error that the name is already used. Rename your
+target, or turn that check off with the tag `no-format`, `no-lint` or
+`no-typecheck`.
 
 The build fails when the image has no ELF interpreter or shared library that
 the program it starts needs, and names the missing file:
@@ -1269,6 +1278,49 @@ Pick a base that has these files, or link the binary statically.
 
 The build also fails when that program is built for another architecture than
 the image. Libraries the program opens by name while it runs are not checked.
+
+To leave glibc out of the image of a `rust_binary`, build the binary for musl.
+It links statically, and the image uses the `static` base. Such a binary is for
+one architecture, so write one binary and one image per architecture. Combine
+the images with `oci_image_index`, from the `rules_oci` module:
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "oci_image_from_binary")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+load("@rules_oci//oci:defs.bzl", "oci_image_index")
+
+rust_binary(
+    name = "hello_x86_64",
+    srcs = ["hello.rs"],
+    platforms = ["@rules_dx//tools/platforms:linux_x86_64_musl"],
+)
+
+rust_binary(
+    name = "hello_arm64",
+    srcs = ["hello.rs"],
+    platforms = ["@rules_dx//tools/platforms:linux_arm64_musl"],
+)
+
+oci_image_from_binary(
+    name = "image_x86_64",
+    binary = ":hello_x86_64",
+    platforms = ["linux_x86_64"],
+)
+
+oci_image_from_binary(
+    name = "image_arm64",
+    binary = ":hello_arm64",
+    platforms = ["linux_arm64"],
+)
+
+oci_image_index(
+    name = "image",
+    images = [
+        ":image_arm64",
+        ":image_x86_64",
+    ],
+)
+```
 
 The binary and its runfiles go in one layer under `/app`. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
@@ -1338,10 +1390,11 @@ oci_deploy(
 - `scan`: `off`, `warn` or `fail`. Defaults to `fail`. Scans the staged
   image for vulnerabilities with `trivy`. See below.
 - `scan_severity`: the lowest severity the scan reports: `LOW`, `MEDIUM`,
-  `HIGH` or `CRITICAL`. Defaults to `HIGH`.
+  `HIGH` or `CRITICAL`. Defaults to `HIGH`. It is an error with
+  `scan = "off"`.
 - `sign`: `auto`, `off` or `required`. Defaults to `auto`. See below.
 
-The scan runs `trivy`, from `DX_TRIVY` or else `PATH`, offline against a
+The scan runs `trivy`, from `DX_TRIVY_BIN` or else `PATH`, offline against a
 pinned database. Findings that an exception in the workspace `security.toml`
 covers are left out. With `warn`, the run prints the findings. With `fail`,
 findings or a scan error make the run exit 1.
@@ -1411,12 +1464,15 @@ octopus_deploy(
     channel = "Default",
     deploy_to = ["Production"],
     project = "octopus_demo",
+    registry_url = "https://octopus.example.com",
     srcs = ":octopus_demo_package",
 )
 ```
 
 - `srcs`: required. One `.tar.gz` named `<package>.<version>.tar.gz`.
 - `project`: required. The Octopus project.
+- `registry_url`: required. The server, an https URL. `OCTOPUS_URL` overrides
+  it.
 - `package`: the Octopus package id. Defaults to `name`.
 - `channel`: defaults to `Default`.
 - `version`: empty by default, which takes the version from the archive file
@@ -1424,8 +1480,6 @@ octopus_deploy(
 - `deploy_to`: the environments to deploy the release to. Defaults to `[]`.
 - `space`: empty by default, which means the default space. `OCTOPUS_SPACE`
   overrides it.
-- `registry_url`: the server, an https URL. Defaults to
-  `https://octopus.example.invalid`. `OCTOPUS_URL` overrides it.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Check it first. This needs no credentials and pushes nothing:
@@ -1442,13 +1496,11 @@ sends nothing.
 Before you publish, you need:
 
 - An Octopus API key for `OCTOPUS_API_TOKEN`.
-- The server URL in `OCTOPUS_URL`, unless `registry_url` already names it.
 
 Publish:
 
 ```sh
 OCTOPUS_PUBLISH_APPROVED=1 OCTOPUS_API_TOKEN=... \
-OCTOPUS_URL=https://octopus.example.com \
 dx deploy --apply //pkg:octopus_demo
 ```
 
@@ -1476,7 +1528,6 @@ deployment step.
 A live run refuses, with exit code 1, when:
 
 - The version is `0.0.0` or `0.0.0-dryrun`.
-- The server is the default `registry_url` and `OCTOPUS_URL` is not set.
 - The server URL is not https, or holds a user or password.
 - `OCTOPUS_API_TOKEN` is missing.
 - `OCTOPUS_PUBLISH_APPROVED=1` is missing.
@@ -1518,7 +1569,8 @@ pypi_deploy(
 - `api_package`: the import name the API check reads. Defaults to the
   distribution name.
 - `api_src`: the workspace-relative source directory the API check reads at
-  the git tag. `api_baseline = "git"` needs it.
+  the git tag. `api_baseline = "git"` needs it. `api_src` and `api_package`
+  are an error with `api_compat = "off"`.
 
 Project names are PEP 503 normalized: lowercased, with each run of `.`, `_`
 or `-` replaced by one `-`.
@@ -1711,7 +1763,7 @@ The build fails if the stripped binary and the debug file differ in build-id
 or arch.
 
 - `binary`: required. The Linux `cc_binary`.
-- `target_compatible_with`: defaults to Linux only.
+- `target_compatible_with`: more constraints. The target always needs Linux.
 - Bazel's common attributes, such as `tags` and `visibility`.
 
 Look up an address with `llvm-symbolizer`:
@@ -1752,7 +1804,7 @@ The build fails if the bundle has no DWARF file, or if its UUID or arch
 differ from the binary.
 
 - `binary`: required. The macOS `cc_binary`.
-- `target_compatible_with`: defaults to macOS only.
+- `target_compatible_with`: more constraints. The target always needs macOS.
 - Bazel's common attributes, such as `tags` and `visibility`.
 
 Look up an address in the bundle with `llvm-symbolizer`:
@@ -1792,7 +1844,7 @@ The build fails if the PDB is not a PDB, or if its GUID, age or machine
 differ from the binary.
 
 - `binary`: required. The Windows `cc_binary`.
-- `target_compatible_with`: defaults to Windows only.
+- `target_compatible_with`: more constraints. The target always needs Windows.
 - Bazel's common attributes, such as `tags` and `visibility`.
 
 Look up an address, a relative virtual address, with `llvm-symbolizer`:
@@ -1836,10 +1888,11 @@ on, and the packages of each lock file you name.
 - `artifact`: required. The one file you ship.
 - `package_name`: the name of the described package and of the file. Defaults
   to `name`.
-- `npm_lock`: a `package-lock.json`.
 - `go_mod`: a `go.mod`.
 - `maven_lock`: a Maven lock file.
 - `pip_lock`: a Python lock file.
+- `pnpm_lock`: a `pnpm-lock.yaml`. Any other file name is an error. Each package
+  is listed with its version, checksum and npm package URL.
 - `supplier`: who ships the package. Defaults to `rules_dx`, so set it to your
   own organization.
 
@@ -1882,10 +1935,11 @@ opam_deploy(
 )
 ```
 
-- `package`: required. Letters, digits, `_`, `+` and `-`.
 - `version`: required. Letters, digits, `.`, `_`, `+`, `~` and `-`.
 - `opam_file`: required. A file named `opam`. A `name:` or `version:` field
   in it must equal `package` and `version`.
+- `package`: the package name. Defaults to `name`. Letters, digits, `_`, `+`
+  and `-`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Check it first. This needs no credentials and contacts nothing:
@@ -2003,7 +2057,8 @@ the breaking changes.
   `warn`, they are only printed.
 - `api_baseline`: `registry` or `git`. Defaults to `registry`. `registry`
   reads the highest published version below the new one from the registry.
-  `git` uses the highest `v*` tag below the new version.
+  `git` uses the highest `v*` tag below the new version. It is an error with
+  `api_compat = "off"`.
 
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.

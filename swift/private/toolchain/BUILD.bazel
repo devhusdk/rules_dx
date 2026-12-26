@@ -9,7 +9,6 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "archives.bzl",
-    "extensions.bzl",
     "repos.bzl",
     "toolchain.bzl",
 ])
@@ -21,7 +20,7 @@ toolchain_type(name = "sdk_toolchain_type")
 [
     toolchain(
         name = "%s_%s" % (prefix, arch),
-        exec_compatible_with = ["@platforms//os:osx"],
+        exec_compatible_with = ["@platforms//os:macos"],
         target_compatible_with = apple_constraints(arch),
         toolchain = "@rules_swift//swift/toolchains:" + toolchain_name,
         toolchain_type = toolchain_type_name,
@@ -32,6 +31,11 @@ toolchain_type(name = "sdk_toolchain_type")
     ]
     for arch in APPLE_PLATFORMS
 ]
+
+alias(
+    name = "apple_tools",
+    actual = "@dx_swift_toolchain_impl//:swift_apple_tools",
+)
 
 filegroup(
     name = "runtime_libs",

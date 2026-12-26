@@ -11,6 +11,7 @@ where
 }
 
 #[cfg(all(test, not(unix)))]
-fn windows_only_helper() {}
+#[test]
+fn windows_only() {}
 
 fn main() {}

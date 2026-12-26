@@ -1,0 +1,10 @@
+load("@rules_dx//core:defs.bzl", "cue_library")
+
+BASE = ["a.cue"]
+
+SRCS = BASE + ["b.cue"]
+
+cue_library(
+    name = "own",
+    srcs = SRCS,
+)

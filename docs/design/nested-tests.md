@@ -42,10 +42,10 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## Remote cache
 
-- `remote.bazelrc` holds `--remote_cache` and `--credential_helper`. setup-bazel writes it in CI.
-- The harness rc comes after it, so a nested build only reads the remote cache and builds locally when the cache fails. Only the `e2e` consumer tests in `//tools/ci` upload, because they build the real consumer.
+- `remote.bazelrc` holds `--remote_cache` and `--credential_helper`. setup-bazel writes it in CI, and `dx` on your Linux or macOS machine. `dx` leaves it without a remote cache when only an environment variable or your own rc holds the key, because a test sees neither.
+- The harness rc comes after it, so a nested build only reads the remote cache and builds locally when the cache fails. Only the `e2e` consumer tests in `//tools/ci` upload, because they build the real consumer, and only in CI, where `remote.bazelrc` also holds `--remote_upload_local_results`.
 - `remote.bazelrc` is no input of the test. A read-only cache cannot change a result, so CI and local runs share test cache keys.
-- The credential helper reads the key from a file next to it. No key reaches the rc, the test environment, the logs or the build events.
+- The credential helper reads the key from a file. No key reaches the rc, the test environment, the logs or the build events.
 - With a remote cache the server starts with `--experimental_remote_repo_contents_cache`, so it takes the external repositories that the outer CI builds uploaded.
 - The repo contents cache key must be the same in the outer and the nested Bazel, or the nested server fetches every repository again. The key holds each flag that changes Starlark semantics and each `--repo_env` value that the repository rule declares. An `--incompatible_*` flag that changes Starlark semantics therefore goes in the preset, not in the root `.bazelrc`, and a nested command passes no such flag, `--nocheck_bzl_visibility` included.
 
@@ -72,5 +72,6 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds, set `timeout = "long"` or be `enormous`.
 - Their consumer gets the `dx` that the outer build compiled as its `dx_prebuilt` asset, so the nested build never compiles `dx`.
+- `e2e_prebuilt_test` also gets the tools of a version release that its `dx check` runs, `E2E_RELEASE_TOOLS` in `tools/ci/BUILD.bazel`, as assets. Every other tool source in its `rules_dx` is a placeholder, so a tool that the check compiles fails the test.
 - The `file://` URL of an asset is the real path of the file outside the test sandbox, so it is the same on every run.
 - `e2e_upgrade_test` analyses the source `@rules_dx//cli/cli:dx` in a bare consumer with `bazel build --nobuild`. That catches the fetch, analysis and repository mapping errors of a consumer without release pins.

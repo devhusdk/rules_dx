@@ -1,0 +1,11 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "both",
+    srcs = ["src/lib.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@dx_crates//rand-0.8.5",
+        "@dx_crates//rand-0.9.1",
+    ],
+)

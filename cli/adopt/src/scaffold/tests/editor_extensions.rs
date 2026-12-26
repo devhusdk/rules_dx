@@ -2,9 +2,10 @@ use super::all_families;
 use crate::scaffold::editor::EditorTools;
 use crate::scaffold::editor::GOPLS;
 use crate::scaffold::editor::editor_settings_value;
-use crate::scaffold::plan::plan_init_files_at;
 use crate::scaffold::plan::plan_init_files_full;
+use crate::scaffold::plan::{Deployments, plan_init_files_at};
 use crate::scaffold::workflow::CiProvider;
+use dx_module_bazel::RULES_DX;
 use serde_json::{Value, from_str, json};
 use std::fs;
 
@@ -12,6 +13,7 @@ use std::fs;
 fn init_scaffold_covers_admitted_editors() {
     let files = plan_init_files_full(
         "demo",
+        RULES_DX,
         "main",
         &all_families(),
         &EditorTools::default(),
@@ -62,7 +64,8 @@ fn recommendations(files: &[(&str, &str)]) -> Vec<String> {
         fs::create_dir_all(dest.parent().expect("parent")).expect("dir");
         fs::write(dest, text).expect("file");
     }
-    let plan = plan_init_files_at(&root, "demo", None).expect("init plans");
+    let plan =
+        plan_init_files_at(&root, "demo", None, Deployments::InBuildFiles).expect("init plans");
     let extensions = plan
         .iter()
         .find(|file| file.path == ".vscode/extensions.json")

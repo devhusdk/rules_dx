@@ -3,7 +3,7 @@
 load("@llvm//constraints/windows/abi:abis.bzl", "WINDOWS_ABIS", "WINDOWS_MINGW_COMPATIBLE_ABIS")
 load("@llvm//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS", "WINDOWS_TARGETS")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
-load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "cc_hub", "cc_hub_bootstrap", "cc_hub_bootstrap_entries", "cc_hub_entries", "cc_hub_files", "cc_hub_names")
+load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "cc_hub", "cc_hub_bootstrap", "cc_hub_bootstrap_entries", "cc_hub_entries", "cc_hub_names")
 load("//cc/private/toolchain/msvc:repos.bzl", "cell_name")
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
@@ -24,6 +24,10 @@ _FIRST = [
     "msvc_unsupported",
     "llvm_fuzzer_macos_arm64",
     "llvm_fuzzer_macos_x86_64",
+    "llvm_pinned_macos_arm64_to_arm64",
+    "llvm_pinned_macos_arm64_to_x86_64",
+    "llvm_pinned_macos_x86_64_to_arm64",
+    "llvm_pinned_macos_x86_64_to_x86_64",
 ]
 
 _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
@@ -48,6 +52,7 @@ _SELECTIONS = {
     "default": [],
     "fuzzer": [str(Label("@llvm//config:fuzzer_enabled"))],
     "gcc": [str(Label("//cc:gcc_selected"))],
+    "macos_llvm": [str(Label("//cc/private/toolchain:macos_llvm_on"))],
     "msvc": [str(Label("//cc:msvc_selected"))],
 }
 
@@ -88,7 +93,7 @@ def _expected(selection, os, cpu, target):
         if os == "windows" and target.os == "windows":
             return "@dx_msvc//:" + cell_name(_MSVC_CPU[cpu], _MSVC_CPU[target.cpu])
         return "//cc/private/toolchain/msvc:unsupported"
-    if target.variant in APPLE_PLATFORMS and os == "macos" and not (selection == "fuzzer" and same):
+    if target.variant in APPLE_PLATFORMS and os == "macos" and not (selection == "fuzzer" and same) and not (selection == "macos_llvm" and target.os == "macos" and (target.os, target.cpu) in SUPPORTED_TARGETS):
         return "@apple_support//toolchain"
     if target.variant == "msvc":
         return "//cc/private/toolchain/clang_cl:%s_%s_cc_toolchain" % (os, cpu)
@@ -155,7 +160,7 @@ def cc_hub_tests(name, size):
             expect_equal("sorted names are the registration order", sorted(hub_names), hub_names),
             expect_equal("names are unique", len({n: True for n in hub_names}), len(hub_names)),
             expect_equal("hub names end with the toolchain name", [n.partition("_")[2] for n in hub_names], names),
-            expect_equal("gcc, msvc and the fuzzer come first, the musl guard before gcc and each other guard last", names[:len(_FIRST)], _FIRST),
+            expect_equal("gcc, msvc, the fuzzer and the pinned macOS toolchains come first, the musl guard before gcc and each other guard last", names[:len(_FIRST)], _FIRST),
             expect_true("xcode before clang-cl before llvm", _first(rest, "xcode_") < _first(rest, "clang_cl_") and _first(rest, "clang_cl_") < _first(rest, "llvm_")),
             expect_equal("registered llvm toolchains select stage0 only", _stages(entries), [_STAGE0]),
             expect_true("some registered toolchains target the msvc abi", len(_msvc_abi_targets(entries)) > 0),
@@ -177,14 +182,5 @@ def cc_hub_tests(name, size):
             expect_equal("bootstrap msvc toolchains constrain the target abi", _msvc_abi_constrained(bootstrap), _msvc_abi_targets(bootstrap)),
             expect_equal("no bootstrap toolchain needs a config_setting for the msvc abi", _msvc_abi_settings(bootstrap), []),
             expect_equal("every bootstrap toolchain is gated on toolchains_on", [e.name for e in bootstrap if str(Label("//config:toolchains_on")) not in e.target_settings], []),
-        ],
-    )
-    starlark_test(
-        name = name + "_off",
-        size = size,
-        mode = "load",
-        checks = [
-            expect_equal("off writes both packages without a toolchain", cc_hub_files("off"), {"BUILD.bazel": "", "bootstrap/BUILD.bazel": ""}),
-            expect_equal("unset writes every toolchain", cc_hub_files(None), {"BUILD.bazel": cc_hub(), "bootstrap/BUILD.bazel": cc_hub_bootstrap()}),
         ],
     )

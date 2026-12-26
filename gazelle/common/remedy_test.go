@@ -1,6 +1,7 @@
 package common
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -130,6 +131,11 @@ func TestCheckClaimsRemedyUsesPackageBuildFile(t *testing.T) {
 	wantOther := `target name "demo" is claimed by generated k(src) and existing filegroup; rename one of the sources that generate it`
 	if err := CheckClaims(rule.EmptyFile("/ws/app/BUILD.bazel", "app"), other, claimants); err == nil || err.Error() != wantOther {
 		t.Errorf("CheckClaims generated =\n%v\nwant\n%s", err, wantOther)
+	}
+	other[0].SetAttr("srcs", []string{"demo.txt"})
+	wantFile := strings.Replace(wantOther, "existing filegroup", "existing filegroup(demo.txt)", 1)
+	if err := CheckClaims(nil, other, claimants); err == nil || err.Error() != wantFile {
+		t.Errorf("CheckClaims generated from one file =\n%v\nwant\n%s", err, wantFile)
 	}
 }
 

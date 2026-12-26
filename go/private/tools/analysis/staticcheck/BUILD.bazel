@@ -30,7 +30,6 @@ go_library(
 
 go_test(
     name = "staticcheck_test",
-    size = "small",
     srcs = ["checks_test.go"],
     data = ["//core/quality/configs/staticcheck:config.conf"],
     embed = [":staticcheck"],

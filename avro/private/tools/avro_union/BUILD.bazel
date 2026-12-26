@@ -22,7 +22,6 @@ java_binary(
 
 java_test(
     name = "AvroUnionTest",
-    size = "small",
     srcs = ["tests/dx/avro/tools/AvroUnionTest.java"],
     main_class = "dx.avro.tools.AvroUnionTest",
     test_class = "dx.avro.tools.AvroUnionTest",

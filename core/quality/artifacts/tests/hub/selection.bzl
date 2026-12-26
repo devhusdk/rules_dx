@@ -4,7 +4,7 @@ load("//core:cells.bzl", "unsupported")
 load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET", "UNSUPPORTED_TOOLS")
-load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "platform_repeat_message", "resolved_entries", "unsupported_platforms")
+load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries", "unsupported_platforms")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
@@ -98,7 +98,6 @@ def _unit_checks():
         expect_equal("no windows_x86_64 means no windows_arm64 fallback", "windows_arm64" in resolved_entries({"linux_x86_64": "dx_a"}), False),
         expect_equal("a native windows_arm64 artifact keeps its repository", resolved_entries(_NATIVE[_FIXTURE_TOOL])["windows_arm64"], "dx_hub_fixture_taplo_linux_arm64"),
         expect_contains("the sparse hub renders the windows_arm64 fallback branch", sparse_rendered, '":windows_arm64": "@dx_hub_fixture_taplo_windows_x86_64//:tool",'),
-        expect_equal("a repeated platform tag names both modules", platform_repeat_message("a 1", "b 2"), "dx_tools.platform may be declared at most once; declared by a 1, then again by b 2"),
         expect_equal("the released artifacts carry valid metadata", artifact_metadata_errors(_TOOL_ARTIFACTS), []),
         expect_equal("the released tool map is valid", artifact_map_errors(released), []),
         expect_equal("one repository cannot serve two platforms", artifact_map_errors({"taplo": {"linux_x86_64": "dx_a", "macos_arm64": "dx_a"}}), ["repository 'dx_a' is selected by both 'taplo/linux_x86_64' and 'taplo/macos_arm64'"]),

@@ -36,7 +36,7 @@ func TestModuleReposIncludes(t *testing.T) {
 	}
 	files := map[string]string{
 		"MODULE.bazel":             "ext = use_extension(\"@m//:e.bzl\", \"e\")\nuse_repo(ext, \"root_repo\", alias = \"real\")\ninclude(\"//tools:repos.MODULE.bazel\")\n",
-		"tools/repos.MODULE.bazel": "use_repo(ext, \"included_repo\")\n",
+		"tools/repos.MODULE.bazel": "use_repo(ext, \"included_repo\", **{\"dotted.alias\": \"real\"})\n",
 	}
 	for name, data := range files {
 		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), []byte(data), 0o644); err != nil {
@@ -44,7 +44,7 @@ func TestModuleReposIncludes(t *testing.T) {
 		}
 	}
 	repos := ModuleRepos(root)
-	for _, name := range []string{"root_repo", "alias", "included_repo"} {
+	for _, name := range []string{"root_repo", "alias", "included_repo", "dotted.alias"} {
 		if !repos[name] {
 			t.Errorf("ModuleRepos missing %q: %v", name, repos)
 		}

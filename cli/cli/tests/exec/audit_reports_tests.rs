@@ -116,6 +116,12 @@ fn write_demo_license(harness: &Harness, license: &str) {
         "[[package]]\nname = \"demo\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
     );
     harness.write_source("license.toml", &demo_inventory(license));
+    for name in ["all", "app", "demo", "distributed", "internal"] {
+        harness.query.stand_inputs(
+            &format!("//cc/private/tools/context:{name}"),
+            &["@cargo//:demo"],
+        );
+    }
 }
 
 type TextsOutcome<'case> = (&'case str, i32, Vec<String>, Vec<(String, String)>);
@@ -142,7 +148,7 @@ fn sarif_rules(sarif: &str) -> Vec<String> {
 
 fn demo_inventory(license: &str) -> String {
     format!(
-        "[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\n"
+        "[[inventory]]\npackage = \"demo\"\nfamily = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\n"
     )
 }
 
@@ -213,7 +219,7 @@ fn an_inventory_texts_entry_needs_a_pinned_https_url() {
             &AuditRunner::clean(),
             &|harness| {
                 write_demo_license(harness, "MIT");
-                let mut policy = "[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n".to_owned();
+                let mut policy = "[[inventory]]\npackage = \"demo\"\nfamily = \"cargo\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n".to_owned();
                 if let Some(entries) = texts.as_ref() {
                     policy = format!("{policy}texts = [{entries}]\n");
                 }
@@ -382,17 +388,17 @@ fn license_exceptions_only_approve_matching_current_findings() {
         ("MPL-2.0", "", 1i32),
         (
             "GPL-3.0-only",
-            "[[exception]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
+            "[[exception]]\npackage = \"demo\"\nfamily = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
             0i32,
         ),
         (
             "GPL-3.0-only",
-            "[[exception]]\npackage = \"other\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
+            "[[exception]]\npackage = \"other\"\nfamily = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
             1i32,
         ),
         (
             "GPL-3.0-only",
-            "[[exception]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2000-01-01\"\n",
+            "[[exception]]\npackage = \"demo\"\nfamily = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2000-01-01\"\n",
             1i32,
         ),
     ] {
@@ -405,7 +411,7 @@ fn license_exceptions_only_approve_matching_current_findings() {
             &AuditRunner::clean(),
             &|harness| {
                 write_demo_license(harness, license);
-                harness.write_source("license.toml", &format!("[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = [\"MPL-2.0\"]\n{exception}\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\ntext_present = true\n"));
+                harness.write_source("license.toml", &format!("[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = [\"MPL-2.0\"]\n{exception}\n[[inventory]]\npackage = \"demo\"\nfamily = \"cargo\"\nlicense = \"{license}\"\nversions = \"1.0.0\"\ntext_present = true\n"));
             },
         );
         assert_eq!(code, expected, "{license}: {out}{err}");
@@ -418,6 +424,9 @@ fn license_exceptions_only_approve_matching_current_findings() {
         ],
         &AuditRunner::clean(),
         &|harness| {
+            harness
+                .query
+                .stand_inputs("//cc/private/tools/context:demo", &["@cargo//:demo"]);
             harness.write_source(
                 &format!(
                     "cc/private/tools/context/{}",
@@ -446,7 +455,7 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
     harness.audit_today = Some(TEST_AUDIT_TODAY.to_owned());
     write_hubs(&harness);
     write_demo_license(&harness, "GPL-3.0-only");
-    let policy = "# keep this comment\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\n\n[[inventory]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\ntext_present = true\n";
+    let policy = "# keep this comment\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\n\n[[inventory]]\npackage = \"demo\"\nfamily = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\ntext_present = true\n";
     harness.write_source("license.toml", policy);
     let run = |extra: &[&str]| {
         let mut argv = vec![
@@ -474,7 +483,7 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
     assert_eq!(
         written,
         format!(
-            "{policy}\n[[exception]]\npackage = \"demo\"\nset = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"=1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n"
+            "{policy}\n[[exception]]\npackage = \"demo\"\nfamily = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"=1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n"
         )
     );
     let exceptions: Vec<(String, String, String, String)> =
@@ -485,7 +494,7 @@ fn license_accept_writes_an_exception_that_covers_the_finding() {
             .map(|exception| {
                 (
                     exception.package,
-                    exception.set,
+                    exception.family,
                     exception.license,
                     exception.versions,
                 )
@@ -935,7 +944,7 @@ fn audit_live_names_the_lockfile_each_finding_came_from() {
     );
     harness.write_source(
         "license.toml",
-        "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = []\n[[inventory]]\npackage = \"pnpmonly\"\nset = \"cargo\"\nlicense = \"AGPL-3.0-only\"\nversions = \"1.0.0\"\ntext_present = false\n[[inventory]]\npackage = \"yarnonly\"\nset = \"cargo\"\nlicense = \"AGPL-3.0-only\"\nversions = \"3.0.0\"\ntext_present = false\n",
+        "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\ndeny = [\"GPL-3.0-only\"]\nreview = []\n[[inventory]]\npackage = \"pnpmonly\"\nfamily = \"cargo\"\nlicense = \"AGPL-3.0-only\"\nversions = \"1.0.0\"\ntext_present = false\n[[inventory]]\npackage = \"yarnonly\"\nfamily = \"cargo\"\nlicense = \"AGPL-3.0-only\"\nversions = \"3.0.0\"\ntext_present = false\n",
     );
     write_advisory(&harness, "npm", &advisories);
     {
@@ -1121,6 +1130,10 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
         (
             vec![
                 "Running audit security for //third_party/go:go".to_owned(),
+                format!(
+                    "//third_party/go:go uses third_party/go/{} (set go) through //third_party/go:go",
+                    dx_ecosystems::Ecosystem::Go.lockfile()
+                ),
                 format!(
                     "third_party/go/{}: error: github.com/google/go-cmp@v0.6.0 vulnerable to GHSA-go-test-0001 (severity high; fixed in v0.7.0) [vuln/GHSA-go-test-0001]",
                     dx_ecosystems::Ecosystem::Go.manifest_name()
@@ -1427,14 +1440,6 @@ fn audit_partial_reports_are_not_authoritative() {
 fn audit_errors_stay_typed_with_stable_display() {
     use core::error::Error as _;
     use dx_exec_audit::AuditError;
-    assert_eq!(
-        AuditError::NoOwningSet {
-            scope: "cc/tests/fixtures/adopt_cpp/solo:solo".to_owned(),
-            sets: "cargo, go, npm".to_owned(),
-        }
-        .to_string(),
-        "no owning dependency set for \"cc/tests/fixtures/adopt_cpp/solo:solo\"; audited sets: cargo, go, npm"
-    );
     let read = AuditError::Read {
         rel: dx_ecosystems::Ecosystem::Npm.lockfiles()[0].clone(),
         error: io::Error::new(ErrorKind::NotFound, "boom"),

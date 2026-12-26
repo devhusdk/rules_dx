@@ -1,6 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_PLATFORM", "VIS_TOOLS_CLI_TEST")
 
@@ -14,8 +13,6 @@ rust_library(
         "src/runfiles.rs",
         "src/workspace.rs",
     ],
-    crate_name = "dx_path_resolve",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_PLATFORM + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/path_core:dx_path_core",
@@ -27,7 +24,6 @@ rust_library(
 
 rust_test(
     name = "dx_path_resolve_test",
-    size = "small",
     crate = ":dx_path_resolve",
     visibility = VIS_CLI_PLATFORM + [
         "//cli/launcher:__pkg__",
@@ -48,11 +44,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

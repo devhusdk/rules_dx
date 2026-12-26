@@ -176,7 +176,7 @@ impl EventLedger {
     }
 }
 
-fn key(id: &Id) -> Vec<u8> {
+pub(crate) fn key(id: &Id) -> Vec<u8> {
     let mut encoded = Vec::with_capacity(id.encoded_len());
     id.encode(&mut encoded);
     encoded

@@ -37,7 +37,6 @@ ruby_binary(
 
 ruby_test(
     name = "tool_test",
-    size = "small",
     srcs = ["tool_test.rb"],
     deps = [":genbinary"],
 )

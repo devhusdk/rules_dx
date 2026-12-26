@@ -70,6 +70,7 @@ pub(crate) const PATCHES: &[Module] = &[Module {
     opt_in: false,
     patches: &[Patch {
         file: "fix.patch",
+        runtimes: false,
         text: "Upstream: o/foo#1\n--- a/x\n+++ b/x\n",
     }],
 }];

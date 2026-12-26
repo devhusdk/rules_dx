@@ -1,6 +1,7 @@
 use dx_adopt::SourceTree;
 use dx_path::pattern::pattern_covers;
 
+use super::checks::CHECK_TAG;
 use super::{ResolveError, ResolvedScope, quote_set, rule_graph::is_pattern};
 use core::mem;
 
@@ -153,6 +154,10 @@ pub(super) fn with_tag(tag: &str, universe: &str) -> String {
     format!(r#"attr(tags, "[\[ ]{tag}[,\]]", {universe})"#)
 }
 
+pub(crate) fn without_checks(universe: &str) -> String {
+    format!("{universe} except {}", with_tag(CHECK_TAG, universe))
+}
+
 #[must_use]
 #[inline]
 pub fn tagged_query(
@@ -176,8 +181,9 @@ pub fn tagged_query(
 pub fn test_support_query(resolved: &ResolvedScope) -> Option<String> {
     let (wildcards, named) = query_wildcards_and_named(resolved);
     let support = format!(
-        "let s = {} in ((attr(testonly, 1, $s) except tests($s)) except kind(\"^test_suite rule$\", $s))",
-        wildcards?
+        "let s = {} in ((attr(testonly, 1, $s) except tests($s)) except kind(\"^test_suite rule$\", $s) except {})",
+        wildcards?,
+        with_tag(CHECK_TAG, "$s")
     );
     Some(match named {
         Some(set) => format!("({support} except {set})"),

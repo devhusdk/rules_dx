@@ -1,3 +1,5 @@
 using Greet: greeting
 
-println(greeting("julia"))
+if abspath(PROGRAM_FILE) == @__FILE__
+    println(greeting("julia"))
+end

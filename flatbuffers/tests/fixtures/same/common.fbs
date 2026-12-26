@@ -1,0 +1,12 @@
+include "flatbuffers/tests/fixtures/same/a/v1/common.fbs";
+
+namespace dx.same;
+
+struct Point {
+  y: int;
+}
+
+struct Pair {
+  own: Point;
+  included: dx.same.a.Point;
+}

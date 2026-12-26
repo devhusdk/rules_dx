@@ -174,25 +174,23 @@ fn consumer_go_set_json_reports_the_refresh() {
 
 #[test]
 fn consumer_go_set_refusals_write_nothing_and_launch_nothing() {
-    for (name, flag, want) in [
-        ("frozen", "--frozen", "frozen_locked"),
-        ("offline", "--offline", "offline_required"),
-    ] {
-        let harness = go_harness(&format!("update-consumer-go-refuse-{name}"));
-        let runner = GoRunner::new(Some(0i32), &[("go.sum", "new sums\n")]);
-        let words = [
-            "update",
-            "go:github.com/google/go-cmp",
-            "v0.7.0",
-            "--apply",
-            flag,
-        ];
-        let (code, out, err) = run_go(&harness, &runner, &words);
-        assert_eq!(code, 1i32, "{name}: {out}{err}");
-        assert!(format!("{out}{err}").contains(want), "{name}: {out}{err}");
-        assert_unchanged(&harness, &GO_FILES);
-        assert!(runner.launches.borrow().is_empty(), "{name}");
-    }
+    let harness = go_harness("update-consumer-go-refuse");
+    let runner = GoRunner::new(Some(0i32), &[("go.sum", "new sums\n")]);
+    let words = [
+        "update",
+        "go:github.com/google/go-cmp",
+        "v0.7.0",
+        "--apply",
+        "--offline",
+    ];
+    let (code, out, err) = run_go(&harness, &runner, &words);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        format!("{out}{err}").contains("offline_required"),
+        "{out}{err}"
+    );
+    assert_unchanged(&harness, &GO_FILES);
+    assert!(runner.launches.borrow().is_empty());
 }
 
 #[test]

@@ -683,6 +683,14 @@ name = "ci_input_validation"
 version = "0.0.0"
 
 [[package]]
+name = "ci_off_state"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "serde_json",
+]
+
+[[package]]
 name = "ci_outside_repos"
 version = "0.0.0"
 dependencies = [
@@ -704,6 +712,7 @@ name = "ci_tests"
 version = "0.0.0"
 dependencies = [
  "configparser",
+ "hcl-edit",
  "serde_json",
  "starlark_syntax",
  "toml",
@@ -802,6 +811,9 @@ dependencies = [
 [[package]]
 name = "cli_entrypoint_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "cmac"
@@ -1076,6 +1088,9 @@ dependencies = [
 [[package]]
 name = "csharp_roslyn_fixture"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "ctor"
@@ -1108,6 +1123,9 @@ dependencies = [
 [[package]]
 name = "cuda_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "curve25519-dalek"
@@ -1684,7 +1702,6 @@ dependencies = [
  "toml",
  "tracing",
  "url",
- "yarn-lock-parser",
 ]
 
 [[package]]
@@ -2017,9 +2034,6 @@ dependencies = [
 [[package]]
 name = "dx_gomod"
 version = "0.0.0"
-dependencies = [
- "gomod-parser",
-]
 
 [[package]]
 name = "dx_host_env"
@@ -2077,6 +2091,7 @@ name = "dx_lockfiles"
 version = "0.0.0"
 dependencies = [
  "cargo-lock",
+ "nodejs-semver",
  "serde",
  "serde_json",
  "toml",
@@ -2177,6 +2192,7 @@ dependencies = [
  "line-index",
  "quick-junit",
  "quick-xml",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
@@ -2316,6 +2332,7 @@ name = "dx_testing"
 version = "0.0.0"
 dependencies = [
  "object",
+ "serde",
  "serde_json",
  "starlark_syntax",
 ]
@@ -2861,15 +2878,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gomod-parser"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f5825a6834d38acc81b364220a9db4cc956122a1a4f396be4f76ed9bfead49d"
-dependencies = [
- "winnow",
-]
-
-[[package]]
 name = "gopls_gen"
 version = "0.0.0"
 
@@ -2926,6 +2934,31 @@ name = "haskell_extract"
 version = "0.0.0"
 dependencies = [
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "hcl-edit"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b90ff70648711bc9c1da61147a59f95f6b4649aadf188a30e7589d208b6cdbe9"
+dependencies = [
+ "fnv",
+ "hcl-primitives",
+ "pratt",
+ "vecmap-rs",
+ "winnow",
+]
+
+[[package]]
+name = "hcl-primitives"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f6ff0a128fa0f155637a61857a37bdaea12be65389a69026863528d0ca1371d"
+dependencies = [
+ "itoa",
+ "ryu",
+ "serde",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -3797,15 +3830,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nom-language"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2de2bc5b451bfedaef92c90b8939a8fff5770bdcc1fafd6239d086aab8fa6b29"
-dependencies = [
- "nom",
-]
-
-[[package]]
 name = "normalize-line-endings"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4366,6 +4390,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "pratt"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17e0a4425d076f0718b820673a38fbf3747080c61017eeb0dd79bc7e472b8bb8"
+
+[[package]]
 name = "predicates"
 version = "3.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4497,12 +4527,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "qt_rust_bridge"
+name = "qt_runtime_crates"
 version = "0.0.0"
 dependencies = [
  "cxx",
- "cxx-gen",
  "cxx-qt",
+]
+
+[[package]]
+name = "qt_rust_bridge"
+version = "0.0.0"
+dependencies = [
+ "cxx-gen",
  "cxx-qt-gen",
  "proc-macro2",
  "quote",
@@ -4536,6 +4572,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_file_list"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "serde_json",
+]
+
+[[package]]
 name = "quality_finding"
 version = "0.0.0"
 dependencies = [
@@ -4559,7 +4603,6 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
- "thiserror 2.0.20",
  "unicode-properties",
 ]
 
@@ -4590,12 +4633,7 @@ dependencies = [
 name = "quality_plan_types"
 version = "0.0.0"
 dependencies = [
- "globset",
- "serde",
- "serde_json",
  "thiserror 2.0.20",
- "toml_edit",
- "url",
 ]
 
 [[package]]
@@ -4638,12 +4676,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality_schema_check"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "jsonc-parser",
+ "jsonschema",
+ "percent-encoding",
+ "saphyr-parser",
+ "semver",
+ "serde",
+ "serde_json",
+ "toml_edit",
+ "toml_parser",
+]
+
+[[package]]
 name = "quality_tests"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quality_tools_jvm"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "quick-junit"
@@ -6325,6 +6385,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
+name = "vecmap-rs"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a65231726fc2f0da522df4b4f3373793a7c6d96a2903728531bdf38aec1b9f56"
+
+[[package]]
 name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6707,17 +6773,6 @@ dependencies = [
  "libyaml-rs",
  "ryu",
  "serde",
-]
-
-[[package]]
-name = "yarn-lock-parser"
-version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f903203119ded2bc5e8ba635fa8f3c54bddcc174f89d2b39637cf1be5c3f0944"
-dependencies = [
- "nom",
- "nom-language",
- "thiserror 2.0.20",
 ]
 
 [[package]]

@@ -1,0 +1,15 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    configure_probe (1.0.0)
+    native_probe (1.0.0)
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  configure_probe (= 1.0.0)
+  native_probe (= 1.0.0)
+
+BUNDLED WITH
+   2.6.9

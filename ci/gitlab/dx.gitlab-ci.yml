@@ -1,51 +1,45 @@
+---
 spec:
   inputs:
-    buf_breaking_on_pr:
-      description: "On merge requests, also run dx lint --breaking-against so buf breaking compares the proto files with the target branch."
-      type: boolean
-      default: false
-    deploy_dry_run:
-      description: "Run dx deploy, the dry run, on every deployment tagged release."
-      type: boolean
-      default: false
-    link_check_online:
-      description: "Outside merge requests, also run dx lint --online so lychee checks external links."
-      type: boolean
-      default: false
-    fuzz:
-      description: "Run dx fuzz on targets tagged dx-fuzz. A crash fails the job and keeps .cache/dx/fuzz under reports/."
-      type: boolean
-      default: false
-    fuzz_time:
-      description: "Time budget per fuzz target, such as 90s, 5m or 1h."
-      default: "300s"
-      regex: ^[0-9]{1,6}[smh]?$
     bench:
-      description: "Run dx bench. Merge requests compare against the merge base and fail on a regression."
-      type: boolean
       default: false
+      description: Run dx bench. Merge requests compare against the merge base and fail on a regression.
+      type: boolean
     bench_max_regression:
-      description: "Percent a benchmark may be slower than the merge base before the bench job fails, a whole number from 0 to 100."
-      default: "20"
+      default: '20'
+      description: Percent a benchmark may be slower than the merge base before the bench job fails, a whole number from 0 to 100.
       regex: ^(100|[0-9]{1,2})$
+    buf_breaking_on_pr:
+      default: false
+      description: On merge requests, also run dx lint --breaking-against so buf breaking compares the proto files with the target branch.
+      type: boolean
+    deploy_dry_run:
+      default: false
+      description: Run dx deploy, the dry run, on every deployment tagged release.
+      type: boolean
+    fuzz:
+      default: false
+      description: Run dx fuzz on targets tagged dx-fuzz. A crash fails the job and keeps .cache/dx/fuzz under reports/.
+      type: boolean
+    fuzz_time:
+      default: 300s
+      description: Time budget per fuzz target, such as 90s, 5m or 1h.
+      regex: ^[0-9]{1,6}[smh]?$
+    link_check_online:
+      default: false
+      description: Outside merge requests, also run dx lint --online so lychee checks external links.
+      type: boolean
+    rules_dx_repo:
+      default: rules_dx
+      description: The repo_name your MODULE.bazel gives rules_dx.
+      regex: ^[A-Za-z][A-Za-z0-9._-]*$
 ---
-default:
-  image: buildpack-deps:noble-scm@sha256:59d4f4d8581d741bb2c31f4bfd00a557ca94d182d082c81bd56d32afbad8dfc9
-  interruptible: true
-
-variables:
-  XDG_CACHE_HOME: $CI_PROJECT_DIR/.cache/home
-  BAZELISK_VERSION: "1.29.0"
-  BAZELISK_SHA256: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
-
-workflow:
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
-      when: never
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
 .dx:
+  artifacts:
+    expire_in: 30 days
+    paths:
+      - reports/
+    when: always
   before_script:
     - curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o /tmp/bazelisk "https://github.com/bazelbuild/bazelisk/releases/download/v${BAZELISK_VERSION}/bazelisk-linux-amd64"
     - echo "${BAZELISK_SHA256}  /tmp/bazelisk" | sha256sum -c -
@@ -61,93 +55,94 @@ workflow:
         - .bazelversion
     paths:
       - .cache/home/bazel/*/cache/repos/v1/content_addressable/
-  artifacts:
-    when: always
-    expire_in: 30 days
-    paths:
-      - reports/
-
 .dx_finish:
   script:
     - if [ ! -s "$DX_REPORT" ]; then echo "missing report $DX_REPORT"; [ "$status" -ne 0 ] || status=1; fi
     - if [ -n "$(git status --porcelain --untracked-files=all)" ]; then git status --porcelain --untracked-files=all; [ "$status" -ne 0 ] || status=1; fi
     - exit "$status"
-
-check:
-  extends: .dx
-  variables:
-    DX_REPORT: reports/dx.sarif
-  script:
-    - status=0
-    - bazel run @rules_dx//dx/launch:dx -- check --report sarif=reports/dx.sarif //... || status=$?
-    - '[ "$[[ inputs.buf_breaking_on_pr ]]" != true ] || [ -z "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @rules_dx//dx/launch:dx -- lint --breaking-against //... || status=$?'
-    - '[ "$[[ inputs.link_check_online ]]" != true ] || [ -n "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @rules_dx//dx/launch:dx -- lint --online //... || status=$?'
-    - !reference [.dx_finish, script]
-
-test:
-  extends: .dx
-  variables:
-    DX_REPORT: reports/junit.xml
-  script:
-    - status=0
-    - bazel run @rules_dx//dx/launch:dx -- test --report junit=reports/junit.xml //... || status=$?
-    - !reference [.dx_finish, script]
-  artifacts:
-    reports:
-      junit: reports/junit.xml
-
-coverage:
-  extends: .dx
-  variables:
-    DX_REPORT: reports/coverage.lcov
-  script:
-    - status=0
-    - bazel run @rules_dx//dx/launch:dx -- coverage --report lcov=reports/coverage.lcov //... || status=$?
-    - !reference [.dx_finish, script]
-
-fuzz:
-  extends: .dx
-  timeout: 2h
-  rules:
-    - if: $DX_FUZZ == "true"
-  variables:
-    DX_FUZZ: "$[[ inputs.fuzz ]]"
-    DX_REPORT: reports/fuzz.log
-  script:
-    - status=0
-    - bazel run @rules_dx//dx/launch:dx -- fuzz --budget "$[[ inputs.fuzz_time ]]" //... > reports/fuzz.log 2>&1 || status=$?
-    - cat reports/fuzz.log || status=$?
-    - '[ "$status" -eq 0 ] || [ ! -d .cache/dx/fuzz ] || cp -R .cache/dx/fuzz reports/ || status=$?'
-    - !reference [.dx_finish, script]
-
-deploy_dry_run:
-  extends: .dx
-  timeout: 1h
-  rules:
-    - if: $DX_DEPLOY_DRY_RUN == "true"
-  variables:
-    DX_DEPLOY_DRY_RUN: "$[[ inputs.deploy_dry_run ]]"
-    DX_REPORT: reports/deploy.log
-  script:
-    - status=0
-    - bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy //... < /dev/null > reports/deploy.log 2>&1 || status=$?
-    - cat reports/deploy.log || status=$?
-    - !reference [.dx_finish, script]
-
 bench:
   extends: .dx
-  timeout: 1h
   rules:
     - if: $DX_BENCH == "true"
-  variables:
-    DX_BENCH: "$[[ inputs.bench ]]"
-    DX_REPORT: reports/bench.txt
   script:
     - status=0
     - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || git worktree add --detach .cache/bench-base "$(git merge-base HEAD origin/HEAD)" || status=$?'
     - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || [ ! -f user.bazelrc ] || cp user.bazelrc .cache/bench-base/user.bazelrc || status=$?'
-    - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || (cd .cache/bench-base && bazel run @rules_dx//dx/launch:dx -- bench //... > /dev/null) || status=$?'
-    - bazel run @rules_dx//dx/launch:dx -- bench ${CI_MERGE_REQUEST_IID:+--compare .cache/bench-base/.cache/dx/bench/last.json --max-regression=$[[ inputs.bench_max_regression ]]} //... > reports/bench.txt || status=$?
+    - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || (cd .cache/bench-base && bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- bench //... > /dev/null) || status=$?'
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- bench ${CI_MERGE_REQUEST_IID:+--compare .cache/bench-base/.cache/dx/bench/last.json --max-regression=$[[ inputs.bench_max_regression ]]} //... > reports/bench.txt || status=$?
     - cat reports/bench.txt || status=$?
     - '[ ! -f .cache/dx/bench/last.json ] || cp .cache/dx/bench/last.json reports/ || status=$?'
     - !reference [.dx_finish, script]
+  timeout: 1h
+  variables:
+    DX_BENCH: $[[ inputs.bench ]]
+    DX_REPORT: reports/bench.txt
+check:
+  extends: .dx
+  script:
+    - status=0
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- check --report sarif=reports/dx.sarif //... || status=$?
+    - '[ "$[[ inputs.buf_breaking_on_pr ]]" != true ] || [ -z "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- lint --breaking-against //... || status=$?'
+    - '[ "$[[ inputs.link_check_online ]]" != true ] || [ -n "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- lint --online //... || status=$?'
+    - !reference [.dx_finish, script]
+  variables:
+    DX_REPORT: reports/dx.sarif
+coverage:
+  extends: .dx
+  script:
+    - status=0
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- coverage --report lcov=reports/coverage.lcov //... || status=$?
+    - !reference [.dx_finish, script]
+  variables:
+    DX_REPORT: reports/coverage.lcov
+default:
+  image: buildpack-deps:noble-scm@sha256:59d4f4d8581d741bb2c31f4bfd00a557ca94d182d082c81bd56d32afbad8dfc9
+  interruptible: true
+deploy_dry_run:
+  extends: .dx
+  rules:
+    - if: $DX_DEPLOY_DRY_RUN == "true"
+  script:
+    - status=0
+    - bazel run --lockfile_mode=error @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- deploy //... < /dev/null > reports/deploy.log 2>&1 || status=$?
+    - cat reports/deploy.log || status=$?
+    - !reference [.dx_finish, script]
+  timeout: 1h
+  variables:
+    DX_DEPLOY_DRY_RUN: $[[ inputs.deploy_dry_run ]]
+    DX_REPORT: reports/deploy.log
+fuzz:
+  extends: .dx
+  rules:
+    - if: $DX_FUZZ == "true"
+  script:
+    - status=0
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- fuzz --budget "$[[ inputs.fuzz_time ]]" //... > reports/fuzz.log 2>&1 || status=$?
+    - cat reports/fuzz.log || status=$?
+    - '[ "$status" -eq 0 ] || [ ! -d .cache/dx/fuzz ] || cp -R .cache/dx/fuzz reports/ || status=$?'
+    - !reference [.dx_finish, script]
+  timeout: 2h
+  variables:
+    DX_FUZZ: $[[ inputs.fuzz ]]
+    DX_REPORT: reports/fuzz.log
+test:
+  artifacts:
+    reports:
+      junit: reports/junit.xml
+  extends: .dx
+  script:
+    - status=0
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- test --report junit=reports/junit.xml //... || status=$?
+    - !reference [.dx_finish, script]
+  variables:
+    DX_REPORT: reports/junit.xml
+variables:
+  BAZELISK_SHA256: 5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
+  BAZELISK_VERSION: 1.29.0
+  XDG_CACHE_HOME: $CI_PROJECT_DIR/.cache/home
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

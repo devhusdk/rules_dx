@@ -26,32 +26,35 @@ pub fn copy_tree(from: &Path, to: &Path) {
         } else {
             let _unused = fs::copy(&source, &target)
                 .unwrap_or_else(|error| panic!("copy {}: {error}", source.display()));
-            make_writable(&target);
+            make_writable(&target).unwrap_or_else(|error| panic!("{error}"));
         }
     }
 }
 
 #[cfg(unix)]
-#[track_caller]
-fn make_writable(path: &Path) {
+#[inline]
+pub fn make_writable(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt as _;
     let mode = fs::metadata(path)
-        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
+        .map_err(|error| format!("stat {}: {error}", path.display()))?
         .permissions()
         .mode();
     fs::set_permissions(path, Permissions::from_mode(mode | 0o200))
-        .unwrap_or_else(|error| panic!("chmod {}: {error}", path.display()));
+        .map_err(|error| format!("chmod u+w {}: {error}", path.display()))
 }
 
 #[cfg(not(unix))]
-#[track_caller]
-fn make_writable(path: &Path) {
+#[inline]
+pub fn make_writable(path: &Path) -> Result<(), String> {
     dx_tool_sys::fs::make_writable(path);
     let readonly = fs::metadata(path)
-        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
+        .map_err(|error| format!("stat {}: {error}", path.display()))?
         .permissions()
         .readonly();
-    assert!(!readonly, "cannot make {} writable", path.display());
+    if readonly {
+        return Err(format!("cannot make {} writable", path.display()));
+    }
+    Ok(())
 }
 
 #[track_caller]

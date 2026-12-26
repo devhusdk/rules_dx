@@ -9,8 +9,11 @@ load(
 )
 load(
     "//api_spec/private:defs.bzl",
-    _ApiSpecInfo = "ApiSpecInfo",
     _api_spec_library = "api_spec_library",
+)
+load(
+    "//api_spec/private:providers.bzl",
+    _ApiSpecInfo = "ApiSpecInfo",
 )
 
 ApiSpecInfo = _ApiSpecInfo

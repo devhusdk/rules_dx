@@ -4,6 +4,18 @@ use crate::types::{Call, MavenInstall, ModuleError, RepinPolicy, Str, Value};
 use crate::{DX_MAVEN_EXTENSION, MAVEN_MODULE, ModuleFile, RULES_DX};
 use alloc::collections::BTreeMap;
 
+fn install_name(call: &Call) -> Result<&str, ModuleError> {
+    let computed = ModuleError::ComputedMavenHub { line: call.line };
+    if call.unpacked {
+        return Err(computed);
+    }
+    match call.arg("name").map(Value::as_str_literal) {
+        None => Ok("maven"),
+        Some(Some(literal)) => Ok(&literal.value),
+        Some(None) => Err(computed),
+    }
+}
+
 impl ModuleFile {
     #[inline]
     pub fn insert_maven_artifact(&self, coordinate: &str) -> Result<String, ModuleError> {
@@ -104,19 +116,10 @@ impl ModuleFile {
             if !proxies.contains(&proxy) {
                 continue;
             }
-            if let Some(wanted) = install {
-                let computed = ModuleError::ComputedMavenHub { line: call.line };
-                if call.unpacked {
-                    return Err(computed);
-                }
-                let name = match call.arg("name").map(Value::as_str_literal) {
-                    None => "maven",
-                    Some(Some(literal)) => literal.value.as_str(),
-                    Some(None) => return Err(computed),
-                };
-                if name != wanted {
-                    continue;
-                }
+            if let Some(wanted) = install
+                && install_name(call)? != wanted
+            {
+                continue;
             }
             match call.arg("artifacts").map(Value::as_list) {
                 None if !call.unpacked => {}
@@ -232,6 +235,48 @@ impl ModuleFile {
     }
 
     #[inline]
+    pub fn with_maven_installs_of(
+        &self,
+        original: &Self,
+        repository: &str,
+    ) -> Result<String, ModuleError> {
+        let ours = self.maven_install_calls(repository)?;
+        let theirs = original.maven_install_calls(repository)?;
+        if ours.len() != theirs.len() {
+            return Err(ModuleError::NoInsertPoint {
+                reason: format!(
+                    "{} maven.install tags feed the @{repository} repository, there were {}",
+                    ours.len(),
+                    theirs.len()
+                ),
+            });
+        }
+        let mut out = String::with_capacity(self.source.len());
+        let mut copied = 0;
+        for (our, their) in ours.into_iter().zip(theirs) {
+            out.push_str(text_at(&self.source, copied..our.span.start)?);
+            out.push_str(text_at(&original.source, their.span.clone())?);
+            copied = our.span.end;
+        }
+        out.push_str(text_at(&self.source, copied..)?);
+        Ok(out)
+    }
+
+    fn maven_install_calls(&self, repository: &str) -> Result<Vec<&Call>, ModuleError> {
+        let proxies = self.maven_proxies();
+        let mut installs = Vec::new();
+        for call in &self.calls {
+            if let Some((proxy, "install")) = call.name.rsplit_once('.')
+                && proxies.contains(&proxy)
+                && install_name(call)? == repository
+            {
+                installs.push(call);
+            }
+        }
+        Ok(installs)
+    }
+
+    #[inline]
     pub fn maven_installs(&self) -> Result<Vec<MavenInstall<'_>>, ModuleError> {
         let proxies = self.maven_proxies();
         let mut installs = Vec::new();
@@ -242,19 +287,11 @@ impl ModuleFile {
             if !proxies.contains(&proxy) {
                 continue;
             }
-            let computed = ModuleError::ComputedMavenHub { line: call.line };
-            if call.unpacked {
-                return Err(computed);
-            }
-            let name = match call.arg("name").map(Value::as_str_literal) {
-                None => "maven",
-                Some(Some(literal)) => literal.value.as_str(),
-                Some(None) => return Err(computed),
-            };
+            let name = install_name(call)?;
             let lock_file = match call.arg("lock_file").map(Value::as_str_literal) {
                 None => None,
                 Some(Some(literal)) => Some(literal.value.as_str()),
-                Some(None) => return Err(computed),
+                Some(None) => return Err(ModuleError::ComputedMavenHub { line: call.line }),
             };
             let fail_if_repin_required =
                 match call.arg("fail_if_repin_required").map(Value::as_ident) {

@@ -1,0 +1,10 @@
+load("@rules_dx//core:defs.bzl", "cue_library")
+
+# gazelle:exclude a.cue
+
+cue_library(
+    name = "cue",
+    srcs = ["a.cue"],
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)

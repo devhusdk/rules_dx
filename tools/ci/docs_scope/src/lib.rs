@@ -1,5 +1,7 @@
 pub const SCOPE_ENV: &str = "DX_DOCS_SCOPE";
 
+pub const REPO_ENV: &str = "RULES_DX_REPO";
+
 fn is_package_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || "_.+@=,/-".contains(ch)
 }
@@ -22,11 +24,12 @@ fn is_pattern(pattern: &str) -> bool {
 }
 
 #[inline]
-pub fn lint_argv(scope: &str, config: &[String]) -> Result<Vec<String>, String> {
+pub fn lint_argv(repo: &str, scope: &str, config: &[String]) -> Result<Vec<String>, String> {
     let patterns = parse_scope(scope)?;
     let mut argv: Vec<String> = vec!["run".to_owned()];
     argv.extend_from_slice(config);
-    argv.extend(["@rules_dx//dx/launch:dx", "--", "lint"].map(str::to_owned));
+    argv.push(format!("@{repo}//dx/launch:dx"));
+    argv.extend(["--", "lint"].map(str::to_owned));
     argv.extend(patterns);
     argv.push("--".to_owned());
     argv.extend_from_slice(config);

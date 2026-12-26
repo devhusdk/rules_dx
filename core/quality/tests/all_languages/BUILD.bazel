@@ -1,8 +1,8 @@
 load("//core/quality:consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:member_coverage_tests.bzl", "member_coverage_unit_tests")
 load("//core/quality:real_pipeline_tests.bzl", "real_pipeline_unit_tests", "rustc_request_analysis_tests", "unsupported_platform_analysis_tests")
 load("//core/quality:support_tests.bzl", "support_unit_tests")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 real_pipeline_unit_tests(name = "real_pipeline_unit")
 
@@ -11,6 +11,8 @@ rustc_request_analysis_tests(name = "rustc_request_analysis")
 unsupported_platform_analysis_tests(name = "unsupported_platform_analysis")
 
 support_unit_tests(name = "support_unit")
+
+member_coverage_unit_tests(name = "member_coverage_unit")
 
 policy_config_tests(name = "policy_config")
 
@@ -105,7 +107,6 @@ consumer_policy_tests(
             ],
             "config": "default",
             "subject": "//lua/tests/fixtures/lua_app/cli:units",
-            "windows_arm64_exec_skipped": ["units-real-lint-lua.pb"],
         },
         {
             "case": "default_powershell",
@@ -142,7 +143,6 @@ consumer_policy_tests(
             ],
             "config": "default",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_nix",
-            "windows_arm64_exec_skipped": ["clean_nix-real-lint-nix.pb"],
         },
         {
             "case": "default_zig",
@@ -253,7 +253,6 @@ consumer_policy_tests(
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_lua",
-            "windows_arm64_exec_skipped": ["clean_lua-real-lint-lua.pb"],
         },
         {
             "case": "haskell_formatted",
@@ -324,9 +323,10 @@ consumer_policy_tests(
         {
             "case": "jupyter_checked",
             "expected_dx_results": [
-                "clean_jupyter-real-format-py.pb",
-                "clean_jupyter-real-lint-py.pb",
+                "clean_jupyter-real-format-jupyter.pb",
+                "clean_jupyter-real-lint-jupyter.pb",
                 "clean_jupyter-real-lint.pb",
+                "clean_jupyter-real-typecheck-jupyter.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_jupyter",
@@ -340,7 +340,6 @@ consumer_policy_tests(
             "config": "shared",
             "macos_x86_64_exec_skipped": ["clean_nix-real-format-nix.pb"],
             "subject": "//core/quality/tests/fixtures/consumer_policy:clean_nix",
-            "windows_arm64_exec_skipped": ["clean_nix-real-lint-nix.pb"],
             "windows_exec_skipped": ["clean_nix-real-format-nix.pb"],
         },
         {
@@ -437,5 +436,3 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

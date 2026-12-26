@@ -12,22 +12,38 @@ use std::fs;
 use std::path::Path;
 
 fn non_dev_calls(module: &ModuleFile) -> Vec<&Call> {
-    let mut dev_proxies = BTreeSet::new();
-    let mut kept = Vec::new();
-    for call in module.calls() {
-        if call.arg("dev_dependency").and_then(Value::as_ident) == Some("True") {
-            dev_proxies.extend(call.binding.as_deref());
-            continue;
-        }
-        let receiver = call
-            .name
-            .split_once('.')
-            .map_or(call.name.as_str(), |(receiver, _)| receiver);
-        if !call.name.ends_with("_override") && !dev_proxies.contains(receiver) {
-            kept.push(call);
-        }
-    }
-    kept
+    let is_dev = |call: &Call| call.arg("dev_dependency").and_then(Value::as_ident) == Some("True");
+    let dev_proxies: BTreeSet<&str> = module
+        .calls()
+        .iter()
+        .filter(|call| is_dev(call))
+        .filter_map(|call| call.binding.as_deref())
+        .collect();
+    let used_rules: BTreeSet<&str> = module
+        .calls()
+        .iter()
+        .filter(|call| !is_dev(call))
+        .map(|call| call.name.as_str())
+        .collect();
+    module
+        .calls()
+        .iter()
+        .filter(|call| {
+            let receiver = call
+                .name
+                .split_once('.')
+                .map_or(call.name.as_str(), |(receiver, _)| receiver);
+            let dev_rule = call.name == "use_repo_rule"
+                && !call
+                    .binding
+                    .as_deref()
+                    .is_some_and(|rule| used_rules.contains(rule));
+            !is_dev(call)
+                && !dev_rule
+                && !call.name.ends_with("_override")
+                && !dev_proxies.contains(receiver)
+        })
+        .collect()
 }
 
 fn root_labels<'value>(value: &'value Value, out: &mut BTreeSet<&'value str>) {
@@ -88,7 +104,7 @@ mod tests {
 
     #[test]
     fn extension_parser_skips_dev_dependencies_and_other_repositories() {
-        let tagged = "a = use_extension(\"//a:e.bzl\", \"a\")\na.tag(manifests = [\"//cli/x:Cargo.toml\"])  # \"//c:d\"\nb = use_extension(\n    \"//b:e.bzl\",\n    \"b\",\n    dev_dependency = True,\n)\nb.tag(path = \"//dev:Cargo.toml\")\nregister_toolchains(\"//java/private/toolchain:all\")\nregister_toolchains(\"//dev:all\", dev_dependency = True)\nsingle_version_override(module_name = \"m\", patches = [\"//patches:m.patch\"])\nc = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\")\nr = use_repo_rule(\"//dev:repos.bzl\", \"r\", dev_dependency = True)\nr(name = \"x\", src = \"//dev:x.txt\")\ncrate.annotation(files = {\"y.txt\": \"//d:y.txt\"})\n";
+        let tagged = "a = use_extension(\"//a:e.bzl\", \"a\")\na.tag(manifests = [\"//cli/x:Cargo.toml\"])  # \"//c:d\"\nb = use_extension(\n    \"//b:e.bzl\",\n    \"b\",\n    dev_dependency = True,\n)\nb.tag(path = \"//dev:Cargo.toml\")\nregister_toolchains(\"//java/private/toolchain:all\")\nregister_toolchains(\"//dev:all\", dev_dependency = True)\nsingle_version_override(module_name = \"m\", patches = [\"//patches:m.patch\"])\nc = use_extension(\"@rules_go//go:extensions.bzl\", \"go_sdk\")\nr = use_repo_rule(\"//dev:repos.bzl\", \"r\")\nr(name = \"x\", dev_dependency = True, src = \"//dev:x.txt\")\ns = use_repo_rule(\"//s:repos.bzl\", \"s\")\ns(name = \"y\", dev_dependency = True, src = \"//dev:y.txt\")\ns(name = \"z\")\ncrate.annotation(files = {\"y.txt\": \"//d:y.txt\"})\n";
         let parsed = ModuleFile::parse(tagged).expect("the sample parses");
         assert_eq!(
             non_dev_labels(&parsed),
@@ -97,6 +113,7 @@ mod tests {
                 "//cli/x:Cargo.toml",
                 "//d:y.txt",
                 "//java/private/toolchain:all",
+                "//s:repos.bzl",
             ])
         );
         assert_eq!(
@@ -148,7 +165,7 @@ mod tests {
         missing.extend(missing_from_runfiles(entries));
         assert!(
             missing.is_empty(),
-            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; give their package a module_srcs, or list a test package in _MODULE_SRCS_TEST_PACKAGES in //:BUILD.bazel:\n{}",
+            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; give their package a module_srcs, or add the module_srcs of a test package to the data of this test:\n{}",
             missing.join("\n")
         );
     }
@@ -196,7 +213,7 @@ mod tests {
         report.extend(missing);
         assert!(
             report.is_empty(),
-            "//:module_srcs lacks packages a consumer's MODULE.bazel names; give their package a module_srcs, or list a test package in _MODULE_SRCS_TEST_PACKAGES in //:BUILD.bazel:\n{}",
+            "//:module_srcs lacks packages a consumer's MODULE.bazel names; give their package a module_srcs, and rename it if its path looks like a test package:\n{}",
             report.join("\n")
         );
     }

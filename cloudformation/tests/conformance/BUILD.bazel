@@ -1,5 +1,6 @@
 load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
@@ -16,6 +17,12 @@ cloudformation_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.yaml"],
     tags = ["manual"],
+)
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["cloudformation"],
+    owner = "conformance",
 )
 
 dx_conformance_suite(

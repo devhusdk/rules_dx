@@ -6,7 +6,7 @@ load("//core:repo.bzl", "hub_repo")
 load("//ocaml/private/quality:duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
 load("//ocaml/private/quality:repos.bzl", "dx_ocaml_duniverse")
 load(":archives.bzl", "dist_repo")
-load(":opam.bzl", "pick_annotation")
+load(":opam.bzl", "hub_annotations", "pick_annotation")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load(":repos.bzl", "HUB_NAME", "dist_repository_name", "dune_package_build", "hub_build")
 
@@ -58,10 +58,10 @@ ocaml = module_extension(
 )
 
 def _opam_impl(mctx):
-    annotations = {tag.package: tag for module in mctx.modules for tag in module.tags.annotation}
+    annotations = hub_annotations(mctx.modules)
 
     def create(tag):
-        _declare_packages(mctx, tag, annotations)
+        _declare_packages(mctx, tag, annotations[tag.name])
         return [tag.name]
 
     return create_hubs(mctx, "opam", create)

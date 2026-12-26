@@ -1,6 +1,8 @@
 defmodule DxElixirDriver do
   @moduledoc false
 
+  @write_done "done = System.fetch_env!(~s(DX_EX_UNIT_DONE)); System.at_exit(fn _ -> File.write!(done, []) end)"
+
   def main(["check", log, status_file | rest]) do
     out = log <> ".beams"
     File.rm_rf!(out)
@@ -45,14 +47,15 @@ defmodule DxElixirDriver do
     bins = [Path.join(elixir_root(), "bin"), Path.join(to_string(:code.root_dir()), "bin")]
     path = Enum.join(bins ++ [System.get_env("PATH", "")], path_separator())
     srcdir = System.fetch_env!("TEST_SRCDIR")
-    env = [{"HOME", dir}, {"PATH", path} | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))]
+    done = Path.join(tmp, "done.#{System.pid()}")
+    env = [{"DX_EX_UNIT_DONE", done}, {"HOME", dir}, {"PATH", path} | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))]
     requires = Enum.flat_map(config.requires, &["-r", &1])
 
     port =
       Port.open({:spawn_executable, erl()}, [
         :binary,
         :exit_status,
-        args: elixir_args(config.opts ++ requires),
+        args: elixir_args(["-e", @write_done | config.opts ++ requires]),
         cd: dir,
         env: for({key, value} <- env, do: {String.to_charlist(key), String.to_charlist(value)})
       ])
@@ -62,6 +65,11 @@ defmodule DxElixirDriver do
     cond do
       status != 0 ->
         System.halt(status)
+
+      File.rm(done) == {:error, :enoent} ->
+        target = System.get_env("TEST_TARGET", "The target")
+        IO.puts(:stderr, "#{target} stopped before ExUnit finished. Remove calls such as System.halt/1 from the tests.")
+        System.halt(1)
 
       ran_nothing?(tail) ->
         IO.puts(:stderr, "ex_unit_test: the suite executed no tests, and excluded none")

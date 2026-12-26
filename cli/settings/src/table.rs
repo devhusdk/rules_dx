@@ -1,7 +1,6 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Kind {
     Choice(&'static [&'static str]),
-    Flag,
     Header,
     List,
     Paths,

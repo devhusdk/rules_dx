@@ -1,4 +1,5 @@
-use super::{Kind, OPT_IN_TAG, Record};
+use super::{Kind, OPT_IN_TAG, Record, SOURCES_ATTR};
+use crate::resolve::checks::CHECK_TAG;
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
@@ -25,18 +26,16 @@ fn repo_of(label: &str) -> Option<&str> {
 fn record_of(line: &Line<'_>) -> Option<Record> {
     let rule = line.rule.as_ref()?;
     let name = rule.name.text()?.to_owned();
+    let rule_file = rule
+        .class_key
+        .text()
+        .and_then(|key| key.split_once('%'))
+        .map(|(bzl, _)| bzl);
     let inputs: Vec<Arc<str>> = rule
         .input
         .texts()
         .map(Arc::from)
-        .chain(
-            rule.class_key
-                .text()
-                .and_then(|key| key.split_once('%'))
-                .map(|(bzl, _)| bzl)
-                .filter(|bzl| bzl.starts_with('@'))
-                .map(Arc::from),
-        )
+        .chain(rule_file.filter(|bzl| bzl.starts_with('@')).map(Arc::from))
         .collect();
     let produced = rule.output.texts().map(str::to_owned).collect();
     if name.starts_with('@') {
@@ -53,16 +52,21 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         });
     }
     let tags = tags_of(rule);
+    if tags.iter().any(|tag| tag == CHECK_TAG) {
+        return None;
+    }
     let opt_in = tags.iter().any(|tag| tag == OPT_IN_TAG);
     let manual = has_tag(rule, "manual") || opt_in;
     let kind = rule.class.text().map(|class| Kind {
         class: class.to_owned(),
+        rule_file: rule_file.map(str::to_owned),
         size: is_test_kind(class).then(|| {
             rule.attribute("size")
                 .and_then(|size| size.string_value.text())
                 .unwrap_or("medium")
                 .to_owned()
         }),
+        sources: edge_labels(rule, |edge| edge == SOURCES_ATTR),
         suite: class == "test_suite",
         tags: tags.clone(),
     });
@@ -116,6 +120,53 @@ pub(super) fn parse_inputs(
         .collect())
 }
 
+pub(super) struct Edges {
+    pub(super) inputs: Vec<String>,
+    pub(super) name: String,
+    pub(super) outputs: Vec<String>,
+}
+
+#[derive(Default)]
+pub(super) struct Graph {
+    pub(super) others: Vec<String>,
+    pub(super) rules: Vec<Edges>,
+}
+
+enum Node {
+    Other(String),
+    Rule(Edges),
+}
+
+fn node_of(line: &Line<'_>) -> Option<Node> {
+    if let Some((name, inputs)) = raw_inputs(line) {
+        let outputs = line.rule.as_ref()?.output.texts();
+        return Some(Node::Rule(Edges {
+            inputs,
+            name,
+            outputs: outputs.map(str::to_owned).collect(),
+        }));
+    }
+    [&line.source_file, &line.generated_file, &line.package_group]
+        .into_iter()
+        .flatten()
+        .find_map(|named| named.name.text())
+        .map(|name| Node::Other(name.to_owned()))
+}
+
+pub(super) fn parse_graph(bytes: &[u8], expression: &str) -> Result<Graph, ResolveError> {
+    let mut graph = Graph::default();
+    for node in parse_lines(bytes, expression, node_of)?
+        .into_iter()
+        .flatten()
+    {
+        match node {
+            Node::Other(name) => graph.others.push(name),
+            Node::Rule(edges) => graph.rules.push(edges),
+        }
+    }
+    Ok(graph)
+}
+
 fn platform_list(line: &Line<'_>) -> Option<(String, Vec<String>)> {
     let rule = line.rule.as_ref()?;
     let platforms = rule.attribute("platforms")?.string_list_value.texts();
@@ -165,9 +216,22 @@ fn parse_lines<T: Send>(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Line<'a> {
     #[serde(borrow, default)]
+    generated_file: Option<Named<'a>>,
+    #[serde(borrow, default)]
+    package_group: Option<Named<'a>>,
+    #[serde(borrow, default)]
     rule: Option<Rule<'a>>,
+    #[serde(borrow, default)]
+    source_file: Option<Named<'a>>,
+}
+
+#[derive(Deserialize)]
+struct Named<'a> {
+    #[serde(borrow, default)]
+    name: Loose<'a>,
 }
 
 #[derive(Deserialize)]

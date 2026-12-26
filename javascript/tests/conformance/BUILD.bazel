@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", upstream_js_binary = "js_binary", upstream_js_library = "js_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 
 # gazelle:ignore
 load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
@@ -76,45 +76,36 @@ javascript_binary(
 
 javascript_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.js"],
     config = "jest.config.cjs",
     data = [
         ":conformance",
         ":jest_config",
     ],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
     tags = ["manual"],
 )
 
 javascript_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.js"],
     config = "jest.config.cjs",
     data = [
         ":conformance",
         ":jest_config",
     ],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
     tags = ["manual"],
 )
 
 javascript_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.js"],
     config = "jest.config.cjs",
     data = [
         ":jest_config",
     ],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
     tags = ["manual"],
 )
 
@@ -173,10 +164,7 @@ dx_conformance_suite(
     },
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

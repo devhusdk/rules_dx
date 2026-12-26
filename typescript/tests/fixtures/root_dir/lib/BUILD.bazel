@@ -10,7 +10,6 @@ typescript_library(
     name = "lib",
     testonly = True,
     srcs = ["lib.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
 )

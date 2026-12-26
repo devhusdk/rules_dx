@@ -1,7 +1,8 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 
 rust_library(
-    name = "fast",
+    name = "shared_root",
     srcs = ["src/lib.rs"],
     crate_features = ["fast"],
     crate_root = "src/lib.rs",
@@ -17,6 +18,11 @@ rust_library(
 
 rust_test(
     name = "shared_root_test",
-    size = "small",
-    crate = ":fast",
+    crate = ":shared_root",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

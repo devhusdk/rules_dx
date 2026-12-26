@@ -10,4 +10,4 @@ fi
   echo "CELL=${cell}"
   echo "ARCHIVE=${cell}.${extension}"
   echo "KEY=${platform/arm64/aarch64}"
-} >> "${GITHUB_ENV:?}"
+} >>"${GITHUB_ENV:?}"

@@ -6,7 +6,7 @@ load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 load(":config.bzl", "deploy_attrs", "deploy_config")
 load(":deployment.bzl", "tool_deployment")
-load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_tag_error")
+load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_scan_severity_error", "oci_tag_error")
 
 visibility(["//deploy/private/image_demo", "//deploy/private/sbom_demo"])
 
@@ -97,14 +97,15 @@ _oci_config = rule(
     } | single_platform_attrs("oci_deploy"),
 )
 
-def oci_deploy(name, image_tar, platforms, image_tag = "latest", registry = OCI_DEFAULT_REGISTRY, repository = "", build_mode = "release", size_budget = None, sbom = None, scan = "fail", scan_severity = "HIGH", sign = "auto", tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def oci_deploy(name, image_tar, platforms, image_tag = "latest", registry = OCI_DEFAULT_REGISTRY, repository = "", build_mode = "release", size_budget = None, sbom = None, scan = "fail", scan_severity = None, sign = "auto", tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes one image archive or layout directory."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     effective_repo = repository if repository != "" else name
     if scan not in ["off", "warn", "fail"]:
         fail("oci_deploy: invalid scan '" + str(scan) + "': want off, warn or fail (in " + native.package_name() + ":" + name + ")")
-    if scan_severity not in ["LOW", "MEDIUM", "HIGH", "CRITICAL"]:
-        fail("oci_deploy: invalid scan_severity '" + str(scan_severity) + "': want LOW, MEDIUM, HIGH or CRITICAL (in " + native.package_name() + ":" + name + ")")
+    severity_error = oci_scan_severity_error(scan, scan_severity)
+    if severity_error != "":
+        fail(severity_error + " (in " + native.package_name() + ":" + name + ")")
     if sign not in ["auto", "off", "required"]:
         fail("oci_deploy: sign must be 'auto', 'off' or 'required', got '" + str(sign) + "' (in " + native.package_name() + ":" + name + ")")
     tag_error = oci_tag_error(image_tag)

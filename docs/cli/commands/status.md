@@ -80,11 +80,13 @@ One `config <tool>: <root file>` line follows for each tool of a detected family
 
 With `--capabilities`, text adds one `capability <name>` line per command.
 
-With `--files`, text adds one `file <path> <owns> <state>` line per file `dx init` writes. `state` is `current`, `stale` (a dx-owned value is out of date), `missing` (an essential file is gone), `absent` (an optional file is gone), `unreadable` (dx could not read or parse the file; the `init` check gives the reason) or `yours` (a `once` file that exists, which dx never rewrites). [`dx init`](init.md) lists the labels.
+With `--files`, text adds one `file <path> <owns> <state>` line per file `dx init` writes. `state` is `current`, `stale` (a dx-owned value is out of date), `missing` (an essential file is gone), `absent` (an optional file is gone), `unreadable` (dx could not read or parse the file; the `init` check gives the reason), `unknown` (dx cannot tell whether the repo needs the file) or `yours` (a `once` file that exists, which dx never rewrites). [`dx init`](init.md) lists the labels.
+
+When a GitHub repo has no `.github/workflows/release.yml`, `--files` asks Bazel for `deployment` targets, also those made by a macro. dx lists the file as `absent` when there is one, and leaves it out when there is none. Folders with `# dx:exclude` do not count. When Bazel cannot load the other BUILD files, the file is `unknown` and the `graph` check gives the reason.
 
 JSON streams `command_started`, one `status` event per check (`name`, `severity`, `detail`, `hint`), where `severity` is `info`, `warning` or `error`, then `command_finished`. With `--capabilities` it adds one `capability` event per command (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`). `source` is `cli-grammar` or `workspace-record`. `availability` is `available`, `unavailable` or `unknown`.
 
-JSON adds one `config_file` event (`tool`, `file`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
+JSON adds one `config_file` event (`tool`, `path`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
 
 With `--files` JSON adds one `owned_file` event per file (`path`, `owns`, `state`).
 
@@ -106,4 +108,4 @@ next: follow the hint of each failed check and run `dx status` again.
 | `0` | All checks pass. |
 | `1` | A check failed, or `--files` could not plan the files dx init owns, for example when a `dx` tag in `MODULE.bazel` is not valid. |
 | `2` | Usage error. |
-| `3` | `--files` could not read a file it needs to plan the files dx init owns. |
+| `36` | dx could not create its temporary or profile directory, or `--files` could not read a file it needs to plan the files dx init owns. |

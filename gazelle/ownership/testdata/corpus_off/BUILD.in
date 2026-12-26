@@ -1,0 +1,9 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+
+real_source_target(
+    name = "corpus_sources",
+    markdown_srcs = ["notes.md"],
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["sub/conf.toml"],
+)

@@ -1,7 +1,10 @@
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
-use dx_process::bazel_place::{toplevel_call, without_colour};
+use dx_plan::resolve::no_targets;
+use dx_process::bazel_place::toplevel_call;
+use dx_tool_sys::text::strip_ansi;
+use std::path::Path;
 
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
@@ -29,7 +32,22 @@ pub fn classify(stderr: &str) -> Option<Hint> {
 #[must_use]
 pub fn recorded() -> Option<Hint> {
     use dx_process::stderr_tail;
-    classify(&stderr_tail::last_bazel_stderr())
+    let stderr = stderr_tail::last_bazel_stderr();
+    explain(&stderr, &stderr_tail::last_bazel_cwd())
+}
+
+fn explain(stderr: &str, workspace: &Path) -> Option<Hint> {
+    no_package(stderr, workspace).or_else(|| classify(stderr))
+}
+
+fn no_package(stderr: &str, workspace: &Path) -> Option<Hint> {
+    let error = no_targets(stderr, workspace)?;
+    Some(Hint {
+        code: ErrorCode::InvalidScope,
+        next: format!(
+            "next: name a folder that holds a Bazel package, then run the command again: {error}"
+        ),
+    })
 }
 
 #[inline]
@@ -89,7 +107,7 @@ fn failing_place(lines: &[&str]) -> Option<String> {
 fn rule_place(line: &str) -> Option<String> {
     let (place, rule) = line.split_once("ERROR: ")?.1.split_once(": in ")?;
     rule.contains(" rule ")
-        .then(|| without_colour(place).to_owned())
+        .then(|| strip_ansi(place).trim_start_matches('\r').to_owned())
 }
 
 fn toplevel_place(line: &str) -> Option<String> {
@@ -171,8 +189,19 @@ fn quoted_after<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
     line.split(prefix).nth(1)?.split('\'').next()
 }
 
+pub(crate) fn name_toolchain(message: &str, stderr: &str) -> String {
+    unmatched(stderr).map_or_else(
+        || message.to_owned(),
+        |subject| format!("no matching toolchain for {subject}; {message}"),
+    )
+}
+
+fn unmatched(stderr: &str) -> Option<String> {
+    missing_toolchain(stderr).or_else(|| incompatible_target(stderr))
+}
+
 fn no_toolchain(stderr: &str) -> Option<Hint> {
-    let subject = missing_toolchain(stderr).or_else(|| incompatible_target(stderr))?;
+    let subject = unmatched(stderr)?;
     Some(Hint {
         code: ErrorCode::NoToolchain,
         next: format!(
@@ -234,7 +263,9 @@ fn without_warnings(stderr: &str) -> String {
 }
 
 fn is_warning(line: &str) -> bool {
-    without_colour(line).starts_with("WARNING: ")
+    strip_ansi(line)
+        .trim_start_matches('\r')
+        .starts_with("WARNING: ")
 }
 
 fn untrusted_certificate(stderr: &str) -> Option<Hint> {
@@ -330,6 +361,53 @@ mod tests {
                 "next: Bazel could not fetch {named}; check the network and proxy settings (HTTPS_PROXY) and the URL, or point at a populated cache with `--repository_cache`, then run the command again."
             ),
         )
+    }
+
+    #[test]
+    fn a_folder_without_packages_is_an_invalid_scope() {
+        let scratch = dx_test_scratch::tempdir("bazel-hint-no-package-");
+        dx_test_scratch::write(scratch.path(), "app/BUILD.bazel", "").expect("package");
+        for (stderr, want) in [
+            (
+                "ERROR: no targets found beneath 'ap'\n",
+                hint(
+                    ErrorCode::InvalidScope,
+                    "next: name a folder that holds a Bazel package, then run the command again: no targets found for \"//ap/...\": Bazel finds no package under that path; did you mean //app?",
+                ),
+            ),
+            ("ERROR: //app:t failed\n", None),
+        ] {
+            assert_eq!(no_package(stderr, scratch.path()), want, "{stderr}");
+        }
+    }
+
+    #[test]
+    fn a_folder_whose_package_does_not_load_is_not_an_invalid_scope() {
+        let traceback = "Traceback (most recent call last):\n\tFile \"/w/app/b.bzl\", line 4, column 6, in <toplevel>\n\t\tx = f()\n\tFile \"/w/app/b.bzl\", line 2, column 9, in f\n\t\tfail(\"boom\")\nError: boom\n";
+        for (red, reset) in [("", ""), ("\u{1b}[31m\u{1b}[1m", "\u{1b}[0m")] {
+            let error = format!("{red}ERROR: {reset}");
+            let load = format!("{error}error loading package 'app'");
+            let marker = format!("{error}no targets found beneath 'app'\n");
+            for (stderr, want) in [
+                (
+                    format!(
+                        "{error}{traceback}{load}: initialization of module 'app/b.bzl' failed\n{marker}"
+                    ),
+                    Some(ErrorCode::StarlarkFail),
+                ),
+                (
+                    format!("{load}: cannot load '//app:no.bzl': no such file\n{marker}"),
+                    None,
+                ),
+                (marker.clone(), Some(ErrorCode::InvalidScope)),
+            ] {
+                assert_eq!(
+                    explain(&stderr, Path::new("/w")).map(|hint| hint.code),
+                    want,
+                    "{stderr}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -522,6 +600,21 @@ mod tests {
                 ErrorCode::NoToolchain,
                 "next: no matching toolchain for @@rules_cc//cc:toolchain_type on platform @@platforms//host:host; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
             )
+        );
+    }
+
+    #[test]
+    fn the_message_of_a_missing_toolchain_names_its_type_and_the_platform() {
+        assert_eq!(
+            name_toolchain(
+                "Bazel generate failed with exit 1",
+                "ERROR: /w/a/BUILD.bazel:1:5: While resolving toolchains for target //a:b (abc): No matching toolchains found for target platform @@rules_dx+//tools/platforms:linux_x86_64:\n  @@rules_cc+//cc:toolchain_type\nERROR: Analysis of target '//a:b' failed",
+            ),
+            "no matching toolchain for @@rules_cc+//cc:toolchain_type on platform @@rules_dx+//tools/platforms:linux_x86_64; Bazel generate failed with exit 1"
+        );
+        assert_eq!(
+            name_toolchain("Bazel generate failed with exit 1", ""),
+            "Bazel generate failed with exit 1"
         );
     }
 

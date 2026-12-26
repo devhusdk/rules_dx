@@ -1,11 +1,13 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//core:defs.bzl", "starlark_library")
 load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_aarch64")
-load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
+load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture", "executable_fixture")
 load("//d:defs.bzl", "d_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_test")
-load("//erlang:defs.bzl", "erlang_app", "erlang_bytecode")
+load("//erlang:defs.bzl", "erlang_app")
+load("//erlang/private:defs.bzl", "erlang_bytecode")
 load("//fortran:defs.bzl", "fortran_library", "fortran_test")
 load("//haskell:defs.bzl", "haskell_test")
 load("//perl:defs.bzl", "perl_test")
@@ -19,10 +21,7 @@ package(default_visibility = ["//core/quality:__subpackages__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality:__subpackages__",
-    ],
+    visibility = ["//core/quality:__subpackages__"],
 )
 
 rust_library(
@@ -73,6 +72,17 @@ coverage_fixture(
         ":dep_lib",
         ":helper_lib",
     ],
+)
+
+executable_fixture(
+    name = "tool",
+    data = [":gen"],
+)
+
+executable_fixture(
+    name = "testonly_tool",
+    testonly = True,
+    data = [":gen"],
 )
 
 coverage_fixture(
@@ -135,7 +145,6 @@ fortran_test(
 elixir_app(
     name = "elixir_probe",
     srcs = ["elixir_probe.ex"],
-    app_name = "elixir_probe",
     app_version = "1.0.0",
 )
 
@@ -148,7 +157,6 @@ elixir_test(
 erlang_app(
     name = "erlang_probe",
     srcs = ["erlang_probe.erl"],
-    app_name = "erlang_probe",
     app_version = "1.0.0",
 )
 
@@ -201,4 +209,10 @@ dx_rust_test(
     coverage_lib = ":self_contained",
     crate_root = "self_contained.rs",
     visibility = ["//core/quality/tests:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

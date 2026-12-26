@@ -593,6 +593,49 @@ def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
         tests.append(test)
     native.test_suite(name = name, tests = tests)
 
+def _crt_agrees_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = _run_action(env)
+    queried = "--target_rustc_flag=-Ctarget-feature=+crt-static" in action.argv
+    asserts.equals(env, ctx.attr.static, queried, "CARGO_CFG_TARGET_FEATURE, from which cc-rs picks the CRT, has crt-static")
+    expected = "/MT" if ctx.attr.static else "/MD"
+    for name in _C_FLAGS + _CXX_FLAGS:
+        crt = [part for part in build_script_env(action).get(name, "").split(" ") if part.startswith(("/MD", "/MT"))]
+        asserts.equals(env, [expected], crt, "{} picks another CRT than cc-rs".format(name))
+    return analysistest.end(env)
+
+def _crt_agrees_rule(compiler, flags):
+    return platform_analysistest(
+        _crt_agrees_impl,
+        attrs = {"static": attr.bool(doc = "Whether rustc links the static CRT.")},
+        config_settings = {"//command_line_option:platforms": _WINDOWS, _COMPILER: compiler, _EXTRA_RUSTC_FLAG: flags},
+    )
+
+_crt_static_llvm_test = _crt_agrees_rule("llvm", ["-Ctarget-feature=+crt-static"])
+_crt_static_msvc_test = _crt_agrees_rule("msvc", ["-Ctarget-feature=+crt-static"])
+_crt_dynamic_llvm_test = _crt_agrees_rule("llvm", [])
+_crt_dynamic_msvc_test = _crt_agrees_rule("msvc", [])
+
+def build_script_crt_tests(name, target):
+    """Asserts a Windows build script gets the CRT of rustc both from the cfg query and from its C and C++ flags."""
+    tests = []
+    for variant, rule, static, host in [
+        ("static_llvm", _crt_static_llvm_test, True, "linux_x86_64"),
+        ("static_msvc", _crt_static_msvc_test, True, "windows_x86_64"),
+        ("dynamic_llvm", _crt_dynamic_llvm_test, False, "linux_x86_64"),
+        ("dynamic_msvc", _crt_dynamic_msvc_test, False, "windows_x86_64"),
+    ]:
+        test = "{}_{}".format(name, variant)
+        rule(
+            name = test,
+            size = "small",
+            static = static,
+            target_compatible_with = platform_constraints(host),
+            target_under_test = target,
+        )
+        tests.append(test)
+    native.test_suite(name = name, tests = tests)
+
 def build_script_msvc_coverage_test(name, target):
     """Asserts Windows coverage builds the build-script C of a Rust test without ISO wide stdio."""
     _msvc_coverage_test(

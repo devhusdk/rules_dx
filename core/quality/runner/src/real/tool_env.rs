@@ -81,6 +81,13 @@ const ROWS: &[Row] = &[
         tool: "docstrfmt",
     },
     Row {
+        ops: &[Op::Set(
+            "RULES_JULIA_COMPILED_MODULES",
+            Value::Text("existing"),
+        )],
+        tool: "jet",
+    },
+    Row {
         ops: &[
             Op::Set("HOME", Value::ScratchDir("dx-latexindent/home")),
             Op::Set("USERPROFILE", Value::ScratchDir("dx-latexindent/home")),
@@ -309,8 +316,8 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         "bicep" if subcommand == "format" => &[0],
         "terraform" if subcommand == "fmt" => &[0, 2, 3],
         "buildifier" | "fsharplint" | "jet" | "julialint" | "markdown_check"
-        | "psscriptanalyzer" | "qmlformat" | "spotbugs" | "trivy_config" | "trivy_image_config"
-        | "xml_check" | "zanuda" => &[0],
+        | "psscriptanalyzer" | "qmlformat" | "schema_check" | "spotbugs" | "trivy_config"
+        | "trivy_image_config" | "xml_check" | "zanuda" => &[0],
         "ansible_lint" | "detekt" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic"
         | "perltidy" | "stylelint" | "swiftlint" | "typos" => &[0, 2],
         "buf" | "sorbet" => &[0, 100],

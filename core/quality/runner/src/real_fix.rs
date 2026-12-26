@@ -439,6 +439,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
         tool_id,
         "vale"
             | "markdown_check"
+            | "schema_check"
             | "rustc"
             | "ty"
             | "pydoclint"

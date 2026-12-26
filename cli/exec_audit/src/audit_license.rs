@@ -13,10 +13,12 @@ use crate::audit_locks::{
     parse_locked_for_configured,
 };
 use crate::audit_thresholds::{load_license_policy, meets_audit_threshold, tier_for_roots};
+use crate::audit_uncovered::FoundFiles;
 use alloc::collections::BTreeMap;
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::ResolvedSet;
+use dx_audit::AuditFamily;
 use dx_audit::license_expr;
 use dx_audit::license_expr::IdClass;
 use dx_audit::license_expr::Tier;
@@ -49,6 +51,7 @@ type CrateKey = (String, String);
 
 pub(super) struct CrateLicenseBuild<'input> {
     pub bazel_options: &'input [String],
+    pub list_all: bool,
     pub nonce: u64,
     pub offline: bool,
     pub pid: u32,
@@ -121,6 +124,7 @@ struct Collected {
     bazel_seen: BTreeSet<(String, String)>,
     incomplete: Option<DxError>,
     licensed_all: Vec<Licensed>,
+    licensed_seen: BTreeSet<[String; 4]>,
     lock_paths: BTreeMap<String, LockPaths>,
     notice_present: BTreeMap<(String, String, String), bool>,
 }
@@ -161,7 +165,7 @@ impl Collected {
     ) {
         let ecosystem = set.ecosystem.name();
         let parsed = lock_texts_for_configured(workspace, set).and_then(|locks| {
-            parse_locked_for_configured(set, &locks).map(|parsed| (locks, parsed))
+            parse_locked_for_configured(workspace, set, &locks).map(|parsed| (locks, parsed))
         });
         let (locks, (locked, paths)) = match parsed {
             Err(error) => {
@@ -171,9 +175,14 @@ impl Collected {
             Ok(found) => found,
         };
         let licensed = match set.ecosystem {
-            Ecosystem::Npm => configured_npm_licenses(&locks, &locked, &policy.inventory),
             Ecosystem::Cargo => {
-                let hub = dependency_sets::cargo_fetch_repository(workspace, set);
+                let hub = match dependency_sets::cargo_fetch_repository(workspace, set) {
+                    Ok(hub) => hub,
+                    Err(error) => {
+                        self.note_incomplete(&set.name, DxError::from(&error));
+                        None
+                    }
+                };
                 let (licensed, problem) = configured_cargo_licenses(
                     &locks,
                     &locked,
@@ -190,6 +199,7 @@ impl Collected {
                 licensed
             }
             Ecosystem::Uv
+            | Ecosystem::Npm
             | Ecosystem::Bazel
             | Ecosystem::Ruby
             | Ecosystem::PowerShell
@@ -224,12 +234,16 @@ impl Collected {
         for item in licensed {
             let probe =
                 LockedPackage::new(item.set.clone(), item.name.clone(), item.version.clone());
-            let key = (item.set.clone(), item.name.clone(), item.version.clone());
-            if self.notice_present.contains_key(&key) {
+            if !self.licensed_seen.insert([
+                item.set.clone(),
+                item.name.clone(),
+                item.version.clone(),
+                item.license.clone(),
+            ]) {
                 continue;
             }
             self.notice_present.extend([(
-                key,
+                (item.set.clone(), item.name.clone(), item.version.clone()),
                 locks::inventory_text_present(&probe, &policy.inventory),
             )]);
             self.licensed_all.push(item);
@@ -287,6 +301,7 @@ fn incomplete_result(error: &DxError) -> LicenseResult {
         licensed: Vec::new(),
         location: error.location().cloned(),
         status: FamilyStatus::Incomplete,
+        unchecked: None,
     }
 }
 
@@ -297,9 +312,9 @@ fn policy_problem(policy: &Policy) -> Option<DxError> {
         .err()
         .or_else(|| {
             policy
-                .sets
+                .families
                 .iter()
-                .find_map(|adjustment| policy.tables.validate_set(adjustment).err())
+                .find_map(|adjustment| policy.tables.validate_family(adjustment).err())
         })
         .or_else(|| {
             policy
@@ -317,12 +332,12 @@ fn finding_of(licensed: &Licensed) -> LicenseFinding {
     LicenseFinding {
         license: licensed.license.clone(),
         package: licensed.name.clone(),
-        set: licensed.set.clone(),
+        family: licensed.set.clone(),
         version: licensed.version.clone(),
     }
 }
 
-fn license_class(policy: &Policy, set: &str, id: &str) -> IdClass {
+fn license_class(policy: &Policy, family: &str, id: &str) -> IdClass {
     if policy.tables.blocked.contains(id) {
         return IdClass::Blocked;
     }
@@ -335,8 +350,8 @@ fn license_class(policy: &Policy, set: &str, id: &str) -> IdClass {
     if policy.tables.deny.contains(id) {
         return IdClass::Deny;
     }
-    for adjustment in &policy.sets {
-        if adjustment.set == set && adjustment.review.contains(id) {
+    for adjustment in &policy.families {
+        if adjustment.family == family && adjustment.review.contains(id) {
             return IdClass::Review;
         }
     }
@@ -422,7 +437,7 @@ fn evaluate_licenses(
             evaluation.candidates.push(LicenseCandidate {
                 license: finding.license,
                 package: finding.package,
-                set: finding.set,
+                family: finding.family,
                 version: finding.version,
             });
         }
@@ -460,7 +475,7 @@ fn exception_problems(
     licensed_all: &[Licensed],
     today: &str,
 ) -> Vec<DxError> {
-    let mut selected_sets: BTreeSet<&str> = BTreeSet::new();
+    let mut selected: BTreeSet<&str> = BTreeSet::new();
     for target in sets {
         let AuditTarget::Configured(set) = *target;
         let family = if set.ecosystem == Ecosystem::Bazel {
@@ -468,7 +483,7 @@ fn exception_problems(
         } else {
             set.ecosystem.name()
         };
-        selected_sets.extend([target.name(), family]);
+        selected.extend([target.name(), family]);
     }
     let mut problems: Vec<DxError> = Vec::new();
     for exception in &policy.exceptions {
@@ -484,7 +499,7 @@ fn exception_problems(
             problems.push(problem(&error));
             continue;
         }
-        if !selected_sets.contains(exception.set.as_str()) {
+        if !selected.contains(exception.family.as_str()) {
             continue;
         }
         let refs: Vec<LicenseFinding> = licensed_all.iter().map(finding_of).collect();
@@ -498,6 +513,7 @@ fn exception_problems(
 pub(super) fn run_license(
     workspace: &Path,
     sets: &[AuditTarget<'_>],
+    found: &FoundFiles,
     roots: &[String],
     fail_on: Threshold,
     today: &str,
@@ -514,31 +530,60 @@ pub(super) fn run_license(
     let mut collected = Collected::collect(workspace, sets, &policy, build);
     let Evaluation {
         candidates,
-        diagnostics,
+        mut diagnostics,
     } = evaluate_licenses(&policy, &collected, tier, fail_on, today);
     let finding_count = diagnostics.len();
-    let problems = exception_problems(&policy, sets, &collected.licensed_all, today);
+    let uncovered_count = found.uncovered.len();
+    diagnostics.extend(
+        found
+            .uncovered
+            .iter()
+            .map(|item| item.diagnostic(AuditFamily::License)),
+    );
+    let problems: Vec<DxError> = found
+        .broken
+        .iter()
+        .cloned()
+        .chain(exception_problems(
+            &policy,
+            sets,
+            &collected.licensed_all,
+            today,
+        ))
+        .collect();
     let incomplete = joined(&problems).or_else(|| collected.incomplete.take());
     let status = if incomplete.is_some() {
         FamilyStatus::Incomplete
-    } else if finding_count > 0 {
+    } else if finding_count > 0 || uncovered_count > 0 {
         FamilyStatus::Findings
     } else {
         FamilyStatus::Clean
     };
-    let detail = match incomplete {
+    let base_detail = match incomplete {
         Some(ref error) => error.message().to_owned(),
+        None if uncovered_count > 0 => format!(
+            "{}, {}",
+            counted(finding_count, "license finding", "license findings"),
+            counted(
+                uncovered_count,
+                "uncovered file or hub",
+                "uncovered files or hubs"
+            )
+        ),
         None if finding_count > 0 => counted(finding_count, "license finding", "license findings"),
         None => "clean".to_owned(),
     };
     LicenseResult {
         candidates,
         code: ErrorCode::AuditFailed,
-        detail,
+        detail: found
+            .unchecked
+            .detail(&base_detail, status == FamilyStatus::Clean, build.list_all),
         diagnostics,
         licensed: collected.licensed_all,
         location: incomplete.and_then(|error| error.location().cloned()),
         status,
+        unchecked: found.unchecked.note(),
     }
 }
 
@@ -617,31 +662,4 @@ fn fill_cached_licenses(
             entry.license = license;
         }
     }
-}
-
-fn configured_npm_licenses(
-    locks: &[(String, String)],
-    locked: &[LockedPackage],
-    inventory: &[LicenseInventory],
-) -> Vec<LicensedPackage> {
-    let mut licensed = locks
-        .iter()
-        .find(|entry| entry.0.rsplit('/').next() == Some("package-lock.json"))
-        .map_or_else(
-            || locks::unknown_licenses(locked, "npm"),
-            |entry| locks::npm_licenses(&entry.1, locked),
-        );
-    let inventoried: BTreeMap<(String, String), String> =
-        locks::inventory_licenses(locked, inventory, "npm")
-            .into_iter()
-            .map(|entry| ((entry.name, entry.version), entry.license))
-            .collect();
-    for entry in &mut licensed {
-        if let Some(license) = inventoried.get(&(entry.name.clone(), entry.version.clone()))
-            && license != "UNKNOWN"
-        {
-            entry.license.clone_from(license);
-        }
-    }
-    licensed
 }

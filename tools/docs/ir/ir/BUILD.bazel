@@ -5,9 +5,6 @@ load("//tools/docs/rust:aspect.bzl", "rust_docs_shard_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-# gazelle:resolve rust proto //tools/docs/ir/proto:doc_ir_proto_rs
-# gazelle:resolve rust doc_ir_proto //tools/docs/ir/proto:doc_ir_proto_rs
-
 package(default_visibility = VIS_TOOLS)
 
 rust_library(
@@ -17,8 +14,6 @@ rust_library(
         "src/lib.rs",
         "src/tool.rs",
     ],
-    crate_name = "documentation_ir",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path:dx_path",
@@ -30,8 +25,6 @@ rust_library(
     name = "shard_test_support",
     testonly = True,
     srcs = ["shard_test_support.rs"],
-    crate_name = "shard_test_support",
-    crate_root = "shard_test_support.rs",
     deps = [
         ":documentation_ir",
         "//tools/testing:dx_testing",
@@ -40,7 +33,6 @@ rust_library(
 
 rust_test(
     name = "documentation_ir_test",
-    size = "small",
     crate = ":documentation_ir",
     deps = all_crate_deps(
         normal = True,
@@ -79,9 +71,7 @@ rust_test(
 
 exports_files(
     [
-        "Cargo.toml",
         "src/lib.rs",
-        "src/tool.rs",
     ],
     visibility = VIS_TOOLS,
 )

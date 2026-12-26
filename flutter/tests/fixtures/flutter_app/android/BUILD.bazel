@@ -4,8 +4,8 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 flutter_android_app(
     name = "apk",
+    app_id = "dk.devhus.flutterapp",
     application = "//flutter/tests/fixtures/flutter_app/app:native",
-    application_id = "dk.devhus.flutterapp",
     platforms = ["android_x86_64"],
     tags = ["manual"],
     visibility = ["//flutter/tests/fixtures/flutter_app/apk:__pkg__"],
@@ -13,8 +13,8 @@ flutter_android_app(
 
 flutter_android_app(
     name = "apk_arm64",
+    app_id = "dk.devhus.flutterapp",
     application = "//flutter/tests/fixtures/flutter_app/app:native",
-    application_id = "dk.devhus.flutterapp",
     tags = ["manual"],
     visibility = ["//flutter/tests/fixtures/flutter_app/apk:__pkg__"],
 )

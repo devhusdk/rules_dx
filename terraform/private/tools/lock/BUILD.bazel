@@ -1,22 +1,75 @@
-# gazelle:ignore
-
 load("@dx_crates//terraform_lock:data.bzl", "all_crate_deps")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
-    name = "terraform_lock",
-    all_crate_deps = all_crate_deps,
-    test_deps = ["//tools/testing:dx_testing"],
-    test_files = {
-        "DOWNLOAD_DARWIN_ARM64": "testdata/download_darwin_arm64.json",
-        "DOWNLOAD_LINUX_AMD64": "testdata/download_linux_amd64.json",
-        "GOLDEN": "testdata/golden.lock.json",
-        "GOLDEN_STATE": "testdata/golden.terraform.lock.hcl",
-        "VERSIONS": "testdata/versions.json",
-    },
-    deps = [
+rust_library(
+    name = "terraform_lock_lib",
+    srcs = ["src/lib.rs"],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "terraform_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
         "//cli/semver:dx_semver",
     ],
 )
+
+rust_binary(
+    name = "terraform_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":terraform_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "terraform_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/download_darwin_arm64.json",
+        "testdata/download_linux_amd64.json",
+        "testdata/golden.lock.json",
+        "testdata/golden.terraform.lock.hcl",
+        "testdata/versions.json",
+    ],
+    env = {
+        "DOWNLOAD_DARWIN_ARM64": "$(rootpath testdata/download_darwin_arm64.json)",
+        "DOWNLOAD_LINUX_AMD64": "$(rootpath testdata/download_linux_amd64.json)",
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+        "GOLDEN_STATE": "$(rootpath testdata/golden.terraform.lock.hcl)",
+        "VERSIONS": "$(rootpath testdata/versions.json)",
+    },
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":terraform_lock_lib",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

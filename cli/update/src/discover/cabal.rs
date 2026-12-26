@@ -2,7 +2,7 @@ use dx_error::{DxError, Location};
 use dx_lockfiles::Pin;
 use dx_lockfiles::cabal::Package;
 
-use super::{Fetch, Findings, Latest, compare_declared, semver_cmp};
+use super::{Fetch, Findings, Latest, Scope, compare_declared, semver_cmp};
 use alloc::collections::BTreeSet;
 use serde_json::Value;
 use std::fs;
@@ -30,7 +30,7 @@ pub fn outdated(
         .flatten()
         .filter(|pin| declared.contains(pin.name.as_str()))
         .map(|pin| (pin.name.clone(), pin.version.clone()));
-    compare_declared(set, pinned, only, semver_cmp, |name| {
+    compare_declared(set, pinned, Scope::public(only), semver_cmp, |name| {
         let url = format!("{base}/package/{name}/preferred.json");
         let latest = fetch.get(&url).and_then(|body| newest(&body))?;
         Ok(Some(Latest {
@@ -75,7 +75,7 @@ pub fn cabal_files(workspace: &Path, projects: &[String]) -> Result<Vec<String>,
                 .into_owned();
             if Path::new(&file)
                 .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("cabal"))
+                .is_some_and(|ext| ext == "cabal")
             {
                 files.push(if dir.is_empty() {
                     file
@@ -174,7 +174,8 @@ mod tests {
         for (path, text) in [
             (project, "packages: .\n"),
             ("zeta.cabal", ""),
-            ("alpha.CABAL", ""),
+            ("alpha.cabal", ""),
+            ("upper.CABAL", ""),
             ("README.md", ""),
             (nested.as_str(), "packages: .\n"),
             ("sub/beta.cabal", ""),
@@ -184,7 +185,7 @@ mod tests {
         let projects = [project.to_owned(), nested];
         assert_eq!(
             cabal_files(root, &projects).expect("listed"),
-            vec!["alpha.CABAL", "sub/beta.cabal", "zeta.cabal"]
+            vec!["alpha.cabal", "sub/beta.cabal", "zeta.cabal"]
         );
         let missing = format!("missing/{project}");
         let error = cabal_files(root, slice::from_ref(&missing)).expect_err("no directory");

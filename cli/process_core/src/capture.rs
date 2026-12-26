@@ -13,6 +13,7 @@ use crate::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_with_input,
 };
 use crate::state_loss;
+use dx_path::without_verbatim;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -23,6 +24,8 @@ const GIT_ENV: [&str; 5] = [
     "GIT_COMMON_DIR",
     "GIT_OBJECT_DIRECTORY",
 ];
+
+const GIT_CEILINGS: &str = "GIT_CEILING_DIRECTORIES";
 
 const DURATION_UNITS: [(u128, usize, &str); 4] = [
     (1_000_000_000, 9, "s"),
@@ -301,6 +304,30 @@ fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {
         }
     }
     Ok(None)
+}
+
+#[inline]
+#[must_use]
+pub fn git_ignores_none(root: &Path, paths: &[&Path]) -> bool {
+    let mut command = git(root);
+    if env::var_os("GIT_DIR").is_none() {
+        match repository_above(root) {
+            Ok(None) => return true,
+            Ok(Some(repository)) if stop_above(&mut command, &repository).is_ok() => {}
+            Ok(Some(_)) | Err(_) => return false,
+        }
+    }
+    let _: &mut Command = command.args(["check-ignore", "--"]).args(paths);
+    run_captured(&mut command, DEFAULT_TIMEOUT).is_ok_and(|output| output.code == Some(1i32))
+}
+
+// Why: Git passes over a repository it cannot read and answers from the next one above it.
+fn stop_above(command: &mut Command, repository: &Path) -> Result<(), env::JoinPathsError> {
+    let own = repository.parent().map(without_verbatim);
+    let given = env::var_os(GIT_CEILINGS).unwrap_or_default();
+    let ceilings = env::join_paths(own.into_iter().chain(env::split_paths(&given)))?;
+    let _: &mut Command = command.env(GIT_CEILINGS, ceilings);
+    Ok(())
 }
 
 fn check_ignore(command: &mut Command, path: &Path) -> bool {

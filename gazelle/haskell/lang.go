@@ -1,6 +1,8 @@
 package haskell
 
 import (
+	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -11,7 +13,10 @@ import (
 
 const preludeDep = "@dx_haskell_toolchains//lib:base"
 
-const languageName = "haskell"
+const (
+	languageName = "haskell"
+	ecosystem    = "cabal"
+)
 
 var haskellKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
@@ -35,17 +40,21 @@ func NewLanguage() language.Language {
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
 		ImplicitDeps:   []string{preludeDep},
-		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping",
+		CompileDeps:    []string{"exports", "narrowed_deps"},
+		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping, for example # gazelle:resolve haskell <module> @" + common.HubName(ecosystem) + "//:<package>",
+		UnreadLock:     ecosystem,
 		Generate:       generateRules,
 	})}
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	imported := common.ImportedInDir(args, languageName, isSupported, func(content []byte) []string { return Parse(content).Imports }, rep)
+	setups := cabalSetups(args, rep)
+	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
+	imported := common.ImportedInDir(args, languageName, compiled, func(content []byte) []string { return Parse(content).Imports }, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		IsSource:     func(file string) bool { return isSupported(file) && !IsTestSource(file) },
+		IsSource:     func(file string) bool { return compiled(file) && !IsTestSource(file) },
 		DirName:      DirTargetName,
 		Parse:        Parse,
 		MainRule:     BinaryKind,
@@ -62,6 +71,34 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		IsStdLib: IsStdLib,
 		Wrap:     common.WrapImportSet,
 	}, rep)
+}
+
+func cabalSetups(args language.GenerateArgs, rep common.Reporter) map[string]bool {
+	setups := make(map[string]bool)
+	for _, file := range args.RegularFiles {
+		if path.Base(file) != "Setup.hs" {
+			continue
+		}
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		if !ok {
+			continue
+		}
+		if module := ParseModule(content); module != "" && module != "Main" {
+			continue
+		}
+		setups[file] = besideCabalFile(file, args.RegularFiles) || slices.ContainsFunc(Parse(content).Imports, isCabalModule)
+	}
+	return setups
+}
+
+func besideCabalFile(file string, siblings []string) bool {
+	return slices.ContainsFunc(siblings, func(sibling string) bool {
+		return path.Ext(sibling) == ".cabal" && path.Dir(sibling) == path.Dir(file)
+	})
+}
+
+func isCabalModule(name string) bool {
+	return name == "Distribution.Simple" || strings.HasPrefix(name, "Distribution.Simple.")
 }
 
 func setMainFunction(r, existing *rule.Rule, module string) {

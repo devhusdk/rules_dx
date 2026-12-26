@@ -209,6 +209,30 @@ func TestEntriesLeaveOutWhatTheListAlreadyProvides(t *testing.T) {
 	}
 }
 
+func TestOmittedDefault(t *testing.T) {
+	for _, tc := range []struct {
+		kind, attr, value string
+		want              bool
+	}{
+		{"typescript_library", "tsconfig", `"//:tsconfig"`, true},
+		{"typescript_library", "tsconfig", `"//:tsconfig",  # keep`, false},
+		{"typescript_library", "tsconfig", `"//web:tsconfig"`, false},
+		{"typescript_library", "declaration", "False", false},
+		{"javascript_test", "node_modules", `"//web:node_modules"`, false},
+		{"svelte_test", "node_modules", `"//:node_modules"`, false},
+		{"svelte_test", "package_json", `"//:package_json"`, false},
+		{"svelte_library", "tsconfig", `"//:tsconfig"`, false},
+	} {
+		file, err := rule.LoadData("BUILD.bazel", "", []byte(tc.kind+"(\n    name = \"demo\",\n    "+tc.attr+" = "+tc.value+"\n)\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := OmittedDefault(file.Rules[0], tc.attr); got != tc.want {
+			t.Errorf("%s %s = %s: OmittedDefault = %v, want %v", tc.kind, tc.attr, tc.value, got, tc.want)
+		}
+	}
+}
+
 func TestSameAttrs(t *testing.T) {
 	want := rule.NewRule("app", "generated")
 	want.SetAttr("entry", ":demo")
@@ -225,6 +249,9 @@ func TestSameAttrs(t *testing.T) {
 		{"a list with a select", "entry = \":demo\",\n platforms = [\"ios\", \"mac\"] + select({}),\n testonly = True", false},
 		{"one attribute less", "entry = \":demo\",\n platforms = [\"ios\", \"mac\"]", false},
 		{"one attribute more", "entry = \":demo\",\n platforms = [\"ios\", \"mac\"],\n tags = [],\n testonly = True", false},
+		{"a default written out", "size = \"small\",\n entry = \":demo\",\n platforms = [\"ios\", \"mac\"],\n testonly = True", true},
+		{"a kept default", "size = \"small\",  # keep\n entry = \":demo\",\n platforms = [\"ios\", \"mac\"],\n testonly = True", false},
+		{"another value than the default", "size = \"large\",\n entry = \":demo\",\n platforms = [\"ios\", \"mac\"],\n testonly = True", false},
 		{"kept attribute", "entry = \":demo\",  # keep\n platforms = [\"ios\", \"mac\"],\n testonly = True", false},
 		{"commented attribute", "entry = \":demo\",  # the demo\n platforms = [\"ios\", \"mac\"],\n testonly = True", false},
 		{"commented item", "entry = \":demo\",\n platforms = [\n  # phones\n  \"ios\",\n  \"mac\",\n ],\n testonly = True", false},

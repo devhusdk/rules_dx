@@ -17,10 +17,8 @@ mod uv;
 
 pub use cargo::{CargoRun, cargo_workspace_update};
 use dx_adopt::dependency_sets::HexBackend;
-use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
-use dx_atomic_fs::path_io::PathIoError;
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_path::host::Os;
@@ -82,10 +80,6 @@ const UV_BIN_WHAT: &str = concat!(
 );
 
 const UV_PYTHON_WHAT: &str = "a pinned Python interpreter";
-
-pub const YARN_BIN_VAR: &str = "DX_YARN_BIN";
-
-pub const NPM_BIN_VAR: &str = "DX_NPM_BIN";
 
 pub const NPM_CONFIG_ENV: [&str; 2] = ["npm_config_globalconfig", "npm_config_userconfig"];
 
@@ -230,10 +224,8 @@ pub enum BackendError {
         what: &'static str,
         detail: Option<String>,
     },
-    #[error(
-        "cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
-    )]
-    FrozenLocked { set: String },
+    #[error("{detail}")]
+    Graph { detail: DxError },
     #[error("{detail}")]
     Hubs { detail: DxError },
     #[error(
@@ -257,10 +249,10 @@ impl BackendError {
         match *self {
             Self::Unsupported { .. } => ErrorCode::UpdateSetUnsupported,
             Self::OfflineRequired { .. } => ErrorCode::OfflineRequired,
-            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked,
             Self::NonUtf8Path { .. } => ErrorCode::InvalidPath,
             Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable,
             Self::NoCacheDir { .. } => ErrorCode::NoCacheDir,
+            Self::Graph { .. } => ErrorCode::QueryFailed,
             Self::Hubs { .. } => ErrorCode::SetupHubs,
             Self::Read { .. } => ErrorCode::IoFailed,
         }
@@ -270,9 +262,10 @@ impl BackendError {
     #[inline]
     pub const fn location(&self) -> Option<&Location> {
         match *self {
-            Self::Hubs { ref detail } | Self::Read { ref detail } => detail.location(),
+            Self::Graph { ref detail } | Self::Hubs { ref detail } | Self::Read { ref detail } => {
+                detail.location()
+            }
             Self::BackendUnavailable { .. }
-            | Self::FrozenLocked { .. }
             | Self::NoCacheDir { .. }
             | Self::NonUtf8Path { .. }
             | Self::OfflineRequired { .. }
@@ -285,9 +278,11 @@ impl BackendError {
     pub fn coded(&self) -> String {
         match *self {
             // Why: their messages already name the failure, so a code prefix would only repeat it.
-            Self::Hubs { .. } | Self::Read { .. } | Self::Unsupported { .. } => self.to_string(),
+            Self::Graph { .. }
+            | Self::Hubs { .. }
+            | Self::Read { .. }
+            | Self::Unsupported { .. } => self.to_string(),
             Self::OfflineRequired { .. }
-            | Self::FrozenLocked { .. }
             | Self::NonUtf8Path { .. }
             | Self::BackendUnavailable { .. }
             | Self::NoCacheDir { .. } => format!("{}: {self}", self.code().name()),
@@ -299,15 +294,33 @@ impl From<BackendError> for DxError {
     #[inline]
     fn from(error: BackendError) -> Self {
         match error {
-            BackendError::Hubs { detail } | BackendError::Read { detail } => detail,
+            BackendError::Graph { detail }
+            | BackendError::Hubs { detail }
+            | BackendError::Read { detail } => detail,
             BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
                 Self::infra(error.coded())
             }
             BackendError::Unsupported { .. }
             | BackendError::OfflineRequired { .. }
-            | BackendError::FrozenLocked { .. }
             | BackendError::NonUtf8Path { .. } => Self::failure(error.coded()),
         }
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct JuliaTargets {
+    pub resolve: Option<String>,
+    pub resolve_test: Option<String>,
+    pub unread: Option<DxError>,
+}
+
+impl JuliaTargets {
+    fn readable(&self) -> Result<&Self, BackendError> {
+        self.unread.as_ref().map_or(Ok(self), |detail| {
+            Err(BackendError::Graph {
+                detail: detail.clone(),
+            })
+        })
     }
 }
 
@@ -315,13 +328,12 @@ impl From<BackendError> for DxError {
 pub struct UvClosure {
     pub cargo: Option<String>,
     pub cargo_detail: Option<String>,
+    pub julia: JuliaTargets,
     pub rustc: Option<String>,
-    pub npm: Option<String>,
     pub python: Option<String>,
     pub python_detail: Option<String>,
     pub uv: Option<String>,
     pub uv_detail: Option<String>,
-    pub yarn: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -330,7 +342,6 @@ pub struct Request<'input> {
     pub set: &'input ResolvedSet,
     pub selection: &'input Selection,
     pub offline: bool,
-    pub frozen: bool,
     pub head: &'input dx_process::BazelHead,
     pub closure: &'input UvClosure,
 }
@@ -339,24 +350,11 @@ impl Request<'_> {
     fn online(&self) -> Result<(), BackendError> {
         online(self.set, self.offline)
     }
-
-    fn unfrozen(&self) -> Result<(), BackendError> {
-        unfrozen(self.set, self.frozen)
-    }
 }
 
 fn online(set: &ResolvedSet, offline: bool) -> Result<(), BackendError> {
     if offline {
         return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
-    Ok(())
-}
-
-fn unfrozen(set: &ResolvedSet, frozen: bool) -> Result<(), BackendError> {
-    if frozen {
-        return Err(BackendError::FrozenLocked {
             set: set.name.clone(),
         });
     }
@@ -411,40 +409,29 @@ fn resolution_suffix(detail: Option<&String>) -> String {
         .unwrap_or_default()
 }
 
-#[must_use]
 #[inline]
-pub fn uv_python_label() -> Option<&'static str> {
+pub fn uv_python_label(workspace: &Path) -> Result<Option<String>, DxError> {
     dx_families::command("python", "python_interpreter")
-}
-
-fn node_tool(
-    set: &ResolvedSet,
-    path: Option<&String>,
-    tool: &'static str,
-    var: &'static str,
-    what: &'static str,
-) -> Result<String, BackendError> {
-    match path {
-        Some(absolute) if Path::new(absolute).is_absolute() => Ok(absolute.clone()),
-        _ => Err(BackendError::BackendUnavailable {
-            set: set.name.clone(),
-            tool,
-            var,
-            what,
-            detail: None,
-        }),
-    }
+        .map(|label| dx_module_bazel::workspace_label(workspace, label))
+        .transpose()
 }
 
 pub(crate) fn lang_command(
+    workspace: &Path,
     set: &ResolvedSet,
     lang: &str,
     tool: &str,
-) -> Result<&'static str, BackendError> {
-    dx_families::command(lang, tool).ok_or_else(|| BackendError::Unsupported {
+) -> Result<String, BackendError> {
+    let label = dx_families::command(lang, tool).ok_or_else(|| BackendError::Unsupported {
         set: set.name.clone(),
         reason: "the lang.json of this ecosystem names no command for its tool",
-    })
+    })?;
+    workspace_label(workspace, label)
+}
+
+fn workspace_label(workspace: &Path, label: &str) -> Result<String, BackendError> {
+    dx_module_bazel::workspace_label(workspace, label)
+        .map_err(|detail| BackendError::Read { detail })
 }
 
 fn set_dir(workspace: &Path, set: &ResolvedSet) -> Result<String, BackendError> {
@@ -461,44 +448,6 @@ fn set_dir(workspace: &Path, set: &ResolvedSet) -> Result<String, BackendError> 
         },
         |dir| Ok(dir.to_owned()),
     )
-}
-
-fn configured_node_argv(
-    workspace: &Path,
-    set: &ResolvedSet,
-    closure: &UvClosure,
-    command: &[String],
-) -> Result<Option<Vec<String>>, BackendError> {
-    let dir = set_dir(workspace, set)?;
-    match dependency_sets::npm_backend(set)? {
-        Some(NpmBackend::Yarn) => {
-            let yarn = node_tool(
-                set,
-                closure.yarn.as_ref(),
-                "yarn",
-                YARN_BIN_VAR,
-                "a yarn 2+ (berry) executable",
-            )?;
-            let mut argv = strings(&["sh", "-c", "cd \"$0\" && exec \"$@\""]);
-            argv.push(dir);
-            argv.push(yarn);
-            argv.extend(command.iter().cloned());
-            Ok(Some(argv))
-        }
-        Some(NpmBackend::Npm) => {
-            let npm = node_tool(
-                set,
-                closure.npm.as_ref(),
-                "npm",
-                NPM_BIN_VAR,
-                "an npm executable",
-            )?;
-            let mut argv = vec![npm, "--prefix".to_owned(), dir];
-            argv.extend(command.iter().cloned());
-            Ok(Some(argv))
-        }
-        _ => Ok(None),
-    }
 }
 
 #[must_use]
@@ -524,7 +473,7 @@ pub fn cargo_binary_label(repo: &str) -> String {
 }
 
 #[inline]
-pub fn cargo_tool_labels(workspace: &Path) -> Result<(String, String), PathIoError> {
+pub fn cargo_tool_labels(workspace: &Path) -> Result<(String, String), DxError> {
     let repo = dx_module_bazel::rules_dx_repo(workspace)?;
     Ok((cargo_binary_label(&repo), rustc_binary_label(&repo)))
 }
@@ -735,10 +684,8 @@ pub fn resolver_run_argv(head: &dx_process::BazelHead, resolver: &str, dir: &str
 pub fn plan_configured_bazel_lock(
     set: &ResolvedSet,
     offline: bool,
-    frozen: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
-    unfrozen(set, frozen)?;
     online(set, offline)?;
     let expected = match set.dir.as_str() {
         "." => "MODULE.bazel.lock".to_owned(),
@@ -776,19 +723,12 @@ pub fn plan_ruby_lock(
     set: &ResolvedSet,
     gem: &str,
     offline: bool,
-    frozen: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
-    unfrozen(set, frozen)?;
     online(set, offline)?;
-    let resolver = dx_families::hub("ruby")
-        .and_then(|hub| hub.resolver.as_deref())
-        .ok_or_else(|| BackendError::Unsupported {
-            set: set.name.clone(),
-            reason: "the ruby registry entry names no resolver",
-        })?;
+    let resolver = resolver::resolver(workspace, set)?;
     let dir = workspace.join(&set.dir);
-    let mut argv = resolver_run_argv(head, resolver, &dir.to_string_lossy());
+    let mut argv = resolver_run_argv(head, &resolver, &dir.to_string_lossy());
     argv.extend(strings(&["--upgrade", gem]));
     Ok(DirRun {
         argv,
@@ -956,7 +896,12 @@ fn go_whole_graph() -> Result<&'static str, BackendError> {
 }
 
 fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
-    let Request { set, head, .. } = *request;
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
     request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let go_sum = lock_hubs::lock_of("go")?;
@@ -973,7 +918,11 @@ fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
     let mut inputs = set.manifests.clone();
     inputs.push(sum.clone());
     Ok(StagedRun {
-        argv_head: bazel(&pin_head, "run", &[lang_command(set, "go", "go")?, "--"]),
+        argv_head: bazel(
+            &pin_head,
+            "run",
+            &[&lang_command(workspace, set, "go", "go")?, "--"],
+        ),
         env: Vec::new(),
         inputs,
         outputs: vec![sum],
@@ -991,7 +940,12 @@ fn hex_staged(
     command: &str,
     packages: &[String],
 ) -> Result<StagedRun, BackendError> {
-    let Request { set, head, .. } = *request;
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
     request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let mix_lock = dependency_sets::mix_lock()?;
@@ -1010,7 +964,11 @@ fn hex_staged(
     let mut argv_head = bazel(
         &pin_head,
         "run",
-        &[lang_command(set, "elixir", "mix")?, "--", command],
+        &[
+            &lang_command(workspace, set, "elixir", "mix")?,
+            "--",
+            command,
+        ],
     );
     argv_head.extend(packages.iter().cloned());
     Ok(StagedRun {
@@ -1024,7 +982,12 @@ fn hex_staged(
 }
 
 fn rebar_staged(request: &Request<'_>, args: &[String]) -> Result<StagedRun, BackendError> {
-    let Request { set, head, .. } = *request;
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
     request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let lock = set
@@ -1041,7 +1004,7 @@ fn rebar_staged(request: &Request<'_>, args: &[String]) -> Result<StagedRun, Bac
     let mut argv_head = bazel(
         &pin_head,
         "run",
-        &[lang_command(set, "erlang", "rebar3")?, "--"],
+        &[&lang_command(workspace, set, "erlang", "rebar3")?, "--"],
     );
     argv_head.extend(args.iter().cloned());
     Ok(StagedRun {
@@ -1150,7 +1113,11 @@ fn carton_argv(
     let mut argv = bazel(
         head,
         "run",
-        &[&under, lang_command(set, "perl", "carton")?, "--"],
+        &[
+            &under,
+            &lang_command(workspace, set, "perl", "carton")?,
+            "--",
+        ],
     );
     argv.extend(strings(command));
     Ok(argv)
@@ -1220,7 +1187,11 @@ fn swift_argv(
     let mut argv = bazel(
         head,
         "run",
-        &[&under, lang_command(set, "swift", "swift")?, "--"],
+        &[
+            &under,
+            &lang_command(workspace, set, "swift", "swift")?,
+            "--",
+        ],
     );
     argv.extend(command.iter().cloned());
     Ok(argv)
@@ -1251,7 +1222,11 @@ fn opam_argv(
     let mut argv = bazel(
         head,
         "run",
-        &[&under, lang_command(set, "ocaml", "opam")?, "--"],
+        &[
+            &under,
+            &lang_command(workspace, set, "ocaml", "opam")?,
+            "--",
+        ],
     );
     argv.extend(strings(command));
     Ok(argv)

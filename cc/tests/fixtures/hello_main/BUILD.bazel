@@ -1,5 +1,4 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//core:defs.bzl", "starlark_library")
 
 package(
     default_testonly = True,
@@ -11,11 +10,8 @@ exports_files([
     "hello_cxx.cc",
 ])
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )
-
-module_srcs(name = "module_srcs")

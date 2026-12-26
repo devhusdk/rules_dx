@@ -13,11 +13,9 @@ real_source_target(
 
 rust_test(
     name = "startup_consistency_test",
-    size = "small",
     testonly = True,
     srcs = ["tests/startup_consistency.rs"],
     crate_name = "startup_consistency",
-    crate_root = "tests/startup_consistency.rs",
     deps = [
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
@@ -26,11 +24,9 @@ rust_test(
 
 rust_test(
     name = "analysis_consistency_test",
-    size = "small",
     testonly = True,
     srcs = ["tests/analysis_consistency.rs"],
     crate_name = "analysis_consistency",
-    crate_root = "tests/analysis_consistency.rs",
     deps = [
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",

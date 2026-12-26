@@ -19,6 +19,7 @@ fn inputs(tags: &str, families: &[&str], configs: &[&str]) -> Inputs {
         families: families.iter().map(|family| (*family).to_owned()).collect(),
         settings: settings(tags),
         gitlab: false,
+        schemas: Vec::new(),
     }
 }
 
@@ -103,7 +104,7 @@ fn the_bases_are_those_of_the_tools_the_detected_families_run() {
             &["markdown"],
         ),
         (
-            "dx.tools(language = \"python\", disabled = True)\n",
+            "dx.tools(language = \"python\", lint = [], format = [], typecheck = [])\n",
             &["python", "core"],
         ),
     ] {
@@ -152,9 +153,9 @@ fn the_rc_names_the_detected_and_the_tagged_families() {
             "lua",
         ),
         (
-            "dx.tools(language = \"python\", disabled = True)\n",
+            "dx.tools(language = \"python\", lint = [], format = [], typecheck = [])\n",
             &["python", "core"],
-            "core",
+            "core,python",
         ),
     ] {
         let out = rendered(&inputs(tags, detected, &[]));
@@ -166,16 +167,36 @@ fn the_rc_names_the_detected_and_the_tagged_families() {
     }
 }
 
+fn bound_flag(families: &[&str], configs: &[&str], flag: &str) -> Vec<String> {
+    generated_rc(&rendered(&inputs("", families, configs)))
+        .iter()
+        .filter_map(|pair| setting(&pair.1))
+        .filter(|entry| entry.0 == flag)
+        .map(|entry| entry.1.to_owned())
+        .collect()
+}
+
+#[test]
+fn nested_clippy_configs_are_bound_for_rust() {
+    let workspace = ["@rules_dx//config:workspace_nested_clippy_configs"];
+    for (families, configs, want) in [
+        (["rust"], ["a/clippy.toml"], workspace.as_slice()),
+        (["rust"], ["a/b/.clippy.toml"], workspace.as_slice()),
+        (["rust"], ["clippy.toml"], &[]),
+        (["rust"], ["a/ruff.toml"], &[]),
+        (["python"], ["a/clippy.toml"], &[]),
+    ] {
+        assert_eq!(
+            bound_flag(&families, &configs, "nested_clippy_configs"),
+            want,
+            "{families:?} {configs:?}"
+        );
+    }
+}
+
 #[test]
 fn a_root_clippy_toml_is_bound_for_rust() {
-    let bound = |families: &[&str], roots: &[&str]| {
-        generated_rc(&rendered(&inputs("", families, roots)))
-            .iter()
-            .filter_map(|pair| setting(&pair.1))
-            .filter(|entry| entry.0 == "clippy_toml")
-            .map(|entry| entry.1.to_owned())
-            .collect::<Vec<String>>()
-    };
+    let bound = |families: &[&str], roots: &[&str]| bound_flag(families, roots, "clippy_toml");
     let workspace = ["@rules_dx//config:workspace_clippy_toml"];
     assert_eq!(bound(&["rust"], &["clippy.toml"]), workspace);
     assert_eq!(
@@ -183,24 +204,22 @@ fn a_root_clippy_toml_is_bound_for_rust() {
         workspace
     );
     assert_eq!(bound(&["rust"], &[]), Vec::<String>::new());
+    assert_eq!(bound(&["rust"], &["a/clippy.toml"]), Vec::<String>::new());
     assert_eq!(bound(&["python"], &["clippy.toml"]), Vec::<String>::new());
 }
 
 struct RcCase {
     families: &'static [&'static str],
-    cc_off: bool,
     settings_off: &'static [&'static str],
     tags: &'static str,
 }
 
 const fn rc_case(
     families: &'static [&'static str],
-    cc_off: bool,
     settings_off: &'static [&'static str],
 ) -> RcCase {
     RcCase {
         families,
-        cc_off,
         settings_off,
         tags: "",
     }
@@ -209,21 +228,21 @@ const fn rc_case(
 #[test]
 fn the_rc_holds_the_detected_families_and_their_flags() {
     let cases = [
-        rc_case(&["python"], true, &["go", "rust", "scala"]),
-        rc_case(&["java", "python", "core"], true, &["go", "rust", "scala"]),
-        rc_case(&["go"], true, &["python", "rust", "scala"]),
-        rc_case(&["go", "yaml"], true, &["python", "rust", "scala"]),
-        rc_case(&["cc"], false, &["go", "python", "rust", "scala"]),
-        rc_case(&["go", "haskell"], false, &["python", "rust", "scala"]),
-        rc_case(&["python", "core", "cc"], false, &["go", "rust", "scala"]),
-        rc_case(&["rust"], false, &["go", "python", "scala"]),
-        rc_case(&["cc", "rust"], false, &["go", "python", "scala"]),
-        rc_case(&["python", "core", "rust"], false, &["go", "scala"]),
-        rc_case(&[], false, &[]),
-        rc_case(&["core", "json", "markdown"], false, &[]),
+        rc_case(&["python"], &["go", "rust", "scala"]),
+        rc_case(&["java", "python", "core"], &["go", "rust", "scala"]),
+        rc_case(&["go"], &["python", "rust", "scala"]),
+        rc_case(&["go", "yaml"], &["python", "rust", "scala"]),
+        rc_case(&["cc"], &["go", "python", "rust", "scala"]),
+        rc_case(&["go", "haskell"], &["python", "rust", "scala"]),
+        rc_case(&["python", "core", "cc"], &["go", "rust", "scala"]),
+        rc_case(&["rust"], &["go", "python", "scala"]),
+        rc_case(&["cc", "rust"], &["go", "python", "scala"]),
+        rc_case(&["python", "core", "rust"], &["go", "scala"]),
+        rc_case(&[], &[]),
+        rc_case(&["core", "json", "markdown"], &[]),
         RcCase {
             tags: "dx.tools(language = \"cc\")\n",
-            ..rc_case(&["python"], false, &["go", "rust", "scala"])
+            ..rc_case(&["python"], &["go", "rust", "scala"])
         },
     ];
     for case in cases {
@@ -256,9 +275,6 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         expected.extend(rc_pairs(&dx_preset::render_build_settings_off(
             &settings_off,
         )));
-        if case.cc_off {
-            expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
-        }
         let found: BTreeSet<(String, String)> = generated_rc(&rendered(&inputs(
             case.tags,
             case.families,
@@ -267,5 +283,19 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         .into_iter()
         .collect();
         assert_eq!(found, expected, "{detected:?}");
+    }
+}
+
+#[test]
+fn a_named_schema_is_written_beside_the_attributes_that_mark_it_generated() {
+    let without = rendered(&inputs("", &[], &[]));
+    for schema in dx_audit_schema::ALL {
+        assert!(!without.contains_key(&schema.path()), "{}", schema.name);
+        let named = rendered(&Inputs {
+            schemas: vec![schema],
+            ..inputs("", &[], &[])
+        });
+        assert_eq!(named[&schema.path()], schema.text.as_bytes());
+        assert_eq!(named.len(), without.len() + 1);
     }
 }

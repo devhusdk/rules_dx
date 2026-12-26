@@ -3,61 +3,31 @@ package common
 import (
 	"path"
 	"strings"
-	"sync"
 
 	"github.com/bazelbuild/buildtools/build"
 )
 
-var npmHubs sync.Map
-
 func NpmHub(repoRoot, lockRel string) string {
-	hubs, ok := npmHubs.Load(repoRoot)
-	if !ok {
-		hubs, _ = npmHubs.LoadOrStore(repoRoot, readNpmHubs(repoRoot))
+	found := readHubLocks(repoRoot, npmLockTag)
+	for _, lock := range found.locks {
+		if lock.path == path.Clean(lockRel) {
+			if hub, imported := lock.tag.Imported(lock.hub); imported {
+				return hub
+			}
+			if unread := lock.tag.unreadImport(lock.hub); unread != "" {
+				addModuleProblems([]lockProblem{{lock.path, unread}})
+			}
+			return lock.hub
+		}
 	}
-	if hub, hubOK := MustAs[map[string]string](hubs)[path.Clean(lockRel)]; hubOK {
-		return hub
-	}
+	addModuleProblems(found.problems)
 	return HubName("npm")
 }
 
-func readNpmHubs(repoRoot string) map[string]string {
-	hubs := map[string]string{}
-	aliases := map[string]string{}
-	type lock struct{ name, lock string }
-	var locks []lock
-	for _, call := range moduleCalls(repoRoot) {
-		switch fn := call.X.(type) {
-		case *build.Ident:
-			if fn.Name == "use_repo" {
-				for _, arg := range call.List {
-					if assign, ok := arg.(*build.AssignExpr); ok {
-						lhs := As[*build.Ident](assign.LHS)
-						if name, nameOK := stringValue(assign.RHS); nameOK && lhs != nil {
-							aliases[name] = lhs.Name
-						}
-					}
-				}
-			}
-		case *build.DotExpr:
-			if fn.Name != "npm_translate_lock" || hasStarStar(call) {
-				continue
-			}
-			name, ok1 := stringArg(call, "name")
-			pnpm, ok2 := stringArg(call, "pnpm_lock")
-			if ok1 && ok2 {
-				locks = append(locks, lock{name, repoRelative(pnpm)})
-			}
-		}
+func addModuleProblems(problems []lockProblem) {
+	for _, problem := range problems {
+		Errors.Add(GenerationError{Language: "module", Package: InPackage(""), Message: "module: " + problem.text})
 	}
-	for _, l := range locks {
-		hub := l.name
-		if alias, ok := aliases[l.name]; ok {
-			hub = alias
-		}
-		hubs[l.lock] = hub
-	}
-	return hubs
 }
 
 func hasStarStar(call *build.CallExpr) bool {

@@ -2,7 +2,8 @@ use alloc::collections::BTreeSet;
 use core::error;
 use core::fmt::{Debug, Display, Formatter};
 
-use crate::types::Value;
+use crate::repo_names::RepoNames;
+use crate::types::{ModuleError, Value};
 use crate::{MODULE_BAZEL, ModuleFile};
 use dx_error::{DxError, Location};
 
@@ -54,6 +55,7 @@ pub fn load_with_includes_labeled<E>(
     let mut files = Vec::new();
     let mut seen = BTreeSet::new();
     collect_module(root_text, None, read_include, &mut seen, &mut files)?;
+    RepoNames::share(&mut files);
     Ok(files)
 }
 
@@ -117,7 +119,7 @@ pub fn include_rel(module_dir: &str, label: &str) -> Result<String, String> {
     Ok(rel)
 }
 
-fn module_place(label: Option<&str>) -> Location {
+pub(crate) fn module_place(label: Option<&str>) -> Location {
     match label {
         Some(label) => Location::new(label_path(label).unwrap_or_else(|_| label.to_owned())),
         None => Location::new(MODULE_BAZEL),
@@ -136,13 +138,17 @@ fn collect_module<E>(
             DxError::failure(message).with_location(Some(module_place(label).with_line(line))),
         )
     };
-    let module = ModuleFile::parse(text).map_err(|error| {
+    let refused = |error: &ModuleError| {
         let message = match label {
             Some(parent) => format!("{parent}: {error}"),
             None => error.to_string(),
         };
         problem(message, error.line())
-    })?;
+    };
+    let module = ModuleFile::parse(text).map_err(|error| refused(&error))?;
+    if let Some(error) = module.repos.unreadable() {
+        return Err(refused(error));
+    }
     let mut labels = Vec::new();
     for call in module.calls_named("include") {
         match call

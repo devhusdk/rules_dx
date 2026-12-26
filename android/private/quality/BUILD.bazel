@@ -6,8 +6,6 @@ package(default_visibility = [
     "//core/quality:__subpackages__",
 ])
 
-exports_files(["android_sdk.bzl"])
-
 module_srcs(name = "module_srcs")
 
 real_source_target(

@@ -54,15 +54,6 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/entries/README.md",
-        "testdata/qt_translations/README.md",
-        "testdata/source_only/README.md",
-        "testdata/test_config/README.md",
-        "testdata/tsconfig_paths/README.md",
-        "testdata/declarations/README.md",
-        "testdata/proto_import/README.md",
-    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

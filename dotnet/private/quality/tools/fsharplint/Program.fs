@@ -10,7 +10,8 @@ open FSharp.Compiler.Text
 open FSharpLint.Application
 
 type private Options =
-    { Config: string option
+    { Assembly: string
+      Config: string option
       Compile: string list
       Refs: string list
       Defines: string list
@@ -20,6 +21,7 @@ type private Options =
 let private parse (argv: string[]) =
     let rec go options args =
         match args with
+        | "--assembly" :: name :: rest -> go { options with Assembly = name } rest
         | "--config" :: path :: rest -> go { options with Config = Some path } rest
         | "--compile" :: path :: rest -> go { options with Compile = path :: options.Compile } rest
         | "--ref" :: path :: rest -> go { options with Refs = path :: options.Refs } rest
@@ -36,7 +38,8 @@ let private parse (argv: string[]) =
                     Files = List.rev options.Files }
 
     go
-        { Config = None
+        { Assembly = ""
+          Config = None
           Compile = []
           Refs = []
           Defines = []
@@ -109,6 +112,7 @@ let private lintAll (options: Options) =
         [| yield "--noframework"
            yield "--nologo"
            yield "--targetprofile:netcore"
+           yield "--out:" + options.Assembly + ".dll"
 
            for symbol in options.Defines do
                yield "--define:" + symbol
@@ -173,6 +177,9 @@ let main argv =
         2
     | Ok { Files = [] } ->
         eprintfn "fsharplint: no files to lint"
+        2
+    | Ok { Assembly = "" } ->
+        eprintfn "fsharplint: no assembly name; pass the target's name with --assembly"
         2
     | Ok { Compile = [] } ->
         eprintfn "fsharplint: no compile context; pass the target sources in compile order with --compile"

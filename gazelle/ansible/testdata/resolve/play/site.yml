@@ -1,0 +1,14 @@
+---
+- hosts: all
+  roles:
+    - web
+    - my.tools.agent
+  tasks:
+    - block:
+        - ansible.posix.mount: {}
+      name: Mount
+      rescue:
+        - my.tools.report: {}
+    - ansible.builtin.debug:
+        msg: "{{ value | community.general.json_query('x') }} {{ value | not.locked.filter }}"
+      name: Text

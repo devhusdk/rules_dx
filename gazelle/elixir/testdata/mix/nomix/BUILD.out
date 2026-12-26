@@ -1,7 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//elixir:defs.bzl", "elixir_app")
 
 elixir_app(
     name = "nomix",
     srcs = ["lib/x.ex"],
-    app_name = "nomix",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

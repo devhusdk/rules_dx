@@ -28,7 +28,7 @@ fn an_announced_result_that_never_arrives_is_incomplete() {
     let events = json_events(&out);
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("not_reported"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("not_reported"));
     assert_eq!(outcomes[0]["shard"], serde_json::json!(2i32));
     assert_eq!(outcomes[0]["evidence_complete"], serde_json::json!(false));
     assert!(outcomes[0].get("bazel_status").is_none(), "{out}");
@@ -66,7 +66,7 @@ fn a_cancelled_result_keeps_the_bazel_code_and_its_cause() {
     assert_eq!(code, 8i32, "{out}");
     let events = json_events(&out);
     let outcome = event(&events, "test_outcome");
-    assert_eq!(outcome["outcome"], serde_json::json!("cancelled"));
+    assert_eq!(outcome["status"], serde_json::json!("cancelled"));
     assert_eq!(outcome["evidence_complete"], serde_json::json!(false));
     assert_eq!(
         event(&events, "command_finished")["exit_code"],
@@ -121,7 +121,7 @@ fn a_summary_without_results_is_its_own_outcome_without_cases() {
     let events = json_events(&out);
     let outcome = event(&events, "test_outcome");
     assert_eq!(outcome["target"], serde_json::json!("//a:broken"));
-    assert_eq!(outcome["outcome"], serde_json::json!("failed_to_build"));
+    assert_eq!(outcome["status"], serde_json::json!("failed_to_build"));
     assert_eq!(
         outcome["bazel_status"],
         serde_json::json!("FAILED_TO_BUILD")
@@ -182,7 +182,7 @@ fn a_test_that_fails_to_build_is_its_own_outcome() {
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["target"], serde_json::json!("//a:broken"));
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("failed_to_build"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("failed_to_build"));
     assert_eq!(outcomes[0]["configuration"], serde_json::json!("cfg1"));
     assert_eq!(outcomes[0]["evidence_complete"], serde_json::json!(false));
     for field in [
@@ -255,7 +255,7 @@ fn skipped_targets_are_reported_without_blocking_collected_results() {
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["target"], serde_json::json!("//a:windows_only"));
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("skipped"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("skipped"));
     assert_eq!(outcomes[0]["configuration"], serde_json::json!("cfg1"));
     assert!(outcomes[0].get("evidence_complete").is_none(), "{out}");
     assert_eq!(
@@ -271,7 +271,7 @@ fn skipped_targets_are_reported_without_blocking_collected_results() {
     assert_eq!(code_2, 0i32, "nothing was selected to run: {out_2}");
     let events_2 = json_events(&out_2);
     assert_eq!(
-        event(&events_2, "test_outcome")["outcome"],
+        event(&events_2, "test_outcome")["status"],
         serde_json::json!("skipped")
     );
 }
@@ -310,7 +310,7 @@ fn filtered_targets_are_reported_and_counted() {
     let outcomes = events_of_kind(&events, "test_outcome");
     assert_eq!(outcomes.len(), 1, "{out}");
     assert_eq!(outcomes[0]["target"], serde_json::json!("//a:slow"));
-    assert_eq!(outcomes[0]["outcome"], serde_json::json!("filtered"));
+    assert_eq!(outcomes[0]["status"], serde_json::json!("filtered"));
     assert!(outcomes[0].get("evidence_complete").is_none(), "{out}");
     let notices = events_of_kind(&events, "notice")
         .into_iter()
@@ -503,7 +503,7 @@ fn coverage_reports_filtered_targets() {
     assert!(
         outcomes
             .iter()
-            .any(|outcome| outcome["outcome"] == serde_json::json!("filtered")),
+            .any(|outcome| outcome["status"] == serde_json::json!("filtered")),
         "{out}"
     );
 }

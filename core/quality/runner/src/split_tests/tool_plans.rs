@@ -213,7 +213,7 @@ fn selene_plans_the_shipped_std_at_the_root_unless_the_user_ships_one() {
 }
 
 #[test]
-fn lychee_stages_markdown_siblings_as_context() {
+fn lychee_stages_links_as_context() {
     let tool = Tool {
         class: "markdown",
         file: "docs/a.md",

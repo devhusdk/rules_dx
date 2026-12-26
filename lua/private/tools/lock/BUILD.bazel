@@ -1,18 +1,75 @@
-# gazelle:ignore
-
 load("@dx_crates//lua_lock:data.bzl", "all_crate_deps")
-load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//cli/launcher:defs.bzl", "dx_subcommand")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-lock_tool(
-    name = "lua_lock",
-    all_crate_deps = all_crate_deps,
-    test_deps = ["//tools/testing:dx_testing"],
-    test_files = {
-        "APP": "testdata/app.rockspec",
-        "GOLDEN": "testdata/golden.lock.json",
-        "LEAF": "testdata/leaf-1.2-0.rockspec",
-        "MANIFEST": "testdata/manifest.json",
-        "MID_20": "testdata/mid-2.0-1.rockspec",
-        "MID_21": "testdata/mid-2.1-1.rockspec",
-    },
+rust_library(
+    name = "lua_lock_lib",
+    srcs = [
+        "src/lib.rs",
+        "src/rockspec.rs",
+    ],
+    clippy_config = "//cli:clippy.toml",
+    crate_name = "lua_lock",
+    visibility = ["//cli/lock_tools:__pkg__"],
+    deps = all_crate_deps(normal = True) + ["//cli/lock:dx_lock"],
 )
+
+rust_binary(
+    name = "lua_lock",
+    srcs = ["src/main.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":lua_lock_lib",
+        "//cli/subcommand:dx_subcommand",
+    ],
+)
+
+dx_subcommand(
+    name = "lock",
+    subcommand = "lua_lock",
+    visibility = ["//:__subpackages__"],
+)
+
+rust_test(
+    name = "resolve_test",
+    size = "small",
+    srcs = ["resolve_test.rs"],
+    data = [
+        "testdata/app.rockspec",
+        "testdata/golden.lock.json",
+        "testdata/leaf-1.2-0.rockspec",
+        "testdata/manifest.json",
+        "testdata/mid-2.0-1.rockspec",
+        "testdata/mid-2.1-1.rockspec",
+    ],
+    env = {
+        "APP": "$(rootpath testdata/app.rockspec)",
+        "GOLDEN": "$(rootpath testdata/golden.lock.json)",
+        "LEAF": "$(rootpath testdata/leaf-1.2-0.rockspec)",
+        "MANIFEST": "$(rootpath testdata/manifest.json)",
+        "MID_20": "$(rootpath testdata/mid-2.0-1.rockspec)",
+        "MID_21": "$(rootpath testdata/mid-2.1-1.rockspec)",
+    },
+    tags = ["block-network"],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":lua_lock_lib",
+        "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
+        "//cli/lock/testing:dx_lock_testing",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

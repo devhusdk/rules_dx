@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
-load("//ocaml/tests:defs_tests.bzl", "ocaml_coverage_files_test", "ocaml_coverage_manifest_test", "ocaml_exec_tools_shared_test", "ocaml_manifest_shares_config_test")
+load("//ocaml/tests:defs_tests.bzl", "ocaml_coverage_checks_source_test", "ocaml_coverage_files_test", "ocaml_coverage_manifest_test", "ocaml_exec_tools_shared_test", "ocaml_manifest_shares_config_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":cmt_check.bzl", "cmt_check")
@@ -9,7 +9,8 @@ load(":compile_outputs.bzl", "ocaml_compile_outputs")
 
 ocaml_module(
     name = "shout",
-    struct = "shout.ml",
+    src = "shout.ml",
+    visibility = ["//ocaml/tests:__pkg__"],
 )
 
 ocaml_signature(
@@ -19,8 +20,8 @@ ocaml_signature(
 
 ocaml_module(
     name = "greet",
+    src = "greet.ml",
     sig = ":greet_sig",
-    struct = "greet.ml",
     deps = [":shout"],
 )
 
@@ -46,104 +47,85 @@ ocaml_manifest_shares_config_test(
     target_under_test = ":greeting_upstream",
 )
 
-ocaml_module(
-    name = "main",
-    struct = "main.ml",
-    deps = [":greeting"],
-)
-
 ocaml_binary(
     name = "app",
     data = ["data.txt"],
-    main = ":main",
+    main = "main.ml",
+    deps = [":greeting"],
 )
 
 ocaml_test(
     name = "app_test",
     size = "small",
     data = ["data.txt"],
-    main = ":main",
-)
-
-ocaml_module(
-    name = "greet_test_main",
-    testonly = True,
-    struct = "greet_test.ml",
+    main = "main.ml",
     deps = [":greeting"],
 )
 
 ocaml_test(
     name = "greet_test",
     env = {"DX_OCAML_PROBE": "env"},
-    main = ":greet_test_main",
     opts = select({"//conditions:default": []}),
+    sig = "greet_test.mli",
     visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
-)
-
-ocaml_module(
-    name = "library_default_test_main",
-    testonly = True,
-    struct = "library_default_test.ml",
+    deps = [":greeting"],
 )
 
 ocaml_test(
     name = "library_default_test",
     size = "small",
-    main = ":library_default_test_main",
     visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
-)
-
-ocaml_module(
-    name = "threads_test_main",
-    testonly = True,
-    struct = "threads_test.ml",
-    deps = ["@dx_ocaml_toolchains//:threads"],
 )
 
 ocaml_test(
     name = "threads_test",
     size = "small",
-    main = ":threads_test_main",
     visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
-)
-
-ocaml_module(
-    name = "rewriter_main",
-    struct = "rewriter.ml",
+    deps = ["@dx_ocaml_toolchains//:threads"],
 )
 
 ocaml_binary(
     name = "rewriter",
-    main = ":rewriter_main",
 )
 
 ocaml_module(
     name = "rewritten",
+    src = "rewritten.ml",
     ppx = ":rewriter",
     ppx_args = [
         "-add",
         "rewriter",
     ],
-    struct = "rewritten.ml",
-)
-
-ocaml_module(
-    name = "rewritten_test_main",
-    testonly = True,
-    struct = "rewritten_test.ml",
-    deps = [":rewritten"],
+    visibility = ["//ocaml/tests:__pkg__"],
 )
 
 ocaml_test(
     name = "rewritten_test",
     size = "small",
-    main = ":rewritten_test_main",
+    deps = [":rewritten"],
+)
+
+ocaml_signature(
+    name = "rewritten_main_sig",
+    src = "rewritten_main_test.mli",
+    module_name = "rewritten_main_test",
+)
+
+ocaml_test(
+    name = "rewritten_main_test",
+    size = "small",
+    ppx = ":rewriter",
+    ppx_args = [
+        "-add",
+        "rewriter",
+    ],
+    sig = ":rewritten_main_sig",
 )
 
 ocaml_module(
     name = "no_annot",
+    src = "shout.ml",
     opts = ["-no-bin-annot"],
-    struct = "shout.ml",
 )
 
 cmt_check(
@@ -170,11 +152,26 @@ cmt_check(
     target = ":no_annot",
 )
 
+cmt_check(
+    name = "app_cmt",
+    expect = ["main.ml:main.cmt::"],
+    target = ":app",
+)
+
+cmt_check(
+    name = "greet_test_cmt",
+    testonly = True,
+    expect = ["greet_test.ml:greet_test.cmt:greet_test.mli:greet_test.cmti"],
+    target = ":greet_test",
+)
+
 build_test(
     name = "cmt_info_test",
     targets = [
+        ":app_cmt",
         ":greet_cmt",
         ":greet_sig_cmt",
+        ":greet_test_cmt",
         ":no_annot_cmt",
         ":shout_cmt",
     ],
@@ -194,8 +191,8 @@ ocaml_compile_outputs(
 
 ocaml_module(
     name = "shout_debug",
+    src = "shout.ml",
     opts = ["-g"],
-    struct = "shout.ml",
 )
 
 ocaml_compile_outputs(
@@ -243,6 +240,18 @@ filegroup(
     visibility = ["//ocaml/tests:__pkg__"],
 )
 
+[
+    ocaml_coverage_checks_source_test(
+        name = target + "_coverage_checks_source_test",
+        target_under_test = ":" + target,
+    )
+    for target in [
+        "app",
+        "greet",
+        "greet_test",
+    ]
+]
+
 ocaml_coverage_files_test(
     name = "greet_coverage_files_test",
     source = "ocaml/tests/fixtures/runtime/greet.ml",
@@ -254,13 +263,12 @@ ocaml_coverage_manifest_test(
     target_under_test = ":greet_test",
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = [
+    srcs = [
         "BUILD.bazel",
         "cmt_check.bzl",
         "compile_outputs.bzl",
     ],
-    tags = ["corpus"],
 )

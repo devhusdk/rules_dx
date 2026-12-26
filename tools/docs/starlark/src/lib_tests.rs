@@ -136,11 +136,11 @@ fn titles() -> BTreeMap<String, Title> {
 }
 
 fn rendered(modules: &[ModuleInfo]) -> Rendered {
-    render(modules, &titles(), COMMON, URL, &Upstream::default()).expect("render")
+    render(modules, &[], &titles(), COMMON, URL, &Upstream::default()).expect("render")
 }
 
 fn refusal(modules: &[ModuleInfo], common: &str) -> String {
-    render(modules, &titles(), common, URL, &Upstream::default())
+    render(modules, &[], &titles(), common, URL, &Upstream::default())
         .expect_err("refused")
         .to_string()
 }
@@ -214,6 +214,65 @@ fn a_macro_page_leaves_out_what_is_unknown() {
     );
 }
 
+fn wrapped(file: &str, rules: Vec<RuleInfo>) -> Result<String, String> {
+    let library = ModuleInfo {
+        file: file.to_owned(),
+        rule_info: rules,
+        func_info: vec![function("c_helper", "", Vec::new())],
+        ..ModuleInfo::default()
+    };
+    render(
+        &[module()],
+        &[library],
+        &titles(),
+        COMMON,
+        URL,
+        &Upstream::default(),
+    )
+    .map(|rendered| rendered.pages["c/c_test.md"].clone())
+    .map_err(|error| error.to_string())
+}
+
+#[test]
+fn a_macro_page_lists_the_attributes_of_the_rule_of_the_same_name() {
+    let test = rule(
+        "c_test",
+        "",
+        vec![
+            attribute("name", "A unique name.", ""),
+            attribute("size", "The size.", ""),
+            attribute("srcs", "Test files.", ""),
+        ],
+    );
+    assert_eq!(
+        wrapped("@rules_dx//c/private:library.bzl", vec![test]).expect("page"),
+        "# c\\_test\n\n\
+         [C# rules](../c.md) · [Guide](../../docs/languages/c.md)\n\n\
+         ```python\nload(\"@rules_dx//c:defs.bzl\", \"c_test\")\n\n\
+         c_test(\n    name,\n    srcs,\n    size = \"small\",\n)\n```\n\n\
+         ## Attributes\n\n\
+         | Name | Type | Default | Description |\n| --- | --- | --- | --- |\n\
+         | <a id=\"name\"></a>`name` | list of labels | required | A unique name. |\n\
+         | <a id=\"srcs\"></a>[`srcs`](../common-attributes.md#srcs) | list of labels | required | Test files. |\n\
+         | <a id=\"size\"></a>`size` | list of labels | `\"small\"` | The size. |\n"
+    );
+}
+
+#[test]
+fn a_wrapped_rule_without_a_public_macro_that_forwards_to_it_is_refused() {
+    for (file, name) in [
+        ("@rules_dx//c/private:library.bzl", "c_gone"),
+        ("@rules_dx//c/private:library.bzl", "c_library"),
+        ("@rules_dx//c/private:library.bzl", "c_select"),
+        ("@rules_dx//core/private:library.bzl", "c_test"),
+    ] {
+        assert_eq!(
+            wrapped(file, vec![rule(name, "", Vec::new())]).expect_err("refused"),
+            format!("no public macro passes attributes on to '{name}' of '{file}'")
+        );
+    }
+}
+
 fn mapping(
     pairs: &[(&str, &str, &str)],
 ) -> BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>> {
@@ -257,7 +316,7 @@ fn upstream() -> Upstream {
 }
 
 fn joined(upstream: &Upstream) -> Result<String, String> {
-    render(&[module()], &titles(), COMMON, URL, upstream)
+    render(&[module()], &[], &titles(), COMMON, URL, upstream)
         .map(|rendered| rendered.pages["c/c_test.md"].clone())
         .map_err(|error| error.to_string())
 }
@@ -338,6 +397,20 @@ fn an_attribute_only_one_of_two_upstream_rules_takes_says_so() {
         assert!(page.contains(text), "{text}\n{page}");
     }
     assert!(!page.contains("secret"), "{page}");
+}
+
+#[test]
+fn an_upstream_rule_with_two_load_labels_is_named_once() {
+    let mut twice = upstream();
+    twice.mapping = mapping(&[
+        ("@rules_c//c:cc_test.bzl", "cc_test", "c_test"),
+        ("@rules_c//c:defs.bzl", "cc_test", "c_test"),
+    ]);
+    let page = joined(&twice).expect("page");
+    assert!(
+        page.contains("`c_test` passes these on to `cc_test` in `@rules_c//c:cc_test.bzl`. "),
+        "{page}"
+    );
 }
 
 #[test]
@@ -594,7 +667,7 @@ fn what_the_reference_cannot_show_is_refused() {
 fn a_common_attribute_no_rule_has_is_refused() {
     let page = format!("{COMMON}\n## headers\n\nHeaders.\n");
     assert!(matches!(
-        render(&[module()], &titles(), &page, URL, &Upstream::default()),
+        render(&[module()], &[], &titles(), &page, URL, &Upstream::default()),
         Err(ApiError::UnusedCommon { name }) if name == "headers"
     ));
 }
@@ -658,6 +731,8 @@ fn options_name_the_guides_and_the_other_areas() {
         "j",
         "--upstream-notes",
         "n",
+        "--wrapped",
+        "w",
     ];
     let titled = ["--module", "m", "--guide", "c=C#", "--group", "core=Shared"];
     assert_eq!(
@@ -673,6 +748,7 @@ fn options_name_the_guides_and_the_other_areas() {
             upstream: "r".to_owned(),
             upstream_map: "j".to_owned(),
             upstream_notes: "n".to_owned(),
+            wrapped: vec!["w".to_owned()],
         }
     );
     assert!(matches!(

@@ -49,10 +49,9 @@ mod tests {
             "uv.lock",
             "version = 1\n[[package]]\nname = \"click\"\nversion = \"8\"\nsource = { registry = \"x\" }\n",
         );
-        let extensions = BTreeSet::from([".py".to_owned()]);
         let report = dx_ide::refresh(
             root,
-            &extensions,
+            &BTreeSet::from(["python"]),
             &BTreeSet::new(),
             &Built,
             Failed::Keep,

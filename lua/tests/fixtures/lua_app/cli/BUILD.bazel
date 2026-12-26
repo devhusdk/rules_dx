@@ -23,7 +23,6 @@ lua_binary(
 
 lua_test(
     name = "exit_codes_test",
-    size = "small",
     testonly = True,
     srcs = ["exit_codes_test.lua"],
     args = ["$(rlocationpath :units)"],

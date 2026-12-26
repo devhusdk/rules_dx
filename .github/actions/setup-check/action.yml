@@ -1,5 +1,5 @@
 name: setup-check
-description: Set up Bazel and dx for tools/ci/check.sh, so every check run builds dx and reaches the remote cache with the same flags and nested Bazel flags.
+description: Set up Bazel, dx and the shared iOS simulator for tools/ci/check.sh, so every check run builds dx and reaches the remote cache with the same flags and nested Bazel flags.
 inputs:
   windows-symlinks:
     description: on or off, passed to setup-bazel.
@@ -8,6 +8,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # Why: the runtime is set before the dx build, because dx check keeps the analysis of that build.
+    - if: ${{ runner.os == 'macOS' }}
+      uses: ./.github/actions/ios-simulator
+      with:
+        runtime: "18.5"
     - uses: ./.github/actions/setup-bazel
       env:
         DX_REMOTE_CACHE_ARG: ${{ env.BUILDBUDDY_API_KEY != '' && '--remote_cache=grpcs://remote.buildbuddy.io' || '' }}

@@ -6,9 +6,7 @@ package(default_visibility = ["//visibility:private"])
 
 rust_test(
     name = "device_code_test",
-    size = "small",
     srcs = ["device_code_test.rs"],
-    crate_root = "device_code_test.rs",
     data = [
         "//cuda/tests/fixtures/cuda_app/app:cuda_app",
         "//cuda/tests/fixtures/cuda_app/kernels",

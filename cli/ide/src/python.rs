@@ -17,7 +17,7 @@ type Groups = BTreeMap<String, Vec<PathBuf>>;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "python",
-    needs: Needs::Files(&["py"]),
+    needs: Needs::Languages(&["python"]),
     commands: &[("python", "python_tool")],
     outputs: &["python", SITE_PACKAGES],
     write,

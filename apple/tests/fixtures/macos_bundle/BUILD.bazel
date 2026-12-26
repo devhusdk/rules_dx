@@ -1,16 +1,10 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//apple:defs.bzl", "apple_macos_app")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
-
-# gazelle:ignore
+load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library")
 load("//swift:defs.bzl", "swift_library")
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
-)
 
 _MACOS_ARM64 = platform_constraints("macos_arm64")
 
@@ -35,7 +29,6 @@ apple_macos_app(
 swift_library(
     name = "desk",
     srcs = ["DeskApp.swift"],
-    module_name = "desk",
     target_compatible_with = _MACOS_ARM64,
 )
 
@@ -60,4 +53,10 @@ build_test(
         ":desk_app",
         ":ledger",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

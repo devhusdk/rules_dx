@@ -19,7 +19,6 @@ perl_binary(
 
 perl_test(
     name = "probe_test",
-    size = "small",
     testonly = True,
     srcs = ["t/probe.t"],
     data = [
@@ -39,7 +38,6 @@ perl_test(
 
 perl_test(
     name = "launcher_test",
-    size = "small",
     testonly = True,
     srcs = ["t/launcher.t"],
     data = [":probe"],

@@ -1,7 +1,7 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
-load("//python:defs.bzl", "python_binary", "python_test")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -17,10 +17,12 @@ exports_files(
 go_library(
     name = "python",
     srcs = [
+        "adopt.go",
         "doc.go",
         "lang.go",
         "naming.go",
         "parser.go",
+        "programs.go",
         "ruff.go",
         "stdlib.go",
     ],
@@ -37,6 +39,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//grammars/python",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//repo",
         "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
@@ -45,15 +48,21 @@ go_library(
 
 language_generation_test(name = "generation_test")
 
-python_binary(
+python_library(
     name = "stdlib_dump",
     srcs = ["stdlib_dump.py"],
+    imports = ["."],
+)
+
+python_binary(
+    name = "stdlib_dump_bin",
+    imports = ["."],
     main = "stdlib_dump.py",
+    deps = [":stdlib_dump"],
 )
 
 python_test(
     name = "stdlib_test",
-    size = "small",
     srcs = ["stdlib_dump.py"],
     args = [
         "--check",
@@ -71,6 +80,7 @@ go_test(
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
+        "programs_test.go",
         "ruff_test.go",
     ],
     embed = [":python"],
@@ -83,26 +93,11 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/entries/README.md",
-        "testdata/glob_attr/README.md",
-        "testdata/keep_handwritten_library/README.md",
-        "testdata/plain_runner/README.md",
-        "testdata/platform_call_merge/README.md",
-        "testdata/platform_call_stable/README.md",
-        "testdata/proto_import/README.md",
-        "testdata/pyproject_ruff_ignored/README.md",
-        "testdata/pytest_plugins/README.md",
-        "testdata/ruff_init_owned/README.md",
-        "testdata/ruff_toml/README.md",
-        "testdata/source_only/README.md",
-        "testdata/src_layout/README.md",
-        "testdata/default_visibility/README.md",
-        "testdata/pytest_coverage/README.md",
-        "testdata/runfiles_import/README.md",
-        "testdata/underscore_private/README.md",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/uv_hubs/MODULE.bazel",
+        "testdata/uv_optional_two_hubs/MODULE.bazel",
     ],
-    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = [
         "testdata/pyproject_ruff_ignored/pyproject.toml",

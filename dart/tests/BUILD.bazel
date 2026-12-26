@@ -1,8 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal")
-load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH", "DART_SOURCE_SPECS")
+load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
+load("//dart/private/quality:checks.bzl", "DART_SOURCE_SPECS")
 load("//rust:defs.bzl", "rust_test")
 load(":launcher_config_tests.bzl", "launcher_config_tests")
 load(":quality_tests.bzl", "package_files_test")
@@ -52,8 +53,6 @@ rust_test(
     name = "dart_config_test",
     size = "medium",
     srcs = ["dart_config_test.rs"],
-    crate_name = "dart_config_test",
-    crate_root = "dart_config_test.rs",
     data = [
         "//core/quality/configs/dart:files",
         "//dart/private/tools:dart",
@@ -76,10 +75,7 @@ summary_analyzer_tool(
 
 rust_test(
     name = "summary_analyzer_test",
-    size = "small",
     srcs = ["summary_analyzer_test.rs"],
-    crate_name = "summary_analyzer_test",
-    crate_root = "summary_analyzer_test.rs",
     data = [
         ":summary_analyzer_tool",
         "@rules_dart//dart/private:summary_analyzer",

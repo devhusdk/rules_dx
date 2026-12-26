@@ -1,23 +1,18 @@
 load("@rules_dx//ocaml:defs.bzl", "ocaml_binary", "ocaml_module", "ocaml_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
 _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-ocaml_module(
-    name = "main",
-    struct = "main.ml",
+ocaml_binary(
+    name = "stockctl",
+    main = "main.ml",
     deps = [
         "//ocaml/tests/fixtures/ocaml_app/checksum",
         "//ocaml/tests/fixtures/ocaml_app/ledger",
     ],
-)
-
-ocaml_binary(
-    name = "stockctl",
-    main = ":main",
 )
 
 ocaml_test(
@@ -25,7 +20,11 @@ ocaml_test(
     size = "small",
     args = ["$(rootpath :good.txt)"],
     data = ["good.txt"],
-    main = ":main",
+    main = "main.ml",
+    deps = [
+        "//ocaml/tests/fixtures/ocaml_app/checksum",
+        "//ocaml/tests/fixtures/ocaml_app/ledger",
+    ],
 )
 
 sh_test(
@@ -49,12 +48,11 @@ sh_test(
 
 ocaml_module(
     name = "report_without_astring",
-    struct = "report_without_astring.ml",
+    src = "report_without_astring.ml",
     tags = ["manual"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

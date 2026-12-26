@@ -297,6 +297,22 @@ fn remark_args(tail: &[&str], settings: Option<&Path>) -> Vec<OsString> {
     args
 }
 
+#[must_use]
+pub fn listed_files_check(binary: &Path, root: &Path, list: &Path, options: &[&str]) -> Invocation {
+    let mut argv = vec![
+        binary.as_os_str().to_owned(),
+        OsString::from("--root"),
+        root.as_os_str().to_owned(),
+        OsString::from("--files"),
+        list.as_os_str().to_owned(),
+    ];
+    argv.extend(options.iter().map(OsString::from));
+    Invocation {
+        argv,
+        cwd_rel: String::new(),
+    }
+}
+
 pub fn remark_check(
     launch: &ResolvedTool,
     files: &[&Path],
@@ -311,27 +327,4 @@ pub fn remark_fix(
     settings: Option<&Path>,
 ) -> Result<Invocation, LaunchError> {
     launch.resolve(&remark_args(REMARK_FIX_TAIL, settings), files)
-}
-
-#[must_use]
-pub fn markdown_check(binary: &Path, sources: &[(&str, &Path)], kinds: &[&str]) -> Invocation {
-    let mut argv = Vec::with_capacity(1 + 2 * (sources.len() + kinds.len()));
-    argv.push(binary.as_os_str().to_owned());
-    for kind in kinds {
-        argv.push(OsString::from("--kind"));
-        argv.push(OsString::from(kind));
-    }
-    for pair in sources {
-        let workspace = &pair.0;
-        let absolute = &pair.1;
-        argv.push(OsString::from("--source"));
-        let mut mapping = OsString::from(workspace);
-        mapping.push(OsString::from("="));
-        mapping.push(absolute.as_os_str());
-        argv.push(mapping);
-    }
-    Invocation {
-        argv,
-        cwd_rel: String::new(),
-    }
 }

@@ -94,7 +94,7 @@ pub(super) fn conformance_quality_bzl(
     Ok(text)
 }
 
-fn rules_dx_label(bzl: &str) -> String {
+pub(super) fn rules_dx_label(bzl: &str) -> String {
     format!("@rules_dx//{bzl}")
 }
 

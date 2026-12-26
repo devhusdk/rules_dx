@@ -1,4 +1,4 @@
-use crate::exception::RiskException;
+use crate::exception::{ExceptionTarget, RiskException};
 use crate::vuln::{Advisory, AdvisoryKind, LockedPackage};
 
 mod exceptions;
@@ -30,7 +30,7 @@ pub(super) fn exception(set: &str, advisory: &str, package: &str, versions: &str
         line: 0,
         package: package.to_owned(),
         reason: "Accepted for this release.".to_owned(),
-        set: set.to_owned(),
+        target: ExceptionTarget::Set(set.to_owned()),
         versions: versions.to_owned(),
     }
 }

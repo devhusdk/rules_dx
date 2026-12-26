@@ -34,11 +34,16 @@ JS_CASES = [
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],
         toolfile_srcs = [
-            ":biome_narrow/biome.json",
+            ":biome_narrow/narrow.json",
             "//core/quality/configs/biome:config.json",
         ],
+        toolfile_rels = [
+            "core/quality/testdata/biome_narrow/biome.json",
+            "",
+        ],
         config_tools = ["biome"],
-        config_files = [":biome_narrow/biome.json"],
+        config_files = [":biome_narrow/narrow.json"],
+        config_rels = ["core/quality/testdata/biome_narrow/biome.json"],
     ),
 ] + [
     matrix_case(
@@ -231,7 +236,6 @@ JS_CASES = [
         binary = "//javascript/private/quality/bin:eslint",
         source_class = "jsx",
         generated = {"core/quality/testdata/eslint_extended/a.jsx": "import { useState } from \"react\";\nexport function View({ open }) {\n  if (open) {\n    const [text] = useState(\"open\");\n    return <p>{text}</p>;\n  }\n  return <p>closed</p>;\n}\n"},
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["eslint"] * 2,
         toolfile_srcs = [":eslint_cfg/profile_react.mjs", "//core/quality/configs/eslint:config.mjs"],
         toolfile_rels = ["eslint.config.mjs", ".dx/config/eslint/config.mjs"],

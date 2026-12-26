@@ -18,7 +18,6 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const COSIGN_VAR: &str = "DX_COSIGN_BIN";
-const COSIGN_LABEL: &str = dx_families::COSIGN;
 const ISSUER: &str = "https://token.actions.githubusercontent.com";
 const PROVENANCE_TYPE: &str = "https://slsa.dev/provenance/v1";
 const BUNDLE_SUFFIX: &str = ".sigstore.json";
@@ -225,16 +224,18 @@ fn resolve_cosign(
     bazel: &QueryBazel<'_>,
     offline: bool,
 ) -> Result<PathBuf, String> {
+    let label = dx_module_bazel::workspace_label(bazel.workspace, dx_families::COSIGN)
+        .map_err(|error| error.to_string())?;
     let tool = PinnedTool {
         var: COSIGN_VAR,
-        label: COSIGN_LABEL,
+        label: &label,
     };
     resolve_pinned(runner, bazel, &tool, offline).map_err(|error| match error {
         PinnedToolError::Invalid => {
-            format!("{COSIGN_VAR} must be an absolute path to the pinned {COSIGN_LABEL}")
+            format!("{COSIGN_VAR} must be an absolute path to the pinned {label}")
         }
         PinnedToolError::Unresolved { detail } => {
-            format!("could not resolve {COSIGN_LABEL} through Bazel ({detail})")
+            format!("could not resolve {label} through Bazel ({detail})")
         }
     })
 }

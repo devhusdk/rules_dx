@@ -17,6 +17,7 @@ const FOO: Module = Module {
     opt_in: false,
     patches: &[Patch {
         file: "fix.patch",
+        runtimes: false,
         text: "Upstream: o/foo#1\n--- a/x\n+++ b/x\n",
     }],
 };
@@ -28,6 +29,7 @@ const BAR: Module = Module {
     opt_in: true,
     patches: &[Patch {
         file: "bar.patch",
+        runtimes: false,
         text: "Upstream: o/bar#2\n",
     }],
 };
@@ -39,6 +41,7 @@ const GO: Module = Module {
     opt_in: false,
     patches: &[Patch {
         file: "root_sdk_toolchains.patch",
+        runtimes: false,
         text: "Upstream: bazel-contrib/rules_go#4810\n",
     }],
 };
@@ -51,11 +54,18 @@ const LLVM: Module = Module {
     patches: &[
         Patch {
             file: "first.patch",
+            runtimes: true,
             text: "Upstream: o/llvm#1\n",
         },
         Patch {
             file: "prebuilt_runtimes.patch",
+            runtimes: true,
             text: "Upstream: o/llvm#2\n",
+        },
+        Patch {
+            file: "tools.patch",
+            runtimes: false,
+            text: "Upstream: o/llvm#3\n",
         },
     ],
 };
@@ -118,7 +128,7 @@ fn writes_the_include_and_the_patches_once() {
     assert_eq!(plan.edits[0].new, "* -text linguist-generated=true\n");
     assert_eq!(
         plan.edits[1].new,
-        "# Managed by dx generate; it rewrites this directory.\n\nexports_files([\"foo.fix.patch\"])\n"
+        "# Managed by dx generate; it rewrites this directory.\n# gazelle:ignore\n\nexports_files([\"foo.fix.patch\"])\n"
     );
     assert_eq!(plan.edits[2].new, FOO.patches[0].text);
     assert_eq!(applied(dir.path(), &plan), paths(&plan));
@@ -137,6 +147,7 @@ fn points_the_labels_of_the_rules_dx_repository_at_the_dependency() {
         opt_in: false,
         patches: &[Patch {
             file: "rooted.patch",
+            runtimes: false,
             text: "+ [\"@@//config:toolchains_gate\", Label(\"@@//patches/ring:a.patch\"), \"@@//\"]\n+    actual = \"@@//rust/toolchain:cargo\",\n",
         }],
     };
@@ -415,12 +426,15 @@ fn the_include_is_dev_only_when_the_rules_dx_dependency_is() {
     };
     let dev_include = |text: &str| {
         text.replace(
-            "rules_dx.MODULE.bazel\")",
-            "rules_dx.MODULE.bazel\", dev_dependency = True)",
+            "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")",
+            "include(\n    \"//third_party/rules_dx:rules_dx.MODULE.bazel\",\n    dev_dependency = True,\n)",
         )
     };
     let rule_set = dev_include(&dev(INCLUDING));
+    let rule_set_crlf = rule_set.replace('\n', "\r\n");
     for (module, want) in [
+        (dev(CONSUMER).replace('\n', "\r\n"), rule_set_crlf.as_str()),
+        (dev(INCLUDING).replace('\n', "\r\n"), rule_set_crlf.as_str()),
         (dev(CONSUMER), rule_set.as_str()),
         (dev(INCLUDING), rule_set.as_str()),
         (dev_include(INCLUDING), INCLUDING),
@@ -510,7 +524,7 @@ fn every_shipped_patch_reaches_a_consumer_of_its_module() {
 
 #[test]
 fn no_shipped_patch_is_marked_for_the_root_module() {
-    for Patch { file, text } in MODULES.iter().flat_map(|shipped| shipped.patches) {
+    for Patch { file, text, .. } in MODULES.iter().flat_map(|shipped| shipped.patches) {
         assert!(
             !text.lines().any(|line| line.starts_with("Scope:")),
             "{file} is only for rules_dx itself"
@@ -532,7 +546,7 @@ fn runtimes_tags(include: &ModuleFile) -> Vec<&Call> {
 }
 
 #[test]
-fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
+fn keys_the_llvm_runtimes_on_the_patches_they_are_built_from() {
     let include = llvm_include(CONSUMER);
     let applied = include
         .single_version_override("llvm")
@@ -543,7 +557,13 @@ fn keys_the_llvm_runtimes_on_the_patches_the_override_applies() {
     let [tag] = tags.as_slice() else {
         panic!("want one prebuilt_runtimes tag: {tags:?}");
     };
-    assert_eq!(tag.str_list("patches"), applied);
+    assert_eq!(
+        tag.str_list("patches"),
+        [
+            "//third_party/rules_dx:llvm.first.patch",
+            "//third_party/rules_dx:llvm.prebuilt_runtimes.patch",
+        ]
+    );
     assert_eq!(
         tag.str("index"),
         Some("@rules_dx//cli/prebuilt:prebuilt.json")

@@ -1,0 +1,13 @@
+[package]
+license = "Apache-2.0"
+name = "qt_runtime_crates"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "qt_runtime_crates"
+path = "src/lib.rs"
+
+[dependencies]
+cxx = "1.0.205"
+cxx-qt = "=0.10.0"

@@ -2,6 +2,7 @@
 
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_is_dotted")
 load("//core:license.bzl", "APPLE_XCODE", "accepted", "unaccepted")
+load("//core:module_tags.bzl", "only_tag")
 load("//core:repo.bzl", "hub_repo")
 load("//core/pins:dx_apple.bzl", "DATA")
 
@@ -21,20 +22,13 @@ def hub_build(licensed):
     )
 
 def selected_xcode(modules, default):
-    """Returns the Xcode version of the root module's apple.xcode tag, or the default, and the error of a rejected tag."""
-    version = default
-    for module in modules:
-        tags = module.tags.xcode
-        if len(tags) == 0:
-            continue
-        if not module.is_root:
-            return "", "apple: xcode comes from module '" + module.name + "'; only the root module may call apple.xcode"
-        if len(tags) > 1:
-            return "", "apple: call apple.xcode at most once"
-        version = tags[0].version
-        if not provisioning_version_is_dotted(version):
-            return "", "apple: xcode version '" + version + "' is not a dotted version such as " + default
-    return version, ""
+    """Returns the Xcode version of the root module's apple.xcode tag, or the default, and the error of a version that is not dotted."""
+    tag = only_tag(modules, "apple", "xcode")
+    if tag == None:
+        return default, ""
+    if not provisioning_version_is_dotted(tag.version):
+        return "", "apple: xcode version '" + tag.version + "' is not a dotted version such as " + default
+    return tag.version, ""
 
 def _apple_impl(mctx):
     version, error = selected_xcode(mctx.modules, DATA["xcode_version"])
@@ -51,7 +45,7 @@ apple = module_extension(
     doc = "Selects the Xcode every Apple rule builds with and gates those rules on the Xcode license.",
     tag_classes = {
         "xcode": tag_class(
-            doc = "Selects the Xcode every Apple rule builds with. Only the root module may call it.",
+            doc = "Selects the Xcode every Apple rule builds with. Only the root module's tag counts.",
             attrs = {"version": attr.string(doc = "Version of an installed Xcode, such as 16.4.", mandatory = True)},
         ),
     },

@@ -2,10 +2,11 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
-load(":scalac_check.bzl", "scalac_check_aspect")
+load(":dialect.bzl", "ScalaDialectInfo", "scala_dialect_aspect")
+load(":scalac_check.bzl", "ScalacCheckInfo", "scalac_check_aspect")
 
 visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -29,8 +30,12 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
+    "real_scala_format": {
+        "doc": "Additive Scala format family aspect (scalafmt with the dialect of the target).",
+        "requires": [scala_dialect_aspect],
+    },
     "real_scala_typecheck": {
-        "doc": "Additive Scala typecheck family aspect (delegated scalac over Scala 2.13 and 3.3+ rules_scala targets).",
+        "doc": "Additive Scala typecheck family aspect (delegated scalac over rules_scala targets).",
         "requires": [scalac_check_aspect],
     },
 }
@@ -49,7 +54,7 @@ def _scalafix_context(target, what):
 
 def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
     if JavaInfo not in target:
-        return without(resolved, "scalafix")
+        return without(resolved, "scalafix", LISTED_ONLY)
     owned = _scalafix_context(target, what)
     tool_files = []
     inputs = []
@@ -57,11 +62,15 @@ def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
         stage(tool_files, inputs, "dx-scalafix/owned/%d-%s" % (index, jar.basename), jar)
     return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned))
 
-HOOK_ORDER = ["scalafix", "scalac"]
+def _scalafmt_hook(target, _ctx, _resolved, _capability, _what, _shared):
+    return real_context(options = {"dialect": target[ScalaDialectInfo].dialect if ScalaDialectInfo in target else "scala213"})
+
+HOOK_ORDER = ["scalafmt", "scalafix", "scalac"]
 
 HOOKS = {
+    "scalafmt": _scalafmt_hook,
     "scalafix": _scalafix_hook,
-    "scalac": jvm_check_hook("scalac"),
+    "scalac": jvm_check_hook("scalac", ScalacCheckInfo),
 }
 
 _CFG = real_config(

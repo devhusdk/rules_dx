@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["fpm.toml"],
+    visibility = ["//visibility:public"],
+)

@@ -1,9 +1,12 @@
 """Minimal PowerShell wrappers."""
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo", _pwsh_binary = "pwsh_binary", _pwsh_library = "pwsh_library", _pwsh_test = "pwsh_test")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//powershell/private/quality:checks.bzl", "POWERSHELL_CHECKS", "POWERSHELL_SOURCE_SPECS")
+load(":library.bzl", _powershell_source_library = "powershell_source_library")
 
 visibility(["//powershell", "//powershell/private/coverage", "//powershell/private/ide", "//powershell/private/runfiles"])
 
@@ -14,10 +17,9 @@ _DX_POWERSHELL_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_POWERSHELL_SPECS = [("powershell", ["ps1", "psm1", "psd1"])]
 _DX_POWERSHELL_EXTS = [".ps1", ".psm1", ".psd1"]
 
-_POWERSHELL = dx_language_spec(what = "pwsh_*", quality_specs = _DX_POWERSHELL_SPECS, allow_files = _DX_POWERSHELL_EXTS)
+_POWERSHELL = dx_language_spec(what = "pwsh_*", quality_specs = POWERSHELL_SOURCE_SPECS, allow_files = _DX_POWERSHELL_EXTS)
 
 _pwsh_library_forward = dx_library_forward_rule(
     _POWERSHELL,
@@ -81,14 +83,17 @@ _pwsh_forward_test = dx_executable_forward_rule(
 
 def powershell_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over pwsh_library; srcs are .ps1, .psm1 or .psd1 files."""
-    dx_wrap(name, _pwsh_library, _pwsh_library_forward, srcs, visibility = visibility, **kwargs)
+    dx_wrap(name, _pwsh_library, _pwsh_library_forward, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
+
+def powershell_source_library(name, **kwargs):
+    """Owns the PowerShell files of one package that belong to no module, such as scripts and settings, for dx format and dx lint."""
+    dx_declare_checked(_powershell_source_library, name = name, checks = POWERSHELL_CHECKS, **kwargs)
 
 def powershell_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Binary of optional .ps1 srcs; no other defaults."""
-    dx_wrap_binary(name, _pwsh_binary, _pwsh_binary_forward, srcs, visibility = visibility, **kwargs)
+    dx_wrap_binary(name, _pwsh_binary, _pwsh_binary_forward, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
 
 def powershell_test(name, *, srcs = None, visibility = None, **kwargs):
     """Test of required .ps1 srcs, size small."""
-    if srcs == None:
-        fail("powershell_test //" + native.package_name() + ":" + name + " needs srcs")
-    dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, srcs, visibility = visibility, **kwargs)
+    dx_require_srcs("powershell_test", name, srcs)
+    dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)

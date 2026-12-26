@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
 
 # A user-owned rule must survive generation unchanged.
@@ -15,11 +16,8 @@ javascript_library(
 
 javascript_test(
     name = "demo_test",
-    size = "small",
     srcs = ["demo.test.js"],
     data = [":demo"],
-    node_modules = "//:node_modules",
-    package_json = "//:package_json",
 )
 
 javascript_library(
@@ -30,9 +28,12 @@ javascript_library(
 
 javascript_test(
     name = "helper_test",
-    size = "small",
     srcs = ["helper_test.mjs"],
     data = [":helper"],
-    node_modules = "//:node_modules",
-    package_json = "//:package_json",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

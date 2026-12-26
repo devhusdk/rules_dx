@@ -12,7 +12,7 @@ while [[ ${booted} != 1 ]]; do
     exit 1
   fi
   sleep 5
-  booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2> /dev/null | tr -d '\r' || true)"
+  booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
 done
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb -s emulator-5554 shell settings put global "${scale}" 0

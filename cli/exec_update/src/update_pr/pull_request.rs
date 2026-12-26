@@ -432,7 +432,7 @@ fn refresh(root: &Path, items: &[Item], step: &mut Step<'_>) -> Result<(), DxErr
         }
     }
     if edits_module && root.join(ROOT_LOCK).is_file() {
-        step(&["lock".to_owned()])?;
+        step(&["lock".to_owned(), "--apply".to_owned()])?;
     }
     for set in sets {
         step(&["update".to_owned(), "--apply".to_owned(), set.to_owned()])?;

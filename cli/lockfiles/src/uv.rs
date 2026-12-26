@@ -11,16 +11,17 @@ const LOCK_VERSION: i64 = 1;
 pub enum Source {
     Directory(String),
     Editable(String),
-    Git,
-    Path,
+    Git(String),
+    Path(String),
     Registry(String),
-    Url,
+    Url(String),
     Virtual(String),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Package {
     pub name: String,
+    pub revision: Option<String>,
     pub source: Source,
     pub version: Option<String>,
 }
@@ -49,8 +50,16 @@ struct Manifest {
 #[derive(Deserialize)]
 struct Entry {
     name: Spanned<String>,
+    sdist: Option<Artifact>,
     source: Spanned<BTreeMap<String, String>>,
     version: Option<String>,
+    #[serde(default)]
+    wheels: Vec<Artifact>,
+}
+
+#[derive(Deserialize)]
+struct Artifact {
+    hash: Option<String>,
 }
 
 impl Source {
@@ -61,7 +70,7 @@ impl Source {
             Self::Directory(ref path) | Self::Editable(ref path) | Self::Virtual(ref path) => {
                 Some(path)
             }
-            Self::Git | Self::Path | Self::Registry(_) | Self::Url => None,
+            Self::Git(_) | Self::Path(_) | Self::Registry(_) | Self::Url(_) => None,
         }
     }
 }
@@ -93,13 +102,30 @@ fn package(text: &str, entry: Entry) -> Result<Package, Error> {
     if name.is_empty() {
         return Err(spanned_error(text, &entry.name, "a package has no name"));
     }
-    let source = entry.source.get_ref().iter().find_map(source);
-    Ok(Package {
-        source: source.ok_or_else(|| {
+    let source = entry
+        .source
+        .get_ref()
+        .iter()
+        .find_map(source)
+        .ok_or_else(|| {
             let problem = format!("package `{name}` has an unknown source");
             spanned_error(text, &entry.source, &problem)
-        })?,
+        })?;
+    let revision = match source {
+        Source::Git(ref url) => url.split_once('#').map(|(_, commit)| commit.to_owned()),
+        Source::Path(_) | Source::Url(_) => entry
+            .sdist
+            .into_iter()
+            .chain(entry.wheels)
+            .find_map(|artifact| artifact.hash),
+        Source::Directory(_) | Source::Editable(_) | Source::Registry(_) | Source::Virtual(_) => {
+            None
+        }
+    };
+    Ok(Package {
         name,
+        revision,
+        source,
         version: entry.version,
     })
 }
@@ -108,10 +134,10 @@ fn source((kind, value): (&String, &String)) -> Option<Source> {
     match kind.as_str() {
         "directory" => Some(Source::Directory(value.clone())),
         "editable" => Some(Source::Editable(value.clone())),
-        "git" => Some(Source::Git),
-        "path" => Some(Source::Path),
+        "git" => Some(Source::Git(value.clone())),
+        "path" => Some(Source::Path(value.clone())),
         "registry" => Some(Source::Registry(value.clone())),
-        "url" => Some(Source::Url),
+        "url" => Some(Source::Url(value.clone())),
         "virtual" => Some(Source::Virtual(value.clone())),
         _ => None,
     }
@@ -131,6 +157,7 @@ mod tests {
     fn found(name: &str, version: Option<&str>, source: Source) -> Package {
         Package {
             name: name.to_owned(),
+            revision: None,
             source,
             version: version.map(str::to_owned),
         }
@@ -148,11 +175,13 @@ mod tests {
             entry("idna", "3.10", PYPI),
             entry("forked", "1!2.0rc1", "{ git = \"https://example.com/forked?rev=1#1\" }"),
             entry("wheel", "1.0", "{ path = \"wheel-1.0-py3-none-any.whl\" }"),
+            "wheels = [{ filename = \"wheel-1.0-py3-none-any.whl\", hash = \"sha256:aa\" }]\n\n".to_owned(),
             entry(
                 "direct",
                 "1.0+local",
                 "{ url = \"https://example.com/direct.zip\", subdirectory = \"sub\" }",
             ),
+            "sdist = { hash = \"sha256:bb\" }\n".to_owned(),
         ]
         .concat();
         let pypi = || Source::Registry("https://pypi.org/simple".to_owned());
@@ -164,9 +193,30 @@ mod tests {
                 found("tree", Some("1.0"), Source::Directory("tree".to_owned())),
                 found("idna", Some("3.7"), pypi()),
                 found("idna", Some("3.10"), pypi()),
-                found("forked", Some("1!2.0rc1"), Source::Git),
-                found("wheel", Some("1.0"), Source::Path),
-                found("direct", Some("1.0+local"), Source::Url),
+                Package {
+                    revision: Some("1".to_owned()),
+                    ..found(
+                        "forked",
+                        Some("1!2.0rc1"),
+                        Source::Git("https://example.com/forked?rev=1#1".to_owned()),
+                    )
+                },
+                Package {
+                    revision: Some("sha256:aa".to_owned()),
+                    ..found(
+                        "wheel",
+                        Some("1.0"),
+                        Source::Path("wheel-1.0-py3-none-any.whl".to_owned()),
+                    )
+                },
+                Package {
+                    revision: Some("sha256:bb".to_owned()),
+                    ..found(
+                        "direct",
+                        Some("1.0+local"),
+                        Source::Url("https://example.com/direct.zip".to_owned()),
+                    )
+                },
             ],
         };
         for form in [
@@ -191,7 +241,7 @@ mod tests {
             )
         };
         let text = format!("version = 1\nnew-key = 1\n{}{}", part("one"), part("two"));
-        let package = found("a", Some("1.0"), Source::Url);
+        let package = found("a", Some("1.0"), Source::Url("https://x/a.zip".to_owned()));
         assert_eq!(
             lock(&text).map(|read| read.packages),
             Ok(vec![package.clone(), package])
@@ -205,10 +255,10 @@ mod tests {
             (Source::Directory(path()), Some("x")),
             (Source::Editable(path()), Some("x")),
             (Source::Virtual(path()), Some("x")),
-            (Source::Git, None),
-            (Source::Path, None),
+            (Source::Git(path()), None),
+            (Source::Path(path()), None),
             (Source::Registry(path()), None),
-            (Source::Url, None),
+            (Source::Url(path()), None),
         ] {
             assert_eq!(source.source_tree(), wanted, "{source:?}");
         }

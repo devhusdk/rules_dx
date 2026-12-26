@@ -96,7 +96,7 @@ func TestGenerateMainFollowsSources(t *testing.T) {
 		fixture.Step{Write: map[string]string{"tool.cc": main}, Want: map[string]string{"tool": BinaryKind, "tool.deps": `[":demo"]`, "demo_bin": BinaryKind}},
 		fixture.Step{Replace: `srcs = ["tool.cc"],`, New: `srcs = ["tool.cc"], copts = ["-DTOOL"],`, Want: map[string]string{"tool.copts": `["-DTOOL"]`, "tool.deps": `[":demo"]`}},
 		fixture.Step{Remove: []string{"lib.cc"}, Want: map[string]string{"demo": "", "demo_bin.deps": "", "tool.deps": ""}},
-		fixture.Step{Remove: []string{"demo.cc", "tool.cc"}, Want: map[string]string{"demo_bin": "", "tool": BinaryKind}},
+		fixture.Step{Remove: []string{"demo.cc", "tool.cc"}, Want: map[string]string{"demo_bin": "", "tool": BinaryKind}, Broken: []string{"cc_binary \"tool\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.cc does not exist; fix or delete the target"}},
 	)
 }
 
@@ -128,7 +128,7 @@ func TestGenerateAndroidBinaryFollowsSources(t *testing.T) {
 			fixture.Rerun(t, NewLanguage, "", first,
 				fixture.Step{Replace: `"-llog"`, New: `"-llog", "-lm"`},
 				fixture.Step{Write: library.Write, Want: map[string]string{"tool.deps": ""}},
-				fixture.Step{Remove: gone, Want: map[string]string{"tool": BinaryKind}},
+				fixture.Step{Remove: gone, Want: map[string]string{"tool": BinaryKind}, Broken: []string{"cc_binary \"tool\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/tool.cc does not exist; fix or delete the target"}},
 			)
 		})
 	}
@@ -203,6 +203,16 @@ func TestGenerateRootPackage(t *testing.T) {
 	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"lib.cc": "#include <string>\n"}, "lib.cc")
 }
 
+func createdBeside(t *testing.T, build string, files map[string]string) (created, removed []*rule.Rule) {
+	t.Helper()
+	lang, res := cudaFixture(t, build, nil, files)
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture.Created(t, lang, file, res), res.Empty
+}
+
 func cudaFixture(t *testing.T, build string, archs []string, files map[string]string) (language.Language, language.GenerateResult) {
 	t.Helper()
 	root := t.TempDir()
@@ -268,7 +278,7 @@ func TestCudaGenerateMain(t *testing.T) {
 	fixture.Rerun(t, NewLanguage, "",
 		fixture.Step{Write: map[string]string{"app.cu": main, "k.cu": "\n"}, Want: map[string]string{"demo_cuda.srcs": `["k.cu"]`, "app": CudaBinaryKind, "app.srcs": `["app.cu"]`, "app.gpu_archs": `["sm_89"]`, "app.deps": `[":demo_cuda"]`}},
 		fixture.Step{Replace: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_89\"]", New: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_120\"]", Write: map[string]string{"demo.cu": main}, Want: map[string]string{"demo_bin.srcs": `["demo.cu"]`, "app.gpu_archs": `["sm_120"]`, "demo": ""}},
-		fixture.Step{Remove: []string{"app.cu", "demo.cu"}, Want: map[string]string{"demo_cuda": CudaKind, "app": CudaBinaryKind, "demo_bin": ""}},
+		fixture.Step{Remove: []string{"app.cu", "demo.cu"}, Want: map[string]string{"demo_cuda": CudaKind, "app": CudaBinaryKind, "demo_bin": ""}, Broken: []string{"cuda_binary \"app\" in pkg/demo/BUILD.bazel is broken: main file pkg/demo/app.cu does not exist; fix or delete the target"}},
 	)
 }
 
@@ -278,16 +288,16 @@ func TestCudaBinaryNameClashRefuses(t *testing.T) {
 }
 
 func TestCudaOwnedFilesProduceNothing(t *testing.T) {
-	_, res := cudaFixture(t, "cuda_library(name = \"kernel\", srcs = [\"k.cu\"], hdrs = [\"k.cuh\"], gpu_archs = [\"sm_89\"])\n", nil, map[string]string{"k.cu": "\n", "k.cuh": "\n"})
-	if len(res.Gen) != 0 || len(res.Empty) != 0 {
-		t.Fatalf("result = %+v", res)
+	created, removed := createdBeside(t, "cuda_library(name = \"kernel\", srcs = [\"k.cu\"], hdrs = [\"k.cuh\"], gpu_archs = [\"sm_89\"])\n", map[string]string{"k.cu": "\n", "k.cuh": "\n"})
+	if len(created) != 0 || len(removed) != 0 {
+		t.Fatalf("created %+v, removed %+v", created, removed)
 	}
 }
 
 func TestCudaStaleOwnedTargetIsEmptied(t *testing.T) {
-	_, res := cudaFixture(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], gpu_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", nil, map[string]string{"h.cu": "\n"})
-	if len(res.Gen) != 0 || len(res.Empty) != 1 || res.Empty[0].Name() != "demo_cuda" {
-		t.Fatalf("result = %+v", res)
+	created, removed := createdBeside(t, "cuda_library(name = \"demo_cuda\", srcs = [\"gone.cu\"], gpu_archs = [\"sm_89\"])\ncuda_library(name = \"hand\", srcs = [\"h.cu\"])\n", map[string]string{"h.cu": "\n"})
+	if len(created) != 0 || len(removed) != 1 || removed[0].Name() != "demo_cuda" {
+		t.Fatalf("created %+v, removed %+v", created, removed)
 	}
 }
 
@@ -533,7 +543,7 @@ func TestHandwrittenNifSourceNotClaimed(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pkg/demo/probe_nif.c", "int x;\n")
 	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo",
-		[]byte("erlang_nif(name = \"probe_nif\", srcs = [\"probe_nif.c\"])\n"))
+		[]byte("load(\"@rules_dx//erlang:defs.bzl\", \"erlang_nif\")\n\nerlang_nif(name = \"probe_nif\", srcs = [\"probe_nif.c\"])\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

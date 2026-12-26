@@ -1,44 +1,29 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "cmake",
-  "title": "CMake",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [
-    "CMakeLists.txt"
-  ],
-  "lockfiles": [],
-  "tools": [
-    "cmakelint",
-    "gersemi"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "cmake/private/quality:cmake.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "cmakelint",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".cmake"
-    ],
-    "file_names": [
-      "CMakeLists.txt"
-    ],
-    "capabilities": [
-      "format",
-      "lint"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "cmake",
+	"title": "CMake",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": ["CMakeLists.txt"],
+	"lockfiles": [],
+	"tools": ["cmakelint", "gersemi"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "cmake/private/quality:cmake.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["cmakelint", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".cmake"],
+		"file_names": ["CMakeLists.txt"],
+		"capabilities": ["format", "lint"]
+	}
 }

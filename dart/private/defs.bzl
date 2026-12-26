@@ -5,29 +5,26 @@ load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartCompileInfo",
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dart/private:dart_config.bzl", _dart_config = "dart_config")
 load("//dart/private:platforms.bzl", DART_SUPPORT = "PLATFORM_SUPPORT")
+load("//dart/private/quality:checks.bzl", "DART_CHECKS", "DART_SOURCE_SPECS")
 
 visibility(["//dart", "//dart/private/tools", "//dart/private/tools/lock", "//dart/tests", "//dart/tests/conformance", "//dart/tests/fixtures/codegen", "//dart/tests/fixtures/dart_app/model", "//dart/tests/fixtures/runtime", "//flutter/private"])
 
 dart_config = _dart_config
 
-DART_SOURCE_SPECS = [("dart", "dart")]
-
 DART_SOURCE_EXTS = [".dart"]
 
 DART_COMPATIBLE_WITH = compatible_with(DART_SUPPORT)
 
-DART_QUALITY_TOOLS = {"dart": Label("//dart/private/tools:dart")}
-
-_DART = dx_language_spec(what = "dart_*", quality_specs = DART_SOURCE_SPECS, allow_files = DART_SOURCE_EXTS, quality_tools = DART_QUALITY_TOOLS)
+_DART = dx_language_spec(what = "dart_*", quality_specs = DART_SOURCE_SPECS, allow_files = DART_SOURCE_EXTS)
 
 _dart_library_forward = dx_library_forward_rule(
     _DART,
     dx_forward_spec(
-        provides = [DartInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo],
+        provides = [DartInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DartInfo, "DartInfo")],
         upstream_providers = [[DartInfo]],
         runtime = "besteffort",
@@ -51,7 +48,7 @@ _dart_binary_forward = dx_executable_forward_rule(
     _DART,
     "executable",
     dx_forward_spec(
-        provides = DX_EXEC_PROVIDES + [DartAnalyzableInfo, DartCompileInfo, QualityToolsInfo],
+        provides = DX_EXEC_PROVIDES + [DartAnalyzableInfo, DartCompileInfo],
         required_providers = [(DartAnalyzableInfo, "DartAnalyzableInfo"), (DartCompileInfo, "DartCompileInfo")],
         upstream_providers = [[DartAnalyzableInfo, DartCompileInfo]],
         coverage_runfiles = _dart_launcher_config,
@@ -61,7 +58,7 @@ _dart_binary_forward = dx_executable_forward_rule(
 _dart_web_forward = dx_library_forward_rule(
     _DART,
     dx_forward_spec(
-        provides = [DartAnalyzableInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo],
+        provides = [DartAnalyzableInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(DartAnalyzableInfo, "DartAnalyzableInfo")],
         upstream_providers = [[DartAnalyzableInfo]],
         runtime = "besteffort",
@@ -72,7 +69,7 @@ _dart_forward_test = dx_executable_forward_rule(
     _DART,
     "test",
     dx_forward_spec(
-        provides = DX_EXEC_PROVIDES + [DartAnalyzableInfo, QualityToolsInfo],
+        provides = DX_EXEC_PROVIDES + [DartAnalyzableInfo],
         required_providers = [(DartAnalyzableInfo, "DartAnalyzableInfo")],
         upstream_providers = [[DartAnalyzableInfo]],
         extra_attrs = dx_lcov_merger_attr(),
@@ -86,9 +83,8 @@ dart_package_metadata = _dart_package_metadata
 
 def dart_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over dart_library."""
-    kwargs = dx_without_warnings_attr(kwargs)
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap(name, _dart_library, _dart_library_forward, srcs or [], visibility = visibility, **kwargs)
+    dx_wrap(name, _dart_library, _dart_library_forward, srcs or [], visibility = visibility, checks = DART_CHECKS, **kwargs)
 
 _DART_WEB_RULES = {"web": _dart_js_binary, "web_wasm32": _dart_wasm_binary}
 
@@ -103,7 +99,6 @@ def _dart_web_rule(name, platforms):
 
 def dart_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over dart_binary. main is name.dart, then bin/name.dart, else the single src. platforms = ["web"] compiles to JavaScript and ["web_wasm32"] to Wasm."""
-    kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("dart_binary", name, main, srcs, dx_main_candidates(name, ".dart", ["bin"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
     upstream_rule, forward_rule = _dart_binary, _dart_binary_forward
@@ -113,21 +108,21 @@ def dart_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
         kwargs.pop("platforms")
         upstream_rule, forward_rule = web_rule, _dart_web_forward
         forward_extra = {"sets_min_os": True}
-    dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = forward_extra, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = visibility, checks = DART_CHECKS, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = forward_extra, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def dart_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over dart_test. main is name.dart, then test/name.dart, else the single src."""
-    kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("dart_test", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
-    dx_wrap_test(name, _dart_test, _dart_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _dart_test, _dart_forward_test, srcs, visibility = visibility, checks = DART_CHECKS, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _dart_benchmark_lib = dx_private_dep_rule(
     Label("//dart/private/bench"),
-    [DartInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo, OutputGroupInfo],
+    [DartInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
     "Provides the dx_bench package dart_bench links.",
 )
 
 def dart_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A dart_test run by dx bench: `main` calls runBenchmarks from package:dx_bench with BenchmarkBase objects."""
+    main = dx_infer_main("dart_bench", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
     dx_lib_bench_test(name, _dart_benchmark_lib, dart_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)

@@ -1,6 +1,6 @@
 # gazelle:ignore
 
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cell_json.bzl", "qt_cell_json")
 load(":repos.bzl", "qualified_cells")
@@ -8,10 +8,6 @@ load(":repos.bzl", "qualified_cells")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "extensions.bzl",
-    "needs.bzl",
-    "tool.bzl",
-    "unsupported.bzl",
     "windows.bzl",
 ])
 
@@ -23,17 +19,22 @@ exports_files([
     for cell in qualified_cells()
 ]
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "archives.bzl",
         "cell_json.bzl",
+        "cell_pins.bzl",
         "extensions.bzl",
         "hub_repo.bzl",
+        "launcher.bzl",
         "layout_linux.bzl",
         "layout_macos.bzl",
         "layout_windows.bzl",
+        "license_pins.bzl",
         "linux_arm64.bzl",
         "linux_x86_64.bzl",
         "macos_arm64.bzl",
@@ -48,7 +49,4 @@ real_source_target(
         "windows_arm64.bzl",
         "windows_x86_64.bzl",
     ],
-    tags = ["corpus"],
 )
-
-module_srcs(name = "module_srcs")

@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_toml_typecheck_unlisted_ref_fail
+capability TYPECHECK
+stages 1
+stage schema_check classes=toml sources=matrix/toml_schema_unlisted_ref_fail.toml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR schema_check schema-missing matrix/toml_schema_unlisted_ref_fail.toml 0 0 fixable=false "not validated: the schema core/quality/testdata/schema_check/outer_ref.schema.json refers to core/quality/testdata/schema_check/inner_ref.schema.json, which is not an input; check that the file exists and add it to the schemas of the target that owns matrix/toml_schema_unlisted_ref_fail.toml"
+terminal 1
+terminal ERROR schema_check schema-missing matrix/toml_schema_unlisted_ref_fail.toml 0 0 fixable=false "not validated: the schema core/quality/testdata/schema_check/outer_ref.schema.json refers to core/quality/testdata/schema_check/inner_ref.schema.json, which is not an input; check that the file exists and add it to the schemas of the target that owns matrix/toml_schema_unlisted_ref_fail.toml"
+replacements 0

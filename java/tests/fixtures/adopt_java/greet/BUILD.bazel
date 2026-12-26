@@ -5,7 +5,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 java_test(
     name = "greet_test",
-    size = "small",
     srcs = ["GreetTest.java"],
     test_class = "greet.GreetTest",
     deps = [":greet"],

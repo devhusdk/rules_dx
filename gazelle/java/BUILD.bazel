@@ -1,6 +1,6 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//gazelle:generation.bzl", "language_generation_test")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -42,7 +42,13 @@ exports_files(
 
 language_generation_test(
     name = "generation_test",
+    broken = ["testdata/external_maven_unreadable_lock/jvm/lock.json"],
     testdata_visibility = ["//gazelle/java/tests:__pkg__"],
+)
+
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
 )
 
 go_test(
@@ -64,27 +70,17 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/android_bridge/README.md",
-        "testdata/keep_handwritten_library/README.md",
-        "testdata/android_keep/README.md",
-        "testdata/android_upstream/README.md",
-        "testdata/binaries/README.md",
-        "testdata/compile_external/README.md",
-        "testdata/computed_attrs/README.md",
-        "testdata/entries/README.md",
-        "testdata/mapped_kinds/README.md",
-        "testdata/merge/README.md",
-        "testdata/proto_import/README.md",
-        "testdata/qualified_import/README.md",
-        "testdata/wildcard_import/README.md",
-        "testdata/source_only/README.md",
-        "testdata/static_import/README.md",
-        "testdata/test_owner/README.md",
-        "testdata/external_imports/README.md",
-        "testdata/external_maven/README.md",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/external_maven_ambiguous_hubs/MODULE.bazel",
+        "testdata/external_maven_default_hub/MODULE.bazel",
+        "testdata/external_maven_default_without_lock/MODULE.bazel",
+        "testdata/external_maven_missing_lock/MODULE.bazel",
+        "testdata/external_maven_not_imported/MODULE.bazel",
+        "testdata/external_maven_tags/MODULE.bazel",
+        "testdata/external_maven_two_locks/MODULE.bazel",
+        "testdata/external_maven_unreadable_lock/MODULE.bazel",
     ],
-    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
 )

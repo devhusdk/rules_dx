@@ -1,15 +1,11 @@
 use super::consistency::MODULE_EMPTY;
 use super::support::{exit_code, testdata_root};
+use crate::consistency::load_manifest;
 use crate::ecosystem::swift;
 use crate::{
-    cmd_consistency, parse_ansible_manifest, parse_cc_lock, parse_cc_manifest, parse_d_lock,
-    parse_d_manifest, parse_dotnet_manifest, parse_elixir_manifest, parse_erlang_manifest,
-    parse_fortran_manifest, parse_haskell_lock, parse_haskell_manifest, parse_julia_lock,
-    parse_julia_manifest, parse_jvm_lock, parse_jvm_manifest, parse_lua_lock, parse_lua_manifest,
-    parse_maven_artifacts_list, parse_ocaml_manifest, parse_paket_lock, parse_perl_lock,
-    parse_perl_manifest, parse_php_lock, parse_php_manifest, parse_powershell_manifest,
-    parse_ruby_lock, parse_ruby_manifest, parse_swift_lock, parse_swift_manifest,
-    parse_zig_manifest,
+    cmd_consistency, parse_cc_lock, parse_d_lock, parse_haskell_lock, parse_julia_lock,
+    parse_jvm_lock, parse_lua_lock, parse_maven_artifacts_list, parse_paket_lock, parse_perl_lock,
+    parse_php_lock, parse_ruby_lock, parse_swift_lock,
 };
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
@@ -22,13 +18,13 @@ fn ansible_manifest_reads_named_and_bare_collections() {
         &manifest,
         "---\ncollections:\n  - name: ansible.posix\n    version: \"2.2.2\"\n  - community.general\nroles:\n  - name: geerlingguy.java\n",
     );
-    let deps = parse_ansible_manifest(&manifest).expect("parse");
+    let deps = load_manifest(Language::Ansible, &manifest).expect("parse");
     let names: Vec<&str> = deps.keys().map(String::as_str).collect();
     assert_eq!(names, ["ansible.posix", "community.general"]);
     assert_eq!(deps["ansible.posix"].spec, "2.2.2");
     assert_eq!(deps["community.general"].spec, "*");
     dx_testing::write(&manifest, "collections: ansible.posix\n");
-    let _error = parse_ansible_manifest(&manifest).unwrap_err();
+    let _error = load_manifest(Language::Ansible, &manifest).unwrap_err();
 }
 
 #[test]
@@ -39,7 +35,7 @@ fn cc_manifest_and_lock() {
         &man,
         "[[dep]]\nname = \"greet\"\nversion = \"1.0.0\"\nsha256 = \"abc\"\nscope = \"prod\"\n",
     );
-    let deps = parse_cc_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Cc, &man).expect("parse");
     assert_eq!(deps["greet"].spec, "1.0.0");
     assert_eq!(deps["greet"].sha256, "abc");
     let lock = dir.path().join("cc_lock.json");
@@ -59,7 +55,7 @@ fn d_manifest_reads_json_and_sdl() {
         &json,
         r#"{"dependencies": {"vibe-d:http": "~>0.9.4", "a": {"version": ">=1.0.0 <2.0.0", "optional": true}, "b": {"path": "../b"}}}"#,
     );
-    let deps = parse_d_manifest(&json).expect("json");
+    let deps = load_manifest(Language::Dlang, &json).expect("json");
     assert_eq!(deps["vibe-d"].spec, "~>0.9.4");
     assert_eq!(deps["a"].spec, ">=1.0.0,<2.0.0");
     assert!(deps["a"].optional);
@@ -69,7 +65,7 @@ fn d_manifest_reads_json_and_sdl() {
         &sdl,
         "name \"x\"\ndependency \"vibe-d\" version=\"~>0.9.4\"\ndependency \"c\" path=\"../c\" optional=true\n",
     );
-    let sdl_deps = parse_d_manifest(&sdl).expect("sdl");
+    let sdl_deps = load_manifest(Language::Dlang, &sdl).expect("sdl");
     assert_eq!(sdl_deps["vibe-d"].spec, "~>0.9.4");
     assert!(sdl_deps["c"].optional);
     assert_eq!(sdl_deps["c"].spec, "*");
@@ -116,7 +112,7 @@ fn dotnet_manifest_and_lock() {
         &man,
         "source https://api.nuget.org/v3/index.json\nnuget Foo 1.0.0\ngroup Test\nnuget Bar 2.0.0 // optional\nnuget Foo 0.9.0\n",
     );
-    let deps = parse_dotnet_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Csharp, &man).expect("parse");
     assert_eq!(deps["foo"].category, "prod");
     assert_eq!(deps["foo"].spec, "1.0.0");
     assert_eq!(deps["bar"].category, "dev");
@@ -151,7 +147,7 @@ fn elixir_manifest_reads_flags_and_skips_other_tuples() {
         &mix,
         "def project, do: {:ok, 1}\ndefp deps do\n  [\n    {:a, \"~> 1.0\"},\n    {:b, \"~> 1.0 or ~> 2.0\", optional: true},\n    {:c, git: \"https://x\", only: :test}, # {:d, \"1\"}\n  ]\nend\n",
     );
-    let deps = parse_elixir_manifest(&mix).expect("parse");
+    let deps = load_manifest(Language::Elixir, &mix).expect("parse");
     assert_eq!(deps.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
     assert_eq!(deps["a"].spec, "~> 1.0");
     assert_eq!(deps["b"].spec, "*");
@@ -167,7 +163,7 @@ fn erlang_manifest_reads_atoms_tuples_and_git_deps() {
         &config,
         "{deps, [a, {b, \"1.0.0\"}, {c, {git, \"https://x\", {tag, \"1\"}}}]}. % {deps, [z]}\n",
     );
-    let deps = parse_erlang_manifest(&config).expect("parse");
+    let deps = load_manifest(Language::Erlang, &config).expect("parse");
     assert_eq!(deps.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
     assert_eq!(deps["b"].spec, "1.0.0");
     assert_eq!(deps["a"].spec, "*");
@@ -181,7 +177,7 @@ fn fortran_manifest_reads_tables_and_versions() {
         &manifest,
         "[dependencies]\nstdlib = \"0.5.0\"\nfpm-x = { git = \"https://x\", tag = \"v1\" }\n[dev-dependencies]\ntest-drive = { version = \"0.4.0\" }\n",
     );
-    let deps = parse_fortran_manifest(&manifest).expect("parse");
+    let deps = load_manifest(Language::Fortran, &manifest).expect("parse");
     assert_eq!(deps["stdlib"].spec, "0.5.0");
     assert_eq!(deps["fpm-x"].spec, "*");
     assert_eq!(deps["test-drive"].category, "dev");
@@ -215,7 +211,7 @@ fn haskell_lock_reads_freeze_and_stack() {
 #[test]
 fn haskell_manifest_reads_components_and_ranges() {
     let root = testdata_root().join("haskell/mixed/hello.cabal");
-    let deps = parse_haskell_manifest(&root).expect("parse");
+    let deps = load_manifest(Language::Haskell, &root).expect("parse");
     assert!(!deps.contains_key("base") && !deps.contains_key("hello"));
     assert_eq!(deps["aeson"].spec, "~2.1");
     assert_eq!(deps["containers"].spec, ">=0.6, <0.7");
@@ -255,7 +251,7 @@ fn julia_manifest_reads_deps_extras_and_weakdeps() {
         &project,
         "name = \"P\"\n[deps]\nA = \"1\"\n[weakdeps]\nW = \"2\"\n[extras]\nTest = \"3\"\n[targets]\ntest = [\"Test\"]\n",
     );
-    let deps = parse_julia_manifest(&project).expect("parse");
+    let deps = load_manifest(Language::Julia, &project).expect("parse");
     let names: Vec<&str> = deps.keys().map(String::as_str).collect();
     assert_eq!(names, ["A", "Test", "W"]);
     assert_eq!(deps["A"].category, "prod");
@@ -263,7 +259,7 @@ fn julia_manifest_reads_deps_extras_and_weakdeps() {
     assert_eq!(deps["Test"].category, "dev");
     dx_testing::write(&project, "[deps]\nA = 1\n");
     assert!(matches!(
-        parse_julia_manifest(&project),
+        load_manifest(Language::Julia, &project),
         Err(crate::DepcheckError::ManifestFile(_))
     ));
 }
@@ -276,7 +272,7 @@ fn jvm_manifest_and_lock() {
         &man,
         "[[dep]]\ngroup = \"example\"\nartifact = \"greet\"\nversion = \"1.0.0\"\nscope = \"compile\"\n",
     );
-    let deps = parse_jvm_manifest(&man).expect("parse");
+    let deps = load_manifest(Language::Java, &man).expect("parse");
     assert_eq!(deps["example:greet"].category, "prod");
     let lock = dir.path().join("maven_install.json");
     dx_testing::write(
@@ -303,7 +299,7 @@ fn lua_manifest_reads_tables_and_skips_lua() {
         &rockspec,
         "package = \"a\"\ndependencies = {\n  \"lua >= 5.1\", -- interpreter\n  \"luasocket >= 3.0, < 4\",\n  'penlight',\n}\nbuild_dependencies = { \"luarocks-build-rust-mlua\" }\ntest_dependencies = { \"busted\" }\n",
     );
-    let deps = parse_lua_manifest(&rockspec).expect("parse");
+    let deps = load_manifest(Language::Lua, &rockspec).expect("parse");
     let names: Vec<&str> = deps.keys().map(String::as_str).collect();
     assert_eq!(
         names,
@@ -385,7 +381,7 @@ fn ocaml_manifest_reads_filters_and_skips_tools() {
         &opam,
         "depends: [\n  \"ocaml\" {>= \"4.14\"}\n  \"dune\"\n  \"lwt\" {>= \"5.6\" & < \"6.0\"}\n  \"alcotest\" {with-test}\n  # \"gone\"\n  \"cppo\" {build}\n]\ndepopts: [\"yojson\"]\n",
     );
-    let deps = parse_ocaml_manifest(&opam).expect("parse");
+    let deps = load_manifest(Language::Ocaml, &opam).expect("parse");
     let names: Vec<&str> = deps.keys().map(String::as_str).collect();
     assert_eq!(names, ["alcotest", "cppo", "lwt", "yojson"]);
     assert_eq!(deps["lwt"].spec, ">= 5.6, < 6.0");
@@ -411,7 +407,7 @@ fn perl_manifest_reads_phases_and_skips_perl() {
         &cpanfile,
         "requires 'perl', '5.020';\nrequires 'Moo', '== 2.005';\nrecommends 'JSON::XS';\ntest_requires 'Test::More', 0;\non 'test' => sub {\n    requires 'Test::Deep', '1.1';\n};\nbuild_requires \"Module::Build\";\n",
     );
-    let deps = parse_perl_manifest(&cpanfile).expect("parse");
+    let deps = load_manifest(Language::Perl, &cpanfile).expect("parse");
     assert!(!deps.contains_key("perl"));
     assert_eq!(deps["Moo"].spec, "== 2.005");
     assert_eq!(deps["Moo"].category, "prod");
@@ -431,7 +427,7 @@ fn perl_manifest_reads_statements_not_lines() {
         &cpanfile,
         "on 'test' => sub { requires 'Test::Deep', '1.1'; };\nrequires(\n    'Moo',\n    '== 2.005',\n);\nrequires 'Try::Tiny'; requires 'Path::Tiny' => 0.1;\n",
     );
-    let deps = parse_perl_manifest(&cpanfile).expect("parse");
+    let deps = load_manifest(Language::Perl, &cpanfile).expect("parse");
     let found: Vec<_> = deps
         .iter()
         .map(|(name, info)| (name.as_str(), info.category.as_str(), info.spec.as_str()))
@@ -473,7 +469,7 @@ fn php_manifest_reads_require_and_skips_platform() {
         &manifest,
         r#"{"require":{"php":">=8.1","ext-json":"*","Monolog/Monolog":"^3.0"},"require-dev":{"phpunit/phpunit":"^10"}}"#,
     );
-    let deps = parse_php_manifest(&manifest).expect("parse");
+    let deps = load_manifest(Language::Php, &manifest).expect("parse");
     assert_eq!(deps.len(), 2);
     assert_eq!(deps["monolog/monolog"].spec, "^3.0");
     assert_eq!(deps["monolog/monolog"].category, "prod");
@@ -488,7 +484,7 @@ fn powershell_manifest_reads_names_and_pins() {
         &psd1,
         "@{\n  RequiredModules = @(\n    'A', # note\n    @{ ModuleName = 'B'; ModuleVersion = '1.2' },\n    @{ ModuleName = 'C'; RequiredVersion = '2.0'; GUID = 'x' },\n    @{ ModuleName = 'D'; ModuleVersion = '1.0'; MaximumVersion = '3.0' }\n  )\n  FunctionsToExport = @('Not-AModule')\n}\n",
     );
-    let deps = parse_powershell_manifest(&psd1).expect("parse");
+    let deps = load_manifest(Language::Powershell, &psd1).expect("parse");
     let names: Vec<&str> = deps.keys().map(String::as_str).collect();
     assert_eq!(names, ["a", "b", "c", "d"]);
     assert_eq!(deps["a"].raw, "A");
@@ -523,7 +519,7 @@ fn ruby_manifest_covers_gem_spec() {
         &dir.path().join("Gemfile"),
         "source \"https://rubygems.org\"\n\ngem \"rspec\", \"3.13.0\"\ngem \"rake\"\n",
     );
-    let deps = parse_ruby_manifest(&dir.path().join("Gemfile")).expect("parse");
+    let deps = load_manifest(Language::Ruby, &dir.path().join("Gemfile")).expect("parse");
     assert_eq!(deps["rspec"].spec, "3.13.0");
     assert_eq!(deps["rake"].spec, "*");
 }
@@ -536,7 +532,7 @@ fn a_gem_is_dev_only_where_every_group_is() {
         &manifest,
         "gem \"rack\" # optional\ngroup :development, :test do\n  gem \"rake\"\n  gem \"rack\"\nend\ngem \"puma\", group: :production\n",
     );
-    let found = parse_ruby_manifest(&manifest).expect("Gemfile");
+    let found = load_manifest(Language::Ruby, &manifest).expect("Gemfile");
     let read: Vec<(&str, &str, bool)> = found
         .values()
         .map(|gem| (gem.raw.as_str(), gem.category.as_str(), gem.optional))
@@ -591,7 +587,7 @@ fn swift_manifest_bumps_short_and_prerelease_versions_and_rejects_bad_parts() {
         &manifest,
         "let package = Package(\n    dependencies: [\n        .package(url: \"https://github.com/a/short\", from: \"1.2\"),\n        .package(url: \"https://github.com/a/padded\", from: \"1.2.0\"),\n        .package(url: \"https://github.com/a/minor\", .upToNextMinor(from: \"1.2\")),\n        .package(url: \"https://github.com/a/pre\", .upToNextMinor(from: \"1.3.0-beta.1\")),\n    ]\n)\n",
     );
-    let deps = parse_swift_manifest(&manifest).expect("parse");
+    let deps = load_manifest(Language::Swift, &manifest).expect("parse");
     assert_eq!(deps["short"].spec, ">= 1.2, < 2.0.0");
     assert_eq!(deps["padded"].spec, ">= 1.2.0, < 2.0.0");
     assert_eq!(deps["minor"].spec, ">= 1.2, < 1.3.0");
@@ -600,7 +596,7 @@ fn swift_manifest_bumps_short_and_prerelease_versions_and_rejects_bad_parts() {
         &manifest,
         "let package = Package(dependencies: [.package(url: \"https://github.com/a/bad\", from: \"1.x\")])\n",
     );
-    let error = parse_swift_manifest(&manifest).expect_err("1.x is not a version");
+    let error = load_manifest(Language::Swift, &manifest).expect_err("1.x is not a version");
     assert!(error.to_string().contains("wildcard"), "{error}");
 }
 
@@ -612,7 +608,7 @@ fn swift_manifest_reads_products_specs_and_skips_paths() {
         &manifest,
         "let package = Package(\n    dependencies: [\n        .package(url: \"https://github.com/a/Foo.git\", .upToNextMinor(from: \"1.2.0\")),\n        .package(path: \"../local\"),\n        .package(url: \"https://github.com/a/bar\", \"1.0.0\"..<\"2.0.0\"),\n        .package(url: \"https://github.com/a/baz\", branch: \"main\"),\n    ],\n    targets: [\n        .target(name: \"T\", dependencies: [.product(name: \"FooKit\", package: \"Foo\")]),\n        .testTarget(name: \"TTests\", dependencies: [.product(name: \"FooKit\", package: \"Foo\"), .product(name: \"Bar\", package: \"bar\")]),\n    ] // .package(url: \"https://github.com/a/commented\", from: \"1.0.0\")\n)\n",
     );
-    let deps = parse_swift_manifest(&manifest).expect("parse");
+    let deps = load_manifest(Language::Swift, &manifest).expect("parse");
     assert_eq!(deps["FooKit"].spec, ">= 1.2.0, < 1.3.0");
     assert_eq!(deps["FooKit"].category, "prod");
     assert_eq!(deps["FooKit"].package, "foo");
@@ -644,7 +640,7 @@ fn zig_manifest_reads_hashes_lazy_and_skips_paths() {
         &zon,
         ".{\n    .dependencies = .{\n        .a = .{ .url = \"u\", .hash = \"h1\" },\n        .@\"b-c\" = .{ .url = \"u\", .hash = \"h2\", .lazy = true },\n        .p = .{ .path = \"p\" },\n        // .d = .{ .hash = \"h3\" },\n    },\n}\n",
     );
-    let deps = parse_zig_manifest(&zon).expect("parse");
+    let deps = load_manifest(Language::Zig, &zon).expect("parse");
     let names: Vec<&str> = deps.keys().map(String::as_str).collect();
     assert_eq!(names, ["a", "b-c"]);
     assert_eq!(deps["a"].sha256, "h1");
@@ -666,7 +662,7 @@ fn zig_manifest_reads_entries_by_token() {
     ];
     let found = texts.map(|text| {
         dx_testing::write(&zon, text);
-        let deps = parse_zig_manifest(&zon).expect(text);
+        let deps = load_manifest(Language::Zig, &zon).expect(text);
         let hashes: Vec<_> = deps
             .into_iter()
             .map(|(name, dep)| (name, dep.sha256))
@@ -695,7 +691,7 @@ fn swift_manifest_reads_past_escaped_quotes() {
                 "let package = Package(dependencies: [.package(url: \"https://x/swift-log.git\", from: \"1.0.0\")], targets: [.testTarget(name: \"T\", {argument}, dependencies: [.product(name: \"Logging\", package: \"swift-log\")])])\n"
             ),
         );
-        let deps = parse_swift_manifest(&manifest).expect(argument);
+        let deps = load_manifest(Language::Swift, &manifest).expect(argument);
         let categories: Vec<_> = deps
             .into_iter()
             .map(|(name, dep)| (name, dep.category))

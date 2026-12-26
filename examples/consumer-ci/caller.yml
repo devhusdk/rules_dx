@@ -1,3 +1,4 @@
+---
 name: ci
 on:
   pull_request: {}
@@ -6,6 +7,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch: {}
+permissions: {}
 jobs:
   dx:
     uses: devhusdk/rules_dx/.github/workflows/reusable-consumer.yml@<commit>
@@ -16,6 +18,6 @@ jobs:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       REMOTE_CACHE_HEADER: ${{ secrets.REMOTE_CACHE_HEADER }}
     permissions:
-      actions: read
-      contents: write
-      pull-requests: write
+      actions: read  # Why: the last job reads the results of the other jobs.
+      contents: read  # Why: each job checks out the repository.
+      pull-requests: write  # Why: the checks job comments its report on the pull request.

@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+
+rust_library(
+    name = "macros",
+    srcs = ["src/lib.rs"],
+    visibility = ["//visibility:public"],
+)
+
+rust_test(
+    name = "macros_test",
+    crate = ":macros",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

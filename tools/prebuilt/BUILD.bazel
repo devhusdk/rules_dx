@@ -1,14 +1,20 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":recipe.bzl", "prebuilt_recipes")
+load(":pin_tests.bzl", "prebuilt_pin_tests")
+load(":recipe.bzl", "ARCHIVE_BUILDS", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
+load(":source_files_tests.bzl", "source_files_tests")
 
 exports_files(
     [
         "build.sh",
+        "landing.sh",
         "release.sh",
         "release_repo.sh",
         "resolve.sh",
@@ -18,9 +24,7 @@ exports_files(
 
 rust_binary(
     name = "bundle",
-    srcs = ["bundle.rs"],
-    crate_name = "bundle",
-    crate_root = "bundle.rs",
+    srcs = ["src/bin/bundle.rs"],
     deps = [
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
@@ -31,20 +35,15 @@ rust_binary(
 
 rust_test(
     name = "bundle_test",
-    size = "small",
     crate = ":bundle",
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
 rust_binary(
     name = "release",
-    srcs = [
-        "release.rs",
-        "release_tests.rs",
-    ],
+    srcs = ["src/bin/release/main.rs"],
     compile_data = ["//cli/prebuilt:prebuilt_registry"],
-    crate_name = "release",
-    crate_root = "release.rs",
+    crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
         "//cli/digest:dx_digest",
@@ -68,13 +67,9 @@ write_file(
 rust_binary(
     name = "release_of_few_assets",
     testonly = True,
-    srcs = [
-        "release.rs",
-        "release_tests.rs",
-    ],
+    srcs = ["src/bin/release/main.rs"],
     compile_data = [":few_assets_registry"],
-    crate_name = "release_of_few_assets",
-    crate_root = "release.rs",
+    crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath :few_assets_registry)"},
     deps = [
         "//cli/digest:dx_digest",
@@ -85,20 +80,26 @@ rust_binary(
 
 rust_test(
     name = "release_test",
-    size = "small",
-    crate = ":release",
+    srcs = [
+        "src/bin/release/main.rs",
+        "src/bin/release/tests.rs",
+    ],
+    compile_data = ["//cli/prebuilt:prebuilt_registry"],
+    crate_name = "release",
+    crate_root = "src/bin/release/main.rs",
+    rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
+        "//cli/digest:dx_digest",
+        "//cli/process_core:dx_process_core",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//serde_json",
     ],
 )
 
 rust_test(
     name = "release_cli_test",
-    size = "small",
     srcs = ["release_cli_test.rs"],
-    crate_name = "release_cli_test",
-    crate_root = "release_cli_test.rs",
     data = [
         ":few_assets_registry",
         ":release",
@@ -122,10 +123,7 @@ rust_test(
 
 rust_test(
     name = "build_test",
-    size = "small",
     srcs = ["build_test.rs"],
-    crate_name = "build_test",
-    crate_root = "build_test.rs",
     data = ["build.sh"],
     env = {"DX_PREBUILT_BUILD": "$(rootpath build.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -135,12 +133,31 @@ rust_test(
     ],
 )
 
+write_file(
+    name = "archive_inputs",
+    out = "archive_inputs.json",
+    content = [
+        json.encode({archive: build.key for archive, build in ARCHIVE_BUILDS.items()}),
+        "",
+    ],
+)
+
+rust_test(
+    name = "landing_test",
+    srcs = ["landing_test.rs"],
+    data = ["landing.sh"],
+    env = {"DX_LANDING": "$(rootpath landing.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 rust_test(
     name = "resolve_test",
-    size = "small",
     srcs = ["resolve_test.rs"],
-    crate_name = "resolve_test",
-    crate_root = "resolve_test.rs",
     data = [
         "release_repo.sh",
         "resolve.sh",
@@ -159,9 +176,7 @@ rust_test(
 
 rust_binary(
     name = "stage",
-    srcs = ["stage.rs"],
-    crate_name = "stage",
-    crate_root = "stage.rs",
+    srcs = ["src/bin/stage.rs"],
     data = [":recipes"],
     env = {"DX_PREBUILT_RECIPES": "$(rlocationpaths :recipes)"},
     tags = ["manual"],
@@ -170,15 +185,49 @@ rust_binary(
 
 rust_test(
     name = "stage_test",
-    size = "small",
     crate = ":stage",
-    deps = ["//cli/path_resolve:dx_path_resolve"],
+)
+
+rust_binary(
+    name = "pin_check",
+    testonly = True,
+    srcs = ["src/bin/pin_check.rs"],
+    deps = [
+        "//cli/digest:dx_digest",
+        "//cli/path_resolve:dx_path_resolve",
+    ],
+)
+
+rust_test(
+    name = "pin_check_test",
+    size = "small",
+    crate = ":pin_check",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+prebuilt_pin_tests(name = "pin_tests")
+
+source_files_tests(name = "source_files_tests")
+
+pkg_files(
+    name = "source_file_set",
+    srcs = ["@dx_source_file_set//:files"],
+    strip_prefix = strip_prefix.from_pkg(),
+    tags = ["manual"],
+)
+
+pkg_tar(
+    name = "source_files",
+    srcs = [":source_file_set"],
+    extension = "tar.gz",
+    tags = ["manual"],
 )
 
 prebuilt_recipes(name = "recipes")
 
 recipe_config_tests(
     name = "recipe_tests",
+    recipes = ":recipes",
     tools = [
         "deadnix",
         "flatc",
@@ -198,23 +247,25 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "pin.bzl",
+        "pin_tests.bzl",
         "recipe.bzl",
         "recipe_tests.bzl",
+        "source_file_set_repo.bzl",
+        "source_files.bzl",
+        "source_files_tests.bzl",
     ],
     tags = ["corpus"],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "build.sh",
+        "landing.sh",
         "release.sh",
         "release_repo.sh",
         "resolve.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
     ],
 )
 

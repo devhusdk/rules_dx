@@ -2,7 +2,10 @@
 	"schema": "core/quality/testdata/steady_sources/dirty.graphql",
 	"rules": {
 		"schema": {
-			"@graphql-eslint/naming-convention": ["error", { "types": "PascalCase", "FieldDefinition": "camelCase" }],
+			"@graphql-eslint/naming-convention": [
+				"error",
+				{ "types": "PascalCase", "FieldDefinition": "camelCase" }
+			],
 			"@graphql-eslint/require-description": ["error", { "types": true }]
 		}
 	}

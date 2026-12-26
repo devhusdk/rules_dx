@@ -1,15 +1,10 @@
 use quality_commands::commands;
 use quality_commands::launch::{LaunchError, ResolvedTool};
-use quality_exec_schema::file_url;
-use quality_plan_types::json_schema;
 
 use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base,
 };
-use core::slice;
-
-const TAPLO_SCHEMAS_REL: &str = "dx-taplo-schemas/schemas.json";
 
 pub(super) const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
@@ -176,79 +171,6 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
 ];
-
-pub(super) fn taplo_typecheck_invocations(
-    input: &CheckInput<'_>,
-    files: &[(String, Vec<u8>)],
-) -> Result<Vec<(Vec<String>, Invocation)>, RunnerError> {
-    let stand_ins = taplo_stand_ins("taplo", input.tool, input.scratch_root)?;
-    let root_url = file_url(&input.scratch_root.to_string_lossy());
-    let mut plain: Vec<(String, PathBuf)> = Vec::new();
-    let mut pinned: Vec<(String, PathBuf, String)> = Vec::new();
-    for file in files {
-        let absolute = super::explicit_steps::staged_path(input.scratch_root, &file.0);
-        let Some(url) = json_schema::remote_schema(&file.1) else {
-            plain.push((file.0.clone(), absolute));
-            continue;
-        };
-        if let Some(local) = stand_ins
-            .as_ref()
-            .and_then(|config| json_schema::stand_in_url(config, &url))
-        {
-            if !local
-                .strip_prefix(&root_url)
-                .is_some_and(|rest| rest.starts_with('/'))
-            {
-                return Err(execution(
-                    "taplo",
-                    format!(
-                        "the stand-in for {url} is {local}, which is not under the scratch root {root_url}"
-                    ),
-                ));
-            }
-            pinned.push((file.0.clone(), absolute, local));
-        }
-    }
-    let mut invocations = Vec::new();
-    if !plain.is_empty() {
-        let refs: Vec<&Path> = plain.iter().map(|file| file.1.as_path()).collect();
-        let invocation = commands::taplo_typecheck(&input.tool.binary, &refs, input.config, None);
-        invocations.push((
-            plain.iter().map(|file| file.0.clone()).collect(),
-            invocation,
-        ));
-    }
-    for (name, path, schema) in &pinned {
-        let invocation = commands::taplo_typecheck(
-            &input.tool.binary,
-            slice::from_ref(&path.as_path()),
-            input.config,
-            Some(schema),
-        );
-        invocations.push((vec![name.clone()], invocation));
-    }
-    Ok(invocations)
-}
-
-fn taplo_stand_ins(
-    tool_id: &str,
-    tool: &RealTool,
-    root: &Path,
-) -> Result<Option<json_schema::Config>, RunnerError> {
-    let Some(entry) = tool
-        .tool_files
-        .iter()
-        .find(|entry| entry.0 == TAPLO_SCHEMAS_REL)
-    else {
-        return Ok(None);
-    };
-    json_schema::parse_config(
-        &super::explicit_steps::staged_path(root, &entry.0),
-        &entry.1,
-    )
-    .map(Some)
-    .map_err(|err| execution(tool_id, err))
-}
 
 pub(super) fn vale_check_invocation(
     tool: &RealTool,

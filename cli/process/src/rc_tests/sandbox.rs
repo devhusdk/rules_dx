@@ -1,5 +1,5 @@
 use super::{GIB, Machine, SYSTEM_RC};
-use crate::rc::{BazelRcPolicy, choose_sandbox_base, nested_shared_dir};
+use crate::rc::{BazelRcPolicy, choose_sandbox_base, nested_root_dir};
 use dx_path::host::Os;
 use std::fs;
 use std::path::Path;
@@ -167,7 +167,7 @@ fn only_unix_hosts_get_a_nested_writable_path() {
         (Os::Macos, Some(shared)),
         (Os::Windows, None),
     ] {
-        assert_eq!(nested_shared_dir(&lines, os), expected, "{os:?}");
+        assert_eq!(nested_root_dir(&lines, os), expected, "{os:?}");
     }
 }
 
@@ -190,4 +190,16 @@ fn ensure_nested_shared_dir_creates_it_or_drops_the_flag_with_a_warning() {
     };
     blocked.ensure_nested_shared_dir();
     assert_eq!(blocked.nested_shared, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_remote_rc_goes_to_the_nested_root_of_every_checkout_outside_ci() {
+    let rc = format!("{NESTED_RC}test --sandbox_writable_path=/var/tmp\n");
+    let machine = Machine::local().file("/ws/.bazelrc", &rc);
+    assert_eq!(
+        machine.policy().nested_remote_root,
+        Some(PathBuf::from("/var/tmp/dx-nested"))
+    );
+    assert_eq!(machine.env("CI", "true").policy().nested_remote_root, None);
 }

@@ -9,11 +9,13 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::cmp::Ordering;
 use core::fmt;
+use dx_atomic_fs::path_io::if_exists;
 use dx_error::{DxError, Location};
 use published::Published;
 use serde_json::{Map, Value};
 use std::ffi::OsStr;
 use std::fs;
+use std::io;
 use std::path::Component;
 use std::path::Path;
 use tags::Tags;
@@ -87,6 +89,12 @@ impl fmt::Display for DigestSources {
     }
 }
 
+#[derive(Debug, Default)]
+pub struct Listed {
+    pub errors: Vec<DxError>,
+    pub paths: Vec<String>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Rewritten {
     pub sources: DigestSources,
@@ -133,36 +141,57 @@ struct Newest {
 }
 
 #[inline]
-#[must_use]
-pub fn data_files(workspace: &Path) -> Vec<String> {
-    let mut found = vec![DATA_FILE.to_owned(), QUALITY_DATA_FILE.to_owned()];
-    let entries = fs::read_dir(workspace.join(DATA_DIR));
-    found.extend(entries.into_iter().flatten().flatten().filter_map(|entry| {
-        let name = entry.file_name().into_string().ok()?;
-        let starlark = Path::new(&name).extension() == Some(OsStr::new("bzl"));
-        starlark.then(|| format!("{DATA_DIR}/{name}"))
-    }));
-    found
+pub fn has_file(workspace: &Path, path: &str) -> Result<bool, DxError> {
+    let file = workspace.join(path);
+    let found = if_exists(fs::symlink_metadata(&file)).and_then(|entry| {
+        if entry.is_none() {
+            return Ok(false);
+        }
+        if fs::metadata(&file)?.is_dir() {
+            return Err(io::ErrorKind::IsADirectory.into());
+        }
+        Ok(true)
+    });
+    found.map_err(|error| unreadable(path, &error))
 }
 
 #[inline]
-pub fn listed(workspace: &Path) -> Vec<String> {
-    let mut found = Vec::new();
-    if workspace.join(QUALITY_FILE).is_file() {
-        found.push(QUALITY_FILE.to_owned());
+pub fn data_files(workspace: &Path) -> Result<Vec<String>, DxError> {
+    let mut found = vec![DATA_FILE.to_owned(), QUALITY_DATA_FILE.to_owned()];
+    let names = if_exists(names_in(&workspace.join(DATA_DIR)))
+        .map_err(|error| unreadable(DATA_DIR, &error))?;
+    found.extend(names.into_iter().flatten().filter_map(|name| {
+        let starlark = Path::new(&name).extension() == Some(OsStr::new("bzl"));
+        starlark.then(|| format!("{DATA_DIR}/{name}"))
+    }));
+    Ok(found)
+}
+
+#[inline]
+#[must_use]
+pub fn listed(workspace: &Path) -> Listed {
+    let mut listed = Listed::default();
+    match has_file(workspace, QUALITY_FILE) {
+        Ok(true) => listed.paths.push(QUALITY_FILE.to_owned()),
+        Ok(false) => {}
+        Err(error) => listed.errors.push(error),
     }
-    let Ok(entries) = fs::read_dir(workspace) else {
-        return found;
-    };
-    for entry in entries.flatten() {
-        let Ok(dir) = entry.file_name().into_string() else {
+    let mut dirs = names_in(workspace).unwrap_or_else(|error| {
+        listed.errors.push(unreadable(".", &error));
+        Vec::new()
+    });
+    dirs.sort();
+    for dir in dirs {
+        let file = format!("{dir}/lang.json");
+        if fs::symlink_metadata(workspace.join(&file)).is_err() {
             continue;
-        };
-        let Ok(text) = fs::read_to_string(entry.path().join("lang.json")) else {
-            continue;
-        };
-        let Ok(lang) = serde_json::from_str::<Value>(&text) else {
-            continue;
+        }
+        let lang = match read(workspace, &file) {
+            Ok(lang) => lang,
+            Err(error) => {
+                listed.errors.push(error);
+                continue;
+            }
         };
         let Some(pins) = lang.get("pins").and_then(Value::as_array) else {
             continue;
@@ -177,12 +206,21 @@ pub fn listed(workspace: &Path) -> Vec<String> {
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
             {
-                found.push(format!("{dir}/{pin}"));
+                listed.paths.push(format!("{dir}/{pin}"));
             }
         }
     }
-    found.sort();
-    found
+    listed.paths.sort();
+    listed
+}
+
+fn names_in(dir: &Path) -> io::Result<Vec<String>> {
+    fs::read_dir(dir)?
+        .filter_map(|entry| match entry {
+            Ok(found) => found.file_name().into_string().ok().map(Ok),
+            Err(error) => Some(Err(error)),
+        })
+        .collect()
 }
 
 #[inline]
@@ -393,10 +431,9 @@ pub fn split(package: &str) -> (&str, Option<&str>) {
 }
 
 #[inline]
-#[must_use]
-pub fn lock_holds(lock: &str, tool: &str, version: &str) -> bool {
-    let locked: Value = serde_json::from_str(lock).unwrap_or_default();
-    locked
+pub fn lock_holds(lock: &str, tool: &str, version: &str) -> Result<bool, DxError> {
+    let locked = parsed(QUALITY_LOCK, lock)?;
+    Ok(locked
         .get(tool)
         .and_then(Value::as_object)
         .is_some_and(|platforms| {
@@ -404,7 +441,7 @@ pub fn lock_holds(lock: &str, tool: &str, version: &str) -> bool {
                 && platforms
                     .values()
                     .all(|entry| entry["upstream_version"] == version)
-        })
+        }))
 }
 
 #[inline]
@@ -501,17 +538,25 @@ pub fn changed_sources(
 }
 
 fn read(workspace: &Path, path: &str) -> Result<Value, DxError> {
-    let text = fs::read_to_string(workspace.join(path)).map_err(|error| {
-        DxError::from_io(format!("cannot read {path}"), &error)
-            .with_location(Some(Location::new(path)))
-    })?;
+    let text =
+        fs::read_to_string(workspace.join(path)).map_err(|error| unreadable(path, &error))?;
     parsed(path, &text)
+}
+
+fn unreadable(path: &str, error: &io::Error) -> DxError {
+    DxError::from_io(
+        format!("cannot read {path}: {error}; make it readable and run the command again"),
+        error,
+    )
+    .with_location(Some(Location::new(path)))
 }
 
 fn parsed(path: &str, text: &str) -> Result<Value, DxError> {
     serde_json::from_str(text).map_err(|error| {
-        DxError::failure(format!("{path}: {error}"))
-            .with_location(Some(Location::new(path).with_line(Some(error.line()))))
+        DxError::failure(format!(
+            "cannot parse {path}: {error}; fix its JSON and run the command again"
+        ))
+        .with_location(Some(Location::new(path).with_line(Some(error.line()))))
     })
 }
 
@@ -1202,6 +1247,12 @@ mod tests {
         assert_eq!(found.errors.len(), 1);
     }
 
+    fn paths_in(root: &Path) -> Vec<String> {
+        let found = listed(root);
+        assert!(found.errors.is_empty(), "{:?}", found.errors);
+        found.paths
+    }
+
     #[test]
     fn listed_reads_json_pins_of_each_lang_json() {
         let scratch = dx_test_scratch::tempdir("pins_listed");
@@ -1214,7 +1265,98 @@ mod tests {
         )
         .unwrap();
         fs::write(root.join("a/lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
-        assert_eq!(listed(root), vec!["a/pins.json", "b/toolchain/pins.json"]);
+        assert_eq!(paths_in(root), vec!["a/pins.json", "b/toolchain/pins.json"]);
+    }
+
+    #[test]
+    fn listed_names_a_lang_json_it_cannot_read_or_parse_and_keeps_the_others() {
+        for (name, bytes, said) in [
+            ("text", &b"\xff"[..], "cannot read a/lang.json: "),
+            ("json", &b"{"[..], "cannot parse a/lang.json: "),
+        ] {
+            let scratch = dx_test_scratch::tempdir(&format!("pins_bad_{name}"));
+            let root = scratch.path();
+            dx_test_scratch::write_file(root, "b/lang.json", r#"{"pins":["pins.json"]}"#);
+            fs::create_dir_all(root.join("a")).unwrap();
+            fs::write(root.join("a/lang.json"), bytes).unwrap();
+            let found = listed(root);
+            assert_eq!(found.paths, ["b/pins.json"], "{name}");
+            let [ref error] = *found.errors.as_slice() else {
+                panic!("{name}: {found:?}");
+            };
+            assert_eq!(error.location().unwrap().file(), "a/lang.json");
+            assert!(error.message().starts_with(said), "{error}");
+            assert!(error.message().contains("run the command again"), "{error}");
+        }
+    }
+
+    #[test]
+    fn listed_skips_entries_without_a_lang_json() {
+        let scratch = dx_test_scratch::tempdir("pins_absent");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("empty")).unwrap();
+        dx_test_scratch::write_file(root, "file", "");
+        assert_eq!(paths_in(root), Vec::<String>::new());
+    }
+
+    #[test]
+    fn data_files_default_only_when_their_directory_is_absent() {
+        let scratch = dx_test_scratch::tempdir("pins_data_absent");
+        assert_eq!(
+            data_files(scratch.path()).unwrap(),
+            [DATA_FILE, QUALITY_DATA_FILE]
+        );
+    }
+
+    #[test]
+    fn a_folder_in_place_of_a_file_is_not_an_absent_file() {
+        let scratch = dx_test_scratch::tempdir("pins_folder");
+        let root = scratch.path();
+        assert!(!has_file(root, DATA_FILE).unwrap());
+        fs::create_dir_all(root.join(DATA_FILE)).unwrap();
+        let error = has_file(root, DATA_FILE).expect_err("a folder");
+        assert_eq!(error.location().unwrap().file(), DATA_FILE);
+        assert!(
+            error
+                .message()
+                .starts_with(&format!("cannot read {DATA_FILE}: ")),
+            "{error}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_is_not_an_absent_file() {
+        let scratch = dx_test_scratch::tempdir("pins_dangling");
+        let link = scratch.path().join(DATA_FILE);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("missing", &link).unwrap();
+        let error = has_file(scratch.path(), DATA_FILE).expect_err("a dangling link");
+        assert_eq!(error.location().unwrap().file(), DATA_FILE);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_that_lead_nowhere_readable_are_not_absent_files() {
+        use std::os::unix::fs::symlink;
+        for path in [QUALITY_FILE, DATA_DIR] {
+            let scratch = dx_test_scratch::tempdir("pins_loop");
+            let link = scratch.path().join(path);
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            symlink(link.file_name().unwrap(), &link).unwrap();
+            let error = if path == DATA_DIR {
+                data_files(scratch.path()).expect_err(path)
+            } else {
+                listed(scratch.path()).errors.remove(0)
+            };
+            assert_eq!(error.location().unwrap().file(), path);
+            assert!(
+                error
+                    .message()
+                    .starts_with(&format!("cannot read {path}: ")),
+                "{error}"
+            );
+        }
     }
 
     #[test]
@@ -1231,9 +1373,12 @@ mod tests {
             (r#"{"jq": {"a": {}}}"#, false),
             (r#"{"jq": {}}"#, false),
             ("{}", false),
-            ("", false),
         ] {
-            assert_eq!(lock_holds(lock, "jq", "2"), holds, "{lock}");
+            assert_eq!(lock_holds(lock, "jq", "2").unwrap(), holds, "{lock}");
+        }
+        for lock in ["", "<<<<<<< ours"] {
+            let error = lock_holds(lock, "jq", "2").expect_err(lock);
+            assert!(error.message().contains(QUALITY_LOCK), "{error}");
         }
     }
 
@@ -1470,7 +1615,7 @@ mod tests {
         let file = scratch.path().join(QUALITY_FILE);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, "{}").unwrap();
-        assert_eq!(listed(scratch.path()), vec![QUALITY_FILE]);
+        assert_eq!(paths_in(scratch.path()), vec![QUALITY_FILE]);
     }
 
     #[test]
@@ -1503,7 +1648,7 @@ mod tests {
             r#"{"pins":["../x.json","/abs/x.json","ok/pins.json","./y.json"]}"#,
         )
         .unwrap();
-        assert_eq!(listed(root), vec!["a/ok/pins.json"]);
+        assert_eq!(paths_in(root), vec!["a/ok/pins.json"]);
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -1514,7 +1659,7 @@ mod tests {
         let odd = root.join(dx_test_scratch::non_utf8_name("bad", ""));
         fs::create_dir_all(&odd).unwrap();
         fs::write(odd.join("lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
-        assert_eq!(listed(root), Vec::<String>::new());
+        assert_eq!(paths_in(root), Vec::<String>::new());
     }
 
     #[test]

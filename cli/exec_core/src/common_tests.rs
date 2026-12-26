@@ -157,7 +157,7 @@ fn from_bazel_exit_classifies_every_code() {
         (4i32, false, PhaseKind::Selection),
         (8i32, false, PhaseKind::Cancelled),
         (33i32, false, PhaseKind::Host),
-        (36i32, false, PhaseKind::Tool),
+        (36i32, false, PhaseKind::Host),
         (37i32, false, PhaseKind::Host),
     ];
     for (code, findings, kind) in table {
@@ -597,7 +597,7 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(errors[0]["code"], "disk_full");
     assert_eq!(errors[0]["cause"], "host");
     assert!(errors[0]["next"].is_string(), "{out}");
-    assert_eq!(errors[0]["status"], 36u64);
+    assert_eq!(errors[0]["exit_code"], 36u64);
     assert_eq!(errors[0]["phase"], "execute");
     let finished: Vec<_> = events
         .iter()
@@ -1246,25 +1246,6 @@ fn offline_summary_marks_only_offline_invocations() {
 }
 
 #[test]
-fn frozen_summary_marks_only_frozen_invocations() {
-    assert_eq!(
-        frozen_summary("Running update for //...".to_owned(), true),
-        "Running update for //... (frozen, no resolution changes)"
-    );
-    assert_eq!(
-        frozen_summary("Running update for //...".to_owned(), false),
-        "Running update for //..."
-    );
-    assert_eq!(
-        frozen_summary(
-            offline_summary("Running update for //...".to_owned(), true),
-            true
-        ),
-        "Running update for //... (offline, cache-only) (frozen, no resolution changes)"
-    );
-}
-
-#[test]
 fn failure_events_report_a_broken_stdout() {
     let failure = Failure::new(ErrorCode::InvalidArguments, "boom", 2);
     assert_eq!(
@@ -1294,7 +1275,7 @@ fn report_dx_error_exits_by_kind_and_keeps_the_code() {
     let table = [
         (dx_error::DxError::usage("bad flag"), 2i32, "operational"),
         (dx_error::DxError::failure("refused"), 1i32, "operational"),
-        (dx_error::DxError::infra("disk gone"), 3i32, "operational"),
+        (dx_error::DxError::infra("disk gone"), 36i32, "operational"),
     ];
     for (error, exit, cause) in table {
         let (mut out, mut err) = (Vec::new(), Vec::new());

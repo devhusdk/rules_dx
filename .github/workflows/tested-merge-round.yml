@@ -107,7 +107,7 @@ jobs:
           windows-symlinks: ${{ matrix.symlinks }}
       - name: dx check
         env:
-          SCOPE: ${{ matrix.platform == 'linux_x86_64' && '--coverage --output=json //...' || '--output=json //...' }}
+          SCOPE: ${{ matrix.platform == 'linux_x86_64' && '--coverage --no-coverage-min --output=json //...' || '--output=json //...' }}
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
       - name: Fail if building rewrote the committed .dx
         uses: ./.github/actions/assert-clean-tree

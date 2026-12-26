@@ -21,6 +21,16 @@ pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
 pub const UPSTREAM_RUST_REPO: &str = "rules_rs++toolchains+default_rust_toolchains";
 
+const CRATE_EXTENSION: &str = "rules_rs++crate";
+
+const NPM_EXTENSION: &str = "aspect_rules_js++npm";
+
+const GO_TOOL_REPO: &str = "dx_go_prebuilt_";
+
+const PREBUILT_HUB: &str = "@dx_prebuilt//:";
+
+const TOOLS_HUB: &str = "@dx_tools//:";
+
 const WRAPPER: &str = "@rules_dx//core/quality/testdata:prebuilt_guard.bzl";
 
 const WRAPPER_DOC: &str = "\"\"\"The check and docs aspects of the prebuilt guard's languages; refresh with `bazel run //core/quality/testdata:update_prebuilt_guard`.\"\"\"";
@@ -41,6 +51,7 @@ pub struct BundleTool {
 pub struct GuardConsumer {
     pub commands: Vec<String>,
     pub consumer: Value,
+    pub dx_preset: String,
     pub langs: Vec<String>,
     pub resolvers: Vec<String>,
 }
@@ -281,10 +292,11 @@ pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
 pub fn guard_aspects(
     table: &str,
     marks: &BTreeSet<String>,
+    langs: &[&str],
 ) -> Result<(Vec<String>, Vec<String>), String> {
     let json: Value =
         serde_json::from_str(table).map_err(|error| format!("guard inputs: {error}"))?;
-    let pick = |key: &str| -> Result<Vec<String>, String> {
+    let pick = |key: &str, has: &dyn Fn(&str) -> bool| -> Result<Vec<String>, String> {
         let entries = json
             .get(key)
             .and_then(Value::as_array)
@@ -300,11 +312,9 @@ pub fn guard_aspects(
                 .and_then(Value::as_array)
                 .ok_or_else(|| format!("guard inputs: {aspect} has no `requires` list"))?;
             let met = |options: &Value| {
-                options.as_array().is_some_and(|list| {
-                    list.iter()
-                        .filter_map(Value::as_str)
-                        .any(|mark| marks.contains(mark))
-                })
+                options
+                    .as_array()
+                    .is_some_and(|list| list.iter().filter_map(Value::as_str).any(has))
             };
             if requires.iter().all(met) {
                 picked.push(aspect.to_owned());
@@ -312,7 +322,10 @@ pub fn guard_aspects(
         }
         Ok(picked)
     };
-    Ok((pick("check")?, pick("docs")?))
+    Ok((
+        pick("check", &|mark| marks.contains(mark))?,
+        pick("docs", &|lang| langs.contains(&lang))?,
+    ))
 }
 
 #[inline]
@@ -342,6 +355,11 @@ pub fn guard_consumer(text: &str) -> Result<GuardConsumer, String> {
             .filter(|consumer| consumer.is_object())
             .cloned()
             .ok_or("guard consumer: no `consumer` object")?,
+        dx_preset: json
+            .get("dx_preset")
+            .and_then(Value::as_str)
+            .ok_or("guard consumer: no `dx_preset` string")?
+            .to_owned(),
         langs,
         resolvers: strings("resolvers")?,
     })
@@ -405,6 +423,178 @@ pub fn lazy_repos(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>, Stri
         }
     }
     Ok(repos)
+}
+
+fn npm_scope<'repo>(extension: &str, apparent: &'repo str) -> Option<(&'repo str, &'repo str)> {
+    let (_, scoped) = apparent
+        .split_once("__at_")
+        .filter(|_| extension == NPM_EXTENSION)?;
+    scoped.split_once('_')
+}
+
+#[inline]
+#[must_use]
+pub fn linter_repos(
+    fetched: &BTreeSet<String>,
+    linters: &BTreeMap<String, String>,
+    go_targets: &[&str],
+) -> BTreeMap<String, BTreeSet<String>> {
+    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for repo in fetched {
+        let Some((extension, apparent)) = repo.rsplit_once('+') else {
+            continue;
+        };
+        if extension == CRATE_EXTENSION {
+            continue;
+        }
+        let (scope, name) = npm_scope(extension, apparent).unwrap_or(("", apparent));
+        let scope = scope.replace('-', "_");
+        let words = format!("_{}_", name.replace(['-', '.'], "_"));
+        for (tool, label) in linters {
+            let served_by_go = label
+                .strip_prefix(PREBUILT_HUB)
+                .is_some_and(|target| go_targets.contains(&target));
+            if scope == *tool
+                || words.contains(&format!("_{tool}_"))
+                || served_by_go && apparent.starts_with(GO_TOOL_REPO)
+            {
+                let _new = found.entry(tool.clone()).or_default().insert(repo.clone());
+            }
+        }
+    }
+    found
+}
+
+#[inline]
+pub fn linters(text: &str) -> Result<BTreeMap<String, String>, String> {
+    let linters: BTreeMap<String, String> =
+        serde_json::from_str(text).map_err(|error| format!("linters.json: {error}"))?;
+    if linters.is_empty() {
+        return Err("linters.json names no linter".to_owned());
+    }
+    Ok(linters)
+}
+
+#[inline]
+#[must_use]
+pub fn fetched_linter_problems(
+    command: &str,
+    found: &BTreeMap<String, BTreeSet<String>>,
+) -> Vec<String> {
+    found
+        .iter()
+        .flat_map(|(tool, repos)| {
+            repos
+                .iter()
+                .map(move |repo| format!("`{command}` fetches @@{repo} of the linter {tool}"))
+        })
+        .collect()
+}
+
+#[derive(Debug)]
+pub struct LinterClasses {
+    languages: BTreeMap<String, BTreeSet<String>>,
+    linters: BTreeMap<String, BTreeMap<String, BTreeSet<String>>>,
+}
+
+impl LinterClasses {
+    #[inline]
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut tables: BTreeMap<String, Value> =
+            serde_json::from_str(text).map_err(|error| format!("linter_classes.json: {error}"))?;
+        let mut table = |key: &str| {
+            tables
+                .remove(key)
+                .ok_or_else(|| format!("linter_classes.json has no {key}"))
+        };
+        let parsed = |error: serde_json::Error| format!("linter_classes.json: {error}");
+        Ok(Self {
+            languages: serde_json::from_value(table("languages")?).map_err(parsed)?,
+            linters: serde_json::from_value(table("linters")?).map_err(parsed)?,
+        })
+    }
+
+    fn held(&self, lang: &str) -> Result<&BTreeSet<String>, String> {
+        self.languages
+            .get(lang)
+            .ok_or_else(|| format!("linter_classes.json names no file class of {lang}"))
+    }
+
+    #[inline]
+    pub fn serves(
+        &self,
+        lang: &str,
+        capability: &str,
+        found: &BTreeMap<String, BTreeSet<String>>,
+    ) -> Result<bool, String> {
+        let held = self.held(lang)?;
+        Ok(found
+            .keys()
+            .filter_map(|tool| self.linters.get(tool)?.get(capability))
+            .any(|classes| !classes.is_disjoint(held)))
+    }
+
+    #[inline]
+    pub fn foreign_linter_problems(
+        &self,
+        lang: &str,
+        found: &BTreeMap<String, BTreeSet<String>>,
+    ) -> Result<Vec<String>, String> {
+        let held = self.held(lang)?;
+        let mut served: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (tool, repos) in found {
+            for repo in repos {
+                served.entry(repo).or_default().push(tool);
+            }
+        }
+        Ok(served
+            .into_iter()
+            .filter(|(_, tools)| {
+                tools
+                    .iter()
+                    .filter_map(|&tool| self.linters.get(tool))
+                    .flat_map(BTreeMap::values)
+                    .all(|classes| classes.is_disjoint(held))
+            })
+            .map(|(repo, tools)| {
+                format!(
+                    "the {lang} checks fetch @@{repo}, but {} checks no {lang} file",
+                    tools.join(", ")
+                )
+            })
+            .collect())
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn unrecognized_linters(
+    cquery: &str,
+    linters: &BTreeMap<String, String>,
+    found: &BTreeMap<String, BTreeSet<String>>,
+) -> Vec<String> {
+    let reached: BTreeSet<&str> = cquery
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(2))
+        .collect();
+    let hub_linters: Vec<&String> = linters
+        .iter()
+        .filter_map(|(tool, label)| Some((tool, label.strip_prefix(TOOLS_HUB)?)))
+        .filter(|(_, target)| {
+            reached.contains(format!("@@rules_dx++dx_tools+dx_tools//:{target}").as_str())
+        })
+        .map(|(tool, _)| tool)
+        .collect();
+    if hub_linters.is_empty() {
+        return vec![format!("the check aspects reach no linter of {TOOLS_HUB}")];
+    }
+    hub_linters
+        .into_iter()
+        .filter(|tool| !found.contains_key(*tool))
+        .map(|tool| {
+            format!("the check aspects reach {tool}, but no fetched repository has its name")
+        })
+        .collect()
 }
 
 #[inline]
@@ -613,6 +803,14 @@ pub fn wrapper_build(targets: &[&str]) -> String {
         writeln!(build, "\n{name}_root(\n    name = \"{name}\",\n    testonly = True,\n    deps = [\n{deps}    ],\n)").unwrap_or_default();
     }
     build
+}
+
+#[inline]
+#[must_use]
+pub fn checks_alone_build() -> String {
+    format!(
+        "load(\"{WRAPPER}\", \"check_root\")\n\nfilegroup(name = \"no_sources\")\n\ncheck_root(\n    name = \"check\",\n    testonly = True,\n    tags = [\"manual\"],\n    deps = [\":no_sources\"],\n)\n"
+    )
 }
 
 #[inline]
@@ -886,8 +1084,8 @@ mod tests {
 
     #[test]
     fn guard_consumer_reads_the_generated_table() {
-        let table = r#"{"commands": ["dx:env"], "consumer": {"files": {}}, "langs": ["go"],
-            "resolvers": []}"#;
+        let table = r#"{"commands": ["dx:env"], "consumer": {"files": {}}, "dx_preset": "",
+            "langs": ["go"], "resolvers": []}"#;
         let guard = guard_consumer(table).expect("guard consumer table");
         assert_eq!(guard.commands, ["dx:env"]);
         assert_eq!(guard.langs, ["go"]);
@@ -910,22 +1108,23 @@ mod tests {
             {"aspect": "both", "requires": [[".a"], ["tool:b"]]},
             {"aspect": "always", "requires": []},
             {"aspect": "never", "requires": [[]]}
-        ], "docs": [{"aspect": "docs", "requires": [[".a", ".c"]]}]}"#;
-        let picked = |given: &[&str]| {
+        ], "docs": [{"aspect": "docs", "requires": [["a", "c"]]}]}"#;
+        let picked = |given: &[&str], langs: &[&str]| {
             let marks = given.iter().map(|mark| (*mark).to_owned()).collect();
-            guard_aspects(table, &marks).expect("guard inputs table")
+            guard_aspects(table, &marks, langs).expect("guard inputs table")
         };
         assert_eq!(
-            picked(&[".a"]),
+            picked(&[".a"], &["a"]),
             (vec!["always".to_owned()], vec!["docs".to_owned()])
         );
         assert_eq!(
-            picked(&[".a", "tool:b"]).0,
+            picked(&[".a", "tool:b"], &[]).0,
             ["both".to_owned(), "always".to_owned()]
         );
-        assert_eq!(picked(&[".c"]).1, ["docs".to_owned()]);
+        assert_eq!(picked(&[], &["c"]).1, ["docs".to_owned()]);
+        assert_eq!(picked(&[".a"], &["b"]).1, Vec::<String>::new());
         assert_eq!(
-            guard_aspects("{}", &BTreeSet::new()),
+            guard_aspects("{}", &BTreeSet::new(), &[]),
             Err("guard inputs: no `check` list".to_owned())
         );
     }
@@ -935,23 +1134,24 @@ mod tests {
         let key = dx_testing::env_text("DX_GUARD_INPUTS");
         let path = dx_testing::rlocation(key.trim()).expect("guard inputs runfile");
         let table = dx_testing::read(&path);
-        let aspects =
-            |marks: &BTreeSet<String>| guard_aspects(&table, marks).expect("guard inputs table");
-        let picked =
-            [".go", ".java", ".kt"].map(|mark| aspects(&BTreeSet::from([mark.to_owned()])));
-        let family = |lang: &str, short: &str, lint: &[&str]| {
+        let picked = [(".go", "go"), (".java", "java"), (".kt", "kotlin")].map(|(mark, lang)| {
+            guard_aspects(&table, &BTreeSet::from([mark.to_owned()]), &[lang])
+                .expect("guard inputs table")
+        });
+        let family = |lang: &str, short: &str| {
             let core =
                 |aspect: &str| format!("core/quality:families/core.bzl%real_{aspect}_aspect");
             let own =
                 |aspect: &str| format!("{lang}/private/quality:{short}.bzl%real_{aspect}_aspect");
-            let mut check = vec![
+            let check = vec![
                 core("format"),
                 own(&format!("{short}_format")),
                 core("lint"),
+                "core/quality:families/text.bzl%real_text_lint_aspect".to_owned(),
+                own(&format!("{short}_lint")),
+                core("typecheck"),
+                own(&format!("{short}_typecheck")),
             ];
-            check.push("core/quality:families/text.bzl%real_text_lint_aspect".to_owned());
-            check.extend(lint.iter().map(|aspect| own(aspect)));
-            check.extend([core("typecheck"), own(&format!("{short}_typecheck"))]);
             let documented = vec![
                 "tools/docs:aspect.bzl%real_docs_aspect".to_owned(),
                 format!("tools/docs/{short}:aspect.bzl%real_{short}_docs_aspect"),
@@ -961,11 +1161,23 @@ mod tests {
         assert_eq!(
             picked,
             [
-                family("go", "go", &["go_lint"]),
-                family("java", "jvm", &["jvm_lint", "pkl_lint"]),
-                family("kotlin", "kotlin", &["kotlin_lint"]),
+                family("go", "go"),
+                family("java", "jvm"),
+                family("kotlin", "kotlin"),
             ]
         );
+        let plain = [
+            (&[".mod", "tool:modfmt"], "go_module", "format"),
+            (&[".ipynb", "tool:ruff"], "jupyter", "lint"),
+            (&[".pkl", "tool:pkl_lsp"], "pkl", "lint"),
+        ];
+        for (marks, member, capability) in plain {
+            let present = marks.iter().map(|mark| (*mark).to_owned()).collect();
+            let (check, _) = guard_aspects(&table, &present, &[]).expect("guard inputs table");
+            let aspect =
+                format!("core/quality:families/{member}.bzl%real_{member}_{capability}_aspect");
+            assert!(check.contains(&aspect), "{marks:?}: {check:?}");
+        }
     }
 
     #[test]
@@ -1151,6 +1363,152 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
         assert!(lazy.contains_key("rules_flutter+"));
     }
 
+    fn some_linters() -> BTreeMap<String, String> {
+        linters(
+            r#"{"capnp": "@dx_prebuilt//:capnp", "clippy": "", "gofumpt": "@dx_prebuilt//:dx_gofumpt",
+                "ty": "@dx_tools//:ty", "typos": "@dx_tools//:typos"}"#,
+        )
+        .expect("parses")
+    }
+
+    fn repo_set(repos: &[&str]) -> BTreeSet<String> {
+        repos.iter().map(|&repo| repo.to_owned()).collect()
+    }
+
+    #[test]
+    fn linter_repos_hold_the_name_of_a_linter_as_whole_words() {
+        let found = linter_repos(
+            &repo_set(&[
+                "rules_clippy+",
+                "rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64",
+                "rules_dx++dx_tools+dx_tools",
+                "rules_dx++dx_tools+dx_typos_linux_x86_64",
+                "rules_dx++dx_tools+jvm_type_linux",
+                "rules_rs++crate+dx_crates__typos-1.0.0",
+                "rules_rs++toolchains+clippy_linux_x86_64_1_99_1",
+                "typos",
+            ]),
+            &some_linters(),
+            &["dx_gofumpt"],
+        );
+        assert_eq!(
+            found,
+            BTreeMap::from([
+                (
+                    "clippy".to_owned(),
+                    repo_set(&["rules_rs++toolchains+clippy_linux_x86_64_1_99_1"])
+                ),
+                (
+                    "gofumpt".to_owned(),
+                    repo_set(&["rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64"])
+                ),
+                (
+                    "typos".to_owned(),
+                    repo_set(&["rules_dx++dx_tools+dx_typos_linux_x86_64"])
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn an_npm_scope_is_a_linter_only_by_its_whole_name() {
+        let registry =
+            linters(r#"{"eslint": "", "graphql_eslint": "", "redocly": ""}"#).expect("parses");
+        let repos = [
+            "aspect_rules_js++npm+dx_npm_tools__at_graphql-eslint_eslint-plugin__4.4.0",
+            "aspect_rules_js++npm+dx_npm_tools__at_redocly_cli__2.0.0",
+            "aspect_rules_js++npm+dx_npm_tools__eslint__10.0.0",
+        ];
+        let mut fetched = repo_set(&repos);
+        let _new = fetched.insert(
+            "aspect_rules_js++npm+dx_npm_tools__at_typescript-eslint_types__8.75.0".to_owned(),
+        );
+        let found = linter_repos(&fetched, &registry, &[]);
+        assert_eq!(
+            found,
+            BTreeMap::from([
+                ("eslint".to_owned(), repo_set(&[repos[0], repos[2]])),
+                ("graphql_eslint".to_owned(), repo_set(&repos[..1])),
+                ("redocly".to_owned(), repo_set(&repos[1..2])),
+            ])
+        );
+    }
+
+    #[test]
+    fn linters_need_an_entry() {
+        assert_eq!(
+            linters("{}"),
+            Err("linters.json names no linter".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_plain_build_names_each_linter_repository_it_fetches() {
+        let found = BTreeMap::from([(
+            "typos".to_owned(),
+            repo_set(&["rules_dx++dx_tools+dx_typos_linux_x86_64"]),
+        )]);
+        assert_eq!(
+            fetched_linter_problems("bazel build //...", &found),
+            [
+                "`bazel build //...` fetches @@rules_dx++dx_tools+dx_typos_linux_x86_64 of the linter typos"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_repository_of_a_check_needs_a_linter_of_the_language() {
+        let classes = LinterClasses::parse(
+            r#"{"languages": {"go": ["go"]},
+                "linters": {"actionlint": {"lint": ["github_workflow"]}, "gofumpt": {"format": ["go"]}, "modfmt": {"format": ["go_module"]}}}"#,
+        )
+        .expect("parses");
+        let go = "rules_dx++dx_prebuilt+dx_go_prebuilt_linux_x86_64";
+        let foreign = "rules_dx++dx_tools+dx_actionlint_linux_x86_64";
+        let found = BTreeMap::from([
+            ("actionlint".to_owned(), repo_set(&[foreign])),
+            ("gofumpt".to_owned(), repo_set(&[go])),
+            ("modfmt".to_owned(), repo_set(&[go])),
+        ]);
+        assert_eq!(
+            classes.foreign_linter_problems("go", &found),
+            Ok(vec![format!(
+                "the go checks fetch @@{foreign}, but actionlint checks no go file"
+            )])
+        );
+        let _unknown = classes
+            .foreign_linter_problems("cobol", &found)
+            .expect_err("no such language");
+        assert_eq!(classes.serves("go", "format", &found), Ok(true));
+        assert_eq!(classes.serves("go", "lint", &found), Ok(false));
+        assert_eq!(classes.serves("go", "format", &BTreeMap::new()), Ok(false));
+        let _unserved = classes
+            .serves("cobol", "format", &found)
+            .expect_err("no such language");
+        let _incomplete = LinterClasses::parse("{}").expect_err("no table");
+    }
+
+    #[test]
+    fn a_reached_hub_linter_needs_a_repository_with_its_name() {
+        let reached = "alias rule @@rules_dx++dx_tools+dx_tools//:typos (abc)\n";
+        let found = BTreeMap::from([(
+            "typos".to_owned(),
+            repo_set(&["rules_dx++dx_tools+dx_typos_linux_x86_64"]),
+        )]);
+        assert_eq!(
+            unrecognized_linters(reached, &some_linters(), &found),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            unrecognized_linters(reached, &some_linters(), &BTreeMap::new()),
+            ["the check aspects reach typos, but no fetched repository has its name"]
+        );
+        assert_eq!(
+            unrecognized_linters("", &some_linters(), &found),
+            ["the check aspects reach no linter of @dx_tools//:"]
+        );
+    }
+
     #[test]
     fn the_stub_bundle_holds_the_main_script_of_the_tool() {
         let tools = bundle_tools("ansible_lint_tool ansible_lint\n").expect("parses");
@@ -1213,7 +1571,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
             &[
                 "java/private/quality:jvm.bzl%real_jvm_lint_aspect".to_owned(),
                 "go/private/quality:go.bzl%real_go_lint_aspect".to_owned(),
-                "java/private/quality:jvm.bzl%real_pkl_lint_aspect".to_owned(),
+                "java/private/quality:jvm.bzl%real_jvm_typecheck_aspect".to_owned(),
             ],
             &[
                 "tools/docs/go:aspect.bzl%real_go_docs_aspect".to_owned(),
@@ -1225,7 +1583,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
             format!(
                 "{WRAPPER_DOC}\n\n\
                  load(\"//go/private/quality:go.bzl\", _real_go_lint_aspect = \"real_go_lint_aspect\")\n\
-                 load(\"//java/private/quality:jvm.bzl\", _real_jvm_lint_aspect = \"real_jvm_lint_aspect\", _real_pkl_lint_aspect = \"real_pkl_lint_aspect\")\n\
+                 load(\"//java/private/quality:jvm.bzl\", _real_jvm_lint_aspect = \"real_jvm_lint_aspect\", _real_jvm_typecheck_aspect = \"real_jvm_typecheck_aspect\")\n\
                  load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")\n\
                  load(\"//tools/docs/go:aspect.bzl\", _real_go_docs_aspect = \"real_go_docs_aspect\")\n\
                  \n\
@@ -1233,7 +1591,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
                  \n\
                  def _root_impl(_ctx):\n    return []\n\
                  \n\
-                 check_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the check aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [_real_jvm_lint_aspect, _real_go_lint_aspect, _real_pkl_lint_aspect])}},\n)\n\
+                 check_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the check aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [_real_jvm_lint_aspect, _real_go_lint_aspect, _real_jvm_typecheck_aspect])}},\n)\n\
                  \n\
                  docs_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the docs aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [_real_go_docs_aspect, _real_docs_aspect])}},\n)\n"
             )

@@ -1,10 +1,9 @@
-use super::registry;
+use super::{registry, resolve};
 use crate::dependency_sets::validation::{
     POWERSHELL_PACKAGE_CHARSET, RUBY_PACKAGE_CHARSET, hub_set, validate_package,
 };
 use crate::dependency_sets::{
     DependencySetsError, Ecosystem, Registry, ResolvedSet, Selection, check_backend_settings,
-    resolve,
 };
 use dx_testing::cli::strings;
 

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_library")
 load("@rules_dx//vue:defs.bzl", "vue_library")
@@ -11,8 +12,6 @@ javascript_library(
 typescript_library(
     name = "store",
     srcs = ["store.ts"],
-    declaration = True,
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
 )
 
@@ -26,4 +25,16 @@ vue_library(
         "//a:Button",
         "//b:Button",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["app.css"],
+    visibility = ["//visibility:public"],
 )

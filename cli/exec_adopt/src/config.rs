@@ -447,7 +447,7 @@ mod tests {
         let root = scratch.path().join("ruff.toml");
         fs::create_dir_all(&root).expect("a directory as the root file");
         let (code, err) = run_err(scratch.path(), &["config", "ruff"]);
-        assert_eq!(code, 3i32, "{err}");
+        assert_eq!(code, 36i32, "{err}");
         assert!(
             err.contains(&format!("cannot read {}: ", root.display())),
             "{err}"
@@ -490,7 +490,7 @@ mod tests {
             .find(|file| file["tool"] == "ruff")
             .expect("ruff");
         assert_eq!(ruff["role"], "root");
-        assert_eq!(ruff["file"], "ruff.toml");
+        assert_eq!(ruff["path"], "ruff.toml");
         assert_eq!(ruff["edited"], false);
     }
 
@@ -556,7 +556,7 @@ mod tests {
         let event = &lines[1];
         assert_eq!(event["event"], "config_file");
         assert_eq!(event["tool"], "hlint");
-        assert_eq!(event["file"], ".hlint.yaml");
+        assert_eq!(event["path"], ".hlint.yaml");
         assert_eq!(event["role"], "root");
         let patch = event["patch"].as_str().expect("patch");
         assert!(patch.contains("-- warn: {name: x}\n"), "{patch}");
@@ -576,7 +576,7 @@ mod tests {
         assert_eq!(lines.len(), 3, "{out}");
         let event = &lines[1];
         assert_eq!(event["event"], "config_file");
-        assert_eq!(event["file"], ".hlint.yaml");
+        assert_eq!(event["path"], ".hlint.yaml");
         assert_eq!(event["role"], "root");
         assert_eq!(
             event["base"],

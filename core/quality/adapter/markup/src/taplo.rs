@@ -187,21 +187,6 @@ pub fn parse_taplo_lint(
     Ok(findings)
 }
 
-#[must_use]
-pub fn taplo_schema_offline(file: &str, url: &str) -> FileFinding {
-    finding(
-        "taplo",
-        file,
-        "schema-offline".to_owned(),
-        format!(
-            "not validated: the #:schema {url} can't be fetched offline; declare json_schema(url = \"{url}\", src = ...) with a checked-in copy and bind it through json_schemas"
-        ),
-        ToolSeverity::Warning,
-        TextPosition::FILE,
-        ColumnEncoding::Scalars,
-    )
-}
-
 #[inline]
 pub fn parse_taplo_format_check(
     stderr: &[u8],

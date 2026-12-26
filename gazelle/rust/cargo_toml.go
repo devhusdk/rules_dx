@@ -38,6 +38,8 @@ type cargoTOMLWorkspace struct {
 		Edition string `toml:"edition"`
 	} `toml:"package"`
 	Dependencies map[string]any `toml:"dependencies"`
+	Members      []string       `toml:"members"`
+	Exclude      []string       `toml:"exclude"`
 }
 
 type cargoTOMLPackage struct {

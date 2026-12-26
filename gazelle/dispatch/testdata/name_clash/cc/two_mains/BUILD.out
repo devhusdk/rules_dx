@@ -1,0 +1,18 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_binary(
+    name = "app",
+    srcs = ["app.cc"],
+)
+
+cc_binary(
+    name = "app_bin",
+    srcs = ["app.cpp"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

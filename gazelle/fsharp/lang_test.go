@@ -555,12 +555,12 @@ func generateWithBuild(t *testing.T, files map[string]string, regular []string, 
 	})
 }
 
-func TestGenerateSkipsExportedMain(t *testing.T) {
+func TestGenerateWritesABinaryForAnExportedMain(t *testing.T) {
 	result := generateWithBuild(t, map[string]string{
 		"pkg/demo/BenchMain.fs": "module Demo.BenchMain\n\n[<EntryPoint>]\nlet main _ = 0\n",
 	}, []string{"BenchMain.fs"}, "exports_files([\"BenchMain.fs\"])\n")
-	if len(result.Gen) != 0 {
-		t.Errorf("generated %d rules, want none for an exported main source", len(result.Gen))
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != "fsharp_binary" {
+		t.Errorf("generated %d rules, want a fsharp_binary", len(result.Gen))
 	}
 }
 
@@ -568,7 +568,7 @@ func TestGenerateSkipsSourceNamedByHandwrittenRule(t *testing.T) {
 	result := generateWithBuild(t, map[string]string{
 		"pkg/demo/Short.fs": "module Short\n\nlet Identity x = x\n",
 		"pkg/demo/Demo.fs":  "module Demo\n\nlet d = 1\n",
-	}, []string{"Demo.fs", "Short.fs"}, "[genrule(name = \"lint_\" + n, srcs = [\"Short.fs\"], outs = [n], cmd = \"\") for n in [\"a\"]]\n")
+	}, []string{"Demo.fs", "Short.fs"}, "load(\"@rules_dx//fsharp:defs.bzl\", \"fsharp_fuzz_test\")\n\n[fsharp_fuzz_test(name = \"lint_\" + n, srcs = [\"Short.fs\"]) for n in [\"a\"]]\n")
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1", len(result.Gen))
 	}

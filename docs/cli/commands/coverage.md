@@ -27,13 +27,14 @@ To fail when coverage is too low, [set a minimum](#coverage-minimums). To run te
 ## Usage
 
 ```text
-dx coverage [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [-- bazel-options ...]
+dx coverage [--offline] [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
+| `--offline` | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the coverage tools. |
 | `--here` | Uses the current directory tree. Not with scopes. |
 | `--plan-only` | Prints the targets that would run, one per line, and runs nothing. Needs a scope. |
 | `--platform <name>` | Builds for this [platform](build.md#platforms) instead of your machine. |
@@ -42,6 +43,8 @@ dx coverage [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [
 | `--report lcov\|sources\|results\|failures=<path>` | Writes a [report](#reports). Repeatable. `-` is stdout. |
 | `-o`, `--output` | [Shared flag](README.md#shared-flags). |
 | `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
+
+`dx coverage` has no `--debug` or `--release`. It uses no [build mode](build.md#build-modes), so the options of a mode do not change the lines it counts.
 
 Put Bazel options after `--`. See [Bazel options](build.md#bazel-options). `--test_filter` and `--test_arg` work as in [`dx test`](test.md#run-some-cases-of-a-test).
 
@@ -68,7 +71,7 @@ dx: least covered files:
 
 With a [minimum](#coverage-minimums), the line about the minimum has the total instead. A `coverage sources` line counts the lines and files dx measured, excluded and could not measure.
 
-JSON emits the events of `dx test` and a `coverage` event with the totals, such as `covered_lines` and `eligible_lines`.
+JSON emits the events of `dx test` and a `coverage` event with the totals, such as `covered_lines` and `eligible_lines`, and `status`: `pass` or `fail`.
 
 ## Reports
 
@@ -91,24 +94,25 @@ In the `sources` report, `owned` gives each source file one of these values:
 | `unsupported` | dx does not measure this kind of file. |
 | `absent` | It should count, but no test reported it. |
 
-`absent` lists the absent files again. `orphans` lists the tracked files no target owns. `errors` has the messages. `candidate` has the Git commit and whether there were uncommitted changes.
+`absent` lists the absent files again. `orphans` lists the tracked files no target owns. `errors` has the messages. `candidate` has the Git commit and whether there were uncommitted changes. `covered_lines` and `eligible_lines` are the totals, and `lines` has both numbers for each measured file. `minimum` is `coverage_min`, and `status` is `pass` or `fail`, as in the `coverage` event.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | The tests passed and coverage meets the minimums. |
-| `1` | Coverage below a minimum, a test that cannot measure coverage, incomplete results, a file scope without tests, or dx could not start the run or write a report. |
+| `1` | Coverage below a minimum, a test that cannot measure coverage, incomplete results, or dx could not start the run or write a report. |
 | `2` | A usage or scope error, or a file that no target uses. |
-| `3` | Tests failed. Also when dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
-| `4` | No tests in the scope. This is Bazel's code. |
+| `3` | Tests failed. |
+| `4` | No tests in the scope. |
+| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
 | Bazel's code | Bazel failed in another way, for example because a target does not build. |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 ## Coverage minimums
 
-Set the minimums in `MODULE.bazel`. No flag sets them. `dx coverage` and [`dx check --coverage`](check.md) both read them:
+Set the minimums in `MODULE.bazel`. No flag sets them. `dx coverage` and [`dx check --coverage`](check.md) both read them, and `dx check --no-coverage-min` reports `coverage_min` without failing on it:
 
 ```starlark
 dx.settings(
@@ -154,7 +158,7 @@ An unreported source is a problem when it is in a package of your scope. With `/
 Some tests have no coverage tool on some platforms. rules_dx tags them `dx-no-coverage-collector`, and `dx coverage` then fails with `no_coverage_collector`. You can:
 
 - Accept them all with `--fail-on error`. dx prints one line per language with the number of tests.
-- Tag one test `no-coverage`. The `.dx/bazelrc` preset leaves tests with this tag out.
+- Tag one test `no-coverage`. The `.dx/bazelrc` preset leaves tests with this tag out. `dx check --coverage` runs them without coverage.
 - Leave them all out with this line in `.bazelrc`:
 
 ```text

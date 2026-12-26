@@ -1,0 +1,19 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//core:defs.bzl", "starlark_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//rust/tests/fixtures/nearest_clippy:__pkg__"],
+)
+
+rust_library(
+    name = "deep",
+    srcs = ["lib.rs"],
+    crate_name = "nearest_clippy_deep",
+    edition = "2024",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -378,11 +378,12 @@ func TestGenerateEntryCollision(t *testing.T) {
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"main.py", "main_bin.py"},
 	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want none", len(result.Gen))
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name())
 	}
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
-		t.Errorf("errors = %v, want main_bin collision", l.Errors())
+	if want := []string{libraryKind + " main", libraryKind + " main_bin"}; !slices.Equal(got, want) || len(l.Errors()) != 0 {
+		t.Errorf("generated %q (errors %v), want %q", got, l.Errors(), want)
 	}
 }
 
@@ -399,11 +400,12 @@ func TestGenerateEntryHandwrittenMismatch(t *testing.T) {
 		RegularFiles: []string{"main.py"},
 		File:         f,
 	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want none", len(result.Gen))
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name())
 	}
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
-		t.Errorf("errors = %v, want main_bin kind mismatch", l.Errors())
+	if want := []string{libraryKind + " main"}; !slices.Equal(got, want) || len(l.Errors()) != 0 {
+		t.Errorf("generated %q (errors %v), want %q", got, l.Errors(), want)
 	}
 }
 
@@ -563,13 +565,17 @@ func TestGeneratePlainTestInOtherGen(t *testing.T) {
 
 func TestGeneratePlainTestNameCollisionsStillFail(t *testing.T) {
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
-	file.Rules = append(file.Rules, rule.NewRule(testKind, "smoke"))
+	plain := rule.NewRule(testKind, "smoke")
+	plain.SetAttr("runner", "plain")
+	plain.Insert(file)
+	file.Sync()
 	l, _ := generatePlain(t, file, nil, []string{"smoke.py"})
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "smoke") {
 		t.Fatalf("library over python_test: errors = %v, want collision", l.Errors())
 	}
 	file = rule.EmptyFile("BUILD.bazel", "pkg/demo")
-	file.Rules = append(file.Rules, rule.NewRule("filegroup", "smoke_test"))
+	rule.NewRule("filegroup", "smoke_test").Insert(file)
+	file.Sync()
 	l, _ = generatePlain(t, file, nil, []string{"smoke_test.py"})
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "smoke_test") {
 		t.Fatalf("test over filegroup: errors = %v, want collision", l.Errors())
@@ -630,15 +636,89 @@ func TestGenerateRelativeImportOutsidePackageFails(t *testing.T) {
 }
 
 func TestImportsIndexesDottedModules(t *testing.T) {
-	lib := rule.NewRule(libraryKind, "click")
-	lib.SetAttr("srcs", []string{"__init__.py", "core.py", "conftest.py", "test_x.py"})
-	lib.SetAttr("imports", []string{".."})
-	var got []string
-	for _, spec := range newLang().Imports(&config.Config{}, lib, rule.EmptyFile("src/click/BUILD.bazel", "src/click")) {
-		got = append(got, spec.Imp)
+	for name, tc := range map[string]struct {
+		files   map[string]string
+		imports []string
+		want    string
+	}{
+		"package":           {map[string]string{"src/click/__init__.py": ""}, []string{".."}, "click,click.core,click.conftest"},
+		"plain directory":   {nil, []string{"."}, "core,//src/click:conftest"},
+		"no import root":    {nil, nil, "src.click,src.click.core,//src/click:conftest,src.click.conftest"},
+		"package on a path": {map[string]string{"src/click/__init__.py": ""}, []string{"."}, "core"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.WriteAll(t, root, tc.files)
+			lib := rule.NewRule(libraryKind, "click")
+			lib.SetAttr("srcs", []string{"__init__.py", "core.py", "conftest.py", "test_x.py"})
+			if tc.imports != nil {
+				lib.SetAttr("imports", tc.imports)
+			}
+			var got []string
+			for _, spec := range newLang().Imports(&config.Config{RepoRoot: root}, lib, rule.EmptyFile("src/click/BUILD.bazel", "src/click")) {
+				got = append(got, spec.Imp)
+			}
+			if strings.Join(got, ",") != tc.want {
+				t.Errorf("imports = %v, want %s", got, tc.want)
+			}
+		})
 	}
-	if strings.Join(got, ",") != "click,click.core" {
-		t.Errorf("imports = %v", got)
+}
+
+func TestResolveConftest(t *testing.T) {
+	const token, use = "def token():\n    return 1\n", "from conftest import token\n"
+	for name, tc := range map[string]struct {
+		files     map[string]string
+		pkg, name string
+		want      string
+	}{
+		"nested conftest":              {map[string]string{"tests/conftest.py": token, "tests/unit/conftest.py": use}, "tests/unit", "conftest", ""},
+		"conftest of a nested package": {map[string]string{"tests/conftest.py": token, "tests/unit/__init__.py": "", "tests/unit/conftest.py": use}, "tests/unit", "conftest", "//tests:conftest"},
+		"beside a package's conftest":  {map[string]string{"tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": use}, "tests", "tests", ""},
+		"above a package's conftest":   {map[string]string{"conftest.py": token, "tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": use}, "tests", "tests", "//:conftest"},
+		"dotted":                       {map[string]string{"tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": "from tests.conftest import token\n"}, "tests", "tests", ":conftest"},
+		"relative":                     {map[string]string{"tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": "from .conftest import token\n"}, "tests", "tests", ":conftest"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.WriteAll(t, root, tc.files)
+			l := newLang()
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = root
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+			sources := map[string][]string{}
+			for file := range tc.files {
+				dir := strings.TrimSuffix(filepath.Dir(file), ".")
+				sources[dir] = append(sources[dir], filepath.Base(file))
+			}
+			var importer *rule.Rule
+			var imports any
+			for dir, regular := range sources {
+				file := rule.EmptyFile(filepath.Join(root, dir, "BUILD.bazel"), dir)
+				result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, dir), Rel: dir, File: file, RegularFiles: regular})
+				for i, r := range result.Gen {
+					index.AddRule(cfg, r, file)
+					if dir == tc.pkg && r.Name() == tc.name {
+						importer, imports = r, result.Imports[i]
+					}
+				}
+			}
+			index.Finish()
+			if importer == nil {
+				t.Fatalf("no target %s in %s", tc.name, tc.pkg)
+			}
+			l.Resolve(cfg, index, nil, importer, imports, label.New("", tc.pkg, tc.name))
+			if got := strings.Join(importer.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			errs := l.Errors()
+			if tc.want == "" && (len(errs) != 1 || !strings.Contains(errs[0], `unresolved import "conftest"`)) || tc.want != "" && len(errs) != 0 {
+				t.Errorf("errors = %v", errs)
+			}
+			if tc.want != "" && !importer.AttrBool("testonly") {
+				t.Error("testonly is not set")
+			}
+		})
 	}
 }
 
@@ -760,8 +840,8 @@ exports_files(["proto.py"])
 		extra string
 		want  []string
 	}{
-		{name: "owned", want: []string{"b"}},
-		{name: "existing library", extra: `python_library(name = "proto", srcs = ["proto.py"])`, want: []string{"b", "proto"}},
+		{name: "exported file", want: []string{"b", "proto", "tool_bin", "tool_test"}},
+		{name: "existing library", extra: `python_library(name = "proto", srcs = ["proto.py"])`, want: []string{"b", "proto", "tool_bin", "tool_test"}},
 	} {
 		root := t.TempDir()
 		for _, src := range []string{"tool.py", "proto.py", "b.py"} {
@@ -845,13 +925,64 @@ func TestGenerateSkipsSourcesOfOtherPythonKinds(t *testing.T) {
 		"pkg/demo/parse_fuzz.py":  "import atheris\n",
 		"pkg/demo/parse_bench.py": "import pytest\n",
 		"pkg/demo/b.py":           "x = 1\n",
-	}, "pkg/demo", `python_fuzz_test(name = "parse_fuzz", srcs = ["parse_fuzz.py"], main = "parse_fuzz.py")
+	}, "pkg/demo", `load("@rules_dx//python:defs.bzl", "python_bench", "python_fuzz_test")
+
+python_fuzz_test(name = "parse_fuzz", srcs = ["parse_fuzz.py"], main = "parse_fuzz.py")
 
 python_bench(name = "parse_bench", srcs = ["parse_bench.py"])
 `, []string{"parse_fuzz.py", "parse_bench.py", "b.py"})
 	gen := genByName(result)
 	if len(gen) != 1 || gen["b"] == nil || len(result.Empty) != 0 {
 		t.Fatalf("gen = %v, empty = %v, want only b", gen, result.Empty)
+	}
+}
+
+func TestGenerateBinaryOfAProgramInTwoLibraries(t *testing.T) {
+	const (
+		libraries = `python_library(name = "first", srcs = ["tool.py"])
+
+python_library(name = "second", srcs = ["tool.py"])
+`
+		loop = `
+[python_library(name = "loop_" + f, srcs = [f]) for f in ["tool.py"]]
+`
+		tie = "python: pkg/demo: tool.py is in python_library targets first, second, and none is named tool; keep it in one, or give one that name"
+	)
+	for _, tc := range []struct {
+		name, build string
+		want, errs  []string
+	}{
+		{name: "a new binary cannot choose", build: libraries, want: []string{"first", "second"}, errs: []string{tie}},
+		{name: "the binary names one", build: libraries + `
+python_binary(name = "run", main = "tool.py", deps = [":second"])
+`, want: []string{"first", "run", "second"}},
+		{name: "one has the conventional name", build: libraries + `
+python_library(name = "tool", srcs = ["tool.py"])
+`, want: []string{"first", "second", "tool", "tool_bin"}},
+		{name: "the binary names its library in full", build: `python_library(name = "tool", srcs = ["tool.py"])
+
+python_binary(name = "tool_bin", main = "tool.py", deps = ["//pkg/demo:tool"])
+`, want: []string{"tool", "tool_bin"}},
+		{name: "a loop has it too", build: `python_library(name = "first", srcs = ["tool.py"])
+` + loop, want: []string{"first", "first_bin"}},
+		{name: "a new binary cannot choose, and a loop has it too", build: libraries + loop, want: []string{"first", "second"}, errs: []string{tie}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lang := common.MustAs[*pythonLang](NewLanguage())
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/demo/tool.py", "if __name__ == \"__main__\":\n    print(1)\n")
+			file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", File: file, RegularFiles: []string{"tool.py"}})
+			if got := slices.Sorted(maps.Keys(genByName(result))); !slices.Equal(got, tc.want) {
+				t.Errorf("gen = %q, want %q", got, tc.want)
+			}
+			if errs := lang.Errors(); !slices.Equal(errs, tc.errs) {
+				t.Errorf("errors = %q, want %q", errs, tc.errs)
+			}
+		})
 	}
 }
 
@@ -868,8 +999,8 @@ exports_files(["tool_test.py"])
 `, []string{"tool.py", "tool_util.py", "tool_test.py"})
 	gen := genByName(result)
 	test := gen["tool_test"]
-	if len(gen) != 1 || test == nil {
-		t.Fatalf("gen = %v, want only tool_test", gen)
+	if len(gen) != 2 || test == nil || gen["tool"] == nil {
+		t.Fatalf("gen = %v, want only tool and tool_test", gen)
 	}
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "tool_test.py,tool_util.py" {
 		t.Errorf("srcs = %q", got)

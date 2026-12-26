@@ -208,7 +208,19 @@ dx: <path> (absent-only, left untouched)
 
 `--quiet` hides the stdout lines. The stderr lines still print. When a write fails, `--apply` still lists the files it already wrote, then the `init_failed` error. Closing stdout early does not stop the writes.
 
-`--output json` covers the check only. It reports absent paths as an `init_absent` notice and the plan as `init_plan` events; see [Init plan](#init-plan). `--apply` refuses `--output json` and prints text.
+`--output json` prints one event per line on stdout. The [stream rules](README.md#output) apply. The check reports absent paths as an `init_absent` notice and the plan as `init_plan` events; see [Init plan](#init-plan).
+
+```sh
+dx init --apply --output=json
+```
+
+With `--apply`, the events are:
+
+- `change` for each file. `kind` is `create`, `modify` or `delete`, and `effect` is `applied`. A file that is kept has `effect` `refused` and `reason` `exists`.
+- `notice` with code `wiring` for each stderr note, and with code `init_next_step` for each next step.
+- `error` when init fails, after the changes it already made.
+
+`--apply` runs in two phases, `files` and `generate`. Each has a `phase_started` and a `phase_finished` event. The events of the second phase are those of [`dx generate`](generate.md). With a `<dir>`, their paths start at that directory. `--no-generate` has no phases.
 
 `dx init` writes no reports.
 
@@ -219,7 +231,7 @@ dx: <path> (absent-only, left untouched)
 | `0` | The check passed, perhaps naming absent paths on stderr, or `--apply` succeeded. |
 | `1` | The check found drift, `--apply` failed on content dx refuses, a needed license id is not accepted, or you answered no to `Write these files?`. |
 | `2` | Usage error, including an extra positional, an unknown flag, or an invalid directory. |
-| `3` | `--apply` could not read, write or start something. |
+| `36` | `--apply` could not read, write or start something. |
 | `130` | You stopped at a question. Nothing was written. |
 | `141` | `--apply` wrote every file but stdout closed early. |
 
@@ -242,8 +254,9 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 
 | Path | dx owns | What `dx init --apply` updates |
 | --- | --- | --- |
-| `.dx/bazelrc` | whole | Generated from the files in the tree and the `dx` tags in `MODULE.bazel`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It names the families found in the tree and the tags in `--repo_env=DX_FAMILIES`, and your own tool configs in `--repo_env=DX_CONFIGS`. From these and the tags, `@rules_dx//config` defaults to the policy of the workspace, to each root tool config such as `ruff.toml`, and to `off_tool` for each tool no selected family runs, so Bazel never fetches it. A `--@rules_dx//config:` flag in your root `.bazelrc` wins. When the tree or a tag names a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `dx.tools(language = "cc")` to `MODULE.bazel` to keep them, for example for a Python sdist with native code. When the tree or a tag names a language, it also sets `--repo_env=DX_LANG_SETTINGS_OFF=` to those of Go, Python, Rust and Scala that it does not have, so Bazel does not fetch their rule sets for the settings alone. |
+| `.dx/bazelrc` | whole | Generated from the files in the tree and the `dx` tags in `MODULE.bazel`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It names the families found in the tree and the tags in `--repo_env=DX_FAMILIES`, and your own tool configs in `--repo_env=DX_CONFIGS`. From these and the tags, `@rules_dx//config` defaults to the policy of the workspace, to each root tool config such as `ruff.toml`, and to `off_tool` for each tool no selected family runs, so Bazel never fetches it. A `--@rules_dx//config:` flag in your root `.bazelrc` wins. Go builds with cgo only when a language found in the tree or named by a tag needs a C or C++ toolchain. Add `dx.tools(language = "cc")` to `MODULE.bazel` to use cgo in a repository without C files. Until `.dx/bazelrc` names such a language, a `cc_*` target or a Go target with `cgo = True` fails and tells you to run `dx init --apply`. When the tree or a tag names a language, it also sets `--repo_env=DX_LANG_SETTINGS_OFF=` to those of Go, Python, Rust and Scala that it does not have, so Bazel does not fetch their rule sets for the settings alone. |
 | `.dx/.gitattributes` | whole | Marks the files dx writes in `.dx/` as generated, so GitHub collapses them in pull request diffs, and GitLab too when the repo has a `.gitlab-ci.yml`. It works next to a root `.gitattributes` of your own. Commit it. |
+| `.dx/schema/` | whole | The JSON Schema of `security.toml` and of `license.toml`, each written only while the file has the `#:schema ./.dx/schema/...` line. Commit it. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, with `common --registry=https://bcr.bazel.build` below it when nothing sets `--registry`, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
 | `.bazelversion` | pin | Written when missing. Only an older `devhusdk/` version is updated, together with an existing `MODULE.bazel.lock`. Any other version is kept. |
@@ -260,7 +273,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.github/workflows/ci.yml` | pin | Written when missing. Only the `uses:` pin of the rules_dx workflow is updated. |
 | `.gitlab-ci.yml` | pin | Written with `--ci gitlab` when missing. Only the commit in the template `remote:` URL is updated. |
 | `.github/workflows/dx-update.yml` | once | Written when missing. Never rewritten. |
-| `.github/workflows/release.yml` | pin | Written when missing and a BUILD file calls `deployment` or a `*_deploy` macro from `@rules_dx//deploy:defs.bzl`; run init again after adding the first one. Only the `uses:` pin is updated. Calls `reusable-release.yml` on `v*` tags. A `workflow_dispatch` takes `publish` (default `false`), so a branch dispatch only plans and dry-runs. Existing files keep their triggers; add `publish` by hand. |
+| `.github/workflows/release.yml` | pin | Written when missing and a BUILD file calls `deployment` or a `*_deploy` macro from `@rules_dx//deploy:defs.bzl`; run init again after adding the first one. Init reads the text of the BUILD files, because it runs before Bazel can load the repo. A deployment made by your own macro is not found: [`dx status --files`](status.md) then lists the file as `absent`. Only the `uses:` pin is updated. Calls `reusable-release.yml` on `v*` tags. A `workflow_dispatch` takes `publish` (default `false`), so a branch dispatch only plans and dry-runs. Existing files keep their triggers; add `publish` by hand. |
 | `AGENTS.md` | block | Created when missing. Only the text between `<!-- dx:begin -->` and `<!-- dx:end -->` is rewritten. |
 | `CLAUDE.md` | lines | Created when missing and `--agents=claude` is given. `@AGENTS.md` is added when the import is missing. |
 | `.github/hooks/dx.json` | keys | Created when missing and `--agents=copilot` is given; missing hook entries are merged in place. |

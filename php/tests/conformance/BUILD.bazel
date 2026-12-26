@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests")
 load("//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite")
 load(":quality.bzl", "php_format_subject")
@@ -59,7 +60,6 @@ php_binary(
 
 php_test(
     name = "pass_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["test/PassTest.php"],
     tags = ["manual"],
@@ -68,7 +68,6 @@ php_test(
 
 php_test(
     name = "fail_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["test/FailTest.php"],
     tags = ["manual"],
@@ -77,7 +76,6 @@ php_test(
 
 php_test(
     name = "empty_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["test/EmptyTest.php"],
     tags = ["manual"],
@@ -86,7 +84,6 @@ php_test(
 [
     php_test(
         name = issue + "_subject_test",
-        size = "small",
         testonly = True,
         srcs = ["test/IssueTest.php"],
         env = {"PHP_TEST_ISSUE": issue},
@@ -103,6 +100,12 @@ php_test(
     )
     for issue in _PHPUNIT_ISSUES
 ]
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = ["php"],
+    owner = "conformance",
+)
 
 dx_conformance_suite(
     name = "",
@@ -152,6 +155,22 @@ dx_conformance_suite(
         "expected": "hello runfiles",
     },
 )
+
+[
+    check_results_tests(
+        name = owner,
+        families = {
+            "format": [],
+            "lint": [],
+            "typecheck": [],
+        },
+    )
+    for owner in [
+        "conformance",
+        "hello",
+        "pass_subject_test",
+    ]
+]
 
 real_source_target(
     name = "corpus_sources",

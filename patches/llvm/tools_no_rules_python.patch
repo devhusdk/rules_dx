@@ -1,0 +1,46 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: The `update_osx_sdk` program moves from `//tools` to `//tools/update_osx_sdk`, because every C++ build loads `//tools` for the compiler and linker, and its `load` of `@rules_python` made a build without Python targets fetch rules_python
+
+diff --git a/tools/BUILD.bazel b/tools/BUILD.bazel
+index a050406..3b226d6 100644
+--- a/tools/BUILD.bazel
++++ b/tools/BUILD.bazel
+@@ -1,7 +1,6 @@
+ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+ load("@llvm//toolchain:selects.bzl", "platform_flang_binary", "platform_llvm_binary")
+ load("@llvm//tools:defs.bzl", "TOOLCHAIN_BINARIES")
+-load("@rules_python//python:defs.bzl", "py_binary")
+ 
+ package(default_visibility = ["//visibility:public"])
+ 
+@@ -20,12 +19,9 @@ alias(
+     tags = ["manual"],
+ )
+ 
+-py_binary(
+-    name = "update_osx_sdk",
+-    srcs = ["update_osx_sdk.py"],
+-    main = "update_osx_sdk.py",
+-    python_version = "PY3",
+-    tags = ["manual"],
++exports_files(
++    ["update_osx_sdk.py"],
++    visibility = ["//tools/update_osx_sdk:__pkg__"],
+ )
+ 
+ alias(
+diff --git a/tools/update_osx_sdk/BUILD.bazel b/tools/update_osx_sdk/BUILD.bazel
+new file mode 100644
+index 0000000..3cedc47
+--- /dev/null
++++ b/tools/update_osx_sdk/BUILD.bazel
+@@ -0,0 +1,9 @@
++load("@rules_python//python:defs.bzl", "py_binary")
++
++py_binary(
++    name = "update_osx_sdk",
++    srcs = ["//tools:update_osx_sdk.py"],
++    main = "//tools:update_osx_sdk.py",
++    python_version = "PY3",
++    tags = ["manual"],
++)

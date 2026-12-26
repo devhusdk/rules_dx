@@ -1,13 +1,12 @@
-# gazelle:ignore
-
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rego/private:defs.bzl", "rego_exec")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs_tests.bzl", "test_descriptor_test", "test_sources_test", "transitive_context_test")
 
 rego_library(
@@ -40,10 +39,19 @@ rego_library(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "non_rego_src_fails",
-    expected_failure_substring = "notes.txt",
-    target = ":bad_src",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "non_rego_src_fails": (":bad_src", "notes.txt"),
+        "no_srcs_names_the_target": (":no_srcs", "//rego/tests:no_srcs: needs srcs."),
+    },
+)
+
+rego_exec(
+    name = "no_srcs",
+    testonly = True,
+    srcs = [],
+    tags = ["manual"],
 )
 
 rego_test(
@@ -95,8 +103,6 @@ rust_test(
     name = "opa_test_run_test",
     testonly = True,
     srcs = ["opa_test_run_test.rs"],
-    crate_name = "opa_test_run_test",
-    crate_root = "opa_test_run_test.rs",
     data = [
         ":empty_exec",
         ":empty_exec_manifest",
@@ -118,6 +124,22 @@ rust_test(
         "//tools/testing:dx_testing",
     ],
 )
+
+[check_results_tests(
+    name = owner + "_checks",
+    families = {
+        "format": [],
+        "lint": [
+            "rego",
+            "text",
+        ],
+        "typecheck": [],
+    },
+    owner = owner,
+) for owner in [
+    "app",
+    "pass_test",
+]]
 
 real_source_target(
     name = "corpus_sources",
@@ -143,6 +165,7 @@ rego_library(
         "fixtures/policy/app/app.rego",
         ":generated_rego",
     ],
+    deps = [":lib"],
 )
 
 dx_direct_sources_test(
@@ -157,7 +180,4 @@ no_coverage_build_scripts_test(
     target_under_test = ":pass_test",
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

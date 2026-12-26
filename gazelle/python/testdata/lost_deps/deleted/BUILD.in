@@ -1,0 +1,21 @@
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "tool",
+    srcs = ["tool.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_library(
+    name = "util",
+    srcs = ["util.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_binary(
+    name = "tool_bin",
+    main = "tool.py",
+    deps = [":tool"],
+)

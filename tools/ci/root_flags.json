@@ -1,0 +1,129 @@
+[
+  {
+    "config": "clippy_lint",
+    "reason": "It selects the clippy lint tests that only rules_dx targets have."
+  },
+  {
+    "config": "clippy_all_hosts",
+    "reason": "It lints rules_dx itself for every other host."
+  },
+  {
+    "flags": [
+      "common --@rules_rust//rust/settings:clippy_flag=-Amissing_docs",
+      "common --@rules_rust//rust/settings:clippy_flag=-Aclippy::too_long_first_doc_paragraph",
+      "common --@rules_rust//rust/settings:clippy_flag=-Aclippy::doc_markdown",
+      "common --@rules_rust//rust/settings:clippy_flag=-Aclippy::doc_link_with_quotes",
+      "common --@rules_rust//rust/settings:clippy_flag=-Aclippy::doc_broken_link",
+      "common --@rules_rust//rust/settings:clippy_flag=-Aclippy::doc_comment_double_space_linebreaks",
+      "common --@rules_rust//rust/settings:clippy_flag=-Aclippy::doc_link_code"
+    ],
+    "reason": "AGENTS.md bans doc comments in this repository, so the lints about them stay on for users only."
+  },
+  {
+    "config": "release_cell",
+    "reason": "It builds the rules_dx release binaries."
+  },
+  {
+    "flags": ["coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector"],
+    "reason": "The fixtures include tests that have no coverage collector. Users get an error that names such a test."
+  },
+  {
+    "flags": [
+      "common --local_resources=nested_bazel=2",
+      "common --local_resources=msix_package_store=1",
+      "common --local_resources=android_emulator=1",
+      "common --local_resources=ios_simulator=1",
+      "build --test_env=DX_NESTED_BAZEL_HEAP",
+      "build:linux --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested",
+      "test:linux --sandbox_writable_path=/var/tmp",
+      "build:macos --test_env=DX_NESTED_SHARED=/var/tmp/dx-nested",
+      "build:windows --test_env=DX_NESTED_SHARED=D:/dx-nested"
+    ],
+    "reason": "Only rules_dx has tests that start Bazel, install packages or boot devices. These flags limit and share what they use."
+  },
+  {
+    "flags": [
+      "build:linux --sandbox_block_path=/usr/bin/git",
+      "build:linux --sandbox_block_path=/usr/local/bin/git",
+      "build:macos --sandbox_block_path=/usr/bin/git",
+      "build:macos --sandbox_block_path=/usr/local/bin/git",
+      "build:macos --sandbox_block_path=/opt/homebrew/bin/git"
+    ],
+    "reason": "The rules_dx tests run a pinned Git, so using the one of the host must fail. A user's action may need its own Git."
+  },
+  {
+    "flags": ["common --repo_env=DX_QUALITY_SET=rust,text"],
+    "reason": "The tests of the quality bundles load these two families. For users, dx passes the families it needs."
+  },
+  {
+    "flags": ["common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io"],
+    "reason": "CI needs a second Go proxy when the first one fails. A user chooses which proxies to trust."
+  },
+  {
+    "flags": ["common --registry=https://bcr.bazel.build"],
+    "reason": "dx init writes this line into the .bazelrc of every user, because the user owns the registry list."
+  },
+  {
+    "flags": ["common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime"],
+    "reason": "The preset sets it for a repository with CUDA sources. dx does not count the CUDA fixtures here as such."
+  },
+  {
+    "flags": ["common --downloader_config=tools/workspace/downloader.cfg"],
+    "reason": "The file names download mirrors for this repository's CI. A user chooses which mirrors to trust."
+  },
+  {
+    "flags": [
+      "startup:windows --output_user_root=C:/bz",
+      "startup:windows --windows_enable_symlinks"
+    ],
+    "reason": "Symlinks need Developer Mode or a user right on Windows, and the output root is a directory at the root of a drive. The user of the machine chooses both, as the Windows page shows."
+  },
+  {
+    "flags": [
+      "build:windows --@rules_rust//rust/settings:extra_rustc_flag=-Ctarget-feature=+crt-static",
+      "build:windows --@rules_rust//rust/settings:extra_exec_rustc_flag=-Ctarget-feature=+crt-static",
+      "build:windows --host_features=-dynamic_link_msvcrt",
+      "build:windows --host_features=static_link_msvcrt"
+    ],
+    "reason": "The released dx tools must start on a Windows without the Visual C++ runtime. A user picks the C runtime of their own programs."
+  },
+  {
+    "flags": [
+      "coverage:macos --copt=-fno-profile-instr-generate",
+      "coverage:macos --copt=-fno-coverage-mapping"
+    ],
+    "reason": "A Rust test with C++ code linked in writes one profile for both compilers, and on macOS their profile versions differ. No run has shown yet that such a test works without these flags, see https://github.com/devhusdk/rules_dx/issues/20568."
+  },
+  {
+    "config": "bb",
+    "reason": "It names the remote cache of the rules_dx maintainers."
+  },
+  {
+    "config": "bb-ro",
+    "reason": "It reads the remote cache of the rules_dx maintainers without writing to it."
+  },
+  {
+    "config": "dx_remote_cache",
+    "reason": "dx turns it on when it finds a cache key. A user names their own cache in it."
+  },
+  {
+    "flags": [
+      "common:linux --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh",
+      "common:macos --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh",
+      "common:windows --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.bat"
+    ],
+    "reason": "The helper reads the key for the remote cache of the rules_dx maintainers."
+  },
+  {
+    "config": "ci",
+    "reason": "It names the cache and build log service of the rules_dx CI, and what that CI measures."
+  },
+  {
+    "config": "ci-cov",
+    "reason": "Only the rules_dx CI instruments its coverage run, so local coverage keeps its options and cache."
+  },
+  {
+    "flags": ["build --//ruby/private/quality:rubocop=@gems//bin:rubocop"],
+    "reason": "rubocop runs from the gems of the repository, so each user names their own hub, as the Ruby page shows."
+  }
+]

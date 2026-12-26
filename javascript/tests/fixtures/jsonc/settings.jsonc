@@ -1,0 +1,5 @@
+// a comment
+{
+	"$schema": "../../../../core/quality/testdata/schema_check/schema.json",
+	"a": 1
+}

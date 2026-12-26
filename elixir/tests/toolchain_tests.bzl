@@ -98,7 +98,7 @@ def _credo_checks():
         expect_equal("a marker present once is rewritten", credo_rewrites("credo", "lib/credo/cli/output/ui.ex", "if Mix.env() == :test do", "1"), "if false do"),
         expect_equal("the version is pinned to the literal", credo_rewrites("bunt", "lib/bunt.ex", "@version Mix.Project.config()[:version]", "1.0.0"), '@version "1.0.0"'),
         expect_equal("other files pass through", credo_rewrites("credo", "lib/other.ex", "Mix.env()", "1"), "Mix.env()"),
-        expect_contains("credo builds with the dependency chain", credo_build("credo", "1.0.0"), '"//file_system:erlang_app"'),
+        expect_contains("credo builds with the dependency chain", credo_build("credo", "1.0.0"), '"//file_system"'),
         expect_contains("vendored apps do not fail on warnings", credo_build("jason", "1.0.0"), "warnings_as_errors = False"),
         expect_contains("launcher locks the home down", descriptor, "env=HOME\t/nonexistent/dx_mix_format"),
         expect_contains("launcher roots OTP at its tree", descriptor, "env_dir=ERL_ROOTDIR\totp/VERSION"),

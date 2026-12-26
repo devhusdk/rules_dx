@@ -1,6 +1,7 @@
 """The sources and options that the javac, kotlinc and scalac check tests expect a log for."""
 
-load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS", "KOTLINC_STRICT_FLAGS", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
+load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS", "KOTLINC_STRICT_FLAGS")
+load("//scala/private/toolchain:releases.bzl", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
 load(":check_log.bzl", "check_case")
 
 visibility("private")
@@ -199,6 +200,7 @@ def _warts(jar, extra):
     shipped = [
         "plugin=$(execpath %s)" % jar,
         "warts=$(execpath //core/quality/configs/wartremover:config.txt)",
+        "warts=$(execpath //core/quality/configs/wartremover:plugin_3_6.txt)",
         "warts=$(execpath %s)" % extra,
     ]
     return {

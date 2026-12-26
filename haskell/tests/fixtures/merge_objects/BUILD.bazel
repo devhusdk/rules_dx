@@ -1,0 +1,129 @@
+load("@bazel_skylib//rules:run_binary.bzl", "run_binary")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//rust:defs.bzl", "rust_test")
+load("@rules_haskell//haskell:private/cc_wrapper.bzl", "cc_wrapper")
+
+package(default_testonly = True)
+
+_LINUX = ["@platforms//os:linux"]
+
+_TARGET = "arm64-apple-macosx"
+
+_MERGED = {
+    "all_split": [
+        ":main",
+        ":stub",
+    ],
+    "one_whole": [
+        ":tables",
+        ":stub",
+    ],
+}
+
+cc_wrapper(
+    name = "merger",
+    target_compatible_with = _LINUX,
+    zig = "//zig/private/tools:zig",
+)
+
+[
+    run_binary(
+        name = name,
+        srcs = [name + ".s"],
+        outs = [name + ".o"],
+        args = [
+            "--target=" + _TARGET,
+            "-mmacosx-version-min=14.0",
+            "-c",
+            "$(execpath {}.s)".format(name),
+            "-o",
+            "$(execpath {}.o)".format(name),
+        ],
+        target_compatible_with = _LINUX,
+        tool = "@llvm//tools:clang",
+    )
+    for name in [
+        "main",
+        "stub",
+        "tables",
+    ]
+]
+
+[
+    run_binary(
+        name = name,
+        srcs = objects,
+        outs = [name + ".o"],
+        args = [
+            "--target=" + _TARGET,
+            "-mmacosx-version-min=14.0",
+            "-r",
+            "-o",
+            "$(execpath {}.o)".format(name),
+        ] + ["$(execpath {})".format(object) for object in objects],
+        target_compatible_with = _LINUX,
+        tool = ":merger",
+    )
+    for name, objects in _MERGED.items()
+]
+
+[
+    run_binary(
+        name = name + "_linked",
+        srcs = objects,
+        outs = [name + ".exe"],
+        args = [
+            "-arch",
+            "arm64",
+            "-platform_version",
+            "macos",
+            "14.0",
+            "14.0",
+            "-dead_strip",
+            "-o",
+            "$(execpath {}.exe)".format(name),
+        ] + flags + ["$(execpath {})".format(object) for object in objects],
+        target_compatible_with = _LINUX,
+        tool = "@llvm//tools:ld64.lld",
+    )
+    for name, objects, flags in [
+        (
+            "all_split",
+            [":all_split"],
+            [],
+        ),
+        (
+            "one_whole",
+            [
+                ":main",
+                ":one_whole",
+            ],
+            [
+                "-u",
+                "_table_and_code",
+            ],
+        ),
+    ]
+]
+
+rust_test(
+    name = "merge_objects_test",
+    size = "small",
+    srcs = ["merge_objects_test.rs"],
+    data = [
+        ":all_split_linked",
+        ":one_whole_linked",
+    ],
+    env = {
+        "ALL_SPLIT": "$(rootpath :all_split_linked)",
+        "ONE_WHOLE": "$(rootpath :one_whole_linked)",
+    },
+    target_compatible_with = _LINUX,
+    deps = ["//tools/testing:dx_testing"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

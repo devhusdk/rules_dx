@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library")
 
 go_library(
@@ -6,6 +7,12 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib",
-        "//renamed",
+        "//renamed:old_name",
     ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

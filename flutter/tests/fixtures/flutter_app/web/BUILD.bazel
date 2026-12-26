@@ -8,7 +8,6 @@ rust_test(
     name = "browser_test",
     size = "medium",
     srcs = ["browser_test.rs"],
-    crate_root = "browser_test.rs",
     data = [
         "//flutter/tests/fixtures/flutter_app/app:web_canvaskit",
         "//tools/docs/site/browser:firefox",

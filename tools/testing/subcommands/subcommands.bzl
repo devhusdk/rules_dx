@@ -1,0 +1,53 @@
+"""One test per binary that holds one dx subcommand."""
+
+load("//cli/prebuilt:tools.bzl", "SUBCOMMAND_BINARIES")
+load("//core:native_test.bzl", "native_test")
+
+visibility("private")
+
+_UNKNOWN_FLAG = "--dx-unknown-flag"
+
+_ARGS = {"release_tree": [".", _UNKNOWN_FLAG]}
+
+_STDERR = {
+    "android_ops": "usage: android_ops",
+    "api_spec_preflight": "--dx-unknown-flag needs a value",
+    "appimage_packer": "expected at least 10 arguments, got 1",
+    "apple_ops": "usage: apple_ops",
+    "archiver": "usage: archiver",
+    "cloudflare_verify": "usage: cloudflare_verify",
+    "collect_native": "dx coverage collector: ",
+    "compile_check": "usage: LOG STATUS",
+    "csharp_lock": "--dotnet is missing",
+    "dart_lock": "--dart is missing",
+    "deploy_tool": "deploy_tool: DX_DEPLOY_CONFIG not set",
+    "haskell_lock": "--cabal is missing",
+    "hasher": "usage: hasher",
+    "java_lock": "--java is missing",
+    "npm_packer": "usage: npm_pack",
+    "oapi_codegen": "usage: dx oapi_codegen",
+    "php_lock": "--php-version is missing",
+    "qt_rust_bridge": "usage: dx qt_rust_bridge",
+    "release_tool": "usage: release_tool",
+    "size_checker": "usage: size_checker",
+    "swift_lock": "--swift is missing",
+}
+
+def subcommand_tests(name, check):
+    """Declares `<subcommand>_<name>` for each of SUBCOMMAND_BINARIES: `check` runs the binary with its _ARGS and wants its _STDERR."""
+    unknown = [subcommand for subcommand in _ARGS.keys() + _STDERR.keys() if subcommand not in SUBCOMMAND_BINARIES]
+    if unknown:
+        fail("no dx subcommand is named " + ", ".join(unknown))
+    for subcommand, binary in SUBCOMMAND_BINARIES.items():
+        native_test(
+            name = "{}_{}".format(subcommand, name),
+            size = "small",
+            src = check,
+            data = [binary],
+            env = {
+                "DX_SUBCOMMAND": subcommand,
+                "DX_SUBCOMMAND_ARGS": "\n".join(_ARGS.get(subcommand, [_UNKNOWN_FLAG])),
+                "DX_SUBCOMMAND_BINARY": "$(rootpath {})".format(binary),
+                "DX_SUBCOMMAND_STDERR": _STDERR.get(subcommand, _UNKNOWN_FLAG),
+            },
+        )

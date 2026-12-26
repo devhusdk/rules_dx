@@ -25,6 +25,7 @@ fn check_coverage_takes_only_the_whole_repository_and_never_applies() {
     for words in [
         &["check", "--coverage"][..],
         &["check", "--coverage", "//..."],
+        &["check", "--coverage", "--no-coverage-min", "//..."],
     ] {
         assert!(
             parse(&strings(words)).expect("parses").coverage,
@@ -47,6 +48,12 @@ fn check_coverage_takes_only_the_whole_repository_and_never_applies() {
         (
             &["check", "--coverage", "--apply"],
             ArgsError::CoverageWithApply,
+        ),
+        (
+            &["check", "--no-coverage-min", "//..."],
+            ArgsError::NeedsCoverage {
+                option: "--no-coverage-min".to_owned(),
+            },
         ),
     ] {
         assert_eq!(parse(&strings(words)), Err(error), "{words:?}");

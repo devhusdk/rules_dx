@@ -6,7 +6,6 @@ rust_binary(
     name = "loader",
     testonly = True,
     srcs = ["loader.rs"],
-    crate_name = "loader",
 )
 
 oci_load(
@@ -22,9 +21,7 @@ oci_load(
 
 rust_test(
     name = "load_test",
-    size = "small",
     srcs = ["load_test.rs"],
-    crate_root = "load_test.rs",
     data = [":load"],
     env = {"LOAD": "$(rootpath :load)"},
     deps = [

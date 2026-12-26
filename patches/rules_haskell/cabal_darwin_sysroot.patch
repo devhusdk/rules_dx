@@ -1,0 +1,40 @@
+Upstream: held (tweag/rules_haskell)
+Why: Without Xcode, clang finds the macOS SDK only through its flags; Cabal gave them to neither its C header check nor hsc2hs, so both missed the system headers
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -303,18 +303,22 @@
+     extra_args.extend(["--ghc-option=" + flag for flag in hs.toolchain.darwin_tools.ghc_flags])
+     extra_args.extend(["--haddock-option=--optghc=" + flag for flag in hs.toolchain.darwin_tools.ghc_flags])
+ 
++    darwin_llvm = darwin_tools != None and not darwin_tools.xcode
+     if not hs.toolchain.is_windows and not (darwin_tools and darwin_tools.xcode):
+         extra_args.append("--ghc-option=-optl-fuse-ld=lld")
+         extra_args.extend(["--ghc-option=" + flag for flag in merge_objects_flags(hs, cc)])
+         extra_args.append("--hsc2hs-option=--lflag=-fuse-ld=lld")
+ 
+     if not hs.toolchain.is_windows:
+-        extra_args.extend(["--gcc-option=" + flag for flag in cc.compiler_flags if flag.startswith("-resource-dir=")])
++        extra_args.extend(["--gcc-option=" + flag for flag in cc.compiler_flags if darwin_llvm or flag.startswith("-resource-dir=")])
+ 
+     if hs.toolchain.is_darwin:
+         extra_args.extend(["--ghc-option=-optc" + flag for flag in cc.compiler_flags])
+         extra_args.extend(["--ghc-option=-optl" + flag for flag in cc.linker_flags])
+-        if darwin_tools and darwin_tools.xcode and "-target" in cc.linker_flags:
++        if darwin_llvm:
++            extra_args.append("--gcc-option=-fuse-ld=lld")
++            extra_args.extend(["--hsc2hs-option=--lflag=" + flag for flag in cc.linker_flags])
++        elif "-target" in cc.linker_flags:
+             extra_args.append("--ghc-option=-optlm--target=" + cc.linker_flags[cc.linker_flags.index("-target") + 1])
+     elif not hs.toolchain.is_windows:
+         extra_args.extend(["--ghc-option=-optc" + flag for flag in cc.compiler_flags])
+--- a/haskell/private/cabal_wrapper.py
++++ b/haskell/private/cabal_wrapper.py
+@@ -351,7 +351,7 @@
+     if "RUNFILES_DIR" in os.environ:
+         del os.environ["RUNFILES_DIR"]
+     runghc_args = [arg.replace("./", execroot + "/") for arg in runghc_args]
+-    extra_args = [re.sub(r"^(--ghc-option=(?:-opt[cl](?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=-resource-dir=)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
++    extra_args = [re.sub(r"^(--ghc-option=(?:-opt[cl](?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
+     ghc_cc_args = toolchain_info["ghc_cc_args"]
+     if "-pgmlm" in ghc_cc_args:
+         ghc_cc_args = ghc_cc_args[:ghc_cc_args.index("-pgmlm")]

@@ -11,6 +11,7 @@ pub mod wrapper;
 
 use core::cmp::Reverse;
 use core::fmt::Write as _;
+use dx_tool_sys::text::strip_ansi;
 use serde_json::Value;
 use std::path::Path;
 
@@ -428,24 +429,6 @@ where
             .find(|line| glob(&pattern, line))
             .map(|line| line.iter().collect())
     })
-}
-
-fn strip_ansi(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
-            let _bracket = chars.next();
-            for next in chars.by_ref() {
-                if ('@'..='~').contains(&next) {
-                    break;
-                }
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    out
 }
 
 fn glob(pattern: &[char], text: &[char]) -> bool {

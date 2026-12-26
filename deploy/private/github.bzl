@@ -146,7 +146,7 @@ _github_config = rule(
     },
 )
 
-def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, build_mode = "release", sbom = None, notes = "commits", notes_file = None, notes_diff = [], api_compat = "fail", api_baseline = "registry", go_modules = [], sign = "auto", registry_deploys = [], attach = True, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, build_mode = "release", sbom = None, notes = "commits", notes_file = None, notes_diff = [], api_compat = "fail", api_baseline = None, go_modules = [], sign = "auto", registry_deploys = [], attach = True, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes pinned files as a draft-only GitHub Release."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     if tag_from_head:

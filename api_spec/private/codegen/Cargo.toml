@@ -7,3 +7,11 @@ edition = "2024"
 [lib]
 name = "api_spec_codegen"
 path = "lib.rs"
+
+[[bin]]
+name = "api_spec_preflight"
+path = "src/bin/api_spec_preflight.rs"
+
+[[bin]]
+name = "oapi_codegen"
+path = "src/bin/oapi_codegen.rs"

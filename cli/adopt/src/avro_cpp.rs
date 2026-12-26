@@ -2,13 +2,12 @@ use core::fmt::Display;
 use core::iter::once;
 use std::path::Path;
 
-use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
-use dx_module_bazel::{Call, ModuleFile, Value};
+use dx_module_bazel::{Call, ModuleFile, Value, respell_rules_dx, rules_dx_repo_in};
 
 use crate::AdoptError;
 use crate::includes::included_modules;
-use crate::module_pin::{ModuleEdit, read_if_exists};
+use crate::module_pin::{ModuleEdit, parse_error, read_if_exists};
 use crate::source_tree::SourceTree;
 
 const MODULE_FILE: &str = "MODULE.bazel";
@@ -42,8 +41,9 @@ fn refuse_at(detail: DxError) -> AdoptError {
     }
 }
 
-fn scan(tree: &SourceTree) -> Result<Found, PathIoError> {
-    let listing = tree.listing()?;
+fn scan(tree: &SourceTree) -> Result<Found, AdoptError> {
+    let unlisted = |error| AdoptError::path_io(tree.root(), &error);
+    let listing = tree.listing().map_err(unlisted)?;
     let visible = |rel: &str| {
         !rel.split('/').any(|name| {
             name.starts_with('.')
@@ -51,14 +51,24 @@ fn scan(tree: &SourceTree) -> Result<Found, PathIoError> {
                 || matches!(name, "node_modules" | "target")
         }) && !listing.in_nested_module(rel)
     };
-    let avro_cc = tree.build_files()?.iter().any(|build| {
-        build.text.as_deref().is_ok_and(|text| {
-            text.contains("avro_cc_library")
-                && visible(&build.rel)
-                && ModuleFile::parse_build(text)
-                    .is_ok_and(|file| file.calls_named("avro_cc_library").next().is_some())
-        })
-    });
+    let mut avro_cc = false;
+    for build in tree.build_files().map_err(unlisted)?.iter() {
+        if !visible(&build.rel) {
+            continue;
+        }
+        let text = build
+            .text
+            .as_deref()
+            .map_err(|error| AdoptError::ReadFile {
+                detail: error.clone(),
+                path: build.rel.clone(),
+            })?;
+        if text.contains("avro_cc_library") {
+            let file = ModuleFile::parse_build(text)
+                .map_err(|error| parse_error(&build.rel, error.line())(error))?;
+            avro_cc |= file.calls_named("avro_cc_library").next().is_some();
+        }
+    }
     let schema = !avro_cc
         && listing.files.iter().any(|rel| {
             Path::new(rel).extension().is_some_and(|ext| {
@@ -129,7 +139,7 @@ pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
     let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(AvroCpp::default());
     };
-    let found = scan(tree).map_err(|error| AdoptError::path_io(tree.root(), &error))?;
+    let found = scan(tree)?;
     if !found.avro_cc && !found.schema {
         return Ok(AvroCpp::default());
     }
@@ -156,18 +166,22 @@ pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
             .map_err(refuse)?;
         file = ModuleFile::parse(&out).map_err(refuse)?;
     }
+    let extension_bzl = respell_rules_dx(
+        rules_dx_repo_in(once(&file).chain(&includes)).map_err(refuse)?,
+        EXTENSION_BZL,
+    );
     let included_override = includes.iter().any(|module| {
         module
-            .extension_bindings(EXTENSION_BZL, EXTENSION)
+            .extension_bindings(&extension_bzl, EXTENSION)
             .iter()
             .any(|&(name, _)| overrides(module, name))
     });
-    let existing = file.extension_bindings(EXTENSION_BZL, EXTENSION);
+    let existing = file.extension_bindings(&extension_bzl, EXTENSION);
     let bound = existing.first().map(|&(name, _)| name.to_owned());
     if !included_override && !bound.as_deref().is_some_and(|name| overrides(&file, name)) {
         let binding = bound.clone().unwrap_or_else(|| EXTENSION.to_owned());
         let header = if bound.is_none() {
-            format!("{binding} = use_extension(\"{EXTENSION_BZL}\", \"{EXTENSION}\")\n")
+            format!("{binding} = use_extension(\"{extension_bzl}\", \"{EXTENSION}\")\n")
         } else {
             String::new()
         };
@@ -240,15 +254,23 @@ mod tests {
 
     #[test]
     fn a_second_run_plans_nothing() {
-        let dir = tempdir("avro_cpp_again");
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
-        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
-        apply(dir.path(), &plan);
-        assert_eq!(
-            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
-            AvroCpp::default()
-        );
+        let renamed = MODULE.replace("\"1.0.0\"", "\"1.0.0\", repo_name = \"dx\"");
+        for (module, bzl) in [
+            (MODULE, "@rules_dx//avro:extensions.bzl"),
+            (&renamed, "@dx//avro:extensions.bzl"),
+        ] {
+            let dir = tempdir("avro_cpp_again");
+            write(dir.path(), MODULE_FILE, module).unwrap();
+            write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
+            let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
+            let written = ModuleFile::parse(&module_edit(&plan).new).expect("module");
+            assert_eq!(written.extension_bindings(bzl, EXTENSION).len(), 1);
+            apply(dir.path(), &plan);
+            assert_eq!(
+                plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+                AvroCpp::default()
+            );
+        }
     }
 
     #[test]
@@ -332,6 +354,23 @@ mod tests {
         assert!(!new.contains("bazel_dep(name = \"avro-cpp\""));
         assert!(!new.contains("module_name = \"fmt\""));
         assert!(new.contains("override_repo(avro_cc, dx_avro_cpp = \"avro-cpp\")"));
+    }
+
+    #[test]
+    fn a_build_file_that_does_not_parse_is_an_error_that_names_it() {
+        let dir = tempdir("avro_cpp_broken");
+        write(dir.path(), MODULE_FILE, MODULE).unwrap();
+        write(
+            dir.path(),
+            "svc/BUILD.bazel",
+            "x = 1\navro_cc_library(name = = 1)\n",
+        )
+        .unwrap();
+        let error = plan_avro_cpp(&SourceTree::changing(dir.path())).expect_err("broken");
+        let AdoptError::ParseFile { path, .. } = &error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(path, "svc/BUILD.bazel");
     }
 
     #[test]

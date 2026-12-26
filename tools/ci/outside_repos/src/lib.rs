@@ -6,7 +6,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::Instant;
 
 use dx_module_bazel::local_rules_dx;
@@ -18,6 +18,8 @@ pub const REPORT_SCHEMA: u32 = 1;
 
 pub const STEP_TIMEOUT: Duration = Duration::from_secs(3600);
 
+pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
+
 const COMMIT_LENGTH: usize = 40;
 const DISPOSABLE: &str = "github-hosted";
 const BYTES_PER_MB: u64 = 1_000_000;
@@ -28,6 +30,18 @@ pub struct Repo {
     pub url: String,
     pub commit: String,
     pub languages: Vec<String>,
+    #[serde(default)]
+    pub expect_findings: Option<String>,
+    #[serde(default)]
+    pub user_steps: Vec<UserStep>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UserStep {
+    pub path: String,
+    pub line: String,
+    pub reason: String,
 }
 
 impl Repo {
@@ -43,8 +57,11 @@ impl Repo {
 pub enum Step {
     Clone,
     Init,
+    UserSteps,
     Generate,
+    Baseline,
     Check,
+    Build,
     Test,
 }
 
@@ -53,14 +70,17 @@ impl Step {
         match self {
             Self::Clone => "clone",
             Self::Init => "init",
+            Self::UserSteps => "user_steps",
             Self::Generate => "generate",
+            Self::Baseline => "baseline",
             Self::Check => "check",
+            Self::Build => "build",
             Self::Test => "test",
         }
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct StepResult {
     pub step: Step,
     pub passed: bool,
@@ -69,6 +89,8 @@ pub struct StepResult {
     pub warm_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub errors: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -77,13 +99,16 @@ pub struct Fetched {
     pub downloaded_bytes: u64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct RepoResult {
     pub name: String,
     pub url: String,
     pub commit: String,
     pub languages: Vec<String>,
+    pub finished: bool,
     pub passed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expect_findings: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_failing_step: Option<Step>,
     pub steps: Vec<StepResult>,
@@ -97,7 +122,7 @@ pub struct LanguageResult {
     pub repos: u64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Report {
     pub schema: u32,
     pub repos: Vec<RepoResult>,
@@ -113,18 +138,110 @@ pub struct Runner {
     pub runner_environment: Option<OsString>,
     pub scratch: Option<PathBuf>,
     pub step_timeout: Duration,
+    pub repo_timeout: Duration,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Deserialize)]
 struct Event {
-    #[serde(default, rename = "event")]
-    kind: String,
+    #[serde(rename = "event")]
+    name: String,
     #[serde(default)]
     severity: String,
     code: Option<String>,
     tool: Option<String>,
     message: Option<String>,
+    kind: Option<String>,
+    path: Option<String>,
+    fix: Option<Fix>,
+    target: Option<String>,
+    category: Option<String>,
+    effect: Option<String>,
+    reason: Option<String>,
+    rule: Option<String>,
+    phase: Option<String>,
+    correlation: Option<String>,
+    #[serde(default)]
+    labels: Vec<String>,
+    exit_code: Option<i32>,
+    results_complete: Option<bool>,
 }
+
+#[derive(Deserialize)]
+struct Fix {
+    path: String,
+    directive: String,
+}
+
+impl Event {
+    fn is_failure(&self) -> bool {
+        matches!(self.name.as_str(), "error" | "build_failure")
+    }
+
+    fn finding(&self) -> Finding {
+        Finding {
+            path: self.path.clone(),
+            tool: self.tool.clone(),
+            rule: self.rule.clone(),
+            message: self.message.clone(),
+        }
+    }
+
+    fn asks_for(&self, step: &UserStep) -> bool {
+        self.is_failure()
+            && self
+                .fix
+                .as_ref()
+                .is_some_and(|fix| fix.path == step.path && fix.directive == step.line)
+    }
+
+    fn text(&self) -> String {
+        let source = [&self.code, &self.tool]
+            .into_iter()
+            .flatten()
+            .next()
+            .unwrap_or(&self.name);
+        let detail = self.message.as_ref().or(self.category.as_ref());
+        let detail = detail.map_or("no message", String::as_str);
+        if self.name == "build_failure" {
+            let target = self.target.as_deref().unwrap_or("an unknown target");
+            return format!("build_failure: {target}: {detail}");
+        }
+        format!("{source}: {detail}")
+    }
+}
+
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct Finding {
+    path: Option<String>,
+    tool: Option<String>,
+    rule: Option<String>,
+    message: Option<String>,
+}
+
+enum Rule<'run> {
+    ExitCode,
+    Events,
+    UserSteps(&'run [UserStep]),
+    Baseline,
+    Findings {
+        workspace: &'run Workspace,
+        own: BTreeSet<String>,
+        known: BTreeSet<Finding>,
+        expected: bool,
+    },
+}
+
+impl Rule<'_> {
+    const fn judges_red(&self) -> bool {
+        match self {
+            Self::ExitCode | Self::Events => false,
+            Self::UserSteps(_) | Self::Baseline => true,
+            Self::Findings { expected, .. } => *expected,
+        }
+    }
+}
+
+type Save<'run> = dyn Fn(&[StepResult]) -> Result<(), String> + 'run;
 
 struct Log {
     stderr: PathBuf,
@@ -133,6 +250,7 @@ struct Log {
 
 struct Workspace {
     root: PathBuf,
+    deadline: Instant,
 }
 
 impl Workspace {
@@ -180,6 +298,14 @@ pub fn parse_list(text: &str) -> Result<Vec<Repo>, String> {
             .find(|language| !known.contains(language.as_str()))
         {
             return Err(format!("{url}: rules_dx has no language {language}"));
+        }
+        if repo
+            .expect_findings
+            .iter()
+            .chain(repo.user_steps.iter().map(|step| &step.reason))
+            .any(|reason| reason.trim().is_empty())
+        {
+            return Err(format!("{url}: an exception has no reason"));
         }
     }
     Ok(repos)
@@ -260,21 +386,48 @@ impl Report {
         text.extend(self.languages.iter().map(|(language, result)| {
             format!("| {language} | {} of {} |\n", result.passed, result.repos)
         }));
+        for repo in &self.repos {
+            for step in &repo.steps {
+                text.extend(step.errors.iter().map(|(kind, messages)| {
+                    let lines = messages
+                        .iter()
+                        .map(|message| format!("    {}", one_line(message)))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    format!(
+                        "\n## {}: {} {kind} from {}\n\n{lines}\n",
+                        repo.name,
+                        messages.len(),
+                        step.step.name(),
+                    )
+                }));
+            }
+        }
         text
     }
 }
 
 fn outcome(repo: &RepoResult) -> String {
     let Some(failed) = repo.steps.iter().find(|step| !step.passed) else {
-        return "passes".to_owned();
+        if !repo.finished {
+            let last = repo.steps.last().map_or("nothing", |step| step.step.name());
+            return format!("stopped after `{last}`");
+        }
+        return repo.expect_findings.as_ref().map_or_else(
+            || "passes".to_owned(),
+            |reason| format!("passes with expected findings: {}", cell(reason)),
+        );
     };
     let failure = failed.failure.as_deref().unwrap_or("no message");
-    let cell = failure
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .replace('|', "\\|");
-    format!("`{}` fails: {cell}", failed.step.name())
+    format!("`{}` fails: {}", failed.step.name(), cell(failure))
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn cell(text: &str) -> String {
+    one_line(text).replace('|', "\\|")
 }
 
 fn seconds(millis: u64) -> String {
@@ -297,7 +450,11 @@ impl Runner {
         let mut report = Report::new();
         report.save(&self.out)?;
         for repo in repos {
-            let result = self.run_repo(repo, &scratch)?;
+            let result = self.run_repo(repo, &scratch, &|steps| {
+                let mut partial = report.clone();
+                partial.add(repo_result(repo, steps.to_vec(), None, false));
+                partial.save(&self.out)
+            })?;
             drop(writeln!(
                 io::stderr(),
                 "{}: {}",
@@ -310,14 +467,15 @@ impl Runner {
         Ok(report)
     }
 
-    fn run_repo(&self, repo: &Repo, scratch: &Path) -> Result<RepoResult, String> {
+    fn run_repo(&self, repo: &Repo, scratch: &Path, save: &Save<'_>) -> Result<RepoResult, String> {
+        let deadline = Instant::now() + self.repo_timeout;
         let root = tempfile::Builder::new()
             .prefix("dx-outside-repo-")
             .tempdir_in(scratch)
             .map_err(|error| format!("create a scratch directory: {error}"))?
             .keep();
-        let workspace = Workspace { root };
-        let result = self.run_in(repo, &workspace);
+        let workspace = Workspace { root, deadline };
+        let result = self.run_in(repo, &workspace, save);
         if dx_process::remove_tree(&workspace.root) {
             result
         } else {
@@ -325,66 +483,141 @@ impl Runner {
         }
     }
 
-    fn run_in(&self, repo: &Repo, workspace: &Workspace) -> Result<RepoResult, String> {
+    fn run_in(
+        &self,
+        repo: &Repo,
+        workspace: &Workspace,
+        save: &Save<'_>,
+    ) -> Result<RepoResult, String> {
         for dir in [workspace.repo(), workspace.home(), workspace.tmp()] {
             create_dir(&dir)?;
         }
         let mut steps = vec![self.clone_repo(repo, workspace)?];
+        save(&steps)?;
         if passed(&steps) {
             steps.push(self.dx(
                 repo,
                 workspace,
                 Step::Init,
                 &["init", "--apply", "--no-generate"],
+                &Rule::ExitCode,
             )?);
+            save(&steps)?;
         }
-        let mut fetched = None;
-        if passed(&steps) {
+        let fetched = if passed(&steps) {
             self.use_checkout(workspace)?;
-            steps.push(self.dx(
-                repo,
-                workspace,
-                Step::Generate,
-                &["generate", "--apply", "--output=json"],
-            )?);
-            if passed(&steps) {
-                for (step, args) in [
-                    (
-                        Step::Check,
-                        ["check", "--apply", "--output=json"].as_slice(),
-                    ),
-                    (Step::Test, ["test", "--output=json"].as_slice()),
-                ] {
-                    let cold = self.dx(repo, workspace, step, args)?;
-                    steps.push(if cold.passed {
-                        let warm = self.dx(repo, workspace, step, args)?;
-                        StepResult {
-                            passed: warm.passed,
-                            warm_ms: Some(warm.cold_ms),
-                            failure: warm.failure,
-                            ..cold
-                        }
-                    } else {
-                        cold
-                    });
-                }
+            if self.add_user_steps(repo, workspace, &mut steps)? {
+                save(&steps)?;
+                steps.push(self.generate(repo, workspace, Step::Generate, &Rule::Events)?);
             }
-            fetched = self.fetched(workspace);
+            save(&steps)?;
+            if passed(&steps) {
+                self.use_dx(repo, workspace, &mut steps, save)?;
+            }
+            let counted = self.fetched(workspace);
             drop(run_checked(
                 self.command("bazel", workspace).arg("shutdown"),
                 DEFAULT_TIMEOUT,
             ));
+            counted?
+        } else {
+            None
+        };
+        Ok(repo_result(repo, steps, fetched, true))
+    }
+
+    fn use_dx(
+        &self,
+        repo: &Repo,
+        workspace: &Workspace,
+        steps: &mut Vec<StepResult>,
+        save: &Save<'_>,
+    ) -> Result<(), String> {
+        let own = self.own_files(workspace)?;
+        let expected = repo.expect_findings.is_some();
+        let known = if expected {
+            steps.push(self.dx(
+                repo,
+                workspace,
+                Step::Baseline,
+                &["check", "--output=json", "--max-findings=0"],
+                &Rule::Baseline,
+            )?);
+            save(steps)?;
+            self.events(repo, Step::Baseline)?
+                .iter()
+                .filter(|event| event.name == "diagnostic")
+                .map(Event::finding)
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+        let findings = Rule::Findings {
+            workspace,
+            own,
+            known,
+            expected,
+        };
+        for (step, args, rule) in [
+            (
+                Step::Check,
+                ["check", "--apply", "--output=json", "--max-findings=0"].as_slice(),
+                &findings,
+            ),
+            (
+                Step::Build,
+                ["build", "--output=json"].as_slice(),
+                &Rule::Events,
+            ),
+            (
+                Step::Test,
+                ["test", "--output=json"].as_slice(),
+                &Rule::Events,
+            ),
+        ] {
+            let mut cold = self.dx(repo, workspace, step, args, rule)?;
+            if step == Step::Build && cold.passed {
+                cold.failure = self.nothing_built(repo, workspace)?;
+                cold.passed = cold.failure.is_none();
+            }
+            steps.push(cold.clone());
+            save(steps)?;
+            if cold.passed {
+                let warm = self.dx(repo, workspace, step, args, rule)?;
+                let _cold = steps.pop();
+                steps.push(StepResult {
+                    passed: warm.passed,
+                    warm_ms: Some(warm.cold_ms),
+                    failure: warm.failure,
+                    ..cold
+                });
+                save(steps)?;
+            }
         }
-        Ok(RepoResult {
-            name: repo.name().to_owned(),
-            url: repo.url.clone(),
-            commit: repo.commit.clone(),
-            languages: repo.languages.clone(),
-            passed: passed(&steps),
-            first_failing_step: steps.iter().find(|step| !step.passed).map(|step| step.step),
-            steps,
-            fetched,
-        })
+        Ok(())
+    }
+
+    fn nothing_built(&self, repo: &Repo, workspace: &Workspace) -> Result<Option<String>, String> {
+        let mut query = self.command("bazel", workspace);
+        let _configured: &mut Command = query.args([
+            "query",
+            "--noshow_progress",
+            r"kind(rule, //...) except attr(tags, '\bmanual\b', //...)",
+        ]);
+        let listed = match run_checked(&mut query, DEFAULT_TIMEOUT) {
+            Ok(output) => output.stdout_text(),
+            Err(error) => return Ok(Some(format!("cannot list the targets: {error}"))),
+        };
+        let skipped: BTreeSet<String> = self
+            .events(repo, Step::Build)?
+            .into_iter()
+            .filter(|event| event.code.as_deref() == Some("targets_skipped"))
+            .flat_map(|event| event.labels)
+            .collect();
+        Ok(listed
+            .lines()
+            .all(|label| skipped.contains(label))
+            .then(|| "dx build has no target to build".to_owned()))
     }
 
     fn command(&self, program: impl AsRef<OsStr>, workspace: &Workspace) -> Command {
@@ -402,6 +635,7 @@ impl Runner {
     fn clone_repo(&self, repo: &Repo, workspace: &Workspace) -> Result<StepResult, String> {
         self.step(
             repo,
+            workspace,
             Step::Clone,
             [
                 ["init", "--quiet"].as_slice(),
@@ -413,7 +647,76 @@ impl Runner {
                 let _configured: &mut Command = command.args(args);
                 command
             }),
+            &Rule::ExitCode,
         )
+    }
+
+    fn add_user_steps(
+        &self,
+        repo: &Repo,
+        workspace: &Workspace,
+        steps: &mut Vec<StepResult>,
+    ) -> Result<bool, String> {
+        if repo.user_steps.is_empty() {
+            return Ok(true);
+        }
+        let rule = Rule::UserSteps(&repo.user_steps);
+        steps.push(self.generate(repo, workspace, Step::UserSteps, &rule)?);
+        let events = self.events(repo, Step::UserSteps)?;
+        let asked = |step: &UserStep| events.iter().any(|event| event.asks_for(step));
+        if !repo.user_steps.iter().all(asked) {
+            return Ok(false);
+        }
+        for step in &repo.user_steps {
+            add_line(&workspace.repo().join(&step.path), &step.line)?;
+        }
+        Ok(true)
+    }
+
+    fn generate(
+        &self,
+        repo: &Repo,
+        workspace: &Workspace,
+        step: Step,
+        rule: &Rule<'_>,
+    ) -> Result<StepResult, String> {
+        let args = ["generate", "--apply", "--output=json"];
+        let mut result = self.dx(repo, workspace, step, &args, rule)?;
+        if !result.passed {
+            for event in self
+                .events(repo, step)?
+                .iter()
+                .filter(|event| event.is_failure())
+            {
+                let kind = event.kind.as_ref().or(event.code.as_ref());
+                result
+                    .errors
+                    .entry(kind.unwrap_or(&event.name).clone())
+                    .or_default()
+                    .push(event.text());
+            }
+        }
+        Ok(result)
+    }
+
+    fn events(&self, repo: &Repo, step: Step) -> Result<Vec<Event>, String> {
+        let stdout = read(&self.log(repo, step).stdout)?;
+        Ok(parse_events(&stdout).filter_map(Result::ok).collect())
+    }
+
+    fn own_files(&self, workspace: &Workspace) -> Result<BTreeSet<String>, String> {
+        let list = |args: &[&str]| -> Result<BTreeSet<String>, String> {
+            let output = run_checked(self.command("git", workspace).args(args), DEFAULT_TIMEOUT)
+                .map_err(|error| format!("cannot list the files of the repository: {error}"))?;
+            Ok(output
+                .stdout_text()
+                .split_terminator('\0')
+                .map(str::to_owned)
+                .collect())
+        };
+        let committed = list(&["ls-tree", "-r", "--name-only", "-z", "HEAD"])?;
+        let written = list(&["diff", "--name-only", "--no-renames", "-z", "HEAD"])?;
+        Ok(committed.difference(&written).cloned().collect())
     }
 
     fn dx(
@@ -422,30 +725,37 @@ impl Runner {
         workspace: &Workspace,
         step: Step,
         args: &[&str],
+        rule: &Rule<'_>,
     ) -> Result<StepResult, String> {
         let mut command = self.command(&self.dx, workspace);
         let _configured: &mut Command = command.args(args);
-        self.step(repo, step, [command])
+        self.step(repo, workspace, step, [command], rule)
+    }
+
+    fn log(&self, repo: &Repo, step: Step) -> Log {
+        let dir = self.out.join("logs").join(repo.name());
+        Log {
+            stderr: dir.join(format!("{}.stderr", step.name())),
+            stdout: dir.join(format!("{}.stdout", step.name())),
+        }
     }
 
     fn step<const N: usize>(
         &self,
         repo: &Repo,
+        workspace: &Workspace,
         step: Step,
         commands: [Command; N],
+        rule: &Rule<'_>,
     ) -> Result<StepResult, String> {
-        let dir = self.out.join("logs").join(repo.name());
-        create_dir(&dir)?;
-        let log = Log {
-            stderr: dir.join(format!("{}.stderr", step.name())),
-            stdout: dir.join(format!("{}.stdout", step.name())),
-        };
+        create_dir(&self.out.join("logs").join(repo.name()))?;
+        let log = self.log(repo, step);
         write(&log.stderr, b"")?;
         write(&log.stdout, b"")?;
         let start = Instant::now();
         let mut failure = None;
         for mut command in commands {
-            failure = self.run_logged(&mut command, &log)?;
+            failure = self.run_logged(&mut command, &log, rule, workspace.deadline)?;
             if failure.is_some() {
                 break;
             }
@@ -456,10 +766,17 @@ impl Runner {
             cold_ms: elapsed(start),
             warm_ms: None,
             failure,
+            errors: BTreeMap::new(),
         })
     }
 
-    fn run_logged(&self, command: &mut Command, log: &Log) -> Result<Option<String>, String> {
+    fn run_logged(
+        &self,
+        command: &mut Command,
+        log: &Log,
+        rule: &Rule<'_>,
+        deadline: Instant,
+    ) -> Result<Option<String>, String> {
         let program = command.get_program().display().to_string();
         let _configured: &mut Command = command
             .stdin(Stdio::null())
@@ -469,22 +786,94 @@ impl Runner {
             Ok(tree) => tree,
             Err(error) => return Ok(Some(format!("cannot run {program}: {error}"))),
         };
-        let status = tree.wait_within(self.step_timeout);
+        let left = deadline.saturating_duration_since(Instant::now());
+        let status = tree.wait_within(left.min(self.step_timeout));
         tree.kill();
         match status {
-            Some(status) if status.success() => Ok(None),
-            Some(status) => Ok(Some(failure(
-                &read(&log.stdout)?,
-                &read(&log.stderr)?,
-                &status
-                    .code()
-                    .map_or_else(|| status.to_string(), |code| format!("exit code {code}")),
+            Some(status) => {
+                let stdout = read(&log.stdout)?;
+                if status.success() || rule.judges_red() {
+                    self.fault(rule, status, &stdout)
+                } else {
+                    Ok(Some(failure(&stdout, &read(&log.stderr)?, status)))
+                }
+            }
+            None if left < self.step_timeout => Ok(Some(format!(
+                "used up the {} that the repository has for all steps",
+                format_duration(&self.repo_timeout)
             ))),
             None => Ok(Some(format!(
                 "timed out after {}",
                 format_duration(&self.step_timeout)
             ))),
         }
+    }
+
+    fn fault(
+        &self,
+        rule: &Rule<'_>,
+        status: ExitStatus,
+        stdout: &str,
+    ) -> Result<Option<String>, String> {
+        if matches!(rule, Rule::ExitCode) {
+            return Ok(None);
+        }
+        let events = match parse_events(stdout).collect::<serde_json::Result<Vec<_>>>() {
+            Ok(events) => events,
+            Err(error) => {
+                return Ok(Some(format!("an event is unreadable ({status}): {error}")));
+            }
+        };
+        if let Rule::UserSteps(steps) = rule {
+            return Ok(other_than_asked(steps, &events, status));
+        }
+        if let Some(broken) = broken(&events, status) {
+            return Ok(Some(broken));
+        }
+        if matches!(rule, Rule::Events) {
+            return Ok(None);
+        }
+        if let Some(incomplete) = incomplete(&events) {
+            return Ok(Some(incomplete));
+        }
+        let Rule::Findings {
+            workspace,
+            own,
+            known,
+            expected,
+        } = rule
+        else {
+            return Ok((!matches!(status.code(), Some(0i32 | 1i32)))
+                .then(|| format!("findings do not explain the {status}")));
+        };
+        if let Some(refused) = refused(&events) {
+            return Ok(Some(refused));
+        }
+        let unchanged = self.own_files(workspace)?;
+        let foreign = events
+            .iter()
+            .filter(|event| event.name == "diagnostic")
+            .find(|event| {
+                event.path.as_ref().map_or_else(
+                    || !status.success(),
+                    |path| {
+                        !own.contains(path)
+                            || !(unchanged.contains(path) || known.contains(&event.finding()))
+                    },
+                )
+            });
+        if let Some(finding) = foreign {
+            let path = finding.path.as_deref().unwrap_or("no file");
+            return Ok(Some(format!(
+                "a finding is not from the repository's own text ({path}): {}",
+                finding.text()
+            )));
+        }
+        Ok(if status.success() {
+            expected.then(|| "the check has no findings; remove expect_findings".to_owned())
+        } else {
+            unexplained(&events, status)
+        })
     }
 
     fn use_checkout(&self, workspace: &Workspace) -> Result<(), String> {
@@ -497,21 +886,47 @@ impl Runner {
         )
     }
 
-    fn fetched(&self, workspace: &Workspace) -> Option<Fetched> {
+    fn fetched(&self, workspace: &Workspace) -> Result<Option<Fetched>, String> {
         let mut command = self.command("bazel", workspace);
         let _configured: &mut Command = command.args(["info", "output_base", "repository_cache"]);
-        let info = run_checked(&mut command, DEFAULT_TIMEOUT)
-            .ok()?
-            .stdout_text();
+        let Ok(output) = run_checked(&mut command, DEFAULT_TIMEOUT) else {
+            return Ok(None);
+        };
+        let info = output.stdout_text();
         let dir = |key: &str| {
             info.lines()
                 .find_map(|line| line.strip_prefix(key)?.strip_prefix(": "))
                 .map(PathBuf::from)
         };
-        Some(Fetched {
-            external_repos: count_repos(&dir("output_base")?.join("external")),
-            downloaded_bytes: size_of_tree(&dir("repository_cache")?.join("content_addressable")),
-        })
+        let (Some(output_base), Some(repository_cache)) =
+            (dir("output_base"), dir("repository_cache"))
+        else {
+            return Ok(None);
+        };
+        Ok(Some(Fetched {
+            external_repos: count_repos(&output_base.join("external"))?,
+            downloaded_bytes: size_of_tree(&repository_cache.join("content_addressable")),
+        }))
+    }
+}
+
+fn repo_result(
+    repo: &Repo,
+    steps: Vec<StepResult>,
+    fetched: Option<Fetched>,
+    finished: bool,
+) -> RepoResult {
+    RepoResult {
+        name: repo.name().to_owned(),
+        url: repo.url.clone(),
+        commit: repo.commit.clone(),
+        languages: repo.languages.clone(),
+        finished,
+        passed: finished && passed(&steps),
+        expect_findings: repo.expect_findings.clone(),
+        first_failing_step: steps.iter().find(|step| !step.passed).map(|step| step.step),
+        steps,
+        fetched,
     }
 }
 
@@ -523,23 +938,136 @@ fn elapsed(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-fn failure(stdout: &str, stderr: &str, status: &str) -> String {
-    let events: Vec<Event> = stdout
+fn parse_events(stdout: &str) -> impl Iterator<Item = serde_json::Result<Event>> {
+    stdout
         .lines()
-        .filter_map(|line| serde_json::from_str(line).ok())
-        .collect();
+        .filter(|line| !line.trim().is_empty())
+        .map(serde_json::from_str)
+}
+
+fn cut_off(events: &[Event], status: ExitStatus) -> Option<String> {
+    let Some(finished) = events
+        .last()
+        .filter(|event| event.name == "command_finished")
+    else {
+        return Some(format!("the events end before command_finished ({status})"));
+    };
+    (finished.exit_code != status.code())
+        .then(|| format!("command_finished does not match the {status}"))
+}
+
+fn unwired(events: &[Event]) -> Option<String> {
     events
         .iter()
-        .find(|event| event.kind == "error")
+        .find(|event| event.code.as_deref() == Some("wiring_failed"))
+        .map(Event::text)
+}
+
+fn broken(events: &[Event], status: ExitStatus) -> Option<String> {
+    if let Some(event) = events.iter().find(|event| event.is_failure()) {
+        return Some(event.text());
+    }
+    if let Some(cut) = cut_off(events, status) {
+        return Some(cut);
+    }
+    if let Some(unwired) = unwired(events) {
+        return Some(unwired);
+    }
+    if events
+        .iter()
+        .any(|event| event.results_complete == Some(false))
+    {
+        return Some("the results are incomplete".to_owned());
+    }
+    if let Some(cut) = events
+        .iter()
+        .find(|event| event.code.as_deref() == Some("findings_truncated"))
+    {
+        return Some(cut.text());
+    }
+    None
+}
+
+fn other_than_asked(steps: &[UserStep], events: &[Event], status: ExitStatus) -> Option<String> {
+    let other = events
+        .iter()
+        .filter(|event| event.is_failure())
+        .find(|event| !steps.iter().any(|step| event.asks_for(step)))
+        .map(Event::text)
+        .or_else(|| cut_off(events, status))
+        .or_else(|| unwired(events));
+    let Some(step) = steps
+        .iter()
+        .find(|step| !events.iter().any(|event| event.asks_for(step)))
+    else {
+        return other;
+    };
+    let missing = format!(
+        "dx does not ask for the user step \"{}\" in {}",
+        step.line, step.path
+    );
+    Some(other.map_or_else(|| missing.clone(), |cause| format!("{missing}; {cause}")))
+}
+
+fn incomplete(events: &[Event]) -> Option<String> {
+    events
+        .iter()
+        .filter(|event| matches!(event.name.as_str(), "phase_finished" | "command_finished"))
+        .any(|event| event.results_complete != Some(true))
+        .then(|| "the results do not say that they are complete".to_owned())
+}
+
+fn refused(events: &[Event]) -> Option<String> {
+    let refused = events
+        .iter()
+        .find(|event| event.effect.as_deref() == Some("refused"))?;
+    Some(format!(
+        "dx did not write a fix to {}: {}",
+        refused.path.as_deref().unwrap_or("a file"),
+        refused.reason.as_deref().unwrap_or("no reason")
+    ))
+}
+
+fn unexplained(events: &[Event], status: ExitStatus) -> Option<String> {
+    if status.code() != Some(1i32) {
+        return Some(format!("findings do not explain the {status}"));
+    }
+    let mut red = events
+        .iter()
+        .filter(|event| event.name == "phase_finished" && event.exit_code != Some(0i32))
+        .peekable();
+    if red.peek().is_none() {
+        return Some("the check fails, but none of its phases does".to_owned());
+    }
+    red.find(|phase| {
+        let name = phase.phase.as_deref().unwrap_or_default();
+        name.rsplit('/').next() == Some("generate")
+            || phase.exit_code != Some(1i32)
+            || !events.iter().any(|event| {
+                event.name == "diagnostic"
+                    && matches!(event.severity.as_str(), "warning" | "error")
+                    && event.correlation == phase.correlation
+            })
+    })
+    .map(|phase| {
+        format!(
+            "findings do not explain why the phase {} fails",
+            phase.phase.as_deref().unwrap_or("without a name")
+        )
+    })
+}
+
+fn failure(stdout: &str, stderr: &str, status: ExitStatus) -> String {
+    let events: Vec<Event> = parse_events(stdout).filter_map(Result::ok).collect();
+    events
+        .iter()
+        .find(|event| event.is_failure())
         .or_else(|| {
             events
                 .iter()
-                .find(|event| event.kind == "diagnostic" && event.severity == "error")
+                .find(|event| event.name == "diagnostic" && event.severity == "error")
         })
-        .and_then(|event| {
-            let source = event.code.as_ref().or(event.tool.as_ref())?;
-            Some(format!("{source}: {}", event.message.as_ref()?))
-        })
+        .map(Event::text)
         .or_else(|| {
             let (cause, _hint) = stderr.rsplit_once("\nnext: ").unwrap_or((stderr, ""));
             cause
@@ -548,17 +1076,29 @@ fn failure(stdout: &str, stderr: &str, status: &str) -> String {
                 .or_else(|| cause.lines().rfind(|line| !line.trim().is_empty()))
                 .map(str::to_owned)
         })
-        .unwrap_or_else(|| status.to_owned())
+        .unwrap_or_else(|| {
+            status
+                .code()
+                .map_or_else(|| status.to_string(), |code| format!("exit code {code}"))
+        })
 }
 
-fn count_repos(external: &Path) -> u64 {
-    let repos = fs::read_dir(external)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_file()))
-        .count();
-    u64::try_from(repos).unwrap_or(u64::MAX)
+#[inline]
+pub fn count_repos(external: &Path) -> Result<u64, String> {
+    let unreadable = |error: io::Error| format!("read {}: {error}", external.display());
+    let entries = match fs::read_dir(external) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(unreadable(error)),
+    };
+    let mut repos = 0u64;
+    for entry in entries {
+        let kind = entry
+            .and_then(|found| found.file_type())
+            .map_err(unreadable)?;
+        repos = repos.saturating_add(u64::from(!kind.is_file()));
+    }
+    Ok(repos)
 }
 
 fn size_of_tree(dir: &Path) -> u64 {
@@ -589,6 +1129,15 @@ fn read(path: &Path) -> Result<String, String> {
     fs::read(path)
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .map_err(|error| format!("read {}: {error}", path.display()))
+}
+
+fn add_line(path: &Path, line: &str) -> Result<(), String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("read {}: {error}", path.display())),
+    };
+    write(path, format!("{line}\n\n{text}").as_bytes())
 }
 
 fn append(path: &Path) -> Result<File, String> {

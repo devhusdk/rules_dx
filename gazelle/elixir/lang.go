@@ -1,8 +1,8 @@
 package elixir
 
 import (
+	"cmp"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -16,9 +16,9 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "add an elixir_app that defines that module, a # gazelle:resolve elixir mapping on the module or a prefix of it (for example # gazelle:resolve elixir Jason @jason//:erlang_app)"
+const UnresolvedHint = "add an elixir_app that defines that module, a # gazelle:resolve elixir mapping on the module or a prefix of it (for example # gazelle:resolve elixir Jason @hex//jason)"
 
-const unnamedHint = "name the handwritten elixir_app, for example name = \"erlang_app\", so dx generate can merge into it"
+const unnamedHint = "name the handwritten elixir_app, for example after its application, so dx generate can merge into it"
 
 func ruleKind() rule.KindInfo {
 	return rule.KindInfo{
@@ -70,14 +70,8 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return l.SingleLang.Imports(c, r, f)
 }
 
-func inMixOutput(c *config.Config, rel string) bool {
-	return common.InsideProject(rel, []string{"deps", "_build"}, func(dir string) bool {
-		return common.IsFile(c, path.Join(dir, MixFile))
-	})
-}
-
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	if inMixOutput(args.Config, args.Rel) {
+	if common.InMixOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
 	if !slices.Contains(args.RegularFiles, MixFile) {
@@ -103,6 +97,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if err != nil {
 		return fail("%v", err)
 	}
+	lib, tests = common.Placeable(args, kinds, lib), common.Placeable(args, kinds, tests)
 	if len(lib) == 0 && len(tests) == 0 {
 		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
 	}
@@ -133,9 +128,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				if r.Name() == "" {
 					return fail("unnamed elixir_app; %s", unnamedHint)
 				}
-				if r.AttrString("app_name") == mix.App {
-					name = r.Name()
-				}
 			case TestKind:
 				existingTests = append(existingTests, r)
 			}
@@ -144,9 +136,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			testName = existingTests[0].Name()
 		}
 	}
+	names := common.FileOwners(args, kinds).AppTargets(args.File, AppKind, mix.App, name, lib, func(r *rule.Rule) string {
+		return cmp.Or(r.AttrString("app_name"), r.Name())
+	})
 	var claimants []common.Claimant
 	if len(lib) > 0 {
-		claimants = append(claimants, common.Claimant{Name: name, Source: args.Rel, Kind: AppKind})
+		for _, app := range names {
+			claimants = append(claimants, common.Claimant{Name: app, Source: args.Rel, Kind: AppKind})
+		}
 	}
 	if len(tests) > 0 {
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
@@ -160,18 +157,22 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
-		r := rule.NewRule(AppKind, name)
-		r.SetAttr("srcs", lib)
-		r.SetAttr("app_name", mix.App)
-		if mix.Version != "" {
-			r.SetAttr("app_version", mix.Version)
+		for _, app := range names {
+			r := rule.NewRule(AppKind, app)
+			r.SetAttr("srcs", lib)
+			if app != mix.App {
+				r.SetAttr("app_name", mix.App)
+			}
+			if mix.Version != "" {
+				r.SetAttr("app_version", mix.Version)
+			}
+			if mix.Mod != "" {
+				r.SetAttr("app_module", mix.Mod)
+			}
+			common.MarkFixtureTestonly(args, r)
+			result.Gen = append(result.Gen, r)
+			result.Imports = append(result.Imports, common.WrapImportSet(imports))
 		}
-		if mix.Mod != "" {
-			r.SetAttr("app_module", mix.Mod)
-		}
-		common.MarkFixtureTestonly(args, r)
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
 	if len(tests) > 0 {
 		imports, externalErr := external(args.Dir, tests)
@@ -180,7 +181,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		r := rule.NewRule(TestKind, testName)
 		r.SetAttr("srcs", tests)
-		r.SetAttr("size", "small")
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
@@ -226,4 +226,7 @@ func external(root string, files []string) ([]string, error) {
 	return out, nil
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterDefaultSources(AppKind, IsLibSource)
+}

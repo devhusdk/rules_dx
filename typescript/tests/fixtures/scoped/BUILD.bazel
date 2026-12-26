@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 
 package(
@@ -12,7 +12,6 @@ typescript_library(
     name = "good",
     testonly = True,
     srcs = ["good.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
 )
@@ -21,18 +20,14 @@ typescript_library(
     name = "clean",
     testonly = True,
     srcs = ["clean.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
 )
 
 rust_test(
     name = "scoped_boundary_test",
-    size = "small",
     testonly = True,
     srcs = ["scoped_boundary_test.rs"],
-    crate_name = "scoped_boundary_test",
-    crate_root = "scoped_boundary_test.rs",
     data = [
         "bad.ts",
         "clean.ts",
@@ -67,7 +62,6 @@ typescript_library(
     name = "bad",
     testonly = True,
     srcs = ["bad.ts"],
-    declaration = True,
     tags = ["manual"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
@@ -77,7 +71,6 @@ typescript_library(
     name = "mapped",
     testonly = True,
     srcs = ["mapped.ts"],
-    declaration = True,
     tags = ["manual"],
     transpiler = "tsc",
     tsconfig = "maps.tsconfig.json",
@@ -98,7 +91,4 @@ typescript_config(
     visibility = ["//visibility:public"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

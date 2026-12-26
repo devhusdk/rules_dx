@@ -320,6 +320,35 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_lock_is_an_error_and_a_broken_one_is_written_again() {
+        let (set, registry, archives) = (set(), registry(), Archives::default());
+        let lock = set.path().join("fixture.lock.json");
+        fs::create_dir_all(&lock).expect("folder");
+        for check in [true, false] {
+            let error = run(&spec(), &args(set.path(), check), &registry, &archives)
+                .expect_err("unreadable lock");
+            assert!(
+                error.to_string().starts_with("fixture.lock.json: "),
+                "{error}"
+            );
+        }
+        assert_eq!(registry.starts.get(), 0);
+        fs::remove_dir(&lock).expect("remove");
+        for broken in [b"{".as_slice(), b"caf\xe9"] {
+            fs::write(&lock, broken).expect("broken");
+            assert_eq!(
+                run(&spec(), &args(set.path(), true), &registry, &archives),
+                Ok(Outcome::Stale)
+            );
+            assert_eq!(
+                run(&spec(), &args(set.path(), false), &registry, &archives),
+                Ok(Outcome::Written)
+            );
+            assert_eq!(text(&lock), text(&dx_testing::env_file("GOLDEN")));
+        }
+    }
+
+    #[test]
     fn check_fails_on_a_changed_state_file() {
         let (set, registry, archives) = (set(), registry(), Archives::default());
         let _outcome =
@@ -1129,14 +1158,22 @@ mod tests {
     }
 
     #[test]
-    fn the_schema_accepts_swift_extra() {
-        let mut lock: serde_json::Value =
+    fn the_schema_accepts_each_extra() {
+        let golden: serde_json::Value =
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
-        lock["packages"][0]["extra"] = serde_json::json!({
-            "swift_products": {"A": ["A"]},
-            "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
-        });
-        assert_eq!(schema_errors(&lock), Vec::<String>::new());
+        for extra in [
+            serde_json::json!({"fpm_source_dir": "src"}),
+            serde_json::json!({
+                "swift_c_standard": null,
+                "swift_cxx_standard": "c++20",
+                "swift_products": {"A": ["A"]},
+                "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
+            }),
+        ] {
+            let mut lock = golden.clone();
+            lock["packages"][0]["extra"] = extra;
+            assert_eq!(schema_errors(&lock), Vec::<String>::new());
+        }
     }
 
     #[test]

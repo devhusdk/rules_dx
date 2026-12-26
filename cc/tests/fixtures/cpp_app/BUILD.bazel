@@ -1,10 +1,7 @@
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "markdown_library", "starlark_library")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
-
-exports_files(["fmt.BUILD.bazel"])
 
 genrule(
     name = "gtest_clang_tidy",
@@ -20,17 +17,15 @@ dx_tool_config(
     tool = "clang_tidy",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = ["README.md"],
-    starlark_srcs = [
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
         "BUILD.bazel",
         "fmt.BUILD.bazel",
     ],
-    tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["fmt.BUILD.bazel"],
 )

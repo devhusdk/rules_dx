@@ -1,4 +1,5 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 
 genrule(
     name = "gen",
@@ -6,7 +7,7 @@ genrule(
     cmd = "touch $@",
 )
 
-proto_library(
+protobuf_library(
     name = "b_proto",
     srcs = [
         "b.proto",
@@ -18,5 +19,11 @@ proto_library(
         "//options:options_proto",
     ],
     strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )

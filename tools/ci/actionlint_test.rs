@@ -197,6 +197,130 @@ mod tests {
         );
     }
 
+    fn stage_written_workflows() -> (dx_test_scratch::TempDir, Vec<String>) {
+        let staged = stage(&[]);
+        let root = staged.path();
+        fs::create_dir_all(root.join(WORKFLOWS)).expect("workflow directory");
+        let written = dx_adopt::plan_init_files("demo")
+            .expect("dx init plans its files")
+            .into_iter()
+            .filter(|file| Path::new(&file.path).starts_with(WORKFLOWS))
+            .map(|file| (file.path, file.content));
+        let examples = CALLERS.iter().map(|caller| {
+            let name = caller.replace('/', "-");
+            (
+                format!("{WORKFLOWS}/{name}"),
+                dx_testing::read_runfiles(caller),
+            )
+        });
+        let targets = written
+            .chain(examples)
+            .map(|(path, text)| {
+                fs::write(root.join(&path), text).expect("staged workflow");
+                path
+            })
+            .collect();
+        (staged, targets)
+    }
+
+    #[test]
+    fn zizmor_reports_nothing_in_the_workflows_dx_writes() {
+        let (staged, targets) = stage_written_workflows();
+        let run = Command::new(tool("DX_ZIZMOR"))
+            .current_dir(staged.path())
+            .args(["--format", "json", "--offline", "--no-progress"])
+            .args(["--no-config", "--persona", "pedantic", "--"])
+            .args(&targets)
+            .run_output()
+            .expect("zizmor runs");
+        let report: serde_json::Value =
+            serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+                panic!(
+                    "zizmor printed no JSON report ({error}):\n{}",
+                    String::from_utf8_lossy(&run.stderr)
+                )
+            });
+        let reported: Vec<(&str, &str)> = report
+            .as_array()
+            .expect("a list of findings")
+            .iter()
+            .map(|finding| {
+                (
+                    finding["ident"].as_str().expect("a rule"),
+                    finding["locations"][0]["symbolic"]["key"]["Local"]["verbatim_path"]
+                        .as_str()
+                        .expect("a path"),
+                )
+            })
+            .collect();
+        assert_eq!(reported, []);
+    }
+
+    #[test]
+    fn the_release_workflow_dx_writes_passes_every_secret_the_reusable_one_takes() {
+        let (_, caller) = starters()
+            .into_iter()
+            .find(|(path, _)| path == ".github/workflows/release.yml")
+            .expect("a release starter");
+        let caller = ci_workflow::parse("release.yml", &caller).expect("the starter parses");
+        let reusable = ci_workflow::document(".github/workflows/reusable-release.yml")
+            .expect("the reusable workflow parses");
+        let names = |secrets: &serde_json::Value| -> Vec<String> {
+            let mut names: Vec<String> = secrets
+                .as_object()
+                .expect("secrets by name")
+                .keys()
+                .cloned()
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(
+            names(&caller["jobs"]["release"]["secrets"]),
+            names(&reusable["on"]["workflow_call"]["secrets"])
+        );
+    }
+
+    #[test]
+    fn yamlfmt_leaves_the_yaml_files_dx_writes_as_they_are() {
+        let (staged, mut targets) = stage_written_workflows();
+        let gitlab = dx_adopt::plan_init_files_at(
+            staged.path(),
+            "demo",
+            Some(dx_adopt::CiProvider::Gitlab),
+            dx_adopt::scaffold::Deployments::Absent,
+        )
+        .expect("dx init plans its files")
+        .into_iter()
+        .find(|file| file.path == ".gitlab-ci.yml")
+        .expect("dx init plans the GitLab pipeline");
+        fs::write(staged.path().join(&gitlab.path), gitlab.content).expect("staged pipeline");
+        targets.push(gitlab.path);
+        let settings = dx_adopt::dependency_sets::PNPM_WORKSPACE;
+        fs::write(staged.path().join(settings), dx_adopt::PNPM_SETTINGS).expect("staged settings");
+        targets.push(settings.to_owned());
+        let files: Vec<&Path> = targets.iter().map(Path::new).collect();
+        let config = tool("DX_YAMLFMT_CONFIG");
+        let check = quality_commands::commands::yamlfmt_check(
+            &tool("DX_YAMLFMT"),
+            &files,
+            Some(&config),
+            true,
+        );
+        let (program, args) = check.argv.split_first().expect("yamlfmt command");
+        let run = Command::new(program)
+            .current_dir(staged.path())
+            .args(args)
+            .run_output()
+            .expect("yamlfmt runs");
+        assert!(
+            run.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        );
+    }
+
     #[test]
     fn the_invalid_fixture_reports_every_semantic_failure() {
         let files = fixture();

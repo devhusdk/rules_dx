@@ -8,7 +8,7 @@ load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_a
 load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
-visibility(["//core/quality", "//core/quality/testdata", "//erlang/tests/fixtures/negative", "//ocaml/tests", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//apple/private/...", "//core/quality", "//core/quality/testdata", "//cuda/private", "//erlang/tests/fixtures/negative", "//go/private/quality", "//ocaml/tests", "//qt/private", "//qt/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 _QML_CONTEXT_EXTENSIONS = ["qml", "qmltypes", "js", "mjs"]
 
@@ -78,16 +78,23 @@ TOOLS = {
 SHARD_SPECS = {
     "real_cc_lint": {
         "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
-        "requires": [clang_syntax_aspect, _qml_context_aspect],
+        "tool_requires": {
+            "clang_tidy": [clang_syntax_aspect],
+            "qmllint": [_qml_context_aspect],
+        },
     },
     "real_cc_typecheck": {
         "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
         "replayed_mnemonics": CLANG_SYNTAX_MNEMONICS,
-        "requires": [clang_syntax_aspect, nvcc_syntax_aspect, _qml_context_aspect],
+        "tool_requires": {
+            "clang_syntax": [clang_syntax_aspect],
+            "nvcc_syntax": [nvcc_syntax_aspect],
+            "qmllint": [_qml_context_aspect],
+        },
     },
 }
 
-_NO_COMPILE = "the target has no C or C++ compile command"
+_NO_COMPILE = "the target has no C or C++ compile command; put them in a cc_library, which a Go target lists in cdeps, to check them"
 
 def _clang_info(target, what):
     if ClangSyntaxInfo not in target:
@@ -105,7 +112,7 @@ def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
     staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
     logs = staged_tidy_diagnostics(info, staged, shared.path_to_file)
     if not logs:
-        return without(resolved, "clang_tidy")
+        return without(resolved, "clang_tidy", "no source of the target runs clang_tidy; set lint = [\"+clang_tidy\"] for the language of the sources, such as objc, in a dx.tools tag to check them")
     return real_context(upstream = logs, late_inputs = logs)
 
 def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
@@ -121,10 +128,12 @@ def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
         stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/driver", info.driver)
     return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
-def _nvcc_syntax_hook(target, _ctx, _resolved, _capability, what, _shared):
+def _nvcc_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
     if NvccSyntaxInfo not in target:
         fail(what + ": nvcc_syntax needs a cuda_library or cuda_objects target with a CudaCompile action (a header-only library has none)")
     info = target[NvccSyntaxInfo]
+    if info.skipped:
+        return without(resolved, "nvcc_syntax", info.skipped)
     tool_files = []
     inputs = []
     for i in range(len(info.diagnostics)):

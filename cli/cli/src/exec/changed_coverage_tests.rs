@@ -126,7 +126,7 @@ fn gate(
         "eligible_lines": eligible,
         "uncovered": [],
         "uninstrumented": [],
-        "result": result,
+        "status": result,
         "dx_version": dx_adopt::DX_VERSION,
     })
 }
@@ -478,7 +478,7 @@ fn check_coverage_phase_applies_the_configured_minimum() {
     let phase = check
         .umbrella_request()
         .expect("umbrella")
-        .coverage
+        .tests
         .expect("coverage phase");
     let runner = harness_101.runner();
     let (mut out, mut err) = (Vec::new(), Vec::new());

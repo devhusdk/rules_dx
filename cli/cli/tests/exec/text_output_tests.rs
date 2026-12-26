@@ -247,7 +247,7 @@ fn disk_full_text_and_json_agree_on_host_cause_and_exit_36() {
     let events = json_events(&out);
     let errors: Vec<_> = events_of_kind(&events, "error")
         .into_iter()
-        .map(|error| (&error["code"], &error["cause"], &error["status"]))
+        .map(|error| (&error["code"], &error["cause"], &error["exit_code"]))
         .collect();
     assert_eq!(
         errors,
@@ -297,7 +297,7 @@ fn disk_full_from_a_query_text_and_json_agree_on_host_cause_and_exit_36() {
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], serde_json::json!("disk_full"));
     assert_eq!(errors[0]["cause"], serde_json::json!("host"));
-    assert_eq!(errors[0]["status"], serde_json::json!(36i32));
+    assert_eq!(errors[0]["exit_code"], serde_json::json!(36i32));
     assert_eq!(finished_code(&out), 36);
 }
 

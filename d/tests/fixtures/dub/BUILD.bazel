@@ -1,6 +1,18 @@
-exports_files(
-    ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
+load("//core:defs.bzl", "json_library", "starlark_library")
+
+exports_files([
+    "dub.lock.json",
+    "dub.selections.json",
+])
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )
 
-exports_files(["dub.lock.json"])
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["dub.json"],
+)

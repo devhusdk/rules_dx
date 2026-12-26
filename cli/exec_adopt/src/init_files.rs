@@ -1,7 +1,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use dx_adopt::scaffold::ScaffoldFile;
+use dx_adopt::scaffold::{Deployments, ScaffoldFile};
 use dx_adopt::{AdoptError, Applied, FileKind, Ownership, UserPatches};
 use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
@@ -130,7 +130,7 @@ pub(super) fn plan(
     fresh: bool,
     agents: &[Agent],
 ) -> Result<Vec<InitFile>, AdoptError> {
-    plan_for(root, module, fresh, agents, None)
+    plan_for(root, module, fresh, agents, None, Deployments::Absent)
 }
 
 pub(super) fn plan_for(
@@ -139,13 +139,14 @@ pub(super) fn plan_for(
     fresh: bool,
     agents: &[Agent],
     ci: Option<Ci>,
+    deployments: Deployments,
 ) -> Result<Vec<InitFile>, AdoptError> {
     let selected: Vec<&str> = agents
         .iter()
         .flat_map(|agent| agent_paths(*agent).iter().copied())
         .collect();
     let wanted = |path: &str| selected.contains(&path) || root.join(path).exists();
-    let mut scaffold = dx_adopt::plan_init_files_at(root, module, ci.map(provider))?;
+    let mut scaffold = dx_adopt::plan_init_files_at(root, module, ci.map(provider), deployments)?;
     if fresh {
         scaffold.insert(0, dx_adopt::fresh_module_file(module));
     }
@@ -261,8 +262,8 @@ pub(super) fn sync_generated(
     })
 }
 
-pub(super) fn check_module_version(root: &Path) -> Result<(), DxError> {
-    match dx_adopt::module_rules_dx_version(root) {
+pub(super) fn check_module_version(root: &Path, prefix: &str) -> Result<(), DxError> {
+    match dx_adopt::module_rules_dx_version(root).map_err(|error| from_adopt(prefix, &error))? {
         Some(pinned)
             if !dx_adopt::version_pin_matches_module(&pinned, dx_adopt::MODULE_VERSION) =>
         {
@@ -282,7 +283,8 @@ fn check_pin(root: &Path, prefix: &str) -> Result<(), DxError> {
             prefix,
             &AdoptError::InvalidVersionPin { version: pin },
         )),
-        _ => Ok(()),
+        Ok(_) | Err(AdoptError::MissingVersionPin { .. }) => Ok(()),
+        Err(error) => Err(from_adopt(prefix, &error)),
     }
 }
 
@@ -329,7 +331,7 @@ pub(super) fn apply(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    check_module_version(root)?;
+    check_module_version(root, prefix)?;
     let has = |wanted: fn(&Kind) -> bool| files.iter().any(|file| wanted(&file.kind));
     let module = match mode {
         Mode::Create(module) => module,
@@ -731,7 +733,7 @@ mod tests {
             }
             let expected = file.ownership().header(&file.path, None).expect(&file.path);
             assert_eq!(
-                file.content.lines().next(),
+                file.content.lines().find(|line| *line != "---"),
                 Some(expected.as_str()),
                 "{}",
                 file.path
@@ -779,7 +781,6 @@ mod tests {
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 0i32, "{err}");
         let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci");
-        assert!(ci.starts_with("# dx: yours, except the rules_dx pin\n"));
 
         let other = dx_test_scratch::tempdir("dx-init-headers-hand-");
         let root_2 = other.path();
@@ -787,8 +788,9 @@ mod tests {
         fs::write(root_2.join(".editorconfig"), "root = true\n").expect("editorconfig");
         fs::write(root_2.join(".gitignore"), "target/\n").expect("gitignore");
         fs::create_dir_all(root_2.join(".github/workflows")).expect("workflows");
-        let mut hand = ci.lines().skip(1).collect::<Vec<_>>().join("\n");
-        hand.push('\n');
+        let header = "# dx: yours, except the rules_dx pin\n";
+        let hand = ci.replacen(header, "", 1);
+        assert_ne!(hand, ci);
         fs::write(root_2.join(".github/workflows/ci.yml"), &hand).expect("ci");
         let (code_2, _out_2, err_2) = run(&invocation(&["init", "--apply"]), root_2);
         assert_eq!(code_2, 0i32, "{err_2}");
@@ -838,12 +840,26 @@ mod tests {
             "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"app\")\n",
         )
         .expect("build");
+        fs::write(
+            root.join("security.toml"),
+            "#:schema ./.dx/schema/security.schema.json\n",
+        )
+        .expect("security");
         let rows = doc_rows();
-        let mut files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
-        let gitlab =
-            plan_for(root, "my_project", true, &Agent::ALL, Some(Ci::Gitlab)).expect("gitlab plan");
-        for file in gitlab {
-            if !files.iter().any(|planned| planned.path == file.path) {
+        let planned = |ci| {
+            plan_for(
+                root,
+                "my_project",
+                true,
+                &Agent::ALL,
+                ci,
+                super::Deployments::InBuildFiles,
+            )
+            .expect("plan")
+        };
+        let mut files = planned(None);
+        for file in planned(Some(Ci::Gitlab)) {
+            if !files.iter().any(|known| known.path == file.path) {
                 files.push(file);
             }
         }

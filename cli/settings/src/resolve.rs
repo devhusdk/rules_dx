@@ -1,4 +1,4 @@
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 
 use dx_error::{DxError, Location};
 use dx_module_bazel::MODULE_BAZEL;
@@ -146,7 +146,6 @@ pub(crate) fn resolve(tags: &[Tag]) -> Result<Settings, DxError> {
     let skipped = skipped_tools(settings)?;
     let known = language_ids();
     let mut named: BTreeMap<&str, &Location> = BTreeMap::new();
-    let mut disabled = BTreeSet::new();
     let mut families: BTreeMap<String, FamilySelection> = DEFAULTS
         .iter()
         .map(|row| {
@@ -173,12 +172,7 @@ pub(crate) fn resolve(tags: &[Tag]) -> Result<Settings, DxError> {
             )));
         }
         let tools = select(language, tag).map_err(|message| fail(&message))?;
-        if tag.flag("disabled") {
-            let _default = families.remove(language);
-            let _new = disabled.insert(language.to_owned());
-        } else {
-            let _default = families.insert(language.to_owned(), tools);
-        }
+        let _default = families.insert(language.to_owned(), tools);
     }
     for family in families.values_mut() {
         for tools in [&mut family.format, &mut family.lint, &mut family.typecheck] {
@@ -204,7 +198,6 @@ pub(crate) fn resolve(tags: &[Tag]) -> Result<Settings, DxError> {
             min: percent("coverage_min"),
             min_changed_lines: percent("coverage_min_changed_lines"),
         },
-        disabled,
         families,
         generate_targets: items("generate_targets"),
         named: named.into_keys().map(str::to_owned).collect(),

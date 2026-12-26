@@ -9,6 +9,10 @@ name = "dx_lock"
 path = "src/lib.rs"
 
 [[bin]]
+name = "lock_check"
+path = "src/main.rs"
+
+[[bin]]
 name = "fixture_resolver"
 path = "tests/fixture_resolver.rs"
 

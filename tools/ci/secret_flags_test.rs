@@ -406,7 +406,7 @@ mod tests {
             let rc = fs::read_to_string(nested.join("remote.bazelrc")).ok();
             let expected = url.map(|remote| {
                 format!(
-                    "common --remote_cache={remote}\ncommon --credential_helper=remote.buildbuddy.io={}\n",
+                    "common --remote_cache={remote}\ncommon --credential_helper=remote.buildbuddy.io={}\ncommon --remote_upload_local_results\n",
                     helper_path(&written)
                 )
             });

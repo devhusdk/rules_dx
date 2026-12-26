@@ -1,16 +1,20 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//javascript:defs.bzl", "javascript_library", "javascript_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
 load(":dev_hub_tests.bzl", "dev_hub_tests")
-load(":launcher_tests.bzl", "native_js_binary", "windows_launcher_tests")
+load(":launcher_tests.bzl", "native_js_binary", "source_launcher_toolchains", "windows_launcher_tests")
 load(":libc_tests.bzl", "libc_select_tests")
 load(":platform_store_tests.bzl", "platform_store_tests")
 load(":runfiles_tests.bzl", "js_runfiles_probe")
+
+# gazelle:exclude fixtures
 
 package(default_visibility = ["//visibility:private"])
 
@@ -19,6 +23,27 @@ javascript_wrapper_contract_tests(name = "wrapper_contract_tests")
 dev_hub_tests(
     name = "dev_hub_test",
     size = "small",
+)
+
+javascript_library(
+    name = "with_jsonc",
+    srcs = [
+        "fixtures/jsonc/settings.js",
+        "fixtures/jsonc/settings.jsonc",
+    ],
+    schemas = ["//core/quality/testdata:schema_check/schema.json"],
+    visibility = ["//core/quality/tests:__pkg__"],
+)
+
+javascript_binary(
+    name = "with_jsonc_bin",
+    srcs = [
+        "fixtures/jsonc/settings.js",
+        "fixtures/jsonc/settings.jsonc",
+    ],
+    main = "fixtures/jsonc/settings.js",
+    schemas = ["//core/quality/testdata:schema_check/schema.json"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 libc_select_tests(
@@ -39,9 +64,32 @@ ide_acquisition_test(
     version_args = ["--version"],
 )
 
+copy_file(
+    name = "shipped_eslint_config",
+    src = "//core/quality/configs/eslint:config.mjs",
+    out = "shipped_eslint/config.mjs",
+)
+
+copy_file(
+    name = "shipped_eslint_excluded",
+    src = "//core/quality/configs/eslint:excluded.txt",
+    out = "shipped_eslint/excluded.txt",
+)
+
+javascript_test(
+    name = "eslint_excluded_test",
+    data = [
+        ":shipped_eslint_config",
+        ":shipped_eslint_excluded",
+        "//javascript/private/quality/bin:eslint_mjs",
+        "//javascript/private/quality/bin:eslint_packages",
+    ],
+    main = "eslint_excluded_test.mjs",
+    runner = "node",
+)
+
 javascript_test(
     name = "eslint_packages_test",
-    size = "small",
     data = [
         "//javascript/private/quality/bin:eslint_mjs",
         "//javascript/private/quality/bin:eslint_packages",
@@ -52,7 +100,6 @@ javascript_test(
 
 javascript_test(
     name = "graphql_eslint_config_test",
-    size = "small",
     data = ["//javascript/private/quality/bin:graphql_eslint_mjs"],
     main = "graphql_eslint_config_test.mjs",
     runner = "node",
@@ -60,7 +107,6 @@ javascript_test(
 
 javascript_test(
     name = "mdx_tsc_test",
-    size = "small",
     data = [
         "//javascript/private/quality:node_modules/@mdx-js/language-service",
         "//javascript/private/quality:node_modules/@mdx-js/mdx",
@@ -76,7 +122,6 @@ javascript_test(
 
 javascript_test(
     name = "stylelint_packages_test",
-    size = "small",
     data = [
         "//javascript/private/quality/bin:stylelint_mjs",
         "//javascript/private/quality/bin:stylelint_packages",
@@ -89,9 +134,7 @@ js_runfiles_probe(name = "js_runfiles_probe")
 
 rust_test(
     name = "js_runfiles_test",
-    size = "small",
     srcs = ["js_runfiles_test.rs"],
-    crate_root = "js_runfiles_test.rs",
     data = [":js_runfiles_probe"],
     env = {"DX_JS_RUNFILES_PROBE": "$(rlocationpath :js_runfiles_probe)"},
     deps = [
@@ -134,6 +177,29 @@ js_binary(
     entry_point = ":spaced_entry",
 )
 
+js_binary(
+    name = "named_like_a_tree.runfiles/spaced",
+    testonly = True,
+    data = ["js_manifest_test.rs"],
+    entry_point = ":spaced_entry",
+)
+
+source_launcher_toolchains(name = "source_launcher")
+
+native_js_binary(
+    name = "source_spaced",
+    testonly = True,
+    binary = ":spaced",
+    from_source = True,
+)
+
+native_js_binary(
+    name = "source_spaced_below_a_tree_name",
+    testonly = True,
+    binary = ":named_like_a_tree.runfiles/spaced",
+    from_source = True,
+)
+
 native_js_binary(
     name = "native_spaced",
     testonly = True,
@@ -148,19 +214,21 @@ native_js_binary(
 
 rust_test(
     name = "js_manifest_test",
-    size = "small",
     srcs = ["js_manifest_test.rs"],
-    crate_root = "js_manifest_test.rs",
     data = [
         "js_manifest_test.rs",
         "late_rival.cjs",
         ":native_spaced",
         ":native_tsc",
+        ":source_spaced",
+        ":source_spaced_below_a_tree_name",
     ],
     env = {
         "DX_JS_LATE_RIVAL": "$(rlocationpath late_rival.cjs)",
         "DX_JS_SPACED_DATA": "$(rlocationpath js_manifest_test.rs)",
         "DX_JS_PACKAGE_PROGRAM": "$(rlocationpath :native_tsc)",
+        "DX_JS_SOURCE_NESTED_PROGRAM": "$(rlocationpath :source_spaced_below_a_tree_name)",
+        "DX_JS_SOURCE_PROGRAM": "$(rlocationpath :source_spaced)",
         "DX_JS_SPACED_PROGRAM": "$(rlocationpath :native_spaced)",
     },
     deps = [
@@ -209,6 +277,19 @@ test_suite(
         "//javascript/tests/fixtures/typecheck:ts_dep_exit_test",
         "//javascript/tests/fixtures/typecheck:ts_dep_stdout_test",
     ],
+)
+
+check_results_tests(
+    name = "jsonc_checks",
+    families = {
+        "format": ["biome"],
+        "lint": [
+            "biome",
+            "text",
+        ],
+        "typecheck": ["core"],
+    },
+    owner = "with_jsonc",
 )
 
 real_source_target(

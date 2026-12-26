@@ -1,0 +1,34 @@
+load("//core:defs.bzl", "starlark_library")
+load("//tools/testing/conformance:defs.bzl", "dx_format_error_test", "dx_lint_error_test")
+load(":checks_tests.bzl", "go_checks_tests")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+go_checks_tests(name = "checks")
+
+dx_format_error_test(
+    name = "header_without_cgo_format_error_test",
+    lang = "go",
+    source = "twice.h",
+    target = ":checks_mixed.format",
+)
+
+dx_lint_error_test(
+    name = "header_without_cgo_lint_error_test",
+    lang = "go",
+    line = 1,
+    rule = "",
+    source = "twice.h",
+    target = ":checks_mixed.lint",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "checks_tests.bzl",
+    ],
+)

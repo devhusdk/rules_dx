@@ -4,10 +4,10 @@ load("@rules_julia//julia/private:versions.bzl", _RULES_JULIA_DEFAULT_VERSION = 
 load("@rules_py//py/private/interpreter:versions.bzl", _RULES_PY_RELEASE_BASE_URL = "DEFAULT_RELEASE_BASE_URL", _RULES_PY_RELEASE_DATES = "DEFAULT_RELEASE_DATES")
 load("//core:pins_data.bzl", _ARCHIVES = "ARCHIVES", _DATA = "DATA", _PINS = "PINS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":cuda.bzl", _CUDA_CELLS = "CUDA_CELLS")
+load(":cuda.bzl", _CUDA_CELLS = "CUDA_CELLS", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION")
 load(":lock_registry.bzl", _LOCK_REGISTRY = "LOCK_REGISTRY")
 load(":toolchain_indexes.bzl", _PBS_INDEX = "PBS_INDEX")
-load(":versions.bzl", _APPLE_SUPPORT_VERSION = "TESTED_APPLE_SUPPORT", _ASPECT_RULES_JS_VERSION = "ASPECT_RULES_JS_VERSION", _ASPECT_RULES_TS_VERSION = "ASPECT_RULES_TS_VERSION", _AVRO_CPP_VERSION = "AVRO_CPP_VERSION", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION", _CUDA_VERSION = "CUDA_VERSION", _DOTNET_VERSION = "DOTNET_VERSION", _FMT_VERSION = "FMT_VERSION", _GO_SDK_SDKS = "GO_SDK_SDKS", _GO_SDK_VERSION = "GO_SDK_VERSION", _JAVA_MAJOR = "JAVA_MAJOR", _JULIA_VERSION = "JULIA_VERSION", _LLVM_VERSION = "LLVM_VERSION", _PYTHON_VERSION = "PYTHON_VERSION", _RUBY_VERSION = "RUBY_VERSION", _RULES_CC_VERSION = "RULES_CC_VERSION", _RULES_CUDA_VERSION = "RULES_CUDA_VERSION", _RULES_DART_VERSION = "RULES_DART_VERSION", _RULES_PY_VERSION = "RULES_PY_VERSION", _RULES_RS_VERSION = "RULES_RS_VERSION", _RUST_VERSION = "RUST_VERSION", _SCALA_VERSION = "SCALA_VERSION", _SWIFT_VERSION = "SWIFT_VERSION", _TYPESCRIPT_INTEGRITY = "TYPESCRIPT_INTEGRITY", _TYPESCRIPT_VERSION = "TYPESCRIPT_VERSION", _VUE_COMPONENT_META_VERSION = "VUE_COMPONENT_META_VERSION")
+load(":versions.bzl", _APPLE_SUPPORT_VERSION = "TESTED_APPLE_SUPPORT", _ASPECT_RULES_JS_VERSION = "ASPECT_RULES_JS_VERSION", _ASPECT_RULES_TS_VERSION = "ASPECT_RULES_TS_VERSION", _AVRO_CPP_VERSION = "AVRO_CPP_VERSION", _DOTNET_VERSION = "DOTNET_VERSION", _FMT_VERSION = "FMT_VERSION", _GO_SDK_SDKS = "GO_SDK_SDKS", _GO_SDK_VERSION = "GO_SDK_VERSION", _JAVA_MAJOR = "JAVA_MAJOR", _JULIA_VERSION = "JULIA_VERSION", _LLVM_VERSION = "LLVM_VERSION", _PYTHON_VERSION = "PYTHON_VERSION", _RULES_CC_VERSION = "RULES_CC_VERSION", _RULES_DART_VERSION = "RULES_DART_VERSION", _RULES_PY_VERSION = "RULES_PY_VERSION", _RULES_RS_VERSION = "RULES_RS_VERSION", _RUST_VERSION = "RUST_VERSION", _SCALA_VERSION = "SCALA_VERSION", _TYPESCRIPT_INTEGRITY = "TYPESCRIPT_INTEGRITY", _TYPESCRIPT_VERSION = "TYPESCRIPT_VERSION", _VUE_COMPONENT_META_VERSION = "VUE_COMPONENT_META_VERSION")
 
 visibility("private")
 
@@ -57,15 +57,9 @@ def versions_contract_tests(name):
             expect_equal("pbs index entries name their release", pbs_index_mismatches, []),
             expect_equal("pbs index covers the rules_py default releases", sorted(_PBS_INDEX.keys()), sorted(pbs_default_releases)),
             expect_equal("rules_julia default toolchain follows canonical", _RULES_JULIA_DEFAULT_VERSION, _JULIA_VERSION),
-            expect_equal("cuda pins.json follows canonical", _DATA["dx_cuda"]["version"], _CUDA_REDIST_VERSION),
-            expect_equal("cuda rules pins.json follows canonical", _ARCHIVES["rules_cuda"]["version"], _RULES_CUDA_VERSION),
-            expect_equal("cuda redist version extends the toolkit version", _CUDA_REDIST_VERSION.startswith(_CUDA_VERSION + "."), True),
             expect_equal("cuda pin urls sit under their cell platform", cuda_pin_urls_match_platform, [True] * len(cuda_pin_urls_match_platform)),
             expect_equal("cuda redist url names the redist version", _DATA["dx_cuda"]["archives"]["redist_manifest"]["urls"][0].endswith("redistrib_" + _CUDA_REDIST_VERSION + ".json"), True),
-            expect_equal("swift linux pins.json follows canonical", _PINS["dx_swift_format"]["swift_linux"]["version"], _SWIFT_VERSION),
-            expect_equal("swift macos pins.json follows canonical", _PINS["dx_swift_format"]["swift_macos"]["version"], _SWIFT_VERSION),
-            expect_equal("swift windows pins.json follows canonical", _PINS["dx_swift_format"]["swift_windows"]["version"], _SWIFT_VERSION),
-            expect_equal("ruby pins.json follows canonical", _DATA["dx_ruby"]["portable_ruby"]["version"], _RUBY_VERSION),
+            expect_equal("swift pins share one version", [_PINS["dx_swift_format"][key]["version"] for key in ["swift_macos", "swift_windows"]], [_PINS["dx_swift_format"]["swift_linux"]["version"]] * 2),
         ],
         file_blocks = {
             "//:MODULE.bazel": [

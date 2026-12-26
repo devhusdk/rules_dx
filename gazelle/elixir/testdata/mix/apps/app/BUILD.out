@@ -1,4 +1,5 @@
-load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
 
 elixir_app(
     name = "app",
@@ -8,21 +9,31 @@ elixir_app(
         "lib/app/worker.ex",
     ],
     app_module = "App.Application",
-    app_name = "app",
     app_version = "0.2.0",
     visibility = ["//visibility:public"],
     deps = [
         "//apps/shared",
-        "@jason//:erlang_app",
+        "@hex//jason",
     ],
 )
 
 elixir_test(
     name = "app_test",
-    size = "small",
     srcs = [
         "test/app_test.exs",
         "test/test_helper.exs",
     ],
     deps = [":app"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
+    visibility = ["//visibility:public"],
 )

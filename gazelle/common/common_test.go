@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"errors"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 func TestNormalize(t *testing.T) {
@@ -97,6 +100,59 @@ func TestCheckClaims(t *testing.T) {
 	err := CheckClaims(fileWith(rule.NewRule("filegroup", "a_b")), nil, dupes)
 	if !errors.As(err, &ce) || !reflect.DeepEqual(ce.Claimants, []string{"a-b.x", "a_b.x", "handwritten:filegroup:a_b"}) {
 		t.Errorf("handwritten duplicates: CheckClaims = %v, want CollisionError naming handwritten:filegroup:a_b", err)
+	}
+}
+
+func TestYieldClaims(t *testing.T) {
+	const existing = `app.x gets no k "app": existing filegroup "app" in pkg/BUILD.bazel has that name; rename or delete it to get the target`
+	const generated = `app.x gets no k "app": generated other "app" has that name; rename one of the files`
+	held := rule.NewRule("k", "other_name")
+	for _, tc := range []struct {
+		name            string
+		written, other  []*rule.Rule
+		fixed, yielding []Claimant
+		want            []string
+		note            string
+	}{
+		{name: "free", written: []*rule.Rule{rule.NewRule("filegroup", "b")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k"}}, want: []string{"app.x"}},
+		{name: "rerun", written: []*rule.Rule{rule.NewRule("k", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k"}}, want: []string{"app.x"}},
+		{name: "variant kind", written: []*rule.Rule{rule.NewRule("k2", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k", Kinds: []string{"k2"}}}, want: []string{"app.x"}},
+		{name: "existing target", written: []*rule.Rule{rule.NewRule("filegroup", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k"}}, note: existing},
+		{name: "existing holder", written: []*rule.Rule{held}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k", Holder: held}}, note: strings.Replace(existing, `filegroup "app"`, `k "other_name"`, 1)},
+		{name: "source in no other target", written: []*rule.Rule{rule.NewRule("filegroup", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k", Sole: true, Test: rule.NewRule("t", "app_test")}}, note: strings.Replace(existing, `k "app"`, `k "app" and no t "app_test" and is in no other target`, 1)},
+		{name: "another language", other: []*rule.Rule{rule.NewRule("other", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k"}}, note: generated},
+		{name: "generated holder", yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k", Holder: rule.NewRule("other", "app")}}, note: generated},
+		{name: "planned library", fixed: []Claimant{{Name: "app", Source: "lib.x", Kind: "lib"}}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k"}}, want: []string{"lib.x"}, note: strings.Replace(generated, `other "app"`, `lib "app" (lib.x)`, 1)},
+		{name: "two mains", yielding: []Claimant{{Name: "app", Source: "a.x", Kind: "k"}, {Name: "app", Source: "app.x", Kind: "k"}}, want: []string{"a.x"}, note: strings.Replace(generated, `other "app"`, `k "app" (a.x)`, 1)},
+		{name: "a target that must stay", written: []*rule.Rule{rule.NewRule("filegroup", "app")}, fixed: []Claimant{{Name: "app", Source: "lib.x", Kind: "lib"}}, want: []string{"lib.x"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := rule.EmptyFile("/ws/pkg/BUILD.bazel", "pkg")
+			file.Rules = tc.written
+			args := language.GenerateArgs{Config: &config.Config{RepoRoot: t.TempDir()}, Dir: t.TempDir(), Rel: "pkg", File: file, OtherGen: tc.other}
+			var yielded, got []string
+			claimants := tc.yielding
+			for i, c := range claimants {
+				claimants[i].Yield = func() { yielded = append(yielded, c.Source) }
+			}
+			TakeNamesTaken()
+			for _, c := range YieldClaims(args, "fake", slices.Concat(claimants, tc.fixed)) {
+				got = append(got, c.Source)
+			}
+			wantNotices := []NameTakenNotice{}
+			if tc.note != "" {
+				wantNotices = append(wantNotices, NameTakenNotice{Path: "app.x", Language: "fake", Message: tc.note})
+			}
+			notices := TakeNamesTaken()
+			if !slices.Equal(got, tc.want) || !slices.Equal(notices, wantNotices) || (len(yielded) > 0) != (tc.note != "") {
+				t.Errorf("kept %q, yielded %q, notices %+v; want %q and %+v", got, yielded, notices, tc.want, wantNotices)
+			}
+			for _, r := range tc.written {
+				if HeldName(r) != (tc.note != "") {
+					t.Errorf("HeldName(%s) = %v", r.Name(), HeldName(r))
+				}
+			}
+		})
 	}
 }
 

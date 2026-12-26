@@ -2,9 +2,9 @@
 
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook")
-load(":kotlinc_check.bzl", "kotlinc_check_aspect")
+load(":kotlinc_check.bzl", "KotlincCheckInfo", "kotlinc_check_aspect")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//kotlin/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "detekt": {
@@ -36,7 +36,7 @@ SHARD_SPECS = {
 HOOK_ORDER = ["kotlinc"]
 
 HOOKS = {
-    "kotlinc": jvm_check_hook("kotlinc"),
+    "kotlinc": jvm_check_hook("kotlinc", KotlincCheckInfo),
 }
 
 _CFG = real_config(

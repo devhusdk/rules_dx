@@ -15,7 +15,7 @@ def _python_version_probe_impl(ctx):
 python_version_probe = rule(
     implementation = _python_version_probe_impl,
     doc = "Reports the Python version that picks interpreters and wheels in its configuration.",
-    attrs = {"_python_version": attr.label(default = "//config:python_version")},
+    attrs = {"_python_version": attr.label(default = "@rules_py//py/private/interpreter:python_version")},
 )
 
 def _exec_tool_impl(ctx):
@@ -32,5 +32,5 @@ def _exec_python_version_test_impl(env, target):
 
 exec_python_version_test = target_test(
     _exec_python_version_test_impl,
-    config_settings = {str(Label("//config:python_version")): PYTHON_VERSION},
+    config_settings = {str(Label("@rules_py//py/private/interpreter:python_version")): PYTHON_VERSION},
 )

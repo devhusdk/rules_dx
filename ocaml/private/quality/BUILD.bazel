@@ -8,6 +8,7 @@ load(":cmt_list.bzl", "ocaml_cmt_list")
 package(default_visibility = ["//visibility:public"])
 
 exports_files(glob(["patches/*.patch"]) + [
+    "checks.bzl",
     "cmt_list.bzl",
     "duniverse.bzl",
     "ocaml.bzl",
@@ -86,6 +87,7 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "ocaml.bzl",
         "ocaml_tools.bzl",
         "cmt_list.bzl",

@@ -24,7 +24,7 @@ def _cuda_tidy_headers_impl(ctx):
 
 _cuda_tidy_headers_test = analysistest.make(
     _cuda_tidy_headers_impl,
-    config_settings = {str(Label("//cuda/private/toolchain:static_runtime")): True},
+    config_settings = {str(Label("//cuda/private/settings:static_runtime")): True},
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 

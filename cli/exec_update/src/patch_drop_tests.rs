@@ -53,8 +53,13 @@ fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
         .expect("flag");
     assert_eq!(seen[0][at - 2], patch_fix::UPSTREAM_TARGET);
     assert_eq!(
-        seen[0][at + 2..],
+        *runner.listed.borrow(),
         ["patches/m/a.patch", "patches/m/b.patch"]
+    );
+    assert!(
+        seen[0].iter().all(|arg| !arg.contains(".patch")),
+        "{:?}",
+        seen[0]
     );
     assert!(drops.urgent(&bumped));
     assert!(!drops.urgent(&other));

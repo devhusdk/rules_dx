@@ -1,6 +1,7 @@
-load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
-
 # gazelle:resolve perl Text::CSV @cpan//:Text-CSV
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
 
 perl_library(
     name = "app",
@@ -15,7 +16,12 @@ perl_library(
 
 perl_test(
     name = "main_test",
-    size = "small",
     srcs = ["t/main.t"],
     deps = [":app"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

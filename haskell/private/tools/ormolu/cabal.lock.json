@@ -1,8 +1,8 @@
 {
   "ecosystem": "cabal",
   "inputs": {
-    "cabal.project": "92a362081982b6271bdc22bc43d564a3cc4d92ac1ec16ce6aa2aa8251c52d804",
-    "cabal.project.freeze": "861e302b62007b150be7e74b671f7f60b8f630d9777733f1509cfcab6ba49e2d",
+    "cabal.project": "3ae160d257d37ba027dd5bc71d516892d99f77d41f95a2c994998436befa86a0",
+    "cabal.project.freeze": "d4b0d158370319c8ab1136c832fc18f20f35b9495fa43297237b02603a831ae6",
     "ghc_version": "23cce1d8550369e28017a6e050262939408782e0a5c1e162a75d0957a01c9ddc"
   },
   "packages": [
@@ -1819,8 +1819,8 @@
           "transformers"
         ],
         "cabal_revision": {
-          "number": 0,
-          "sha256": "0b4f649c3e78713b2ccad1535251ee34b148237fb2229d7058c2b1d9ccc324b8"
+          "number": 1,
+          "sha256": "f64d1dbe08731d1b34fa604d6581f82d3b950b96be407b94fb542b166200ab28"
         }
       },
       "name": "random",
@@ -1860,10 +1860,10 @@
     {
       "archives": [
         {
-          "sha256": "39e9c7baa13852e245f5fc9c82d82eb564cd15a0dcb3a2850d9a1fc13af1c707",
-          "strip_prefix": "scientific-0.3.9.0",
+          "sha256": "1d096837ba690ca3712f243472bc9fbb17574f8f29f4caf391a83739401c9016",
+          "strip_prefix": "scientific-0.3.10.0",
           "urls": [
-            "https://hackage.haskell.org/package/scientific-0.3.9.0/scientific-0.3.9.0.tar.gz"
+            "https://hackage.haskell.org/package/scientific-0.3.10.0/scientific-0.3.10.0.tar.gz"
           ]
         }
       ],
@@ -1890,12 +1890,12 @@
         ],
         "cabal_revision": {
           "number": 0,
-          "sha256": "867d3d862acf041cf1540eca4e1d699797e9d8b61ade41a8284c94ad83ff540d"
+          "sha256": "fb34c9282066e7f0450258762634bebe1527209eee71932e1ede7f698578bb9f"
         }
       },
       "name": "scientific",
       "provides": [],
-      "version": "0.3.9.0"
+      "version": "0.3.10.0"
     },
     {
       "archives": [
@@ -2589,10 +2589,10 @@
     {
       "archives": [
         {
-          "sha256": "3b2ad1522b546e61960153257d1e5d239eeec5e83da847d5cb4d896a5bb7f9c0",
-          "strip_prefix": "unordered-containers-0.2.21",
+          "sha256": "e8ac23020ac14c7f87e8f6f104fe3969c22d4c18e41f5f6270c850b9c03a279a",
+          "strip_prefix": "unordered-containers-0.2.21.1",
           "urls": [
-            "https://hackage.haskell.org/package/unordered-containers-0.2.21/unordered-containers-0.2.21.tar.gz"
+            "https://hackage.haskell.org/package/unordered-containers-0.2.21.1/unordered-containers-0.2.21.1.tar.gz"
           ]
         }
       ],
@@ -2610,13 +2610,13 @@
           "template-haskell"
         ],
         "cabal_revision": {
-          "number": 2,
-          "sha256": "c5de1fb3377ed3c5f4cd851a771d1acc5c37d2f6bef0a499295c0e8857da5605"
+          "number": 0,
+          "sha256": "56ff0565dfa28c7ea51db427d1aa5bf7d171f5a596ae8d357b93891a9b1cdc0c"
         }
       },
       "name": "unordered-containers",
       "provides": [],
-      "version": "0.2.21"
+      "version": "0.2.21.1"
     },
     {
       "archives": [

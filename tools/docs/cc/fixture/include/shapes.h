@@ -3,18 +3,12 @@
 #ifndef SHAPES_H
 #define SHAPES_H
 
-#ifdef __cplusplus
+#include <cstdint>
+
+/** Name of a shape. */
+#define SHAPES_NAME(shape) #shape
+
 extern "C" {
-#endif
-
-/** Maximum number of shapes. */
-#define SHAPES_MAX 64
-
-/** Kind of a shape. */
-typedef enum shape_kind {
-  SHAPE_CIRCLE,    /**< A circle. */
-  SHAPE_SQUARE = 2 /**< A square. */
-} shape_kind;
 
 /** A point.
  */
@@ -33,23 +27,33 @@ double circle_area(double radius);
 int add(int a, int b);
 
 typedef unsigned long shape_id;
-
-#ifdef __cplusplus
 }
+
 namespace geo {
+/** Maximum number of shapes. */
+inline constexpr int kShapesMax = 64;
+
+/** Kind of a shape. */
+enum class ShapeKind : std::uint8_t {
+  kCircle = 1, /**< A circle. */
+  kSquare = 2  /**< A square. */
+};
+
 /** A shape. */
 class Shape {
 public:
   /** Make one. @param k kind */
-  explicit Shape(shape_kind k);
+  explicit Shape(ShapeKind k);
+  Shape(const Shape &) = delete;
+  Shape &operator=(const Shape &) = delete;
+  Shape(Shape &&) = delete;
+  Shape &operator=(Shape &&) = delete;
+  virtual ~Shape() = default;
   /** Area. @return area */
-  virtual double area() const = 0;
-  /** Name. */
-  int id;
+  [[nodiscard]] virtual double area() const = 0;
 
 private:
-  int hidden;
+  ShapeKind kind;
 };
 } // namespace geo
-#endif
 #endif

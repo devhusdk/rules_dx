@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "on_os")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
 visibility("private")
 
@@ -80,4 +80,48 @@ def kotlin_binary_coverage_runner_test(name, binary):
         name = name,
         size = "small",
         target_under_test = binary,
+    )
+
+def _jvm_level_impl(env, _target):
+    want = env.ctx.attr.level
+    kotlinc = single_action(env, "KotlinCompile")
+    javac = single_action(env, "Javac")
+    if kotlinc:
+        asserts.equals(env, [want], _values_after(kotlinc.argv, "--kotlin_jvm_target"), "level of the Kotlin sources")
+    if javac:
+        asserts.equals(env, want, _values_after(javac.argv, "-target")[-1], "level of the Java sources")
+
+def _values_after(argv, flag):
+    return [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == flag]
+
+_JVM_LEVEL_ATTRS = {"level": attr.string(mandatory = True, doc = "The Java version both compiles must target.")}
+
+_java_language_version_level_test = target_test(
+    _jvm_level_impl,
+    attrs = _JVM_LEVEL_ATTRS,
+    config_settings = {"//command_line_option:java_language_version": "21"},
+)
+
+_toolchain_level_test = target_test(
+    _jvm_level_impl,
+    attrs = _JVM_LEVEL_ATTRS,
+    config_settings = {
+        "//command_line_option:extra_toolchains": str(Label("//kotlin/tests/fixtures/jvm11_toolchain")),
+        "//command_line_option:java_language_version": "21",
+    },
+)
+
+def kotlin_jvm_level_tests(name, library):
+    """Asserts Kotlin and Java sources compile for the Java language version, and for the toolchain's own jvm_target when it has one."""
+    _java_language_version_level_test(
+        name = name + "_default_test",
+        size = "small",
+        level = "21",
+        target_under_test = ":" + library + "_upstream",
+    )
+    _toolchain_level_test(
+        name = name + "_toolchain_test",
+        size = "small",
+        level = "11",
+        target_under_test = ":" + library + "_upstream",
     )

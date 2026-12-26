@@ -46,17 +46,42 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 	}
 }
 
-func TestLockLookupTrimsNamespaceAndKeepsSharedProvides(t *testing.T) {
+func TestIsLockFile(t *testing.T) {
+	for name, want := range map[string]bool{
+		"pnpm-lock.yaml":    true,
+		"package-lock.json": true,
+		"go.sum":            true,
+		"app.opam.locked":   true,
+		"opam.lock.json":    true,
+		"package.json":      false,
+		"vcpkg.json":        false,
+		"app.opam":          false,
+	} {
+		if got := IsLockFile(name); got != want {
+			t.Errorf("IsLockFile(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestLockLookupTrimsNamespaces(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "composer.lock.json", `{"ecosystem": "composer", "packages": [
-		{"name": "psr/http-factory", "provides": ["Psr\\Http\\Message"]},
-		{"name": "psr/http-message", "provides": ["Psr\\Http\\Message"]}]}`)
+		{"name": "psr/http-factory", "provides": ["Psr\\Http\\Message\\RequestFactoryInterface", "Tied"]},
+		{"name": "psr/http-message", "provides": ["Psr\\Http\\Message\\RequestInterface", "Tied"]},
+		{"name": "slim/psr7", "provides": ["Slim\\Psr7"]}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)
 	}
-	got, _ := ExternalLabels(cfg, "composer", `Psr\Http\Message\RequestInterface`)
-	if want := "@composer//psr/http-factory:psr/http-factory,@composer//psr/http-message:psr/http-message"; labelStrings(got) != want {
-		t.Errorf("RequestInterface = %q, want %q", labelStrings(got), want)
+	for name, want := range map[string]string{
+		`Psr\Http\Message\RequestFactoryInterface`: "@composer//psr/http-factory:psr/http-factory",
+		`Psr\Http\Message\RequestInterface`:        "@composer//psr/http-message:psr/http-message",
+		`Psr\Http\Message\Missing`:                 "",
+		`Slim\Psr7\Factory\UriFactory`:             "@composer//slim/psr7:slim/psr7",
+		`Tied\Name`:                                "@composer//psr/http-factory:psr/http-factory,@composer//psr/http-message:psr/http-message",
+	} {
+		if got, _ := ExternalLabels(cfg, "composer", name); labelStrings(got) != want {
+			t.Errorf("%s = %q, want %q", name, labelStrings(got), want)
+		}
 	}
 }
 
@@ -126,7 +151,7 @@ func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 				t.Errorf("%s = %q, want %q", tc.imp, labelStrings(got), tc.want)
 			}
 			directive := "dx_external " + eco + " " + lock + " " + HubName(eco) + "_tests.fixtures.my-app\""
-			if hint := ExternalElsewhere(cfg, eco, tc.imp); !strings.Contains(hint, directive) {
+			if hint := ExternalElsewhere(cfg, eco, eco, tc.imp); !strings.Contains(hint, directive) {
 				t.Errorf("hint outside the set = %q, want it to contain %q", hint, directive)
 			}
 		})

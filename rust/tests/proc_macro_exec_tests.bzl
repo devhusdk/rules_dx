@@ -227,7 +227,7 @@ _CASES = [
     struct(name = "user", target = "user", kind = "observe", checks = ["crates", "sbom"], crates = _MACROS + ["proc_macro_exec_plain"], mnemonic = "Rustc"),
     struct(name = "doc_test", target = "user_doc_test", kind = "observe", checks = ["crates"], crates = _MACROS + ["proc_macro_exec_plain", "proc_macro_exec_user"], mnemonic = "RustdocTest"),
     struct(name = "test_of_upstream_macro", target = "upstream_macro_test", kind = "observe", checks = ["test_crate", "test_runfiles"], crates = ["proc_macro_exec_macro_only"]),
-    struct(name = "test_of_dx_macro", target = "dx_macro_test", kind = "observe", checks = ["test_crate"], crates = ["proc_macro_exec_macro_only"]),
+    struct(name = "test_of_dx_macro", target = "dx_macro_test", kind = "observe", checks = ["test_crate"], crates = ["dx_test_harness", "proc_macro_exec_macro_only"]),
     struct(name = "dx_macro", target = "dx_macro", kind = "observe", checks = ["clippy", "rust_analyzer"]),
     struct(name = "upstream_macro", target = "upstream_macro", kind = "observe", checks = ["clippy", "instrumented", "rust_analyzer", "rust_analyzer_dylib", "upstream_lint"]),
     struct(name = "dx_macro_lint_override", target = "dx_macro", kind = "lint_override", checks = ["clippy_override"]),

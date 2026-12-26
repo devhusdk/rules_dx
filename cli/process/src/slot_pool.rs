@@ -73,11 +73,6 @@ impl Budget {
             worker_mb: fifths(1) >> 20i32,
         }
     }
-    #[must_use]
-    #[inline]
-    pub const fn worker_bytes(&self) -> u64 {
-        self.worker_mb.saturating_mul(1 << 20i32)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

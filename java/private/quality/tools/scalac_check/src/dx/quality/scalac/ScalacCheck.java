@@ -155,7 +155,7 @@ public final class ScalacCheck {
     } catch (InvocationTargetException err) {
       throw new IOException("scalac failed: " + err.getCause(), err.getCause());
     } catch (ReflectiveOperationException err) {
-      throw new IOException("the compiler jars do not look like scalac 2.13 or dotc: " + err, err);
+      throw new IOException("the compiler jars do not look like scalac 2 or dotc: " + err, err);
     }
   }
 

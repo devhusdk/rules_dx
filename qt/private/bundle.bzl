@@ -1,5 +1,6 @@
 """qt_bundle: the Qt runtime of one binary as a deployable archive."""
 
+load("//core:entry.bzl", "dx_rejection")
 load("//core:platform_key.bzl", "on_os")
 load("//qt/private/toolchain:needs.bzl", "QtNeedsInfo")
 load("//qt/private/toolchain:pins.bzl", "RUNTIME_PLUGINS")
@@ -8,7 +9,7 @@ load(":constants.bzl", "QT_REPOSITORY")
 load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load(":text.bzl", "qt_framework_path", "qt_module_path")
 
-visibility(["//deploy/private", "//deploy/private/qt"])
+visibility(["//deploy/private", "//deploy/private/qt", "//qt/tests"])
 
 def _soname(basename):
     stem, separator, version = basename.rpartition(".so.")
@@ -29,14 +30,14 @@ def qt_runtime_members(members):
     """Returns the bundle members that sit next to the executable: the Windows DLLs."""
     return [member for member in members if member.startswith("bin/") and member.endswith(".dll")]
 
-def qt_bundle_members(runfiles, licenses, modules, needs):
-    """Returns the sorted (member, short path) pairs one bundle stages."""
+def qt_bundle_members(target, runfiles, licenses, modules, needs):
+    """Returns the sorted (member, short path) pairs the qt_bundle target stages."""
     roots = [path.rpartition("/")[0] for path in runfiles if path.rpartition("/")[2] == "builtins.qmltypes"]
     if len(roots) > 1:
-        fail("qt_bundle: the binary carries " + str(len(roots)) + " QML import trees")
+        fail("{}: the binary carries {} QML import trees".format(target, len(roots)))
     root = roots[0] + "/" if len(roots) == 1 else None
     if len(modules) > 0 and root == None:
-        fail("qt_bundle: qml_modules " + str(modules) + " need a binary with the QML import tree")
+        fail("{}: qml_modules {} need a binary with the QML import tree".format(target, modules))
     members = {}
     shipped = {}
     libraries = {}
@@ -99,11 +100,11 @@ def qt_bundle_members(runfiles, licenses, modules, needs):
             members["lib/" + name] = libraries[name]
     for module in modules:
         if module not in shipped:
-            fail("qt_bundle: QML module '" + module + "' is not in the import tree")
+            fail("{}: QML module '{}' is not in the import tree".format(target, module))
     for path in licenses:
         relative = ("/" + path).partition("/licenses/")[2]
         if relative == "":
-            fail("qt_bundle: license '" + path + "' is not below a licenses directory")
+            fail("{}: license '{}' is not below a licenses directory".format(target, path))
         members["licenses/" + relative] = path
     return sorted(members.items())
 
@@ -112,7 +113,7 @@ def _qt_bundle_impl(ctx):
     files = {f.short_path: f for f in runfiles + ctx.files.license_files}
     modules = ctx.attr.qml_modules
     staged = []
-    for member, path in qt_bundle_members([f.short_path for f in runfiles], [f.short_path for f in ctx.files.license_files], modules, ctx.attr.needs[QtNeedsInfo]):
+    for member, path in qt_bundle_members(ctx.label, [f.short_path for f in runfiles], [f.short_path for f in ctx.files.license_files], modules, ctx.attr.needs[QtNeedsInfo]):
         out = ctx.actions.declare_file(ctx.label.name + "/" + member)
         ctx.actions.symlink(output = out, target_file = files[path])
         staged.append(out)
@@ -132,15 +133,26 @@ _qt_bundle = rule(
     },
 )
 
+def _unknown_rejection(kind, name, what, values, known):
+    unknown = [value for value in values if value not in known]
+    if not unknown:
+        return None
+    return dx_rejection(kind, name, "has unknown {} {}; use {}.".format(what, ", ".join(unknown), " or ".join(sorted(known))))
+
+def qt_display_rejection(kind, name, display):
+    """Returns the rejection for display that names no Linux display platform, or None."""
+    return _unknown_rejection(kind, name, "display", display, ["wayland", "xcb"])
+
+def qt_plugins_rejection(kind, name, plugins):
+    """Returns the rejection for plugins that name no Qt runtime plugin, or None."""
+    return _unknown_rejection(kind, name, "plugins", plugins, RUNTIME_PLUGINS.keys())
+
 def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugins = [], qt = None, **kwargs):
     """Stages a qt_cc_binary runtime for consumer_archive resources. `qt` is the Qt SDK repository, such as `"@my_qt"`. `None` uses the Qt SDK rules_dx pins."""
     qt = qt or QT_REPOSITORY
-    for platform in display:
-        if platform not in ["wayland", "xcb"]:
-            fail("qt_bundle: display '" + platform + "' is not one of wayland, xcb")
-    for plugin in plugins:
-        if plugin not in RUNTIME_PLUGINS:
-            fail("qt_bundle: plugin '" + plugin + "' is not one of " + ", ".join(sorted(RUNTIME_PLUGINS.keys())))
+    rejection = qt_display_rejection("qt_bundle", name, display) or qt_plugins_rejection("qt_bundle", name, plugins)
+    if rejection != None:
+        fail(rejection)
     compatible = kwargs.pop("target_compatible_with", None)
     kwargs["target_compatible_with"] = (compatible or []) + QT_BUNDLE_COMPATIBLE_WITH
     kwargs["platforms"] = qt_platform_labels(kwargs.get("platforms", []))

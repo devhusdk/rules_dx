@@ -1,0 +1,2 @@
+Generation failed:
+java: //pkg/demo: unresolved import "com.google.common.collect.ImmutableList"; @spark provides it, but the default hub "maven" (MODULE.bazel:2) has no lock, so Gazelle cannot tell which hub to use; set lock_file in its maven.install tag; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import java com.google.common.collect.ImmutableList" to pkg/demo/BUILD.bazel

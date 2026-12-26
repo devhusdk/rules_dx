@@ -532,6 +532,7 @@ pub(super) fn release_external(
     path: &Path,
     force: bool,
 ) -> Result<Released, WorktreeError> {
+    let _lock = pool.lock()?;
     let checkout = external_checkout(pool, path).ok_or_else(|| {
         WorktreeError::usage(
             ErrorCode::NotASlot,
@@ -541,7 +542,6 @@ pub(super) fn release_external(
             ),
         )
     })?;
-    let _lock = pool.lock()?;
     let bases = scan_output_bases(&host.output_roots(&host.servers()));
     let kept = Cell::new(None);
     let guard = || {

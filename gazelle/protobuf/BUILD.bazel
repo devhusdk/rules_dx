@@ -5,6 +5,8 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:exclude tests
+
 package(default_visibility = ["//visibility:private"])
 
 exports_files(
@@ -17,6 +19,7 @@ exports_files(
         "testdata/grpc_py/MODULE.bazel",
         "testdata/grpc_rust/MODULE.bazel",
         "testdata/grpc_rust_dx/MODULE.bazel",
+        "testdata/grpc_rust_renamed/MODULE.bazel",
         "testdata/roundtrip/MODULE.bazel",
     ],
     visibility = [
@@ -95,16 +98,11 @@ module_srcs(name = "module_srcs")
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/bindings/README.md",
-        "testdata/grpc/README.md",
-        "testdata/grpc_cc/README.md",
-        "testdata/grpc_java/README.md",
-        "testdata/grpc_py/README.md",
-        "testdata/grpc_rust/README.md",
-        "testdata/grpc_rust_dx/README.md",
-        "testdata/imports/README.md",
-        "testdata/roundtrip/README.md",
+    starlark_srcs = [
+        "testdata/shared_source/MODULE.bazel",
+        "//gazelle/protobuf/tests/roundtrip/api/v1:BUILD.bazel",
+        "//gazelle/protobuf/tests/roundtrip/cc_app:BUILD.bazel",
+        "//gazelle/protobuf/tests/roundtrip/java_app:BUILD.bazel",
     ],
     tags = ["corpus"],
 )

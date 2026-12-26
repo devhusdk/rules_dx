@@ -51,8 +51,6 @@ pub use crate::failure::{
 
 const OFFLINE_MARKER: &str = " (offline, cache-only)";
 
-const FROZEN_MARKER: &str = " (frozen, no resolution changes)";
-
 pub const REASON_STALE_SOURCE: &str = "stale_source";
 
 pub const REASON_UNREADABLE_SOURCE: &str = "unreadable_source";
@@ -190,7 +188,7 @@ impl PhaseKind {
     pub fn from_bazel_exit(code: i32, findings: bool) -> Self {
         match code {
             0 => Self::Clean,
-            _ if server_died(code) => Self::Host,
+            _ if host_failed(code) => Self::Host,
             _ if findings => Self::Findings,
             BAZEL_BUILD_FAILED | BAZEL_TESTS_FAILED => Self::Incomplete,
             BAZEL_USAGE | BAZEL_NO_TESTS => Self::Selection,
@@ -450,16 +448,6 @@ pub fn offline_summary(summary: String, offline: bool) -> String {
 }
 
 #[inline]
-#[must_use]
-pub fn frozen_summary(summary: String, frozen: bool) -> String {
-    if frozen {
-        format!("{summary}{FROZEN_MARKER}")
-    } else {
-        summary
-    }
-}
-
-#[inline]
 pub fn flush_out(out: &mut dyn Write) -> Result<(), i32> {
     out.flush().map_err(|error| stdout_io_code(&error))
 }
@@ -514,8 +502,11 @@ pub fn git_output(
 
 #[inline]
 #[must_use]
-pub const fn server_died(code: i32) -> bool {
-    code == BAZEL_OUT_OF_MEMORY || code == BAZEL_INTERNAL_ERROR
+pub const fn host_failed(code: i32) -> bool {
+    matches!(
+        code,
+        BAZEL_OUT_OF_MEMORY | BAZEL_INTERNAL_ERROR | BAZEL_LOCAL_ENVIRONMENT_EXIT
+    )
 }
 
 #[inline]
@@ -984,9 +975,15 @@ pub fn bazel_exit_event(
         _ => stderr_tail::last_bazel_error(),
     };
     let next = code_step(code);
+    let message = match code {
+        ErrorCode::NoToolchain => {
+            bazel_hint::name_toolchain(message, &stderr_tail::last_bazel_stderr())
+        }
+        _ => message.to_owned(),
+    };
     dx_output::failure_event(
         code,
-        message,
+        &message,
         Some(phase),
         &dx_output::FailureFacts {
             cause: code.cause().name(),

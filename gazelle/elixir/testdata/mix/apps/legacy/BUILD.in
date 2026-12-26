@@ -1,7 +1,7 @@
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 
 elixir_app(
-    name = "erlang_app",
+    name = "legacy_app",
     app_env = "[{level, 1}]",
     app_name = "legacy",
     app_version = "9.9.9",

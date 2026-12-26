@@ -5,13 +5,16 @@ package(default_visibility = ["//ocaml/private/quality:__pkg__"])
 
 ocaml_module(
     name = "clean",
-    struct = "clean.ml",
+    src = "clean.ml",
 )
 
 ocaml_module(
     name = "dirty",
-    struct = "dirty.ml",
-    tags = ["no-lint"],
+    src = "dirty.ml",
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
 )
 
 real_source_target(

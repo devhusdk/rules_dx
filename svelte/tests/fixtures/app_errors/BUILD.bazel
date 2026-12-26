@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "css_library", "html_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_test")
 
 package(
@@ -59,18 +59,14 @@ javascript_test(
     name = "build_errors_test",
     srcs = ["build_errors.test.js"],
     data = [build + ".json" for build in _BUILDS],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
 javascript_test(
     name = "render_ssr_test",
     srcs = ["render_ssr.test.js"],
     data = ["//svelte/tests/fixtures/app_errors/throwing:site_ssr"],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
 javascript_test(
@@ -80,14 +76,27 @@ javascript_test(
         "//:node_modules/jest-environment-jsdom",
         "//svelte/tests/fixtures/app_errors/throwing:site",
     ],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
-real_source_target(
-    name = "corpus_sources",
+css_library(
+    name = "css_files",
+    srcs = ["undeclared_input/src/style.css"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = [
+        "build_fail/index.html",
+        "bundler_checks/index.html",
+        "meeting/index.html",
+        "output_link/index.html",
+        "undeclared_input/index.html",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

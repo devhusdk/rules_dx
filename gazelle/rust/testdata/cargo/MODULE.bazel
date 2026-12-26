@@ -1,0 +1,2 @@
+crate = use_extension("//:crates.bzl", "crate")
+use_repo(crate, "crates")

@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform.bzl", "platform_transition")
 load("//core/testing:defs.bzl", "target_test")
 load("//go/private:go_analysis.bzl", "GoAnalysisInfo", "go_analysis_aspect")
-load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
+load("//javascript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 load(":compile_check.bzl", "CompileCheckInfo", "compile_check_aspect")
 
 visibility(["//core/quality/tests"])

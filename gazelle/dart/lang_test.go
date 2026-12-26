@@ -214,7 +214,7 @@ func TestGenerateDeclaresPackageMetadata(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("errors = %v", errs)
 	}
-	f := rule.EmptyFile("BUILD.bazel", "")
+	f := rule.EmptyFile("BUILD.bazel", "pkg/greet")
 	for _, r := range result.Gen {
 		r.Insert(f)
 	}
@@ -223,13 +223,32 @@ func TestGenerateDeclaresPackageMetadata(t *testing.T) {
 			if got := r.AttrString("package"); got != ":"+MetadataName {
 				t.Errorf("package = %q", got)
 			}
-			if got := packageName(r, f); got != "greet" {
-				t.Errorf("package name = %q, want greet", got)
+			r.SetName("renamed")
+			for _, metadata := range []string{":" + MetadataName, "//pkg/greet:" + MetadataName} {
+				r.SetAttr("package", metadata)
+				if got := packageName(r, f); got != "greet" {
+					t.Errorf("package name through %q = %q, want greet", metadata, got)
+				}
 			}
 			return
 		}
 	}
 	t.Errorf("no library in %v", summary(result))
+}
+
+func TestALibraryOfAMappedMetadataRuleKeepsItsPackageName(t *testing.T) {
+	const build = "dart_library(name = \"renamed\", package = \":metadata\")\n\nmy_metadata(name = \"metadata\", package_name = \"greet\")\n"
+	f, err := rule.LoadData("BUILD.bazel", "pkg/greet", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &config.Config{KindMap: map[string]config.MappedKind{
+		MetadataKind: {FromKind: MetadataKind, KindName: "my_metadata", KindLoad: "//:defs.bzl"},
+	}}
+	specs := NewLanguage().Imports(c, f.Rules[0], f)
+	if len(specs) != 1 || specs[0].Imp != "greet" {
+		t.Errorf("imports = %v, want greet", specs)
+	}
 }
 
 func TestGeneratePartFromGenrule(t *testing.T) {

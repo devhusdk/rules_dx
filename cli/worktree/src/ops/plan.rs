@@ -49,14 +49,14 @@ pub fn prune(
     };
     if !apply {
         return Ok(Pruned {
-            plan: plan_with_age(pool, host, trigger, download_age)?,
+            plan: plan_with_age(pool, host, trigger, download_age, pool.checkouts())?,
             warnings: unreadable_warnings(&pool.read_records()?),
             ..Pruned::default()
         });
     }
     let lock = pool.lock()?;
-    drop(pool.forget_missing(host, &lock));
-    let mut plan = plan_with_age(pool, host, trigger, download_age)?;
+    let checkouts = pool.forget_missing(host, &lock);
+    let mut plan = plan_with_age(pool, host, trigger, download_age, checkouts)?;
     let Applied {
         kept,
         skipped_slots,
@@ -266,7 +266,7 @@ pub(super) fn plan_releases(
 pub(super) fn plan_externals(
     pool: &Pool,
     host: &dyn Host,
-    checkouts: Vec<Checkout>,
+    checkouts: &[Checkout],
     bases: &[OutputBase],
     default: Option<&str>,
 ) -> Result<(Vec<PruneExternal>, Vec<PruneKept>), WorktreeError> {
@@ -276,10 +276,10 @@ pub(super) fn plan_externals(
         if same_path(&checkout.path, &pool.main) || pool.slot_of(&checkout.path).is_some() {
             continue;
         }
-        if let Some(reason) = external_plan_reason(pool, host, &checkout, default) {
+        if let Some(reason) = external_plan_reason(pool, host, checkout, default) {
             kept.push(PruneKept {
-                branch: checkout.branch,
-                path: checkout.path,
+                branch: checkout.branch.clone(),
+                path: checkout.path.clone(),
                 reason,
             });
             continue;
@@ -289,9 +289,9 @@ pub(super) fn plan_externals(
             bytes = bytes.saturating_add(measure(host, &base.dir)?);
         }
         externals.push(PruneExternal {
-            branch: checkout.branch,
+            branch: checkout.branch.clone(),
             bytes,
-            path: checkout.path,
+            path: checkout.path.clone(),
         });
     }
     Ok((externals, kept))
@@ -364,8 +364,9 @@ pub(super) fn plan_installs(
 pub(super) fn plan_bazel(
     pool: &Pool,
     host: &dyn Host,
+    checkouts: Result<Vec<Checkout>, WorktreeError>,
 ) -> Result<(Vec<PruneBase>, Option<PruneKeptBase>), WorktreeError> {
-    let binaries = match unpinned_bazel(pool, host) {
+    let binaries = match unpinned_bazel(pool, host, Some(checkouts)) {
         Ok(binaries) => binaries,
         Err(unread) => {
             let kept = PruneKeptBase {
@@ -393,11 +394,15 @@ pub(super) fn plan_bazel(
     Ok((rows, None))
 }
 
-pub(super) fn unpinned_bazel(pool: &Pool, host: &dyn Host) -> Result<Vec<Binary>, PathIoError> {
+pub(super) fn unpinned_bazel(
+    pool: &Pool,
+    host: &dyn Host,
+    checkouts: Option<Result<Vec<Checkout>, WorktreeError>>,
+) -> Result<Vec<Binary>, PathIoError> {
     let Some(tool) = host.bazelisk() else {
         return Ok(Vec::new());
     };
-    let pins = bazel_pins(pool, tool.pinned.as_deref());
+    let pins = bazel_pins(pool, tool.pinned.as_deref(), checkouts);
     if !pins.complete() {
         return Ok(Vec::new());
     }
@@ -423,13 +428,21 @@ impl Pins {
     }
 }
 
-pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Pins {
+pub(super) fn bazel_pins(
+    pool: &Pool,
+    pinned: Option<&str>,
+    mut own: Option<Result<Vec<Checkout>, WorktreeError>>,
+) -> Pins {
     let mut pins = Pins::default();
     if let Some(value) = pinned {
         pins.add(bazelisk::pin(value), || "USE_BAZEL_VERSION".to_owned());
     }
     for found in pool.pools() {
-        let listed = found.and_then(|each| each.checkouts().map_err(|_error| each.main));
+        let listed = found.and_then(|each| {
+            own.take_if(|_| each.base == pool.base)
+                .unwrap_or_else(|| each.checkouts())
+                .map_err(|_error| each.main)
+        });
         let checkouts = match listed {
             Ok(checkouts) => checkouts,
             Err(unread) => {
@@ -695,7 +708,7 @@ pub(crate) fn prune_plan(
     host: &dyn Host,
     trigger: Trigger,
 ) -> Result<PrunePlan, WorktreeError> {
-    plan_with_age(pool, host, trigger, STALE_AFTER_SECS)
+    plan_with_age(pool, host, trigger, STALE_AFTER_SECS, pool.checkouts())
 }
 
 pub(super) fn plan_with_age(
@@ -703,8 +716,8 @@ pub(super) fn plan_with_age(
     host: &dyn Host,
     trigger: Trigger,
     download_age: u64,
+    checkouts: Result<Vec<Checkout>, WorktreeError>,
 ) -> Result<PrunePlan, WorktreeError> {
-    let checkouts = pool.checkouts().unwrap_or_default();
     let now = host.now();
     let servers = host.servers();
     let roots = host.output_roots(&servers);
@@ -715,8 +728,13 @@ pub(super) fn plan_with_age(
         .and_then(|refs| refs.default_base())
         .ok()
         .map(|base| base.commit);
-    let (externals, kept_externals) =
-        plan_externals(pool, host, checkouts, &bases, default.as_deref())?;
+    let (externals, kept_externals) = plan_externals(
+        pool,
+        host,
+        checkouts.as_deref().unwrap_or_default(),
+        &bases,
+        default.as_deref(),
+    )?;
     let (mut base_rows, mut kept_bases) = plan_orphans(host, &servers, &bases)?;
     let (installs, kept_installs) = plan_installs(host, &servers, &roots)?;
     base_rows.extend(installs);
@@ -735,7 +753,7 @@ pub(super) fn plan_with_age(
     kept_bases.extend(kept_listed);
     let configs = plan_configs(pool, host, &bases, &base_rows, &slots, &releases)?;
     base_rows.extend(configs);
-    let (binaries, kept_binaries) = plan_bazel(pool, host)?;
+    let (binaries, kept_binaries) = plan_bazel(pool, host, checkouts)?;
     base_rows.extend(binaries);
     kept_bases.extend(kept_binaries);
     let caches = plan_caches(pool, host, trigger, &slots)?;

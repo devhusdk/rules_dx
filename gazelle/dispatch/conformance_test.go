@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -40,6 +41,11 @@ type conformanceRow struct {
 const webScript = "export const x = 1;\n"
 
 var conformanceRows = map[string]conformanceRow{
+	"ansible": {
+		files: map[string]string{"site.yml": "- hosts: all\n  tasks: []\n"},
+		kind:  "ansible_library", target: "ansible", defs: "ansible:defs.bzl",
+		oldSrcs: []string{"old.yml"},
+	},
 	"astro": {
 		files: map[string]string{"demo.astro": "---\nconst title = \"hello\";\n---\n\n<script>\n" + webScript + "</script>\n\n<div class=\"hello\">hello</div>\n"},
 		kind:  "astro_library", target: "demo", defs: "astro:defs.bzl",
@@ -58,6 +64,7 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"demo.d": "module demo;\n"},
 		inert: []string{"notes.txt"},
 		kind:  "d_library", target: "demo", defs: "d:defs.bzl",
+		oldSrcs: []string{"old.d"},
 	},
 	"dart": {
 		rel: "pkg/demo",
@@ -80,7 +87,7 @@ var conformanceRows = map[string]conformanceRow{
 			"src/demo.app.src": "{application, demo, [{vsn, \"1.0.0\"}]}.\n",
 			"src/demo.erl":     "-module(demo).\n-export([f/0]).\nf() -> true.\n",
 		},
-		kind: "erlang_app", target: "erlang_app", defs: "erlang:defs.bzl",
+		kind: "erlang_app", target: "demo", defs: "erlang:defs.bzl",
 		oldSrcs: []string{"src/old.erl"},
 	},
 	"fsharp": {
@@ -92,10 +99,12 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"demo.go": "package demo\n"},
 		inert: []string{"notes.txt"},
 		kind:  "go_library", target: "demo", defs: "go:defs.bzl",
+		oldSrcs: []string{"old.go"},
 	},
 	"haskell": {
 		files: map[string]string{"Demo.hs": "module Demo where\n\nimport Data.List (sort)\n"},
 		kind:  "haskell_library", target: "demo", defs: "haskell:defs.bzl",
+		oldSrcs: []string{"Old.hs"},
 	},
 	"java": {
 		files: map[string]string{"Demo.java": "package demo;\n\npublic class Demo {}\n"},
@@ -139,7 +148,7 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"Demo.pm": "package Demo;\n1;\n"},
 		kind:  "perl_library", target: "demo", defs: "perl:defs.bzl",
 		oldSrcs: []string{"Old.pm"},
-		inert:   []string{"script.pl"},
+		inert:   []string{"notes.txt"},
 	},
 	"php": {
 		files: map[string]string{"Demo.php": "<?php\nclass Demo {}\n"},
@@ -154,23 +163,33 @@ var conformanceRows = map[string]conformanceRow{
 	},
 	"protobuf": {
 		files: map[string]string{"demo.proto": "syntax = \"proto3\";\n"},
-		kind:  "proto_library", target: "demo_proto", defs: "@protobuf//bazel:proto_library.bzl",
+		kind:  "protobuf_library", target: "demo_proto", defs: "protobuf:defs.bzl",
+		oldSrcs: []string{"old.proto"},
 	},
 	"avro": {
 		files: map[string]string{"demo.avdl": "protocol Demo {\n}\n"},
 		kind:  "avro_library", target: "demo", defs: "avro:defs.bzl",
+		oldSrcs: []string{"old.avdl"},
 	},
 	"capnproto": {
 		files: map[string]string{"demo.capnp": "@0xdbb9ad1f14bf0b36;\n"},
 		kind:  "capnproto_library", target: "demo", defs: "capnproto:defs.bzl",
+		oldSrcs: []string{"old.capnp"},
 	},
 	"flatbuffers": {
 		files: map[string]string{"demo.fbs": "table Demo {}\n"},
 		kind:  "flatbuffers_library", target: "demo", defs: "flatbuffers:defs.bzl",
+		oldSrcs: []string{"old.fbs"},
+	},
+	"fortran": {
+		files: map[string]string{"demo.f90": "module demo\nend module demo\n"},
+		kind:  "fortran_library", target: "demo", defs: "fortran:defs.bzl",
+		oldSrcs: []string{"old.f90"},
 	},
 	"thrift": {
 		files: map[string]string{"demo.thrift": "struct Demo {}\n"},
 		kind:  "thrift_library", target: "demo", defs: "thrift:defs.bzl",
+		oldSrcs: []string{"old.thrift"},
 	},
 	"python": {
 		files: map[string]string{"demo.py": "x = 1\n"},
@@ -181,6 +200,7 @@ var conformanceRows = map[string]conformanceRow{
 	"rego": {
 		files: map[string]string{"demo.rego": "package demo\n"},
 		kind:  "rego_library", target: "demo", defs: "rego:defs.bzl",
+		oldSrcs: []string{"old.rego"},
 	},
 	"ruby": {
 		files: map[string]string{"demo.rb": "module Demo\nend\n"},
@@ -205,7 +225,6 @@ var conformanceRows = map[string]conformanceRow{
 	"ocaml": {
 		files: map[string]string{"demo.ml": "let x = 1\n"},
 		kind:  "ocaml_module", target: "demo", defs: "ocaml:defs.bzl",
-		ownImports: true,
 	},
 	"swift": {
 		files: map[string]string{"Demo.swift": "import Foundation\n"},
@@ -536,7 +555,9 @@ func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() langua
 		fixture.Step{Remove: slices.Sorted(mapKeys(row.files))})
 	var left []string
 	for _, r := range file.Rules {
-		left = append(left, r.Name())
+		if !slices.Equal(r.AttrStrings("srcs"), []string{"BUILD.bazel"}) {
+			left = append(left, r.Name())
+		}
 	}
 	if len(left) != 0 {
 		t.Errorf("rules left without their sources = %v, want none, in\n%s", left, file.Format())
@@ -674,4 +695,108 @@ func wantErrorEntry(t *testing.T, name, want string, contains bool) {
 		}
 	}
 	t.Errorf("errors = %#v, want a %s entry matching %q", got, name, want)
+}
+
+func missingImport(t *testing.T, lang language.Language, name, root string) string {
+	t.Helper()
+	lm := lifecycle(t, lang)
+	lm.Before(context.Background())
+	c := fixture.ResolverConfig(t, nil)
+	c.RepoRoot = root
+	lang.Configure(c, "app", nil)
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	index.Finish()
+	lang.Resolve(c, index, nil, rule.NewRule(conformanceRows[name].kind, "app"), common.WrapImportSet([]string{"missing"}), label.New("", "app", "app"))
+	lm.AfterResolvingDeps(context.Background())
+	return strings.Join(common.Messages(common.Errors.Take()), "\n")
+}
+
+func TestUnresolvedImportNamesTheLockToDeclare(t *testing.T) {
+	type lockHint struct {
+		ecosystem, manifest, declares string
+		create, unread                bool
+	}
+	hints := map[string]lockHint{
+		"ansible":    {ecosystem: "ansible"},
+		"csharp":     {ecosystem: "nuget"},
+		"d":          {ecosystem: "dub"},
+		"dart":       {ecosystem: "pub"},
+		"elixir":     {ecosystem: "hex"},
+		"erlang":     {ecosystem: "hex", manifest: common.RebarConfig},
+		"fortran":    {ecosystem: "fpm"},
+		"fsharp":     {ecosystem: "nuget"},
+		"go":         {ecosystem: "go", declares: "go.mod", create: true},
+		"haskell":    {ecosystem: "cabal", unread: true},
+		"java":       {ecosystem: "maven"},
+		"javascript": {ecosystem: "npm", create: true},
+		"julia":      {ecosystem: "julia", create: true},
+		"kotlin":     {ecosystem: "maven"},
+		"lua":        {ecosystem: "luarocks"},
+		"ocaml":      {ecosystem: "opam", unread: true},
+		"perl":       {ecosystem: "cpan"},
+		"php":        {ecosystem: "composer"},
+		"python":     {ecosystem: "uv", create: true},
+		"ruby":       {ecosystem: "ruby"},
+		"scala":      {ecosystem: "maven"},
+		"swift":      {ecosystem: "swiftpm"},
+		"typescript": {ecosystem: "npm", create: true},
+		"zig":        {ecosystem: "zig"},
+	}
+	for name, newLang := range composedByName() {
+		t.Run(name, func(t *testing.T) {
+			lang := newLang()
+			hint, listed := hints[name]
+			if looksUp := slices.Contains(lang.KnownDirectives(), common.ExternalDirective); looksUp != (listed && !hint.unread) {
+				t.Fatalf("looks up locks: %v, but the table has %+v", looksUp, hint)
+			}
+			if !listed {
+				return
+			}
+			got := missingImport(t, lang, name, t.TempDir())
+			lock := cmp.Or(hint.declares, common.LockName(hint.ecosystem))
+			for text, want := range map[string]bool{
+				"for a package from " + cmp.Or(hint.manifest, common.ManifestName(hint.ecosystem)) + ", ": hint.declares == "",
+				"declare " + lock + " in MODULE.bazel with a ":                                            true,
+				"create " + lock + ", ":   hint.create,
+				"run dx generate --apply": true,
+				"dx does not find modules in that lock yet, so also add a mapping": hint.unread,
+				"go.sum": false,
+			} {
+				if strings.Contains(got, text) != want {
+					t.Errorf("message has %q: %v, want %v\n%s", text, !want, want, got)
+				}
+			}
+		})
+	}
+}
+
+func TestUnresolvedImportSaysWhetherTheUnreadLockIsDeclared(t *testing.T) {
+	const (
+		declare  = "declare %s in MODULE.bazel"
+		declared = "dx does not find modules in %s yet, so a package from it needs a mapping; add "
+	)
+	for _, lang := range []struct{ name, extension, lock string }{
+		{"haskell", "cabal", "cabal.lock.json"},
+		{"ocaml", "opam", "opam.lock.json"},
+	} {
+		use := fmt.Sprintf("bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//%s:extensions.bzl\", %q)\n", lang.name, lang.extension)
+		for _, tc := range []struct{ name, module, want, absent string }{
+			{"no module file", "", declare, declared},
+			{"another lock", "bazel_dep(name = \"rules_dx\")\nlocks = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nlocks.lock(name = \"gems\", lock = \"//:ruby.lock.json\")\n", declare, declared},
+			{"declared", use + fmt.Sprintf("locks.lock(name = \"hub\", lock = \"//:%s\")\n", lang.lock), declared, declare},
+			{"computed", use + "locks.lock(name = \"hub\", lock = LOCK)\n", "MODULE.bazel:3: cannot read lock of ", declare},
+		} {
+			t.Run(lang.name+", "+tc.name, func(t *testing.T) {
+				root := t.TempDir()
+				if tc.module != "" {
+					fixture.Write(t, root, "MODULE.bazel", tc.module)
+				}
+				got := missingImport(t, composedByName()[lang.name](), lang.name, root)
+				text := func(format string) string { return strings.ReplaceAll(format, "%s", lang.lock) }
+				if !strings.Contains(got, text(tc.want)) || strings.Contains(got, text(tc.absent)) {
+					t.Errorf("message = %s\nwant %q and not %q", got, text(tc.want), text(tc.absent))
+				}
+			})
+		}
+	}
 }

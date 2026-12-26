@@ -3,7 +3,7 @@ use dx_error::DxError;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "typescript",
-    needs: Needs::Files(&["ts", "tsx", "mts", "cts"]),
+    needs: Needs::Languages(&["astro", "mdx", "svelte", "typescript", "vue"]),
     commands: &[("typescript", "tsdk")],
     outputs: &["lib"],
     write,

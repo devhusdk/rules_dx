@@ -1,0 +1,9 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
+
+filegroup(name = "keep")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["gone.yaml"],
+    visibility = ["//visibility:public"],
+)

@@ -50,7 +50,7 @@ def bundles_bzl(ids, members):
         indexes = [index for index, member in enumerate(loaded) if capability in _capabilities(ids, members, member)]
         lines.append("")
         if indexes:
-            lines.append('{} = real_make_bundle_aspect("{}", [{}], guard)'.format(capability, capability, ", ".join(["_member_" + str(index) for index in indexes])))
+            lines.append('{} = real_make_bundle_aspect("{}", [{}], guard, skip_tagged = True)'.format(capability, capability, ", ".join(["_member_" + str(index) for index in indexes])))
         else:
             lines += [
                 "def _no_{}_impl(target, ctx):".format(capability),

@@ -33,7 +33,6 @@ cc_binary(
 
 cc_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.cc"],
     linkstatic = True,
     tags = ["manual"],
@@ -42,7 +41,6 @@ cc_test(
 
 cc_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.cc"],
     tags = ["manual"],
     deps = [":conformance"],
@@ -50,7 +48,6 @@ cc_test(
 
 cc_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.cc"],
     tags = ["manual"],
     deps = ["@googletest//:gtest_main"],

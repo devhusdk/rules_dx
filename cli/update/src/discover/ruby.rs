@@ -1,6 +1,8 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared, github_repo, release_cmp, semver_cmp};
+use super::{
+    Fetch, Findings, Latest, Scope, compare_declared, github_repo, release_cmp, semver_cmp,
+};
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
 use dx_lockfiles::gemfile::Gem;
@@ -11,13 +13,13 @@ pub const DEFAULT_BASE: &str = "https://rubygems.org";
 pub fn outdated(
     set: &str,
     gemfiles: &[Vec<Gem>],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
     let declared = gemfiles.iter().flatten().filter_map(declaration);
-    let mut found = compare_declared(set, declared, only, release_cmp, |name| {
+    let mut found = compare_declared(set, declared, scope, release_cmp, |name| {
         let url = format!("{base}/api/v1/versions/{name}.json");
         let (latest, published, prerelease) = fetch
             .get(&url)
@@ -123,7 +125,7 @@ mod tests {
         outdated(
             "ruby",
             &[gemfile::gems(GEMFILE).expect("Gemfile")],
-            only,
+            Scope::public(only),
             false,
             DEFAULT_BASE,
             &api,
@@ -136,7 +138,7 @@ mod tests {
         let found = outdated(
             "ruby",
             &[gemfile::gems(GEMFILE).expect("Gemfile")],
-            &only,
+            Scope::public(&only),
             true,
             DEFAULT_BASE,
             &api,

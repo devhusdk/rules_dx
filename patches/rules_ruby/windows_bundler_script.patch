@@ -1,0 +1,28 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: `rb_bundle_install` runs the `bundle` of the toolchain with `ruby` when `gems` has no Bundler. On Windows that was `bundle.cmd`, so Ruby read a batch file and stopped with syntax errors. It is now the Ruby script `bundle`, as on the other platforms
+--- a/ruby/private/download/BUILD.tpl
++++ b/ruby/private/download/BUILD.tpl
+@@ -82,10 +82,8 @@
+ 
+ rb_toolchain(
+     name = "toolchain",
+-    bundle = select({
+-        "@platforms//os:windows": "dist/bin/bundle.cmd",
+-        "//conditions:default": "dist/bin/bundle",
+-    }),
++    # `rb_bundle_install` runs it with `ruby`, so it is the Ruby script on Windows too.
++    bundle = "dist/bin/bundle",
+     bundle_build_env = {bundle_build_env},
+     env = {env},
+     files = [":files"],
+--- a/ruby/private/download.bzl
++++ b/ruby/private/download.bzl
+@@ -361,7 +361,7 @@
+         print(_JRUBY_INTEGRITY_MISSING.format(sha256 = download.sha256, version = version))  # buildifier: disable=print
+ 
+     # Always create the Windows `.cmd` wrappers — JRuby's archive is the same
+-    # across platforms, and the BUILD.tpl select picks `bundle.cmd` / `jgem.cmd`
++    # across platforms, and the BUILD.tpl select picks `jgem.cmd`
+     # when consumed at a Windows target config. They are copies rather than
+     # symlinks, which would point to an absolute path and keep the repository
+     # from being reproducible. They are harmless on Unix.

@@ -3,6 +3,24 @@
 This directory helps you build, run and test Scala code with rules_dx.
 The [Scala page](https://devhusdk.github.io/rules_dx/docs/languages/scala.html) shows setup, every rule and the tools dx runs.
 
+## Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each `scala_library`, `scala_binary` and `scala_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `scala_fuzz_test` and `scala_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Dependencies
 
 List your Maven artifacts in `libs.versions.toml` at the root:
@@ -24,9 +42,17 @@ reads that one.
 ### Writing targets
 
 Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
-`-Xlint:_`. Warnings fail the build unless a target turns that off. In Scala
-2.13, using a class from a dependency that is not in the target's own `deps` is
-such a warning. Other attributes pass through to `rules_scala`.
+`-Xlint:_`. Warnings fail the build. In Scala 2.13, using a class from a
+dependency that is not in the target's own `deps` is such a warning. Set
+`warnings_as_errors = False` on a target to allow warnings. For the whole
+repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
+The Java sources of a target get the same lint as `java_library`. Other
+attributes pass through to `rules_scala`.
 
 ## Tests
 
@@ -42,15 +68,29 @@ or an ignored test, does not. The same holds for a `main_class` of
 | Lint | `scalafix`, `typos` |
 | Typecheck | `scalac` |
 
+`dx typecheck` runs no `javac` check with Error Prone on the Java files of a
+Scala target, and prints a note that names them. To check them, move them to a
+`java_library`.
+
 `scalafmt` runs the shipped config. To change it, put your own `.scalafmt.conf`
-at the workspace root. See the
+at the workspace root. The dialect is your `runner.dialect`; if you set none, it
+follows the Scala version and the option `-Xsource:3` of the target. The copy
+that `dx config override scalafmt` makes sets `scala213`, so for Scala 3 change it
+there to `scala3`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
+
+`scalafix` cannot read syntax that only Scala 3 has, such as `enum`, so
+`dx lint` fails on such a file. To turn lint off for a target, add the tag
+`no-lint`.
 
 ### Shipped config
 
 | `scalac` | `scalafix` | `wartremover` |
 | --- | --- | --- |
-| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Ysafe-init` and `-Wall`. Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
+| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
+
+The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no
+`SynchronizedValueBasedClasses` wart, so it is not checked there.
 
 ## Bench and fuzz
 
@@ -103,18 +143,40 @@ rules_dx builds with Scala 2.13.18 by default, and with 3.3.9 for targets that
 ask for it. To choose your own versions, add this to your `MODULE.bazel`:
 
 ```starlark
-scala_config = use_extension("@rules_dx//scala:extensions.bzl", "scala_config")
-scala_config.settings(
+scala = use_extension("@rules_dx//scala:extensions.bzl", "scala")
+scala.toolchain(
     scala_version = "2.13.18",
     scala_versions = ["3.3.9", "2.12.21"],
 )
+use_repo(scala, "rules_scala_config")
 ```
 
 `scala_version` is the default. `scala_versions` lists the others. rules_dx
-sets up a compiler and a test toolchain for each one. A target picks a version
-with the `@rules_scala_config//:scala_version` build setting, for example
-`--@rules_scala_config//:scala_version=2.12.21`. Only your root module's
-`settings` count, and it may appear once.
+sets up a compiler and a test toolchain for each one. Only your root module's
+`toolchain` tag counts, and it may appear once.
+
+rules_dx accepts one exact version of each release line it supports. With any
+other version, such as `2.13.0`, the build stops and the error lists the accepted
+ones.
+Scala 3.1 and 3.2 cannot read the class files of the JDK rules_dx uses.
+
+To build one target with another version, set its `scala_version`:
+
+```starlark
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "greeter",
+    srcs = ["Greeter.scala"],
+    scala_version = "2.12.21",
+)
+```
+
+To build everything in one command with another version, pass the flag:
+
+```sh
+bazel build --@rules_scala_config//:scala_version=2.12.21 //...
+```
 
 ## Platforms
 

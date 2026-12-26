@@ -1,5 +1,6 @@
 load("//ansible:defs.bzl", "ansible_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
@@ -25,6 +26,15 @@ ansible_library(
     srcs = ["lint_dirty.yml"],
     playbooks = ["lint_dirty.yml"],
     tags = ["manual"],
+)
+
+check_tools_tests(
+    name = "own_checks",
+    only_classes = [
+        "ansible",
+        "yaml",
+    ],
+    owner = "conformance",
 )
 
 dx_conformance_suite(

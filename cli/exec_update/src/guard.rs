@@ -1,6 +1,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::dependency_sets::{ResolvedSet, ResolvedTarget};
 use dx_atomic_fs::path_io::read_if_exists;
+use dx_module_bazel::ModuleFile;
 use dx_path_resolve::workspace;
 use dx_process::root_lock;
 use std::fs;
@@ -27,6 +28,28 @@ impl GuardedFile {
             rel: rel.to_owned(),
             stored,
         })
+    }
+
+    fn undo_installs(&self, workspace: &Path, repository: &str) -> io::Result<bool> {
+        let Some(ref before) = self.before else {
+            return Ok(false);
+        };
+        if workspace::resolve_target_in_workspace(workspace, &self.rel)? != self.stored {
+            return Err(io::Error::other("the path now leads to another file"));
+        }
+        let parse = |bytes: &[u8]| {
+            let text = str::from_utf8(bytes).map_err(io::Error::other)?;
+            ModuleFile::parse(text).map_err(io::Error::other)
+        };
+        let now = parse(&fs::read(&self.stored)?)?;
+        let undone = now
+            .with_maven_installs_of(&parse(before)?, repository)
+            .map_err(io::Error::other)?;
+        if undone == now.source() {
+            return Ok(false);
+        }
+        dx_atomic_fs::write_atomic(&self.stored, undone.as_bytes())?;
+        Ok(true)
     }
 
     fn undo(&self, workspace: &Path) -> io::Result<()> {
@@ -71,6 +94,10 @@ impl Rollback {
     }
 }
 
+fn not_restored(rel: &str, error: &io::Error) -> String {
+    format!("{rel} (not restored: {error}; check it with `git diff`)")
+}
+
 pub(super) struct FileGuard {
     files: Vec<GuardedFile>,
 }
@@ -90,9 +117,9 @@ impl FileGuard {
             let rel = &file.rel;
             match file.undo(workspace) {
                 Ok(()) => rollback.restored.push(rel.clone()),
-                Err(error) if file.before.is_some() => rollback.stuck.push(format!(
-                    "{rel} (not restored: {error}; check it with `git diff`)"
-                )),
+                Err(error) if file.before.is_some() => {
+                    rollback.stuck.push(not_restored(rel, &error));
+                }
                 Err(error) => rollback
                     .stuck
                     .push(format!("{rel} (not removed: {error}; delete it)")),
@@ -128,6 +155,8 @@ pub(super) fn set_files(set: &ResolvedSet) -> impl Iterator<Item = &str> {
 pub(super) struct ApplyGuard {
     root: FileGuard,
     sets: BTreeMap<String, FileGuard>,
+    shared: FileGuard,
+    sharing: BTreeMap<String, Option<String>>,
 }
 
 impl ApplyGuard {
@@ -135,6 +164,7 @@ impl ApplyGuard {
         self.sets
             .get(set)
             .into_iter()
+            .chain(self.shares(set).then_some(&self.shared))
             .chain([&self.root])
             .flat_map(|guard| guard.changed(workspace))
             .collect()
@@ -145,6 +175,7 @@ impl ApplyGuard {
         for guard in self.sets.values() {
             rollback.merge(guard.restore(workspace));
         }
+        rollback.merge(self.restore_shared(workspace));
         rollback.merge(self.restore_root(workspace));
         rollback
     }
@@ -159,7 +190,44 @@ impl ApplyGuard {
             .map_or_else(Rollback::default, |guard| guard.restore(workspace))
     }
 
+    pub(super) fn restore_shared(&self, workspace: &Path) -> Rollback {
+        self.shared.restore(workspace)
+    }
+
+    pub(super) fn restore_installs(&self, workspace: &Path, set: &str) -> Option<String> {
+        let repository = self.sharing.get(set)?.as_deref()?;
+        let notes: Vec<String> = self
+            .shared
+            .files
+            .iter()
+            .filter(|file| file.changed(workspace))
+            .filter_map(|file| {
+                let rel = &file.rel;
+                match file.undo_installs(workspace, repository) {
+                    Ok(true) => Some(format!("{rel} (this set's edits undone)")),
+                    Ok(false) => None,
+                    Err(error) => Some(not_restored(rel, &error)),
+                }
+            })
+            .collect();
+        (!notes.is_empty()).then(|| notes.join(", "))
+    }
+
+    pub(super) fn shares(&self, set: &str) -> bool {
+        self.sharing.contains_key(set)
+    }
+
+    pub(super) fn sharing(&self) -> impl Iterator<Item = &str> {
+        self.sharing.keys().map(String::as_str)
+    }
+
     pub(super) fn take(workspace: &Path, targets: &[ResolvedTarget]) -> Self {
+        let sharing = || {
+            targets
+                .iter()
+                .map(|target| &target.set)
+                .filter(|set| set.ecosystem.shared_manifest())
+        };
         let sets = targets
             .iter()
             .map(|target| {
@@ -176,6 +244,13 @@ impl ApplyGuard {
         Self {
             root: FileGuard::take(workspace, [root_lock::ROOT_LOCK]),
             sets,
+            shared: FileGuard::take(
+                workspace,
+                sharing().flat_map(|set| set.manifests.iter().map(String::as_str)),
+            ),
+            sharing: sharing()
+                .map(|set| (set.name.clone(), set.repository.clone()))
+                .collect(),
         }
     }
 }

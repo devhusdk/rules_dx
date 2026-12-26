@@ -90,14 +90,36 @@ compile that `roslyn` uses, so no extra compile runs. Analyzer findings come
 from `roslyn`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
+Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
+to allow them. For the whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:server
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each C# target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Tests
 
-A `csharp_test` that runs xUnit v3's console runner and has no `[Fact]` or
-`[Theory]` fails. A filter that matches nothing, or a skipped test, does not.
-A test with its own `main` and no xUnit passes when it returns 0.
-
-This check covers xUnit v3 only. A `csharp_test` on xUnit v2, NUnit or MSTest passes
-when it has no test.
+A `csharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
+So does one that runs MSTest: its own runner reports this. A filter that matches
+nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.
+A test with its own `main` that runs no framework passes when it returns 0.
 
 ## Coverage
 

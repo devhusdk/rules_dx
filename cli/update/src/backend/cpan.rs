@@ -15,7 +15,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         Selection::Full => resolver::plan(request),
         Selection::Packages(ref modules) => {
             request.online()?;
-            request.unfrozen()?;
             let dir = workspace.join(&set.dir);
             let mut command = vec!["update"];
             command.extend(modules.iter().map(String::as_str));
@@ -28,7 +27,12 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
                     argv: bazel(
                         head,
                         "run",
-                        &[resolver(set)?, "--", "--dir", &dir.to_string_lossy()],
+                        &[
+                            &resolver(workspace, set)?,
+                            "--",
+                            "--dir",
+                            &dir.to_string_lossy(),
+                        ],
                     ),
                     env: carton_env(set)?,
                 },

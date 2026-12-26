@@ -13,6 +13,7 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "programs.go",
         "stdlib.go",
     ],
     embedsrcs = ["corelist.txt"],
@@ -71,7 +72,6 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = glob(["testdata/*/README.md"]),
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

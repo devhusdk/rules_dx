@@ -1,0 +1,33 @@
+load("//core:defs.bzl", "starlark_library", "yaml_library")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+yaml_library(
+    name = "mismatch",
+    srcs = ["dirty.yaml"],
+    schemas = ["//core/quality/testdata:schema_check/schema.json"],
+    tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = ["dirty.yaml"],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

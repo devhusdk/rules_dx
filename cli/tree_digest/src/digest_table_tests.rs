@@ -57,6 +57,25 @@ fn a_rename_is_one_removal_and_one_addition_with_the_same_digest() {
     assert_eq!(changes.paths(), ["a.txt", "b.txt"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_folder_it_cannot_list_is_an_error_that_names_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = tempdir("dx-digest-denied-");
+    write(root.path(), "a.txt", "a\n").unwrap();
+    write(root.path(), "closed/b.txt", "b\n").unwrap();
+    let closed = root.path().join("closed");
+    let mode = |bits| fs::set_permissions(&closed, fs::Permissions::from_mode(bits)).unwrap();
+    dx_test_scratch::obey_permissions();
+    mode(0o000);
+    let result = scan_with(root.path(), &mut StatCache::default(), SystemTime::now());
+    mode(0o755);
+    let error = result.expect_err("closed folder").to_string();
+    let start = format!("cannot list {}: ", closed.display());
+    assert!(error.starts_with(&start), "{error}");
+    assert_eq!(paths(&fresh(root.path())), ["a.txt", "closed/b.txt"]);
+}
+
 #[test]
 fn a_content_edit_is_a_modification() {
     let root = tempdir("dx-digest-edit-");

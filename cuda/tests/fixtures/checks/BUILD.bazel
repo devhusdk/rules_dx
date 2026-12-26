@@ -1,0 +1,18 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load(":checks_tests.bzl", "cuda_checks_tests")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+cuda_checks_tests(name = "checks")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "checks_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

@@ -1,7 +1,16 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "starlark_library")
 
 dx_lock_check(
     name = "hackage_lock_check",
     ecosystem = "cabal",
     set = "hackage",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
 )

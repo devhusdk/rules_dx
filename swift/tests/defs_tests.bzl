@@ -136,6 +136,44 @@ def swift_strict_concurrency_test(name, target_under_test, **kwargs):
     """Asserts the SwiftCompile action passes -strict-concurrency=complete and -swift-version 6."""
     _strict_concurrency_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
 
+_LANGUAGE_FLAGS = ["-default-isolation", "-strict-concurrency=complete", "-strict-memory-safety", "-swift-version", "-enable-upcoming-feature", "-enable-experimental-feature"]
+
+def _package_language_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = actions_with_mnemonic(env, "SwiftCompile")
+    asserts.true(env, len(actions) > 0, "no SwiftCompile action")
+    for action in actions:
+        argv = action.argv
+        flags = [" ".join(argv[i:i + 2]) for i in range(len(argv)) if argv[i] in _LANGUAGE_FLAGS]
+        flags += {arg: True for arg in argv if arg.startswith("-DPACKAGE_")}.keys()
+        asserts.equals(env, sorted(ctx.attr.expect), sorted(flags))
+    return analysistest.end(env)
+
+swift_package_language_test = analysistest.make(
+    _package_language_impl,
+    attrs = {"expect": attr.string_list(mandatory = True)},
+    config_settings = {"//command_line_option:compilation_mode": "dbg"},
+)
+
+def _package_linkopts_impl(ctx):
+    env = analysistest.begin(ctx)
+    linking = analysistest.target_under_test(env)[CcInfo].linking_context
+    flags = [flag for owner in linking.linker_inputs.to_list() for flag in owner.user_link_flags if flag.startswith("-lpackage_")]
+    asserts.equals(env, ctx.attr.expect, flags)
+    return analysistest.end(env)
+
+swift_package_linkopts_test = analysistest.make(
+    _package_linkopts_impl,
+    attrs = {"expect": attr.string_list(mandatory = True)},
+    config_settings = {"//command_line_option:compilation_mode": "dbg"},
+)
+
+swift_package_release_test = analysistest.make(
+    _package_language_impl,
+    attrs = {"expect": attr.string_list(mandatory = True)},
+    config_settings = {"//command_line_option:compilation_mode": "opt"},
+)
+
 def _index_store_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "SwiftCompile")

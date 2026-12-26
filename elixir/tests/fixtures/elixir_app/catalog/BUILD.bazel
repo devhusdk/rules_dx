@@ -19,10 +19,9 @@ printf 'defmodule Catalog.Units do\\n  @moduledoc false\\n\\n  def all, do: [%s]
 )
 
 elixir_app(
-    name = "erlang_app",
+    name = "catalog",
     srcs = glob(["lib/**/*.ex"]) + [":units"],
     app_description = "Item parsing and JSON ledgers.",
-    app_name = "catalog",
     app_version = "1.0.0",
     visibility = APPS,
     deps = ["@elixir_app_deps//jason"],
@@ -34,7 +33,7 @@ elixir_test(
         "test/catalog_test.exs",
         "test/test_helper.exs",
     ],
-    deps = [":erlang_app"],
+    deps = [":catalog"],
 )
 
 elixir_cover_sources_test(

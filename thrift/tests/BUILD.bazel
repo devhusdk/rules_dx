@@ -1,23 +1,29 @@
 # gazelle:ignore
-# gazelle:resolve cc color_types.h //thrift/tests:shapes_cc
-# gazelle:resolve cc common_types.h //thrift/tests:shapes_cc
-# gazelle:resolve cc leaf_types.h //thrift/tests:group_cc
-# gazelle:resolve cc shape_types.h //thrift/tests:shapes_cc
 
 load("//cc:defs.bzl", "cc_test")
+load("//core:defs.bzl", "starlark_library", "toml_library")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs_tests.bzl", "thrift_library_tests")
 load(":failure_tests.bzl", "thrift_undeclared_rust_test")
 
 package(default_visibility = ["//visibility:private"])
 
-thrift_library_tests(name = "thrift_library_tests")
+thrift_library_tests(
+    name = "thrift_library_tests",
+    base = "fixtures/closure/base.thrift",
+    camel = "fixtures/naming/SharedTypes.thrift",
+    common = "fixtures/naming/common.thrift",
+    dotted = "fixtures/naming/v1.2.thrift",
+    leaf = "fixtures/closure/leaf.thrift",
+    nested_common = "fixtures/naming/nested/common.thrift",
+    top = "fixtures/closure/top.thrift",
+)
 
 thrift_cc_library(
     name = "shapes_cc",
@@ -65,7 +71,6 @@ java_test(
     name = "JavaRoundtripTest",
     srcs = ["JavaRoundtripTest.java"],
     main_class = "thrift.tests.JavaRoundtripTest",
-    tags = ["no-lint"],
     test_class = "thrift.tests.JavaRoundtripTest",
     use_testrunner = False,
     visibility = ["//thrift/tests/conformance:__pkg__"],
@@ -86,8 +91,47 @@ codegen_shard_argv_test(
 )
 
 thrift_rust_library(
+    name = "base_rs",
+    library = "//thrift/tests/fixtures/base",
+    visibility = ["//thrift/tests/fixtures/ids:__pkg__"],
+)
+
+thrift_rust_library(
     name = "shapes_rs",
     library = "//thrift/tests/fixtures/api",
+    deps = [":base_rs"],
+)
+
+thrift_library(
+    name = "points",
+    visibility = ["//thrift/tests/fixtures/track:__pkg__"],
+    deps = ["//thrift/tests/fixtures/base"],
+)
+
+thrift_rust_library(
+    name = "points_rs",
+    library = ":points",
+    deps = [":base_rs"],
+)
+
+thrift_rust_library(
+    name = "track_rs",
+    library = "//thrift/tests/fixtures/track",
+    deps = [":points_rs"],
+)
+
+thrift_rust_library(
+    name = "shapes_rs_nodep",
+    library = "//thrift/tests/fixtures/api",
+    tags = ["manual"],
+)
+
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "rust_missing_crate_dep_test": (":shapes_rs_nodep_generated", "has no thrift_rust_library in deps"),
+        "rust_crate_name_clash_test": ("//thrift/tests/fixtures/ids:clash_rs_generated", "are both crate identifiers; name one of them in aliases"),
+    },
 )
 
 codegen_shard_argv_test(
@@ -96,7 +140,6 @@ codegen_shard_argv_test(
     entries = [
         "gen/lib.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/lib.rs",
         "gen/color.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/color.rs",
-        "gen/common.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/common.rs",
         "gen/shape.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/shape.rs",
     ],
     language = "rust",
@@ -111,32 +154,36 @@ thrift_undeclared_rust_test(
     target_under_test = "//thrift/tests/fixtures/lost:lost_rs_generated",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs_tests.bzl",
-        "failure_tests.bzl",
-    ],
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-    visibility = ["//:__pkg__"],
-)
-
 rust_test(
     name = "rust_roundtrip_test",
     srcs = ["rs_roundtrip_test.rs"],
     visibility = ["//thrift/tests/conformance:__pkg__"],
     deps = [
+        ":base_rs",
         ":shapes_rs",
         "@dx_thrift//:rust_runtime",
     ],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
+rust_test(
+    name = "rust_shared_types_test",
+    srcs = ["rs_shared_types_test.rs"],
+    deps = [
+        ":base_rs",
+        ":shapes_rs",
+        ":track_rs",
+        "//thrift/tests/fixtures/same:same_rs",
+    ],
+)
+
+rust_test(
+    name = "rust_uuid_test",
+    srcs = ["rs_uuid_test.rs"],
+    deps = [
+        "//thrift/tests/fixtures/ids:ids_rs",
+        "//thrift/tests/fixtures/ids:tagged_rs",
+        "@dx_thrift//:rust_runtime",
+    ],
 )
 
 thrift_library(
@@ -173,8 +220,25 @@ java_test(
     name = "JavaGroupTest",
     srcs = ["JavaRoundtripTest.java"],
     main_class = "thrift.tests.JavaRoundtripTest",
-    tags = ["no-lint"],
     test_class = "thrift.tests.JavaRoundtripTest",
     use_testrunner = False,
     deps = [":group_java"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "failure_tests.bzl",
+    ],
+)
+
+toml_library(
+    name = "toml_files",
+    testonly = True,
+    srcs = ["Cargo.toml"],
 )

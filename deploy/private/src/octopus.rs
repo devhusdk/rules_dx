@@ -496,12 +496,6 @@ fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
     if let Some(refusal) = placeholder_refusal("octopus_deploy", version) {
         return Some(refusal.to_string());
     }
-    if server.is_empty() || server == "https://octopus.example.invalid" {
-        return Some(
-            "octopus_deploy: live push needs OCTOPUS_URL plus explicit owner approval (OCTOPUS_PUBLISH_APPROVED=1); refusing"
-                .to_owned(),
-        );
-    }
     let host = server
         .strip_prefix("https://")
         .map(|rest| rest.split(['/', '?', '#']).next().unwrap_or(""));
@@ -778,11 +772,8 @@ mod tests {
             let refusal = octopus_live_refusal(version, ok).expect("placeholder version");
             assert!(refusal.contains("placeholder version"), "{refusal}");
         }
-        for server in ["", "https://octopus.example.invalid"] {
-            let refusal = octopus_live_refusal("1.2.3", server).expect("no server");
-            assert!(refusal.contains("needs OCTOPUS_URL"), "{refusal}");
-        }
         for server in [
+            "",
             "http://octopus.example.com",
             "octopus.example.com",
             "https://",

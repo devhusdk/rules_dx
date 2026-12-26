@@ -11,8 +11,8 @@ use crate::scaffold::plan::ENVRC_CONTENT;
 use crate::scaffold::plan::devcontainer_json;
 use crate::scaffold::plan::generated_patterns;
 use crate::scaffold::plan::plan_init_files;
-use crate::scaffold::plan::plan_init_files_at;
 use crate::scaffold::plan::validate_init_module;
+use crate::scaffold::plan::{Deployments, plan_init_files_at};
 use crate::scaffold::with_header;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_OWNER;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PATH;
@@ -21,7 +21,7 @@ use crate::scaffold::workflow::CONSUMER_WORKFLOW_REPO;
 use crate::scaffold::workflow::CiProvider;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::source_tree::empty_configs;
-use dx_module_bazel::IgnoredDirs;
+use dx_module_bazel::{IgnoredDirs, RULES_DX};
 use dx_path::state::{DX_DIR, LOCAL_DIR};
 #[cfg(unix)]
 use dx_testing::CommandExt as _;
@@ -76,7 +76,7 @@ fn devcontainer_scaffold_is_pinned_and_thin() {
         .iter()
         .find(|file| file.path == ".devcontainer/devcontainer.json")
         .expect("devcontainer scaffold");
-    assert_eq!(scaffold.content, devcontainer_json());
+    assert_eq!(scaffold.content, devcontainer_json(RULES_DX));
     let parsed: Value = from_str(&scaffold.content).expect("valid JSON");
     let image = parsed["image"].as_str().expect("image string");
     let (_, digest) = image
@@ -100,7 +100,7 @@ fn devcontainer_scaffold_is_pinned_and_thin() {
 #[cfg(unix)]
 #[test]
 fn devcontainer_setup_needs_only_bazel() {
-    let parsed: Value = from_str(&devcontainer_json()).expect("valid JSON");
+    let parsed: Value = from_str(&devcontainer_json(RULES_DX)).expect("valid JSON");
     let scratch = dx_test_scratch::tempdir("dx-adopt-devcontainer-setup-");
     let root = scratch.path();
     let bin = root.join("bin");
@@ -130,7 +130,8 @@ fn root_builds(files: &[(&str, &str)]) -> Vec<(String, FileKind)> {
     for &(path, text) in files {
         fs::write(scratch.path().join(path), text).expect("file");
     }
-    let plan = plan_init_files_at(scratch.path(), "demo", None).expect("init plans");
+    let plan = plan_init_files_at(scratch.path(), "demo", None, Deployments::InBuildFiles)
+        .expect("init plans");
     scratch.close().expect("cleanup");
     plan.into_iter()
         .filter(|file| file.path == "BUILD.bazel")
@@ -164,7 +165,8 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
         "module(name = \"dx_release_consumer\")\nbazel_dep(name = \"rules_dx\", version = \"0.0.0\")\n",
     )
     .expect("module");
-    let files = plan_init_files_at(root, "dx_release_consumer", None).expect("plan");
+    let files = plan_init_files_at(root, "dx_release_consumer", None, Deployments::InBuildFiles)
+        .expect("plan");
     apply_scaffold(root, &files, &mut Applied::default()).expect("apply");
     assert_eq!(
         fs::read_to_string(root.join("BUILD.bazel")).expect("build"),
@@ -284,7 +286,13 @@ fn scaffolded_attributes_mark_only_generated_files() {
         (CiProvider::Gitlab, &generated[..]),
     ] {
         let scratch = dx_test_scratch::tempdir("dx-adopt-generated-");
-        let files = plan_init_files_at(scratch.path(), "demo", Some(provider)).expect("plan");
+        let files = plan_init_files_at(
+            scratch.path(),
+            "demo",
+            Some(provider),
+            Deployments::InBuildFiles,
+        )
+        .expect("plan");
         let attributes = &files
             .iter()
             .find(|file| file.path == ".gitattributes")
@@ -545,4 +553,39 @@ fn init_leaves_existing_files_untouched() {
     assert!(init.contains(&".gitattributes".to_owned()), "{init:?}");
     assert_eq!(fs::read_to_string(root.join(".envrc")).unwrap(), "mine\n");
     scratch.close().expect("cleanup");
+}
+
+#[test]
+fn scaffolded_commands_use_the_name_the_workspace_gives_rules_dx() {
+    let labels = |module: &str| {
+        let dir = dx_test_scratch::tempdir("dx-adopt-renamed-");
+        fs::write(dir.path().join("MODULE.bazel"), module).expect("module");
+        let files = plan_init_files_at(
+            dir.path(),
+            "demo",
+            Some(CiProvider::Github),
+            Deployments::InBuildFiles,
+        )
+        .expect("plan");
+        [
+            ".devcontainer/devcontainer.json",
+            ".github/workflows/dx-update.yml",
+        ]
+        .map(|path| {
+            files
+                .iter()
+                .find(|file| file.path == path)
+                .expect("scaffold")
+                .content
+                .clone()
+        })
+    };
+    let plain = labels("bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n");
+    let renamed =
+        labels("bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n");
+    assert_ne!(renamed, plain);
+    assert_eq!(
+        renamed,
+        plain.map(|text| text.replace("@rules_dx//", "@dx//"))
+    );
 }

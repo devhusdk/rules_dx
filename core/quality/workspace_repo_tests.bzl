@@ -3,13 +3,16 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "config_candidates", "flag_tools", "folder_files", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
 _DEFAULTS = {
+    "css": {"format": [], "lint": ["ast_grep"], "typecheck": []},
+    "lua": {"format": ["stylua"], "lint": ["selene"], "typecheck": []},
     "python": {"format": ["ruff"], "lint": ["ruff", "typos"], "typecheck": ["ty"]},
     "shell": {"format": ["shfmt"], "lint": ["shellcheck"], "typecheck": []},
+    "toml": {"format": ["tombi"], "lint": [], "typecheck": []},
 }
 
 _BUILD = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
@@ -54,9 +57,16 @@ filegroup(
     srcs = ["clippy.toml"],
 )
 
+filegroup(
+    name = "nested_clippy_configs",
+    srcs = [
+        ":@b/.clippy.toml",
+        "a/clippy.toml",
+    ],
+)
+
 dx_generated_policy(
     name = "policy",
-    disabled = ["shell"],
     families = {
         "python": {
             "disabled": [
@@ -134,13 +144,27 @@ def workspace_repo_unit_tests(name):
             ),
             expect_equal(
                 "a policy replaces the tools of a family, adds one and turns one off",
-                selected_tools(["extra", "python", "shell"], {"disabled": ["shell"], "families": {"extra": {"lint": ["vale"]}, "python": {"lint": ["ruff"]}}}, _DEFAULTS),
+                selected_tools(["extra", "python", "shell"], {"families": {"extra": {"lint": ["vale"]}, "python": {"lint": ["ruff"]}, "shell": {}}}, _DEFAULTS),
                 ["ruff", "vale"],
             ),
             expect_equal(
                 "a tool flag is off only when no selected tool runs its binary",
                 [flag in off_flags(["errcheck", "ruff"]) for flag in ["tool_golint", "tool_helm", "tool_ruff", "tool_trivy", "tool_ty"]],
                 [False, False, False, True, True],
+            ),
+            expect_equal(
+                "ast_grep and tombi are off until a detected family uses them",
+                [
+                    [flag in off_flags(selected_tools(families, policy, _DEFAULTS)) for flag in ["tool_ast_grep", "tool_tombi"]]
+                    for families, policy in [
+                        (["lua"], {}),
+                        (["css", "lua"], {}),
+                        (["lua", "toml"], {}),
+                        (["lua"], {"families": {"css": {"lint": ["ast_grep"]}, "toml": {"lint": ["tombi"]}}}),
+                        (["python", "toml"], {"families": {"python": {"lint": ["ast_grep"]}, "toml": {"format": ["taplo"]}}}),
+                    ]
+                ],
+                [[True, True], [False, True], [True, False], [True, True], [False, True]],
             ),
             expect_equal(
                 "a tool binds root files of its own suffix, never a shared manifest",
@@ -212,6 +236,11 @@ def workspace_repo_unit_tests(name):
                 ["ruff.toml", None, {"a": "a/.ruff.toml", "b/c": "b/c/ruff.toml"}],
             ),
             expect_equal(
+                "a folder with both clippy names takes the one with the dot, as clippy does",
+                owned_folders(CLIPPY_FILES, ["a/clippy.toml", "a/.clippy.toml", "b/c/clippy.toml", "clippy.toml"]),
+                {"a": "a/.clippy.toml", "b/c": "b/c/clippy.toml"},
+            ),
+            expect_equal(
                 "a file bound for every folder is not bound per folder",
                 folder_files(_NESTED, ["lint/base.toml"]),
                 {"a/b.toml": ["a", "c"], "a/ruff.toml": ["a"], "c/ruff.toml": ["c"]},
@@ -252,8 +281,9 @@ def workspace_repo_unit_tests(name):
                         "ruff": tool_binding("ruff.toml", ["lint/base.toml"], [], _NESTED),
                         "vale": tool_binding(".vale.ini", [], ["no \"styles\"", "no `more`"]),
                     },
-                    {"disabled": ["shell"], "families": {"python": {"lint": ["ruff"]}}},
+                    {"families": {"python": {"lint": ["ruff"]}}},
                     "clippy.toml",
+                    ["@b/.clippy.toml", "a/clippy.toml"],
                 ),
                 _BUILD,
             ),

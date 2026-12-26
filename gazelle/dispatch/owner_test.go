@@ -1,0 +1,150 @@
+package dispatch
+
+import (
+	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/rule"
+	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+)
+
+func TestFilesInRulesOfOthersStayUnchecked(t *testing.T) {
+	type files = map[string]string
+	unchecked := func(path, reason, rule string) []common.UncheckedFile {
+		return []common.UncheckedFile{{Path: "pkg/demo/" + path, Reason: reason, Rule: rule}}
+	}
+	third := unchecked("a.go", "third_party", `go_library "theirs"`)
+	for _, tc := range []struct {
+		name, lang, build string
+		steps             []fixture.Step
+	}{
+		{
+			name: "a library of another project", lang: "go",
+			build: "load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ngo_library(\n    name = \"theirs\",\n    srcs = [\"a.go\"],\n    importpath = \"example.com/demo\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a.go": "package demo\n"}, Want: files{"theirs.srcs": `["a.go"]`, "demo": ""}, Unchecked: third},
+				{Want: files{"theirs.srcs": `["a.go"]`, "demo": ""}, Unchecked: third},
+			},
+		},
+		{
+			name: "a crate of another project", lang: "rust",
+			build: "load(\"@rules_rust//rust:defs.bzl\", \"rust_library\")\n\nrust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write:     files{"src/lib.rs": "pub fn a() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn b() {}\n}\n"},
+					Want:      files{"demo": "rust_library", "demo.edition": "", "demo_test": ""},
+					Unchecked: unchecked("src/lib.rs", "third_party", `rust_library "demo"`),
+				},
+				{
+					Write:     files{"src/main.rs": "fn main() {\n    demo::a();\n}\n"},
+					Want:      files{"demo.edition": "", "demo_bin": "rust_binary"},
+					Unchecked: unchecked("src/lib.rs", "third_party", `rust_library "demo"`),
+				},
+			},
+		},
+		{
+			name: "a schema of another project", lang: "protobuf",
+			build: "load(\"@protobuf//bazel:proto_library.bzl\", \"proto_library\")\n\nproto_library(\n    name = \"theirs\",\n    srcs = [\"a.proto\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write:     files{"a.proto": "syntax = \"proto3\";\n"},
+					Want:      files{"theirs": "proto_library", "theirs.srcs": `["a.proto"]`, "demo_proto": ""},
+					Unchecked: unchecked("a.proto", "third_party", `proto_library "theirs"`),
+				},
+				{
+					Write:     files{"b.proto": "syntax = \"proto3\";\nimport \"pkg/demo/a.proto\";\n"},
+					Want:      files{"theirs.srcs": `["a.proto"]`, "demo_proto.srcs": `["b.proto"]`},
+					Unchecked: unchecked("a.proto", "third_party", `proto_library "theirs"`),
+				},
+			},
+		},
+		{
+			name: "a macro of the repository", lang: "python",
+			build: "load(\":defs.bzl\", \"app\")\n\napp(\n    name = \"demo\",\n    files = [\"a.py\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"a.py": "A = 1\n", "defs.bzl": "load(\"@rules_dx//python:defs.bzl\", \"python_library\")\n\ndef app(name, files):\n    python_library(name = name, srcs = files)\n"},
+					Want:  files{"demo": "app", "a": ""},
+				},
+				{Remove: []string{"defs.bzl"}, Want: files{"demo": "app", "a": ""}, Unchecked: unchecked("a.py", "unreadable", `app "demo"`)},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
+		})
+	}
+}
+
+func TestAFileOfOursStaysWhenAnotherProjectListsIt(t *testing.T) {
+	const ours = "kotlin_library(\n    name = \"demo\",\n    srcs = [\n        \"A.kt\",\n        \"B.kt\",\n    ],\n)\n"
+	sources := map[string]string{"A.kt": "package demo\n\nclass A\n", "B.kt": "package demo\n\nclass B\n"}
+	for _, tc := range []struct{ name, load, other string }{
+		{"a rule dx does not know", "load(\"@rules_pkg//pkg:zip.bzl\", \"pkg_zip\")\n", "pkg_zip(\n    name = \"other\",\n    srcs = [\"A.kt\"],\n)\n"},
+		{"a library of another project", "load(\"@rules_kotlin//kotlin:jvm.bzl\", \"kt_jvm_library\")\n", "kt_jvm_library(\n    name = \"other\",\n    srcs = [\"A.kt\"],\n)\n"},
+	} {
+		for _, build := range []string{ours + "\n" + tc.other, tc.other + "\n" + ours} {
+			t.Run(tc.name, func(t *testing.T) {
+				want := map[string]string{"demo.srcs": `["A.kt","B.kt"]`, "other.srcs": `["A.kt"]`}
+				fixture.Rerun(t, composedByName()["kotlin"], "load(\"@rules_dx//kotlin:defs.bzl\", \"kotlin_library\")\n"+tc.load+"\n"+build,
+					fixture.Step{Write: sources, Want: want}, fixture.Step{Want: want})
+			})
+		}
+	}
+}
+
+func TestACrateInSeveralLibrariesOfOthersIsRefused(t *testing.T) {
+	lang := composedByName()["rust"]()
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"pkg/demo/Cargo.toml":  "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+		"pkg/demo/src/lib.rs":  "pub fn a() {}\n",
+		"pkg/demo/src/main.rs": "fn main() {\n    demo::a();\n}\n",
+	}, []string{"Cargo.toml"})
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("load(\"@rules_rust//rust:defs.bzl\", \"rust_library\")\n\nrust_library(\n    name = \"one\",\n    srcs = [\"src/lib.rs\"],\n)\n\nrust_library(\n    name = \"two\",\n    srcs = [\"src/lib.rs\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	args.Subdirs = []string{"src"}
+	lang.GenerateRules(args)
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "src/lib.rs is in rust_library targets one, two, and none is named demo_lib; keep it in one, or give one that name")
+}
+
+func TestAnImportOfACrateInSeveralLibrariesOfOthersIsRefused(t *testing.T) {
+	library := func(name string) string {
+		return "\nrust_library(\n    name = \"" + name + "\",\n    srcs = [\"src/lib.rs\"],\n    crate_name = \"demo\",\n)\n"
+	}
+	unchecked := func(name string) common.UncheckedFile {
+		return common.UncheckedFile{Path: "pkg/demo/src/lib.rs", Reason: "third_party", Rule: `rust_library "` + name + `"`}
+	}
+	fixture.Rerun(t, composedByName()["rust"], "load(\"@rules_rust//rust:defs.bzl\", \"rust_library\")\n"+library("one")+library("two"), fixture.Step{
+		Write:     map[string]string{"src/lib.rs": "pub fn a() {}\n", "src/main.rs": "fn main() {\n    demo::a();\n}\n"},
+		Want:      map[string]string{"demo_bin": "rust_binary", "demo_bin.deps": ""},
+		Refused:   []string{`rust: //pkg/demo:demo_bin: ambiguous import "demo" resolves to [//pkg/demo:one, //pkg/demo:two]; add "# gazelle:resolve rust demo <label>" to pkg/demo/BUILD.bazel`},
+		Unchecked: []common.UncheckedFile{unchecked("one"), unchecked("two")},
+	})
+}
+
+func TestAFileAnotherLanguagePlacesIsChecked(t *testing.T) {
+	args := fixture.Args(t, "pkg", map[string]string{"pkg/a.go": "package a\n"}, []string{"a.go"})
+	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("load(\"@rules_go//go:def.bzl\", \"go_library\")\n\ngo_library(\n    name = \"x\",\n    srcs = [\"a.go\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	kinds := composedByName()["go"]().Kinds()
+	placed := rule.NewRule("go_test", "y")
+	placed.SetAttr("srcs", []string{"a.go"})
+	for _, tc := range []struct {
+		gen  []*rule.Rule
+		want int
+	}{{nil, 1}, {[]*rule.Rule{placed}, 0}} {
+		common.TakeUncheckedFiles()
+		common.Placeable(args, kinds, args.RegularFiles)
+		args.OtherGen = tc.gen
+		common.NoticeUncheckedFiles(args)
+		if got := common.TakeUncheckedFiles(); len(got) != tc.want {
+			t.Errorf("%d generated rules: unchecked = %q, want %d", len(tc.gen), got, tc.want)
+		}
+	}
+}

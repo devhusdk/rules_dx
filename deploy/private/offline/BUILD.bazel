@@ -42,10 +42,7 @@ offline_file_tests(
 
 rust_test(
     name = "bootstrap_test",
-    size = "small",
     srcs = ["bootstrap_test.rs"],
-    crate_name = "bootstrap_test",
-    crate_root = "bootstrap_test.rs",
     data = [
         ":offline_demo",
         ":offline_demo/bazelisk/SHA256SUMS",

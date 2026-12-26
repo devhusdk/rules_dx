@@ -172,14 +172,6 @@ fn consumer_cpan_set_refusals_write_nothing_and_launch_nothing() {
     seed_cpan_set(&harness);
     let (code, _, err) = harness.run(&["update", "cpan_deps:Other::Mod", "1.0", "--apply"]);
     assert_eq!(code, 1i32, "{err}");
-    let (code_17, _, err_16) = harness.run(&[
-        "update",
-        "cpan_deps:Text::CSV",
-        "2.07",
-        "--apply",
-        "--frozen",
-    ]);
-    assert_eq!(code_17, 1i32, "{err_16}");
     assert_unchanged(&harness, &[(&cpan_manifest(), CPANFILE)]);
     assert!(harness.build_argv.borrow().is_empty());
 }

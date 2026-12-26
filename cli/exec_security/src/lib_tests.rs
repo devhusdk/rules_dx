@@ -276,3 +276,36 @@ fn verify_flags_parse_only_together() {
     assert_eq!(invocation.repo.as_deref(), Some("a/b"));
     assert_eq!(invocation.bundle.as_deref(), Some("b"));
 }
+
+struct UnsetTools;
+
+impl Runner for UnsetTools {
+    fn pinned_tool(&self, _var: &str) -> PinnedVar {
+        PinnedVar::Unset
+    }
+
+    fn run(&self, argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        Err(io::Error::other(format!("unexpected run {argv:?}")))
+    }
+}
+
+#[test]
+fn cosign_is_asked_for_under_the_name_the_workspace_gives_rules_dx() {
+    let harness = Harness::new("verify_renamed");
+    harness.write_source(
+        "MODULE.bazel",
+        "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n",
+    );
+    let bazel = QueryBazel {
+        query_runner: &harness.query,
+        startup: &[],
+        workspace: &harness.workspace,
+    };
+    drop(resolve_cosign(&UnsetTools, &bazel, false));
+    let want = dx_families::COSIGN.replace("@rules_dx//", "@dx//");
+    let calls = harness.query.calls.borrow();
+    assert!(
+        calls.iter().any(|argv| argv.contains(&want)),
+        "{want}: {calls:?}"
+    );
+}

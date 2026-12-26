@@ -48,7 +48,6 @@ fn dx_written_maven_set_runs_the_lock_step() {
             set: &catalog_set(),
             selection: request,
             offline: false,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         })
@@ -71,7 +70,6 @@ fn dx_written_maven_set_runs_the_lock_step() {
         set: &catalog_set(),
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -92,7 +90,6 @@ fn rules_jvm_external_pinned_catalog_set_keeps_the_pin_target() {
         set: &catalog_set(),
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -119,7 +116,6 @@ fn configured_maven_update_runs_only_its_pin_target() {
         set: &set,
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &head,
         closure: &UvClosure::default(),
     })
@@ -161,7 +157,6 @@ fn configured_maven_check_fetches_without_repin_env() {
                 set: &set,
                 selection: &Selection::Full,
                 offline,
-                frozen: false,
                 head: &no_head(),
                 closure: &UvClosure::default(),
             })
@@ -176,37 +171,21 @@ fn configured_maven_check_fetches_without_repin_env() {
 }
 
 #[test]
-fn configured_maven_refuses_offline_frozen_and_packages() {
+fn configured_maven_refuses_offline_and_packages() {
     let set = maven_set("jvm", "maven");
-    for (offline, frozen, want) in [
-        (
-            true,
-            false,
-            BackendError::OfflineRequired {
-                set: "jvm".to_owned(),
-            },
-        ),
-        (
-            false,
-            true,
-            BackendError::FrozenLocked {
-                set: "jvm".to_owned(),
-            },
-        ),
-    ] {
-        assert_eq!(
-            plan_configured(&Request {
-                workspace: ws(),
-                set: &set,
-                selection: &Selection::Full,
-                offline,
-                frozen,
-                head: &no_head(),
-                closure: &UvClosure::default(),
-            }),
-            Err(want)
-        );
-    }
+    assert_eq!(
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: true,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        }),
+        Err(BackendError::OfflineRequired {
+            set: "jvm".to_owned(),
+        })
+    );
     let packages = Selection::Packages(vec!["com.google.guava:guava".to_owned()]);
     let unsupported = Err(BackendError::Unsupported {
         set: "jvm".to_owned(),
@@ -218,7 +197,6 @@ fn configured_maven_refuses_offline_frozen_and_packages() {
             set: &set,
             selection: &packages,
             offline: false,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         }),
@@ -230,7 +208,6 @@ fn configured_maven_refuses_offline_frozen_and_packages() {
             set: &set,
             selection: &packages,
             offline: false,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         }),

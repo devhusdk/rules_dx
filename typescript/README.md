@@ -19,16 +19,53 @@ also takes `deps`, `data`, `args`, `env`, `tsconfig`, `extends`, `transpiler`
 and `declaration`. Do not set `entry_point`: it comes from `main`, and setting
 it fails.
 
-`tsconfig` is a `tsconfig.json` file, a `typescript_config` target or a
-dictionary with the content of a `tsconfig.json`. dx compiles only the sources
+To run a file that a `typescript_library` in the same package already compiles,
+set `library` and `main` instead of `srcs`. `dx generate` writes this for a
+program that other code can import:
+
+```starlark
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library")
+
+typescript_library(
+    name = "serve",
+    srcs = ["serve.ts"],
+)
+
+typescript_binary(
+    name = "serve_bin",
+    library = ":serve",
+    main = "serve.ts",
+)
+```
+
+Set `deps`, `tsconfig` and the other compile settings on the library.
+
+`tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
+when the workspace root has a `tsconfig.json`. To write it yourself, for example
+for a file with another name, add this to the root `BUILD.bazel`:
+
+```starlark
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+```
+
+For another config, set `tsconfig` to a `tsconfig.json` file, a
+`typescript_config` target or a dictionary with the content of a
+`tsconfig.json`. A `tsconfig.json` next to the target is not used on its own;
+`dx generate` sets `tsconfig` for it. dx compiles only the sources
 of the target, also when the file has an `include`. A dictionary can add
-`extends`, a file or `typescript_config` it inherits from:
+`extends`, a file or `typescript_config` it inherits from. `extends` without
+`tsconfig` uses that config as it is:
 
 ```starlark
 typescript_library(
     name = "geometry",
     srcs = ["geometry.ts"],
-    declaration = True,
     extends = "//:tsconfig",
     transpiler = "tsc",
     tsconfig = {
@@ -40,11 +77,14 @@ typescript_library(
 )
 ```
 
-With `tsconfig` set, `isolated_typecheck` is on by default, which needs
-`isolatedDeclarations` in the dictionary or in the file it extends. Set
-`isolated_typecheck = False` to do without it.
+`isolated_typecheck` is on by default, which needs `isolatedDeclarations` in
+the `tsconfig.json` or in one it extends. Set `isolated_typecheck = False` to
+do without it. Every rule that compiles also writes `.d.ts` files, unless
+you set `declaration = False`.
 
-`typescript_test` runs `jest` by default and needs `node_modules`. To run the
+`typescript_test` runs `jest` by default, with the packages of
+`//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
+`package_json` to use those of another package. To run the
 file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
 coverage uses the v8 provider. Coverage reports name the `.ts` sources, not the
 compiled `.js` files; a `transpiler` other than `tsc` must write source maps
@@ -53,16 +93,16 @@ for that.
 ### Protocol Buffers
 
 `typescript_proto_library` generates a module with type declarations for each
-`.proto` file of a `proto_library`, and for the protos it imports. The
-`proto_library` can be in any package, or in another Bazel module. Add
+`.proto` file of a `protobuf_library`, and for the protos it imports. The
+`protobuf_library` can be in any package, or in another Bazel module. Add
 `@bufbuild/protobuf` to `package.json`, then:
 
 ```starlark
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary")
 load("@rules_dx//typescript:proto.bzl", "typescript_proto_library")
 
-proto_library(
+protobuf_library(
     name = "user_proto",
     srcs = ["user.proto"],
 )
@@ -91,7 +131,7 @@ import { UserSchema } from "./user_pb.js";
 ```
 
 - With `strip_import_prefix` or `import_prefix`, the module is in
-  `_virtual_imports/<proto_library name>/`, under its new import path.
+  `_virtual_imports/<protobuf_library name>/`, under its new import path.
 - For a proto of another Bazel module, the module is in
   `external/<canonical repo name>/` at the workspace root.
 - `deps` needs `@bufbuild/protobuf` from a `package.json` in the package of
@@ -129,6 +169,24 @@ dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "typescript", lint = ["+eslint"])
 ```
 
+### Checks
+
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each TypeScript target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `typescript_fuzz_test`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ### Browser tests
 
 `typescript_playwright_test` runs Playwright tests in a pinned headless
@@ -145,7 +203,6 @@ typescript_playwright_test(
     srcs = ["app.spec.ts"],
     app = ":server",
     config = "playwright.config.ts",
-    node_modules = "//:node_modules",
 )
 ```
 
@@ -167,15 +224,15 @@ export default defineConfig({
 go to `playwright/` in the undeclared outputs. `dx test --output=json` lists
 the outputs zip as `outputs_path` on each failed `test_outcome`.
 
-The test runs on Linux x86_64, Linux arm64 and macOS arm64. Other platforms
-skip it.
+The test runs on Linux x86_64, Linux arm64, macOS arm64 and Windows x86_64.
+Other platforms skip it.
 
 ## Bench and fuzz
 
 `typescript_bench` runs a tinybench `Bench` for `dx bench`.
 `typescript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List
-`tinybench` or `@jazzer.js/core` in `package.json` and pass `node_modules`.
-See [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md)
+`tinybench` or `@jazzer.js/core` in the root `package.json`, or set
+`node_modules` to the packages of another one. See [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md)
 and [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md).
 
 ## Platforms

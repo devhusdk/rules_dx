@@ -125,7 +125,26 @@ fn consumer_security_reports_each_image_finding_with_one_row_and_fails_on_high()
     assert!(
         expressions
             .iter()
-            .any(|expression| expression == "kind(\"_oci_config\", //...)"),
+            .any(|expression| expression == "kind(\"_oci_config\", set(\"//...\"))"),
+        "{expressions:?}"
+    );
+}
+
+#[test]
+fn a_folder_scope_without_locks_still_scans_its_images() {
+    let (code, out, _, harness) =
+        audit_image("image-folder", DEBIAN_REPORT, None, &["apps/frontend"]);
+    assert_eq!(code, 1i32, "{out}");
+    assert_eq!(
+        image_findings(&out),
+        [high("CVE-2022-3602"), high("CVE-2023-0286")],
+        "{out}"
+    );
+    let expressions = harness.query.expressions.borrow();
+    assert!(
+        expressions
+            .iter()
+            .any(|expression| expression == "kind(\"_oci_config\", set(\"//apps/frontend/...\"))"),
         "{expressions:?}"
     );
 }
@@ -218,7 +237,7 @@ fn consumer_image_findings_below_fail_on_pass() {
 fn consumer_a_label_pattern_exception_covers_image_findings() {
     let entry = |advisory: &str| {
         format!(
-            "[[exception]]\nadvisory = \"{advisory}\"\npackage = \"libssl1.1\"\nset = \"//app/...\"\nversions = \"*\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n"
+            "[[exception]]\nadvisory = \"{advisory}\"\npackage = \"libssl1.1\"\npath = \"//app/...\"\nversions = \"*\"\nreason = \"base image\"\nexpires = \"2999-01-01\"\n"
         )
     };
     let security = format!("{}{}", entry("CVE-2022-3602"), entry("CVE-2023-0286"));
@@ -247,14 +266,14 @@ fn consumer_accept_writes_an_exception_for_an_image_finding() {
     let path = harness.workspace.join("security.toml");
     let written = fs::read_to_string(&path).expect("security.toml");
     let policy = dx_audit::exception::load_security(Some(&written)).expect("security.toml");
-    let accepted: Vec<(&str, &str, &str, &str)> = policy
+    let accepted: Vec<(&str, &str, (&str, &str), &str)> = policy
         .exceptions
         .iter()
         .map(|exception| {
             (
                 exception.advisory.as_str(),
                 exception.package.as_str(),
-                exception.set.as_str(),
+                exception.target.entry(),
                 exception.versions.as_str(),
             )
         })
@@ -264,7 +283,7 @@ fn consumer_accept_writes_an_exception_for_an_image_finding() {
         [(
             "CVE-2022-3602",
             "libssl1.1",
-            "//app:image",
+            ("path", "//app:image"),
             "1.1.1n-0+deb11u3"
         )],
         "{written}"

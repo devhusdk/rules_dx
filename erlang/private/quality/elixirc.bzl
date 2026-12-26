@@ -1,6 +1,7 @@
 """Replays the elixirc compilation of a target and records the compiler warnings."""
 
 load("//core:resources.bzl", "dx_medium_resources")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//elixir/private:compile.bzl", "elixirc_arguments")
 load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
@@ -49,7 +50,7 @@ def _elixirc_impl(target, ctx):
     ctx.actions.run(
         mnemonic = "ElixircWarnings",
         progress_message = "elixirc diagnostics %{label}",
-        executable = ctx.attr._driver[DefaultInfo].files_to_run,
+        executable = helper_target(ctx.attr._driver)[DefaultInfo].files_to_run,
         arguments = [args],
         inputs = depset(ctx.rule.files.srcs + ctx.rule.files.data, transitive = [erl_libs.files]),
         outputs = [log, status],
@@ -65,7 +66,7 @@ elixirc_aspect = aspect(
     attr_aspects = ["upstream", "beam"],
     propagation_predicate = quality_helper_admits("beam"),
     attrs = {
-        "_driver": attr.label(default = "//elixir/private/tools:elixir_driver_or_stub", cfg = "exec", executable = True),
+        "_driver": helper_attr("elixir_driver"),
     },
     toolchains = [config_common.toolchain_type(_TOOLCHAIN, mandatory = False)],
 )

@@ -1,5 +1,6 @@
 use crate::ApiError;
 use crate::upstream::Forwarded;
+use core::mem;
 use stardoc_output_proto::stardoc_output::{
     AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole, ModuleInfo, OriginKey,
     StarlarkFunctionInfo,
@@ -51,6 +52,30 @@ pub(crate) struct Symbol {
 impl Symbol {
     pub(crate) const fn makes_targets(&self) -> bool {
         matches!(self.kind, Kind::Macro | Kind::Rule)
+    }
+
+    pub(crate) fn show_attributes_of(&mut self, rule: Self) {
+        self.rest = None;
+        let own = mem::replace(&mut self.params, rule.params);
+        for param in own {
+            if let Some(shown) = self
+                .params
+                .iter_mut()
+                .find(|shown| shown.name == param.name)
+            {
+                shown.default = param.default;
+                shown.required = param.required;
+                if !param.doc.is_empty() {
+                    shown.doc = param.doc;
+                }
+            } else {
+                self.params.push(Param {
+                    kind: Some(type_name(AttributeType::Unknown)),
+                    ..param
+                });
+            }
+        }
+        sort(&mut self.params);
     }
 }
 
@@ -245,8 +270,12 @@ fn attributes(infos: &[AttributeInfo]) -> Vec<Param> {
             values: info.values.clone(),
         })
         .collect();
-    params.sort_by_key(|param| (param.name != "name", !param.required));
+    sort(&mut params);
     params
+}
+
+fn sort(params: &mut [Param]) {
+    params.sort_by_key(|param| (param.name != "name", !param.required));
 }
 
 pub(crate) const fn type_name(kind: AttributeType) -> &'static str {

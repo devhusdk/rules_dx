@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//cc:defs.bzl", "cc_binary", "cc_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
@@ -12,6 +12,7 @@ load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
 load(":binary_check_tests.bzl", "binary_check_tests")
 load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
+load(":check_targets_tests.bzl", "check_targets_tests")
 load(":config_tests.bzl", "config_subject_tests")
 load(":entry_tests.bzl", "entry_tests")
 load(":exec_tests.bzl", "exec_gate_tests")
@@ -25,7 +26,8 @@ load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
 load(":limit_gate_tests.bzl", "limit_gate_tests")
 load(":lock_check_tests.bzl", "lock_check_tests")
-load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests")
+load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests", "repeated_hub")
+load(":module_tags_tests.bzl", "foreign_tag", "module_tags_tests", "repeated_name", "repeated_tag")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
 load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_tests")
@@ -39,6 +41,7 @@ load(":sh_launcher_tests.bzl", "sh_launcher_tests")
 load(":subject.bzl", "example_subject")
 load(":test_runner_tests.bzl", "test_runner_tests")
 load(":thin_compare.bzl", "thin_demo_executable_forward", "thin_demo_library_forward")
+load(":tool_files_tests.bzl", "tool_files_tests")
 load(":toolchain_tests.bzl", "toolchain_tests")
 load(":warnings_tests.bzl", "warnings_tests")
 load(":wasi_test_tests.bzl", "wasi_test_tests")
@@ -47,6 +50,8 @@ load(":wrapper_forward_fixture.bzl", "wrapper_forward_fixtures", "wrapper_forwar
 load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
 
 fuzz_binary_tests(name = "fuzz_binary_tests")
+
+check_targets_tests(name = "check_targets")
 
 example_subject(
     name = "subject_under_test",
@@ -100,10 +105,43 @@ duplicate_hub(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "duplicate_hub_test",
-    expected_failure_substring = 'fixture hub "packages" is declared by both app and dep',
-    target = ":duplicate_hub",
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "duplicate_hub_test": (":duplicate_hub", 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")'),
+        "foreign_tag_test": (":foreign_tag", 'fixture.pick is only for owner; found struct(name = "mine", values = [])'),
+        "lcov_merger_env_test": (":lcov_merger_env", "env sets LCOV_MERGER"),
+        "repeated_hub_test": (":repeated_hub", 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")'),
+        "repeated_name_test": (":repeated_name", 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])'),
+        "repeated_tag_test": (":repeated_tag", 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])'),
+        "thin_demo_missing_executable_test": (":thin_demo_missing_executable", "upstream target has no executable"),
+        "thin_demo_missing_provider_test": (":thin_demo_missing_provider", "upstream target has no QualitySourcesInfo"),
+    },
+)
+
+repeated_hub(
+    name = "repeated_hub",
+    tags = ["manual"],
+)
+
+module_tags_tests(
+    name = "module_tags",
+    size = "small",
+)
+
+repeated_tag(
+    name = "repeated_tag",
+    tags = ["manual"],
+)
+
+repeated_name(
+    name = "repeated_name",
+    tags = ["manual"],
+)
+
+foreign_tag(
+    name = "foreign_tag",
+    tags = ["manual"],
 )
 
 entry_tests(name = "entry")
@@ -177,7 +215,6 @@ starlark_test(
     file_checks = {
         "//cc/private:defs.bzl": "dx_warnings_as_errors(",
         "//d/private:kwargs.bzl": "dx_warnings_flags(",
-        "//dart/private:defs.bzl": "dx_without_warnings_attr(",
         "//dotnet/private:wrapper.bzl": "dx_warnings_as_errors(",
         "//elixir/private:kwargs.bzl": "dx_warnings_as_errors(",
         "//erlang/private:kwargs.bzl": "dx_warnings_as_errors(",
@@ -192,8 +229,6 @@ starlark_test(
         "//rust/private:defs.bzl": "dx_warnings_as_errors(",
         "//scala/private:validate.bzl": "dx_warnings_flags(",
         "//swift/private:defs.bzl": "dx_warnings_as_errors(",
-        "//typescript/private:defs.bzl": "dx_without_warnings_attr(",
-        "//zig/private:defs.bzl": "dx_without_warnings_attr(",
     },
     mode = "execution",
 )
@@ -232,18 +267,6 @@ thin_demo_executable_forward(
     name = "thin_demo_missing_executable",
     tags = ["manual"],
     upstream = ":thin_demo_plain",
-)
-
-failure_test(
-    name = "thin_demo_missing_provider_test",
-    expected_failure_substring = "upstream target has no QualitySourcesInfo",
-    target = ":thin_demo_missing_provider",
-)
-
-failure_test(
-    name = "thin_demo_missing_executable_test",
-    expected_failure_substring = "upstream target has no executable",
-    target = ":thin_demo_missing_executable",
 )
 
 filegroup(
@@ -285,6 +308,8 @@ wrapper_data_cfg_tests(name = "wrapper_data_cfg")
 
 test_runner_tests(name = "test_runner")
 
+tool_files_tests(name = "tool_files")
+
 wasi_test_tests(name = "wasi_test")
 
 real_source_target(
@@ -297,6 +322,7 @@ real_source_target(
         "binary_check_tests.bzl",
         "build_text_tests.bzl",
         "cells_tests.bzl",
+        "check_targets_tests.bzl",
         "config_tests.bzl",
         "direct_sources.bzl",
         "entry_point.bzl",
@@ -310,6 +336,7 @@ real_source_target(
         "limit_gate_tests.bzl",
         "lock_check_tests.bzl",
         "lock_hub_tests.bzl",
+        "module_tags_tests.bzl",
         "native_coverage_tests.bzl",
         "native_test_tests.bzl",
         "no_coverage_tests.bzl",
@@ -322,6 +349,7 @@ real_source_target(
         "subject.bzl",
         "test_runner_tests.bzl",
         "thin_compare.bzl",
+        "tool_files_tests.bzl",
         "toolchain_tests.bzl",
         "warnings_tests.bzl",
         "wasi_test_tests.bzl",
@@ -358,7 +386,6 @@ write_file(
 
 cc_test(
     name = "exec_group_forwarder",
-    size = "small",
     srcs = [":exec_group_forwarder_src"],
     exec_group_compatible_with = {
         "test": [":exec_group_universal"],
@@ -380,16 +407,9 @@ starlark_test(
 
 cc_test(
     name = "lcov_merger_env",
-    size = "small",
     srcs = [":exec_group_forwarder_src"],
     env = {"LCOV_MERGER": "merger"},
     tags = ["manual"],
-)
-
-failure_test(
-    name = "lcov_merger_env_test",
-    expected_failure_substring = "env sets LCOV_MERGER",
-    target = ":lcov_merger_env",
 )
 
 module_srcs(name = "module_srcs")

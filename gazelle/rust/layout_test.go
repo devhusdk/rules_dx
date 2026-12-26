@@ -2,6 +2,7 @@ package rust
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -16,7 +17,11 @@ func TestDiscoverCrateRoots(t *testing.T) {
 		"tools/parser/tests/login_test.rs",
 		"tools/parser/tests/common/mod.rs",
 		"tools/parser/tests/common.rs",
+		"tools/parser/src/bin/serve/main.rs",
+		"tools/parser/src/bin/serve/routes.rs",
+		"tools/parser/src/bin/serve.rs",
 		"tools/parser/src/bin/tool.rs",
+		"tools/parser/src/bin/.hidden.rs",
 		"tools/parser/examples/demo.rs",
 		"tools/parser/benches/speed.rs",
 		"tools/parser/build.rs",
@@ -28,6 +33,10 @@ func TestDiscoverCrateRoots(t *testing.T) {
 	}
 	if roots.BinRoot != "tools/parser/src/main.rs" {
 		t.Errorf("BinRoot = %q", roots.BinRoot)
+	}
+	bins := []cargoRoot{{"serve", "src/bin/serve.rs"}, {"serve", "src/bin/serve/main.rs"}, {"tool", "src/bin/tool.rs"}}
+	if !reflect.DeepEqual(roots.FoundBins, bins) {
+		t.Errorf("FoundBins = %v, want %v", roots.FoundBins, bins)
 	}
 	want := []string{
 		"tools/parser/tests/common.rs",
@@ -55,11 +64,12 @@ func TestDiscoverRootDirectory(t *testing.T) {
 
 func TestShapeLibAndBin(t *testing.T) {
 	roots := CrateRoots{Dir: "tools/parser", LibRoot: "tools/parser/src/lib.rs", BinRoot: "tools/parser/src/main.rs"}
-	shape, err := ShapeCrate(roots, false, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.Name != "parser" || shape.LibTarget != "parser" || shape.BinTarget != "parser_bin" {
+	want := []BinaryTarget{{Name: "parser_bin", Crate: "parser", Test: "parser_bin_test", Root: "tools/parser/src/main.rs"}}
+	if shape.Name != "parser" || shape.LibTarget != "parser" || !reflect.DeepEqual(shape.Binaries, want) {
 		t.Errorf("shape = %+v", shape)
 	}
 	if len(shape.Tests) != 0 {
@@ -69,12 +79,40 @@ func TestShapeLibAndBin(t *testing.T) {
 
 func TestShapeBinOnlyOwnsName(t *testing.T) {
 	roots := CrateRoots{Dir: "tools/tool", BinRoot: "tools/tool/src/main.rs"}
-	shape, err := ShapeCrate(roots, false, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.BinTarget != "tool" || shape.LibTarget != "" {
+	want := []BinaryTarget{{Name: "tool", Crate: "tool", Test: "tool_test", Root: "tools/tool/src/main.rs"}}
+	if !reflect.DeepEqual(shape.Binaries, want) || shape.LibTarget != "" {
 		t.Errorf("shape = %+v", shape)
+	}
+}
+
+func TestShapeFoundBinaries(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dir  string
+		lib  string
+		bin  cargoRoot
+		want BinaryTarget
+	}{
+		{"named after the file", "tools/parser", "", cargoRoot{"dx-tool", "src/bin/dx-tool.rs"}, BinaryTarget{Name: "dx_tool", Crate: "dx_tool", Test: "dx_tool_bin_test", Root: "tools/parser/src/bin/dx-tool.rs"}},
+		{"beside a library of its name", "tools/parser", "tools/parser/src/lib.rs", cargoRoot{"parser", "src/bin/parser/main.rs"}, BinaryTarget{Name: "parser_bin", Crate: "parser", Test: "parser_bin_test", Root: "tools/parser/src/bin/parser/main.rs"}},
+		{"at a workspace root without a module name", "", "", cargoRoot{"tool", "src/bin/tool.rs"}, BinaryTarget{Name: "tool", Crate: "tool", Test: "tool_bin_test", Root: "src/bin/tool.rs"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shape, err := ShapeCrate(CrateRoots{Dir: tc.dir, LibRoot: tc.lib, FoundBins: []cargoRoot{tc.bin}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(shape.Binaries, []BinaryTarget{tc.want}) {
+				t.Errorf("binaries = %+v, want %+v", shape.Binaries, tc.want)
+			}
+		})
+	}
+	if _, err := ShapeCrate(CrateRoots{Dir: "tools/parser", FoundBins: []cargoRoot{{"---", "src/bin/---.rs"}}}); err == nil {
+		t.Error("invalid binary name accepted")
 	}
 }
 
@@ -84,7 +122,7 @@ func TestShapeIntegrationTests(t *testing.T) {
 		LibRoot:   "crates/app/src/lib.rs",
 		TestRoots: []string{"crates/app/tests/login.rs", "crates/app/tests/login_test.rs"},
 	}
-	_, err := ShapeCrate(roots, false, false)
+	_, err := ShapeCrate(roots)
 	if err == nil {
 		t.Error("expected collision between login.rs and login_test.rs")
 	} else if !strings.Contains(err.Error(), "login_test") {
@@ -92,64 +130,39 @@ func TestShapeIntegrationTests(t *testing.T) {
 	}
 }
 
-func TestShapeUnitTestNoSyntaxNoTarget(t *testing.T) {
-	roots := CrateRoots{Dir: "crates/app", LibRoot: "crates/app/src/lib.rs"}
-	shape, err := ShapeCrate(roots, false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if shape.LibUnitTest || shape.BinUnitTest {
-		t.Errorf("no syntax must mean no unit-test wrapper: %+v", shape)
-	}
-	shape, err = ShapeCrate(roots, true, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !shape.LibUnitTest {
-		t.Errorf("recognized syntax must yield one wrapper: %+v", shape)
-	}
-}
-
 func TestShapeRootUsesModuleName(t *testing.T) {
 	roots := CrateRoots{Dir: "", RootName: "my_project", LibRoot: "src/lib.rs"}
-	shape, err := ShapeCrate(roots, true, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.Name != "my_project" || shape.LibTarget != "my_project" || !shape.LibUnitTest {
+	if shape.Name != "my_project" || shape.LibTarget != "my_project" {
 		t.Errorf("unexpected shape: %+v", shape)
 	}
 }
 
 func TestShapeRootWithoutModuleNameFails(t *testing.T) {
 	roots := CrateRoots{Dir: "", LibRoot: "src/lib.rs"}
-	if _, err := ShapeCrate(roots, false, false); err == nil {
+	if _, err := ShapeCrate(roots); err == nil {
 		t.Error("workspace root without a module name must fail")
 	}
 }
 
 func TestShapeInvalidNamesFail(t *testing.T) {
-	if _, err := ShapeCrate(CrateRoots{Dir: "crates/---", LibRoot: "crates/---/src/lib.rs"}, false, false); err == nil {
+	if _, err := ShapeCrate(CrateRoots{Dir: "crates/---", LibRoot: "crates/---/src/lib.rs"}); err == nil {
 		t.Error("invalid crate directory name accepted")
 	}
-	if _, err := ShapeCrate(CrateRoots{Dir: "crates/app", TestRoots: []string{"crates/app/tests/---.rs"}}, false, false); err == nil {
+	if _, err := ShapeCrate(CrateRoots{Dir: "crates/app", TestRoots: []string{"crates/app/tests/---.rs"}}); err == nil {
 		t.Error("invalid integration test name accepted")
 	}
 }
 
-func TestShapeBinUnitTest(t *testing.T) {
-	shape, err := ShapeCrate(CrateRoots{Dir: "crates/app", BinRoot: "crates/app/src/main.rs"}, false, true)
-	if err != nil || !shape.BinUnitTest {
-		t.Errorf("bin unit-test shape = %+v, %v", shape, err)
-	}
-}
-
 func TestShapeEmptyDir(t *testing.T) {
-	shape, err := ShapeCrate(CrateRoots{Dir: "empty"}, false, false)
+	shape, err := ShapeCrate(CrateRoots{Dir: "empty"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.LibTarget != "" || shape.BinTarget != "" || len(shape.Tests) != 0 {
+	if shape.LibTarget != "" || len(shape.Binaries) != 0 || len(shape.Tests) != 0 {
 		t.Errorf("empty dir must shape to nothing: %+v", shape)
 	}
 }
@@ -259,7 +272,7 @@ func TestLoadCrateAmbiguousFails(t *testing.T) {
 func TestLoadCrateAmbiguousCfgNamesOwnedFile(t *testing.T) {
 	files := map[string]string{
 		"a/src/lib.rs": "mod sub;\n",
-		"a/src/sub.rs": "fn ok() {}\n\n#[cfg(any(unix, test))]\nfn bad() {}\n",
+		"a/src/sub.rs": "fn ok() {}\n\n#[cfg_attr(test, ignore)]\nfn bad() {}\n",
 	}
 	read, exists := memFS(files)
 	_, err := LoadCrate("a/src/lib.rs", read, exists)
@@ -319,7 +332,7 @@ func TestCrateSourcesParseSharedModuleOnce(t *testing.T) {
 	if !one[shared].Uses[0].CfgTest || !one[shared].TestOnly {
 		t.Errorf("under #[cfg(test)] mod: %+v", one[shared])
 	}
-	if two[shared].Uses[0].CfgTest || two[shared].TestOnly || two[shared].HasCfgTest {
+	if two[shared].Uses[0].CfgTest || two[shared].TestOnly || two[shared].CfgTest {
 		t.Errorf("one root's test context leaked into another: %+v", two[shared])
 	}
 	if _, loadErr := sources.load("a/tests/missing.rs", exists); loadErr == nil || !strings.Contains(loadErr.Error(), "cannot read owned module a/tests/missing.rs") {
@@ -413,7 +426,7 @@ func TestLoadCrateTestOnly(t *testing.T) {
 			t.Errorf("%s TestOnly = %v, want %v", file, facts.TestOnly, testOnly)
 		}
 	}
-	if !owned["a/src/inner_only/child.rs"].HasCfgTest && !owned["a/src/inner_only.rs"].Modules[0].CfgTest {
+	if !owned["a/src/inner_only/child.rs"].CfgTest || !owned["a/src/inner_only.rs"].Modules[0].CfgTest {
 		t.Errorf("inner cfg(test) does not mark its modules as test scope")
 	}
 }

@@ -14,8 +14,8 @@ echo
 echo "| Target | Seconds | Shard | Size | Timeout (s) | Cached |"
 echo "| --- | ---: | ---: | --- | ---: | --- |"
 jq -s -r --argjson count "${count}" '
-  [.[].results[]? | select(.duration_millis != null)]
-  | sort_by(-.duration_millis)
+  [.[].results[]? | select(.duration_ms != null)]
+  | sort_by(-.duration_ms)
   | .[:$count][]
-  | "| `\(.target)` | \(.duration_millis / 1000) | \(.shard // "-") | \(.size // "-") | \(.timeout_seconds // "-") | \(.cached // false) |"
+  | "| `\(.target)` | \(.duration_ms / 1000) | \(.shard // "-") | \(.size // "-") | \(.timeout_seconds // "-") | \(.cached // false) |"
 ' "${files[@]}"

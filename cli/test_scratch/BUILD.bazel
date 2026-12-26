@@ -1,8 +1,7 @@
 load("@dx_crates//dx_test_scratch:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:rust.bzl", "rust_library")
 load("//core:platform_key.bzl", "on_windows")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -12,15 +11,12 @@ rust_library(
     name = "dx_test_scratch",
     testonly = True,
     srcs = ["src/lib.rs"],
-    crate_name = "dx_test_scratch",
-    crate_root = "src/lib.rs",
     visibility = ["//:__subpackages__"],
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_test_scratch_test",
-    size = "small",
     testonly = True,
     crate = ":dx_test_scratch",
     data = ["//tools/testing/process_probe"],
@@ -42,15 +38,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files([
-    "src/lib.rs",
-])
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

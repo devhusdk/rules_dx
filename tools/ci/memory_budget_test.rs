@@ -21,7 +21,7 @@ mod tests {
             arch: "X64",
             total_kb: 16_373_760,
             spawn_mb: 5276,
-            heap_mb: 7995,
+            heap_mb: 5996,
             worker_mb: None,
         },
         Host {
@@ -29,7 +29,7 @@ mod tests {
             arch: "ARM64",
             total_kb: 16_373_760,
             spawn_mb: 5276,
-            heap_mb: 7995,
+            heap_mb: 5996,
             worker_mb: None,
         },
         Host {
@@ -37,16 +37,16 @@ mod tests {
             arch: "X64",
             total_kb: 8_388_608,
             spawn_mb: 2703,
-            heap_mb: 3441,
-            worker_mb: Some(512),
+            heap_mb: 3072,
+            worker_mb: Some(881),
         },
         Host {
             os: "Linux",
             arch: "X64",
             total_kb: 16_373_760,
             spawn_mb: 5276,
-            heap_mb: 7995,
-            worker_mb: Some(1183),
+            heap_mb: 5996,
+            worker_mb: Some(3182),
         },
         Host {
             os: "Windows",

@@ -1,7 +1,7 @@
 use crate::capture::{capture, watched};
 use crate::command::bazel_command_at;
 use crate::compose;
-use crate::config::Config;
+use crate::config::{Config, names_uploads};
 use crate::consumer::{consumer_module, seed_rules_dx_lock};
 use crate::heap::HeapWatch;
 use crate::record;
@@ -15,6 +15,7 @@ use core::ops::Deref;
 use dx_testing::Run;
 use std::env;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -166,6 +167,16 @@ impl Case {
 
     #[must_use]
     #[inline]
+    pub fn seeds_remote_cache(&self) -> bool {
+        self.server()
+            .config
+            .remote
+            .as_deref()
+            .is_some_and(names_uploads)
+    }
+
+    #[must_use]
+    #[inline]
     pub fn repository_cache(&self) -> PathBuf {
         self.server().repository_cache()
     }
@@ -239,6 +250,19 @@ impl Case {
         R: AsRef<Path>,
     {
         dx_testing::write(&self.root.join(rel), text);
+    }
+
+    #[inline]
+    pub fn write_sources(&self, manifest_env: &str) {
+        let key = dx_testing::must(env::var(manifest_env), manifest_env);
+        for line in dx_testing::read_runfiles(&key).lines() {
+            let (package, path) = line
+                .split_once('\t')
+                .unwrap_or_else(|| panic!("{key}: no package in `{line}`"));
+            let text = dx_testing::read_runfiles(&dx_testing::rlocation_key(path));
+            self.write(path, &text);
+            self.write(format!("{package}/BUILD.bazel"), "");
+        }
     }
 }
 
@@ -336,7 +360,11 @@ fn collect_files(dir: &Path, root: &Path, files: &mut Vec<(PathBuf, Vec<u8>)>) {
         if path.is_dir() {
             collect_files(&path, root, files);
         } else {
-            files.push((relative, fs::read(&path).unwrap_or_default()));
+            let bytes = match fs::read(&path) {
+                Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
+                read => read.unwrap_or_else(|error| panic!("read {}: {error}", path.display())),
+            };
+            files.push((relative, bytes));
         }
     }
 }

@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
 
 filegroup(
@@ -8,12 +9,15 @@ filegroup(
 rust_binary(
     name = "binary",
     srcs = ["src/main.rs"],
-    crate_name = "binary",
-    crate_root = "src/main.rs",
 )
 
 rust_test(
     name = "binary_test",
-    size = "small",
     crate = ":binary",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

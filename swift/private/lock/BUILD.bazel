@@ -8,6 +8,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "hub.bzl",
+        "package.bzl",
     ],
     tags = ["corpus"],
 )

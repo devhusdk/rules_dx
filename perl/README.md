@@ -43,7 +43,14 @@ A wrong digest fails the fetch.
 - Modules that ship with Perl need no dep.
 - A CPAN module resolves to the distribution that lists it in
   `cpan.lock.json`.
-- `perl_binary` targets and `.pl` scripts stay hand-written.
+- Each `.pl` file gets one `perl_binary` named `<file>_bin`. So does a file
+  without an extension in `bin/` or `script/` whose first line names `perl`.
+  When the file is gone, generate deletes the `perl_binary`. If you changed
+  the target, for example with `args`, it stays, and generate prints a line
+  that tells you to fix or delete it.
+  `deps` you added do not keep the target. Generate then prints a line with
+  the `deps` that no generated program in the package has, so you can add them
+  to the new target.
 - Loads inside `eval` are optional and are skipped. Loads in POD, heredocs,
   strings and after `__END__` are ignored.
 - Helper libraries under `t/lib` are not generated.
@@ -70,8 +77,53 @@ shipped profile and how to change it. To use another binary, wrap it in a
 `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 
-Perl has no type checker in dx, so the Perl rules tag every target
-`no-typecheck`.
+Perl has no type checker in dx.
+
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:report
+```
+
+Use `dx format` for the other check.
+
+To turn one check off for a target, add the tag `no-format` or `no-lint`.
+
+Each Perl target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
+## Tests
+
+A `perl_test` that loads `Test::More` or another Test2 framework fails when
+it registers no test. This also happens when only a dependency loads the
+framework, or when all tests run in another program that the script starts.
+Register one test in the script to fix it. A `skip_all` plan passes. A failed
+test in a forked child fails the target, also when the child exits with 0 or is
+killed. The list below has the exceptions. A script that loads no framework is
+one test: its exit code.
+
+A script that calls `POSIX::_exit(0)` before its tests are done fails. On
+Windows, `POSIX::_exit` in a forked child ends the whole script, so the target
+fails there unless the script had already passed. End the child with `exit`
+instead.
+
+A script that ends in `exec` gets the result of the program it starts, but fails
+when a test failed before the `exec`.
+
+Load the framework with `use` in the script itself. In these cases the target
+passes although a test failed:
+
+- A test fails inside a subtest, and the script ends in `exec` before the
+  subtest is done.
+- A test fails inside a subtest in a forked child, and the child is killed or
+  ends in `exec` before the subtest is done.
+- A child loads the framework itself, and then is killed or ends in `exec`.
+- The script loads the framework with `require` and ends in `exec`, or a child
+  that it starts with `open '-|'` is killed or ends in `exec`.
 
 ## Coverage
 

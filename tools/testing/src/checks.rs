@@ -19,12 +19,6 @@ pub fn assert_valid_json(path: &Path) -> Result<(), String> {
         .map_err(|err| format!("{} is not valid JSON: {err}", path.display()))
 }
 
-#[must_use]
-#[inline]
-pub fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
-}
-
 #[inline]
 pub fn expect_absent(path: &Path, patterns: &[&str]) -> Result<(), String> {
     if !path.is_file() {

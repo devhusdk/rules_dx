@@ -1,0 +1,6 @@
+#ifndef RUST_TESTS_BINDGEN_SCALE_H_
+#define RUST_TESTS_BINDGEN_SCALE_H_
+
+#define BINDGEN_SCALE 3
+
+#endif

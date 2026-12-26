@@ -6,6 +6,7 @@ load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rust:defs.bzl", "rust_test")
 load(":layout_tests.bzl", "layout_unit_tests")
@@ -75,12 +76,26 @@ lock_unit_tests(name = "lock_unit")
 
 rust_test(
     name = "collections_hub_test",
-    size = "small",
     srcs = ["collections_hub_test.rs"],
-    crate_root = "collections_hub_test.rs",
-    data = ["@dx_ansible_test_collections//:collections"],
-    env = {"DX_ANSIBLE_HUB": "$(rlocationpaths @dx_ansible_test_collections//:collections)"},
+    data = [
+        "@dx_ansible_test_collections//:collections",
+        "@dx_ansible_test_collections//ansible.posix",
+    ],
+    env = {
+        "DX_ANSIBLE_COLLECTION": "$(rlocationpaths @dx_ansible_test_collections//ansible.posix)",
+        "DX_ANSIBLE_HUB": "$(rlocationpaths @dx_ansible_test_collections//:collections)",
+    },
     deps = ["//tools/testing:dx_testing"],
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": ["yaml"],
+        "lint": ["yaml"],
+        "typecheck": ["core"],
+    },
+    owner = "mixed",
 )
 
 real_source_target(
@@ -93,6 +108,7 @@ real_source_target(
         "lock_tests.bzl",
     ],
     tags = ["corpus"],
+    yaml_srcs = ["fixtures/plain/yamlfmt.yaml"],
 )
 
 ansible_library(

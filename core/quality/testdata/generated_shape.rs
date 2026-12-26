@@ -1,1 +1,1 @@
-fn generated_shape() {}
+pub fn generated_shape() {}

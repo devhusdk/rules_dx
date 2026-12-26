@@ -1,4 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 cc_library(
     name = "selected",
@@ -6,4 +7,10 @@ cc_library(
         "@platforms//os:linux": ["@ext//:lib.a"],
         "//conditions:default": [],
     }),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

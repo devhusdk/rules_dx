@@ -121,10 +121,9 @@ use quality_parsers_markup::markdown::parse_markdown_findings;
 use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
 use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
 use quality_parsers_markup::remark::parse_remark;
+use quality_parsers_markup::schema_check::parse_schema_findings;
 use quality_parsers_markup::stylelint::parse_stylelint;
-use quality_parsers_markup::taplo::{
-    parse_taplo_format_check, parse_taplo_lint, taplo_schema_offline,
-};
+use quality_parsers_markup::taplo::{parse_taplo_format_check, parse_taplo_lint};
 use quality_parsers_markup::tinymist::parse_tinymist;
 use quality_parsers_markup::tombi::parse_tombi;
 use quality_parsers_markup::typos::parse_typos;
@@ -160,7 +159,8 @@ use quality_plan_types::{
     ZANUDA_REPORT_REL,
 };
 use quality_preflight::{
-    api_spec_preflight, cloudformation_preflight, sqlfluff_preflight, terraform_preflight,
+    api_spec_preflight, cloudformation_preflight, shell_preflight, sqlfluff_preflight,
+    terraform_preflight,
 };
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -372,6 +372,11 @@ pub fn parse_output(
         "markdown_check" => {
             return by_rel(tool_id, batch, |rels| {
                 parse_markdown_findings(&out.stdout, out.code, rels)
+            });
+        }
+        "schema_check" => {
+            return by_rel(tool_id, batch, |rels| {
+                parse_schema_findings(&out.stdout, out.code, rels)
             });
         }
         "mbake" => parse_mbake(&out.stdout, &out.stderr, out.code, names),
@@ -953,7 +958,7 @@ pub fn parse_helm(
     tool_id: &str,
     lint: &Output,
     template: Option<&Output>,
-    documents: &[Output],
+    documents: Option<&[Output]>,
     batch: &Batch<'_>,
 ) -> Result<Vec<FileFinding>, Failure> {
     let chart_root = batch.subject.unwrap_or_default();
@@ -1016,7 +1021,7 @@ pub fn parse_helm(
 fn rendered_findings<'a>(
     tool_id: &str,
     template: &Output,
-    documents: &[Output],
+    documents: Option<&[Output]>,
     cwd: &Path,
     fallback: &'a str,
     owner: &dyn Fn(&str) -> Option<&'a str>,
@@ -1043,6 +1048,9 @@ fn rendered_findings<'a>(
             together.push((name, checked.documents));
         }
     }
+    let Some(documents) = documents else {
+        return Ok(found);
+    };
     let batches: Vec<_> = core::iter::once((None, together))
         .chain(alone)
         .filter(|(_, files)| files.iter().any(|(_, texts)| !texts.is_empty()))
@@ -1541,6 +1549,9 @@ pub fn preflight(tool_id: &str, rel: &str, name: &str, text: &[u8]) -> Vec<FileF
             .into_iter()
             .collect(),
         "kubeconform" => kubernetes_preflight::check_file(rel, text).problems,
+        "shellcheck" | "shfmt" => shell_preflight::check_script(rel, text)
+            .into_iter()
+            .collect(),
         _ => Vec::new(),
     };
     problems
@@ -2057,7 +2068,8 @@ pub fn diagnose(
             .ok_or_else(|| {
                 execution("the capture has no helm lint or helm template run".to_owned())
             })?;
-        let documents: Vec<Output> = of_step(2).collect();
+        let documents: Option<Vec<Output>> =
+            (stage.parsers.len() > 2).then(|| of_step(2).collect());
         let rels: Vec<&str> = files.keys().map(String::as_str).collect();
         let batch = Batch {
             around: &around,
@@ -2070,12 +2082,17 @@ pub fn diagnose(
             subject: stage.subject.as_deref(),
             texts: &[],
         };
-        let found = parse_helm(tool_id, &lint, template.as_ref(), &documents, &batch).map_err(
-            |failure| Failed {
-                failure,
-                stderr: template.as_ref().unwrap_or(&lint).stderr.clone(),
-            },
-        )?;
+        let found = parse_helm(
+            tool_id,
+            &lint,
+            template.as_ref(),
+            documents.as_deref(),
+            &batch,
+        )
+        .map_err(|failure| Failed {
+            failure,
+            stderr: template.as_ref().unwrap_or(&lint).stderr.clone(),
+        })?;
         return place(tool_id, &found, &pairs, files).map_err(quiet);
     }
     let mut batches: Vec<(&Run, Vec<&Run>)> = Vec::new();
@@ -2115,22 +2132,6 @@ pub fn diagnose(
         .zip(&staged)
         .flat_map(|((rel, text), name)| preflight(tool_id, rel, name, text.as_bytes()))
         .collect();
-    if tool_id == "taplo" {
-        let covered: BTreeSet<&str> = runs
-            .iter()
-            .flat_map(|run| run.batch.iter().map(String::as_str))
-            .collect();
-        found.extend(
-            files
-                .iter()
-                .zip(&staged)
-                .filter(|((rel, _), _)| !covered.contains(rel.as_str()))
-                .filter_map(|((_, text), name)| {
-                    quality_plan_types::json_schema::remote_schema(text.as_bytes())
-                        .map(|url| taplo_schema_offline(name, &url))
-                }),
-        );
-    }
     for (run, reruns) in batches {
         match parse_run(run) {
             Ok(batch) => found.extend(batch),

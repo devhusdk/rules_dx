@@ -1,5 +1,5 @@
 use super::{
-    BuildFiles, Collected, Unstable, collect_results_in, fold_diagnostics, map_diagnostic,
+    BuildFiles, Collected, Unstable, collect_results, fold_diagnostics, map_diagnostic,
     map_severity, stage_artifact, stage_result,
 };
 use crate::quality_apply;
@@ -213,7 +213,7 @@ fn invalid_output_group_rejected() {
     let dir = dx_test_scratch::tempdir("dx-exec-quality-test-group-tmp-");
     let bep = dir.path().join("empty.bin");
     fs::write(&bep, "").expect("bep");
-    let Err(error) = collect_results_in(
+    let Err(error) = collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "",
@@ -278,7 +278,7 @@ fn collect(harness: &QualityWorkspace, lines: &[String]) -> Collected {
 fn collect_bytes(harness: &QualityWorkspace, bytes: &[u8]) -> Collected {
     let bep = harness.temp().join("events.bin");
     fs::write(&bep, bytes).expect("bep");
-    collect_results_in(
+    collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "dx_results",
@@ -286,6 +286,135 @@ fn collect_bytes(harness: &QualityWorkspace, bytes: &[u8]) -> Collected {
         &|| None,
     )
     .expect("collected")
+}
+
+#[test]
+fn failed_targets_keep_their_findings_and_stay_incomplete() {
+    let target = |label: &str, success: bool, incomplete: bool, sets: &[&str]| {
+        let groups = if sets.is_empty() {
+            serde_json::json!([])
+        } else {
+            let refs: Vec<_> = sets
+                .iter()
+                .map(|set| serde_json::json!({"id": set}))
+                .collect();
+            serde_json::json!([{
+                "name": "dx_results",
+                "incomplete": incomplete,
+                "fileSets": refs,
+            }])
+        };
+        let done = |id: serde_json::Value| {
+            serde_json::json!({
+                "id": id,
+                "completed": {"success": success, "outputGroup": groups},
+            })
+            .to_string()
+        };
+        let aspect = done(completion_id(label));
+        let mut rule = completion_id(label);
+        drop(
+            rule["targetCompleted"]
+                .as_object_mut()
+                .and_then(|id| id.remove("aspect")),
+        );
+        [aspect, done(rule)]
+    };
+    let cases = [
+        (
+            "the target itself fails",
+            target("//a:top", false, false, &["top"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            false,
+        ),
+        (
+            "a dependency fails",
+            target("//a:top", false, false, &["top"]),
+            target("//a:dep", false, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            false,
+        ),
+        (
+            "the group is incomplete",
+            target("//a:top", false, true, &["top"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            true,
+        ),
+        (
+            "a file is missing",
+            target("//a:top", false, false, &["top", "gone"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep", "in top"],
+            vec!["//a:dep", "//a:top"],
+            true,
+        ),
+        (
+            "every file is missing",
+            target("//a:top", false, false, &["gone"]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep"],
+            vec!["//a:dep"],
+            true,
+        ),
+        (
+            "the group is not listed",
+            target("//a:top", false, false, &[]),
+            target("//a:dep", true, false, &["dep"]),
+            vec!["in dep"],
+            vec!["//a:dep"],
+            false,
+        ),
+    ];
+    for (case, top, dep, findings, reported, named) in cases {
+        for kind in 0..2 {
+            let harness = QualityWorkspace::new("failed-targets");
+            harness.write_source("src/a.py", "x = 1\n");
+            let mut lines: Vec<String> = ["top", "dep", "gone"]
+                .iter()
+                .map(|set| {
+                    let artifact = harness.temp().join(format!("{set}.pb"));
+                    if *set != "gone" {
+                        let found = vec![diagnostic(&format!("in {set}"), false)];
+                        fs::write(&artifact, harness.valid_result(found, vec![]))
+                            .expect("artifact");
+                    }
+                    serde_json::json!({
+                        "id": {"namedSet": {"id": set}},
+                        "namedSetOfFiles": {
+                            "files": [{"uri": format!("file://{}", artifact.display())}],
+                        },
+                    })
+                    .to_string()
+                })
+                .collect();
+            lines.extend([top[kind].clone(), dep[kind].clone(), LAST_EVENT.to_owned()]);
+            let collected = collect(&harness, &lines);
+            assert!(!collected.complete, "{case}");
+            assert!(collected.quiet.is_empty(), "{case}: {:?}", collected.quiet);
+            let messages: BTreeSet<&str> = collected
+                .initial
+                .iter()
+                .map(|event| event.message.as_str())
+                .collect();
+            assert_eq!(messages, BTreeSet::from_iter(findings.clone()), "{case}");
+            let targets: BTreeSet<&str> = collected.targets.iter().map(String::as_str).collect();
+            assert_eq!(targets, BTreeSet::from_iter(reported.clone()), "{case}");
+            assert_eq!(
+                collected
+                    .problems
+                    .iter()
+                    .any(|problem| problem.contains("//a:top") && problem.contains("incomplete")),
+                named,
+                "{case}: {:?}",
+                collected.problems
+            );
+        }
+    }
 }
 
 #[test]
@@ -368,6 +497,101 @@ fn skipped_targets_are_not_missing_results() {
     lines.push(LAST_EVENT.to_owned());
     let collected = collect(&harness, &lines);
     assert!(collected.complete, "{:?}", collected.problems);
+}
+
+#[test]
+fn a_skipped_check_is_kept_under_its_owner_and_other_skips_are_not() {
+    let harness = QualityWorkspace::new("producers-skipped-check");
+    let skipped = |label: &str| {
+        serde_json::json!({
+            "id": {"targetCompleted": {"label": label, "configuration": {"id": "cfg1"}}},
+            "aborted": {"reason": "SKIPPED"},
+        })
+        .to_string()
+    };
+    let bep = harness.temp().join("events.bin");
+    let lines = [
+        skipped("//a:x.lint"),
+        skipped("//a:other"),
+        LAST_EVENT.to_owned(),
+    ];
+    fs::write(&bep, encode(&lines)).expect("bep");
+    let mut foreign = dx_bep::Foreign::default();
+    drop(
+        foreign
+            .owners
+            .insert("//a:x.lint".to_owned(), "//a:x".to_owned()),
+    );
+    let collected = collect_results(
+        &events(&bep),
+        &foreign,
+        "dx_results",
+        harness.workspace(),
+        &|| None,
+    )
+    .expect("collected");
+    let labels: Vec<Option<&str>> = collected
+        .skipped
+        .iter()
+        .map(|(_, gap)| gap.label.as_deref())
+        .collect();
+    assert_eq!(labels, [Some("//a:x")]);
+}
+
+#[test]
+fn a_check_that_a_filter_left_out_is_kept_under_its_owner() {
+    let harness = QualityWorkspace::new("producers-filtered");
+    let expanded = |labels: &[&str]| {
+        let children: Vec<serde_json::Value> = labels
+            .iter()
+            .map(|label| serde_json::json!({"targetConfigured": {"label": label}}))
+            .collect();
+        serde_json::json!({
+            "id": {"pattern": {"pattern": ["//..."]}},
+            "children": children,
+            "expanded": {},
+        })
+        .to_string()
+    };
+    let unloaded = serde_json::json!({
+        "id": {"pattern": {"pattern": ["//..."]}},
+        "aborted": {"reason": "LOADING_FAILURE"},
+    })
+    .to_string();
+    let foreign = dx_bep::Foreign {
+        owners: ["cpu", "gpu"]
+            .map(|name| (format!("//a:{name}.lint"), format!("//a:{name}")))
+            .into(),
+        ..dx_bep::Foreign::default()
+    };
+    for (case, event, filtered) in [
+        (
+            "-gpu",
+            expanded(&["//a:cpu", "//a:cpu.lint"]),
+            &["//a:gpu"][..],
+        ),
+        ("gpu", expanded(&["//a:gpu", "//a:gpu.lint"]), &["//a:cpu"]),
+        (
+            "-manual",
+            expanded(&["//a:cpu", "//a:gpu"]),
+            &["//a:cpu", "//a:gpu"],
+        ),
+        ("none", expanded(&["//a:cpu.lint", "//a:gpu.lint"]), &[]),
+        ("unloaded", unloaded, &[]),
+    ] {
+        let bep = harness.temp().join("events.bin");
+        fs::write(&bep, encode(&[event, LAST_EVENT.to_owned()])).expect("bep");
+        let collected = collect_results(
+            &events(&bep),
+            &foreign,
+            "dx_results",
+            harness.workspace(),
+            &|| None,
+        )
+        .expect("collected");
+        let got: Vec<&str> = collected.filtered.iter().map(String::as_str).collect();
+        assert_eq!(got, filtered, "{case}");
+    }
 }
 
 #[test]
@@ -522,7 +746,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
     bytes.extend(encode(&lines));
     let bep = harness.temp().join("events.bin");
     fs::write(&bep, bytes).expect("bep");
-    let collected = collect_results_in(
+    let collected = collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "dx_results",
@@ -594,6 +818,81 @@ fn unused_deps_artifact(deps: &[(&str, &str)]) -> Vec<u8> {
         .map(|(item_value, dir_value)| unused(item_value, dir_value))
         .collect();
     result_full(found.clone(), found, vec![], vec![])
+}
+
+#[test]
+fn a_build_file_that_is_not_utf8_keeps_its_tags_and_says_why_it_is_not_fixed() {
+    let harness = QualityWorkspace::new("unused-deps-latin1");
+    fs::create_dir_all(harness.workspace().join("p")).expect("package");
+    let write = |tags: &str| {
+        let mut bytes = b"# caf\xe9\n".to_vec();
+        bytes.extend(
+            TWO_DEPS
+                .replace("\"one\",", &format!("\"one\",{tags}"))
+                .bytes(),
+        );
+        fs::write(harness.workspace().join("p/BUILD.bazel"), bytes).expect("build");
+        let artifact = unused_deps_artifact(&[("one", "a")]);
+        collect_artifacts(&harness, &[("//p:one", artifact)])
+    };
+    let kept = write("\n    tags = [\"dx-keep\"],");
+    assert!(kept.initial.is_empty() && kept.terminal.is_empty());
+    assert!(kept.complete, "{:?}", kept.problems);
+
+    let reported = write("");
+    assert!(reported.changes.is_empty());
+    assert!(reported.complete, "{:?}", reported.problems);
+    let [finding] = reported.terminal.as_slice() else {
+        panic!("{:?}", reported.terminal);
+    };
+    assert_eq!(finding.path.as_deref(), Some("p/BUILD.bazel"));
+    assert_eq!(finding.range, None);
+    let reason = finding.unfixable_reason.as_deref().unwrap_or_default();
+    assert!(reason.contains("save it as UTF-8"), "{reason}");
+}
+
+#[test]
+fn a_folder_named_like_a_build_file_is_not_the_build_file() {
+    let harness = QualityWorkspace::new("unused-deps-folder");
+    fs::create_dir_all(harness.workspace().join("p/BUILD.bazel")).expect("folder");
+    harness.write_source("p/BUILD", TWO_DEPS);
+    let artifact = unused_deps_artifact(&[("one", "a")]);
+    let collected = collect_artifacts(&harness, &[("//p:one", artifact)]);
+    assert!(collected.complete, "{:?}", collected.problems);
+    let changed: Vec<_> = collected
+        .changes
+        .iter()
+        .map(|change| &change.path)
+        .collect();
+    assert_eq!(changed, ["p/BUILD"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_build_file_it_cannot_read_leaves_the_run_incomplete() {
+    let harness = QualityWorkspace::new("unused-deps-unreadable");
+    let package = harness.workspace().join("p");
+    fs::create_dir_all(&package).expect("package");
+    std::os::unix::fs::symlink("BUILD.bazel", package.join("BUILD.bazel")).expect("loop");
+    let artifact = unused_deps_artifact(&[("one", "a"), ("two", "b")]);
+    let mut collected = collect_artifacts(&harness, &[("//p:one", artifact.clone())]);
+    let named = |problems: &[String]| {
+        let [problem] = problems else {
+            panic!("{problems:?}");
+        };
+        assert!(
+            problem.starts_with("cannot read p/BUILD.bazel: "),
+            "{problem}"
+        );
+    };
+    named(&collected.problems);
+    assert!(!collected.complete);
+
+    collected.problems.clear();
+    collected.complete = true;
+    collected.absorb_host_result(&artifact, "host", harness.workspace());
+    named(&collected.problems);
+    assert!(!collected.complete);
 }
 
 #[test]

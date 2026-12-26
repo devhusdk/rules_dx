@@ -58,8 +58,8 @@ flutter_web_bundle(
 
 flutter_android_app(
     name = "apk",
+    app_id = "dk.devhus.draw",
     application = ":draw",
-    application_id = "dk.devhus.draw",
     platforms = ["android_x86_64"],
     tags = ["manual"],
 )

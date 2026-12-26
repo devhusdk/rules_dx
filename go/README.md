@@ -35,6 +35,22 @@ that matches nothing, an empty shard or a skipped test does not.
 
 To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
 
+To run one check of one target, name both:
+
+```sh
+dx lint //hello:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Go target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. For `go_fuzz_test` and `go_bench`, they start with `<name>_bin`
+instead of `<name>`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ## Toolchain
 
 ### Go SDK
@@ -63,6 +79,32 @@ lists the other platforms where cgo does not build, and why.
 cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it
 runs anything, so a package never builds without cgo by mistake.
+
+On Windows the toolchains of rules_dx use the MSVC ABI, so `cgo = True` works
+there only with a gcc or clang toolchain with the GNU ABI that you register.
+
+In a repository without C or C++ files, Bazel uses no C++ toolchain, and
+`cgo = True` fails at analysis. To use it on Linux and macOS, or with your own
+toolchain on Windows, add this line to `MODULE.bazel` and run `dx init --apply`:
+
+```starlark
+dx.tools(language = "cc")
+```
+
+With `cgo = True`, a warning in the C or C++ sources of the target fails the
+build. Set `warnings_as_errors = False` on the target to allow warnings. For the
+whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
+When `cgo` is a `select`, C and C++ warnings do not fail the build. Add
+`-Werror` to `copts` in a `select` with the same conditions to change that.
+`warnings_as_errors = True` fails on such a target.
+
+The Go compiler has no warnings, so a target without cgo that sets
+`warnings_as_errors` fails.
 
 ## Platforms
 

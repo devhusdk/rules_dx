@@ -117,13 +117,6 @@ fn consumer_cabal_refusals_launch_nothing() {
     let (code, _, err) = run_with(&["update", "--offline", "hackage"], &runner, &harness);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code_3, _, err_3) = run_with(
-        &["update", "--apply", "--frozen", "hackage"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code_3, 1i32, "{err_3}");
-    assert!(err_3.contains("frozen_locked"), "{err_3}");
     let (code_2, _, err_2) = run_with(
         &["update", "--apply", "hackage:missing", "1.0"],
         &runner,

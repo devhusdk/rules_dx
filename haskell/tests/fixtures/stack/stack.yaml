@@ -1,5 +1,6 @@
-snapshot: lts-24.15
-packages:
-- .
+---
 extra-deps:
-- split-0.2.5
+  - split-0.2.5
+packages:
+  - .
+snapshot: lts-24.15

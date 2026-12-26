@@ -1,20 +1,33 @@
-"""Declares the rules_swift toolchains for Linux targets, native and cross, with the sysroot's link libraries."""
+"""Declares the Swift tools for Apple targets and the rules_swift toolchains for Linux targets, native and cross, with the sysroot's link libraries."""
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
 load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
-load("//core/modules:versions.bzl", "SWIFT_VERSION")
+load("//core:pins_data.bzl", "PINS")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL")
 
 visibility("public")
 
 _LINUX = ["@platforms//os:linux"]
 
+_MACOS_REPO = "@dx_swift_macos_aarch64"
+
+def swift_apple_tools(name):
+    """Declares the Swift tools that build for Apple platforms with the SDKs of Xcode."""
+    swift_tools(
+        name = name,
+        additional_inputs = [_MACOS_REPO + "//:swift_apple_compiler_inputs"],
+        swift_autolink_extract = _MACOS_REPO + "//:usr/bin/swift-autolink-extract",
+        swift_driver = _MACOS_REPO + "//:usr/bin/swiftc",
+        swift_symbolgraph_extract = _MACOS_REPO + "//:usr/bin/swift-symbolgraph-extract",
+        swift_synthesize_interface = _MACOS_REPO + "//:usr/bin/swift-synthesize-interface",
+        version = PINS["dx_swift_format"]["swift_macos"]["version"],
+    )
+
 def _exec_tools(exec_cell):
     """Returns the repository of the Swift tools that run on a cell and the files they read there."""
     if exec_cell == SWIFT_MACOS_CELL:
-        repo = "@dx_swift_macos_aarch64"
-        return struct(repo = repo, inputs = [repo + "//:swift_sdk_compiler_inputs"])
+        return struct(repo = _MACOS_REPO, inputs = [_MACOS_REPO + "//:swift_sdk_compiler_inputs"])
     cpu = SWIFT_LINUX_CPUS[exec_cell]
     repo = "@dx_swift_linux_" + cpu
     libs = "@dx_swift_libs_linux_" + cpu
@@ -71,7 +84,7 @@ def swift_linux_toolchain(name, exec_cell, target_cell):
         ],
         link_deps = [name + "_link_libs"],
         os = "linux",
-        parsed_version = SWIFT_VERSION,
+        parsed_version = PINS["dx_swift_format"]["swift_linux"]["version"],
         runtime_root = Label(target_repo + "//:files").repo_root + "/usr",
         sdkroot = Label("@dx_swift_sysroot_linux_" + target_cpu + "//:files").repo_root,
         static_runtime = [target_repo + "//:linux_static_runtime"],

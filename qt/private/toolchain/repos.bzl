@@ -220,18 +220,15 @@ def pin_errors(cells = CELLS):
     return errors
 
 def default_request():
-    """Returns the request a bare or absent qt.configure() makes."""
+    """Returns the request a bare or absent qt.toolchain() makes."""
     return struct(
         mirror = QT_MIRROR,
         runtime_mirror = RUNTIME_MIRROR,
-        version = QT_VERSION,
     )
 
 def request_errors(request):
     """Returns one error string per rejected field of one acquisition request."""
     errors = []
-    if request.version != QT_VERSION:
-        errors.append("qt: version '" + request.version + "' is not pinned; want " + QT_VERSION)
     for field, value in [("mirror", request.mirror), ("runtime_mirror", request.runtime_mirror)]:
         if not value.startswith("https://"):
             errors.append("qt: " + field + " '" + value + "' must use https")
@@ -269,7 +266,6 @@ def consumer_cells(tags):
     """Returns the consumer cells decoded from qt.cell tags, and one error string per rejected tag."""
     cells = {}
     errors = []
-    seen = {}
     reserved = hub_targets() + ["cxx_qt"]
     for tag in tags:
         where = "cell '" + tag.name + "'"
@@ -278,9 +274,6 @@ def consumer_cells(tags):
             errors.append(where + " name is not made of lowercase letters, digits and '_'")
         elif tag.name in reserved:
             errors.append(where + " name is taken by a @" + HUB_NAME + " target")
-        if tag.name in seen:
-            errors.append(where + " is declared twice")
-        seen[tag.name] = True
         if tag.layout not in LAYOUTS:
             errors.append(where + " layout '" + tag.layout + "' is not one of " + ", ".join(sorted(LAYOUTS.keys())))
         data = json.decode(tag.spec, None)

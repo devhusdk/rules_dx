@@ -14,7 +14,6 @@ julia_library(
 
 julia_test(
     name = "broken_test",
-    size = "small",
     srcs = ["broken_test.jl"],
     deps = [":Broken"],
 )

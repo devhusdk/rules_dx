@@ -13,9 +13,18 @@ def build_file(package):
         "",
         "fpm_package(",
         '    name = "%s",' % package["name"],
+        "    source_dir = %s," % json.encode(package["extra"]["fpm_source_dir"]),
         "    deps = %s," % json.encode(["//" + dep for dep in package.get("deps", [])]),
         ")",
         "",
     ])
 
-fpm = lock_extension("fpm", build_file)
+def fpm_problems(lock):
+    """Returns why a decoded dx lock that `lock_problems` accepts lacks what the hub needs: one message per problem, empty when it has all."""
+    return [
+        "package %s has no record of its source directory: run `dx generate --apply`" % package["name"]
+        for package in lock["packages"]
+        if "fpm_source_dir" not in package.get("extra", {})
+    ]
+
+fpm = lock_extension("fpm", build_file, fpm_problems)

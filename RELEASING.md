@@ -161,7 +161,7 @@ The language directories in this repository release with `rules_dx` and need no 
 
 1. Release `rules_dx` with the steps above and wait until its BCR pull request is merged. A `v0.0.x` release has no BCR pull request, so the rule sets wait for the first release the BCR lists.
 2. In the rule-set repository, set its `bazel_dep` on `rules_dx` to that release, then release the rule set to the BCR from its own `.bcr/` metadata. Its BCR presubmit builds the plain-Bazel fixture, with no `dx` CLI.
-3. Once the rule set is in the BCR, the `dx-update.yml` run that `audit.yml` dispatches each day opens the floor-raise pull request. A new `0.x` minor version gets its own pull request on `dx-update/bazel--<rule set>`, such as `dx-update/bazel--rules_php`, which never auto-merges. To open it now, run the `dx-update` workflow by hand. Push changes to `<lang>/` on that branch for any rule-set API change, then merge it before the next `rules_dx` release.
+3. Once the rule set is in the BCR, the daily `dx-update.yml` run opens the floor-raise pull request. A new `0.x` minor version gets its own pull request on `dx-update/bazel--<rule set>`, such as `dx-update/bazel--rules_php`, which never auto-merges. To open it now, run the `dx-update` workflow by hand. Push changes to `<lang>/` on that branch for any rule-set API change, then merge it before the next `rules_dx` release.
 
 Versions are `0.x` semver. A minor release may change the API before `1.0`.
 

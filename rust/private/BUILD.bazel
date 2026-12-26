@@ -65,10 +65,7 @@ cc_import(
 )
 
 exports_files([
-    "crate_licenses.bzl",
-    "crate_licenses_repo.bzl",
     "defs.bzl",
-    "selene.BUILD.bazel",
 ])
 
 exports_files(

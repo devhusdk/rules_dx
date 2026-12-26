@@ -1,33 +1,13 @@
+use super::REBAR_LOCK;
 use super::file_checks::in_dir;
 use super::lock_files::mix_lock;
 use super::types::ResolvedSet;
-use super::{NPM_LOCK, REBAR_LOCK, YARN_LOCK};
 use crate::AdoptError;
-use crate::lock_hubs::lock_of;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum NpmBackend {
-    Npm,
-    Pnpm,
-    Yarn,
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HexBackend {
     Mix,
     Rebar3,
-}
-
-#[inline]
-pub fn npm_backend(set: &ResolvedSet) -> Result<Option<NpmBackend>, AdoptError> {
-    Ok([
-        (lock_of("npm")?, NpmBackend::Pnpm),
-        (YARN_LOCK, NpmBackend::Yarn),
-        (NPM_LOCK, NpmBackend::Npm),
-    ]
-    .into_iter()
-    .find(|entry| set.locks.contains(&in_dir(&set.dir, entry.0)))
-    .map(|(_, backend)| backend))
 }
 
 #[inline]

@@ -1,0 +1,6 @@
+include "api/point.fbs";
+include "named/size.fbs";
+
+table Line {
+  from: Point;
+}

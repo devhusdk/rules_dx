@@ -1,9 +1,9 @@
 use super::{
-    Outputs, config_stripped, different, is_mapped_at_execution, is_path_mapped, keep_pair,
-    link_input, run_each, same_output, short_base, staged_outputs, zip_entries,
+    Outputs, config_stripped, different, flag, is_mapped_at_execution, is_path_mapped, keep_pair,
+    link_input, run_each, same_output, short_base, staged_outputs, text, zip_entries,
 };
 use dx_os_sys_core::fs::is_link;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs;
 
@@ -303,4 +303,20 @@ mod unix {
         let output = run_checked(&mut command, dx_test_wait::time_left()).unwrap();
         assert_eq!(output.stdout_text().trim(), program);
     }
+}
+
+#[test]
+fn a_manifest_field_of_another_type_is_not_a_default() {
+    for value in [json!(null), json!(1), json!([])] {
+        for read in [
+            |held: &Value| drop(text(held)),
+            |held: &Value| {
+                let _flag = flag(held);
+            },
+        ] {
+            let _refused = std::panic::catch_unwind(|| read(&value)).unwrap_err();
+        }
+    }
+    assert_eq!(text(&json!("a")), "a");
+    assert!(flag(&json!(true)));
 }

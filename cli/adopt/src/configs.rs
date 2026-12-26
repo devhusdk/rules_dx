@@ -4,15 +4,19 @@ use crate::families::detected_families;
 use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::BTreeSet;
 use dx_atomic_fs::path_io::{self, PathIoError};
-use dx_generate::{Detected, is_config_name};
+use dx_generate::{Detected, is_clippy_name, is_config_name};
+use std::fs;
+use std::path::Path;
 
 #[inline]
 pub fn detected(tree: &SourceTree) -> Result<Detected, PathIoError> {
     let listing = tree.listing()?;
     let mut configs = BTreeSet::new();
     for rel in &listing.files {
-        if rel.rsplit('/').next().is_some_and(is_config_name)
-            && tree.root().join(rel).is_file()
+        let Some(name) = rel.rsplit('/').next().filter(|name| is_config_name(name)) else {
+            continue;
+        };
+        if is_there(&tree.root().join(rel), name)?
             && !listing.in_nested_module(rel)
             && !in_excluded_folder(tree, &listing, rel)?
         {
@@ -34,6 +38,18 @@ pub fn selected_tools(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError>
         .iter()
         .map(|tool| tool.id.to_owned())
         .collect())
+}
+
+fn is_there(path: &Path, name: &str) -> Result<bool, PathIoError> {
+    if path.is_file() || !is_clippy_name(name) {
+        return Ok(path.is_file());
+    }
+    let found =
+        path_io::if_exists(fs::symlink_metadata(path)).map_err(|source| PathIoError::Read {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    Ok(found.is_some_and(|metadata| !metadata.is_dir()))
 }
 
 fn in_excluded_folder(
@@ -61,7 +77,6 @@ fn in_excluded_folder(
 mod tests {
     use super::*;
     use dx_test_scratch::{tempdir, write};
-    use std::fs;
 
     #[test]
     fn the_configs_are_the_files_of_the_user_that_this_workspace_checks_with() {
@@ -93,5 +108,26 @@ mod tests {
             ["pkg/deep/biome.json", "pyproject.toml", "ruff.toml"]
         );
         assert!(found.families.contains("toml"), "{:?}", found.families);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_clippy_config_that_leads_nowhere_is_still_found() {
+        let dir = tempdir("dx-configs-dangling-");
+        let root = dir.path();
+        for rel in ["gone/clippy.toml", "pkg/lib.rs"] {
+            write(root, rel, "").unwrap();
+        }
+        for rel in ["pkg/.clippy.toml", "pkg/ruff.toml"] {
+            std::os::unix::fs::symlink("missing.toml", root.join(rel)).unwrap();
+        }
+        dx_test_git::init_main(root, root);
+        drop(dx_test_git::git_ok(root, root, &["add", "."]));
+        fs::remove_file(root.join("gone/clippy.toml")).unwrap();
+        let found = detected(&SourceTree::settled(root)).unwrap();
+        assert_eq!(
+            found.configs.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["pkg/.clippy.toml"]
+        );
     }
 }

@@ -13,7 +13,7 @@ exports_files([
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = [
+    links = [
         "//appimage/tests/fixtures/appimage_app:README.md",
     ],
     markdown_srcs = ["README.md"],

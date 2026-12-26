@@ -187,7 +187,7 @@ _SHARED_SETTINGS = {
 }
 
 def _config_is_source_impl(env, target):
-    staged = [f.short_path for f in target[OutputGroupInfo].dx_inputs.to_list() if f.basename == "biome.json"]
+    staged = [f.short_path for f in target[OutputGroupInfo].dx_inputs.to_list() if f.basename in ["biome.json", "config.json"]]
     asserts.equals(env, ["core/quality/tests/fixtures/consumer_policy/checked_config/biome.json"], staged)
 
 _config_is_source_test = target_test(

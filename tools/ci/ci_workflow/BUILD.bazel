@@ -6,12 +6,16 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
+exports_files(["off.json"])
+
 rust_library(
     name = "ci_workflow",
     testonly = True,
-    srcs = ["src/lib.rs"],
-    crate_name = "ci_workflow",
-    crate_root = "src/lib.rs",
+    srcs = [
+        "src/expression.rs",
+        "src/lib.rs",
+        "src/off.rs",
+    ],
     deps = all_crate_deps(normal = True) + ["//tools/testing:dx_testing"],
 )
 
@@ -20,13 +24,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    [
-        "src/lib.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

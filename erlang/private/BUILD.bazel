@@ -7,14 +7,8 @@ package(default_visibility = ["//erlang:__subpackages__"])
 
 exports_files([
     "app_file.escript",
-    "defs.bzl",
-    "elvis.BUILD.bazel",
-    "elvis_core.BUILD.bazel",
-    "erlang_getopt.BUILD.bazel",
     "erlc.escript",
-    "erlfmt.BUILD.bazel",
     "escript_archive.escript",
-    "katana_code.BUILD.bazel",
     "kwargs.bzl",
     "nif_exports.lds",
     "plt_build.escript",

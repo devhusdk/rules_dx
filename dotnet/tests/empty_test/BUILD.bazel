@@ -1,0 +1,146 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//csharp:defs.bzl", "csharp_library", "csharp_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+csharp_test(
+    name = "nunit_empty_subject_test",
+    size = "small",
+    srcs = [
+        "NUnitEmpty.cs",
+        "NUnitMain.cs",
+    ],
+    tags = ["manual"],
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "nunit_empty_test",
+    subject = ":nunit_empty_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+csharp_test(
+    name = "nunit_skipped_test",
+    size = "small",
+    srcs = [
+        "NUnitMain.cs",
+        "NUnitSkipped.cs",
+    ],
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+csharp_test(
+    name = "xunitv2_empty_subject_test",
+    size = "small",
+    srcs = [
+        "XunitV2Empty.cs",
+        "XunitV2Main.cs",
+    ],
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "xunitv2_empty_test",
+    subject = ":xunitv2_empty_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+csharp_test(
+    name = "xunitv2_skipped_test",
+    size = "small",
+    srcs = [
+        "XunitV2Main.cs",
+        "XunitV2Skipped.cs",
+    ],
+    deps = [
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+csharp_library(
+    name = "nunit_library",
+    srcs = ["NUnitSkipped.cs"],
+    deps = ["@nuget//nunit"],
+)
+
+csharp_test(
+    name = "nunit_library_test",
+    size = "small",
+    srcs = ["NUnitLibraryMain.cs"],
+    deps = [
+        ":nunit_library",
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+csharp_library(
+    name = "nunit_attribute",
+    srcs = ["NUnitDerivedAttribute.cs"],
+    deps = ["@nuget//nunit"],
+)
+
+csharp_test(
+    name = "nunit_derived_test",
+    size = "small",
+    srcs = [
+        "NUnitDerived.cs",
+        "NUnitMain.cs",
+    ],
+    deps = [
+        ":nunit_attribute",
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+csharp_library(
+    name = "xunitv2_attribute",
+    srcs = ["XunitV2DerivedAttribute.cs"],
+    deps = ["@nuget//xunit.extensibility.core"],
+)
+
+csharp_test(
+    name = "xunitv2_derived_test",
+    size = "small",
+    srcs = [
+        "XunitV2Derived.cs",
+        "XunitV2Main.cs",
+    ],
+    deps = [
+        ":xunitv2_attribute",
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

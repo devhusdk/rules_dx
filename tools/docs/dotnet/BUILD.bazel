@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "shell_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -7,9 +8,6 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(
     [
-        "defs.bzl",
-        "extract_test.rs",
-        "fsharp_extract_test.rs",
         "pinned_driver.sh",
         "runfiles_only_driver.sh",
     ],
@@ -18,10 +16,7 @@ exports_files(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         "//tools/docs/dotnet/fixture/csharp:aliases_docs",
         "//tools/docs/dotnet/fixture/csharp:ledger_docs",
@@ -42,10 +37,7 @@ rust_test(
 
 rust_test(
     name = "fsharp_extract_test",
-    size = "small",
     srcs = ["fsharp_extract_test.rs"],
-    crate_name = "fsharp_extract_test",
-    crate_root = "fsharp_extract_test.rs",
     data = [
         "//tools/docs/dotnet/fixture/fsharp:ledger_docs",
         "//tools/docs/dotnet/fixture/fsharp:ledger_extra_docs",
@@ -83,14 +75,10 @@ module_srcs(
     ] + glob(["*.bzl"]),
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "pinned_driver.sh",
         "runfiles_only_driver.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
     ],
 )

@@ -191,7 +191,7 @@ impl Questions<'_, '_> {
         files: &[InitFile],
     ) -> Result<(), Stop> {
         init_files::preflight(&target.root, &target.prefix, files)
-            .and_then(|()| init_files::check_module_version(&target.root))
+            .and_then(|()| init_files::check_module_version(&target.root, &target.prefix))
             .map_err(|error| self.failed(chosen, &error))
     }
 

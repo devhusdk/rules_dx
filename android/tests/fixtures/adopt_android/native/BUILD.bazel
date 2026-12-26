@@ -1,7 +1,5 @@
-# gazelle:ignore
-
 load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_static_library", "rust_test")
 
 package(default_visibility = ["//android:__subpackages__"])
@@ -14,7 +12,6 @@ rust_static_library(
     allow_unsafe_code = True,
     crate_name = "adopt_core",
     crate_root = "src/lib.rs",
-    tags = ["no-lint"],
     visibility = _VISIBILITY,
 )
 
@@ -47,8 +44,7 @@ cc_library(
     alwayslink = True,
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

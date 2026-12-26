@@ -10,6 +10,23 @@ use serde_json::Value;
 use toml_edit::Array;
 use toml_edit::Item;
 
+const GEMFILE_BLOCKS: [&str; 9] = [
+    "begin", "case", "class", "def", "do", "for", "module", "until", "while",
+];
+const GEMFILE_CALLS: [&str; 4] = ["gem", "gemspec", "ruby", "source"];
+const GEMFILE_CONDITIONS: [&str; 2] = ["if", "unless"];
+const GEMFILE_OPENERS: [&str; 9] = [
+    "git",
+    "github",
+    "group",
+    "if",
+    "install_if",
+    "path",
+    "platform",
+    "platforms",
+    "unless",
+];
+
 pub(super) fn insert_cargo_dependency(
     content: &str,
     package: &str,
@@ -334,6 +351,49 @@ pub(super) fn insert_pyproject_dependency(
     Ok(out)
 }
 
+fn after_top_level_gem(content: &str) -> Option<usize> {
+    let mut offset = 0usize;
+    let mut found = None;
+    let mut open = None;
+    for line in content.split_inclusive('\n') {
+        offset = offset.saturating_add(line.len());
+        let code = line.trim();
+        if code.is_empty() || code.starts_with('#') {
+            continue;
+        }
+        let word = code
+            .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+            .next()
+            .unwrap_or_default();
+        let rest = code.strip_prefix(word).unwrap_or_default();
+        let nests = [";", "|", "<<"].iter().any(|mark| code.contains(mark))
+            || has_word(rest, &GEMFILE_BLOCKS);
+        if line.starts_with([' ', '\t', '"', '\'', '[', ']', '(', ')', '{', '}', ':']) {
+            if nests || has_word(code, &GEMFILE_CONDITIONS) {
+                return found;
+            }
+            open = open.and(Some(offset));
+            continue;
+        }
+        let plain = GEMFILE_CALLS.contains(&word);
+        let known = plain || GEMFILE_OPENERS.contains(&word);
+        if !known || rest.starts_with(':') || rest.trim_start().starts_with('=') {
+            return found;
+        }
+        found = open.take().or(found);
+        if !plain || nests || (word != "gem" && rest.contains('{')) {
+            return found;
+        }
+        open = (word == "gem").then_some(offset);
+    }
+    open.or(found)
+}
+
+fn has_word(code: &str, words: &[&str]) -> bool {
+    code.split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+        .any(|word| words.contains(&word))
+}
+
 pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<String, DxError> {
     let mut parts = version.split('.');
     let requirement = match (parts.next(), parts.next()) {
@@ -342,21 +402,16 @@ pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<
         _ => return Err(DxError::failure("empty gem version")),
     };
     let eol = eol(content);
-    let mut at = content.len();
-    let mut offset = 0usize;
-    for line in content.split_inclusive('\n') {
-        offset = offset.saturating_add(line.len());
-        if line.starts_with("gem ") {
-            at = offset;
-        }
-    }
+    let code: usize = content
+        .split_inclusive('\n')
+        .take_while(|line| line.trim_end_matches(['\r', '\n']) != "__END__")
+        .map(str::len)
+        .sum();
+    let at = after_top_level_gem(part(content, ..code)?).unwrap_or(code);
     let mut entry = String::new();
     if at == content.len() && !content.is_empty() && !content.ends_with('\n') {
         entry.push_str(eol);
     }
     write!(entry, "gem \"{package}\", \"~> {requirement}\"{eol}").unwrap_or_default();
-    if at < content.len() && !part(content, ..at)?.ends_with('\n') {
-        entry.insert_str(0, eol);
-    }
     splice(content, at, &entry)
 }

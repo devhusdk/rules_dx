@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
 load("//python:defs.bzl", "python_library")
 load("//tools/docs/python:defs.bzl", "python_doc_shard", "python_docs")
 load("//tools/docs/python:min_os_tests.bzl", "python_docs_min_os_test")
@@ -8,11 +9,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 package(
     default_testonly = True,
     default_visibility = VIS_TOOLS,
-)
-
-exports_files(
-    ["BUILD.bazel"],
-    visibility = VIS_TOOLS + ["//:__pkg__"],
 )
 
 exports_files(
@@ -34,15 +30,11 @@ python_library(
         "src/mylib/shapes.py",
     ],
     imports = ["src"],
-    tags = [
-        "no-format",
-        "no-lint",
-    ],
 )
 
 python_doc_shard(
     name = "mylib_docs",
-    library = ":mylib",
+    lib = ":mylib",
     package = "mylib",
 )
 
@@ -59,7 +51,7 @@ python_library(
     srcs = ["src/npylib/__init__.py"],
     imports = ["src"],
     tags = [
-        "no-format",
+        "negative-fixture",
         "no-lint",
     ],
 )
@@ -67,7 +59,7 @@ python_library(
 python_doc_shard(
     name = "npylib_docs",
     docstyle = "numpy",
-    library = ":npylib",
+    lib = ":npylib",
     package = "npylib",
 )
 
@@ -75,7 +67,7 @@ python_docs(
     name = "npylib_site",
     book_toml = "book.toml",
     docstyle = "numpy",
-    library = ":npylib",
+    lib = ":npylib",
     package = "npylib",
     prose = ["guide.md"],
     source_url = "https://example.invalid/npylib/blob/main/",
@@ -86,14 +78,25 @@ python_library(
     srcs = ["src/newlib/__init__.py"],
     imports = ["src"],
     min_os = {"ios": "99.0"},
-    tags = [
-        "no-format",
-        "no-lint",
-    ],
 )
 
 python_docs_min_os_test(
     name = "newlib_min_os_docs_test",
     size = "small",
     target_under_test = ":newlib_min_os",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["guide.md"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["book.toml"],
 )

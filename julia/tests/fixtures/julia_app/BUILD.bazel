@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
-# gazelle:dx_external julia julia/tests/fixtures/julia_app/third_party/Manifest.bazel.json julia_app_deps
+# gazelle:dx_external julia julia/tests/fixtures/julia_app/third_party/Manifest.bazel.json
 
 package(default_visibility = ["//visibility:public"])
 

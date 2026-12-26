@@ -25,6 +25,13 @@ DATA = {
                 "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/mac-arm64/chrome-headless-shell-mac-arm64.zip",
             ],
         },
+        "windows_x86_64": {
+            "sha256": "4dec27f774b4f0dd935c81fcddd480ec8bba5f80acc3d57331164966d7dd9e25",
+            "type": "zip",
+            "urls": [
+                "https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/win64/chrome-headless-shell-win64.zip",
+            ],
+        },
     },
     "playwright": "1.66.0",
     "revision": "1259",

@@ -187,7 +187,7 @@ _SHARED_SETTINGS = {
 }
 
 def _config_is_source_impl(env, target):
-    staged = [f.short_path for f in target[OutputGroupInfo].dx_inputs.to_list() if f.basename == "biome.json"]
+    staged = [f.short_path for f in target[OutputGroupInfo].dx_inputs.to_list() if f.basename in ["biome.json", "config.json"]]
     asserts.equals(env, ["core/quality/tests/fixtures/consumer_policy/checked_config/biome.json"], staged)
 
 _config_is_source_test = target_test(
@@ -253,11 +253,15 @@ def policy_config_tests(name):
         expected_failure_substring = "pipeline: unknown tool 'nope': not in the ruleset adapter registry",
         target_under_test = fixture,
     )
-    _config_is_source_test(
-        name = name + "_is_source",
-        size = "small",
-        target_under_test = fixtures + "config_is_source",
-    )
+    for suffix, target in [
+        ("_is_source", "config_is_source"),
+        ("_checks_itself", "biome_source_config"),
+    ]:
+        _config_is_source_test(
+            name = name + suffix,
+            size = "small",
+            target_under_test = fixtures + target,
+        )
     config_source = pkg + "config_source/"
     for suffix, target in [
         ("_over_source", "config_over_source"),

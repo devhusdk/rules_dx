@@ -37,7 +37,7 @@ const TOOLCHAIN_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const MODULE_FLAGS: [Flag; 2] = [
+const MODULE_FLAGS: [Flag; 3] = [
     (
         "common --http_max_parallel_downloads=32",
         "Download 32 files at once, not 8; resolving modules without a repository cache fetches hundreds of small registry files.",
@@ -45,6 +45,10 @@ const MODULE_FLAGS: [Flag; 2] = [
     (
         "common --check_direct_dependencies=error",
         "Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.",
+    ),
+    (
+        "common --experimental_isolated_extension_usages",
+        "Let MODULE.bazel use the Go extension once per go.mod, so two folders can have different versions of one module.",
     ),
 ];
 

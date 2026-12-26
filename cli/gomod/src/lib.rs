@@ -6,8 +6,8 @@ mod tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 
-const BLOCKS: [&str; 8] = [
-    "exclude", "godebug", "ignore", "module", "replace", "require", "retract", "tool",
+const BLOCKS: [&str; 9] = [
+    "exclude", "godebug", "ignore", "module", "replace", "require", "retract", "tool", "use",
 ];
 const ONCE: [&str; 3] = ["go", "module", "toolchain"];
 
@@ -25,9 +25,24 @@ pub struct GoModFile {
     pub module: String,
     pub replace: Vec<GoReplacement>,
     pub require: Vec<GoRequirement>,
+    pub tool: Vec<String>,
 }
 
 impl GoModFile {
+    #[inline]
+    pub fn direct_modules(&self) -> impl Iterator<Item = &str> {
+        self.require
+            .iter()
+            .filter(|requirement| {
+                !requirement.indirect
+                    || self
+                        .tool
+                        .iter()
+                        .any(|tool| is_package_of(tool, &requirement.module))
+            })
+            .map(|requirement| requirement.module.as_str())
+    }
+
     #[inline]
     #[must_use]
     pub fn replacement_for(&self, module: &str, version: &str) -> Option<&GoReplacement> {
@@ -400,6 +415,12 @@ fn is_directory(target: &str) -> bool {
         || matches!(target.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic())
 }
 
+fn is_package_of(package: &str, module: &str) -> bool {
+    package
+        .strip_prefix(module)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 fn locate_require_version(text: &str, module: &str) -> Result<Option<Token>, String> {
     Ok(syntax(text)?
         .statements
@@ -445,6 +466,21 @@ pub fn parse_mod(text: &str) -> Result<GoModFile, String> {
     read_mod(text).map_err(|detail| format!("invalid {manifest}: {detail}"))
 }
 
+#[inline]
+pub fn parse_work(text: &str) -> Result<Vec<String>, String> {
+    let mut folders = Vec::new();
+    for statement in syntax(text)?.statements {
+        match (statement.verb.as_str(), statement.args.as_slice()) {
+            ("use", [folder]) if !folder.is_punctuation() => folders.push(folder.value.clone()),
+            ("go" | "godebug" | "replace" | "toolchain", _) => {}
+            (verb, _) => {
+                return Err(format!("line {}: invalid {verb} directive", statement.line));
+            }
+        }
+    }
+    Ok(folders)
+}
+
 fn read_mod(text: &str) -> Result<GoModFile, String> {
     let mut file = GoModFile::default();
     let mut seen = BTreeSet::new();
@@ -477,11 +513,12 @@ fn read_statement(file: &mut GoModFile, statement: &Statement) -> Result<(), Str
         };
     }
     match (verb, args.as_slice()) {
-        ("ignore" | "retract" | "tool" | "toolchain", [_]) | ("exclude", [_, _]) => {}
+        ("ignore" | "retract" | "toolchain", [_]) | ("exclude", [_, _]) => {}
         ("godebug", [setting])
             if setting
                 .split_once('=')
                 .is_some_and(|(key, value)| !key.is_empty() && !value.is_empty()) => {}
+        ("tool", [package]) => file.tool.push((*package).to_owned()),
         ("go", [version]) => file.go = Some((*version).to_owned()),
         ("module", [path]) => (*path).clone_into(&mut file.module),
         ("require", [module, version]) => file.require.push(GoRequirement {

@@ -11,7 +11,33 @@ pub struct RepoImport {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ExtensionImports(BTreeMap<(String, String), Vec<RepoImport>>);
+pub struct ExtensionImports(BTreeMap<Extension, Vec<RepoImport>>);
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct Extension {
+    bzl: String,
+    isolated: Option<String>,
+    name: String,
+}
+
+impl RepoImport {
+    #[must_use]
+    #[inline]
+    pub fn unrenamed(repo: &str) -> Self {
+        Self {
+            alias: repo.to_owned(),
+            repo: repo.to_owned(),
+        }
+    }
+
+    pub(crate) fn render(&self) -> String {
+        if self.alias == self.repo {
+            format!("\"{}\"", self.repo)
+        } else {
+            format!("{} = \"{}\"", self.alias, self.repo)
+        }
+    }
+}
 
 impl ExtensionImports {
     #[must_use]
@@ -60,6 +86,10 @@ impl ExtensionImports {
 }
 
 impl Call {
+    fn is_isolated(&self) -> bool {
+        self.arg("isolate").and_then(Value::as_ident) == Some("True")
+    }
+
     pub(crate) fn repo_imports(&self) -> impl Iterator<Item = (&str, &str)> {
         let same_name = self.positional.iter().skip(1).filter_map(|value| {
             let repo = value.as_str_literal()?.value.as_str();
@@ -88,14 +118,43 @@ impl ModuleFile {
         found
     }
 
-    fn bound_extension(&self, binding: &str, line: usize) -> Option<(String, String)> {
-        let call = self
-            .calls_named("use_extension")
+    fn bound_extension(&self, binding: &str, line: usize) -> Option<Extension> {
+        let call = self.use_extension(binding, line)?;
+        Some(Extension {
+            bzl: extension_arg(call, 0, "extension_bzl_file")?.to_owned(),
+            isolated: call.is_isolated().then(|| binding.to_owned()),
+            name: extension_arg(call, 1, "extension_name")?.to_owned(),
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn is_isolated(&self, binding: &str, line: usize) -> bool {
+        self.use_extension(binding, line)
+            .is_some_and(Call::is_isolated)
+    }
+
+    pub(crate) fn isolated_binding<'file>(&self, tag: &'file Call) -> Option<&'file str> {
+        let (binding, _) = tag.name.rsplit_once('.')?;
+        self.is_isolated(binding, tag.line).then_some(binding)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn repo_imports(&self, binding: &str) -> Vec<RepoImport> {
+        self.calls_named("use_repo")
+            .filter(|call| call.positional.first().and_then(Value::as_ident) == Some(binding))
+            .flat_map(Call::repo_imports)
+            .map(|(alias, repo)| RepoImport {
+                alias: alias.to_owned(),
+                repo: repo.to_owned(),
+            })
+            .collect()
+    }
+
+    fn use_extension(&self, binding: &str, line: usize) -> Option<&Call> {
+        self.calls_named("use_extension")
             .filter(|call| call.line <= line && call.binding.as_deref() == Some(binding))
-            .last()?;
-        Some((
-            extension_arg(call, 0, "extension_bzl_file")?.to_owned(),
-            extension_arg(call, 1, "extension_name")?.to_owned(),
-        ))
+            .last()
     }
 }

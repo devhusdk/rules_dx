@@ -8,6 +8,7 @@ use dx_error::code::ErrorCode;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use dx_process_core::capture::RunOptions;
+use dx_tool_sys::text::plain_stderr;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -182,9 +183,9 @@ pub fn first_line(stderr: &[u8]) -> Option<String> {
 #[inline]
 pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
     let code = code.unwrap_or(-1i32);
-    let text = String::from_utf8_lossy(stderr);
+    let text = plain_stderr(stderr);
     let error = text.lines().find(|line| line.starts_with("ERROR: "));
-    match first_line(error.map_or(stderr, str::as_bytes)) {
+    match first_line(error.unwrap_or(&text).as_bytes()) {
         Some(line) => format!("exit {code}: {line}"),
         None => format!("exit {code}"),
     }

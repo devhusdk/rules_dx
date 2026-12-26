@@ -1,6 +1,7 @@
 """Quality source-ownership boundary."""
 
 load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
+load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:quality_members.bzl", "QUALITY_CARRIERS", "QUALITY_INERT")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
 load(":tool_defs.bzl", "is_canonical_token")
@@ -189,12 +190,14 @@ def dockerfile_name_error(basename):
     return "'" + basename + "' is not a Dockerfile name; accepted names: " + ", ".join(DOCKERFILE_NAME_PATTERNS)
 
 NAMED_SOURCE_CLASSES = {
-    lang: {
-        "names": row["quality"]["file_names"],
-        "suffixes": row["quality"].get("file_extensions", []),
+    class_id: {
+        "names": quality["file_names"],
+        "suffixes": quality.get("file_extensions", []),
     }
-    for lang, row in LANGS.items()
-    if "file_names" in row.get("quality", {})
+    for class_id, quality in ({lang: row.get("quality", {}) for lang, row in LANGS.items()} | CORE_FAMILIES).items()
+    if "file_names" in quality
+} | {
+    "go_module": {"names": [LOCK_REGISTRY[GO]["manifest"]], "suffixes": []},
 }
 
 def is_named_source(class_id, basename):
@@ -246,6 +249,19 @@ def named_source_library(class_id, doc, srcs_doc, name_error = None):
             "deps": attr.label_list(providers = [DefaultInfo], doc = "Other " + class_id + " libraries this package depends on."),
         },
     )
+
+LINKS_ATTRS = {
+    "links": attr.label_list(allow_files = True, doc = "The files that the Markdown files link to. They are never checked as sources."),
+}
+
+def links_error(what, links, markdown_srcs, srcs_attr):
+    """Returns the error for the links attribute of a target whose Markdown files are in srcs_attr, or ""."""
+    generated = [link.short_path for link in links if not link.is_source]
+    if generated:
+        return what + ": links holds generated files, which are missing when the source is read on GitHub; link to the page's site URL instead of " + ", ".join(generated)
+    if links and not markdown_srcs:
+        return "%s: links needs %s; links are the targets of links in checked markdown, never sources" % (what, srcs_attr)
+    return ""
 
 def sources_schema_error(classes = None):
     """Validates the class-registry schema."""

@@ -284,7 +284,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::no_targets;
-use super::rule_graph::plain_stderr;
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_error::{DxError, Location};
@@ -477,7 +476,8 @@ impl ResolveError {
                         ..
                     },
                 ..
-            } => plain_stderr(excerpt.text.as_bytes())
+            } => excerpt
+                .text
                 .lines()
                 .find_map(|line| line.strip_prefix(ERROR).map(str::to_owned)),
             _ => None,

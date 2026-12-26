@@ -454,3 +454,34 @@ A file that you list in a rule of the same kind under a name of your own stays t
 To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself.
 
 For a template with another name, such as `base.jinja`, write the `html_template_library` yourself under a name of your own.
+
+### Rules you write yourself
+
+`dx generate` does not write these rules. Add one when you want dx to check files that no other target lists:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "markdown_library", "shell_library")
+
+markdown_library(
+    name = "docs",
+    srcs = ["README.md"],
+    links = ["LICENSE"],
+)
+
+shell_library(
+    name = "scripts",
+    srcs = ["install.sh"],
+)
+```
+
+| Rule | Files |
+| --- | --- |
+| `go_module_library` | `go.mod` |
+| `markdown_library` | `*.md` |
+| `shell_library` | `*.sh`, `*.bash`, and files without an extension that start with a shell shebang line, such as `#!/usr/bin/env bash` |
+| `starlark_library` | `BUILD`, `WORKSPACE`, `*.bazel`, `*.bzl`, `*.star` |
+| `text_library` | `*.txt` |
+
+In `links`, list the files that your Markdown links to and that are not in `srcs`. A link to a file that neither attribute lists is reported as broken. A generated file in `links` is an error: it is missing when someone reads the page on GitHub, so link to the page on your site instead.
+
+A `yaml_library` that lists files directly in the `.github/workflows` folder of your repository checks them as GitHub workflows. Other YAML files, such as an `action.yml`, are checked as plain YAML.

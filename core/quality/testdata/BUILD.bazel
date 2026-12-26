@@ -112,6 +112,19 @@ exports_files(
     ],
 )
 
+exports_files(
+    [
+        "real_clean.bzl",
+        "real_clean.sh",
+        "real_clean.txt",
+        "real_dirty.md",
+        "real_dirty.txt",
+        "sibling_clean.md",
+        "sibling_license.txt",
+    ],
+    visibility = ["//core/quality/testdata/file_libraries:__pkg__"],
+)
+
 genrule(
     name = "sqlfluff_profile",
     srcs = ["//core/quality/configs/sqlfluff:config.cfg"],
@@ -976,7 +989,7 @@ real_aspect_subject(
 real_source_target(
     name = "fixture_real_markdown_sibling",
     aspect_hints = [":vale_cfg"],
-    markdown_siblings = ["sibling_license.txt"],
+    links = ["sibling_license.txt"],
     markdown_srcs = ["sibling_clean.md"],
 )
 
@@ -986,7 +999,7 @@ real_aspect_subject(
 
 real_source_target(
     name = "fixture_real_markdown_sibling_only",
-    markdown_siblings = ["sibling_license.txt"],
+    links = ["sibling_license.txt"],
     tags = ["manual"],
 )
 
@@ -997,7 +1010,7 @@ real_aspect_subject(
 
 failure_test(
     name = "fixture_real_markdown_sibling_only_test",
-    expected_failure_substring = "markdown_siblings needs markdown_srcs",
+    expected_failure_substring = "links needs markdown_srcs",
     target = ":fixture_real_markdown_sibling_only_subject",
 )
 

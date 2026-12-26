@@ -30,6 +30,7 @@ type ClassLangSpec struct {
 	Binaries       *BinarySpec
 	Friends        bool
 	SharedNames    bool
+	Peers          []string
 	FileClass      func(stem string) string
 }
 
@@ -80,6 +81,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
 		SharedNames:    s.SharedNames,
+		Peers:          s.Peers,
 		External:       s.External,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			return GenerateSingleDir(args, kinds, SingleDirSpec{

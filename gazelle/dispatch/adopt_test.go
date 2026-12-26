@@ -2,10 +2,16 @@ package dispatch
 
 import (
 	"fmt"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 func TestDepsOfATargetWithItsOwnName(t *testing.T) {
@@ -285,4 +291,245 @@ java_library(
 			Want:  map[string]string{"demo.srcs": `["A.java","B.java","C.java"]`, "part.srcs": `["A.java"]`, "extra.srcs": `["Extra.java"]`},
 		},
 	)
+}
+
+func TestASourceDxCannotReadKeepsTheDeps(t *testing.T) {
+	const build = `load("@rules_dx//java:defs.bzl", "java_library")
+
+filegroup(
+    name = "more",
+    srcs = ["more.txt"],
+)
+
+java_library(
+    name = "core",
+    srcs = ["Core.java"],
+)
+
+java_library(
+    name = "ui",
+    srcs = [
+        "App.java",
+%s    ],
+%s)
+`
+	const dep = "    deps = [\":core\"],\n"
+	t.Setenv(common.EnvDropDeps, "1")
+	for _, tc := range []struct{ name, source, want string }{
+		{name: "every source is read"},
+		{"a target of another package", "        \"//gen:sources\",\n", dep},
+		{"a target of another repository", "        \"@gen//:sources\",\n", dep},
+		{"a target of this package", "        \":more\",\n", dep},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()["java"], fmt.Sprintf(build, tc.source, dep), fixture.Step{
+				Write: map[string]string{
+					"App.java":  "package demo.ui;\n\nclass App {}\n",
+					"Core.java": "package demo.core;\n\npublic class Core {}\n",
+				},
+				Resolved: fmt.Sprintf(build, tc.source, tc.want),
+			})
+		})
+	}
+}
+
+func TestADepInAnotherAttributeIsEnough(t *testing.T) {
+	type files = map[string]string
+	const build = "load(\"@rules_dx//%[1]s:defs.bzl\", \"%[1]s_library\")\n\n%[1]s_library(\n    name = \"Core\",\n    srcs = [\"Core.%[2]s\"],\n)\n\n" +
+		"%[1]s_library(\n    name = \"ui\",\n    srcs = [\"App.%[2]s\"],\n%[3]s)\n"
+	for _, lang := range []struct{ name, ext, core, app string }{
+		{"java", "java", "package demo.core;\n\npublic class Core {}\n", "package demo.ui;\n\nimport demo.core.Core;\n\nclass App { Core core; }\n"},
+		{"kotlin", "kt", "package demo.core\n\nclass Core\n", "package demo.ui\n\nimport demo.core.Core\n\nclass App(val core: Core)\n"},
+		{"scala", "scala", "package demo.core\n\nclass Core\n", "package demo.ui\n\nimport demo.core.Core\n\nclass App(core: Core)\n"},
+		{"swift", "swift", "public struct Core {}\n", "import Core\n\nlet core = Core()\n"},
+	} {
+		for _, tc := range []struct{ name, written, added string }{
+			{"no attribute", "", "    deps = [\":Core\"],\n"},
+			{"data", "    data = [\":Core\"],\n", "    deps = [\":Core\"],\n"},
+			{"exports", "    exports = [\":Core\"],\n", ""},
+			{"implementation_deps", "    implementation_deps = [\":Core\"],\n", ""},
+			{"private_deps", "    private_deps = [\":Core\"],\n", ""},
+			{"a name without a colon", "    private_deps = [\"Core\"],\n", ""},
+			{"an assembly name", "    internals_visible_to = [\"Core\"],\n", "    deps = [\":Core\"],\n"},
+			{"runtime_deps", "    runtime_deps = [\":Core\"],\n", ""},
+			{"a select", "    private_deps = select({\n        \"//conditions:default\": [\":Core\"],\n    }),\n", ""},
+		} {
+			t.Run(lang.name+", "+tc.name, func(t *testing.T) {
+				fixture.Rerun(t, composedByName()[lang.name], fmt.Sprintf(build, lang.name, lang.ext, tc.written), fixture.Step{
+					Write:    files{"Core." + lang.ext: lang.core, "App." + lang.ext: lang.app},
+					Resolved: fmt.Sprintf(build, lang.name, lang.ext, tc.written+tc.added),
+				})
+			})
+		}
+	}
+}
+
+func TestATargetNeverGetsADependencyCycle(t *testing.T) {
+	const build = `load("@rules_dx//ruby:defs.bzl", "ruby_library")
+
+ruby_library(
+    name = "one",
+    srcs = ["a.rb"],
+%s)
+
+%sruby_library(
+    name = "two",
+    srcs = ["b.rb"],
+%s)
+`
+	const (
+		onOne   = "    deps = [\":one\"],\n"
+		onTwo   = "    deps = [\":two\"],\n"
+		onAlias = "    deps = [\":other\"],\n"
+		alias   = "alias(\n    name = \"other\",\n    actual = \":one\",\n)\n\n"
+		second  = "require_relative \"a\"\n"
+		first   = "require_relative \"b\"\n"
+	)
+	refused := func(from, dep string) []string {
+		return []string{fmt.Sprintf("//pkg/demo:%[1]s needs //pkg/demo:%[2]s, but //pkg/demo:%[2]s already depends on //pkg/demo:%[1]s, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third", from, dep)}
+	}
+	for _, tc := range []struct {
+		name, one, alias, two, a, b, wantOne, wantTwo string
+		notices                                       []string
+	}{
+		{name: "both import each other", a: first, b: second, wantOne: onTwo, notices: refused("two", "one")},
+		{name: "one way is written", two: onOne, a: first, b: second, wantTwo: onOne, notices: refused("one", "two")},
+		{name: "one way is written through an alias", alias: alias, two: onAlias, a: first, b: second, wantTwo: onAlias, notices: refused("one", "two")},
+		{name: "data closes the cycle", two: "    data = [\":one\"],\n", a: first, b: "B = 1\n", wantTwo: "    data = [\":one\"],\n", notices: refused("one", "two")},
+		{name: "only one imports the other", a: first, b: "B = 1\n", wantOne: onTwo},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()["ruby"], fmt.Sprintf(build, tc.one, tc.alias, tc.two), fixture.Step{
+				Write:    map[string]string{"a.rb": tc.a, "b.rb": tc.b},
+				Resolved: fmt.Sprintf(build, tc.wantOne, tc.alias, tc.wantTwo),
+				Notices:  tc.notices,
+			})
+		})
+	}
+}
+
+func TestGeneratedTargetsFollowATurnedImport(t *testing.T) {
+	const build = `load("@rules_dx//svelte:defs.bzl", "svelte_library")
+
+svelte_library(
+    name = "one",
+    srcs = ["one.svelte"],
+    visibility = ["//visibility:public"],
+%s)
+
+svelte_library(
+    name = "two",
+    srcs = ["two.svelte"],
+    visibility = ["//visibility:public"],
+%s)
+`
+	const (
+		importOne = "<script>\n  import One from './one.svelte';\n</script>\n"
+		importTwo = "<script>\n  import Two from './two.svelte';\n</script>\n"
+		onOne     = "    deps = [\":one\"],\n"
+		onTwo     = "    deps = [\":two\"],\n"
+	)
+	cycle := "//app:two needs //app:one, but //app:one already depends on //app:two, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third"
+	for _, tc := range []struct {
+		name, one, two, first, second, wantOne, wantTwo string
+		notices                                         []string
+	}{
+		{name: "from two to one", one: "<p>one</p>\n", two: importOne, first: onTwo, wantTwo: onOne},
+		{name: "from one to two", one: importTwo, two: "<p>two</p>\n", second: onOne, wantOne: onTwo},
+		{name: "both ways", one: importTwo, two: importOne, wantOne: onTwo, notices: []string{cycle}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			common.TakeDepNotices()
+			files := map[string]string{"one.svelte": tc.one, "two.svelte": tc.two}
+			got := fixture.MergeDeps(t, composedByName()["svelte"], files, fmt.Sprintf(build, tc.first, tc.second))
+			if want := fmt.Sprintf(build, tc.wantOne, tc.wantTwo); got != want {
+				t.Errorf("resolved\n%s\nwant\n%s", got, want)
+			}
+			var notices []string
+			for _, notice := range common.TakeDepNotices() {
+				notices = append(notices, notice.Message)
+			}
+			if got := slices.Compact(notices); !slices.Equal(got, tc.notices) {
+				t.Errorf("dep notices = %q, want %q", got, tc.notices)
+			}
+		})
+	}
+}
+
+func TestAnAliasOfTheProviderIsTheProvider(t *testing.T) {
+	const build = `load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+alias(
+    name = "api",
+    actual = ":facade",
+)
+
+alias(
+    name = "facade",
+    actual = %s,
+)
+
+kotlin_library(
+    name = "core",
+    srcs = ["Core.kt"],
+)
+
+kotlin_library(
+    name = "extra",
+    srcs = ["Extra.kt"],
+)
+
+kotlin_library(
+    name = "ui",
+    srcs = ["App.kt"],
+%s)
+`
+	const listed = "    deps = [\":api\"],\n"
+	t.Setenv(common.EnvDropDeps, "1")
+	for _, tc := range []struct{ name, actual, want string }{
+		{"the provider", `":core"`, listed},
+		{"the provider in a select", "select({\n        \"//conditions:default\": \":core\",\n    })", listed},
+		{"another target", `":extra"`, "    deps = [\":core\"],\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, composedByName()["kotlin"], fmt.Sprintf(build, tc.actual, listed), fixture.Step{
+				Write: map[string]string{
+					"App.kt":   "package demo.ui\n\nimport demo.core.Core\n\nclass App(val core: Core)\n",
+					"Core.kt":  "package demo.core\n\nclass Core\n",
+					"Extra.kt": "package demo.extra\n\nclass Extra\n",
+				},
+				Resolved: fmt.Sprintf(build, tc.actual, tc.want),
+			})
+		})
+	}
+}
+
+func TestScalaImportsAJavaClass(t *testing.T) {
+	scala, java := composedByName()["scala"](), composedByName()["java"]()
+	root := t.TempDir()
+	cfg := fixture.ResolverConfig(t, nil)
+	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+		if r.Kind() == "java_library" {
+			return java
+		}
+		return scala
+	})
+	for _, provider := range []struct{ kind, pkg, src, content string }{
+		{"java_library", "record", "Writer.java", "package dx.docs;\n\npublic class Writer {}\n"},
+		{"scala_library", "model", "Model.scala", "package dx.docs\n\nclass Model\n"},
+	} {
+		fixture.Write(t, filepath.Join(root, provider.pkg), provider.src, provider.content)
+		r := rule.NewRule(provider.kind, provider.pkg)
+		r.SetAttr("srcs", []string{provider.src})
+		index.AddRule(cfg, r, rule.EmptyFile(filepath.Join(root, provider.pkg, "BUILD.bazel"), provider.pkg))
+	}
+	index.Finish()
+	for imported, want := range map[string]string{"dx.docs.Writer": "//record", "dx.docs.Model": "//model"} {
+		r := rule.NewRule("scala_library", "app")
+		scala.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{imported}), label.New("", "app", "app"))
+		if got := r.AttrStrings("deps"); !slices.Equal(got, []string{want}) {
+			t.Errorf("import %s: deps = %q, want %q", imported, got, want)
+		}
+	}
+	fixture.WantRefusals(t, scala, nil)
 }

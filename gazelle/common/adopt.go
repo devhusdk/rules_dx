@@ -14,6 +14,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
@@ -85,10 +86,10 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		if i < 0 || taken[old] || old.ShouldKeep() {
 			continue
 		}
-		listed := slices.Sorted(maps.Keys(owners.Where(func(o Owner) bool {
-			return o.Ours() && o.Kind == old.Kind() && o.Name == old.Name()
-		})))
-		state := adoptedRule{file: args.File, dir: args.Dir, partial: slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Name == old.Name() })}
+		owns := func(o Owner) bool { return o.Ours() && o.Kind == old.Kind() && o.Name == old.Name() }
+		listed := slices.Sorted(maps.Keys(owners.Where(owns)))
+		state := adoptedRule{file: args.File, dir: args.Dir, partial: slices.ContainsFunc(owners.beyond, owns) ||
+			slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Name == old.Name() })}
 		var files []SourceFile
 		for _, name := range listed {
 			if !sourceOnDisk(args.Dir, name) {
@@ -260,17 +261,27 @@ func withoutListedPackages(from label.Label, needed, locked, listed []string) []
 	})
 }
 
-func resolveAdopted(r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, needed, locked []string, placed bool) {
+func listedDeps(r *rule.Rule, file *rule.File, resolved string) []string {
+	var listed []string
+	for _, attr := range r.AttrKeys() {
+		if attr == resolved || attr != "data" && !slices.Contains(ownerAttrs, attr) {
+			listed = append(listed, attrLabels(file, r, attr)...)
+		}
+	}
+	return listed
+}
+
+func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, needed, locked []string, placed bool) {
 	drop := make(map[label.Label]bool)
 	old := r.Attr(spec.Attr)
-	needed = withoutListedPackages(from, needed, locked, ExprSources(adopted.file, old))
+	graph := buildGraphOf(c)
+	listed := listedDeps(r, adopted.file, spec.Attr)
+	needed = withoutListedPackages(from, needed, locked, listed)
 	_, unread := ReadItems(adopted.file, old)
 	if placed && !adopted.partial && len(unread) == 0 && spec.Reachable != nil {
-		have := make(map[label.Label]bool, len(needed))
-		for _, dep := range needed {
-			have[CanonicalLabel(from, dep)] = true
-		}
-		linked := label.New(from.Repo, from.Pkg, adopted.linked)
+		have := graph.actuals(from, needed)
+		have[label.New("", from.Pkg, adopted.linked)] = true
+		uses := func(dep label.Label) bool { return have[dep] || spec.Reachable(dep) }
 		var unneeded []string
 		for _, part := range Addends(old) {
 			list, ok := part.(*build.ListExpr)
@@ -282,7 +293,7 @@ func resolveAdopted(r *rule.Rule, adopted adoptedRule, from label.Label, spec Re
 				if !literal || rule.ShouldKeep(s) {
 					continue
 				}
-				if dep := CanonicalLabel(from, s.Value); !have[dep] && dep != linked && !spec.Reachable(dep) {
+				if dep := CanonicalLabel(from, s.Value); !slices.ContainsFunc(graph.actual(dep), uses) {
 					drop[dep] = true
 					unneeded = append(unneeded, s.Value)
 				}
@@ -297,6 +308,10 @@ func resolveAdopted(r *rule.Rule, adopted adoptedRule, from label.Label, spec Re
 			)})
 		}
 	}
+	have := graph.actuals(from, listed)
+	needed = graph.withoutCycles(c, from, slices.DeleteFunc(needed, func(need string) bool {
+		return !slices.ContainsFunc(graph.actual(CanonicalLabel(from, need)), func(target label.Label) bool { return !have[target] })
+	}))
 	if old == nil && len(needed) == 0 {
 		return
 	}

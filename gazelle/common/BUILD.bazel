@@ -53,6 +53,7 @@ go_library(
         "api.go",
         "as.go",
         "binarygen.go",
+        "buildgraph.go",
         "buildsnapshot.go",
         "cargohub.go",
         "classlang.go",

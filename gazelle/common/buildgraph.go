@@ -1,0 +1,188 @@
+package common
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
+)
+
+const buildGraphKey = "dx_build_graph"
+
+var textAttrs = []string{"args", friendsAttr, "name", "tags", "visibility"}
+
+type buildGraph struct {
+	packages map[string]bool
+	edges    map[label.Label][]label.Label
+	aliases  map[label.Label][]label.Label
+}
+
+func newBuildGraph() *buildGraph {
+	return &buildGraph{
+		packages: make(map[string]bool),
+		edges:    make(map[label.Label][]label.Label),
+		aliases:  make(map[label.Label][]label.Label),
+	}
+}
+
+func buildGraphOf(c *config.Config) *buildGraph {
+	if g, ok := c.Exts[buildGraphKey].(*buildGraph); ok {
+		return g
+	}
+	return newBuildGraph()
+}
+
+func configureBuildGraph(c *config.Config, rel string, f *rule.File) {
+	g := buildGraphOf(c)
+	c.Exts[buildGraphKey] = g
+	if f == nil || g.packages[rel] {
+		return
+	}
+	g.packages[rel] = true
+	for _, r := range f.Rules {
+		from := label.New(c.RepoName, rel, r.Name())
+		for _, attr := range r.AttrKeys() {
+			g.add(from, attrLabels(f, r, attr))
+		}
+		if r.Kind() == "alias" {
+			for _, actual := range attrLabels(f, r, "actual") {
+				g.aliases[inRepo(from)] = append(g.aliases[inRepo(from)], CanonicalLabel(from, actual))
+			}
+		}
+	}
+}
+
+func inRepo(from label.Label) label.Label { return label.New("", from.Pkg, from.Name) }
+
+func attrLabels(f *rule.File, r *rule.Rule, attr string) []string {
+	if slices.Contains(textAttrs, attr) {
+		return nil
+	}
+	kind := registeredKinds()[r.Kind()]
+	bare := r.Kind() == "alias" || kind.ResolveAttrs[attr] || attr == depsAttr(kind)
+	items, single := ReadItems(f, r.Attr(attr))
+	var out []string
+	for _, item := range items {
+		sibling := func(other *rule.Rule) bool { return other.Name() == item.Value }
+		if bare || isLabel(item.Value) || slices.ContainsFunc(f.Rules, sibling) {
+			out = append(out, item.Value)
+		}
+	}
+	for _, expr := range single {
+		if s, ok := expr.(*build.StringExpr); ok && (bare || isLabel(s.Value)) {
+			out = append(out, s.Value)
+		}
+	}
+	return out
+}
+
+func isLabel(value string) bool {
+	return slices.ContainsFunc([]string{":", "//", "@"}, func(prefix string) bool { return strings.HasPrefix(value, prefix) })
+}
+
+func (g *buildGraph) add(from label.Label, deps []string) {
+	node := inRepo(from)
+	for _, dep := range deps {
+		g.edges[node] = append(g.edges[node], CanonicalLabel(from, dep))
+	}
+}
+
+func (g *buildGraph) remove(from label.Label, deps []string) {
+	node := inRepo(from)
+	for _, dep := range deps {
+		if i := slices.Index(g.edges[node], CanonicalLabel(from, dep)); i >= 0 {
+			g.edges[node] = slices.Delete(g.edges[node], i, i+1)
+		}
+	}
+}
+
+func forgetRegenerated(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
+	for r, old := range regenerated(args.File, gen) {
+		for attr := range kinds[r.Kind()].ResolveAttrs {
+			list, _, ok := splitSelects(old.Attr(attr))
+			if !ok || slices.ContainsFunc(list.List, computedItem) {
+				continue
+			}
+			var replaced []string
+			for _, item := range list.List {
+				if s, literal := item.(*build.StringExpr); literal && !rule.ShouldKeep(s) {
+					replaced = append(replaced, s.Value)
+				}
+			}
+			buildGraphOf(args.Config).remove(label.New(args.Config.RepoName, args.Rel, r.Name()), replaced)
+		}
+	}
+}
+
+func (g *buildGraph) actual(target label.Label) []label.Label {
+	var out []label.Label
+	seen := make(map[label.Label]bool)
+	open := []label.Label{target}
+	for len(open) > 0 {
+		next := open[0]
+		open = open[1:]
+		if seen[next] {
+			continue
+		}
+		seen[next] = true
+		if targets := g.aliases[next]; len(targets) > 0 {
+			open = append(open, targets...)
+		} else {
+			out = append(out, next)
+		}
+	}
+	return out
+}
+
+func (g *buildGraph) actuals(from label.Label, deps []string) map[label.Label]bool {
+	out := make(map[label.Label]bool)
+	for _, dep := range deps {
+		for _, target := range g.actual(CanonicalLabel(from, dep)) {
+			out[target] = true
+		}
+	}
+	return out
+}
+
+func (g *buildGraph) reaches(start, end label.Label, passed map[label.Label]bool) bool {
+	open := []label.Label{start}
+	for len(open) > 0 {
+		next := open[len(open)-1]
+		open = open[:len(open)-1]
+		if next == end {
+			return true
+		}
+		if !passed[next] {
+			passed[next] = true
+			open = append(open, g.edges[next]...)
+		}
+	}
+	return false
+}
+
+func (g *buildGraph) withoutCycles(c *config.Config, from label.Label, deps []string) []string {
+	self := inRepo(from)
+	passed := make(map[label.Label]bool)
+	kept := slices.DeleteFunc(slices.Clone(deps), func(dep string) bool {
+		target := CanonicalLabel(from, dep)
+		if !slices.ContainsFunc(g.actual(target), func(l label.Label) bool { return l != self }) {
+			return true
+		}
+		if !g.reaches(target, self, passed) {
+			return false
+		}
+		passed = make(map[label.Label]bool)
+		depNotices.add(BuildNotice{Path: BuildFilePath(c, from.Pkg), Message: fmt.Sprintf(
+			"%[1]s needs %[2]s, but %[2]s already depends on %[1]s, so dx did not add it: Bazel allows no dependency cycle; put the sources of both in one target, or move what both need to a third",
+			self, target,
+		)})
+		return true
+	})
+	g.add(from, kept)
+	return kept
+}

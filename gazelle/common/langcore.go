@@ -1167,6 +1167,7 @@ type ResolveSpec struct {
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Fallback            []string
+	Peers               []string
 	Implicit            []string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	IsStdLib            func(name string) bool
@@ -1334,11 +1335,12 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		deps[dep] = true
 	}
 	if adopted, isAdopted := adoptionOf(r); isAdopted {
-		resolveAdopted(r, adopted, from, spec, UnionLabels(from, slices.Sorted(maps.Keys(deps))), locked, placed)
+		resolveAdopted(c, r, adopted, from, spec, UnionLabels(from, slices.Sorted(maps.Keys(deps))), locked, placed)
 		return
 	}
-	if union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps))); len(union) > 0 {
-		r.SetAttr(spec.Attr, KeepSelects(from, union))
+	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps)))
+	if kept := buildGraphOf(c).withoutCycles(c, from, union); len(kept) > 0 {
+		r.SetAttr(spec.Attr, KeepSelects(from, kept))
 	}
 }
 
@@ -1404,6 +1406,14 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 	if spec.Lookups != nil {
 		keys = spec.Lookups(from.Pkg, name)
 	}
+	indexed := func(imp string) []resolve.FindResult {
+		for _, lang := range append([]string{spec.LanguageName}, spec.Peers...) {
+			if results := ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: lang, Imp: imp}, lang); len(results) > 0 {
+				return results
+			}
+		}
+		return nil
+	}
 	mappedKey := false
 	for _, key := range keys {
 		if !ownIndex {
@@ -1417,7 +1427,7 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 				break
 			}
 		}
-		if matches = ix.FindRulesByImportWithConfig(c, kimp, spec.LanguageName); len(matches) > 0 {
+		if matches = indexed(key); len(matches) > 0 {
 			break
 		}
 	}
@@ -1437,7 +1447,7 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 				mapped = true
 				break
 			}
-			if matches = ix.FindRulesByImportWithConfig(c, cimp, spec.LanguageName); len(matches) > 0 {
+			if matches = indexed(cand); len(matches) > 0 {
 				break
 			}
 		}

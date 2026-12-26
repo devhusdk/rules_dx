@@ -89,7 +89,7 @@ Each binary that generate keeps although its main file is gone prints one line: 
 
 Each binary that generate deletes prints one line when its `deps` would be lost, or its `data` for a `javascript_binary`: `<kind> "<name>" is deleted from <path>, and no program generated there has its deps <deps>; add them to the new target if it needs them`. It lists only the `deps` that no generated program in the package has, itself or through a target in the package. A library that generate adds to every program of the package, and the `deps` of that library, do not count as lost.
 
-Each target with your own name that has a dependency problem prints one line. See [Targets you name yourself](#targets-you-name-yourself).
+Each target with your own name that has a dependency problem prints one line, and so does each dependency that dx leaves out because it closes a cycle. See [Targets you name yourself](#targets-you-name-yourself).
 
 dx creates no `BUILD` file in a directory whose files a target in a parent package lists. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
 
@@ -110,7 +110,7 @@ With `--output json`:
 - Each binary that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
 - Each binary that generate keeps although its main file, or a file that its Julia program includes, is gone emits an `info` notice `missing_main` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each deleted binary whose `deps` no generated program has emits an `info` notice `lost_deps` with the `path` of the `BUILD` file. `message` holds the same text.
-- Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself) emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.
+- Each unneeded dependency, and each import dx cannot place, in a [target you name yourself](#targets-you-name-yourself), and each dependency dx leaves out because it closes a cycle, emits an `info` notice `dep_notice` with the `path` of the `BUILD` file. `message` holds the same text.
 - Each file that only a rule of another project lists emits an `info` notice `third_party_file` with the `path` of the file. `message` names the target and says how to get the file checked.
 - Each file or target that dx cannot read the sources of emits an `info` notice `unreadable_sources` with `path`. `message` holds the same text.
 - Each [unused directive](#unused-directives) emits an `info` notice `unused_directive` with `path`. `message` holds the line number and the text of the line.
@@ -241,6 +241,9 @@ When `App.kt` imports a class from `Model.kt`, `dx generate --apply` adds `deps 
 - A new file that no target lists goes to the library with the name dx would choose. dx creates that library when you have none.
 - A dependency that no source imports is reported, not removed: `<kind> "<name>" in <path> lists <deps> in deps, and none of its sources imports it; ...`. [`dx check --apply`](check.md) removes it. To keep it, for example because the program needs it only at run time, put `# keep` on its line.
 - dx reports a dependency only when it can tell what that target provides. A package from a lock file is never reported.
+- dx reports no dependency of a target when it cannot read all its sources, for example when `srcs` lists a target that generates files.
+- An import that another attribute already covers, such as `exports`, `private_deps` or `implementation_deps`, is not added to `deps`. An `alias` of a target counts as that target.
+- dx never adds a dependency that closes a cycle. It prints `<target> needs <dep>, but <dep> already depends on <target>, so dx did not add it: ...`. Put the sources of both in one target, or move what both need to a third. This also holds for targets that dx named.
 - An import that dx cannot place prints a line that says how to fix it, and the run goes on. In a target that dx named, the same import stops the run.
 - `srcs` and `deps` can use `glob()` and `select()`. dx adds a dependency next to a `select()` and never changes what is in it. When dx cannot read part of `deps`, it changes nothing in it.
 - dx changes only targets loaded from `@rules_dx`. A rule of another project stays as you wrote it.
@@ -320,6 +323,7 @@ When `.dx/bazelrc` from `dx generate` names the families, `@rules_dx` binds ever
 Most repositories need no `dx_external`. Gazelle reads the lockfile and the hub name from the extension tags in `MODULE.bazel` and the files it includes, such as `lock_file` and `name` of `maven.install`. The lockfile can have any name and be in any directory.
 
 - An import comes from the lockfiles in the nearest directory at or above the package. When they do not have it, Gazelle searches the other hubs the tags name.
+- A Scala import of a Java class goes to your own Java target that has the class, before the lockfile.
 - For Java, Kotlin and Scala, the default `rules_jvm_external` hub, `maven`, goes before the nearest lockfile. When that hub has no lockfile in your repository and another hub provides the import, the run fails. Set `lock_file` in its `maven.install` tag.
 - When two hubs provide an import and neither rule chooses one, the run fails, names both and shows the line to add.
 - The hub needs a `use_repo` entry. Gazelle writes the name you give it there.

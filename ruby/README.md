@@ -204,8 +204,29 @@ so it needs no Ruby.
   no cache directory.
 - The sources and `.rbi` files of `deps` are passed along, so their
   constants resolve. Findings in them are never reported.
-- Sorbet does not read gems. A constant from a gem needs an RBI in a dep,
-  for example from tapioca, or a `# typed: ignore` on the file.
+- Sorbet reads the gems of the bundle a target depends on: the `.rb` files
+  under `lib` and the `.rbi` files under `rbi`. A constant from a gem resolves
+  when `@gems` or one of its gems is in the `deps` of the target or of a dep.
+- RBIs that tapioca generated keep working. When a dep holds
+  `<gem>@<version>.rbi` for the locked version, Sorbet reads that file and not
+  the gem itself, so nothing is defined twice. For another version the check
+  fails, names both versions and asks you to run tapioca again.
+- `srcs` rejects a direct `.rbi` file. Put the `.rbi` files in a `filegroup`
+  that also holds a `.rb` file:
+
+  ```starlark
+  filegroup(
+      name = "rbi_files",
+      srcs = ["rbi.rb"] + glob(["sorbet/rbi/**/*.rbi"]),
+  )
+
+  ruby_library(
+      name = "rbi",
+      srcs = [":rbi_files"],
+  )
+  ```
+
+  `rbi.rb` can be an empty file. Add `:rbi` to the `deps` of your targets.
 - Sorbet has no Windows build, so the check does not run on Windows.
 - `--@rules_dx//config:tool_sorbet` takes a `dx_quality_tool` of another Sorbet.
 

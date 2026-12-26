@@ -76,7 +76,6 @@ type SingleLangSpec struct {
 	Candidates          func(name string) []string
 	SharedNames         bool
 	OneProvider         bool
-	Fallback            []string
 	Peers               []string
 	ImplicitDeps        []string
 	CompileDeps         []string
@@ -170,8 +169,6 @@ func (l *SingleLang) AfterResolvingDeps(context.Context) {
 }
 
 func (l *SingleLang) Name() string { return l.spec.LanguageName }
-
-func (l *SingleLang) Fallback() []string { return l.spec.Fallback }
 
 func (l *SingleLang) Kinds() map[string]rule.KindInfo { return l.spec.Kinds }
 
@@ -450,7 +447,6 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		SourceSets:          l.spec.SourceSets,
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
-		Fallback:            l.spec.Fallback,
 		Peers:               l.spec.Peers,
 		Implicit:            l.spec.ImplicitDeps,
 		IsStdLib:            l.spec.IsStdLib,

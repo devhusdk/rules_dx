@@ -1388,7 +1388,7 @@ func newWebDotLang() *SingleLang {
 	spec := dotSpec()
 	spec.PathIdentity = true
 	spec.IsStdLib = IsNodeBuiltin
-	spec.Fallback = []string{"typescript", "javascript"}
+	spec.Find = componentFind(dotLanguage)
 	return NewSingleLang(spec)
 }
 
@@ -1430,7 +1430,7 @@ func resolveRefs(t *testing.T, l *SingleLang, cfg *config.Config, ix *resolve.Ru
 	return r.AttrStrings("deps")
 }
 
-func TestResolveRelativeFallsBackToTypescript(t *testing.T) {
+func TestResolveRelativeFindsTypescript(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l, indexEntry{fakeTS.kind, "app", "store", "app/store"})
 	got := resolveRefs(t, l, resolverConfig(t, nil), ix, relRef("app/store", ".ts", ""))
@@ -1439,7 +1439,7 @@ func TestResolveRelativeFallsBackToTypescript(t *testing.T) {
 	}
 }
 
-func TestResolveRelativeFallsBackToJavascript(t *testing.T) {
+func TestResolveRelativeFindsJavascript(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l, indexEntry{fakeJS.kind, "lib", "util", "lib/util"})
 	got := resolveRefs(t, l, resolverConfig(t, nil), ix, relRef("lib/util", ".js", ""))
@@ -1448,7 +1448,7 @@ func TestResolveRelativeFallsBackToJavascript(t *testing.T) {
 	}
 }
 
-func TestResolveFallbackUsesIndexCandidate(t *testing.T) {
+func TestResolveScriptUsesIndexCandidate(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l, indexEntry{fakeTS.kind, "app/lib", "lib", "app/lib/index"})
 	got := resolveRefs(t, l, resolverConfig(t, nil), ix, relRef("app/lib", "", ""))
@@ -1483,7 +1483,7 @@ func TestResolveNoExtPrefersOwn(t *testing.T) {
 	}
 }
 
-func TestResolveAmbiguousAcrossFallback(t *testing.T) {
+func TestResolveAmbiguousAcrossScripts(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l,
 		indexEntry{fakeTS.kind, "app", "store_ts", "app/store"},
@@ -1495,7 +1495,7 @@ func TestResolveAmbiguousAcrossFallback(t *testing.T) {
 	}
 }
 
-func TestResolveFallbackOverride(t *testing.T) {
+func TestResolveScriptOverride(t *testing.T) {
 	l := newWebDotLang()
 	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "typescript app/store //mapped:store"}})
 	got := resolveRefs(t, l, cfg, fallbackIndex(l), relRef("app/store", ".ts", ""))
@@ -1504,7 +1504,7 @@ func TestResolveFallbackOverride(t *testing.T) {
 	}
 }
 
-func TestResolveOwnOverrideBeatsFallback(t *testing.T) {
+func TestResolveOwnOverrideBeatsScripts(t *testing.T) {
 	l := newWebDotLang()
 	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "dot app/store //own:store"}})
 	ix := fallbackIndex(l, indexEntry{fakeTS.kind, "app", "store", "app/store"})
@@ -1565,11 +1565,11 @@ func TestResolveRelativeNodeNameIsNotStdlib(t *testing.T) {
 	}
 }
 
-func TestResolveBareRefNoFallback(t *testing.T) {
+func TestResolveBareRefFindsScripts(t *testing.T) {
 	l := newWebDotLang()
 	ix := fallbackIndex(l, indexEntry{fakeTS.kind, "", "react", "react"})
-	got := resolveRefs(t, l, resolverConfig(t, nil), ix, ImportRef{Spec: "react", Root: "react"}, ImportRef{Spec: "fs", Root: "fs"})
-	if len(got) != 0 || len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, `"react"`) {
+	got := resolveRefs(t, l, resolverConfig(t, nil), ix, ImportRef{Spec: "react", Root: "react"}, ImportRef{Spec: "gone", Root: "gone"}, ImportRef{Spec: "fs", Root: "fs"})
+	if strings.Join(got, ",") != "//:react" || len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, `unresolved import "gone"`) {
 		t.Errorf("deps = %v, errors = %v", got, l.errors)
 	}
 }

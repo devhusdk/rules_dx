@@ -23,6 +23,9 @@ mod tests {
     const VERSION: &str = "1.2.3";
     const SPEC: &str = r#"{"binary": "bazel-bin/cli/cli/dx", "flags": ".cache/dx/shim_flags.json", "target": "//cli/cli:dx"}"#;
 
+    const CACHED_MODULE: &str = "module(name = \"rules_dx\")\ndx = use_extension(\"//core:extensions.bzl\", \"dx\")\ndx.settings(cache_key_header = \"x-buildbuddy-api-key\")\n";
+    const CACHED_RC: &str = "common:dx_remote_cache --remote_cache=grpcs://remote.buildbuddy.io\n";
+
     struct Fixture {
         cache: dx_test_scratch::TempDir,
         outputs: dx_test_scratch::TempDir,
@@ -130,9 +133,17 @@ mod tests {
         fs::write(file, spec).expect("spec");
     }
 
+    fn record_no_flags(root: &Path) {
+        spec::Spec::read(root)
+            .expect("spec")
+            .write_flags(root, &spec::Flags::default())
+            .expect("flags");
+    }
+
     fn rules_dx_repo(root: &Path) {
         fs::write(root.join("MODULE.bazel"), "module(name = \"rules_dx\")\n").expect("module");
         write_spec(root, SPEC);
+        record_no_flags(root);
     }
 
     fn module(version: &str) -> String {
@@ -352,6 +363,7 @@ mod tests {
         )
         .expect("override");
         write_spec(root, SPEC);
+        record_no_flags(root);
         fixture.place_built_dx();
         let output = fixture.run_with_bazel(bin.path(), &["b"]);
         dx_testing::assert_success(&output);
@@ -469,6 +481,7 @@ mod tests {
             root,
             r#"{"binary": "bazel-bin/tool/dx", "flags": "tool.json", "target": "//tool:dx"}"#,
         );
+        record_no_flags(root);
         assert_eq!(run("three"), "build //tool:dx");
         fs::write(
             root.join("tool.json"),
@@ -486,6 +499,49 @@ mod tests {
         .expect("old binary");
         assert_eq!(run("five"), "build --x //tool:dx");
         assert_eq!(fixture.server.hits(), 0usize);
+    }
+
+    #[test]
+    fn the_first_build_of_a_fresh_clone_uses_the_remote_cache_when_a_key_is_set() {
+        const KEY: (&str, &str) = ("BUILDBUDDY_API_KEY", "secret-key");
+        const CACHE: &str = "--config=dx_remote_cache";
+        const READ_ONLY: &str = "--noremote_upload_local_results";
+        for (vars, cache, read_only) in [
+            (vec![], false, false),
+            (vec![KEY], true, false),
+            (vec![KEY, ("DX_REMOTE_CACHE_OFF", "1")], false, false),
+            (vec![KEY, ("DX_REMOTE_CACHE_READ_ONLY", "1")], true, true),
+        ] {
+            let fixture = Fixture::new();
+            let root = fixture.workspace.path();
+            fs::write(root.join("MODULE.bazel"), CACHED_MODULE).expect("module");
+            fs::write(root.join(".bazelrc"), CACHED_RC).expect("bazelrc");
+            write_spec(
+                root,
+                r#"{"binary": "bazel-bin/cli/cli/dx", "flags": "f.json", "options": ["--config=dev"], "target": "//cli/cli:dx"}"#,
+            );
+            fixture.place_built_dx();
+            let (bin, log) = Fixture::stub_bazel();
+            let output = fixture
+                .command(root, &["x"])
+                .env("PATH", bin.path())
+                .env("DX_STUB_CALLS", &log)
+                .envs(vars.iter().copied())
+                .run_output()
+                .expect("run launcher");
+            dx_testing::assert_success(&output);
+            let call = fs::read_to_string(&log).expect("log");
+            let words = call.split_whitespace().collect::<Vec<_>>();
+            for (flag, wanted) in [
+                ("--config=dev", true),
+                (CACHE, cache),
+                (READ_ONLY, read_only),
+            ] {
+                assert_eq!(words.contains(&flag), wanted, "{vars:?} {flag}: {call}");
+            }
+            assert_eq!(words.last(), Some(&"//cli/cli:dx"));
+            assert!(!call.contains(KEY.1), "the key is in the arguments");
+        }
     }
 
     #[cfg(unix)]
@@ -508,7 +564,12 @@ mod tests {
         }
 
         fn builds(&self) -> String {
-            fs::read_to_string(self.bin.path().join("calls")).expect("log")
+            fs::read_to_string(self.bin.path().join("calls"))
+                .expect("log")
+                .split_inclusive('\n')
+                .flat_map(|call| call.split_inclusive(' '))
+                .filter(|word| !word.starts_with("--") || word.starts_with("--max_idle_secs="))
+                .collect()
         }
 
         fn commit(&self, marker: &str) {

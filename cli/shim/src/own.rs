@@ -11,7 +11,9 @@ use crate::spec::Spec;
 
 pub(crate) fn dx(workspace: &Path) -> Result<PathBuf, LaunchError> {
     let spec = Spec::read(workspace)?;
-    let flags = spec.flags(workspace);
+    let flags = spec
+        .flags(workspace)
+        .unwrap_or_else(|| spec.first_flags(workspace, &[]));
     let args = spec.build_args(&flags);
     let bin = spec.binary(workspace);
     let stamp = WorkspaceStamp::new(workspace);

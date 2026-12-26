@@ -16,8 +16,9 @@ import (
 const buildGraphKey = "dx_build_graph"
 
 var textAttrs = []string{
-	"args", "copts", "defines", "deprecation", "env", "env_inherit", "include_prefix", "includes", friendsAttr, "local_defines",
-	"main_class", "main_function", "module_name", "name", "strip_include_prefix", "tags", "target_frameworks", "test_class", "visibility",
+	"args", "copts", "crate_features", "crate_name", "defines", "deprecation", "edition", "env", "env_inherit", "include_prefix",
+	"includes", friendsAttr, "local_defines", "main_class", "main_function", "module_name", "name", "rustc_env", "rustc_flags",
+	"strip_include_prefix", "tags", "target_frameworks", "test_class", "version", "visibility",
 }
 
 type buildGraph struct {
@@ -43,7 +44,7 @@ func buildGraphOf(c *config.Config) *buildGraph {
 	return newBuildGraph()
 }
 
-func configureBuildGraph(c *config.Config, rel string, f *rule.File) {
+func ConfigureBuildGraph(c *config.Config, rel string, f *rule.File) {
 	g := buildGraphOf(c)
 	c.Exts[buildGraphKey] = g
 	if f == nil || g.packages[rel] {

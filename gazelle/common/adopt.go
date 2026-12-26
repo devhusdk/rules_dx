@@ -28,7 +28,7 @@ const (
 )
 
 var uncompiledAttrs = []string{
-	"applicable_licenses", "compatible_with", "data", "exec_compatible_with", "exec_properties", "exports", "features", "licenses",
+	"applicable_licenses", "compatible_with", "compile_data", "coverage_lib", "data", "exec_compatible_with", "exec_properties", "exports", "features", "licenses",
 	"package_metadata", "restricted_to", "runtime_deps", "target_compatible_with", "toolchains",
 }
 
@@ -74,6 +74,11 @@ func (l *SingleLang) Adopt(adoption Adoption) { l.adoptions = append(l.adoptions
 
 func (d *discardReporter) Adopt(Adoption) {}
 
+func (l *SingleLang) AdoptInto(args language.GenerateArgs, result language.GenerateResult, adoption Adoption) language.GenerateResult {
+	l.adoptions = []Adoption{adoption}
+	return l.adoptWritten(args, result)
+}
+
 func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	if args.File == nil || len(l.adoptions) == 0 {
 		return result
@@ -91,10 +96,13 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		if i < 0 || taken[old] || old.ShouldKeep() {
 			continue
 		}
-		owns := func(o Owner) bool { return o.Ours() && o.Kind == old.Kind() && o.Name == old.Name() }
+		tested, sibling := SiblingName(args.Config, args.Rel, old.AttrString(crateAttr))
+		owns := func(o Owner) bool {
+			return o.Ours() && (o.Kind == old.Kind() && o.Name == old.Name() || sibling && o.Name == tested)
+		}
 		listed := slices.Sorted(maps.Keys(owners.Where(owns)))
 		state := adoptedRule{file: args.File, dir: args.Dir, partial: slices.ContainsFunc(owners.beyond, owns) ||
-			slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Name == old.Name() })}
+			slices.ContainsFunc(owners.unread, func(o Owner) bool { return o.Name == old.Name() || sibling && o.Name == tested })}
 		var files []SourceFile
 		for _, name := range listed {
 			if !sourceOnDisk(args.Dir, name) {
@@ -121,7 +129,7 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 		}
 		read := l.adoptions[i].Read(r, files)
 		state.mentioned, state.linked = read.Mentioned, read.Linked
-		state.partial = state.partial || read.Partial || slices.ContainsFunc(old.AttrKeys(), func(attr string) bool {
+		state.partial = state.partial || read.Partial || KeptAttr(old, depsAttr(l.spec.Kinds[old.Kind()])) || slices.ContainsFunc(old.AttrKeys(), func(attr string) bool {
 			return !l.judges(old.Kind(), attr) && mayNameSource(args, old.Attr(attr))
 		})
 		r.SetPrivateAttr(adoptedKey, state)

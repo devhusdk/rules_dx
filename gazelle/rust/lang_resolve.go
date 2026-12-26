@@ -570,7 +570,11 @@ func hasExternal(deps map[string]cargoDependency) bool {
 	return false
 }
 
-func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if written, ok := raw.(writtenImports); ok {
+		l.resolveWritten(c, ix, rc, r, written, from)
+		return
+	}
 	imports, ok := raw.(targetImports)
 	if !ok {
 		return
@@ -771,7 +775,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, fmt.Sprintf("renamed package crate %q; add a local crate, Cargo mapping, or exact # gazelle:resolve", crate)))
 				continue
 			}
-			hint := "add a local crate, Cargo mapping, or exact # gazelle:resolve"
+			hint := unresolvedHint
 			if lines := linesForMappedCrate(c, name); len(lines) > 0 {
 				hint = "add a local crate, or " + strings.Join(lines, " or ")
 			}
@@ -878,6 +882,13 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed && len(imports.cargoDeps.replaced) == 0 {
 		return
 	}
+	var needed []label.Label
+	for _, set := range append(slices.Collect(maps.Values(platform)), labels, android) {
+		for _, dep := range set {
+			needed = append(needed, common.CanonicalLabel(from, dep))
+		}
+	}
+	common.RecordDeps(c, from, needed)
 	policy := imports.cargoDeps
 	policy.from = from
 	if len(android) > 0 || len(platform) > 0 || policy.computed {

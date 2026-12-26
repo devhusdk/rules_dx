@@ -40,6 +40,7 @@ kotlin_library(
 		coreOnly = "    deps = [\":core\"],\n"
 		choice   = "    deps = [\":core\"] + select({\n        \"//conditions:default\": [\":extra\"],\n    }),\n"
 		kept     = "    deps = [\n        \":core\",\n        \":extra\",  # keep\n    ],\n"
+		whole    = "    deps = [\n        \":core\",\n        \":extra\",\n    ],  # keep\n"
 		unread   = "    deps = [\n        \":core\",\n        \":extra\",\n    ] + deps_of(\"ui\"),\n"
 		runtime  = "    deps = [\n        \":core\",\n        \"@maven//:org_postgresql_postgresql\",\n    ],\n"
 	)
@@ -54,6 +55,7 @@ kotlin_library(
 		{name: "the last unneeded dep is reported", deps: "    deps = [\":extra\"],\n", want: "    deps = [\":extra\"],\n", notices: []string{unneeded}, importsNothing: true},
 		{name: "a select stays", deps: choice, want: choice, dropped: choice},
 		{name: "a kept dep stays", deps: kept, want: kept, dropped: kept},
+		{name: "deps that are kept whole stay", deps: whole, want: whole, dropped: whole},
 		{name: "deps that are partly unreadable stay", deps: unread, want: unread, dropped: unread},
 		{name: "a dep no source can show stays", deps: runtime, want: runtime, dropped: runtime},
 	} {

@@ -44,7 +44,8 @@ func NewLanguage() language.Language {
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	compiled := func(file string) bool { return isSupported(file) && !isCabalSetup(file, args.RegularFiles) }
+	setups := cabalSetups(args, rep)
+	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
 	imported := common.ImportedInDir(args, languageName, compiled, func(content []byte) []string { return Parse(content).Imports }, rep)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
@@ -68,10 +69,30 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}, rep)
 }
 
-func isCabalSetup(file string, siblings []string) bool {
-	return path.Base(file) == "Setup.hs" && slices.ContainsFunc(siblings, func(sibling string) bool {
+func cabalSetups(args language.GenerateArgs, rep common.Reporter) map[string]bool {
+	setups := make(map[string]bool)
+	for _, file := range args.RegularFiles {
+		if path.Base(file) != "Setup.hs" {
+			continue
+		}
+		if besideCabalFile(file, args.RegularFiles) {
+			setups[file] = true
+			continue
+		}
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		setups[file] = ok && slices.ContainsFunc(Parse(content).Imports, isCabalModule)
+	}
+	return setups
+}
+
+func besideCabalFile(file string, siblings []string) bool {
+	return slices.ContainsFunc(siblings, func(sibling string) bool {
 		return path.Ext(sibling) == ".cabal" && path.Dir(sibling) == path.Dir(file)
 	})
+}
+
+func isCabalModule(name string) bool {
+	return name == "Distribution.Simple" || strings.HasPrefix(name, "Distribution.Simple.")
 }
 
 func setMainFunction(r, existing *rule.Rule, module string) {

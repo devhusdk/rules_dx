@@ -7,6 +7,11 @@ exports_files(glob(
 ))
 
 test_suite(
+    name = "canonical_repo_names_test",
+    tests = ["@gazelle//cmd/fetch_repo:canonical_repos_test"],
+)
+
+test_suite(
     name = "keep_load_comments_test",
     tests = [
         "@gazelle//v2/merger:merger_test",

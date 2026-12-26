@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+load("@rules_go//proto:def.bzl", "go_proto_library")
+
+protobuf_library(
+    name = "email_proto",
+    srcs = ["health.proto"],
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)
+
+go_proto_library(
+    name = "email_go_proto",
+    importpath = "google.golang.org/grpc/health/grpc_health_v1",
+    proto = ":email_proto",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -42,6 +42,7 @@ enum Language {
     Rust,
 }
 
+#[derive(Clone, Copy)]
 struct Package {
     group: usize,
     language: Language,
@@ -57,7 +58,7 @@ impl Package {
         format!("group{:03}/{}", self.group, self.name())
     }
 
-    fn files(&self, deps: &[&Self], salt: u64) -> [(&'static str, String); 3] {
+    fn files(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
         match self.language {
             Language::Go => self.go(deps, salt),
             Language::Python => self.python(deps, salt),
@@ -65,7 +66,16 @@ impl Package {
         }
     }
 
-    fn go(&self, deps: &[&Self], salt: u64) -> [(&'static str, String); 3] {
+    fn value_file(&self) -> String {
+        let extension = match self.language {
+            Language::Go => "go",
+            Language::Python => "py",
+            Language::Rust => "rs",
+        };
+        format!("{}/value.{extension}", self.dir())
+    }
+
+    fn go(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
         let name = self.name();
         let mut imports = String::new();
         if !deps.is_empty() {
@@ -114,7 +124,7 @@ go_test(
         ]
     }
 
-    fn python(&self, deps: &[&Self], salt: u64) -> [(&'static str, String); 3] {
+    fn python(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
         let name = self.name();
         let mut imports = String::new();
         for dep in deps {
@@ -168,7 +178,7 @@ python_binary(
         ]
     }
 
-    fn rust(&self, deps: &[&Self], salt: u64) -> [(&'static str, String); 3] {
+    fn rust(&self, deps: &[Self], salt: u64) -> [(&'static str, String); 3] {
         let name = self.name();
         let calls = calls(deps, |dep| format!("{}::value(input)", dep.name()));
         [
@@ -210,7 +220,7 @@ rust_test(
     }
 }
 
-fn calls(deps: &[&Package], call: impl Fn(&Package) -> String) -> String {
+fn calls(deps: &[Package], call: impl Fn(&Package) -> String) -> String {
     let mut sum = String::new();
     for dep in deps {
         write!(sum, " + {}", call(dep)).unwrap_or_default();
@@ -218,7 +228,7 @@ fn calls(deps: &[&Package], call: impl Fn(&Package) -> String) -> String {
     sum
 }
 
-fn deps_attr(deps: &[&Package]) -> String {
+fn deps_attr(deps: &[Package]) -> String {
     if deps.is_empty() {
         return String::new();
     }
@@ -254,9 +264,49 @@ impl Random {
     }
 }
 
-pub(crate) fn sources(targets: usize, mix: Mix) -> BTreeMap<String, String> {
+struct Node {
+    deps: Vec<Package>,
+    package: Package,
+    salt: u64,
+}
+
+impl Node {
+    fn files(&self, salt: u64) -> impl Iterator<Item = (String, String)> {
+        let dir = self.package.dir();
+        self.package
+            .files(&self.deps, salt)
+            .into_iter()
+            .map(move |(file, text)| (format!("{dir}/{file}"), text))
+    }
+
+    fn edit(&self, dependents: usize) -> Option<Edit> {
+        let file = self.package.value_file();
+        let same_length = self.salt ^ 1;
+        let (_, text) = self.files(same_length).find(|(path, _)| *path == file)?;
+        Some(Edit {
+            dependents,
+            file,
+            text,
+        })
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) struct Edit {
+    pub dependents: usize,
+    pub file: String,
+    pub text: String,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) struct Edits {
+    pub hub: Edit,
+    pub leaf: Edit,
+}
+
+fn nodes(targets: usize, mix: Mix) -> Vec<Node> {
     let mut random = Random(SEED);
-    let mut files = BTreeMap::new();
+    let mut nodes = Vec::new();
     let mut group: Vec<Package> = Vec::new();
     for number in 0..targets.div_ceil(TARGETS_PER_PACKAGE) {
         if number.is_multiple_of(PACKAGES_PER_GROUP) {
@@ -271,24 +321,59 @@ pub(crate) fn sources(targets: usize, mix: Mix) -> BTreeMap<String, String> {
             language,
             number,
         };
-        let earlier: Vec<&Package> = group
+        let earlier: Vec<Package> = group
             .iter()
             .filter(|other| other.language == language)
+            .copied()
             .collect();
-        let mut deps: BTreeMap<usize, &Package> = BTreeMap::new();
+        let mut deps: BTreeMap<usize, Package> = BTreeMap::new();
         for _ in 0..random.below(MAX_DEPS.saturating_add(1)) {
             if let Some(dep) = random.pick(&earlier) {
-                let _known = deps.insert(dep.number, dep);
+                let _known = deps.insert(dep.number, *dep);
             }
         }
-        let deps: Vec<&Package> = deps.into_values().collect();
-        let salt = random.next() % 1000;
-        for (file, text) in package.files(&deps, salt) {
-            let _unique = files.insert(format!("{}/{file}", package.dir()), text);
-        }
+        nodes.push(Node {
+            deps: deps.into_values().collect(),
+            package,
+            salt: random.next() % 1000,
+        });
         group.push(package);
     }
-    files
+    nodes
+}
+
+pub(crate) fn sources(targets: usize, mix: Mix) -> BTreeMap<String, String> {
+    nodes(targets, mix)
+        .iter()
+        .flat_map(|node| node.files(node.salt))
+        .collect()
+}
+
+fn dependents(nodes: &[Node], number: usize) -> usize {
+    let mut reached = BTreeSet::from([number]);
+    for node in nodes {
+        if node.deps.iter().any(|dep| reached.contains(&dep.number)) {
+            let _new = reached.insert(node.package.number);
+        }
+    }
+    reached.len().saturating_sub(1)
+}
+
+pub(crate) fn edits(targets: usize, mix: Mix) -> Option<Edits> {
+    let nodes = nodes(targets, mix);
+    let (hub, reach) = nodes
+        .chunks(PACKAGES_PER_GROUP)
+        .flat_map(|group| {
+            group
+                .iter()
+                .map(move |node| (node, dependents(group, node.package.number)))
+        })
+        .max_by_key(|&(_, reach)| reach)
+        .filter(|&(_, reach)| reach > 0)?;
+    Some(Edits {
+        hub: hub.edit(reach)?,
+        leaf: nodes.last()?.edit(0)?,
+    })
 }
 
 pub(crate) fn write_workspace(
@@ -334,8 +419,8 @@ pub(crate) fn write_workspace(
 
 #[cfg(test)]
 mod tests {
-    use super::{Mix, sources};
-    use alloc::collections::BTreeSet;
+    use super::{Mix, edits, sources};
+    use alloc::collections::{BTreeMap, BTreeSet};
 
     fn declared(text: &str) -> usize {
         text.matches("    name = ").count()
@@ -407,5 +492,46 @@ mod tests {
             let _new = seen.insert(dir);
         }
         assert!(edges > 0, "no package has a dependency");
+    }
+
+    #[test]
+    fn an_edit_changes_one_file_and_names_every_package_that_depends_on_it() {
+        for mix in [Mix::Go, Mix::Mixed] {
+            let files = sources(200, mix);
+            let edits = edits(200, mix).expect("edits");
+            assert_eq!(edits.leaf.dependents, 0, "{mix:?}");
+            assert!(edits.hub.dependents > 1, "{mix:?}");
+            for edit in [edits.leaf, edits.hub] {
+                let before = &files[&edit.file];
+                assert_ne!(before, &edit.text, "{}", edit.file);
+                assert_eq!(before.len(), edit.text.len(), "{}", edit.file);
+                let builds: BTreeMap<&str, &String> = files
+                    .iter()
+                    .filter_map(|(path, text)| Some((path.strip_suffix("/BUILD.bazel")?, text)))
+                    .collect();
+                let (edited, _) = edit.file.rsplit_once('/').expect("a directory");
+                let mut reached = BTreeSet::from([edited]);
+                let mut size = 0;
+                while reached.len() > size {
+                    size = reached.len();
+                    let next: Vec<&str> = builds
+                        .iter()
+                        .filter(|(_, text)| {
+                            reached
+                                .iter()
+                                .any(|dep| text.contains(&format!("\"//{dep}\"")))
+                        })
+                        .map(|(&dir, _)| dir)
+                        .collect();
+                    reached.extend(next);
+                }
+                assert_eq!(size - 1, edit.dependents, "{}", edit.file);
+            }
+        }
+    }
+
+    #[test]
+    fn a_workspace_without_dependencies_has_no_edits() {
+        assert_eq!(edits(2, Mix::Go), None);
     }
 }

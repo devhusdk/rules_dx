@@ -5,6 +5,7 @@ load("@dx_rust_fixture_crates//native_call:data.bzl", "aliases", "all_crate_deps
 load("@rules_cc//cc:defs.bzl", _raw_cc_library = "cc_library")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//cc/private/toolchain:select.bzl", "cc_toolchain_test")
+load("@rules_dx//core:defs.bzl", "shell_library")
 load("@rules_dx//core:failure_test.bzl", "failure_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_shared_library", "rust_static_library", "rust_test")
@@ -536,13 +537,10 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
+shell_library(
+    name = "shell_files",
+    srcs = [
         "make_bindings.sh",
     ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
+    tags = ["no-format"],
 )

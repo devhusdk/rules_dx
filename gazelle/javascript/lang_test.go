@@ -532,6 +532,28 @@ func binaries(file *rule.File) map[string]*rule.Rule {
 	return found
 }
 
+func TestUpdatesABinaryThatNamesItsLibraryByTheFullLabel(t *testing.T) {
+	for _, main := range []string{"tool.js", ":tool.js", "//pkg/demo:tool.js"} {
+		found := binaries(regenerate(t, map[string]string{"tool.js": "#!/usr/bin/env node\nconsole.log(1);\n"}, `javascript_library(
+    name = "tool",
+    srcs = ["tool.js"],
+)
+
+javascript_binary(
+    name = "tool_bin",
+    data = ["//pkg/demo:tool"],
+    main = "`+main+`",
+)
+`))
+		if len(found) != 1 || found["tool_bin"] == nil {
+			t.Fatalf("main %q: binaries = %v, want only tool_bin", main, found)
+		}
+		if got := found["tool_bin"].AttrString("main"); got != "tool.js" {
+			t.Errorf("main %q: tool_bin main = %q, want tool.js", main, got)
+		}
+	}
+}
+
 func TestMergeStaleCleansBinary(t *testing.T) {
 	sources := map[string]string{"greet.js": "export const x = 1;\n", "main.js": "import { x } from \"./greet\";\n"}
 	readme := binaries(regenerate(t, sources, `javascript_binary(

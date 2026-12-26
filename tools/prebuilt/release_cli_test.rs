@@ -183,8 +183,12 @@ cp "assets/${9##*/}" "$8"
         }
 
         fn branch(&self) {
+            self.branch_with(NO_PINS);
+        }
+
+        fn branch_with(&self, pins: &str) {
             let root = self.0.path();
-            write_file(root, &format!("branch/{PINS}"), NO_PINS);
+            write_file(root, &format!("branch/{PINS}"), pins);
             dx_test_git::init_bare(&root.join("origin.git"), root);
             dx_test_git::init_branch(&root.join("branch"), root, "base");
             for args in [
@@ -198,10 +202,19 @@ cp "assets/${9##*/}" "$8"
         }
 
         fn pin(&self) -> Output {
+            self.pin_for("{}")
+        }
+
+        fn pin_for(&self, inputs: &str) -> Output {
             self.run(&[
                 "pin", "--assets", "assets", "--second", "second", "--plan", "plan", "--dir",
-                "branch", "--branch", "topic",
+                "branch", "--branch", "topic", "--inputs", inputs,
             ])
+        }
+
+        fn pushed(&self) -> serde_json::Value {
+            let pins = self.git(&["-C", "origin.git", "show", &format!("topic:{PINS}")]);
+            serde_json::from_str(&pins).expect("pins are JSON")
         }
 
         fn pin_here(&self) {
@@ -261,6 +274,55 @@ cp "assets/${9##*/}" "$8"
 
     fn registry() -> String {
         dx_testing::read(&dx_testing::env_file("DX_FEW_ASSETS_REGISTRY"))
+    }
+
+    #[test]
+    fn an_archive_is_pinned_only_when_the_merged_branch_still_has_the_inputs_it_was_built_from() {
+        const ASSET: &str = "dx-maven-resolver-any.jar";
+        let old = serde_json::json!({
+            "inputs_sha256": "old",
+            "release": "prebuilt-maven_resolver-000000000000",
+            "sha256": {"any": "0"},
+        });
+        let mut pinned: serde_json::Value = serde_json::from_str(NO_PINS).expect("JSON");
+        pinned["tools"]["maven_resolver"] = old.clone();
+        for (before, inputs, key, kept) in [
+            (
+                pinned.to_string(),
+                r#"{"maven_resolver": "built"}"#,
+                "built",
+                false,
+            ),
+            (
+                pinned.to_string(),
+                r#"{"maven_resolver": "old"}"#,
+                "old",
+                true,
+            ),
+            (pinned.to_string(), "{}", "old", true),
+            (NO_PINS.to_owned(), r#"{"maven_resolver": "new"}"#, "", true),
+        ] {
+            let workspace = Workspace::new();
+            for build in ["assets", "second"] {
+                write_file(
+                    workspace.0.path(),
+                    &format!("{build}/{ASSET}.SOURCE"),
+                    "repo rules_dx\nkey built\n",
+                );
+            }
+            workspace.branch_with(&before);
+            workspace.plan();
+            let done = workspace.pin_for(inputs);
+            dx_testing::assert_success(&done);
+            let pins = workspace.pushed();
+            let pin = &pins["tools"]["maven_resolver"];
+            assert_eq!(pin["inputs_sha256"].as_str().unwrap_or_default(), key);
+            assert_eq!(*pin == old, key == "old");
+            assert!(pins["tools"]["deadnix"]["release"].is_string(), "{pins}");
+            let said =
+                String::from_utf8_lossy(&done.stdout).contains("maven_resolver keeps its old pin");
+            assert_eq!(said, kept, "{inputs}");
+        }
     }
 
     #[test]

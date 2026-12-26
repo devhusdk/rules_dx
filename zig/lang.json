@@ -120,7 +120,7 @@
 		"defaults": {
 			"format": ["zig_fmt"],
 			"lint": ["typos", "zig_ast_check"],
-			"typecheck": []
+			"typecheck": ["zig"]
 		},
 		"file_extensions": [".zig"],
 		"capabilities": ["format", "lint", "typecheck"]

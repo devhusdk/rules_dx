@@ -12,6 +12,7 @@ rust_library(
     srcs = [
         "src/args.rs",
         "src/fs.rs",
+        "src/job_list.rs",
         "src/job_object.rs",
         "src/lib.rs",
         "src/runfiles.rs",
@@ -30,6 +31,8 @@ rust_test(
         "src/args_tests.rs",
         "src/fs.rs",
         "src/fs_tests.rs",
+        "src/job_list.rs",
+        "src/job_list_tests.rs",
         "src/job_object.rs",
         "src/job_object_tests.rs",
         "src/lib.rs",

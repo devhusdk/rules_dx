@@ -200,7 +200,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `ghc` | Typecheck Haskell | `windows_arm64` |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml | `windows_arm64` |
+| `ocaml` | Typecheck OCaml | |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
@@ -307,7 +307,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 | `redocly` | Lint OpenAPI and AsyncAPI. Needs `dx.tools(language = "api_spec")` in `MODULE.bazel` | |
 | `gplint` | Lint Gherkin | |
 | `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
-| `ast_grep` | Flag lint suppression comments such as `# noqa` and `eslint-disable` in CSS, JavaScript, JSON, Python, Ruby and TypeScript. Off by default. See [Block lint suppression comments](../../ast-grep.md) | |
+| `ast_grep` | Flag lint suppressions such as `# noqa`, `// NOLINT` and `@SuppressWarnings`. Off by default. See [Block lint suppressions](../../ast-grep.md) | |
 | `keep_sorted` | Lint `keep-sorted` blocks in text | |
 | `typos` | Spell check source, docs and text, file names included | |
 

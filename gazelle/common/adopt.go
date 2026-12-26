@@ -230,6 +230,18 @@ func mayNameSource(args language.GenerateArgs, expr build.Expr) bool {
 		slices.ContainsFunc(Addends(expr), func(part build.Expr) bool { _, dict := part.(*build.DictExpr); return dict })
 }
 
+func JoinSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, joined []string) {
+	from := label.New(args.Config.RepoName, args.Rel, r.Name())
+	entries := NewEntries(args, kinds)
+	gone := make(map[label.Label]bool)
+	for _, src := range LocalSources(args.File, ExistingRule(args.File, r.Kind(), r.Name()), "srcs") {
+		if entries.Gone(src) {
+			gone[CanonicalLabel(from, src)] = true
+		}
+	}
+	r.SetAttr("srcs", KeepListedExcept(from, args.File, "srcs", rule.ExprFromValue(joined), gone))
+}
+
 type SourceNames struct {
 	Declares, Imports, Mentioned []string
 	Partial                      bool

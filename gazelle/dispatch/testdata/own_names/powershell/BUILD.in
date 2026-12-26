@@ -1,0 +1,19 @@
+load("@rules_dx//powershell:defs.bzl", "powershell_library", "powershell_test")
+
+powershell_library(
+    name = "models",
+    srcs = [
+        "Gone.psm1",
+        "Price.psm1",
+    ],
+)
+
+powershell_library(
+    name = "views",
+    srcs = ["View.psm1"],
+)
+
+powershell_test(
+    name = "suite",
+    srcs = ["View.Tests.ps1"],
+)

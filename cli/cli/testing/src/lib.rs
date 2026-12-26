@@ -314,7 +314,11 @@ impl QueryRunner for ScriptQuery {
             .any(|arg| arg.starts_with("--proto:output_rule_attrs=owner,tags,target,tests,"))
         {
             return Ok(QueryResult {
-                code: Some(0),
+                code: self
+                    .standing_sources
+                    .borrow()
+                    .as_ref()
+                    .map_or(Some(0), |sources| sources.code),
                 stderr: Vec::new(),
                 stdout: self.rules.borrow().clone(),
             });

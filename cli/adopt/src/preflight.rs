@@ -445,7 +445,7 @@ mod tests {
                 ".bazelrc",
                 "# c\ntry-import %workspace%/extra.bazelrc\nbuild --jobs=2\n",
             ),
-            ("extra.bazelrc", "\nbuild --verbose_failures\n"),
+            ("extra.bazelrc", "\ntest --test_verbose_timeout_warnings\n"),
         ]);
         let plan = preflight(dir.path());
         let found: Vec<_> = plan
@@ -466,11 +466,11 @@ mod tests {
             ("MODULE.bazel", "module(name = \"app\")\n"),
             (
                 ".bazelrc",
-                "# build --verbose_failures\nimport %workspace%/z.bazelrc\nimport %workspace%/a.bazelrc\nbuild --verbose_failures\n",
+                "# test --test_verbose_timeout_warnings\nimport %workspace%/z.bazelrc\nimport %workspace%/a.bazelrc\ntest --test_verbose_timeout_warnings\n",
             ),
             (
                 "a.bazelrc",
-                "import %workspace%/.bazelrc\nbuild --verbose_failures\n",
+                "import %workspace%/.bazelrc\ntest --test_verbose_timeout_warnings\n",
             ),
             (
                 "z.bazelrc",
@@ -491,7 +491,7 @@ mod tests {
         let dir = scratch(&[("MODULE.bazel", "module(name = \"app\")\n")]);
         fs::write(
             dir.path().join(".bazelrc"),
-            b"# caf\xe9\nbuild --verbose_failures\n",
+            b"# caf\xe9\ntest --test_verbose_timeout_warnings\n",
         )
         .expect("bazelrc");
         let plan = preflight(dir.path());
@@ -578,7 +578,7 @@ mod tests {
                 "MODULE.bazel",
                 "bazel_dep(name = \"rules_rust\", version = \"0.1.0\")\n",
             ),
-            (".bazelrc", "build --verbose_failures\n"),
+            (".bazelrc", "test --test_verbose_timeout_warnings\n"),
             ("sub/x.txt", "x"),
         ]);
         let before = snapshot(dir.path());

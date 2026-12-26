@@ -7,8 +7,8 @@ use super::grammar::{self, Flags};
 use super::scope_error;
 use super::tokenizer::tokenize;
 use super::{ArgsError, Invocation};
-use dx_adopt::defaults;
-use dx_adopt::defaults::DX_OUTPUT_ENV;
+use dx_output::defaults;
+use dx_output::defaults::DX_OUTPUT_ENV;
 use dx_worktree::hook::Kind;
 
 pub const BREAKING_AGAINST_OPTION: &str = "--@rules_dx//config:buf_breaking_against";
@@ -292,7 +292,7 @@ fn parse_inner<S>(
 where
     S: AsRef<OsStr>,
 {
-    use dx_adopt::defaults as invocation_defaults;
+    use dx_output::defaults as invocation_defaults;
     if let Some(error) = super::help::help_verb_error_in(args) {
         return Err(error);
     }
@@ -360,6 +360,7 @@ where
         disk,
         bases,
         download_age,
+        all,
         capabilities,
         files,
         timings,
@@ -808,6 +809,7 @@ where
         disk,
         bases,
         download_age,
+        all,
         capabilities,
         files,
         timings,

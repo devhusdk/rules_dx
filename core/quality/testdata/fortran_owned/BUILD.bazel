@@ -13,6 +13,7 @@ fortran_library(
 
 check_target_result_test(
     name = "flang_check_target_test",
+    config = "default",
     contains = [
         "core/quality/testdata/fortran_owned/dirty.f90",
         "undeclared_name",

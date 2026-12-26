@@ -16,9 +16,9 @@ def _check_target_case(tool, capability, cls, target, path, finding = [], config
     }
 
 CHECK_TARGET_CASES = [
-    _check_target_case("asciidoctor", "lint", "asciidoc", "asciidoc_clean", "core/quality/testdata/real_clean.adoc", config = "shared"),
-    _check_target_case("lychee", "lint", "asciidoc", "asciidoc_clean", "core/quality/testdata/real_clean.adoc"),
-    _check_target_case("lychee", "lint", "rst", "rst_clean", "core/quality/testdata/real_clean.rst"),
+    _check_target_case("asciidoctor", "lint", "asciidoc", "asciidoc_clean", "core/quality/testdata/real_clean.adoc", config = "default"),
+    _check_target_case("lychee", "lint", "asciidoc", "asciidoc_clean", "core/quality/testdata/real_clean.adoc", config = "default"),
+    _check_target_case("lychee", "lint", "rst", "rst_clean", "core/quality/testdata/real_clean.rst", config = "default"),
     _check_target_case("mix_format", "format", "elixir", "//elixir/tests/conformance:loose_dirty_format", "elixir/tests/conformance/loose/mix.exs", config = "shared") | {
         "reported": [
             {"tool": "mix_format", "path": "elixir/tests/conformance/loose/" + name}

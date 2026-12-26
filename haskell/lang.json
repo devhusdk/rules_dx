@@ -75,9 +75,9 @@
 	"quality": {
 		"bzl": "haskell/private/quality:haskell.bzl",
 		"defaults": {
-			"format": [],
-			"lint": ["typos"],
-			"typecheck": []
+			"format": ["ormolu"],
+			"lint": ["hlint", "typos"],
+			"typecheck": ["ghc"]
 		},
 		"file_extensions": [".hs"],
 		"capabilities": ["format", "lint", "typecheck"]

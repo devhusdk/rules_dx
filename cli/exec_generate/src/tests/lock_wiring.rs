@@ -547,7 +547,7 @@ fn generate_apply_below_the_root_refreshes_the_lock_without_tidying() {
 }
 
 #[test]
-fn a_crate_scope_checks_the_module_lock_with_the_root_module_extensions_only() {
+fn a_scope_below_the_root_checks_the_module_lock_without_tidying() {
     let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//sub:Cargo.lock\", cargo_toml = \"//sub:Cargo.toml\")\nuse_repo(crate, \"crates\")\n";
     let tidy_check: &[(&str, &str)] = &[("tidy", "error")];
     let refresh: &[(&str, &str)] = &[("deps", "update")];
@@ -576,7 +576,22 @@ fn a_crate_scope_checks_the_module_lock_with_the_root_module_extensions_only() {
             0i32,
             refresh,
         ),
-        ("other package", "//other:all", false, "fresh\n", 0i32, &[]),
+        (
+            "other package",
+            "//other:all",
+            false,
+            "{}\n",
+            0i32,
+            tidy_check,
+        ),
+        (
+            "other package stale",
+            "//other:all",
+            false,
+            "fresh\n",
+            1i32,
+            tidy_check,
+        ),
         (
             "other package applied",
             "//other:all",

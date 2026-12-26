@@ -38,23 +38,27 @@ ocaml_module(
 ocaml_module(
     name = "dirty",
     src = "dirty.ml",
+    tags = ["manual"],
     warnings_as_errors = False,
 )
 
 ocaml_module(
     name = "shadow",
     src = "shadow.ml",
+    tags = ["manual"],
     warnings_as_errors = False,
 )
 
 ocaml_test(
     name = "dirty_test",
     main = "dirty.ml",
+    tags = ["manual"],
     warnings_as_errors = False,
 )
 
 check_target_result_test(
     name = "ocaml_check_target_test",
+    config = "default",
     contains = [
         "core/quality/testdata/ocaml_owned/dirty.ml",
         "unused variable unused",

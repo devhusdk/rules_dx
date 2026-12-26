@@ -173,6 +173,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if inBuildOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
+	rep.Adopt(adoption(args, rep))
 	if appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig) {
 		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
@@ -221,7 +222,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("unnamed erlang_app; %s", unnamedHint)
 	}
 	appFiles := slices.Concat(erls, hdrs)
-	refs, err := scan(args.Dir, appFiles, ownHeaders(appFiles))
+	options, err := buildMacros(args)
+	if err != nil {
+		return fail("%v", err)
+	}
+	sources := newReader(args.Dir)
+	refs, testOnly, err := sources.scanApp(appFiles, ownHeaders(appFiles), options)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -238,6 +244,20 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	owners := common.FileOwners(args, kinds)
 	names := owners.AppTargets(args.File, AppKind, meta.Name, name, erls, appName)
+	testable := names
+	erls, hdrs = owners.NotHeld(erls, AppKind, names...), owners.NotHeld(hdrs, AppKind, names...)
+	if !slices.ContainsFunc(erls, IsErlSource) {
+		names, testable = nil, ruleNames(args.File, AppKind)
+	}
+	appFiles = slices.Concat(erls, hdrs)
+	if refs, testOnly, err = sources.scanApp(appFiles, ownHeaders(appFiles), options); err != nil {
+		return fail("%v", err)
+	}
+	ownNifs := writtenNifs(args, nifSrcs, len(names) > 0)
+	nifSrcs, nifHdrs = withoutHeld(owners, nifSrcs, ownNifs), withoutHeld(owners, nifHdrs, ownNifs)
+	if len(nifSrcs) == 0 {
+		nifName = ""
+	}
 	if slices.Contains(names, nifName) {
 		return fail("the NIF name %q collides with the erlang_app target; rename that target and set its app_name", nifName)
 	}
@@ -251,7 +271,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	tests, left := eunitSources(args, owners, testName, listed[TestDir])
 	testedApp := ""
 	if len(tests) > 0 {
-		if testedApp, err = appUnderTest(args, testName, name, names); err != nil {
+		if testedApp, err = appUnderTest(args, testName, name, testable); err != nil {
 			return fail("%v", err)
 		}
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
@@ -260,16 +280,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
 	testHeaders := ownHeaders(slices.Concat(appFiles, listed[TestDir]))
-	tests, err = withTestHeaders(args.Dir, tests, testHeaders)
+	testOptions := options.with(testMacro, on)
+	tests, err = sources.withTestHeaders(tests, testHeaders, testOptions)
 	if err != nil {
 		return fail("%v", err)
 	}
-	testRefs, err := scan(args.Dir, tests, testHeaders)
+	testRefs, err := sources.scan(tests, testHeaders, testOptions)
 	if err != nil {
 		return fail("%v", err)
 	}
 	left = slices.DeleteFunc(left, func(header string) bool { return slices.Contains(tests, header) })
-	leftRefs, err := scan(args.Dir, left, testHeaders)
+	leftRefs, err := sources.scan(left, testHeaders, testOptions)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -279,7 +300,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			defined[ModuleName(src)] = true
 		}
 	}
-	for _, src := range generated {
+	for _, src := range owners.NotHeld(generated, AppKind, names...) {
 		defined[strings.TrimSuffix(path.Base(src), filepath.Ext(src))] = true
 	}
 	var imports []common.ImportRef
@@ -293,7 +314,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			apps[app] = true
 			continue
 		}
-		imports = append(imports, common.ImportRef{Spec: m, Root: m})
+		imports = append(imports, common.ImportRef{Spec: m, Root: m, Optional: testOnly[m]})
 	}
 	appIncludes := includedApps(refs.IncludeLibs)
 	for _, a := range appIncludes {
@@ -358,8 +379,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if len(extraApps) > 0 {
 			r.SetAttr("extra_apps", extraApps)
 		}
-		if nifName != "" {
-			r.SetAttr("nifs", []string{":" + nifName})
+		if nifs := slices.Clone(ownNifs); len(nifs) > 0 || nifName != "" {
+			if nifName != "" {
+				nifs = append(nifs, nifName)
+			}
+			slices.Sort(nifs)
+			for i, nif := range nifs {
+				nifs[i] = ":" + nif
+			}
+			r.SetAttr("nifs", nifs)
 		}
 		common.MarkFixtureTestonly(args, r)
 		result.Gen = append(result.Gen, r)
@@ -533,14 +561,13 @@ func ownHeaders(files []string) headerLookup {
 	}
 }
 
-func withTestHeaders(root string, tests []string, own headerLookup) ([]string, error) {
+func (r *reader) withTestHeaders(tests []string, own headerLookup, options macros) ([]string, error) {
 	srcs := slices.Clone(tests)
 	for i := 0; i < len(srcs); i++ {
-		content, err := common.ReadSource(filepath.Join(root, srcs[i]))
+		refs, err := r.refs(srcs[i], own, options)
 		if err != nil {
 			return nil, err
 		}
-		refs := ParseRefs(content)
 		for _, include := range slices.Concat(refs.Includes, refs.IncludeLibs) {
 			for _, header := range own(srcs[i], include) {
 				if IsTestHeader(header) && !slices.Contains(srcs, header) {
@@ -553,27 +580,7 @@ func withTestHeaders(root string, tests []string, own headerLookup) ([]string, e
 	return srcs, nil
 }
 
-func scan(root string, files []string, own headerLookup) (Refs, error) {
-	var out Refs
-	for _, file := range files {
-		content, err := common.ReadSource(filepath.Join(root, file))
-		if err != nil {
-			return Refs{}, err
-		}
-		refs := ParseRefs(content)
-		out.Modules = append(out.Modules, refs.Modules...)
-		for _, lib := range refs.IncludeLibs {
-			if len(own(file, lib)) == 0 {
-				out.IncludeLibs = append(out.IncludeLibs, lib)
-			}
-		}
-		out.NifNames = append(out.NifNames, refs.NifNames...)
-	}
-	for _, list := range []*[]string{&out.Modules, &out.IncludeLibs, &out.NifNames} {
-		sort.Strings(*list)
-		*list = slices.Compact(*list)
-	}
-	return out, nil
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterDefaultSources(AppKind, []string{"src/**/*.erl", "src/**/*.hrl", "include/**/*.hrl"}, "beam_files")
 }
-
-func init() { common.RegisterLanguage(NewLanguage) }

@@ -36,8 +36,12 @@ failure_test(
 check_results_tests(
     name = "checks",
     families = {
-        "format": [],
-        "lint": [],
+        "format": ["docstrfmt"],
+        "lint": [
+            "core",
+            "text",
+            "vale",
+        ],
         "typecheck": [],
     },
     owner = "docs",

@@ -1,14 +1,26 @@
 """Default attributes for the OCaml macros."""
 
-load("//core:platform_support.bzl", "compatible_with", "lang_support")
+load("//core:cells.bzl", "cell_cases", "cells_compatible_with", "unsupported")
+load("//core:platform_support.bzl", "lang_cells", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs")
+load("//core/platforms:limits.bzl", "LIMITS")
 load("//ocaml/private/toolchain:cells.bzl", "OCAML_PLATFORM_CELLS")
 
 visibility(["//ocaml/private/tools", "//ocaml/tests", "//tools/prebuilt"])
 
 PLATFORM_SUPPORT = lang_support("ocaml", OCAML_PLATFORM_CELLS)
 
-OCAML_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
+_TOOLCHAIN = "//ocaml/private/toolchain"
+
+_NATIVE_CELLS = LIMITS["ocaml_native"]["platforms"]
+
+OCAML_COMPATIBLE_WITH = select(cell_cases(_TOOLCHAIN, lang_cells("ocaml"), "ocaml") | {
+    Label(_TOOLCHAIN + ":cell_" + cell + "_sys"): unsupported("ocaml_native")
+    for cell in lang_cells("ocaml")
+    if cell not in _NATIVE_CELLS
+})
+
+OCAML_NATIVE_COMPATIBLE_WITH = cells_compatible_with(OCAML_PLATFORM_CELLS, _TOOLCHAIN, _NATIVE_CELLS, "ocaml_native")
 
 COVERAGE_ACTIVE = str(Label("//ocaml/coverage:coverage_active"))
 

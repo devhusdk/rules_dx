@@ -109,13 +109,9 @@ _consumer_policy_test = rule(
     ),
 )
 
-def _result_keys(expected_dx_results, absent_keys):
-    """Returns the sorted aspect keys named by expected results plus the keys that must stay absent."""
+def _result_keys(expected_dx_results):
+    """Returns the sorted aspect keys named by expected results."""
     keys = {}
-    for key in absent_keys:
-        if key not in _ASPECTS_BY_RESULT:
-            fail("no real aspect for absent key " + key)
-        keys[key] = True
     for result in expected_dx_results:
         key = result.rsplit("-real-", 1)[1].removesuffix(".pb")
         if key not in _ASPECTS_BY_RESULT:
@@ -304,7 +300,7 @@ def consumer_policy_tests(name, cases, **kwargs):
         unexpected = [result for result in skipped + arm64_skipped + macos_skipped if result not in case["expected_dx_results"]]
         if unexpected:
             fail("%s: case %s skips %s on some execution platform, which are not in its expected_dx_results" % (name, case["case"], unexpected))
-        subjects = {_subject_attr(key): case["subject"] for key in _result_keys(case["expected_dx_results"], case.get("absent_keys", []))}
+        subjects = {_subject_attr(key): case["subject"] for key in _result_keys(case["expected_dx_results"])}
         _consumer_policy_test(
             name = name + "_" + case["case"] + "_test",
             expected_dx_results = case["expected_dx_results"],

@@ -84,7 +84,7 @@ The default policy selects these tools for the `fortran` family:
 | Command | Tool | Files |
 | --- | --- | --- |
 | `dx lint` | `fortitude`, `typos` | free-form sources: `.f90` and newer |
-| `dx typecheck` | `flang` | only when the family sets `typecheck = ["flang"]` |
+| `dx typecheck` | `flang` | every source |
 
 - fortitude reads free-form source only, so it does not lint `.f` and `.F`
   files.

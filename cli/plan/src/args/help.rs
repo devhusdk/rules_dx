@@ -226,7 +226,7 @@ pub(crate) fn render_top_help() -> String {
 }
 
 fn render_env_help() -> String {
-    use dx_adopt::defaults::ENV_DEFAULTS;
+    use dx_output::defaults::ENV_DEFAULTS;
     let mut out = String::new();
     out.push_str("\nEnvironment:\n");
     for (env, flag, shape) in ENV_DEFAULTS {
@@ -381,7 +381,7 @@ mod tests {
     use super::{render_command_help, render_top_help};
     use crate::plan;
     use crate::reports;
-    use dx_adopt::defaults::ENV_DEFAULTS;
+    use dx_output::defaults::ENV_DEFAULTS;
     use dx_testing::cli::strings;
 
     fn help_of(words: &[&str]) -> String {

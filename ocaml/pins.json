@@ -26,6 +26,12 @@
         "https://conda.anaconda.org/conda-forge/osx-arm64/ocaml_osx-arm64-5.5.2-h9c96050_1.conda"
       ]
     },
+    "ocaml__windows_arm64": {
+      "sha256": "31a651903bae3cc77e1760b05e24a64a097a9b616c0a131868605c37dc9e1eac",
+      "urls": [
+        "https://conda.anaconda.org/conda-forge/win-arm64/ocaml_win-arm64-5.5.2-zig_h2e230f1_5.conda"
+      ]
+    },
     "ocaml__windows_x86_64": {
       "sha256": "6e4db6302b53c80c72e8719bd046d1682302564a612f4e56bfeecf0c6bb391c1",
       "urls": [
@@ -80,6 +86,12 @@
       "sha256": "da867f5092eb0cb746d353694f0098031fd9817a4ce7d5743121209ae0f406ca",
       "urls": [
         "https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda"
+      ]
+    },
+    "zstd__windows_arm64": {
+      "sha256": "733f5dda1234df02034e71148b933bfc45abeee8dfcd46194aff6c84196216e7",
+      "urls": [
+        "https://conda.anaconda.org/conda-forge/win-arm64/zstd-1.6.0-h9fc97b2_0.conda"
       ]
     },
     "zstd__windows_x86_64": {

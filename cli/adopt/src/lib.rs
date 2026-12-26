@@ -5,7 +5,6 @@ pub mod build_output;
 pub mod cargo_members;
 pub mod cargo_paths;
 mod configs;
-pub mod defaults;
 pub mod dependency_sets;
 pub mod error;
 mod exclude;

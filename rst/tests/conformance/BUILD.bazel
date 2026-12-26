@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rst:defs.bzl", "rst_library")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
 
 package(
     default_testonly = True,
@@ -21,6 +21,12 @@ rst_library(
 rst_library(
     name = "format_dirty",
     srcs = ["format_dirty.rst"],
+    tags = ["manual"],
+)
+
+rst_library(
+    name = "tools_dirty",
+    srcs = ["tools_dirty.rst"],
     tags = ["manual"],
 )
 
@@ -54,6 +60,24 @@ dx_conformance_suite(
         "lint_rule": "Dx.Markers",
         "lint_source": "lint_dirty.rst",
     },
+)
+
+dx_lint_error_test(
+    name = "check_target_lychee_error_test",
+    lang = "rst",
+    line = 6,
+    rule = "broken-link",
+    source = "tools_dirty.rst",
+    target = ":tools_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_typos_error_test",
+    lang = "rst",
+    line = 4,
+    rule = "",
+    source = "tools_dirty.rst",
+    target = ":tools_dirty.lint",
 )
 
 real_source_target(

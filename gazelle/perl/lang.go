@@ -16,7 +16,7 @@ import (
 const languageName = "perl"
 
 var perlKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo(),
+	LibraryKind: common.LibraryKindInfo("data"),
 	TestKind:    common.LibraryKindInfo(),
 	BinaryKind:  common.LibraryKindInfo(),
 }
@@ -67,6 +67,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
+	var data []string
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
 		Language:    languageName,
 		ProgramKind: BinaryKind,
@@ -74,6 +75,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			srcs, err := moduleSources(args, tree)
 			if err != nil {
 				return nil, nil, err
+			}
+			if len(srcs) > 0 {
+				if data, err = filesBesideModules(args, tree, rep); err != nil {
+					return nil, nil, err
+				}
 			}
 			tests, err := testSources(tree)
 			return srcs, tests, err
@@ -83,7 +89,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			if len(left) == 0 {
 				return nil
 			}
-			return []common.PlannedRule{common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)}
+			lib := common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)
+			setLibraryData(args, lib.Rule, data)
+			return []common.PlannedRule{lib}
 		},
 		Test: func(src string) (common.PlannedRule, error) {
 			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)

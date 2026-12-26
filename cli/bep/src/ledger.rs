@@ -51,6 +51,12 @@ impl EventGap {
 
     #[must_use]
     #[inline]
+    pub fn is_follow_on(&self) -> bool {
+        self.aborted.as_deref() == Some("INCOMPLETE")
+    }
+
+    #[must_use]
+    #[inline]
     pub fn is_skipped(&self) -> bool {
         self.aborted.as_deref() == Some("SKIPPED")
     }

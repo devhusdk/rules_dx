@@ -13,6 +13,8 @@ use crate::pin;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use dx_families::DX;
+use dx_output::defaults::{DX_OUTPUT_ENV, env_string};
+use dx_output::{OutputError, write_event};
 use dx_path::host::Os;
 use dx_path::state::{quality_set_option, quality_set_path, read_quality_set};
 use dx_process::rc::{self, BazelRcPolicy};
@@ -140,10 +142,14 @@ fn env_get(name: &str) -> Option<OsString> {
 #[inline]
 #[must_use]
 pub fn main(args: Vec<OsString>, own_sha256: Option<&str>) -> i32 {
+    let json = wants_json(&args, &|name| env::var(name).ok(), dx_process::is_ci());
     match run(args, own_sha256) {
         Ok(code) => code,
         Err(error) => {
             stdio::eprint_line(format_args!("{error}"));
+            if json && let Err(unwritten) = print_events(&error, &mut io::stdout().lock()) {
+                stdio::eprint_line(format_args!("{unwritten}"));
+            }
             error.code
         }
     }
@@ -186,6 +192,38 @@ fn run(args: Vec<OsString>, own_sha256: Option<&str>) -> Result<i32, LaunchError
             exec(&bin, args)
         }
     }
+}
+
+fn print_events(error: &LaunchError, out: &mut dyn Write) -> Result<(), OutputError> {
+    for event in error.events()? {
+        write_event(out, &event)?;
+    }
+    Ok(())
+}
+
+fn wants_json(args: &[OsString], env_get: &dyn Fn(&str) -> Option<String>, is_ci: bool) -> bool {
+    let words = args
+        .iter()
+        .map(|arg| arg.to_str().unwrap_or_default())
+        .take_while(|word| *word != "--")
+        .collect::<Vec<_>>();
+    let flag = words.iter().enumerate().rev().find_map(|(at, word)| {
+        if matches!(*word, "--output" | "-o") {
+            return words.get(at.saturating_add(1)).copied();
+        }
+        word.strip_prefix("--output=").or_else(|| {
+            let value = word.strip_prefix("-o")?;
+            Some(value.strip_prefix('=').unwrap_or(value))
+        })
+    });
+    if let Some(value) = flag {
+        return value == "json";
+    }
+    if is_ci || asks_version(args) || command(args).is_none_or(|name| name == "shim") {
+        return false;
+    }
+    env_string(env_get, DX_OUTPUT_ENV)
+        .map_or_else(|| dx_process::is_agent(env_get), |value| value == "json")
 }
 
 fn asks_version(args: &[OsString]) -> bool {

@@ -1,4 +1,5 @@
 pub mod changes;
+pub mod defaults;
 pub mod diagnostics;
 pub mod findings;
 pub mod lifecycle;
@@ -11,17 +12,17 @@ pub use changes::{
     written_value,
 };
 pub use diagnostics::{
-    ColorMode, DEFAULT_LOG_FILTER, Excerpt, VERBOSE_LOG_FILTER, color_enabled, color_enabled_for,
-    color_override, colors_allowed, colors_allowed_for, diagnostic_excerpt, first_diagnostic_line,
-    init_diagnostics, init_diagnostics_with_color, set_color_override, stdout_is_terminal,
-    truncate_line, write_next_step, write_stderr,
+    ColorMode, DEFAULT_LOG_FILTER, EXCERPT_BYTES, EXCERPT_LINES, Excerpt, VERBOSE_LOG_FILTER,
+    color_enabled, color_enabled_for, color_override, colors_allowed, colors_allowed_for,
+    diagnostic_excerpt, first_diagnostic_line, init_diagnostics, init_diagnostics_with_color,
+    set_color_override, stdout_is_terminal, truncate_line, write_next_step, write_stderr,
 };
 pub use dx_clap_errors::{
     first_line, missing_value_flag, parse_error, rejected_value, unknown_token,
 };
 pub use findings::{
     DiagnosticEvent, FindingRecord, NoticeEvent, Origin, PackageRef, Position, RelatedEvent,
-    Resolution, SkippedTarget, Snapshot, Span, diagnostic_event, finding_value, notice_event,
+    Resolution, SkippedTargets, Snapshot, Span, diagnostic_event, finding_value, notice_event,
     notice_value, skipped_event, sort_diagnostics,
 };
 pub use lifecycle::{

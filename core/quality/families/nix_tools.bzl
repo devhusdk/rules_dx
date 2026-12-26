@@ -1,12 +1,13 @@
 """Quality tool rows for the nix family."""
 
-load("//core/quality:tool_defs.bzl", "QUALITY_CRATES_UNSUPPORTED", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "QUALITY_CRATES_UNSUPPORTED", "config", "markers", "row", "tool")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "deadnix",
+        suppressions = markers(["deadnix: skip"], [".nix"]),
         adapters = {"lint": ["nix"]},
         config = config(suffixes = [".txt"], ships_config = True, binds_base = False),
         support = [
@@ -22,6 +23,7 @@ TOOLS = [
     ),
     tool(
         id = "nixfmt",
+        suppressions = NO_MARKERS,
         adapters = {"format": ["nix"]},
         support = [
             row(

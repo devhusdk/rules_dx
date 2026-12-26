@@ -15,6 +15,7 @@ exports_files(
 go_library(
     name = "dart",
     srcs = [
+        "adopt.go",
         "doc.go",
         "generate.go",
         "lang.go",
@@ -33,9 +34,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//grammars/dart",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//repo",
         "@gazelle//resolve",
-        "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
 )

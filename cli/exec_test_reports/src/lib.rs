@@ -96,6 +96,7 @@ struct Gathered {
     detail: String,
     empty_coverage: usize,
     events: TestEvents,
+    explained: bool,
     lcov_documents: Vec<String>,
     no_collector: Vec<(String, String)>,
     reported: Vec<TestOutcome>,
@@ -267,6 +268,7 @@ fn gather(
         gap,
         no_collector,
         empty_coverage,
+        follow_on,
     } = if verb == WorkflowVerb::Test {
         collect_test_xml(&events, &summaries, &reader, evidence, err)
     } else {
@@ -284,6 +286,7 @@ fn gather(
         detail,
         empty_coverage,
         events,
+        explained: failure_count > 0 && follow_on,
         lcov_documents,
         no_collector,
         reported,
@@ -320,6 +323,7 @@ fn emit_phase(
         empty_coverage,
         complete,
         detail,
+        explained,
     } = gathered;
     let complete_outcome = *complete;
     let counts = emit_outcomes(
@@ -378,8 +382,10 @@ fn emit_phase(
         Ok(ok) => reports_ok = ok,
         Err(exit) => return Err(kept_child(err, bazel_code, exit)),
     }
-    announce_incomplete(invocation.output, out, err, detail)
-        .map_err(|exit| kept_child(err, bazel_code, exit))?;
+    if !*explained {
+        announce_incomplete(invocation.output, out, err, detail)
+            .map_err(|exit| kept_child(err, bazel_code, exit))?;
+    }
     announce_empty_coverage(invocation.output, out, err, *empty_coverage)
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
     let strict = dx_output::meets_threshold(Severity::Warning, invocation.fail_on);
@@ -673,7 +679,7 @@ fn emit_exit_events(
             bazel_exit_event(
                 bazel_failure_code(bazel_code),
                 &format!(
-                    "Bazel {} failed with exit {bazel_code} (see stderr diagnostics; run `dx status` for toolchain/pin)",
+                    "Bazel {} failed with exit {bazel_code} (see stderr diagnostics)",
                     invocation.command.name(),
                 ),
                 bazel_code,

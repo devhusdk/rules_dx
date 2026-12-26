@@ -30,11 +30,6 @@ func TestResolveMirrorPaths(t *testing.T) {
 	if got := strings.Join(mirrored.AttrStrings("deps"), ","); got != "//lib/b" {
 		t.Errorf("mirrored deps = %q, want //lib/b", got)
 	}
-	silent := rule.NewRule(binaryKind, "quiet")
-	l.Resolve(cfg, index, nil, silent, targetImports{mirrorPaths: []string{"missing"}}, label.New("", "app", "quiet"))
-	if silent.Attr("deps") != nil {
-		t.Errorf("silent mirror emitted deps: %v", silent.AttrStrings("deps"))
-	}
 	own := rule.NewRule(libraryKind, "b")
 	l.Resolve(cfg, index, nil, own, targetImports{mirrorPaths: []string{"b"}}, label.New("", "lib/b", "b"))
 	if own.Attr("deps") != nil {
@@ -49,6 +44,40 @@ func TestResolveMirrorPaths(t *testing.T) {
 	}
 	if len(l.errors) != 0 {
 		t.Errorf("mirror errors = %v", l.errors)
+	}
+}
+
+func TestResolveMirrorPathWithoutProvider(t *testing.T) {
+	for name, tc := range map[string]struct {
+		directives []rule.Directive
+		imports    targetImports
+		want       string
+		failed     bool
+	}{
+		"not named":  {imports: targetImports{mirrorPaths: []string{"missing"}}, failed: true},
+		"named":      {imports: targetImports{mirrorPaths: []string{"missing"}, production: []string{"missing"}}, failed: true},
+		"written":    {imports: targetImports{mirrorPaths: []string{"missing"}, writtenDeps: []string{"//lib:missing"}}, want: "//lib:missing"},
+		"resolve":    {directives: []rule.Directive{{Key: "resolve", Value: "rust missing //lib:other"}}, imports: targetImports{mirrorPaths: []string{"missing"}}, want: "//lib:other"},
+		"not a path": {imports: targetImports{pathRefs: []string{"missing"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &rustLang{}
+			cfg := fixture.ResolverConfig(t, tc.directives)
+			r := rule.NewRule(binaryKind, "app")
+			l.Resolve(cfg, resolverIndex(l), nil, r, tc.imports, label.New("", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			if !tc.failed {
+				if len(l.errors) != 0 {
+					t.Errorf("errors = %v, want none", l.errors)
+				}
+				return
+			}
+			if len(l.errors) != 1 || l.errors[0].Kind != common.KindUnresolvedImport || l.errors[0].Import != "missing" || l.errors[0].Fix.Directive == "" {
+				t.Errorf("errors = %+v, want one unresolved import of missing with a fix", l.errors)
+			}
+		})
 	}
 }
 
@@ -582,6 +611,43 @@ func TestCrateDepsMergeKeepsFileLabels(t *testing.T) {
 	merged := call.Merge(allCrateDepsFileExpr("//x"))
 	if got := exprString(merged); got != `all_crate_deps(normal = True) + ["//x"]` {
 		t.Errorf("merged deps = %s", got)
+	}
+}
+
+func TestCrateDepsLeavePathDepsToResolvedLabels(t *testing.T) {
+	external, local := cargoDependency{external: true, label: "serde"}, cargoDependency{label: "wide", depPath: "../wide"}
+	normalPath := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"serde": external, "wide": local}}
+	devPath := &cargoManifest{packageName: "app", normalDeps: map[string]cargoDependency{"serde": external}, devDeps: map[string]cargoDependency{"wide": local}}
+	for name, tc := range map[string]struct {
+		manifest   *cargoManifest
+		includeDev bool
+		want       string
+	}{
+		"normal path":            {normalPath, false, `all_crate_deps(normal = True, cargo_only = True)`},
+		"normal path, test":      {normalPath, true, `all_crate_deps(normal = True, normal_dev = True, cargo_only = True)`},
+		"dev path, out of scope": {devPath, false, `all_crate_deps(normal = True)`},
+		"dev path, test":         {devPath, true, `all_crate_deps(normal = True, normal_dev = True, cargo_only = True)`},
+	} {
+		r := rule.NewRule(libraryKind, "app")
+		setCargoAttrs(r, tc.manifest, tc.includeDev, map[string]bool{"serde": true}, nil, hubCrates{}, false)
+		if got := exprString(r.Attr("deps")); got != tc.want {
+			t.Errorf("%s: deps = %s, want %s", name, got, tc.want)
+		}
+	}
+	unused := rule.NewRule(libraryKind, "app")
+	policy := setCargoAttrs(unused, normalPath, false, map[string]bool{"wide": true}, nil, hubCrates{}, false)
+	for name, tc := range map[string]struct {
+		labels []string
+		hand   bzl.Expr
+		want   string
+	}{
+		"resolved label":     {[]string{"//wide"}, allCrateDepsFileExpr("//wide"), `all_crate_deps(normal = True, cargo_only = True) + ["//wide"]`},
+		"written cargo_only": {[]string{"//wide"}, withCratesOnly(allCrateDepsFileExpr()), `all_crate_deps(normal = True, cargo_only = True) + ["//wide"]`},
+		"no resolved label":  {nil, allCrateDepsFileExpr(), `all_crate_deps(normal = True)`},
+	} {
+		if got := exprString(depsConcatExpr{extra: tc.labels, policy: policy}.Merge(tc.hand)); got != tc.want {
+			t.Errorf("%s: kept call = %s, want %s", name, got, tc.want)
+		}
 	}
 }
 
@@ -1156,7 +1222,7 @@ func TestLocalCargoImportsRenames(t *testing.T) {
 	}
 }
 
-func TestResolveRenamedProviders(t *testing.T) {
+func TestResolveProviderCrates(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "api/Cargo.toml", "[package]\nname = \"api\"\n[lib]\nname = \"api_core\"\n")
 	fixture.Write(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n")
@@ -1165,10 +1231,10 @@ func TestResolveRenamedProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &rustLang{}
-	if resolveErr := l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); resolveErr != nil {
+	if resolveErr := l.resolveProviderCrates(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); resolveErr != nil {
 		t.Fatal(resolveErr)
 	}
-	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": ""} {
+	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": "plain"} {
 		if got := m.normalDeps[key].crate; got != want {
 			t.Errorf("%s crate = %q, want %q", key, got, want)
 		}
@@ -1720,7 +1786,7 @@ func TestResolvedDepsKeepHandwrittenEntries(t *testing.T) {
 			`["//lib/dep"] + ` + win + ` + select({"@platforms//os:windows": [], "@platforms//os:linux": LINUX})`,
 		},
 		{"kept constant label", "X = \"//hand:x\"\n", "", "[\n    X,  # keep\n]", "[\n    X,  # keep\n] + [\"//lib/dep\"] + " + win},
-		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, call + ` + COMMON + ["//lib/dep"] + ` + win},
+		{"constant and crates", "COMMON = [\"//hand:x\"]\n", log, `COMMON`, "all_crate_deps(\n    cargo_only = True,\n    normal = True,\n)" + ` + COMMON + ["//lib/dep"] + ` + win},
 		{"constant with crates", hub + "COMMON = " + call + " + [\"//hand:x\"]\n", log, `COMMON`, `COMMON + ["//lib/dep"] + ` + win},
 		{"loaded constant", loaded, log, `COMMON`, `COMMON`},
 		{"loaded constant and list", loaded, "", `COMMON + ["//hand:y", "//lib/win"]`, `COMMON + ["//hand:y"] + ` + win},

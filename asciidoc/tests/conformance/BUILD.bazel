@@ -1,6 +1,6 @@
 load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test")
 
 package(
     default_testonly = True,
@@ -15,6 +15,12 @@ asciidoc_library(
 asciidoc_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.adoc"],
+    tags = ["manual"],
+)
+
+asciidoc_library(
+    name = "tools_dirty",
+    srcs = ["tools_dirty.adoc"],
     tags = ["manual"],
 )
 
@@ -48,6 +54,33 @@ dx_conformance_suite(
         "lint_rule": "Dx.Markers",
         "lint_source": "lint_dirty.adoc",
     },
+)
+
+dx_lint_error_test(
+    name = "check_target_asciidoctor_error_test",
+    lang = "asciidoc",
+    line = 9,
+    rule = "asciidoctor/lint",
+    source = "tools_dirty.adoc",
+    target = ":tools_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_lychee_error_test",
+    lang = "asciidoc",
+    line = 5,
+    rule = "broken-link",
+    source = "tools_dirty.adoc",
+    target = ":tools_dirty.lint",
+)
+
+dx_lint_error_test(
+    name = "check_target_typos_error_test",
+    lang = "asciidoc",
+    line = 3,
+    rule = "",
+    source = "tools_dirty.adoc",
+    target = ":tools_dirty.lint",
 )
 
 real_source_target(

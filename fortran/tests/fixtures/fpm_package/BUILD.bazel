@@ -23,7 +23,7 @@ check_results_tests(
             "fortran",
             "text",
         ],
-        "typecheck": [],
+        "typecheck": ["fortran"],
     },
     owner = "fpm_package",
 )

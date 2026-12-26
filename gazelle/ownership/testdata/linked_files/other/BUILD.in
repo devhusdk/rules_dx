@@ -1,0 +1,4 @@
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["img/gone.png"],
+)

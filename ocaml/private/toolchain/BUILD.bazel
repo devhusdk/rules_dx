@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//core:cells.bzl", "cell_settings")
 load("//core:platform_key.bzl", "on_windows")
+load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -26,6 +27,16 @@ config_setting(
     name = "emitter_sys",
     flag_values = {":emitter": "sys"},
 )
+
+[
+    config_setting(
+        name = "cell_" + cell + "_sys",
+        constraint_values = OCAML_PLATFORM_CELLS[cell].exec_compatible_with,
+        flag_values = {":emitter": "sys"},
+    )
+    for cell in OCAML_PLATFORM_CELLS
+    if cell not in LIMITS["ocaml_native"]["platforms"]
+]
 
 config_setting(
     name = "emitter_vm",

@@ -100,6 +100,7 @@ struct BuildFailure {
     build_stage: bool,
     code: i32,
     compile_only: bool,
+    explained: bool,
     host: Option<String>,
     stopped: bool,
 }
@@ -181,6 +182,10 @@ impl BuildRun {
 
     fn compile_only(&self) -> bool {
         self.worst().is_some_and(|failure| failure.compile_only)
+    }
+
+    fn explained(&self) -> bool {
+        self.failures.iter().any(|failure| failure.explained) && !self.stopped()
     }
 
     fn stopped(&self) -> bool {
@@ -750,6 +755,7 @@ fn run_quality_request(
     let bazel_code = build_run.code();
     let compile_only = build_run.compile_only();
     let stopped = build_run.stopped();
+    let explained = build_run.explained() && collected.only_follow_on();
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
     if collected.complete {
@@ -783,7 +789,7 @@ fn run_quality_request(
             format_args!("{}\n", findings_summary(status, collected.targets.len())),
         );
     }
-    if let Err(exit) = report_incomplete(request, &mut env, &collected, bazel_code) {
+    if let Err(exit) = report_incomplete(request, &mut env, &collected, (bazel_code, explained)) {
         return exit;
     }
     let exit_code = if collected.complete && !failed && reports_ok {
@@ -988,6 +994,7 @@ fn run_quality_build(
                 build_stage: reported.build_stage,
                 code: bazel_code,
                 compile_only: reported.compile_only,
+                explained: reported.count > 0,
                 host: host.map(str::to_owned),
                 stopped: false,
             }],
@@ -1119,6 +1126,7 @@ fn shared_build_run(
             build_stage: reported.build_stage,
             code: read.code,
             compile_only: reported.compile_only,
+            explained: reported.count > 0 && !read.stopped,
             host: host.map(str::to_owned),
             stopped: read.stopped,
         }]
@@ -1630,7 +1638,7 @@ fn report_incomplete(
     request: &QualityRequest,
     env: &mut Env<'_>,
     collected: &Collected,
-    bazel_code: i32,
+    (bazel_code, explained): (i32, bool),
 ) -> Result<(), i32> {
     let out = &mut *env.out;
     let err = &mut *env.err;
@@ -1655,7 +1663,7 @@ fn report_incomplete(
             );
         }
     }
-    if let Some(detail) = collected.problem_detail() {
+    if let Some(detail) = collected.problem_detail().filter(|_| !explained) {
         if request.common.output == OutputMode::Json {
             emit_built(
                 out,

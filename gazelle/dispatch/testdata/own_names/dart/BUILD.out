@@ -1,0 +1,38 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata", "dart_test")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "shop",
+)
+
+dart_library(
+    name = "models",
+    srcs = ["lib/model.dart"],
+    package = ":pubspec-metadata",
+)
+
+dart_library(
+    name = "views",
+    srcs = ["lib/view.dart"],
+    package = ":pubspec-metadata",
+    deps = [":models"],
+)
+
+dart_test(
+    name = "suite",
+    main = "test/view_test.dart",
+    deps = [":views"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
+)

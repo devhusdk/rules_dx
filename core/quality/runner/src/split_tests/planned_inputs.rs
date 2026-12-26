@@ -82,16 +82,16 @@ fn shfmt_and_fantomas_read_one_root_editorconfig_on_check_and_fix() {
                 )),
                 ..shfmt
             },
-            "root = true\n\n[*]\nsimplify = true\n[*]\nindent_style = tab\n",
+            "root = true\n\n[*]\nindent_style = tab\n",
         ),
         (
             Shard {
                 config: Some((".editorconfig", "[*]\nindent_size = 2\n")),
                 ..shfmt
             },
-            "root = true\n\n[*]\nsimplify = true\n[*]\nindent_size = 2\n",
+            "root = true\n\n[*]\nindent_size = 2\n",
         ),
-        (shfmt, "root = true\n\n[*]\nsimplify = true\n"),
+        (shfmt, "root = true\n\n"),
         (
             Shard {
                 capability: "format",

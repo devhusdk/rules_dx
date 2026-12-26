@@ -1219,6 +1219,18 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
+        name = "matrix_shell_format_simplify",
+        capability = "format",
+        tool = "shfmt",
+        binary = "@dx_tools//:shfmt",
+        source_class = "shell",
+        config = ":shfmt_cfg/simplify.editorconfig",
+        generated = {
+            "matrix/shfmt_dirty.sh": "#!/usr/bin/env bash\nif [[ ! -z $1 ]]; then\n\techo \"hello\"\nfi\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_ruby_format_pass",
         capability = "format",
         tool = "rubocop",

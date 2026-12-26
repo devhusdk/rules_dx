@@ -247,7 +247,7 @@ The lint check of `dart` also fails on these comments:
 ### Shell
 
 - `shellcheck` follows `source` lines and reports its findings as warnings.
-- `shfmt` indents with two spaces and simplifies code. To keep code as it is, set `simplify = false` in your own config.
+- `shfmt` indents with two spaces. To simplify code too, set `simplify = true` in your own config. It then writes `"\$PATH"` as `'$PATH'`, which `shellcheck` reports as `SC2016`.
 
 ### Erlang
 

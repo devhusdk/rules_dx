@@ -59,6 +59,8 @@ _FURTHER_CHECKS = {
     "jupyter_type_clean.typecheck": struct(clean = _TESTDATA + "jupyter/clean.ipynb", finding = "invalid-assignment"),
     "jupyter_type_dirty.typecheck": struct(dirty = _TESTDATA + "jupyter/typecheck_dirty.ipynb", tool = "ty"),
     "shell_clean.lint": struct(clean = _TESTDATA + "real_clean.sh", finding = "SC2086"),
+    "shell_escaped_dollar.format": struct(clean = "escaped_dollar.sh", tool = "shfmt"),
+    "shell_escaped_dollar.lint": struct(clean = "escaped_dollar.sh", tool = "shellcheck"),
     "shell_dirty.lint": struct(dirty = "//tools/coverage/conformance:lint_dirty.sh", tool = "shellcheck"),
 }
 

@@ -1,19 +1,34 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//powershell:defs.bzl", "powershell_library", "powershell_test")
 
 powershell_library(
     name = "models",
-    srcs = [
-        "Gone.psm1",
-        "Price.psm1",
-    ],
+    srcs = ["Price.psm1"],
 )
 
 powershell_library(
     name = "views",
-    srcs = ["View.psm1"],
+    srcs = [
+        "Format.ps1",
+        "View.psm1",
+    ],
+    deps = [":models"],
 )
 
 powershell_test(
     name = "suite",
     srcs = ["View.Tests.ps1"],
+    deps = [":views"],
+)
+
+powershell_library(
+    name = "powershell",
+    srcs = ["Label.psm1"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
 )

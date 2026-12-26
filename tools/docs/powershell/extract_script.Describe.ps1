@@ -35,8 +35,8 @@ BeforeAll {
         'Ledger/Ledger.psm1',
         'Ledger/Private/Format-LedgerAmount.ps1',
         'Ledger/Public/Add-LedgerEntry.ps1',
+        'Ledger/Public/Clear-LedgerEntry.ps1',
         'Ledger/Public/Get-LedgerBalance.ps1',
-        'Ledger/Public/Remove-LedgerEntry.ps1',
         'Ledger/Public/Test-LedgerBalance.ps1'
     )
     $script:AcceptedFiles = @(

@@ -4,8 +4,6 @@ load("//powershell:defs.bzl", "powershell_library")
 load("//tools/docs/powershell:defs.bzl", "powershell_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-# gazelle:exclude bad
-
 package(
     default_testonly = True,
     default_visibility = VIS_TOOLS,
@@ -66,17 +64,43 @@ real_source_target(
 powershell_source_library(
     name = "powershell_files",
     srcs = [
-        "Ledger/Ledger.psd1",
         "Ledger/Ledger.psm1",
         "Ledger/Private/Format-LedgerAmount.ps1",
         "Ledger/Public/Add-LedgerEntry.ps1",
+        "Ledger/Public/Clear-LedgerEntry.ps1",
         "Ledger/Public/Get-LedgerBalance.ps1",
-        "Ledger/Public/Remove-LedgerEntry.ps1",
         "Ledger/Public/Test-LedgerBalance.ps1",
+    ],
+)
+
+powershell_source_library(
+    name = "lint_faults",
+    srcs = [
+        "Ledger/Ledger.psd1",
         "Scoped/Scoped.psm1",
     ],
     tags = [
         "negative-fixture",
+        "no-lint",
+    ],
+)
+
+powershell_source_library(
+    name = "bad_files",
+    srcs = [
+        "bad/Binary.psd1",
+        "bad/Binary.psm1",
+        "bad/CaseDuplicate.psm1",
+        "bad/DynamicExport.psm1",
+        "bad/EmptyExport.psm1",
+        "bad/NamedBlocks.ps1",
+        "bad/ParseError.psm1",
+        "bad/UndefinedExport.psm1",
+        "bad/UsingModule.psm1",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
         "no-lint",
     ],
 )

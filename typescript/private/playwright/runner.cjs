@@ -27,7 +27,7 @@ function fetched(rlocation) {
 			return path.resolve(source);
 		}
 	}
-	return resolve(rlocation);
+	return fs.realpathSync(resolve(rlocation));
 }
 
 function main() {

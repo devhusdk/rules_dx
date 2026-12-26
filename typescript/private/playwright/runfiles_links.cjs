@@ -43,4 +43,11 @@ fs.readdir = function (directory, ...rest) {
 };
 
 process.argv.splice(1, 1);
-require(process.argv[1]);
+const [, cli] = process.argv;
+const playwright = require.resolve("playwright/package.json", {
+	paths: [path.dirname(cli)],
+});
+require(path.join(path.dirname(playwright), "lib", "runner", "index.js"));
+fs.readdir = readdir;
+
+require(cli);

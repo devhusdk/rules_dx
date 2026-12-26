@@ -1,5 +1,6 @@
 """A plain script fails when it leaves out a test that it defines."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -188,8 +189,13 @@ def test_other_runs_are_not_checked(tmp_path: Path) -> None:
 
 
 def test_only_the_plain_runner_loads_the_parser(tmp_path: Path) -> None:
-    """Other Python processes start without ast."""
+    """Other Python processes start without ast, unless coverage starts in them and loads it."""
     script = tmp_path / "script_test.py"
     script.write_text("import sys\nassert 'ast' not in sys.modules\n", encoding="utf-8")
-    result = subprocess.run([sys.executable, "-I", str(script)], check=False)
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith("COVERAGE_")
+    }
+    result = subprocess.run([sys.executable, "-I", str(script)], check=False, env=env)
     assert result.returncode == 0

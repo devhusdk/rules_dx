@@ -3,6 +3,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
+    use dx_plan::args::Command;
     use serde_json::Value;
 
     const TESTED_MERGE: &str = ".github/workflows/tested-merge.yml";
@@ -10,6 +11,7 @@ mod tests {
     const ROUND: &str = ".github/workflows/tested-merge-round.yml";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
+        ".github/workflows/ci.yml:coverage",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt-pins.yml:attested",
     ];
@@ -272,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn every_change_gets_the_one_check_with_a_token_that_only_reads() {
+    fn every_change_gets_the_check_and_its_coverage_with_a_token_that_only_reads() {
         let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
         let jobs = ci_workflow::jobs_of(&document);
         let started = |action: &str, head: &str, reference: &str| -> Vec<(&str, u8)> {
@@ -292,7 +294,11 @@ mod tests {
         for branch in ["dx-update/tool", "locks/refresh", "fix"] {
             for (action, head, reference) in [("synchronize", branch, "7/merge"), ("", "", branch)]
             {
-                assert_eq!(started(action, head, reference), [("check", 1)], "{branch}");
+                assert_eq!(
+                    started(action, head, reference),
+                    [("check", 1), ("coverage", 1)],
+                    "{branch}"
+                );
             }
             assert_eq!(started("closed", branch, "7/merge"), []);
         }
@@ -722,6 +728,10 @@ mod tests {
                 assert!(self.eat(")"), "unclosed startsWith");
                 return Value::Bool(text.starts_with(&start));
             }
+            if token == "always" {
+                assert!(self.eat("(") && self.eat(")"), "always takes no arguments");
+                return Value::Bool(true);
+            }
             if token == "(" || token == "fromJSON" {
                 assert!(token == "(" || self.eat("("), "fromJSON without arguments");
                 let inner = self.or();
@@ -913,11 +923,15 @@ mod tests {
                         .expect("dx accepts the check job's arguments")
                         .umbrella_request()
                         .expect("dx check plans its phases");
-                    assert!(
-                        planned.test.is_some(),
-                        "{platform} {event}: {args:?} runs no test phase"
+                    let tests = planned
+                        .tests
+                        .unwrap_or_else(|| panic!("{platform} {event}: {args:?} runs no tests"));
+                    let covers = tests.command == Command::Coverage;
+                    assert_eq!(
+                        tests.no_coverage_min, covers,
+                        "{platform} {event}: only the coverage job fails below the minimum"
                     );
-                    planned.coverage.is_some()
+                    covers
                 })
                 .collect();
             assert_eq!(
@@ -929,7 +943,40 @@ mod tests {
                 covered.push(platform);
             }
         }
-        assert!(!covered.is_empty(), "no host applies the coverage minimums");
+        assert_eq!(covered, ["linux_x86_64"]);
+    }
+
+    #[test]
+    fn the_coverage_job_judges_the_report_of_the_check_whatever_the_check_did() {
+        let coverage = ci_workflow::job(".github/workflows/ci.yml", "coverage").expect("job");
+        assert_eq!(text_at(&coverage, "/needs"), "check");
+        for (action, runs) in [("", true), ("synchronize", true), ("closed", false)] {
+            let context = [("github.event.action", action)];
+            assert_eq!(
+                truthy(&evaluate(text_at(&coverage, "/if"), &context)),
+                runs,
+                "{action}"
+            );
+        }
+        let downloaded: Vec<&str> = ci_workflow::steps_of(&coverage)
+            .iter()
+            .filter_map(|step| step.pointer("/with/name").and_then(Value::as_str))
+            .collect();
+        let check = check_job();
+        let leg = check_legs(&check)
+            .into_iter()
+            .find(|leg| leg.platform == "linux_x86_64")
+            .expect("linux_x86_64 leg");
+        let suffix = interpolate(text_at(&check, "/env/ARTIFACT_SUFFIX"), &leg.context(""));
+        let results = text_at(&dx_check_step(), "/env/DX_RESULTS_DIR").to_owned();
+        let uploaded: Vec<String> = ci_workflow::steps_of(&check)
+            .iter()
+            .filter(|step| {
+                step.pointer("/with/path").and_then(Value::as_str) == Some(results.as_str())
+            })
+            .map(|step| interpolate(text_at(step, "/with/name"), &leg.context(&suffix)))
+            .collect();
+        assert_eq!(downloaded, uploaded);
     }
 
     #[test]
@@ -938,6 +985,14 @@ mod tests {
             text_at(&dx_check_step(), "/env/DX_JOB_TIMEOUT_MINUTES"),
             text_at(&check_job(), "/timeout-minutes")
         );
+        let evidence =
+            ci_workflow::job(".github/workflows/evidence.yml", "evidence").expect("evidence job");
+        let told: Vec<&str> = ci_workflow::steps_of(&evidence)
+            .iter()
+            .filter_map(|step| step.pointer("/env/DX_JOB_TIMEOUT_MINUTES"))
+            .filter_map(Value::as_str)
+            .collect();
+        assert_eq!(told, [text_at(&evidence, "/timeout-minutes")]);
     }
 
     #[test]

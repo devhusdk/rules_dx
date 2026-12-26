@@ -61,6 +61,7 @@ pub struct TestReportsRequest<'input> {
     pub bazel_code: i32,
     pub bep: &'input Path,
     pub err: &'input mut dyn Write,
+    pub excluded: &'input [String],
     pub failure_reports: &'input [PlannedReport],
     pub invocation: &'input Invocation,
     pub joined: Option<&'input Foreign>,
@@ -84,6 +85,7 @@ impl std::fmt::Debug for TestReportsRequest<'_> {
             .field("actions", &self.actions)
             .field("bazel_code", &self.bazel_code)
             .field("bep", &self.bep)
+            .field("excluded", &self.excluded)
             .field("failure_reports", &self.failure_reports)
             .field("invocation", &self.invocation)
             .field("joined", &self.joined)

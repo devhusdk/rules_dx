@@ -101,7 +101,7 @@ fn an_input_that_cannot_be_read_is_an_error_that_names_it() {
         "dx-reports/test/profile-test.json",
     ] {
         let scratch = dx_test_scratch::tempdir("coverage-summary-unreadable");
-        let path = scratch.path().join(name);
+        let path: PathBuf = scratch.path().join(name).components().collect();
         fs::create_dir_all(&path).expect("directory in the place of the file");
         let err = write(&cli(scratch.path(), "")).expect_err(name).to_string();
         assert!(err.contains(&path.display().to_string()), "{err}");

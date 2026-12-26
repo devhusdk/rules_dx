@@ -345,8 +345,16 @@ lua_library(
     fn prebuilt_assets() -> String {
         let gazelle = dx_testing::env_text("DX_E2E_GAZELLE");
         let gazelle = dx_testing::rlocation(gazelle.trim()).expect("DX_E2E_GAZELLE");
+        let release_tools: String = dx_testing::env_text("DX_E2E_RELEASE_TOOLS")
+            .split_whitespace()
+            .map(|entry| {
+                let (name, key) = entry.split_once('=').expect("DX_E2E_RELEASE_TOOLS");
+                let path = dx_testing::rlocation(key).expect("DX_E2E_RELEASE_TOOLS");
+                asset_tag("dx_prebuilt", name, &path)
+            })
+            .collect();
         format!(
-            "{}\ndx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
+            "{}{release_tools}\ndx_gazelle = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx_gazelle\")\n{}",
             dx_asset(),
             asset_tag("dx_gazelle", "gazelle", &gazelle),
         )

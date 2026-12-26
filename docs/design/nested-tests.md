@@ -72,5 +72,6 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds, set `timeout = "long"` or be `enormous`.
 - Their consumer gets the `dx` that the outer build compiled as its `dx_prebuilt` asset, so the nested build never compiles `dx`.
+- `e2e_prebuilt_test` also gets the tools of a version release that its `dx check` runs, `E2E_RELEASE_TOOLS` in `tools/ci/BUILD.bazel`, as assets. Every other tool source in its `rules_dx` is a placeholder, so a tool that the check compiles fails the test.
 - The `file://` URL of an asset is the real path of the file outside the test sandbox, so it is the same on every run.
 - `e2e_upgrade_test` analyses the source `@rules_dx//cli/cli:dx` in a bare consumer with `bazel build --nobuild`. That catches the fetch, analysis and repository mapping errors of a consumer without release pins.

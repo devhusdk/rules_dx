@@ -6,6 +6,10 @@ load(":providers.bzl", "ApiSpecInfo")
 
 visibility("private")
 
+API_SPEC = "api_spec"
+
+API_SPEC_REF = "api_spec_ref"
+
 def _api_spec_library_impl(ctx):
     files = depset(
         ctx.files.srcs + ctx.files.refs,
@@ -15,8 +19,8 @@ def _api_spec_library_impl(ctx):
         DefaultInfo(files = files),
         ApiSpecInfo(files = files, roots = ctx.files.srcs),
         dx_quality_sources(ctx.files.srcs, [
-            ("api_spec", ["yaml", "yml", "json"]),
-            ("api_spec_ref", ["yaml", "yml", "json"], [], ctx.files.refs),
+            (API_SPEC, ["yaml", "yml", "json"]),
+            (API_SPEC_REF, ["yaml", "yml", "json"], [], ctx.files.refs),
         ], str(ctx.label)),
     ]
 

@@ -11,7 +11,10 @@ import (
 
 const preludeDep = "@dx_haskell_toolchains//lib:base"
 
-const languageName = "haskell"
+const (
+	languageName = "haskell"
+	ecosystem    = "cabal"
+)
 
 var haskellKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
@@ -36,7 +39,8 @@ func NewLanguage() language.Language {
 		IsStdLib:       IsStdLib,
 		ImplicitDeps:   []string{preludeDep},
 		CompileDeps:    []string{"exports", "narrowed_deps"},
-		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping",
+		UnresolvedHint: "add a haskell_library with a matching module or an exact # gazelle:resolve haskell mapping, for example # gazelle:resolve haskell <module> @" + common.HubName(ecosystem) + "//:<package>",
+		UnreadLock:     ecosystem,
 		Generate:       generateRules,
 	})}
 }

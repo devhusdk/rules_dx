@@ -301,7 +301,22 @@ pub fn plan_cli(args: &[String]) -> i32 {
     quality_worker::main_with("quality_plan", plan_args, args)
 }
 
+fn rendered_chart_note(chart: &str, note: &str, output: &str) -> Result<(), String> {
+    let read = |path: &str| fs::read(path).map_err(|error| format!("cannot read {path}: {error}"));
+    let text = if real::is_library(&read(chart)?) {
+        Vec::new()
+    } else {
+        read(note)?
+    };
+    fs::write(output, text).map_err(|error| format!("cannot write {output}: {error}"))
+}
+
 pub(crate) fn plan_args(args: &[String]) -> Result<(), String> {
+    if let [mode, chart, note, output] = args
+        && mode == "--rendered-chart-note"
+    {
+        return rendered_chart_note(chart, note, output);
+    }
     for invocation in invocations(args, &["--output", "--parse-plan"], REAL_TOOLS)? {
         let outputs = PlanOutputs {
             parse_plan: invocation.flags.required("--parse-plan")?,

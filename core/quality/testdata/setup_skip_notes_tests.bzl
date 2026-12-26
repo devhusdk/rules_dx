@@ -1,15 +1,22 @@
 """Tests that a target without the setup one of its tools needs still builds its checks and names what they skip."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/testing:defs.bzl", "output_group_contents", "target_test")
+load("//core/testing:defs.bzl", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load(":all_languages.bzl", "real_kubernetes_lint_aspect", "real_vale_lint_aspect")
 load(":request_args.bzl", "quality_requests")
 
 visibility("private")
 
+def _note_lines(target):
+    """Returns the lines of the notes the target writes, and of the notes that an action copies when the chart is rendered."""
+    skips = target[OutputGroupInfo].dx_skips.to_list() if hasattr(target[OutputGroupInfo], "dx_skips") else []
+    written = {f: action.content for action in target.actions if action.content != None for f in action.outputs.to_list()}
+    copied = [f for action in target.actions if action.content == None and any([f in skips for f in action.outputs.to_list()]) for f in action.inputs.to_list()]
+    return [line for f in skips + copied if f in written for line in written[f].splitlines()]
+
 def _setup_impl(env, target):
-    notes = [line for text in output_group_contents(target, "dx_skips") for line in text.splitlines()]
+    notes = _note_lines(target)
     asserts.equals(env, env.ctx.attr.skipped, [note.split(": skipped, ")[0] for note in notes])
     for note in notes:
         asserts.true(env, env.ctx.attr.fix in note, "%s does not name %s" % (note, env.ctx.attr.fix))
@@ -44,7 +51,8 @@ _MANIFEST = "kubernetes/tests/fixtures/manifests/dirty.yaml"
 _KUBERNETES_CASES = {
     "chart_with_schemas": dict(target = "//helm/tests/fixtures/dirty", tool = "helm", checked = _CHART),
     "chart_without_schemas": dict(target = "//helm/tests/fixtures/dirty:dirty_without_schemas", tool = "helm", checked = _CHART, skipped = ["kubeconform on " + " ".join(_CHART)], fix = "kubernetes_schemas("),
-    "helm_files_without_chart": dict(target = ":helm_files_without_chart", tool = "helm", skipped = ["helm on " + " ".join(_CHART)], fix = "helm_library"),
+    "helm_files_without_chart": dict(target = ":helm_files_without_chart", tool = "helm", skipped = ["helm on " + " ".join(_CHART), "trivy_config on " + " ".join(_CHART)], fix = "helm_library"),
+    "helm_files_beside_manifest": dict(target = ":helm_files_beside_manifest", tool = "trivy_config", checked = [_MANIFEST], skipped = ["helm on " + " ".join(_CHART), "trivy_config on " + " ".join(_CHART)], fix = "helm_library"),
     "manifest_with_schemas": dict(target = "//kubernetes/tests:dirty", tool = "kubeconform", checked = [_MANIFEST]),
     "manifest_without_schemas": dict(target = "//kubernetes/tests:dirty_without_schemas", tool = "kubeconform", skipped = ["kubeconform on " + _MANIFEST], fix = "kubernetes_schemas("),
 }

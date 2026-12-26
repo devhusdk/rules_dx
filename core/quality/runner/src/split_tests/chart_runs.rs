@@ -302,3 +302,25 @@ fn weeder_reads_the_directory_of_the_staged_hie_files() {
     .refused();
     assert!(error.contains("compile replay"), "{error}");
 }
+
+#[test]
+fn a_note_on_rendered_documents_stays_out_of_a_library_chart() {
+    const NOTE: &str = "kubeconform on Chart.yaml: skipped, no schemas\n";
+    let dir = dx_test_scratch::tempdir("rendered_chart_note");
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    fs::write(path("note.txt"), NOTE).unwrap();
+    let written = |chart: &str| {
+        fs::write(path("Chart.yaml"), chart).unwrap();
+        crate::split::plan_args(&[
+            "--rendered-chart-note".to_owned(),
+            path("Chart.yaml"),
+            path("note.txt"),
+            path("skips.txt"),
+        ])
+        .unwrap();
+        fs::read_to_string(path("skips.txt")).unwrap()
+    };
+    assert_eq!(written("name: app\nversion: 0.1.0\n"), NOTE);
+    assert_eq!(written("name: app\ntype: application\n"), NOTE);
+    assert_eq!(written("name: app\ntype: library\n"), "");
+}

@@ -1,7 +1,9 @@
 """Kubernetes real quality aspects."""
 
+load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
+load("//core/quality:pipeline.bzl", "restrict_pipeline_classes", "stage_sources")
+load("//core/quality:quality_tool.bzl", "helper_target", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_tools_of_classes")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
@@ -31,7 +33,7 @@ _NO_CHART = "the target is no chart. Own the files with helm_library from @rules
 def _has_schemas(target, ctx, tool, what):
     return "kubeconform" in real_config_targets(target, ctx, [tool], what)
 
-def _chart_context(target, ctx, tool, inputs = [], options = {}, notes = []):
+def _chart_context(target, ctx, tool, inputs = [], options = {}, note_files = []):
     """Stages the chart context file and the vendored subcharts of one helm_library target for a tool."""
     chart = target[HelmChartInfo]
     context = ctx.actions.declare_file(target.label.name + "-" + tool + "-context.json")
@@ -54,25 +56,49 @@ def _chart_context(target, ctx, tool, inputs = [], options = {}, notes = []):
         tool_files = tool_files,
         inputs = staged + inputs,
         options = options,
-        notes = notes,
+        note_files = note_files,
     )
 
-def _helm_hook(target, ctx, resolved, _capability, what, _shared):
+def _rendered_chart_note(target, ctx, note, shared):
+    """Returns a file that holds the note, or nothing when Chart.yaml says that the chart is a library, which helm does not render."""
+    chart = shared.path_to_file[paths.join(target[HelmChartInfo].chart_root, "Chart.yaml")]
+    text = ctx.actions.declare_file(target.label.name + "-kubeconform-note.txt")
+    ctx.actions.write(text, note + "\n")
+    out = ctx.actions.declare_file(target.label.name + "-kubeconform-skips.txt")
+    ctx.actions.run(
+        executable = helper_target(ctx.attr._quality_plan).files_to_run,
+        inputs = [chart, text],
+        outputs = [out],
+        arguments = ["quality_plan", "--rendered-chart-note", chart.path, text.path, out.path],
+        mnemonic = "DxQualityChartNote",
+        progress_message = "Dx quality chart note %{label}",
+    )
+    return out
+
+def _helm_hook(target, ctx, resolved, _capability, what, shared):
     if HelmChartInfo not in target:
         return without(resolved, "helm", _NO_CHART)
     if not _has_schemas(target, ctx, "helm", what):
-        paths = [path for stage in resolved if stage["tool"] == "helm" for path in stage["sources"]]
-        return _chart_context(target, ctx, "helm", notes = ["kubeconform on " + " ".join(paths) + ": skipped, " + _NO_SCHEMAS])
+        files = [path for stage in resolved if stage["tool"] == "helm" for path in stage["sources"]]
+        note = "kubeconform on " + " ".join(files) + ": skipped, " + _NO_SCHEMAS
+        return _chart_context(target, ctx, "helm", note_files = [_rendered_chart_note(target, ctx, note, shared)])
     kubeconform = quality_tool_single_file(ctx.attr._kubeconform, "kubeconform")
     return _chart_context(target, ctx, "helm", [kubeconform], {"path_tools": [("kubeconform", kubeconform)]})
 
 def _kubeconform_hook(target, ctx, resolved, _capability, what, _shared):
     return real_context() if _has_schemas(target, ctx, "kubeconform", what) else without(resolved, "kubeconform", _NO_SCHEMAS)
 
-def _trivy_hook(target, ctx, _resolved, _capability, _what, _shared):
-    if HelmChartInfo not in target:
+def _trivy_hook(target, ctx, resolved, _capability, _what, shared):
+    if HelmChartInfo in target:
+        return _chart_context(target, ctx, "trivy")
+    sources = {class_id: [f.short_path for f in files] for class_id, files in shared.direct_files.items()}
+    templates = stage_sources(sources, ["helm"])
+    if not templates:
         return real_context()
-    return _chart_context(target, ctx, "trivy")
+    return real_context(
+        resolved = restrict_pipeline_classes(resolved, {"trivy_config": ["kubernetes"]}, sources),
+        notes = ["trivy_config on " + " ".join(templates) + ": skipped, " + _NO_CHART],
+    )
 
 HOOK_ORDER = ["helm", "kubeconform", "trivy_config"]
 

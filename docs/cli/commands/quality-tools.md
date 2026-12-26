@@ -392,6 +392,8 @@ The Kubernetes tools run on charts and on YAML files with top-level `apiVersion`
 
 Manifests and rendered charts are checked against schemas once the target names a `kubernetes_schemas` target in `aspect_hints`. Without one, `helm` still lints and renders the chart, and `dx lint` prints which files `kubeconform` skipped.
 
+`helm` and `trivy_config` check chart files only in a `helm_library`. In any other target `dx lint` prints which chart files they skipped.
+
 ### Terraform modules
 
 `trivy_config` and `terraform` typecheck follow local modules only. A `module` whose `source` is not a plain `./` or `../` path to files of the target gets a `dx/terraform-module-source` error, and the tools skip its directory. Copy the module into your repo and point `source` at it.
@@ -449,5 +451,7 @@ flatbuffers_conform_test(
 | `tinymist` | Lint Typst | |
 | `latexindent` | Format LaTeX | |
 | `chktex` | Lint LaTeX | |
+
+`vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. In any other target `dx lint` prints which files it skipped.
 
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO`, placeholders and filler words.

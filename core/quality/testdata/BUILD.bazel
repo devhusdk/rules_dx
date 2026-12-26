@@ -813,6 +813,16 @@ joined_sources(
 )
 
 joined_sources(
+    name = "helm_files_beside_manifest",
+    aspect_hints = ["//helm/tests/fixtures/dirty:dirty_schemas"],
+    tags = ["manual"],
+    targets = [
+        "//helm/tests/fixtures/dirty",
+        "//kubernetes/tests:dirty",
+    ],
+)
+
+joined_sources(
     name = "helm_files_without_chart",
     tags = ["manual"],
     targets = ["//helm/tests/fixtures/dirty"],

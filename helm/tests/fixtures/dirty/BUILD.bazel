@@ -6,6 +6,7 @@ kubernetes_schemas(
     name = "dirty_schemas",
     kubernetes_version = "1.31.0",
     schemas = ["//core/quality/testdata/kubernetes_schemas:configmap-v1.json"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 helm_library(

@@ -23,7 +23,7 @@ struct HelmContext {
     values: Vec<String>,
 }
 
-fn is_library(chart_yaml: &[u8]) -> bool {
+pub(crate) fn is_library(chart_yaml: &[u8]) -> bool {
     core::str::from_utf8(chart_yaml)
         .ok()
         .and_then(|text| scan_yaml(text, &["/type"]).ok())

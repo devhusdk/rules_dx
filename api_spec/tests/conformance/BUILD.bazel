@@ -1,6 +1,8 @@
 load("//api_spec:defs.bzl", "api_spec_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//core/quality:source_libraries.bzl", "json_library")
+load("//core/testing:check_targets.bzl", "check_tools_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -24,11 +26,28 @@ api_spec_library(
     tags = ["manual"],
 )
 
+json_library(
+    name = "typecheck_dirty_schema",
+    srcs = ["spec/typecheck_dirty.schema.json"],
+)
+
+api_spec_library(
+    name = "typecheck_dirty",
+    srcs = ["spec/typecheck_dirty.yaml"],
+    schemas = ["spec/typecheck_dirty.schema.json"],
+    tags = ["manual"],
+)
+
+check_tools_tests(
+    name = "own_checks",
+    only_families = ["api_spec"],
+    owner = "conformance",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
-    checks_pending = True,
     covered_source = "",
     expected = "",
     failing_case = "",
@@ -55,6 +74,15 @@ dx_conformance_suite(
         "lint_rule": "operation-summary",
         "lint_source": "spec/lint_dirty.yaml",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "api_spec",
+    line = 5,
+    rule = "schema-mismatch",
+    source = "spec/typecheck_dirty.yaml",
+    target = ":typecheck_dirty.typecheck",
 )
 
 real_source_target(

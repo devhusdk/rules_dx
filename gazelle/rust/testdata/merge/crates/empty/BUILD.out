@@ -1,6 +1,6 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
-
 # Empty package intentionally has no Rust sources; generation must leave this file unchanged.
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 starlark_library(
     name = "starlark_files",

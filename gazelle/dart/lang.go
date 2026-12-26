@@ -1,8 +1,6 @@
 package dart
 
 import (
-	"strings"
-
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -80,21 +78,19 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func (l *dartLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *dartLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() != LibraryKind && r.Kind() != FlutterLibraryKind {
 		return nil
 	}
+	defer common.UnmapKinds(c, f, dartKinds)()
 	return []resolve.ImportSpec{{Lang: languageName, Imp: packageName(r, f)}}
 }
 
 func packageName(r *rule.Rule, f *rule.File) string {
-	if ref := strings.TrimPrefix(r.AttrString("package"), ":"); ref != "" && f != nil {
-		for _, m := range f.Rules {
-			if m.Kind() == MetadataKind && m.Name() == ref {
-				if name := m.AttrString("package_name"); name != "" {
-					return name
-				}
-			}
+	if ref := r.AttrString("package"); ref != "" && f != nil {
+		metadata, _ := common.LocalSource(f.Pkg, ref)
+		if m := common.ExistingRule(f, MetadataKind, metadata); m != nil && m.AttrString("package_name") != "" {
+			return m.AttrString("package_name")
 		}
 	}
 	return r.Name()

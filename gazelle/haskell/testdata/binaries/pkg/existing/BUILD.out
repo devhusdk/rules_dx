@@ -5,6 +5,7 @@ haskell_binary(
     name = "server",
     srcs = ["Main.hs"],
     tags = ["manual"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
 )
 
 haskell_binary(

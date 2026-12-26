@@ -5,6 +5,8 @@ load("@rules_swift//swift:swift_import.bzl", "swift_import")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift:defs.bzl", "swift_library")
 
+# gazelle:resolve swift Greet :greet
+
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

@@ -3,18 +3,21 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ansible:defs.bzl", "ansible_library")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_MEMBER = "MEMBER")
 load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:wrapper.bzl", "dx_declare_checked")
+load("//core/quality/testdata:joined_sources.bzl", "joined_sources")
 load("//core/testing:defs.bzl", "target_test")
+load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//dockerfile/private/quality:dockerfile.bzl", _DOCKERFILE_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", _RUST_MEMBER = "MEMBER")
+load("//terraform:defs.bzl", "terraform_library")
 load("//terraform/private/quality:terraform.bzl", _TERRAFORM_MEMBER = "MEMBER")
 load(":checks.bzl", "dx_check_aspect", "dx_check_rule")
 load(":families/core.bzl", _CORE_MEMBER = "MEMBER")
 load(":families/text.bzl", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_MEMBER = "MEMBER")
-load(":fixtures.bzl", "real_source_target")
 load(":real_core.bzl", "real_make_bundle_aspect", "real_make_guard_aspect")
 
 visibility(["//core/quality/..."])
@@ -50,11 +53,13 @@ _SPLIT_SETTINGS = {str(Label("//config:workspace")): str(Label("//core/quality/t
 _default_failure_test = failure_test_rule()
 _opted_in_failure_test = failure_test_rule(_SPLIT_SETTINGS)
 
-_SPLIT_FILES = {"ansible": "play.yml", "dockerfile": "Dockerfile", "terraform": "main.tf", "yaml": "plain.yaml"}
+_SPLIT_FILES = {"ansible": "play.yml", "dockerfile": "Dockerfile", "yaml": "plain.yaml"}
+
+_TERRAFORM_FILE = Label("//core/quality/testdata:matrix/terraform_shared/dep.tf")
 
 _SPLIT_CASES = [
-    ("format", "yamlfmt", ["ansible", "yaml"], {"ansible": (_yaml_check, _opted_in_failure_test), "yaml": (_ansible_check, _default_failure_test)}),
-    ("lint", "trivy_config", ["dockerfile", "terraform"], {"dockerfile": (_terraform_check, _default_failure_test), "terraform": (_dockerfile_check, _opted_in_failure_test)}),
+    ("format", "yamlfmt", {"ansible": (_yaml_check, _opted_in_failure_test), "yaml": (_ansible_check, _default_failure_test)}),
+    ("lint", "trivy_config", {"dockerfile": (_terraform_check, _default_failure_test), "terraform": (_dockerfile_check, _opted_in_failure_test)}),
 ]
 
 _GUARD = real_make_guard_aspect(_MEMBERS)
@@ -76,10 +81,28 @@ def _results_test(want, groups = _GROUPS, builds_nothing = False, **kwargs):
 
     return target_test(_check, **kwargs)
 
+def _validated_impl(ctx):
+    stamp = ctx.actions.declare_file(ctx.label.name + ".stamp")
+    ctx.actions.write(stamp, "")
+    return [OutputGroupInfo(_validation = depset([stamp]))]
+
+_validated = rule(
+    implementation = _validated_impl,
+    doc = "A target with one validation output.",
+)
+
+def _validations_test(want):
+    def _check(env, target):
+        found = getattr(target[OutputGroupInfo], "_validation", depset()).to_list()
+        asserts.equals(env, want, [file.basename for file in found])
+
+    return target_test(_check)
+
 _OWNER = "checks_analysis_owner"
 _CRATE = "checks_analysis_crate"
 _EMBEDS = "checks_analysis_embeds"
 _TEST = "checks_analysis_test"
+_VALIDATED = "checks_analysis_validated"
 _YAMLFMT = "checks_analysis_yamlfmt"
 
 _LINT_RESULTS = [_OWNER + "-real-lint-rust.pb", _OWNER + "-real-lint-text.pb"]
@@ -92,6 +115,8 @@ _crate_format_test = _results_test([_CRATE + "-real-format-rust.pb"])
 _test_format_test = _results_test([_TEST + "-real-format-rust.pb"])
 _empty_test = _results_test([])
 _split_test = _results_test([_YAMLFMT + "-real-format-ansible.pb", _YAMLFMT + "-real-format-yaml.pb"], config_settings = _SPLIT_SETTINGS)
+_validated_owner_test = _validations_test([_VALIDATED + ".stamp"])
+_validated_check_test = _validations_test([])
 _bundle_skips_test = _results_test([], groups = [], extra_target_under_test_aspects = [_LINT_BUNDLE])
 _bundle_leaves_crate_test = _results_test([], extra_target_under_test_aspects = [_FORMAT_BUNDLE])
 _bundle_leaves_check_test = _results_test(_LINT_RESULTS, extra_target_under_test_aspects = [_LINT_BUNDLE])
@@ -101,7 +126,8 @@ def checks_analysis_tests(name):
     sources = ["//core/quality/testdata:plain"]
     if [name + "_owner", name + "_crate"] != [_OWNER, _CRATE]:
         fail("checks_analysis_tests: the expected result files are those of the name checks_analysis")
-    dx_declare_checked(real_source_target, name = _OWNER, checks = _CHECKS, rust_srcs = sources, tags = ["manual"])
+    dx_declare_checked(joined_sources, name = _OWNER, checks = _CHECKS, tags = ["manual"], targets = ["//core/quality/testdata:fixture_real_rust"])
+    dx_declare_checked(_validated, name = _VALIDATED, checks = _CHECKS, tags = ["manual"])
     dx_declare_checked(rust_library, name = _CRATE, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
     dx_declare_checked(rust_library, name = _EMBEDS, checks = _CHECKS, srcs = sources, compile_data = ["//core/quality/testdata:real_clean.js"], edition = "2021", tags = ["manual"])
     dx_declare_checked(rust_test, name = _TEST, checks = _CHECKS, srcs = sources, edition = "2021", tags = ["manual"])
@@ -120,15 +146,21 @@ def checks_analysis_tests(name):
     }
     for class_id, file in _SPLIT_FILES.items():
         write_file(name = name + "_" + class_id + "_file", out = name + "_files/" + file, content = [], tags = ["manual"])
-    for kind, tool, classes, checks in _SPLIT_CASES:
+    files = {class_id: ":" + name + "_" + class_id + "_file" for class_id in _SPLIT_FILES}
+    paths = {class_id: native.package_name() + "/" + name + "_files/" + file for class_id, file in _SPLIT_FILES.items()}
+    paths["terraform"] = _TERRAFORM_FILE.package + "/" + _TERRAFORM_FILE.name
+    ansible_library(name = _YAMLFMT, srcs = [files["ansible"], files["yaml"]], playbooks = [files["ansible"]], tags = ["manual"])
+    dockerfile_library(name = name + "_dockerfiles", srcs = [files["dockerfile"]], tags = ["manual"])
+    terraform_library(name = name + "_terraform_files", srcs = [_TERRAFORM_FILE], tags = ["manual"])
+    joined_sources(name = name + "_trivy_config", tags = ["manual"], targets = [":" + name + "_dockerfiles", ":" + name + "_terraform_files"])
+    for kind, tool, checks in _SPLIT_CASES:
         owner = name + "_" + tool
-        real_source_target(name = owner, tags = ["manual"], **{class_id + "_srcs": [":" + name + "_" + class_id + "_file"] for class_id in classes})
         for class_id, (check, fails) in checks.items():
             check(name = name + "_" + class_id + "_check", owner = owner, tags = ["manual"], target = ":" + owner)
             fails(
                 name = name + "_lacks_class_" + class_id,
                 size = "small",
-                expected_failure_substring = tool + " for " + native.package_name() + "/" + name + "_files/" + _SPLIT_FILES[class_id] + ", but no member of the " + kind + " check runs it",
+                expected_failure_substring = tool + " for " + paths[class_id] + ", but no member of the " + kind + " check runs it",
                 target_under_test = ":" + name + "_" + class_id + "_check",
             )
     _yaml_and_ansible_check(name = name + "_split_check", owner = _YAMLFMT, tags = ["manual"], target = ":" + _YAMLFMT)
@@ -144,9 +176,11 @@ def checks_analysis_tests(name):
         "owner_typecheck": (_owner_typecheck_test, _OWNER + ".typecheck"),
         "split_format": (_split_test, name + "_split_check"),
         "test_format": (_test_format_test, _TEST + ".format"),
+        "validated_check": (_validated_check_test, _VALIDATED + ".typecheck"),
+        "validated_owner": (_validated_owner_test, _VALIDATED),
     }
     for case, (test, target) in cases.items():
         test(name = name + "_" + case, size = "small", target_under_test = ":" + target)
     for case, problem in failures.items():
         failure_test(name = name + "_lacks_tool_" + case, expected_failure_substring = problem, target = ":" + name + "_" + case + "_check")
-    native.test_suite(name = name, tests = [":" + name + "_" + case for case in cases] + [":" + name + "_lacks_tool_" + case for case in failures] + [":" + name + "_lacks_class_" + class_id for class_id in _SPLIT_FILES])
+    native.test_suite(name = name, tests = [":" + name + "_" + case for case in cases] + [":" + name + "_lacks_tool_" + case for case in failures] + [":" + name + "_lacks_class_" + class_id for class_id in paths])

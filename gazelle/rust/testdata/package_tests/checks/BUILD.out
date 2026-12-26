@@ -44,6 +44,12 @@ rust_test(
     deps = ["//lib:helpers"],
 )
 
+rust_test(
+    name = "wrapped_test",
+    srcs = ["wrapped_test.rs"],
+    deps = ["//lib:helpers"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [

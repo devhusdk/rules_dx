@@ -2,6 +2,7 @@ use std::process::ExitCode;
 
 use dx_testing::{contains_bytes, resolve_runfiles};
 use quality_result::decode_validated;
+use std::collections::BTreeSet;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
@@ -12,7 +13,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let split = args
         .iter()
-        .position(|arg| arg.starts_with(['+', '-', '=']))
+        .position(|arg| arg.starts_with(['+', '-', '=', '@']))
         .unwrap_or(args.len());
     let (names, wants) = args.split_at(split);
     let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(names.len());
@@ -36,6 +37,16 @@ fn main() -> ExitCode {
             match has_diagnostic(&files, text) {
                 Ok(true) => continue,
                 Ok(false) => writeln!(out, "missing diagnostic: {text}").unwrap_or_default(),
+                Err(error) => writeln!(out, "{error}").unwrap_or_default(),
+            }
+            return ExitCode::FAILURE;
+        }
+        if sign == Some('@') {
+            match reported_paths(&files, text) {
+                Ok(None) => continue,
+                Ok(Some(paths)) => {
+                    writeln!(out, "want findings on: {text}, got: {paths:?}").unwrap_or_default();
+                }
                 Err(error) => writeln!(out, "{error}").unwrap_or_default(),
             }
             return ExitCode::FAILURE;
@@ -84,10 +95,7 @@ fn has_diagnostic(files: &[(String, Vec<u8>)], want: &str) -> Result<bool, Strin
     let start_byte: u64 = start
         .parse()
         .map_err(|error| format!("want {want}: start byte {start}: {error}"))?;
-    for entry in files
-        .iter()
-        .filter(|entry| Path::new(&entry.0).extension() == Some(OsStr::new("pb")))
-    {
+    for entry in result_files(files) {
         let result =
             decode_validated(&entry.1).map_err(|error| format!("decode {}: {error}", entry.0))?;
         if result.terminal_diagnostics.iter().any(|diagnostic| {
@@ -99,4 +107,33 @@ fn has_diagnostic(files: &[(String, Vec<u8>)], want: &str) -> Result<bool, Strin
         }
     }
     Ok(false)
+}
+
+fn reported_paths(
+    files: &[(String, Vec<u8>)],
+    want: &str,
+) -> Result<Option<BTreeSet<String>>, String> {
+    let (tool_id, path) = want
+        .split_once(':')
+        .ok_or_else(|| format!("want {want} is not tool:path"))?;
+    let mut paths = BTreeSet::new();
+    for entry in result_files(files) {
+        let result =
+            decode_validated(&entry.1).map_err(|error| format!("decode {}: {error}", entry.0))?;
+        paths.extend(
+            result
+                .initial_diagnostics
+                .into_iter()
+                .filter(|diagnostic| diagnostic.tool_id == tool_id)
+                .map(|diagnostic| diagnostic.path),
+        );
+    }
+    let only_wanted = paths.len() == 1 && paths.contains(path);
+    Ok((!only_wanted).then_some(paths))
+}
+
+fn result_files(files: &[(String, Vec<u8>)]) -> impl Iterator<Item = &(String, Vec<u8>)> {
+    files
+        .iter()
+        .filter(|entry| Path::new(&entry.0).extension() == Some(OsStr::new("pb")))
 }

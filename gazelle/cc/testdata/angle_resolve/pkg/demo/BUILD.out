@@ -1,7 +1,7 @@
+# gazelle:resolve cc erl_nif.h @erl//:erl_nif
+
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-
-# gazelle:resolve cc erl_nif.h @erl//:erl_nif
 
 cc_library(
     name = "demo",

@@ -12,6 +12,7 @@ real_source_target(
         "BUILD.bazel",
         "cc.bzl",
         "cc_tools.bzl",
+        "checks.bzl",
         "nvcc_syntax.bzl",
     ],
     tags = ["corpus"],

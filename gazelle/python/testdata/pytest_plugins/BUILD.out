@@ -1,6 +1,6 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
-
 # gazelle:resolve python pytest @pypi//pytest
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 starlark_library(
     name = "starlark_files",

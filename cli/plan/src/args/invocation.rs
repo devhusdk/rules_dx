@@ -102,6 +102,7 @@ pub struct GenerateRequest {
     pub bazel_options: Vec<String>,
     pub bazel_startup_options: Vec<String>,
     pub common: CommonOptions,
+    pub drop_deps: bool,
     pub mode: OperationMode,
     pub targets: Vec<String>,
     pub workspace: Option<String>,
@@ -213,6 +214,7 @@ impl UmbrellaRequest {
         reports: Vec<ReportRequest>,
     ) -> GenerateRequest {
         GenerateRequest {
+            drop_deps: self.command == Command::Check && mode == OperationMode::Apply,
             mode,
             targets: self.targets.clone(),
             bazel_options: self.generate_bazel_options.clone(),
@@ -497,6 +499,7 @@ impl Invocation {
             )));
         }
         Ok(GenerateRequest {
+            drop_deps: false,
             mode: self.operation(),
             targets: self.targets.clone(),
             bazel_options: self.quiet_bazel_options(),

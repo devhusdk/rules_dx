@@ -6,6 +6,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
 load("//lua/private:providers.bzl", "LUA_COVERAGE_MODULE", "LUA_ENTRY_SUFFIX", "LuaEntryInfo", "LuaInfo")
+load("//lua/private/quality:checks.bzl", "LUA_CHECKS")
 
 visibility(["//lua", "//lua/tests"])
 
@@ -69,17 +70,17 @@ _lua_forward_test = dx_executable_forward_rule(
 
 def lua_library(name, srcs = None, visibility = None, **kwargs):
     """Lua modules other Lua targets can require."""
-    dx_wrap(name, _core_lua_library, _lua_library_forward, srcs or [], visibility = visibility, **kwargs)
+    dx_wrap(name, _core_lua_library, _lua_library_forward, srcs or [], checks = LUA_CHECKS, visibility = visibility, **kwargs)
 
 def lua_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """A Lua program that bazel run starts through the shared launcher. main is name.lua, else the single src."""
     main = dx_infer_main("lua_binary", name, main, srcs, dx_main_candidates(name, ".lua"))
-    dx_wrap_binary(name, _core_lua_binary, _lua_binary_forward, srcs or [], visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _core_lua_binary, _lua_binary_forward, srcs or [], checks = LUA_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def lua_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """A Lua test; it passes when main returns or calls os.exit(0). main is name.lua, else the single src."""
     main = dx_infer_main("lua_test", name, main, srcs, dx_main_candidates(name, ".lua"))
-    dx_wrap_test(name, _core_lua_test, _lua_forward_test, srcs or [], visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _core_lua_test, _lua_forward_test, srcs or [], checks = LUA_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _lua_runner_lib = dx_private_dep_rule(
     Label("//lua/private:bench"),

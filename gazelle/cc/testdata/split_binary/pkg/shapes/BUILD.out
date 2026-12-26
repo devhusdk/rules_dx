@@ -1,7 +1,7 @@
+# Split-layout fixture: this library package is fully generated.
+
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-
-# Split-layout fixture: this library package is fully generated.
 
 cc_library(
     name = "shapes",

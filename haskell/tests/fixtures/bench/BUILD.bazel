@@ -2,6 +2,7 @@ load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//haskell:defs.bzl", "haskell_bench")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
 
@@ -61,6 +62,16 @@ dx_sized_bench_test(
         "@dx_haskell_toolchains//lib:base",
         "@haskell_bench_hackage//:tasty-bench",
     ],
+)
+
+check_results_tests(
+    name = "sum_bench_bin_checks",
+    families = {
+        "format": [],
+        "lint": ["text"],
+        "typecheck": [],
+    },
+    owner = "sum_bench_bin",
 )
 
 real_source_target(

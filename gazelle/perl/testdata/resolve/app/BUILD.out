@@ -1,7 +1,7 @@
+# gazelle:resolve perl Text::CSV @cpan//:Text-CSV
+
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
-
-# gazelle:resolve perl Text::CSV @cpan//:Text-CSV
 
 perl_library(
     name = "app",

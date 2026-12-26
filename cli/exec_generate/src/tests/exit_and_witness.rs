@@ -657,6 +657,11 @@ fn generate_dispatch_env_carries_scope_mode_and_witness() {
         "{seen:?}"
     );
     assert_eq!(env.get(GENERATE_ENV_MODE).copied(), Some("default"));
+    assert_eq!(
+        env.get(GENERATE_ENV_DROP_DEPS),
+        None,
+        "dx generate --apply reports deps"
+    );
     let intended = env
         .get(GENERATE_ENV_INTENDED)
         .copied()

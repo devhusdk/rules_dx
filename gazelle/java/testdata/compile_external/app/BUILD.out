@@ -1,7 +1,7 @@
+# gazelle:resolve java javax.annotation.Nonnull @maven//:com_google_code_findbugs_jsr305
+
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_library")
-
-# gazelle:resolve java javax.annotation.Nonnull @maven//:com_google_code_findbugs_jsr305
 
 java_library(
     name = "app",

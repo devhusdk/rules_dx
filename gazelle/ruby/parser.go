@@ -75,6 +75,16 @@ func requiredFiles(content []byte, rel string) []string {
 	return files
 }
 
+func requiredSiblings(content []byte, rel string) map[string]string {
+	siblings := make(map[string]string)
+	for _, id := range requiredFiles(content, rel) {
+		if file, inRepo := strings.CutPrefix(id, "//"); inRepo && path.Dir(file) == path.Join(".", rel) {
+			siblings[path.Base(file)+".rb"] = id
+		}
+	}
+	return siblings
+}
+
 var loadErrorRescuers = map[string]bool{"LoadError": true, "ScriptError": true, "Exception": true}
 
 func loadErrorGuard(tree *treesitter.Tree, n *treesitter.Node) int {

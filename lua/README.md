@@ -177,6 +177,23 @@ The [config reference](../docs/cli/commands/config.md#dxtools) covers
 `dx.tools`. Bind a tool's config with `dx_tool_config` from
 `@rules_dx//core:defs.bzl`.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:hello
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Lua target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ### Format with StyLua
 
 StyLua never reads a `stylua.toml` or `.editorconfig` next to the sources.

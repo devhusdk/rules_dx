@@ -206,6 +206,10 @@ MEMBER = real_member(_CFG)
 
 C_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["c", "cpp"])))
 
+CUDA_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["c", "cpp", "cuda"])))
+
+QT_MEMBER = real_member(_config(real_tools_of_classes(TOOLS, ["c", "cpp", "qml"])))
+
 real_cc_format_aspect = real_make_aspect(_CFG, "real_cc_format")
 
 real_cc_lint_aspect = real_make_aspect(_CFG, "real_cc_lint")

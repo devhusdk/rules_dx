@@ -1,7 +1,7 @@
+# gazelle:resolve python coverage @pypi//coverage
+
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
-
-# gazelle:resolve python coverage @pypi//coverage
 
 python_test(
     name = "test_basic",

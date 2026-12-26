@@ -1,7 +1,7 @@
+# gazelle:resolve php Monolog\Logger @vendor//monolog/monolog
+
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//php:defs.bzl", "php_library", "php_test")
-
-# gazelle:resolve php Monolog\Logger @vendor//monolog/monolog
 
 php_library(
     name = "app",

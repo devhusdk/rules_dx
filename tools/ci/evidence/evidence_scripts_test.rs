@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
         type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
-        let cases: [Case<'_>; 11] = [
+        let cases: [Case<'_>; 15] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
@@ -291,6 +291,22 @@ mod tests {
             (
                 &[("DX_SCOPE", "//..."), ("DX_TASK", "check_list")],
                 ["//...", "check_list", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_10000")],
+                ["//...", "check_scale_10000", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_50000")],
+                ["//...", "check_scale_50000", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_go")],
+                ["//...", "check_scale_go", "", "false"],
+            ),
+            (
+                &[("DX_SCOPE", "//..."), ("DX_TASK", "check_scale_mixed")],
+                ["//...", "check_scale_mixed", "", "false"],
             ),
         ];
         for (inputs, [scope, name, flags, relocate]) in cases {
@@ -377,7 +393,12 @@ mod tests {
             ),
             (
                 "DX_TASK",
-                &[("deploy", "'deploy'"), ("test\nflags=x", "task must be")],
+                &[
+                    ("deploy", "'deploy'"),
+                    ("check_scale_", "'check_scale_'"),
+                    ("check_scale_200", "'check_scale_200'"),
+                    ("test\nflags=x", "task must be"),
+                ],
             ),
             ("DX_DISPLAYS", &[("mir", "'mir'")]),
             ("DX_RELOCATE", &[("yes", "'yes'")]),
@@ -388,11 +409,17 @@ mod tests {
                 assert_rejected(&[(name, value)], says);
             }
         }
-        for name in ["coverage", "build_scripts", "check", "check_list"] {
+        for name in [
+            "coverage",
+            "build_scripts",
+            "check",
+            "check_list",
+            "check_scale_10000",
+        ] {
             assert_rejected(
                 &[
                     ("DX_RELOCATE", "true"),
-                    ("DX_SCOPE", "//a/..."),
+                    ("DX_SCOPE", "//..."),
                     ("DX_TASK", name),
                 ],
                 "relocate supports test and build",
@@ -421,6 +448,28 @@ mod tests {
             ],
             "takes no flags",
         );
+    }
+
+    #[test]
+    fn a_check_scale_run_takes_the_whole_scope_no_flags_and_only_linux_x86_64() {
+        for (name, value, says) in [
+            ("DX_SCOPE", "//a/...", "'//a/...'"),
+            ("DX_SCOPE", "//... //a/...", "'//... //a/...'"),
+            ("DX_FLAGS", "--config=ci", "takes no flags"),
+            ("DX_PLATFORMS", r#"["windows_arm64"]"#, "'windows_arm64'"),
+            (
+                "DX_PLATFORMS",
+                r#"["linux_x86_64","windows_arm64"]"#,
+                "'linux_x86_64 windows_arm64'",
+            ),
+        ] {
+            for task in ["check_scale_10000", "check_scale_mixed"] {
+                assert_rejected(
+                    &[("DX_SCOPE", "//..."), ("DX_TASK", task), (name, value)],
+                    says,
+                );
+            }
+        }
     }
 
     fn assert_rejected(inputs: &[(&str, &str)], says: &str) {
@@ -521,20 +570,50 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_recording_fails_the_task_and_leaves_no_list() {
-        for (answers, exit) in [(RECORDS, 3i32), (PASS, 1i32)] {
-            let harness = Harness::new("bazel", answers);
-            let done = task(
+    fn a_check_scale_report_is_recorded_for_the_setup_in_the_task_name() {
+        for (name, setup) in [
+            ("check_scale_10000", "10000 go 8192 -- --nobuild"),
+            ("check_scale_50000", "50000 go 8192 -- --nobuild"),
+            ("check_scale_go", "200 go 8192"),
+            ("check_scale_mixed", "200 mixed 8192"),
+        ] {
+            let harness = Harness::new("bazel", RECORDS);
+            dx_testing::assert_success(&task(
                 &harness,
-                &[
-                    ("DX_SCOPE", "//a/..."),
-                    ("DX_TASK", "check_list"),
-                    ("RECORD_EXIT", "3"),
-                ],
+                &[("DX_FLAGS", ""), ("DX_SCOPE", "//..."), ("DX_TASK", name)],
+            ));
+            let calls = harness.calls();
+            assert_eq!(calls.len(), 1, "{calls:?}");
+            assert!(
+                calls[0].ends_with(&format!("/check-scale.json {setup}")),
+                "{calls:?}"
             );
-            assert_eq!(done.status.code(), Some(exit), "{answers:?}");
-            assert!(harness.work().join("evidence/evidence.log").exists());
-            assert!(!harness.work().join("evidence/check-list.txt").exists());
+            assert!(!calls[0].contains("/evidence/"), "{calls:?}");
+            assert_eq!(harness.read("evidence/check-scale.json"), "scope\n");
+            assert_eq!(harness.read("evidence/evidence.log"), "recorded\n");
+        }
+    }
+
+    #[test]
+    fn a_failed_recording_fails_the_task_and_leaves_only_the_log() {
+        for name in ["check_list", "check_scale_10000"] {
+            for (answers, exit) in [(RECORDS, 3i32), (PASS, 1i32)] {
+                let harness = Harness::new("bazel", answers);
+                let done = task(
+                    &harness,
+                    &[
+                        ("DX_SCOPE", "//..."),
+                        ("DX_TASK", name),
+                        ("RECORD_EXIT", "3"),
+                    ],
+                );
+                assert_eq!(done.status.code(), Some(exit), "{name}: {answers:?}");
+                let left: Vec<_> = std::fs::read_dir(harness.work().join("evidence"))
+                    .expect("list the evidence")
+                    .map(|entry| entry.expect("an entry").file_name())
+                    .collect();
+                assert_eq!(left, ["evidence.log"], "{name}: {answers:?}");
+            }
         }
     }
 

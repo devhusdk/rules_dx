@@ -13,6 +13,22 @@ dx check --report results=results.json
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing.
 
+## Run it in CI without installing dx
+
+`bazel build //...` and `bazel test //...` do not run the formatters, linters and type checkers of dx. Add this command to your CI job, in a repo where you ran [`dx init --apply`](init.md) and committed what it wrote:
+
+```sh
+bazel run @rules_dx//dx/launch:dx -- check //...
+```
+
+Bazel gets and runs dx, so the job needs no install step for it. The command fails on warnings and errors. With `--fail-on info`, it fails on every finding. With `//...`, it also runs every test, so you do not need a separate `bazel test //...` step.
+
+Everything after the first `--` goes to dx. Put flags for Bazel after a second `--`:
+
+```sh
+bazel run @rules_dx//dx/launch:dx -- check //... -- --jobs=4
+```
+
 ## Usage
 
 ```text
@@ -83,6 +99,7 @@ Read [Scope defaults](scope-defaults.md) for details.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
 - When something stops Bazel during the build that `format`, `lint` and `typecheck` share, such as the [`DX_STOP_AT`](README.md) time, each of them still reports what the build finished and fails. The `test` or `coverage` phase does the same when its tests ran in that build, and names the tests that did not finish. Otherwise it is skipped.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
+- With `--apply`, dx removes each dependency that no source of your target imports. See [Targets you name yourself](generate.md#targets-you-name-yourself).
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
 - A check of `//...`, named or by default, ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
 - With `--coverage`, a `coverage` phase takes the place of the `test` phase and runs every test once. A test that cannot run under coverage still runs: one tagged `no-coverage` runs without it, and one tagged `dx-no-coverage-collector` runs and reports no lines. A `--test_tag_filters` line in a `.bazelrc` file does not apply to this phase. To leave tests out, pass the flag after `--`.

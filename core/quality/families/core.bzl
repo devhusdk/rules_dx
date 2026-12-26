@@ -86,9 +86,9 @@ _LINT_ATTRS = {
     "_taplo_lint_schema": attr.label(default = "//core/quality/schema:taplo_lint.schema.json", allow_single_file = True, doc = "The accept-all schema taplo lint validates against, so a #:schema directive is never fetched."),
 }
 
-asciidoc_carried_tools_aspect = carried_tools_aspect([Label("//asciidoc/private:defs.bzl")], TOOLS)
+asciidoc_carried_tools_aspect = carried_tools_aspect([Label("//asciidoc/private:library.bzl")], TOOLS)
 
-rst_carried_tools_aspect = carried_tools_aspect([Label("//rst/private:defs.bzl")], {}, helpers = ["rst2html"])
+rst_carried_tools_aspect = carried_tools_aspect([Label("//rst/private:library.bzl")], {}, helpers = ["rst2html"])
 
 SHARD_SPECS = {
     "real_asciidoctor_lint": {
@@ -209,6 +209,14 @@ ASCIIDOCTOR_MEMBER = _group_member("asciidoctor")
 BIOME_MEMBER = _group_member("biome")
 
 DOCSTRFMT_MEMBER = _group_member("docstrfmt")
+
+LINT_MEMBER = real_member(_CFG, ["real_lint"])
+
+LYCHEE_MEMBER = real_member(real_config(
+    tools = {"lychee": TOOLS["lychee"]},
+    shard_specs = {"real_lychee_lint": {"capability": "lint", "shard": "core", "suffix": ""}},
+    every_language = True,
+))
 
 SCHEMA_CHECK_MEMBER = real_member(_CFG, ["real_typecheck"])
 

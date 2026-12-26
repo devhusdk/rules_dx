@@ -5,17 +5,21 @@ load("//ansible:defs.bzl", "ansible_library")
 load("//api_spec:defs.bzl", "api_spec_library")
 load("//appimage:defs.bzl", "appimage_package")
 load("//apple:defs.bzl", "apple_ios_app_test")
+load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//astro:defs.bzl", "astro_build", "astro_doc_shard", "astro_library", "astro_test")
 load("//avro:defs.bzl", "avro_library")
 load("//bicep:defs.bzl", "bicep_library")
 load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_bench", "cc_binary", "cc_fuzz_test", "cc_library", "cc_objc_library", "cc_test")
+load("//cloudformation:defs.bzl", "cloudformation_library")
+load("//cmake:defs.bzl", "cmake_library")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "starlark_test")
 load("//csharp:defs.bzl", "csharp_bench", "csharp_binary", "csharp_fuzz_test", "csharp_library", "csharp_test")
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_test")
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
 load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_library", "dart_test")
+load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library", "flatbuffers_rust_library")
@@ -31,6 +35,7 @@ load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_library", "lua_test")
+load("//make:defs.bzl", "make_library")
 load("//mdx:defs.bzl", "mdx_build", "mdx_doc_shard", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
@@ -42,6 +47,7 @@ load("//python:defs.bzl", "python_bench", "python_binary", "python_fuzz_test", "
 load("//python:grpc.bzl", "python_grpc_library")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library", "qt_rust_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
+load("//rst:defs.bzl", "rst_library")
 load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
@@ -89,6 +95,7 @@ ENTRY_MACROS = {
     "api_spec_library": _wraps(api_spec_library, srcs = [":a.yaml"], refs = [":b.yaml"]),
     "appimage_package": _refuses(appimage_package, app_name = "a", binary = ":a", desktop = "a.desktop", icon = "a.svg", notice = ["NOTICE.txt"], version = "1.0"),
     "apple_ios_app_test": _refuses(apple_ios_app_test, app = ":a", device_type = "iPhone 16", os_version = "18.5", deps = [":a_tests"]),
+    "asciidoc_library": _wraps(asciidoc_library, srcs = [":a.adoc"], deps = [":b"]),
     "astro_build": _refuses(astro_build, srcs = ["a.astro"], config = "a.config.mjs", node_modules = "//:node_modules"),
     "astro_doc_shard": _refuses(astro_doc_shard, srcs = ["a.astro"], entry_points = ["a.astro"], node_modules = "//:node_modules", package = "a", tsconfig = "tsconfig.json"),
     "astro_library": _takes(astro_library, srcs = ["a.astro"]),
@@ -103,6 +110,8 @@ ENTRY_MACROS = {
     "cc_library": _takes(cc_library, srcs = ["a.cc"]),
     "cc_objc_library": _refuses(cc_objc_library, srcs = ["a.m"]),
     "cc_test": _takes(cc_test, srcs = ["a.cc"]),
+    "cloudformation_library": _wraps(cloudformation_library, srcs = [":a.yaml"], deps = [":b"]),
+    "cmake_library": _wraps(cmake_library, srcs = [":a.cmake"], deps = [":b"]),
     "csharp_bench": _takes(csharp_bench, srcs = ["A.cs"]),
     "csharp_binary": _takes(csharp_binary, srcs = ["A.cs"]),
     "csharp_fuzz_test": _takes(csharp_fuzz_test, srcs = ["A.cs"]),
@@ -122,6 +131,7 @@ ENTRY_MACROS = {
     "dart_binary": _takes(dart_binary, main = "a.dart"),
     "dart_library": _takes(dart_library, srcs = ["lib/a.dart"]),
     "dart_test": _takes(dart_test, main = "a.dart"),
+    "dockerfile_library": _wraps(dockerfile_library, srcs = [":Dockerfile"], deps = [":b"]),
     "elixir_app": _takes(elixir_app, srcs = ["lib/a.ex"]),
     "elixir_bench": _takes(elixir_bench, srcs = ["a.exs"]),
     "elixir_escript_archive": _takes(elixir_escript_archive, app = ":a", main_module = "A"),
@@ -192,6 +202,7 @@ ENTRY_MACROS = {
     "lua_binary": _takes(lua_binary, main = "a.lua"),
     "lua_library": _takes(lua_library, srcs = ["a.lua"]),
     "lua_test": _takes(lua_test, main = "a.lua"),
+    "make_library": _wraps(make_library, srcs = [":Makefile"], deps = [":b"]),
     "mdx_build": _refuses(mdx_build, srcs = ["a.mdx"], config = "a.config.mjs", node_modules = "//:node_modules"),
     "mdx_doc_shard": _refuses(mdx_doc_shard, srcs = ["a.mdx"], entry_points = ["a.mdx"], package = "a", tsconfig = "tsconfig.json"),
     "mdx_library": _takes(mdx_library, srcs = ["a.mdx"]),
@@ -233,6 +244,7 @@ ENTRY_MACROS = {
     "qt_rust_library": _refuses(qt_rust_library, srcs = ["a.rs"], bridges = ["b.rs"], crate_root = "a.rs", uri = "A.Rust"),
     "rego_library": _wraps(rego_library, srcs = [":a.rego"], data = [":a.json"]),
     "rego_test": _refuses(rego_test, srcs = ["a_test.rego"]),
+    "rst_library": _wraps(rst_library, srcs = [":a.rst"], deps = [":b"]),
     "ruby_bench": _takes(ruby_bench, srcs = ["a.rb"]),
     "ruby_binary": _takes(ruby_binary, srcs = ["a.rb"], main = "a.rb"),
     "ruby_library": _takes(ruby_library, srcs = ["a.rb"]),

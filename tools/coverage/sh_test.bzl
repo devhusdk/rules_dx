@@ -3,6 +3,7 @@
 load("@rules_shell//shell:sh_test.bzl", _sh_test = "sh_test")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_wrap_test")
+load(":checks.bzl", "SH_CHECKS")
 
 visibility(["//..."])
 
@@ -25,4 +26,4 @@ def _shell_data(data):
 
 def sh_test(name, srcs, visibility = None, **kwargs):
     """A rules_shell sh_test whose coverage the dx collector gathers, with the LLVM tools it needs."""
-    dx_wrap_test(name, _sh_test, _sh_forward_test, srcs, visibility = visibility, quality_srcs = srcs + _shell_data(kwargs.get("data")), upstream_env = True, **kwargs)
+    dx_wrap_test(name, _sh_test, _sh_forward_test, srcs, visibility = visibility, quality_srcs = srcs + _shell_data(kwargs.get("data")), upstream_env = True, checks = SH_CHECKS, **kwargs)

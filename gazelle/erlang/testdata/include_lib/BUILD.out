@@ -1,7 +1,7 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
-
 # gazelle:resolve erlang app:mapped @hex//mapped
 # gazelle:dx_ignore_import erlang app:unknown
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 starlark_library(
     name = "starlark_files",

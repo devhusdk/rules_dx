@@ -1,7 +1,7 @@
+# gazelle:resolve java javax.inject.Inject @maven//:javax_inject_javax_inject
+
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_library")
-
-# gazelle:resolve java javax.inject.Inject @maven//:javax_inject_javax_inject
 
 java_library(
     name = "demo",

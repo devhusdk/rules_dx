@@ -10,6 +10,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
     "//core:wrapper.bzl",
+    "dx_declare_checked",
     "dx_forward_data_attr",
     "dx_forwarded_runtime_providers",
     "dx_lcov_merger_attr",
@@ -30,6 +31,7 @@ load(
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
+load(":checks.bzl", "QT_CHECKS")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
@@ -356,8 +358,10 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         visibility = ["//visibility:private"],
         **dx_without_platform_kwargs(kwargs),
     )
-    _qt_library_forward(
+    dx_declare_checked(
+        _qt_library_forward,
         name = name,
+        checks = QT_CHECKS,
         srcs = srcs if owned else [],
         hdrs = hdrs if owned else [],
         moc_hdrs = moc_hdrs if owned else [],
@@ -482,6 +486,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
             "platforms": platforms,
         },
         quality_srcs = srcs,
+        checks = QT_CHECKS,
         **kwargs,
     )
 

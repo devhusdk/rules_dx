@@ -1,8 +1,8 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
-
 # gazelle:resolve kotlin kotlin.reflect.full.memberProperties @com_github_jetbrains_kotlin//:kotlin-reflect
 # gazelle:resolve kotlin kotlinx.coroutines.runBlocking @com_github_jetbrains_kotlin//:kotlinx-coroutines-core-jvm
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 
 kotlin_library(
     name = "app",

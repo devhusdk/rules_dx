@@ -125,6 +125,7 @@ func NewLanguage() language.Language {
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 			return generateRules(args, kinds, l.files, rep)
 		},
+		Resolve: l.Resolve,
 	})
 	return l
 }
@@ -175,6 +176,7 @@ func (l *protoLang) keepUnreadOptionDeps(c *config.Config, r *rule.Rule, from la
 }
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	defer common.UnmapKinds(c, f, kinds)()
 	if r.Kind() == rustKind {
 		return rustImports(r, f)
 	}
@@ -262,7 +264,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, f
 			file := Parse(content)
 			return common.ParsedSource{Imports: file.Imports, Facts: file}
 		},
-		Parsed: parsed,
+		Mentions: func(content []byte) []string { return Parse(content).OptionImports },
+		Parsed:   parsed,
 		MakeRule: func(name string, srcs []string, _ []string) *rule.Rule {
 			if !strings.HasSuffix(name, suffix) {
 				name += suffix

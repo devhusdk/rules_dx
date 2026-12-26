@@ -46,6 +46,7 @@ pub(crate) const SELENE_STD_STAGED: &str = "dx-selene/lua54.yml";
 const SELENE_STD_FILE: &str = "lua54.yml";
 
 pub(super) struct FsharplintInputs {
+    pub assembly: String,
     pub compile: Vec<PathBuf>,
     pub defines: Vec<String>,
     pub langversion: String,
@@ -196,7 +197,13 @@ impl RealBackend {
             .iter()
             .map(|rel| scratch.root().join(rel))
             .collect();
+        let assembly = doc
+            .get("assembly")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| execution(tool_id, "fsharplint context: missing assembly".to_owned()))?
+            .to_owned();
         Ok(FsharplintInputs {
+            assembly,
             compile,
             defines: strings("defines")?,
             langversion: doc

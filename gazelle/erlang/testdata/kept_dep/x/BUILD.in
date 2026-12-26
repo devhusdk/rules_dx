@@ -1,0 +1,8 @@
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+
+erlang_app(
+    name = "x",
+    srcs = ["src/x.erl"],
+    data = ["//demo:demo_test"],
+    visibility = ["//visibility:public"],
+)

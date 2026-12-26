@@ -1,7 +1,7 @@
+# gazelle:dx_module_srcs true
+
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# gazelle:dx_module_srcs true
 
 starlark_library(
     name = "starlark_files",

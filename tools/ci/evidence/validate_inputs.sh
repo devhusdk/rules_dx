@@ -22,7 +22,7 @@ one_of() {
 }
 
 task="${DX_TASK-}"
-one_of task "${task}" test build coverage build_scripts check check_list
+one_of task "${task}" test build coverage build_scripts check check_list check_scale_10000 check_scale_50000 check_scale_go check_scale_mixed
 
 scope=
 if [[ "${task}" == check && "${DX_SCOPE-}" == "--coverage --no-coverage-min //..." ]]; then
@@ -41,7 +41,12 @@ if [[ "${task}" == check_list ]]; then
     [[ "${pattern}" == //*/... && "${pattern}" != *:* || "${scope}" == //... ]] \
       || reject "check_list records whole directories, not '${pattern}'; write patterns such as //pkg/..., or //... alone"
   done
-  [[ -z "${DX_FLAGS-}" ]] || reject "check_list takes no flags, got '${DX_FLAGS}'"
+fi
+if [[ "${task}" == check_scale_* ]]; then
+  [[ "${scope}" == //... ]] || reject "${task} measures a generated workspace, so scope must be //..., got '${scope}'"
+fi
+if [[ "${task}" == check_list || "${task}" == check_scale_* ]]; then
+  [[ -z "${DX_FLAGS-}" ]] || reject "${task} takes no flags, got '${DX_FLAGS}'"
 fi
 
 [[ "${DX_PLATFORMS-}" =~ ${json_names} ]] \
@@ -56,6 +61,8 @@ for platform in ${DX_PLATFORMS//[^a-z0-9_]/ }; do
   [[ " ${platforms} " != *" ${platform} "* ]] || reject "platforms lists '${platform}' twice; list each platform once"
   platforms="${platforms:+${platforms} }${platform}"
 done
+[[ "${task}" != check_scale_* || "${platforms}" == linux_x86_64 ]] \
+  || reject "${task} runs on linux_x86_64 only, got '${platforms}'"
 
 [[ -z "${DX_DISPLAYS-}" ]] || one_of displays "${DX_DISPLAYS}" xcb wayland xcb,wayland wayland,xcb
 

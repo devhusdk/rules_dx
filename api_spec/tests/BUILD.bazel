@@ -5,6 +5,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//go:defs.bzl", "go_library")
 load("//python:defs.bzl", "python_test")
@@ -293,6 +294,19 @@ path_mapped_actions_test(
     mnemonics = ["OpenapiRustClient"],
     target_compatible_with = _NEEDS_PROGENITOR,
     target_under_test = ":petstore_rs",
+)
+
+check_results_tests(
+    name = "checks",
+    families = {
+        "format": [],
+        "lint": [
+            "redocly",
+            "text",
+        ],
+        "typecheck": ["core"],
+    },
+    owner = "spec",
 )
 
 real_source_target(

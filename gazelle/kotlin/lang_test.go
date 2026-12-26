@@ -90,7 +90,8 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	existing := rule.EmptyFile("BUILD.bazel", "")
 	bin := rule.NewRule("kotlin_binary", "cli")
 	bin.SetAttr("srcs", []string{"Main.kt"})
-	existing.Rules = append(existing.Rules, bin)
+	bin.Insert(existing)
+	existing.Sync()
 	result := NewLanguage().GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),

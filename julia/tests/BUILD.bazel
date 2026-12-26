@@ -1,5 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@rules_julia//julia:julia_sysimage.bzl", "julia_sysimage")
 load("@rules_julia//julia/pkg/private:pkg.bzl", "artifact_selects")
 load("//core:pins_data.bzl", "ARCHIVES")
@@ -166,8 +167,8 @@ starlark_test(
                 platform: source_exec_compatible_with(
                     platform,
                     {
-                        "julia_codegen": ["linux_x86_64"],
-                        "julia_internal": ["linux_x86_64"],
+                        "julia_codegen": ["linux_aarch64"],
+                        "julia_internal": ["linux_aarch64"],
                     },
                     _SOURCE_EXEC,
                 )
@@ -177,8 +178,8 @@ starlark_test(
                 ]
             },
             {
-                "linux_arm64": ["@platforms//os:linux"],
-                "linux_x86_64": [],
+                "linux_arm64": [],
+                "linux_x86_64": ["@platforms//os:linux"],
             },
         ),
         expect_equal(
@@ -270,7 +271,11 @@ rust_test(
 
 julia_runtime_choice_tests(
     name = "runtime_choice_tests",
-    downloaded = [platform for platform in SOURCE_PLATFORMS if not SOURCE_EXEC_COMPATIBLE_WITH[platform]],
+    downloaded = [
+        platform
+        for platform in SOURCE_PLATFORMS
+        if platform in PREBUILT["julia_codegen"]["sha256"] and platform in PREBUILT["julia_internal"]["sha256"]
+    ],
 )
 
 resolved_source_julia_toolchain(

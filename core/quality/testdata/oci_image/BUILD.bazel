@@ -11,7 +11,6 @@ package(
 exports_files(
     [
         "BUILD.bazel",
-        "layout.bzl",
     ],
     visibility = ["//core/quality/testdata:__pkg__"],
 )

@@ -1,4 +1,4 @@
-"""Suite tests that do not pass yet: one `<lang> <test> <platform|*> #<issue>` line each. A line of `identical_test` goes on with the differences it expects, in the form of the attribute `expected` of `rebuilt_identical_test`, and may end with `intermittent <difference>... because <reason>` for those that only some runs show."""
+"""Known differences of `identical_test`: one `<lang> identical_test <platform|*> #<issue> <difference>...` line per language and platform. No other suite test may be pending. The differences are in the form of the attribute `expected` of `rebuilt_identical_test`, and may end with `intermittent <difference>... because <reason>` for those that only some runs show."""
 
 visibility("private")
 
@@ -29,7 +29,6 @@ flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test windows_arm64 #19942 CppCompile:.d CppCompile:cc_roundtrip_test.obj CppLink:cc_roundtrip_test_upstream.exe ExecutableSymlink:cc_roundtrip_test.exe Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test windows_x86_64 #19942 CppCompile:.d CppCompile:cc_roundtrip_test.obj CppLink:cc_roundtrip_test_upstream.exe ExecutableSymlink:cc_roundtrip_test.exe Javac:.jdeps Turbine:.jdeps
-fortran cross_test * #20156
 fortran identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello FortranArchive:libgreet_upstream.a FortranArchive:libhello_upstream_fortran.a FortranCompile:greet_f90.o FortranCompile:hello_f90.o
 haskell identical_test windows_x86_64 #19942 ExecutableSymlink:conformance/hello.exe HaskellLinkBinary:hello_upstream.exe
 java identical_test linux_arm64 #19942 Javac:hello_upstream.jdeps

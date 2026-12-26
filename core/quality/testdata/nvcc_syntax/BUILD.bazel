@@ -63,6 +63,19 @@ cuda_library(
 )
 
 cuda_library(
+    name = "c_header",
+    srcs = ["clean.cu"],
+    hdrs = [
+        "clean.cuh",
+        "plain.h",
+    ],
+    copts = ["-DCLEAN_OFFSET=1"],
+    gpu_archs = ["sm_89"],
+    visibility = ["//core/quality/tests:__pkg__"],
+    deps = [":dep"],
+)
+
+cuda_library(
     name = "testonly",
     testonly = True,
     srcs = ["clean.cu"],

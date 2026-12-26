@@ -230,6 +230,18 @@ func mayNameSource(args language.GenerateArgs, expr build.Expr) bool {
 		slices.ContainsFunc(Addends(expr), func(part build.Expr) bool { _, dict := part.(*build.DictExpr); return dict })
 }
 
+func JoinSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, joined []string) {
+	from := label.New(args.Config.RepoName, args.Rel, r.Name())
+	entries := NewEntries(args, kinds)
+	gone := make(map[label.Label]bool)
+	for _, src := range LocalSources(args.File, ExistingRule(args.File, r.Kind(), r.Name()), "srcs") {
+		if entries.Gone(src) {
+			gone[CanonicalLabel(from, src)] = true
+		}
+	}
+	r.SetAttr("srcs", KeepListedExcept(from, args.File, "srcs", rule.ExprFromValue(joined), gone))
+}
+
 type SourceNames struct {
 	Declares, Imports, Mentioned []string
 	Partial                      bool
@@ -267,6 +279,7 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 			}
 		}
 		var raw, names []string
+		origins := make(map[string][]ImportOrigin)
 		for _, file := range files {
 			known := spec.IsSource(file.Name) || spec.IsHeader != nil && spec.IsHeader(file.Name) ||
 				spec.Tests != nil && spec.Tests.IsSource(file.Name)
@@ -277,6 +290,9 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 			parsed := spec.parseSource(file.Content, false)
 			out.Partial = out.Partial || parsed.PackageErr != nil
 			raw = append(raw, parsed.Imports...)
+			for name, more := range parsed.Origins {
+				origins[name] = MergeOrigins(origins[name], more...)
+			}
 			if spec.Siblings != nil {
 				for sibling, id := range spec.Siblings(file.Content) {
 					out.Mentioned = append(out.Mentioned, id)
@@ -295,11 +311,11 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 			return slices.ContainsFunc(files, func(file SourceFile) bool { return name == file.Name || name == path.Join(args.Rel, file.Name) })
 		})
 		if test {
-			out.Imports = spec.wrap(names, spec.unresolvedImports(args, raw, spec.Tests.IsImplicit))
+			out.Imports = spec.wrap(names, spec.unresolvedImports(args, raw, spec.Tests.IsImplicit), origins)
 			return out
 		}
 		imports, _ := spec.libraryImports(args, raw)
-		out.Imports = spec.wrap(names, imports)
+		out.Imports = spec.wrap(names, imports, origins)
 		return out
 	}}
 }

@@ -299,6 +299,116 @@ func TestGenerateSkipsExcludedCrateRoots(t *testing.T) {
 	}
 }
 
+func TestGenerateNamesTheCargoTargetsItLeavesOut(t *testing.T) {
+	const manifest = "[package]\nname = \"demo\"\n[features]\nhttp = []\n[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n[[example]]\nname = \"fetch\"\nrequired-features = [\"http\"]\n"
+	const fetch = `rust_binary(name = "fetch", srcs = ["examples/fetch.rs"], crate_features = ["http"])` + "\n"
+	const shared = `rust_shared_library(name = "demo_shared", srcs = ["src/lib.rs"])` + "\n"
+	for _, tc := range []struct {
+		name, build string
+		want        []string
+	}{
+		{"no targets by hand", "", []string{"demo/examples/fetch.rs", "demo/src/lib.rs"}},
+		{"an example by hand", fetch, []string{"demo/src/lib.rs"}},
+		{"a shared library by hand", shared, []string{"demo/examples/fetch.rs"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "demo", map[string]string{
+				"demo/Cargo.toml":        manifest,
+				"demo/src/lib.rs":        "",
+				"demo/examples/fetch.rs": "fn main() {}\n",
+			}, []string{"Cargo.toml"})
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			args.Config.Exts = map[string]any{}
+			common.TakeSkippedFiles()
+			l := &rustLang{}
+			l.Configure(args.Config, args.Rel, file)
+			l.GenerateRules(withSubdirs(args))
+			var got []string
+			for _, notice := range common.TakeSkippedFiles() {
+				got = append(got, notice.Path)
+			}
+			if len(l.errors) != 0 || !slices.Equal(got, tc.want) {
+				t.Errorf("left out %v, want %v (errors %v)", got, tc.want, l.errors)
+			}
+		})
+	}
+}
+
+func TestTargetsOutsideTheManifestAcrossRuns(t *testing.T) {
+	const manifest = "[package]\nname = \"tok\"\n[features]\nhttp = []\n"
+	const cli = manifest + "[[bin]]\nname = \"cli\"\npath = \"src/cli.rs\"\n"
+	const gated = cli + "required-features = [\"http\"]\n"
+	const cdylib = manifest + "[lib]\ncrate-type = [\"cdylib\"]\n"
+	const both = manifest + "[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n"
+	const shared = `rust_shared_library(name = "tok_shared", srcs = ["src/lib.rs"])` + "\n"
+	files := map[string]string{"src/lib.rs": "pub fn tok() {}\n", "src/cli.rs": "mod args;\nfn main() {}\n#[test]\nfn runs() {}\n", "src/args.rs": ""}
+	for _, tc := range []struct {
+		name, build, before, after string
+		add                        string
+		want                       map[string]string
+		notices                    []string
+	}{
+		{
+			name: "a shared library by hand", before: both, after: both, add: shared,
+			want: map[string]string{"tok": "rust_library", "tok_shared": "rust_shared_library"},
+		},
+		{
+			name: "a shared library by hand and its test", before: both, after: both,
+			add:  shared + `rust_test(name = "tok_shared_test", crate = ":tok_shared")` + "\n",
+			want: map[string]string{"tok": "rust_library", "tok_shared": "rust_shared_library", "tok_shared_test": "rust_test"},
+		},
+		{
+			name: "a static library nobody asks for", before: both, after: both,
+			add:     `rust_static_library(name = "tok_static", srcs = ["src/lib.rs"])` + "\n",
+			want:    map[string]string{"tok": "rust_library", "tok_static": ""},
+			notices: []string{"src/lib.rs"},
+		},
+		{
+			name: "a shared library that dx wrote", before: cdylib, after: both,
+			want:    map[string]string{"tok": "rust_library"},
+			notices: []string{"src/lib.rs"},
+		},
+		{
+			name: "a binary that dx wrote", before: cli, after: gated,
+			want:    map[string]string{"tok": "rust_library", "cli": "", "cli_test": ""},
+			notices: []string{"src/cli.rs"},
+		},
+		{
+			name: "a binary by hand", before: gated, after: gated,
+			add:  `rust_binary(name = "cli", srcs = ["src/args.rs", "src/cli.rs"], crate_root = "src/cli.rs", crate_features = ["http"])` + "\n",
+			want: map[string]string{"cli": "rust_binary", "cli.crate_features": `["http"]`},
+		},
+		{
+			name: "a binary by hand under its own name", before: gated, after: gated,
+			add:  `rust_binary(name = "tool", srcs = ["src/args.rs", "src/cli.rs"], crate_root = "src/cli.rs")` + "\n",
+			want: map[string]string{"tool": "rust_binary"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			write := maps.Clone(files)
+			write["Cargo.toml"] = tc.before
+			newLanguage := func() language.Language { return NewLanguage() }
+			build := string(fixture.Rerun(t, newLanguage, "", fixture.Step{Write: write}).Format())
+			write["Cargo.toml"] = tc.after
+			common.TakeSkippedFiles()
+			fixture.Rerun(t, newLanguage, build+tc.add, fixture.Step{Write: write, Want: tc.want}, fixture.Step{Want: tc.want})
+			var got []string
+			for _, notice := range common.TakeSkippedFiles() {
+				if name := strings.TrimPrefix(notice.Path, "pkg/demo/"); !slices.Contains(got, name) {
+					got = append(got, name)
+				}
+			}
+			if !slices.Equal(got, tc.notices) {
+				t.Errorf("left out %v, want %v", got, tc.notices)
+			}
+		})
+	}
+}
+
 func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 	const library = `rust_library(name = "demo", srcs = ["src/lib.rs"])` + "\n"
 	const shared = `srcs = ["src/bin/demo.rs", "src/bin/shared/mod.rs"], crate_root = "src/bin/demo.rs")`
@@ -331,6 +441,12 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 			name:     "an excluded binary that needs features",
 			manifest: "[[bin]]\nname = \"slow\"\nrequired-features = [\"slow\"]\n",
 			build:    "# gazelle:exclude src/bin/slow.rs\n",
+			files:    []string{"src/bin/slow.rs", "src/lib.rs"},
+			want:     map[string]string{"demo": "src/lib.rs"},
+		},
+		{
+			name:     "a binary that needs features beside a library of its name",
+			manifest: "[features]\nslow = []\n[[bin]]\nname = \"demo\"\npath = \"src/bin/slow.rs\"\nrequired-features = [\"slow\"]\n",
 			files:    []string{"src/bin/slow.rs", "src/lib.rs"},
 			want:     map[string]string{"demo": "src/lib.rs"},
 		},
@@ -1909,10 +2025,17 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 		t.Errorf("stale aliases loads = %v, want none", got)
 	}
 
-	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"renamed-app\"\nedition = \"2024\"\n")
-	l, result = generate("", nil)
-	if len(result.Gen) != 0 || len(l.errors) != 1 || l.errors[0].Message != "rust: //: loading crates needs an existing BUILD.bazel; create an empty one" {
-		t.Errorf("nil file: gen = %d, errors = %+v", len(result.Gen), l.errors)
+	l, result = generate("[package]\nname = \"app\"\nedition = \"2024\"\n[dependencies]\nser = { package = \"serde\", version = \"1\" }\n", nil)
+	if len(l.errors) != 0 || len(result.Gen) == 0 {
+		t.Fatalf("no BUILD file: gen = %d, errors = %v", len(result.Gen), l.errors)
+	}
+	created := rule.EmptyFile("BUILD.bazel", "")
+	for _, r := range result.Gen {
+		r.Insert(created)
+		l.Imports(config.New(), r, created)
+	}
+	if got := symbols(created); !maps.Equal(got, map[string]string{"@hub//app:data.bzl": "aliases,all_crate_deps"}) {
+		t.Errorf("loads of a new BUILD file = %v", got)
 	}
 }
 

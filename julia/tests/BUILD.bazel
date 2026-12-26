@@ -9,7 +9,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "fake_file", "starlark_test")
 load("//julia:defs.bzl", "julia_binary", "julia_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
-load("//julia/private/quality:julia.bzl", "jet_project_line", "jet_source_line")
+load("//julia/private/quality:julia.bzl", "jet_package_line", "jet_source_line")
 load("//julia/private/runtime:defs.bzl", "SOURCE_COMPATIBLE_WITH", "SOURCE_EXEC_COMPATIBLE_WITH", "SOURCE_PLATFORMS", "source_exec_compatible_with")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -85,32 +85,67 @@ starlark_test(
         ),
         expect_equal(
             "a package Project.toml in the runfiles stages",
-            jet_project_line(fake_file(
-                basename = "Project.toml",
-                is_directory = False,
-                path = "pkg/Project.toml",
-                short_path = "pkg/Project.toml",
-            )),
+            jet_package_line(
+                fake_file(
+                    basename = "Project.toml",
+                    is_directory = False,
+                    path = "pkg/Project.toml",
+                    short_path = "pkg/Project.toml",
+                ),
+                ["art+"],
+            ),
             "dx-jet/rf/_main/pkg/Project.toml\tpkg/Project.toml",
         ),
         expect_equal(
             "a stdlib Project.toml of the toolchain is not staged",
-            jet_project_line(fake_file(
-                basename = "Project.toml",
-                is_directory = False,
-                path = "external/julia+/share/julia/stdlib/Test/Project.toml",
-                short_path = "../julia+/share/julia/stdlib/Test/Project.toml",
-            )),
+            jet_package_line(
+                fake_file(
+                    basename = "Project.toml",
+                    is_directory = False,
+                    path = "external/julia+/share/julia/stdlib/Test/Project.toml",
+                    short_path = "../julia+/share/julia/stdlib/Test/Project.toml",
+                ),
+                ["art+"],
+            ),
             None,
         ),
         expect_equal(
+            "a package Artifacts.toml in the runfiles stages",
+            jet_package_line(
+                fake_file(
+                    basename = "Artifacts.toml",
+                    is_directory = False,
+                    path = "external/dep+/Artifacts.toml",
+                    short_path = "../dep+/Artifacts.toml",
+                ),
+                ["art+"],
+            ),
+            "dx-jet/rf/dep+/Artifacts.toml\texternal/dep+/Artifacts.toml",
+        ),
+        expect_equal(
+            "a file of an artifact depot stages",
+            jet_package_line(
+                fake_file(
+                    basename = "libz.so",
+                    is_directory = False,
+                    path = "external/art+/artifacts/ab12/lib/libz.so",
+                    short_path = "../art+/artifacts/ab12/lib/libz.so",
+                ),
+                ["art+"],
+            ),
+            "dx-jet/rf/art+/artifacts/ab12/lib/libz.so\texternal/art+/artifacts/ab12/lib/libz.so",
+        ),
+        expect_equal(
             "another runfile is not staged",
-            jet_project_line(fake_file(
-                basename = "data.txt",
-                is_directory = False,
-                path = "pkg/data.txt",
-                short_path = "pkg/data.txt",
-            )),
+            jet_package_line(
+                fake_file(
+                    basename = "data.txt",
+                    is_directory = False,
+                    path = "pkg/data.txt",
+                    short_path = "pkg/data.txt",
+                ),
+                ["art+"],
+            ),
             None,
         ),
     ],

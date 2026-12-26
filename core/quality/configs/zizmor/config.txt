@@ -1,1 +1,2 @@
 pedantic
+self-repository

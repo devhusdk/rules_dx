@@ -10,7 +10,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{CleanReport, Convergence, EXECROOT, Plan, Runfiles, SCRATCH};
 use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
 
@@ -126,20 +126,43 @@ fn deadnix_plans_the_flags_its_bound_config_names() {
     );
 }
 
-fn zizmor_persona(config: &str) -> String {
+fn zizmor_plan(config: &str) -> Plan {
     let (_dir, root, request) = tool_request(&ZIZMOR, "lint", "name: ci\n");
     bind_config(&root, &request, ZIZMOR.id);
     fs::write(root.join("bound.cfg"), config).unwrap();
-    let (_plan, planned) = planned_from(&root, &request);
-    let argv = check_argv(&planned);
-    let flag = argv.iter().position(|arg| arg == "--persona").unwrap();
-    argv[flag + 1].clone()
+    planned_from(&root, &request).1
+}
+
+fn zizmor_argument(planned: &Plan, flag: &str) -> String {
+    let argv = check_argv(planned);
+    let at = argv.iter().position(|arg| arg == flag).unwrap();
+    argv[at + 1].clone()
 }
 
 #[test]
 fn zizmor_plans_the_persona_its_bound_config_names() {
-    assert_eq!(zizmor_persona("regular\n"), "regular");
-    assert_eq!(zizmor_persona("auditor\n"), "auditor");
+    for persona in ["regular", "auditor"] {
+        let planned = zizmor_plan(&format!("{persona}\n"));
+        assert_eq!(zizmor_argument(&planned, "--persona"), persona);
+    }
+}
+
+#[test]
+fn zizmor_turns_off_the_rules_its_bound_config_names_after_the_persona() {
+    for (config, want) in [
+        ("regular\n", json!({"rules": {}})),
+        (
+            "regular\nartipacked\nunpinned-uses\n",
+            json!({"rules": {"artipacked": {"disable": true}, "unpinned-uses": {"disable": true}}}),
+        ),
+    ] {
+        let planned = zizmor_plan(config);
+        let [(path, text)] = planned.stages[0].checks[0].command.make_files.as_slice() else {
+            panic!("one written config");
+        };
+        assert_eq!(*path, zizmor_argument(&planned, "--config"));
+        assert_eq!(serde_json::from_str::<Value>(text).unwrap(), want);
+    }
 }
 
 #[test]

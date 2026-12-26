@@ -38,13 +38,7 @@ const REGAL_LINT_PREFIX: &[&str] = &[
 
 const ACTIONLINT_PREFIX: &[&str] = &["-no-color", "-format", "{{json .}}", "--"];
 
-const ZIZMOR_PREFIX: &[&str] = &[
-    "--format",
-    "json",
-    "--offline",
-    "--no-progress",
-    "--no-config",
-];
+const ZIZMOR_PREFIX: &[&str] = &["--format", "json", "--offline", "--no-progress", "--config"];
 
 const HADOLINT_TAIL: &[&str] = &["--no-color", "-f", "json", "--"];
 
@@ -341,9 +335,10 @@ pub fn actionlint_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, ACTIONLINT_PREFIX, files, "")
 }
 
-pub fn zizmor_check(binary: &Path, files: &[&Path], persona: &str) -> Invocation {
+pub fn zizmor_check(binary: &Path, files: &[&Path], config: &Path, persona: &str) -> Invocation {
     let mut head = vec![binary.as_os_str().to_owned()];
     head.extend(ZIZMOR_PREFIX.iter().map(OsString::from));
+    head.push(config.as_os_str().to_owned());
     head.push(OsString::from("--persona"));
     head.push(OsString::from(persona));
     head.push(OsString::from("--"));

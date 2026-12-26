@@ -109,7 +109,7 @@ ROWS = [
     {"name": "perl", "section": "languages", "title": LANGS["perl"]["title"]},
     {"name": "php", "section": "languages", "title": LANGS["php"]["title"]},
     {"name": "powershell", "section": "languages", "title": LANGS["powershell"]["title"]},
-    {"name": "protobuf", "section": "languages", "title": "Protobuf"},
+    {"name": "protobuf", "section": "languages", "title": LANGS["protobuf"]["title"]},
     {
         "name": "python",
         "section": "languages",

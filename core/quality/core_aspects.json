@@ -694,23 +694,6 @@
     },
     {
       "bzl": "core/quality:families/core.bzl",
-      "family": "protobuf",
-      "classes": [
-        "protobuf"
-      ],
-      "defaults": {
-        "format": [
-          "buf"
-        ],
-        "lint": [
-          "buf",
-          "typos"
-        ],
-        "typecheck": []
-      }
-    },
-    {
-      "bzl": "core/quality:families/core.bzl",
       "family": "rst",
       "classes": [
         "rst"

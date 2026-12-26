@@ -1,13 +1,13 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:prost_crate.bzl", "prost_crate")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
-proto_library(
+protobuf_library(
     name = "marker_proto",
     srcs = ["dx/env/v1/marker.proto"],
     strip_import_prefix = "/core/env/private/proto",
@@ -18,7 +18,7 @@ rust_prost_library(
     proto = ":marker_proto",
 )
 
-proto_library(
+protobuf_library(
     name = "plan_proto",
     srcs = ["dx/env/plan/v1/plan.proto"],
     strip_import_prefix = "/core/env/private/proto",

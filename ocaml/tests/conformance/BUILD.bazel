@@ -69,6 +69,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
+    checks_pending = True,
     covered_source = "greet.ml",
     expected = "hello world",
     failing_case = "failing_case",

@@ -1,10 +1,10 @@
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//csharp:proto.bzl", "csharp_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_go//proto:def.bzl", "go_proto_library")
 
 # gazelle:resolve protobuf a/a.proto @//a:a2_proto
 
-proto_library(
+protobuf_library(
     name = "main_repo_proto",
     srcs = ["main_repo.proto"],
     strip_import_prefix = "/",

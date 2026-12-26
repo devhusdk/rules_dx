@@ -1152,13 +1152,13 @@ dx.settings(
         "//core/modules:update_all",
     ],
 )
+dx.tools(language = "api_spec")
 dx.tools(language = "jupyter")
 dx.tools(
     language = "markdown",
     lint = ["+vale"],
 )
 dx.tools(language = "oci_image")
-dx.tools(language = "protobuf")
 dx.tools(
     format = ["taplo"],
     language = "toml",

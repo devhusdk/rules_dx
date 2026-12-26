@@ -1,5 +1,4 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//ansible:defs.bzl", "ansible_library")
 load("//api_spec:defs.bzl", "api_spec_library")
@@ -18,6 +17,7 @@ load("//javascript:defs.bzl", "javascript_library")
 load("//kubernetes:defs.bzl", "kubernetes_library", "kubernetes_schemas")
 load("//lua:defs.bzl", "lua_library")
 load("//make:defs.bzl", "make_library")
+load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_library")
 load("//rego:defs.bzl", "rego_library")
 load("//rst:defs.bzl", "rst_library")
@@ -935,7 +935,7 @@ quality_family(
     typecheck = ["buf"],
 )
 
-proto_library(
+protobuf_library(
     name = "clean_protobuf",
     srcs = ["protobuf_module/fixtures/v1/greet.proto"],
     strip_import_prefix = "protobuf_module",

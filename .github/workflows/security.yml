@@ -1,20 +1,16 @@
+---
 name: security
-
 on:
   workflow_dispatch: {}
-
 permissions:
   contents: read
-
 concurrency:
   group: security
   cancel-in-progress: false
-
 env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
-
 jobs:
   audit:
     name: audit (vulnerabilities, secrets and licenses)
@@ -26,7 +22,7 @@ jobs:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel

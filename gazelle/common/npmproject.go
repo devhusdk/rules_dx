@@ -3,6 +3,7 @@ package common
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path"
 	"path/filepath"
 
@@ -25,7 +26,7 @@ func NpmMissingHint(c *config.Config, pkg, name string) string {
 	if owner == "" {
 		owner = npmManifestFile
 	}
-	return "add \"" + NpmPackageName(name) + "\" to " + owner + " dependencies"
+	return tsPathsFor(c).missingHint() + "add \"" + NpmPackageName(name) + "\" to " + owner + " dependencies"
 }
 
 type packageJSON struct {
@@ -158,8 +159,18 @@ func TSConfigParents(c *config.Config, rel string) ([]string, error) {
 		if !ok {
 			continue
 		}
-		abs, ok := existingConfigFile(base)
+		abs, ok, readErr := existingConfigFile(base)
+		if readErr != nil {
+			return nil, fmt.Errorf("extends %q: %w", ext, readErr)
+		}
 		if !ok {
+			continue
+		}
+		ignored, ignoreErr := gitIgnoredConfig(c, abs)
+		if ignoreErr != nil {
+			return nil, ignoreErr
+		}
+		if ignored {
 			continue
 		}
 		file, ok := workspaceRel(repoRoot, abs)

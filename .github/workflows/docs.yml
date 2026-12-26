@@ -1,5 +1,5 @@
+---
 name: docs
-
 on:
   push:
     branches: [main]
@@ -16,17 +16,15 @@ on:
       - "cli/plan/src/**"
       - ".github/workflows/docs.yml"
       - ".github/workflows/reusable-docs.yml"
-
 permissions:
   contents: read
-
 jobs:
   docs:
     uses: ./.github/workflows/reusable-docs.yml
     permissions:
       contents: read
-      pages: write
-      id-token: write
+      pages: write  # Why: the called workflow deploys the site.
+      id-token: write  # Why: GitHub Pages checks who deploys.
     with:
       docs_scope: ""
       site: "//tools/docs/site:user_site"

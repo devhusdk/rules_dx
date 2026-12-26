@@ -1,5 +1,5 @@
 load("@dx_npm_tools//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "json_library", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -41,4 +41,9 @@ module_srcs(
 yaml_library(
     name = "yaml_files",
     srcs = ["pnpm-workspace.yaml"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["package.json"],
 )

@@ -79,7 +79,7 @@ def _slice_checks(data):
         read = json.decode(files["pins.json"])["tools"]
         checks += [
             expect_equal(tool + " upstream pins", read[tool], pins),
-            expect_equal(tool + " upstream lock", json.decode(files["lock.json"])[tool], data["dx_quality_tools"][tool]),
+            expect_equal(tool + " upstream lock", json.decode(files["tools.lock.json"])[tool], data["dx_quality_tools"][tool]),
             expect_equal(tool + " upstream tools", sorted(read), CHECKED_TOGETHER if tool in CHECKED_TOGETHER else [tool]),
         ]
     return checks

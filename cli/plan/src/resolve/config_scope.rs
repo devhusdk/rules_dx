@@ -10,7 +10,7 @@ use super::classify::normalize_rel;
 use super::exclude::covered;
 use super::inert::{Inert, RuleFacts, query_inert};
 use super::packages::PackageCache;
-use super::placed::{Holder, Holders};
+use super::placed::{Holder, Holders, Placed};
 use super::query::run_partial_query_file;
 use super::rule_graph::{is_rules_dx_root, packages_expression};
 use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
@@ -95,7 +95,7 @@ pub struct Widened {
     pub checks: Checks,
     pub inert: Inert,
     pub owned_files: Option<Vec<String>>,
-    pub placed: Option<BTreeSet<String>>,
+    pub placed: Option<Placed>,
     pub rule_kinds: Option<BTreeSet<String>>,
     pub scopes: Vec<String>,
 }
@@ -141,7 +141,7 @@ fn merge(known: &mut Option<BTreeSet<String>>, more: Option<&BTreeSet<String>>) 
 #[derive(Debug)]
 struct Group {
     inert: Inert,
-    placed: BTreeSet<String>,
+    placed: Placed,
     scoped: Scoped,
 }
 
@@ -181,7 +181,7 @@ impl ScopedSources {
                 checks,
                 inert,
                 owned_files: None,
-                placed,
+                placed: Some(placed),
                 rule_kinds: None,
                 scopes: scopes.to_vec(),
             });
@@ -224,7 +224,7 @@ impl ScopedSources {
             widened.add(&found.scoped(|_| true));
             if !unknown.is_empty() {
                 inert.clone_from(&found.inert);
-                placed.clone_from(&found.placed);
+                placed = Some(found.placed.clone());
             }
             self.record(&unknown, &missing, found);
         }
@@ -248,12 +248,10 @@ impl ScopedSources {
         if !found.resolved {
             return;
         }
-        if !patterns.is_empty()
-            && let Some(placed) = &found.placed
-        {
+        if !patterns.is_empty() && found.placed.complete {
             let group = Group {
                 inert: found.inert.clone(),
-                placed: placed.clone(),
+                placed: found.placed.clone(),
                 scoped: found
                     .scoped(|name| !labels.contains(name) || found.is_listed(patterns, name)),
             };
@@ -286,7 +284,7 @@ struct Found {
     files: BTreeSet<String>,
     inert: Inert,
     loaded: bool,
-    placed: Option<BTreeSet<String>>,
+    placed: Placed,
     resolved: bool,
     targets: BTreeMap<String, Scoped>,
 }
@@ -420,7 +418,7 @@ fn scoped_sources(
         files,
         inert,
         loaded,
-        placed: (loaded && resolved).then(|| holders.files()),
+        placed: holders.placed(loaded && resolved),
         resolved,
         targets,
     })

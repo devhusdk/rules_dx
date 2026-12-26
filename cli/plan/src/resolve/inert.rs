@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::checks::{Checks, Noted};
 use super::config_scope::names_one_target;
 use super::exclude::covered;
-use super::placed::{Holder, Holders, read_attributes};
+use super::placed::{Holder, Holders, Placed, read_attributes};
 use super::query::run_partial_query_file;
 use super::rule_graph::{is_pattern, is_rules_dx_root};
 use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
@@ -111,7 +111,7 @@ struct Attribute {
 pub(super) struct RuleFacts {
     pub(super) checks: Checks,
     pub(super) inert: Inert,
-    pub(super) placed: Option<BTreeSet<String>>,
+    pub(super) placed: Placed,
 }
 
 fn attributes_flag() -> String {
@@ -150,7 +150,7 @@ pub(super) fn query_inert(
     Ok(RuleFacts {
         checks,
         inert,
-        placed: loaded.then(|| holders.files()),
+        placed: holders.placed(loaded),
     })
 }
 

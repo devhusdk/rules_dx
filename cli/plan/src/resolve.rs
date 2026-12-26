@@ -43,7 +43,7 @@ pub use inert::{Inert, exclude_inert};
 pub use info_cache::CachedInfo;
 pub use no_targets::no_targets;
 pub(crate) use packages::PackageCache;
-pub use placed::unplaced_files;
+pub use placed::{Placed, Unplaced, unplaced_files};
 pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;

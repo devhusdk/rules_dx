@@ -1,8 +1,11 @@
 use crate::AdoptError;
 use crate::families::{owning_package, package_dirs};
+use crate::lock_hubs::sets_refused;
 use crate::module_deps::{is_rules_dx_root, rules_dx_repo};
-use crate::source_tree::SourceTree;
+use crate::source_tree::{Listing, SourceTree};
 use alloc::collections::BTreeSet;
+use alloc::sync::Arc;
+use dx_atomic_fs::path_io::{PathIoError, if_exists};
 use quality_preflight::shell_preflight::starts_shell;
 use std::fs::{self, File};
 use std::io::{self, Read as _};
@@ -13,34 +16,70 @@ const SHEBANG_BYTES: u64 = 4096;
 #[inline]
 pub fn placeable_files(
     tree: &SourceTree,
-    is_wanted: &dyn Fn(&str, &str) -> bool,
+    is_wanted: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<String>, AdoptError> {
-    let listing = tree
-        .listing()
-        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
-    let packages = package_dirs(&listing.files);
-    let locks: BTreeSet<String> = match tree.dependency_sets() {
-        Ok(Some(registry)) => registry
-            .sets
-            .iter()
-            .flat_map(|set| set.locks.iter().cloned())
-            .collect(),
-        Ok(None) | Err(_) => BTreeSet::new(),
-    };
-    Ok(listing
-        .files
+    let listing = listing(tree)?;
+    let registry = tree
+        .dependency_sets()
+        .map_err(|error| sets_refused(&error))?;
+    let locks: BTreeSet<&String> = registry
         .iter()
-        .filter(|path| {
-            let name = base_name(path);
-            let has_kind = dx_ecosystems::is_generated_source_name(name) || !name.contains('.');
-            has_kind
-                && !is_left_alone(path)
-                && !locks.contains(*path)
-                && is_wanted(path, &label_of(path, &packages))
-                && is_source(&tree.root().join(path), name)
-        })
-        .cloned()
-        .collect())
+        .flat_map(|found| &found.sets)
+        .flat_map(|set| &set.locks)
+        .collect();
+    let mut files = Vec::new();
+    for path in &listing.files {
+        let name = base_name(path);
+        let has_kind = dx_ecosystems::is_generated_source_name(name) || !name.contains('.');
+        if has_kind
+            && !is_left_alone(path)
+            && !locks.contains(path)
+            && is_wanted(path)
+            && is_source(tree.root(), path)?
+        {
+            files.push(path.clone());
+        }
+    }
+    Ok(files)
+}
+
+#[inline]
+pub fn holder_packages(
+    tree: &SourceTree,
+    files: &[String],
+) -> Result<BTreeSet<String>, AdoptError> {
+    let listing = listing(tree)?;
+    let dirs = package_dirs(&listing.files);
+    let mut labels = BTreeSet::new();
+    let mut packages = BTreeSet::new();
+    for path in files {
+        let package = owning_package(path, &dirs);
+        let name = path
+            .strip_prefix(package)
+            .map_or(path.as_str(), |rest| rest.trim_start_matches('/'));
+        labels.extend([format!("//{package}:{name}")]);
+        packages.extend([package.to_owned()]);
+    }
+    let builds = tree
+        .build_files()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
+    for build in builds.iter() {
+        let names_a_file = build.text.as_deref().is_ok_and(|text| {
+            text.split(['"', '\''])
+                .filter_map(|word| word.get(word.find("//")?..))
+                .any(|label| labels.contains(label))
+        });
+        if names_a_file {
+            let dir = build.rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+            packages.extend([dir.to_owned()]);
+        }
+    }
+    Ok(packages)
+}
+
+fn listing(tree: &SourceTree) -> Result<Arc<Listing>, AdoptError> {
+    tree.listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))
 }
 
 #[inline]
@@ -65,14 +104,6 @@ fn base_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-fn label_of(path: &str, packages: &BTreeSet<&str>) -> String {
-    let package = owning_package(path, packages);
-    let name = path
-        .strip_prefix(package)
-        .map_or(path, |rest| rest.trim_start_matches('/'));
-    format!("//{package}:{name}")
-}
-
 fn is_left_alone(path: &str) -> bool {
     let name = base_name(path);
     let ends_in = |wanted: &str| {
@@ -88,10 +119,18 @@ fn is_left_alone(path: &str) -> bool {
             .any(|pattern| dx_ecosystems::name_matches(pattern, name))
 }
 
-fn is_source(path: &Path, name: &str) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|found| found.is_file())
-        && (dx_ecosystems::is_generated_source_name(name)
-            || shebang_line(path).is_ok_and(|head| starts_shell(&head)))
+fn is_source(root: &Path, rel: &str) -> Result<bool, AdoptError> {
+    let path = root.join(rel);
+    let looked = if_exists(fs::symlink_metadata(&path)).and_then(|found| {
+        if !found.is_some_and(|found| found.is_file()) {
+            return Ok(false);
+        }
+        if dx_ecosystems::is_generated_source_name(base_name(rel)) {
+            return Ok(true);
+        }
+        Ok(if_exists(shebang_line(&path))?.is_some_and(|head| starts_shell(&head)))
+    });
+    looked.map_err(|source| AdoptError::path_io(root, &PathIoError::Read { path, source }))
 }
 
 fn shebang_line(path: &Path) -> io::Result<Vec<u8>> {

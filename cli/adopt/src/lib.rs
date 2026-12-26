@@ -67,7 +67,7 @@ pub use module_pin::{
     write_module_edit,
 };
 pub use ownership::Ownership;
-pub use placeable::{placeable_files, root_loads_rules_dx};
+pub use placeable::{holder_packages, placeable_files, root_loads_rules_dx};
 pub use preflight::{Finding, Preflight, preflight, render_plan_text};
 pub use preset::{
     PresetDrift, PresetState, inspect_preset, preflight_preset, preset_drift, preset_files,

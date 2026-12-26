@@ -28,8 +28,8 @@ use crate::results::{Checked, Collected, SkipNotes, collect_results};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::mem;
+use dx_adopt::SourceTree;
 use dx_adopt::build_output;
-use dx_adopt::{AdoptError, SourceTree};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -62,9 +62,9 @@ use dx_plan::plan::{
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
-    Checks, Inert, MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
-    SelectedChecks, bound_config_files, exclude, exclude_inert, opt_out_tag, unchecked_files,
-    unplaced_files,
+    Checks, Inert, MemoizedGraphQuery, Placed, QueryRunner, ResolveError, ResolvedScope,
+    ScopedSources, SelectedChecks, Unplaced, bound_config_files, exclude, exclude_inert,
+    opt_out_tag, unchecked_files, unplaced_files,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -139,7 +139,7 @@ struct Notices<'run> {
     checks: &'run SelectedChecks,
     notified: &'run mut Notified,
     unchecked: &'run [String],
-    unplaced: &'run [String],
+    unplaced: &'run Unplaced,
     unread: &'run BTreeMap<String, String>,
 }
 
@@ -160,7 +160,7 @@ impl Notices<'_> {
             notify_unchecked_files(request, env, self.unchecked)?;
             self.notified.unchecked = true;
         }
-        if !self.unplaced.is_empty() {
+        if !self.unplaced.files.is_empty() {
             notify_unplaced_files(request, env, self.unplaced)?;
         }
         self.notified
@@ -560,46 +560,65 @@ fn notify_unchecked_files(
 }
 
 fn find_unplaced(
-    tree: &SourceTree,
+    request: &QualityRequest,
+    env: &Env<'_>,
     resolved: &ResolvedScope,
     marked: &Marked,
     notified: &mut Notified,
-) -> Result<Vec<String>, ResolveError> {
+) -> Result<Unplaced, ResolveError> {
     let Some(placed) = marked.placed.as_ref().filter(|_| !notified.unplaced) else {
-        return Ok(Vec::new());
+        return Ok(Unplaced::default());
     };
-    let mut files = unplaced_files(tree, resolved, placed).map_err(|error| adopt_failed(&error))?;
-    files.retain(|file| !marked.unread.contains_key(file));
+    let mut unplaced = unplaced_files(
+        env.tree,
+        resolved,
+        placed,
+        env.query_runner,
+        &request.bazel_startup_options,
+    )?;
+    unplaced
+        .files
+        .retain(|file| !marked.unread.contains_key(file));
     notified.unplaced = true;
-    notified.unplaced_fails = !files.is_empty()
-        && dx_adopt::root_loads_rules_dx(tree).map_err(|error| adopt_failed(&error))?;
-    Ok(files)
+    notified.unplaced_fails = !unplaced.is_uncertain
+        && !unplaced.files.is_empty()
+        && dx_adopt::root_loads_rules_dx(env.tree).map_err(|error| ResolveError::adopt(&error))?;
+    Ok(unplaced)
 }
 
 fn notify_unplaced_files(
     request: &QualityRequest,
     env: &mut Env<'_>,
-    unplaced: &[String],
+    unplaced: &Unplaced,
 ) -> Result<(), i32> {
-    const NEXT: &str = "run `dx generate --apply`, or list the folder of the file under `ignore_directories` in REPO.bazel";
+    const PLACE: &str = "run `dx generate --apply`, or list the folder of the file under `ignore_directories` in REPO.bazel";
+    const LOAD: &str = "fix the packages that Bazel cannot load, and run dx again";
+    let (problem, next) = if unplaced.is_uncertain {
+        (
+            "a package does not load, so dx cannot tell whether a target checks",
+            LOAD,
+        )
+    } else {
+        ("no target checks", PLACE)
+    };
     if request.common.output == OutputMode::Json {
-        let message = format!("no target checks {}; {NEXT}", unplaced.join(" "));
+        let message = format!("{problem} {}; {next}", unplaced.files.join(" "));
         let notice = NoticeEvent {
-            scope: Some(unplaced.to_vec()),
+            scope: Some(unplaced.files.clone()),
             ..NoticeEvent::warning(NoticeCode::FilesUnchecked, message)
         };
         return emit_built(env.out, notice_event(&notice));
     }
-    for file in unplaced {
+    for file in &unplaced.files {
         dx_output::write_stderr(
             env.err,
             format_args!(
-                "dx: {}: no target checks {file}\n",
+                "dx: {}: {problem} {file}\n",
                 NoticeCode::FilesUnchecked.name()
             ),
         );
     }
-    dx_output::write_next_step(env.err, NEXT);
+    dx_output::write_next_step(env.err, next);
     Ok(())
 }
 
@@ -675,7 +694,7 @@ fn run_quality_request(
         .into_iter()
         .filter(|file| !bound.contains(file))
         .collect();
-    let unplaced = match find_unplaced(env.tree, &resolved, &marked, notified) {
+    let unplaced = match find_unplaced(request, &env, &resolved, &marked, notified) {
         Ok(unplaced) => unplaced,
         Err(error) => {
             return resolve_failed(request.common.output, env.out, env.err, &error);
@@ -992,7 +1011,7 @@ pub(crate) struct Marked {
     pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
     pub(crate) owned_files: Option<Vec<String>>,
-    placed: Option<BTreeSet<String>>,
+    placed: Option<Placed>,
     pub(crate) unread: BTreeMap<String, String>,
 }
 
@@ -1004,10 +1023,6 @@ impl Marked {
     ) -> Result<SelectedChecks, ResolveError> {
         self.checks.select(resolved, &self.excludes, command)
     }
-}
-
-fn adopt_failed(error: &AdoptError) -> ResolveError {
-    ResolveError::Config(DxError::failure(error.to_string()).with_location(error.location()))
 }
 
 pub(crate) fn quality_marks(
@@ -1022,7 +1037,7 @@ pub(crate) fn quality_marks(
         Some(owned) => dx_adopt::owned_quality_marks(tree, owned),
         None => dx_adopt::consumer_quality_marks(tree, &widened.scopes),
     };
-    let mut marks = marks.map_err(|error| adopt_failed(&error))?;
+    let mut marks = marks.map_err(|error| ResolveError::adopt(&error))?;
     marks.found.extend(widened.rule_kind_marks());
     Ok(Marked {
         checks: widened.checks,

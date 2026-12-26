@@ -1,20 +1,23 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use dx_adopt::{AdoptError, SourceTree};
+use dx_adopt::SourceTree;
 use dx_path::label::Label;
 
 use crate::plan::QUALITY_COMMANDS;
 
-use super::ResolvedScope;
 use super::checks::opt_out_tag;
 use super::exclude::covered;
+use super::inert::query_inert;
+use super::{QueryRunner, ResolveError, ResolvedScope};
 
 const TREE_WILDCARD: &str = "/...";
 
 const ALIAS: &str = "alias";
 
 const FILEGROUP: &str = "filegroup";
+
+const MANUAL_TAG: &str = "manual";
 
 const ALIAS_ATTRIBUTE: &str = "actual";
 
@@ -75,16 +78,34 @@ impl Holder<'_> {
                 .into_iter()
                 .all(|command| self.tags.contains(opt_out_tag(command).as_str()));
         }
-        !self.inert && !NEVER_PLACING_CLASSES.contains(&self.class)
+        !self.inert
+            && !self.tags.contains(MANUAL_TAG)
+            && !NEVER_PLACING_CLASSES.contains(&self.class)
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Placed {
+    pub(super) complete: bool,
+    pub(super) files: BTreeSet<String>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Unplaced {
+    pub files: Vec<String>,
+    pub is_uncertain: bool,
 }
 
 #[inline]
 pub fn unplaced_files(
     tree: &SourceTree,
     resolved: &ResolvedScope,
-    placed: &BTreeSet<String>,
-) -> Result<Vec<String>, AdoptError> {
+    placed: &Placed,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<Unplaced, ResolveError> {
     let trees: Vec<String> = resolved
         .targets
         .iter()
@@ -92,10 +113,35 @@ pub fn unplaced_files(
         .cloned()
         .collect();
     if trees.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Unplaced::default());
     }
-    dx_adopt::placeable_files(tree, &|path, label| {
-        !placed.contains(path) && covered(&trees, label) && !covered(&resolved.excluded, label)
+    let mut files = dx_adopt::placeable_files(tree, &|path| {
+        let label = path.rsplit_once('/').map_or_else(
+            || format!("//:{path}"),
+            |(dir, name)| format!("//{dir}:{name}"),
+        );
+        !placed.files.contains(path)
+            && covered(&trees, &label)
+            && !covered(&resolved.excluded, &label)
+    })
+    .map_err(|error| ResolveError::adopt(&error))?;
+    let mut is_uncertain = !placed.complete;
+    if !files.is_empty() {
+        let others: Vec<String> = dx_adopt::holder_packages(tree, &files)
+            .map_err(|error| ResolveError::adopt(&error))?
+            .into_iter()
+            .map(|package| format!("//{package}:all"))
+            .filter(|package| !covered(&trees, package))
+            .collect();
+        if !others.is_empty() {
+            let elsewhere = query_inert(&others, tree.root(), runner, startup_options)?.placed;
+            files.retain(|file| !elsewhere.files.contains(file));
+            is_uncertain |= !elsewhere.complete;
+        }
+    }
+    Ok(Unplaced {
+        files,
+        is_uncertain,
     })
 }
 
@@ -111,7 +157,7 @@ impl Holders {
         self.placing.extend(other.placing);
     }
 
-    pub(super) fn files(&self) -> BTreeSet<String> {
+    pub(super) fn placed(&self, complete: bool) -> Placed {
         let mut reached = BTreeSet::new();
         let mut pending: Vec<&String> = self.placing.iter().collect();
         while let Some(label) = pending.pop() {
@@ -119,11 +165,12 @@ impl Holders {
                 pending.extend(self.passing.get(label).into_iter().flatten());
             }
         }
-        reached
+        let files = reached
             .into_iter()
             .filter_map(|label| Label::parse(label))
             .map(|label| label.file_path())
-            .collect()
+            .collect();
+        Placed { complete, files }
     }
 
     pub(super) fn note<'held>(

@@ -585,13 +585,20 @@ fn check_without_a_scope_runs_every_test() {
 #[test]
 fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
     const ADOPTED: &str = "load(\"@rules_dx//core:defs.bzl\", \"yaml_library\")\n";
-    for (row, (root_build, want)) in [(ADOPTED, 1i32), ("", 0i32)].into_iter().enumerate() {
+    const FAILS: &str = "no target checks";
+    const UNSURE: &str = "a package does not load, so dx cannot tell whether a target checks";
+    let rows = [
+        (ADOPTED, 0i32, FAILS, 1i32),
+        ("", 0i32, FAILS, 0i32),
+        (ADOPTED, 3i32, UNSURE, 0i32),
+    ];
+    for (row, (root_build, loaded, problem, want)) in rows.into_iter().enumerate() {
         for output in ["text", "json"] {
             let harness = Harness::umbrella_clean(&format!("unplaced-{row}-{output}"));
             harness.write_source("BUILD.bazel", root_build);
             harness.write_source("test/a.yaml", "a: 1\n");
             harness.write_source("test/BUILD.bazel", "");
-            harness.query.stand_sources(0, &["//test:corpus"]);
+            harness.query.stand_sources(loaded, &["//test:corpus"]);
             let format = format!("--output={output}");
             let (code, out, err) = harness.run(&["check", "//test/...", &format]);
             assert_eq!(code, want, "{root_build:?}: {out}{err}");
@@ -608,12 +615,16 @@ fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
                 );
             } else {
                 assert_eq!(
-                    err.matches("dx: files_unchecked: no target checks test/a.yaml\n")
+                    err.matches(&format!("dx: files_unchecked: {problem} test/a.yaml\n"))
                         .count(),
                     1,
                     "{err}"
                 );
-                assert!(err.contains("next: run `dx generate --apply`"), "{err}");
+                assert_eq!(
+                    err.contains("next: run `dx generate --apply`"),
+                    problem == FAILS,
+                    "{err}"
+                );
             }
         }
     }

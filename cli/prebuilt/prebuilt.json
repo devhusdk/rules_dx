@@ -51,15 +51,17 @@
       }
     },
     "julia_codegen": {
-      "release": "prebuilt-julia_codegen-1b0eff3e1c56",
+      "release": "prebuilt-julia_codegen-7f1facfd1a04",
       "sha256": {
-        "linux_x86_64": "4f5381f965a5d42df6763c631d29307d3f6bde97e707b36ad3a1db5a8793475f"
+        "linux_arm64": "3be505f28f4d8242b3552a653fcfe31eac37fb9942af58b00d8fe08fa524ebf2",
+        "linux_x86_64": "0bb17f072443231870150855c1ecc7a04a73e962fd1e143fb14463d8a40b5fa3"
       }
     },
     "julia_internal": {
-      "release": "prebuilt-julia_internal-19b02cee3eb7",
+      "release": "prebuilt-julia_internal-ae23019e242f",
       "sha256": {
-        "linux_x86_64": "30fd49923dc0677ab685cc51fe78c0df46526b3d353894757c2294fd36ad4d6d"
+        "linux_arm64": "73826ee0abaf23914726e72ab3c92a835810b1ce1140919a3d4c3150c9418761",
+        "linux_x86_64": "61614c282acc5128e8c269078cad68ac955f158e6e3893f315a62c380089c674"
       }
     },
     "kcov": {
@@ -110,11 +112,11 @@
       }
     },
     "odoc": {
-      "release": "prebuilt-odoc-be6843ee751c",
+      "release": "prebuilt-odoc-c171d445154d",
       "sha256": {
         "linux_arm64": "c62d3facc564a779dee110c20802d062723419b527b8277d666ffeba124a3d56",
         "linux_x86_64": "90ef35e69c98ad5efaa7215a3a42afca73b92c8f80c1673b8c9229797b3a3c3a",
-        "macos_arm64": "2b72a5723635347730c5adb083d522d399ac82e9077edbbc3487a3fcedc5ffc3"
+        "macos_arm64": "288f48736436bdf816785f5a72adf4db031d886c38f3ccf2e3d4ff258a671499"
       }
     },
     "ormolu": {
@@ -217,11 +219,11 @@
       }
     },
     "zanuda": {
-      "release": "prebuilt-zanuda-9b357d2c64a9",
+      "release": "prebuilt-zanuda-95b683f8c5ba",
       "sha256": {
         "linux_arm64": "062f07e688069326d2889efc65a76d080f87c63fa1bc7af148a331d80cf4967d",
         "linux_x86_64": "90daa50d1eaf4bf560acab26c3a7103f4e90132794c155ec90d3c80f36af7d1a",
-        "macos_arm64": "02ac0729fa7a2d567976c7bf10107b6cc948b23c5d5104bcaa76ba254926c3ce"
+        "macos_arm64": "75dd1b13a57dd2ef20e721ae980f0fc366e2d1dcc4bb16cb19e4de08b1dadc69"
       }
     }
   },

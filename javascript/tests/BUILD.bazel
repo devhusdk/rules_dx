@@ -98,6 +98,10 @@ copy_file(
 
 javascript_test(
     name = "eslint_biome_overlap_test",
+    srcs = [
+        "eslint_biome_overlap_test.mjs",
+        "eslint_rules.mjs",
+    ],
     data = [
         ":biome",
         ":shipped_biome_config",
@@ -126,6 +130,10 @@ javascript_test(
 
 javascript_test(
     name = "eslint_excluded_test",
+    srcs = [
+        "eslint_excluded_test.mjs",
+        "eslint_rules.mjs",
+    ],
     data = [
         ":shipped_eslint_config",
         ":shipped_eslint_excluded",

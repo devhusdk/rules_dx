@@ -1200,6 +1200,7 @@ type ResolveSpec struct {
 	Derived             map[string]bool
 	Reachable           func(dep label.Label) bool
 	SharedNames         bool
+	OneProvider         bool
 	MacroKinds          []string
 	MacroUses           func(library label.Label, deps []label.Label) MacroUse
 	External            func(name string) ([]label.Label, string)
@@ -1388,7 +1389,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		chosen, found := settleAmbiguous(r, spec, from, imp.matches, needed)
 		if !found {
 			placed = false
-			if !optional(imp.ref) {
+			if spec.OneProvider || !optional(imp.ref) {
 				spec.FailAmbiguous(from, imp.ref.Root, FormatMatches(imp.matches))
 			}
 			continue

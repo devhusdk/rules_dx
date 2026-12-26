@@ -55,6 +55,7 @@ notice_codes! {
     InitPlanPartial = "init_plan_partial",
     LockCurrent = "lock_current",
     LockUpdated = "lock_updated",
+    MissingMain = "missing_main",
     NameTaken = "name_taken",
     NoReleaseDeployments = "no_release_deployments",
     OrphanProcessGroupStopped = "orphan_process_group_stopped",

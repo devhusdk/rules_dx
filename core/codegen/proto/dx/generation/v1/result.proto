@@ -99,6 +99,14 @@ message NameTaken {
   string message = 3;
 }
 
+// A binary target that stays although its main file does not exist.
+message MissingMain {
+  // Workspace-relative path of the BUILD file that holds the target.
+  string path = 1;
+  // Human-readable text that names the target and the file.
+  string message = 2;
+}
+
 // One generation failure reported by a language extension.
 message GenerationError {
   // Language extension that reported the failure.
@@ -153,4 +161,6 @@ message GenerationManifest {
   repeated UnusedDirective unused_directives = 7;
   // Targets not created because their name is taken, sorted by path.
   repeated NameTaken names_taken = 8;
+  // Binary targets whose main file does not exist, sorted by path.
+  repeated MissingMain missing_mains = 9;
 }

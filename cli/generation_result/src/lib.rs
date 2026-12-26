@@ -1,8 +1,8 @@
 extern crate alloc;
 
 use proto::{
-    AncestorOwned, FileResult, GenerationManifest, IgnoredImport, Mode, Modification, NameTaken,
-    Scope, UnusedDirective, file_result,
+    AncestorOwned, FileResult, GenerationManifest, IgnoredImport, MissingMain, Mode, Modification,
+    NameTaken, Scope, UnusedDirective, file_result,
 };
 pub use result_proto::dx::generation::v1 as proto;
 
@@ -42,6 +42,8 @@ pub enum Error {
     DuplicateFile { path: String },
     #[error("duplicate ignored import at index {index}")]
     DuplicateIgnoredImport { index: usize },
+    #[error("duplicate missing_mains at index {index}")]
+    DuplicateMissingMain { index: usize },
     #[error("duplicate names_taken at index {index}")]
     DuplicateNameTaken { index: usize },
     #[error("duplicate scope {value:?}")]
@@ -68,6 +70,8 @@ pub enum Error {
     EmptyIgnoredImport { index: usize },
     #[error("empty language at ignored_import[{index}]: want a non-empty language")]
     EmptyIgnoredLanguage { index: usize },
+    #[error("empty message at missing_mains[{index}]: want a non-empty message")]
+    EmptyMissingMainMessage { index: usize },
     #[error("empty language at names_taken[{index}]: want a non-empty language")]
     EmptyNameTakenLanguage { index: usize },
     #[error("empty message at names_taken[{index}]: want a non-empty message")]
@@ -104,6 +108,8 @@ pub enum Error {
     MissingFailureCode { path: String },
     #[error("missing write outcome for {path:?}")]
     MissingOutcome { path: String },
+    #[error("unordered missing_mains at index {index}")]
+    MissingMainOrder { index: usize },
     #[error("unordered names_taken at index {index}")]
     NameTakenOrder { index: usize },
     #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
@@ -458,6 +464,30 @@ fn validate_names_taken(items: &[NameTaken]) -> Result<(), Error> {
     Ok(())
 }
 
+fn validate_missing_mains(items: &[MissingMain]) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
+    let mut previous: Option<(&str, &str)> = None;
+    for (index, item) in items.iter().enumerate() {
+        check_path(&format!("missing_mains[{index}]"), &item.path)?;
+        if item.message.is_empty() {
+            return Err(Error::EmptyMissingMainMessage { index });
+        }
+        let key = (item.path.as_str(), item.message.as_str());
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
+            Ok(()) => {}
+            Err(OrderViolation::Duplicate) => {
+                return Err(Error::DuplicateMissingMain { index });
+            }
+            Err(OrderViolation::Unsorted) => {
+                return Err(Error::MissingMainOrder { index });
+            }
+        }
+        previous = Some(key);
+    }
+    Ok(())
+}
+
 fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
     use dx_path::proto_validate;
     use dx_path::proto_validate::OrderViolation;
@@ -547,6 +577,7 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     validate_ignored(&manifest.ignored_imports, manifest.scopes.len())?;
     validate_ancestor_owned(&manifest.ancestor_owned)?;
     validate_names_taken(&manifest.names_taken)?;
+    validate_missing_mains(&manifest.missing_mains)?;
     validate_unused_directives(&manifest.unused_directives)
 }
 
@@ -596,6 +627,7 @@ mod tests {
             errors: Vec::new(),
             ancestor_owned: Vec::new(),
             names_taken: Vec::new(),
+            missing_mains: Vec::new(),
             unused_directives: Vec::new(),
         }
     }
@@ -729,6 +761,40 @@ mod tests {
         assert!(matches!(validate(&bad), Err(Error::BadPath { .. })));
         let mut ok = sample(Mode::Check);
         ok.names_taken = vec![item("a.cc", "cc", "m"), item("a.cc", "cc", "n")];
+        assert_eq!(validate(&ok), Ok(()));
+    }
+
+    #[test]
+    fn missing_mains_validated() {
+        let item = |path: &str, message: &str| MissingMain {
+            path: path.into(),
+            message: message.into(),
+        };
+        for (mains, want) in [
+            (
+                vec![item("a/BUILD", "")],
+                Error::EmptyMissingMainMessage { index: 0 },
+            ),
+            (
+                vec![item("b/BUILD", "m"), item("a/BUILD", "m")],
+                Error::MissingMainOrder { index: 1 },
+            ),
+            (
+                vec![item("a/BUILD", "m"), item("a/BUILD", "m")],
+                Error::DuplicateMissingMain { index: 1 },
+            ),
+        ] {
+            assert_error(
+                sample(Mode::Check),
+                |result| result.missing_mains = mains,
+                want,
+            );
+        }
+        let mut bad = sample(Mode::Check);
+        bad.missing_mains = vec![item("/a/BUILD", "m")];
+        assert!(matches!(validate(&bad), Err(Error::BadPath { .. })));
+        let mut ok = sample(Mode::Check);
+        ok.missing_mains = vec![item("a/BUILD", "m"), item("a/BUILD", "n")];
         assert_eq!(validate(&ok), Ok(()));
     }
 

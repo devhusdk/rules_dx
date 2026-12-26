@@ -2,6 +2,8 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+# gazelle:exclude tests/fixtures
+
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
@@ -47,6 +49,11 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "//deploy/tests/fixtures/helm_chart:BUILD.bazel",
+        "//deploy/tests/fixtures/hex_package:BUILD.bazel",
+        "//deploy/tests/fixtures/linux_package:BUILD.bazel",
+        "//deploy/tests/fixtures/pub_package:BUILD.bazel",
+        "//deploy/tests/fixtures/ruby_gem:BUILD.bazel",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

@@ -9,11 +9,9 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-_SRCS = glob(["src/**"]) + ["astro.config.mjs"]
-
 astro_build(
     name = "site",
-    srcs = _SRCS,
+    srcs = glob(["src/**"]) + ["astro.config.mjs"],
     config = "configs/astro.site.mjs",
     node_modules = "//:node_modules",
     package_json = "package.json",

@@ -3,6 +3,9 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
+# gazelle:exclude fixture
+# gazelle:exclude tests/fixture
+
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 rust_test(

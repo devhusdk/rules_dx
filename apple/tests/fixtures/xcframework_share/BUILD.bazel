@@ -6,7 +6,7 @@ load("//rust:defs.bzl", "rust_static_library")
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = ["//:__pkg__"],
+    visibility = ["//apple/tests:__pkg__"],
 )
 
 _MACOS_ARM64 = platform_constraints("macos_arm64")

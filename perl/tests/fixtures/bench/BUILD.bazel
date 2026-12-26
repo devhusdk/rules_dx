@@ -20,7 +20,8 @@ perl_test(
 )
 
 check_results_tests(
-    name = "sum_bench",
+    name = "sum_bench_checks",
+    owner = "sum_bench",
     config = "tool_overrides",
     families = {
         "format": ["perl"],

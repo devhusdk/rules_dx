@@ -1,11 +1,11 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_py//py:defs.bzl", upstream_py_library = "py_library")
 load("//core:platform_key.bzl", "platform_settings")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//python/tests:dep_group_files.bzl", "dep_group_files")
 load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
-load("//core/testing:check_targets.bzl", "check_results_tests")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 # gazelle:resolve python python.runfiles @rules_python//python/runfiles

@@ -1,8 +1,8 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite")
 load(":quality.bzl", "php_format_subject")
-load("//core/testing:check_targets.bzl", "check_results_tests")
 
 # gazelle:exclude bin
 # gazelle:exclude test/IssueTest.php

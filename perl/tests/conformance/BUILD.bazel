@@ -1,8 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_perl//perl:defs.bzl", upstream_perl_library = "perl_library")
+load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
-load("//core/testing:check_targets.bzl", "check_results_tests")
 
 package(
     default_testonly = True,

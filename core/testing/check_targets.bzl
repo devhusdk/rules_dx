@@ -38,6 +38,6 @@ def check_results_tests(name, families, owner = None, target = None, config = No
             size = "small",
             results = sorted([(target or owner) + "-real-" + kind + ("" if family == "core" else "-" + family) + ".pb" for family in ran]),
             target_under_test = check,
-            **kwargs
+            **kwargs,
         )
     return tests

@@ -1,8 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,

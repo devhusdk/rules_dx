@@ -1,8 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
-load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
@@ -247,7 +247,8 @@ dx_conformance_suite(
 ]
 
 check_results_tests(
-    name = "type_dirty",
+    name = "type_dirty_checks",
+    owner = "type_dirty",
     config = "tool_overrides",
     families = {
         "typecheck": ["ruby"],

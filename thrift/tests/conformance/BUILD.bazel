@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 # gazelle:exclude lint_dirty.thrift
 
@@ -75,6 +75,15 @@ dx_conformance_suite(
         "lint_rule": "error",
         "lint_source": "lint_dirty.thrift",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "thrift",
+    line = 4,
+    rule = "error",
+    source = "lint_dirty.thrift",
+    target = ":lint_dirty.typecheck",
 )
 
 real_source_target(

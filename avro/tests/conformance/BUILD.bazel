@@ -1,7 +1,7 @@
 load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:check_targets.bzl", "check_tools_tests")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 load(":quality.bzl", "avro_format_subject")
 
 # gazelle:exclude lint_dirty.avsc
@@ -94,6 +94,15 @@ dx_conformance_suite(
         "lint_rule": "error",
         "lint_source": "lint_dirty.avsc",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "avro",
+    line = 0,
+    rule = "error",
+    source = "lint_dirty.avsc",
+    target = ":lint_dirty.typecheck",
 )
 
 avro_cc_library(

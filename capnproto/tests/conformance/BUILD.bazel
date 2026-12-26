@@ -1,6 +1,6 @@
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 # gazelle:exclude lint_dirty.capnp
 
@@ -74,6 +74,15 @@ dx_conformance_suite(
         "lint_rule": "error",
         "lint_source": "lint_dirty.capnp",
     },
+)
+
+dx_typecheck_error_test(
+    name = "check_target_typecheck_error_test",
+    lang = "capnproto",
+    line = 4,
+    rule = "error",
+    source = "lint_dirty.capnp",
+    target = ":lint_dirty.typecheck",
 )
 
 capnproto_cc_library(

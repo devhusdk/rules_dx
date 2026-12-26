@@ -1,6 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
-load("//core:defs.bzl", "css_library", "html_library")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "css_library", "html_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_test")
 
 package(
@@ -96,9 +95,8 @@ html_library(
     ],
 )
 
-real_source_target(
-    name = "corpus_sources",
+starlark_library(
+    name = "starlark_files",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+    srcs = ["BUILD.bazel"],
 )

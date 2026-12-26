@@ -1,8 +1,8 @@
-use super::{expand, unlocked};
+use super::{MODULE, expand, lock_stanza, plan, unlocked};
 use crate::AdoptError;
 #[cfg(unix)]
 use crate::lock_hubs::lock_of;
-use crate::lock_hubs::{manifest_of, unlocked_manifests};
+use crate::lock_hubs::{MODULE_FILE, manifest_of, state_of, unlocked_manifests};
 use dx_test_scratch::tempdir;
 use std::fs;
 
@@ -45,6 +45,74 @@ fn a_missing_or_empty_cargo_lock_is_unlocked() {
         unlocked(&[(expand("<cargo:lock>"), "")]),
         Vec::<&str>::new()
     );
+}
+
+#[test]
+fn a_mix_project_is_unlocked_only_with_a_mix_lock_to_read() {
+    let manifest = expand("<hex:manifest>");
+    let state = state_of("hex").expect("hub");
+    assert_eq!(unlocked(&[(manifest, ""), (state, "%{}\n")]), [manifest]);
+    for files in [
+        vec![(manifest, "")],
+        vec![(state, "%{}\n")],
+        vec![(manifest, ""), (state, "%{}\n"), (expand("<hex:lock>"), "")],
+    ] {
+        assert_eq!(unlocked(&files), Vec::<&str>::new(), "{files:?}");
+    }
+}
+
+#[test]
+fn a_mix_project_beside_a_declared_hex_lock_is_not_unlocked() {
+    let root = [
+        (expand("<hex:manifest>"), ""),
+        (state_of("hex").expect("hub"), "%{}\n"),
+    ];
+    let stanza = lock_stanza("hex", "hex", "apps/api");
+    let direct = format!("{MODULE}{stanza}");
+    let including = format!("{MODULE}include(\"//:hex.MODULE.bazel\")\n");
+    for module in [
+        vec![(MODULE_FILE, direct.as_str())],
+        vec![
+            (MODULE_FILE, including.as_str()),
+            ("hex.MODULE.bazel", stanza.as_str()),
+        ],
+    ] {
+        let files = [module, root.to_vec()].concat();
+        assert_eq!(unlocked(&files), Vec::<&str>::new(), "{files:?}");
+    }
+    assert_eq!(
+        unlocked(&[&[(MODULE_FILE, MODULE)], root.as_slice()].concat()),
+        [expand("<hex:manifest>")]
+    );
+}
+
+#[test]
+fn a_mix_lock_dx_cannot_turn_into_a_lock_gets_a_note() {
+    let manifest = expand("<hex:manifest>");
+    let state = state_of("hex").expect("hub");
+    let lock = expand("<hex:lock>");
+    for (text, reason) in [
+        (
+            "%{\"own\": {:git, \"https://git.example/own.git\", \"abc\", []}}\n",
+            "entry own is a git dependency; only hex entries are supported",
+        ),
+        (
+            "%{\"own\": {:hex, :own, \"1.0.0\", \"\", [:mix], [], \"acme\", \"\"}}\n",
+            "entry own is not from the hexpm repository",
+        ),
+    ] {
+        let files = [(manifest, ""), (state, text)];
+        assert_eq!(unlocked(&files), Vec::<&str>::new(), "{text}");
+        let hubs = plan(&files);
+        assert!(hubs.edit.is_none(), "{text}");
+        assert_eq!(
+            hubs.notes,
+            [format!("{lock} not created: {state}: {reason}")]
+        );
+    }
+    let broken = [(manifest, ""), (state, "%{")];
+    assert_eq!(unlocked(&broken), [manifest]);
+    assert_eq!(plan(&broken).notes, Vec::<String>::new());
 }
 
 #[test]

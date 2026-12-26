@@ -6,6 +6,8 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 
+# gazelle:exclude ios/Runner
+
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["pubspec.lock"])

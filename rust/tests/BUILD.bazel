@@ -29,6 +29,8 @@ load(":rustfmt_platform_tests.bzl", "rustfmt_platform_tests")
 load(":toolchain_tests.bzl", "toolchain_identity_tests")
 load(":unwind_table_tests.bzl", "unwind_table_tests")
 
+# gazelle:exclude fixtures
+
 toolchain_identity_subject(
     name = "identity_under_test",
 )

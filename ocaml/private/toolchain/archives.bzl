@@ -1,10 +1,13 @@
 """The repository rule that installs the pinned conda-forge OCaml packages of one cell."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load(":ocaml.bzl", "archive_ext")
 
 visibility(["//ocaml/tests"])
 
 VERSION_FILE = "DX_OCAML_VERSION"
+
+WINDOWS_ROOT = "Library"
 
 _DIST_BUILD = """load("@rules_dx//ocaml/private/toolchain:ocaml.bzl", "dx_ocaml_dist")
 load("@rules_dx//ocaml/private/rules:import.bzl", "ocaml_import")
@@ -18,14 +21,15 @@ dx_ocaml_dist(
     emitters = {emitters},
     licenses = {licenses},
     version_file = "{version_file}",
+    windows = {windows},
 )
 
 ocaml_import(
     name = "unix",
     afiles = select({{
         "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libunixnat.a",
-            "lib/ocaml/unix/unix.a",
+            "lib/ocaml/libunixnat{archive_ext}",
+            "lib/ocaml/unix/unix{archive_ext}",
         ],
         "//conditions:default": [],
     }}),
@@ -40,8 +44,8 @@ ocaml_import(
     name = "str",
     afiles = select({{
         "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libcamlstrnat.a",
-            "lib/ocaml/str/str.a",
+            "lib/ocaml/libcamlstrnat{archive_ext}",
+            "lib/ocaml/str/str{archive_ext}",
         ],
         "//conditions:default": [],
     }}),
@@ -56,8 +60,8 @@ ocaml_import(
     name = "threads",
     afiles = select({{
         "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libthreadsnat.a",
-            "lib/ocaml/threads/threads.a",
+            "lib/ocaml/libthreadsnat{archive_ext}",
+            "lib/ocaml/threads/threads{archive_ext}",
         ],
         "//conditions:default": [],
     }}),
@@ -98,14 +102,29 @@ def decode_packages(pin):
     """Returns the packages of a dist_repo pin."""
     return [struct(**(package | {"archive": struct(**package["archive"])})) for package in json.decode(pin)]
 
+def installed_paths(paths, windows):
+    """Returns the entries of a conda paths.json below the package's prefix, which is Library on Windows, with paths relative to it."""
+    if not windows:
+        return paths
+    root = WINDOWS_ROOT + "/"
+    return [entry | {"_path": entry["_path"].removeprefix(root)} for entry in paths if entry["_path"].startswith(root)]
+
+def relocated(text, placeholder, path, windows):
+    """Returns the text of an installed file with its build prefix replaced by the way back to the repository root."""
+    prefixes = [placeholder + "/" + WINDOWS_ROOT, placeholder + "\\" + WINDOWS_ROOT] if windows else [placeholder]
+    for prefix in prefixes:
+        text = text.replace(prefix, relative_prefix(path))
+    return text
+
 def _install_package(rctx, package):
+    windows = rctx.attr.windows
     stem = conda_stem(package.archive.urls[0])
     fetch_pinned(rctx, urls = package.archive.urls, download_as = "_conda/" + stem + ".conda", sha256 = package.archive.sha256, canonical_id = " ".join(package.archive.urls))
     rctx.extract("_conda/" + stem + ".conda", output = "_conda/" + stem, type = "zip")
-    rctx.extract("_conda/" + stem + "/pkg-" + stem + ".tar.zst", output = ".")
+    rctx.extract("_conda/" + stem + "/pkg-" + stem + ".tar.zst", output = ".", strip_prefix = WINDOWS_ROOT if windows else "")
     rctx.extract("_conda/" + stem + "/info-" + stem + ".tar.zst", output = "_conda/" + stem + "/info")
     info = "_conda/" + stem + "/info/info/"
-    paths = json.decode(rctx.read(info + "paths.json"))["paths"]
+    paths = installed_paths(json.decode(rctx.read(info + "paths.json"))["paths"], windows)
     binary = placeholder_files(paths, "binary")
     if binary != sorted(package.binary_placeholders):
         fail("OCaml package " + package.name + " has unreviewed binary placeholders: " + repr(binary))
@@ -114,7 +133,7 @@ def _install_package(rctx, package):
         if not placeholder or entry.get("file_mode", "text") != "text":
             continue
         path = entry["_path"]
-        rctx.file(path, rctx.read(path).replace(placeholder, relative_prefix(path)), executable = path.startswith("bin/"))
+        rctx.file(path, relocated(rctx.read(path), placeholder, path, windows), executable = path.startswith("bin/"))
     root = str(rctx.path("."))
     for path in softlink_paths(paths):
         target = rctx.path(path).realpath
@@ -137,9 +156,11 @@ def _dist_impl(rctx):
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _DIST_BUILD.format(
+        archive_ext = archive_ext(rctx.attr.windows),
         emitters = repr(rctx.attr.emitters),
         licenses = repr([p.license_file for p in packages]),
         version_file = VERSION_FILE,
+        windows = rctx.attr.windows,
     ))
     return rctx.repo_metadata(reproducible = True)
 
@@ -150,5 +171,6 @@ dist_repo = repository_rule(
         "emitters": attr.string_list(mandatory = True, doc = "Code emitters the cell's compiler supports."),
         "packages": attr.string(mandatory = True, doc = "JSON of the cell's packages in OCAML_CELLS."),
         "version": attr.string(mandatory = True, doc = "OCaml version of the packages."),
+        "windows": attr.bool(doc = "Whether the packages are laid out for Windows."),
     },
 )

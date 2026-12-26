@@ -69,7 +69,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
 		Language:    languageName,
-		LibraryKind: LibraryKind,
 		ProgramKind: BinaryKind,
 		Sources: func() ([]string, []string, error) {
 			srcs, err := moduleSources(args, tree)
@@ -79,8 +78,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			tests, err := testSources(tree)
 			return srcs, tests, err
 		},
-		Library: func(libName string, srcs []string) common.PlannedRule {
-			return common.PlanSources(LibraryKind, libName, args.Rel, srcs, ParseImports)
+		Libraries: func(libName string, srcs []string) []common.PlannedRule {
+			left := common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName)
+			if len(left) == 0 {
+				return nil
+			}
+			return []common.PlannedRule{common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)}
 		},
 		Test: func(src string) (common.PlannedRule, error) {
 			return common.PlanTest(TestKind, src, TestTargetName, ParseImports)

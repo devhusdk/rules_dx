@@ -11,7 +11,7 @@ use super::exclude::covered;
 use super::inert::{Inert, query_inert};
 use super::packages::PackageCache;
 use super::query::run_partial_query_file;
-use super::rule_graph::packages_expression;
+use super::rule_graph::{is_rules_dx_root, packages_expression};
 use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
 
 const EVERYTHING: &str = "//...";
@@ -303,7 +303,7 @@ fn scoped_sources(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Found, ResolveError> {
-    let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
+    let rules_dx_root = is_rules_dx_root(workspace)?;
     let query = |expression: String| -> Result<(bool, Records), ResolveError> {
         let result = run_partial_query_file(
             &expression,

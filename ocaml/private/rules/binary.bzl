@@ -10,8 +10,9 @@ load(":providers.bzl", "OCamlExecutableInfo")
 visibility(["//ocaml/private"])
 
 def _native_link(ctx, args, merged):
-    args.add_all(ctx.toolchains[TOOLCHAIN_TYPE].cc_link_opts, before_each = "-ccopt")
-    libraries = add_c_libraries(args, cc_common.merge_cc_infos(cc_infos = merged.ccinfos), merged.deps.cc_dsos)
+    toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
+    args.add_all(toolchain.cc_link_opts, before_each = "-ccopt")
+    libraries = add_c_libraries(args, cc_common.merge_cc_infos(cc_infos = merged.ccinfos), merged.deps.cc_dsos, toolchain.windows)
     args.add_all(ctx.attr.cc_linkopts, before_each = "-cclib")
     return struct(
         inputs = depset(libraries.static + libraries.shared, transitive = merged.deps.ofiles + merged.deps.afiles),

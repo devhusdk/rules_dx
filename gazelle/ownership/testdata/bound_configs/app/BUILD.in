@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+load("@rules_dx//dart:defs.bzl", "dart_config")
+
+dart_config(
+    name = "analysis_options",
+    src = "analysis_options.yaml",
+)
+
+dx_tool_config(
+    name = "regal",
+    src = ".regal/config.yaml",
+    tool = "regal",
+)
+
+dx_tool_config(
+    name = "strict",
+    src = "strict.toml",
+    tool = "ruff",
+)
+
+dx_tool_config(
+    name = "words",
+    src = "words.toml",
+    tool = "typos",
+)

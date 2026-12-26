@@ -40,6 +40,7 @@ real_source_target(
         "dx_patchelf.bzl",
         "dx_playwright.bzl",
         "dx_portable_git.bzl",
+        "dx_python.bzl",
         "dx_qt.bzl",
         "dx_ruby.bzl",
         "dx_sbom.bzl",

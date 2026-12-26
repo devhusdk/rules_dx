@@ -27,6 +27,9 @@
 		"windows_arm64",
 		"windows_x86_64"
 	],
+	"evidence": {
+		"linux_arm64": { "ours": 20601 }
+	},
 	"unsupported": {
 		"linux_arm64": "Google ships no Linux arm64 Android build-tools, platform-tools or NDK"
 	},

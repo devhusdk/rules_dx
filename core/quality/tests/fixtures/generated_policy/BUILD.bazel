@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_generated_policy")
+load("@rules_dx//core:defs.bzl", "dx_generated_policy", "starlark_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -30,4 +30,10 @@ dx_generated_policy(
             "typecheck": ["rustc"],
         },
     },
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

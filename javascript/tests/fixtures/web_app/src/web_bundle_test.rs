@@ -36,7 +36,7 @@ mod tests {
         assert_eq!(
             meta,
             serde_json::json!({
-                "config": "{\"mode\": \"release\"}\n",
+                "config": "{ \"mode\": \"release\" }\n",
                 "defines": ["MODE=release"],
                 "minify": true,
             })

@@ -44,6 +44,10 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		"rust_test(\n    name = \"demo_slow_test\",\n    compile_data = [\"a.txt\"],\n    crate = \":demo\",\n    crate_features = [\"slow\"],\n)\n\n" +
 		"rust_test(\n    name = \"api_test\",\n    srcs = [\"tests/api.rs\"],\n    crate_root = \"tests/api.rs\",\n)\n\n" +
 		"rust_test(\n    name = \"api_slow_test\",\n    srcs = [\"tests/api.rs\"],\n    compile_data = [\"a.txt\"],\n    crate_features = [\"slow\"],\n    crate_root = \"tests/api.rs\",\n)\n"
+	const typosConfig = "dx_tool_config(\n    name = \"words\",\n    src = \"words.toml\",\n    tool = \"typos\",\n)\n"
+	configs := files{"words.toml": "[default.extend-words]\ndx = \"dx\"\n", "other.toml": "a = 1\n"}
+	ownLibrary := files{"words_file": "toml_library", "words_file.srcs": `["words.toml"]`, "words_file.aspect_hints": `[":words"]`, "toml_files.srcs": `["other.toml"]`}
+	sharedLibrary := files{"words_file": "", "toml_files.srcs": `["other.toml","words.toml"]`}
 	for _, tc := range []struct {
 		name, lang, build string
 		steps             []fixture.Step
@@ -1521,6 +1525,24 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				{Write: files{"package.json": "{\"name\": \"demo\"}\n", "pnpm-lock.yaml": "lockfileVersion: '9.0'\nimporters:\n  .: {}\n"}, Want: files{"node_modules": "npm_link_all_packages"}},
 				{Remove: []string{"pnpm-lock.yaml"}, Want: files{"node_modules": "npm_link_all_packages"}},
 				{Remove: []string{"package.json"}, Want: files{"node_modules": ""}},
+			},
+		},
+		{
+			name: "a typos config has its own library while it is bound", lang: "ownership", build: "filegroup(name = \"keep\")\n",
+			steps: []fixture.Step{
+				{Write: configs, Want: sharedLibrary},
+				{Replace: "filegroup(name = \"keep\")\n", New: typosConfig, Want: ownLibrary},
+				{Want: ownLibrary},
+				{Replace: "tool = \"typos\"", New: "tool = \"taplo\"", Want: sharedLibrary},
+				{Replace: "tool = \"taplo\"", New: "tool = \"typos\"", Want: ownLibrary},
+				{Remove: []string{"words.toml"}, Want: files{"words_file": "", "toml_files.srcs": `["other.toml"]`}},
+			},
+		},
+		{
+			name: "a changed library of a typos config stays", lang: "ownership", build: typosConfig,
+			steps: []fixture.Step{
+				{Write: configs, Want: ownLibrary},
+				{Replace: "aspect_hints = [\":words\"],", New: "aspect_hints = [\":words\"],\n    tags = [\"manual\"],", Want: files{"words_file.tags": `["manual"]`, "words_file.srcs": `["words.toml"]`, "toml_files.srcs": `["other.toml"]`}},
 			},
 		},
 		{

@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core:defs.bzl", "starlark_library")
 load("//qt:defs.bzl", "qt_cc_library")
 load("//qt/private:rust_bridge.bzl", "qt_rust_bridge")
 
@@ -9,13 +9,6 @@ exports_files(
         "shared.h",
     ],
     visibility = ["//qt/tests:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_sources",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
 )
 
 qt_cc_library(
@@ -40,4 +33,10 @@ qt_rust_bridge(
     generator = ":stub_generator",
     tags = ["manual"],
     visibility = ["//qt/tests:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

@@ -1,6 +1,6 @@
 load("//core:cells.bzl", "cell_setting")
+load("//core:defs.bzl", "starlark_library")
 load("//core/exec:exec_tool.bzl", "exec_tool")
-load("//core/quality:fixtures.bzl", "real_source_target")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 load("//d/private:kwargs.bzl", "D_CELLS")
 load("//rust:defs.bzl", "rust_test")
@@ -42,8 +42,7 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

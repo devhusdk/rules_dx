@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -74,14 +75,75 @@ func TestGeneratePubLayout(t *testing.T) {
 	}
 	want := []string{
 		"dart_binary greet_bin main=bin/greet.dart srcs=bin/src/b.dart",
-		"dart_binary tool main=bin/tool.dart srcs=bin/src/b.dart",
+		"dart_binary tool main=bin/tool.dart srcs=",
 		"dart_library greet main= srcs=lib/greet.dart,lib/src/a.dart",
 		"dart_test greet_test main=test/greet_test.dart srcs=test/helper.dart",
-		"dart_test sub_x_test main=test/sub/x_test.dart srcs=test/helper.dart",
+		"dart_test sub_x_test main=test/sub/x_test.dart srcs=",
 	}
 	got := summary(result)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestHelpersGoOnlyToTheEntriesThatReachThem(t *testing.T) {
+	files := map[string]string{
+		"pubspec.yaml":                pubspec,
+		"lib/greet.dart":              "",
+		"bin/greet.dart":              "import 'src/run.dart';\n",
+		"bin/other.dart":              "",
+		"bin/src/run.dart":            "import 'stub.dart' if (dart.library.io) 'native.dart';\n",
+		"bin/src/stub.dart":           "",
+		"bin/src/native.dart":         "",
+		"bin/src/unused.dart":         "",
+		"test/deep_test.dart":         "import 'support/deep.dart';\n",
+		"test/plain_test.dart":        "import 'package:test/test.dart';\n",
+		"test/support/deep.dart":      "export '../shared.dart';\npart 'deep_part.dart';\n",
+		"test/support/deep_part.dart": "part of 'deep.dart';\n",
+		"test/shared.dart":            "import 'package:collection/collection.dart';\n",
+		"test/unused.dart":            "import 'package:undeclared/undeclared.dart';\n",
+		"test/listed.dart":            "",
+	}
+	want := []string{
+		"dart_binary greet_bin main=bin/greet.dart srcs=bin/src/native.dart,bin/src/run.dart,bin/src/stub.dart",
+		"dart_binary other main=bin/other.dart srcs=",
+		"dart_library greet main= srcs=lib/greet.dart",
+		"dart_test deep_test main=test/deep_test.dart srcs=test/shared.dart,test/support/deep.dart,test/support/deep_part.dart",
+	}
+	const plain = "dart_test plain_test main=test/plain_test.dart srcs="
+	const reason = " is in no target: no program, test or library of this package imports it; import it or delete it"
+	for name, tc := range map[string]struct {
+		build    string
+		rules    []string
+		unplaced []string
+	}{
+		"new package":      {"", []string{plain}, []string{"test/listed.dart", "test/unused.dart"}},
+		"old helper lists": {"dart_test(name = \"plain_test\", srcs = [\"test/listed.dart\", \"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{plain}, []string{"test/listed.dart", "test/unused.dart"}},
+		"own name":         {"dart_test(name = \"mine\", srcs = [\"test/unused.dart\"], main = \"test/plain_test.dart\")\n", []string{"dart_test mine main=test/plain_test.dart srcs=test/unused.dart"}, []string{"test/listed.dart"}},
+		"own library":      {"dart_library(name = \"listed\", srcs = [\"test/listed.dart\"])\n", []string{plain, "dart_library listed main= srcs=test/listed.dart"}, []string{"test/unused.dart"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := slices.Sorted(slices.Values(append(slices.Clone(want), tc.rules...)))
+			common.TakeSkippedFiles()
+			result, errs := generate(t, files, tc.build)
+			if len(errs) > 0 {
+				t.Fatalf("errors: %v", errs)
+			}
+			if got := summary(result); strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+			if gone := slices.ContainsFunc(result.Empty, func(r *rule.Rule) bool { return r.Kind() == LibraryKind }); gone {
+				t.Error("a handwritten library of helpers is deleted")
+			}
+			var notices []common.BuildNotice
+			for _, file := range append([]string{"bin/src/unused.dart"}, tc.unplaced...) {
+				file = "pkg/greet/" + file
+				notices = append(notices, common.BuildNotice{Path: file, Message: file + reason})
+			}
+			if got := common.TakeSkippedFiles(); !slices.Equal(got, notices) {
+				t.Errorf("notices = %q, want %q", got, notices)
+			}
+		})
 	}
 }
 

@@ -1,5 +1,5 @@
 load("@rules_dx//cc:defs.bzl", "cc_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 
 package(
@@ -45,10 +45,7 @@ genrule(
     cmd = "{ sha256sum $(SRCS) 2>/dev/null || shasum -a 256 $(SRCS); } | cut -d' ' -f1 | tr -d '\\n' > $@",
 )
 
-real_source_target(
-    name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
 )

@@ -1,7 +1,9 @@
 extern crate alloc;
 
 use alloc::collections::BTreeSet;
-use dx_nested::compose::compose_consumer;
+use dx_adopt::SourceTree;
+use dx_nested::compose::{Composed, compose_consumer};
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_tool_sys::fs::remove_tree;
 use prebuilt_guard::{guard_aspects, wrapper_bzl};
 use serde_json::{Value, json};
@@ -33,11 +35,7 @@ fn resolvers(langs: &[&str]) -> Vec<String> {
     roots.into_iter().collect()
 }
 
-fn guard_consumer(
-    snapshot: &str,
-    langs: &[&str],
-    scratch: &Path,
-) -> Result<(Value, BTreeSet<String>), String> {
+fn compose_at(snapshot: &str, langs: &[&str], scratch: &Path) -> Result<Composed, String> {
     let composed = compose_consumer(snapshot, langs, scratch)?;
     for (rel, text) in &composed.files {
         let path = scratch.join(rel);
@@ -46,52 +44,81 @@ fn guard_consumer(
         }
         fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
-    let tree = dx_adopt::SourceTree::settled(scratch);
-    let marks = dx_adopt::consumer_quality_marks(&tree, &["//...".to_owned()])
-        .map_err(|error| error.to_string())?
-        .found;
-    let table = json!({
+    Ok(composed)
+}
+
+fn guard_consumer(snapshot: &str, langs: &[&str], scratch: &Path) -> Result<Value, String> {
+    let composed = compose_at(snapshot, langs, scratch)?;
+    Ok(json!({
         "commands": commands(langs),
         "consumer": composed.to_value(),
+        "dx_preset": dx_preset_of(scratch)?,
         "langs": langs,
         "resolvers": resolvers(langs),
-    });
-    Ok((table, marks))
+    }))
+}
+
+fn dx_preset_of(root: &Path) -> Result<String, String> {
+    let files = SourceTree::settled(root)
+        .generated(SHIPPED_CONFIGS)
+        .map_err(|error| error.to_string())?;
+    let preset = files
+        .get(dx_preset::PRESET_FILE)
+        .ok_or_else(|| format!("dx writes no {}", dx_preset::PRESET_FILE))?;
+    String::from_utf8(preset.clone()).map_err(|error| error.to_string())
+}
+
+fn quality_marks(
+    snapshot: &str,
+    langs: &[&str],
+    scratch: &Path,
+) -> Result<BTreeSet<String>, String> {
+    let _composed = compose_at(snapshot, langs, scratch)?;
+    dx_adopt::consumer_quality_marks(&SourceTree::settled(scratch), &["//...".to_owned()])
+        .map(|marks| marks.found)
+        .map_err(|error| error.to_string())
 }
 
 fn read(path: &str) -> Result<String, String> {
     fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
 }
 
-fn run(
-    out: &str,
-    wrapper: &str,
-    snapshot: &str,
-    inputs: &str,
-    langs: &[&str],
-) -> Result<(), String> {
+fn in_scratch<T>(out: &str, compose: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
     let scratch = Path::new(out).with_extension("tree");
     remove_tree(&scratch).map_err(|error| error.to_string())?;
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
-    let (table, marks) = guard_consumer(&read(snapshot)?, langs, &scratch)?;
+    let composed = compose(&scratch)?;
     remove_tree(&scratch).map_err(|error| error.to_string())?;
-    fs::write(out, format!("{table:#}\n")).map_err(|error| format!("{out}: {error}"))?;
-    let (check, docs) = guard_aspects(&read(inputs)?, &marks, langs)?;
-    fs::write(wrapper, wrapper_bzl(&check, &docs)).map_err(|error| format!("{wrapper}: {error}"))
+    Ok(composed)
+}
+
+fn run(args: &[&str]) -> Result<(), String> {
+    let (out, text) = match args {
+        ["consumer", out, snapshot, langs @ ..] => {
+            let text = read(snapshot)?;
+            let table = in_scratch(out, |scratch| guard_consumer(&text, langs, scratch))?;
+            (out, format!("{table:#}\n"))
+        }
+        ["wrapper", out, snapshot, inputs, langs @ ..] => {
+            let text = read(snapshot)?;
+            let marks = in_scratch(out, |scratch| quality_marks(&text, langs, scratch))?;
+            let (check, docs) = guard_aspects(&read(inputs)?, &marks, langs)?;
+            (out, wrapper_bzl(&check, &docs))
+        }
+        _ => {
+            return Err(
+                "usage: guard_consumer consumer <out.json> <consumer.json> <lang>... | wrapper <out.bzl> <consumer.json> <guard_inputs.json> <lang>..."
+                    .to_owned(),
+            );
+        }
+    };
+    fs::write(out, text).map_err(|error| format!("{out}: {error}"))
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    let [out, wrapper, snapshot, inputs, langs @ ..] = args.as_slice() else {
-        writeln!(
-            io::stderr().lock(),
-            "usage: guard_consumer <out.json> <wrapper.bzl> <consumer.json> <guard_inputs.json> <lang>..."
-        )
-        .unwrap_or_default();
-        return ExitCode::FAILURE;
-    };
-    let names: Vec<&str> = langs.iter().map(String::as_str).collect();
-    match run(out, wrapper, snapshot, inputs, &names) {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match run(&words) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             writeln!(io::stderr().lock(), "guard_consumer: {error}").unwrap_or_default();
@@ -150,7 +177,8 @@ mod tests {
             "go/tests/consumer/consumer.MODULE.bazel": "module(name = \"m\")\n"
         }"#;
         let dir = dx_test_scratch::tempdir("dx-guard-consumer-");
-        let (table, marks) = guard_consumer(snapshot, &["go"], dir.path()).unwrap();
+        let table = guard_consumer(snapshot, &["go"], dir.path()).unwrap();
+        let marks = quality_marks(snapshot, &["go"], dir.path()).unwrap();
         for mark in [".go", ".bazel", ".patch", "tool:modfmt"] {
             assert!(marks.contains(mark), "{mark} in {marks:?}");
         }

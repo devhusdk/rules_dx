@@ -8,6 +8,9 @@ def _static(library):
 def _link_name(file):
     return file.basename.removeprefix("lib").removesuffix("." + file.extension)
 
+def _recorded_name(file):
+    return "-l" + _link_name(file) if file.basename.startswith("lib") else file.basename
+
 def _dirname(file):
     return file.dirname
 
@@ -16,13 +19,15 @@ def _runtime_dir(file):
 
 def recorded_libraries(linker_input):
     """Returns the flags that make a .cmxa archive name the static libraries of one linker input."""
-    return [flag for library in linker_input.libraries if _static(library) for flag in ("-cclib", "-l" + _link_name(_static(library)))]
+    return [flag for library in linker_input.libraries if _static(library) for flag in ("-cclib", _recorded_name(_static(library)))]
 
-def add_c_libraries(args, cc_info, dsos):
+def add_c_libraries(args, cc_info, dsos, windows):
     """Adds the C libraries to the arguments of a native link and returns the static and the shared ones."""
     libraries = [library for linker_input in cc_info.linking_context.linker_inputs.to_list() for library in linker_input.libraries]
     static = [_static(library) for library in libraries if _static(library)]
     shared = [library.dynamic_library for library in libraries if library.dynamic_library and not _static(library)] + depset(transitive = dsos).to_list()
+    if windows and shared:
+        fail("OCaml programs link C libraries statically on Windows, but there is no static library for {}".format(", ".join([library.basename for library in shared])))
     args.add_all(static + shared, before_each = "-ccopt", format_each = "-L%s", map_each = _dirname, uniquify = True)
     args.add_all(static)
     args.add_all(shared, before_each = "-cclib", format_each = "-l%s", map_each = _link_name)

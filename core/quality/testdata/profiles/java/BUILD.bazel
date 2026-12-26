@@ -1,13 +1,11 @@
+load("//core:defs.bzl", "starlark_library")
 load("//java:defs.bzl", "java_library")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
 
 exports_files(
     ["BUILD.bazel"],
-    visibility = [
-        "//:__pkg__",
-        "//core/quality:__subpackages__",
-    ],
+    visibility = ["//core/quality:__subpackages__"],
 )
 
 exports_files(["Strict.java"])
@@ -16,4 +14,10 @@ java_library(
     name = "strict",
     srcs = ["Strict.java"],
     tags = ["manual"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
 )

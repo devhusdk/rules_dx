@@ -1382,6 +1382,25 @@ func TestResolveWindowsCfgPathDepSelect(t *testing.T) {
 	}
 }
 
+func TestResolveCpuCfgPathDepNamesRulesDxAsTheModuleDoes(t *testing.T) {
+	l := &rustLang{}
+	index := resolverIndex(l, struct{ pkg, name string }{"lib/wide", "wide"})
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.Exts[languageName] = &rustConfig{}
+	cfg.ModuleToApparentName = func(module string) string { return map[string]string{"rules_dx": "dx"}[module] }
+	var imports targetImports
+	imports.production = []string{"wide"}
+	noteGate(&imports, "wide", cargoDependency{cfgs: `cfg(any(windows, all(target_os = "linux", target_arch = "x86_64")))`})
+	r := rule.NewRule(libraryKind, "app")
+	l.Resolve(cfg, index, nil, r, imports, label.New("", "app", "app"))
+	got := bzl.FormatString(r.Attr("deps"))
+	for _, want := range []string{`"@platforms//os:windows": ["//lib/wide"]`, `"@dx//platforms:is_linux_x86_64": ["//lib/wide"]`, `"//conditions:default": []`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("deps = %s, missing %s", got, want)
+		}
+	}
+}
+
 func TestDepsMergeKeepsHandCrateDepsCall(t *testing.T) {
 	src := depsConcatExpr{extra: []string{":dx_preset"}}
 	dst := allCrateDepsFileExpr(":dx_preset", ":hand")

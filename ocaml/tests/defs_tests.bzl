@@ -120,8 +120,8 @@ def _compile_runtime_libs_impl(ctx):
     compiles = [a for a in analysistest.target_actions(env) if a.mnemonic == "CompileOCamlModule"]
     asserts.true(env, len(compiles) > 0, "no CompileOCamlModule action")
     for action in compiles:
-        libs = [f.path for f in action.inputs.to_list() if "/lib/libzstd" in f.path]
-        asserts.true(env, len(libs) > 0, "%s does not stage lib/libzstd" % action.outputs.to_list()[0].short_path)
+        libs = [f.path for f in action.inputs.to_list() if "/lib/libzstd" in f.path or f.path.endswith("/bin/zstd.dll")]
+        asserts.true(env, len(libs) > 0, "%s does not stage the zstd library" % action.outputs.to_list()[0].short_path)
     return analysistest.end(env)
 
 _compile_runtime_libs_test = analysistest.make(_compile_runtime_libs_impl)
@@ -138,8 +138,8 @@ def _dune_runs_dx_impl(ctx):
     argv = dune[0].argv
     asserts.equals(env, "ocaml_dune", argv[0].rpartition("/")[2].partition(".")[0])
     asserts.equals(env, "ocaml_dune", argv[1])
-    links = [a for a in actions if a.outputs.to_list()[0].basename.startswith("conda-ocaml-")]
-    asserts.true(env, len(links) > 0, "no conda-ocaml-* symlink action")
+    links = [a for a in actions if a.outputs.to_list()[0].path.rpartition("/")[0].endswith("_cc")]
+    asserts.true(env, len(links) > 0, "no symlink action for the C tools dune calls")
     for action in links:
         inputs = [f.basename.partition(".")[0] for f in action.inputs.to_list()]
         asserts.equals(env, ["ocaml_dune"], inputs, action.outputs.to_list()[0].basename)

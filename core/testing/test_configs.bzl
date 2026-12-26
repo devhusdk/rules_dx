@@ -96,7 +96,7 @@ TEST_CONFIGS = {
     "ruff_pair": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "two_ruffs_tool"}),
     "ruff_raw": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff"}),
     "tool_overrides": _config(_SHARED, clippy_flags = CLIPPY_FLAGS, tools = _TOOL_OVERRIDES, breaking_against = "//core/quality/tests/fixtures/buf_breaking:base.binpb"),
-    "workspace": _config("@dx_workspace//:policy"),
+    "workspace": _config("@dx_workspace//:policy", configs = {"//config:config_biome": "@dx_workspace//:biome"}),
 }
 
 TEST_CONFIG_SETTINGS = sorted(TEST_CONFIGS["default"].keys())

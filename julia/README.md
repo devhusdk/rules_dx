@@ -144,6 +144,23 @@ dx.tools(
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
 
+### Run or turn off one check
+
+To run one check of one target, name both:
+
+```sh
+dx lint //app:stats
+```
+
+Use `dx format` or `dx typecheck` for the other checks.
+
+To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
+
+Each Julia target also declares its checks as targets: `<name>.format`, `<name>.lint` and
+`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
+target with one of them, Bazel stops with an error that the name is already used.
+Rename your target, or turn that check off with its tag.
+
 ### Package checks
 
 `julia_package_test` loads a library and runs the

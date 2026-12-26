@@ -19,6 +19,7 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "checks.bzl",
         "ruby.bzl",
         "ruby_tools.bzl",
         "unconfigured.bzl",

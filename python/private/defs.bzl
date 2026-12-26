@@ -10,6 +10,7 @@ load("//core:platform.bzl", "platform_transition")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//python/private/quality:checks.bzl", "PYTHON_CHECKS")
 
 visibility(["//python", "//python/tests"])
 
@@ -81,7 +82,7 @@ def python_main(kind, name, main, srcs):
 
 def python_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over py_library."""
-    dx_wrap(name, _py_library, _python_library_forward, srcs, visibility = visibility, **kwargs)
+    dx_wrap(name, _py_library, _python_library_forward, srcs, checks = PYTHON_CHECKS, visibility = visibility, **kwargs)
 
 def _x86_64_on_windows_arm64(kwargs):
     """Returns the forwarder kwargs that build the target for x86_64 Windows when the current platform is Windows arm64."""
@@ -97,7 +98,7 @@ def python_binary(name, *, srcs = None, main = None, visibility = None, **kwargs
     emulation = _x86_64_on_windows_arm64(kwargs)
     srcs = srcs if srcs != None else []
     main = python_main("python_binary", name, main, srcs)
-    dx_wrap_binary(name, _py_binary, _python_binary_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _py_binary, _python_binary_forward, srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def python_test_rejection(kind, name, runner, kwargs):
     """Returns the rejection for a bad pytest or plain runner or its kwargs, or None."""
@@ -139,10 +140,10 @@ def _python_test(name, *, kind, srcs = None, main = None, runner = "pytest", vis
     if runner == "plain":
         kwargs = dx_append_flags(kwargs, "interpreter_options", ["-Xdx_plain_runner"])
         main = python_main(kind, name, main, srcs)
-        dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main, srcs), upstream_env = True, **kwargs)
+        dx_wrap_test(name, _py_test, _python_forward_test, srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main, srcs), upstream_env = True, **kwargs)
     else:
         dx_require_srcs(kind, name, srcs)
-        dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, visibility = visibility, extra_forward_kwargs = emulation, upstream_env = True, **kwargs)
+        dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, checks = PYTHON_CHECKS, visibility = visibility, extra_forward_kwargs = emulation, upstream_env = True, **kwargs)
 
 def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):
     """Wrapper over py_pytest_test, or py_test for the plain runner, which fails when main defines tests that it never runs. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""

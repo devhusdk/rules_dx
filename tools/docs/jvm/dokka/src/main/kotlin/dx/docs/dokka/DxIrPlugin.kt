@@ -9,7 +9,6 @@ import org.jetbrains.dokka.plugability.PluginApiPreviewAcknowledgement
 /** Replaces Dokka's single-module generation with one that writes the JVM API record. */
 class DxIrPlugin : DokkaPlugin() {
     /** The generation that stops after the documentable model and writes JSON. */
-    @Suppress("unused")
     val dxGeneration by extending {
         CoreExtensions.generation providing
             ::DxIrGeneration override

@@ -240,7 +240,8 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			specs = append(specs, resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: imp})
 		}
 	}
-	for _, src := range LocalSources(f, r, l.spec.ImportAttr) {
+	defaults := defaultFiles(f, r.Kind(), func(attr string) bool { return r.Attr(attr) != nil })
+	for _, src := range append(LocalSources(f, r, l.spec.ImportAttr), defaults...) {
 		if !isSource(src) {
 			continue
 		}

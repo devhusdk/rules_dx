@@ -643,7 +643,7 @@ func TestImportsIndexesDottedModules(t *testing.T) {
 	for _, spec := range newLang().Imports(&config.Config{}, lib, rule.EmptyFile("src/click/BUILD.bazel", "src/click")) {
 		got = append(got, spec.Imp)
 	}
-	if strings.Join(got, ",") != "click,click.core" {
+	if strings.Join(got, ",") != "click,click.core,//src/click:conftest" {
 		t.Errorf("imports = %v", got)
 	}
 }

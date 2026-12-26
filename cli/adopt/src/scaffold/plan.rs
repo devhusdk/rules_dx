@@ -42,7 +42,7 @@ const EOL_ATTRIBUTES: &str = concat!(
     "*.ps1 text eol=crlf\n",
 );
 
-const DX_UPDATE_WORKFLOW: &str = include_str!("../../templates/dx-update.yml");
+const DX_UPDATE_WORKFLOW: &str = include_str!("../../templates/.github/workflows/dx-update.yml");
 
 const ROOT_BUILD: &str = "BUILD.bazel";
 
@@ -50,15 +50,15 @@ pub(crate) fn devcontainer_json(repo: &str) -> String {
     format!(
         concat!(
             "{{\n",
-            "  \"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
-            "  \"features\": {{\n",
-            "    \"ghcr.io/devcontainers-community/features/bazel:1.2.2\": {{}}\n",
-            "  }},\n",
-            "  \"mounts\": [\n",
-            "    \"source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume\"\n",
-            "  ],\n",
-            "  \"onCreateCommand\": \"sudo chown -R vscode:vscode /home/vscode/.cache\",\n",
-            "  \"postCreateCommand\": \"bazel run {dx} -- sync\"\n",
+            "\t\"image\": \"mcr.microsoft.com/devcontainers/base:ubuntu@sha256:b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95\",\n",
+            "\t\"features\": {{\n",
+            "\t\t\"ghcr.io/devcontainers-community/features/bazel:1.2.2\": {{}}\n",
+            "\t}},\n",
+            "\t\"mounts\": [\n",
+            "\t\t\"source=dx-bazel-cache,target=/home/vscode/.cache/bazel,type=volume\"\n",
+            "\t],\n",
+            "\t\"onCreateCommand\": \"sudo chown -R vscode:vscode /home/vscode/.cache\",\n",
+            "\t\"postCreateCommand\": \"bazel run {dx} -- sync\"\n",
             "}}\n",
         ),
         dx = respell_rules_dx(repo, dx_families::DX),

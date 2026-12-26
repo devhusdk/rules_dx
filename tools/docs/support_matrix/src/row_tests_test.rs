@@ -73,15 +73,15 @@ mod tests {
         for (file, expected) in [
             (
                 "row_labels.json",
-                "{\n  \"cc\": [\n    \"//a:one_test\",\n    \"//b:two_test\"\n  ]\n}\n",
+                "{\n\t\"cc\": [\"//a:one_test\", \"//b:two_test\"]\n}\n",
             ),
             (
                 "consumer_labels.json",
-                "{\n  \"go\": [\n    \"//a:one_test\"\n  ]\n}\n",
+                "{\n\t\"go\": [\"//a:one_test\"]\n}\n",
             ),
             (
                 "row_tests/linux_arm64.json",
-                "{\n  \"//a:one_test\": [\n    \"block-network\"\n  ]\n}\n",
+                "{\n\t\"//a:one_test\": [\"block-network\"]\n}\n",
             ),
         ] {
             assert_eq!(
@@ -113,7 +113,7 @@ mod tests {
         dx_testing::assert_success(&done);
         assert_eq!(
             dx_testing::read(&scratch.path().join(FILES).join("consumer_labels.json")),
-            "{\n  \"go\": [\n    \"//c:go_consumer_test\"\n  ],\n  \"zig\": [\n    \"//c:manual_consumer_test\",\n    \"//c:zig_consumer_test\"\n  ]\n}\n"
+            "{\n\t\"go\": [\"//c:go_consumer_test\"],\n\t\"zig\": [\"//c:manual_consumer_test\", \"//c:zig_consumer_test\"]\n}\n"
         );
     }
 

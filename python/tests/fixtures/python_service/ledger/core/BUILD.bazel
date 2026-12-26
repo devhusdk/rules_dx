@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "json_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
@@ -79,4 +80,10 @@ python_binary(
     imports = ["../.."],
     main = "gen_build_info.py",
     deps = [":gen_lib"],
+)
+
+json_library(
+    name = "json_files",
+    testonly = True,
+    srcs = ["items.json"],
 )

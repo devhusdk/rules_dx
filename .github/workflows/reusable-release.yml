@@ -1,5 +1,5 @@
+---
 name: rules-dx-release
-
 on:
   workflow_call:
     inputs:
@@ -79,10 +79,8 @@ on:
         required: false
       RUBYGEMS_API_TOKEN:
         required: false
-
 permissions:
   contents: read
-
 env:
   BAZELISK_VERSION: "1.29.0"
   RULES_DX_REPO: ${{ inputs.rules_dx_repo }}
@@ -90,11 +88,9 @@ env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
-
 concurrency:
   group: dx-release-${{ github.ref }}
   cancel-in-progress: false
-
 jobs:
   plan:
     name: plan
@@ -106,16 +102,15 @@ jobs:
     outputs:
       labels: ${{ steps.list.outputs.labels }}
       platforms: ${{ steps.platforms.outputs.platforms }}
-      runners: ${{ steps.platforms.outputs.runners }}
     env:
       DX_DEPLOYABLES: ${{ inputs.deployables }}
     steps:
       - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+      - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: false
@@ -151,7 +146,7 @@ jobs:
   dry-run:
     name: dry run (${{ matrix.platform }})
     needs: [plan]
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.platform] }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -162,7 +157,7 @@ jobs:
     steps:
       - *checkout
       - &setup-bazel
-        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
+        uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3  # v0.19.1
         with:
           bazelisk-version: ${{ env.BAZELISK_VERSION }}
           bazelisk-cache: false
@@ -189,10 +184,10 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
-      packages: write
+      contents: write  # Why: a deployment can publish a GitHub release.
+      id-token: write  # Why: registries with trusted publishing check who publishes.
+      attestations: write  # Why: the job attests the release assets.
+      packages: write  # Why: a deployment can push to GitHub Packages.
     steps:
       - *checkout
       - *setup-bazel
@@ -317,6 +312,6 @@ jobs:
           fi
       - name: Attest release assets
         if: ${{ steps.checksums.outputs.present == 'true' }}
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
         with:
           subject-checksums: ${{ steps.checksums.outputs.file }}

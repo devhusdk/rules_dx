@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "yaml_library")
 
 # gazelle:exclude fixtures/unlisted
 
@@ -70,6 +70,12 @@ failure_test(
     target = ":bad_playbook",
 )
 
+ansible_library(
+    name = "unlisted",
+    srcs = ["fixtures/unlisted/site.yml"],
+    playbooks = ["fixtures/unlisted/site.yml"],
+)
+
 layout_unit_tests(name = "layout_unit")
 
 lock_unit_tests(name = "lock_unit")
@@ -139,4 +145,26 @@ dx_lock_check(
     dir = "fixtures/collections",
     ecosystem = "ansible",
     set = "dx_ansible_test_collections",
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "fixtures/become_method/site.yml",
+        "fixtures/strict/site.yml",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)
+
+yaml_library(
+    name = "yaml_files",
+    testonly = True,
+    srcs = ["fixtures/collections/requirements.yml"],
+    visibility = ["//visibility:public"],
 )

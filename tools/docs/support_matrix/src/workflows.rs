@@ -387,7 +387,7 @@ jobs:
 
     #[test]
     fn reads_hosts_matrix_tag_jobs() {
-        let text = "jobs:\n  c:\n    runs-on: ${{ fromJSON(inputs.runners)[matrix.platform] }}\n    strategy:\n      matrix:\n        platform: ${{ fromJSON('[\"linux_x86_64\",\"macos_arm64\"]') }}\n    steps:\n      - run: bazel query 'attr(tags, t_1, //...)'\n";
+        let text = "jobs:\n  c:\n    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'macos_arm64' && 'macos-15' }}\n    strategy:\n      matrix:\n        platform: ${{ fromJSON('[\"linux_x86_64\",\"macos_arm64\"]') }}\n    steps:\n      - run: bazel query 'attr(tags, t_1, //...)'\n";
         let jobs = tag_job_platforms("ci.yml", text, &hosts()).expect("jobs");
         assert_eq!(jobs["t_1"], ["linux_x86_64", "macos_arm64"]);
         let listed = text.replace(
@@ -417,7 +417,7 @@ jobs:
     #[test]
     fn maps_a_matrix_runner_to_every_platform() {
         let runners = hosts();
-        let extra = "jobs:\n  evidence:\n    runs-on: ${{ fromJSON(needs.validate.outputs.runners)[matrix.platform] }}\n";
+        let extra = "jobs:\n  evidence:\n    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'macos_arm64' && 'macos-15' }}\n";
         let platforms = workflow_platforms("evidence.yml", extra, &runners).expect("platforms");
         assert!(
             platforms.contains(&"macos_arm64".to_owned()),

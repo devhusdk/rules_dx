@@ -1,3 +1,4 @@
+load("//core:defs.bzl", "json_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -90,4 +91,9 @@ module_srcs(
         "Cargo.toml",
         "pins.json",
     ] + glob(["*.bzl"]),
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
 )

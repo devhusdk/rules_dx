@@ -243,7 +243,6 @@ write_file(
 
 dx_quality_tool(
     name = "probe_tool",
-    testonly = True,
     binary = ":probe_tool_file",
 )
 

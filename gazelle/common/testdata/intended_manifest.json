@@ -54,6 +54,12 @@
 			"message": "dot_library \"lib\" does not need \":old\""
 		}
 	],
+	"skipped_files": [
+		{
+			"path": "a/pkg/helper.dot",
+			"message": "a/pkg/helper.dot is in no target"
+		}
+	],
 	"unused_directives": [
 		{
 			"path": "a/pkg/BUILD.bazel",

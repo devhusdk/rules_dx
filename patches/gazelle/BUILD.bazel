@@ -15,6 +15,11 @@ test_suite(
 )
 
 test_suite(
+    name = "old_go_mod_test",
+    tests = ["@gazelle//tests/bzlmod/old_go_mod:old_go_mod_test"],
+)
+
+test_suite(
     name = "read_by_label_test",
     tests = ["@gazelle//tests/bzlmod/read_by_label:read_by_label_test"],
 )

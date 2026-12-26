@@ -1,6 +1,8 @@
 package rust
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
@@ -8,7 +10,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -33,6 +37,7 @@ type cargoTarget struct {
 	exampleTest      bool
 	requiredFeatures []string
 	crateTypes       []string
+	otherCrateTypes  []string
 	procMacro        bool
 	flavor           string
 	discovered       bool
@@ -53,6 +58,8 @@ func (t *cargoTarget) setName(name string) error {
 	t.name = normalized + cargoSuffixes[t.kind]
 	return nil
 }
+
+func (t cargoTarget) skipped() bool { return t.excluded || len(t.requiredFeatures) > 0 }
 
 func (t cargoTarget) crate() string {
 	if t.crateName != "" {
@@ -87,6 +94,7 @@ type cargoManifest struct {
 	workspaceRoot bool
 	workspaceDeps map[string]cargoDependency
 	build         *cargoBuild
+	features      map[string]bool
 
 	declaresEdition  bool
 	inheritVersion   bool
@@ -210,7 +218,7 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 func (m *cargoManifest) disambiguateLibBin() {
 	bins := make(map[string]bool)
 	for _, target := range m.targets {
-		if !target.excluded && (target.kind == binaryKind || target.kind == exampleKind || target.kind == benchKind) {
+		if !target.skipped() && (target.kind == binaryKind || target.kind == exampleKind || target.kind == benchKind) {
 			bins[target.name] = true
 		}
 	}
@@ -228,6 +236,18 @@ func (m *cargoManifest) disambiguateLibBin() {
 	}
 }
 
+func (m *cargoManifest) declaresFeature(feature string) bool {
+	dep, _, ofDep := strings.Cut(feature, "/")
+	if !ofDep {
+		return m.features[feature]
+	}
+	crate, err := CrateName(dep)
+	return err == nil && slices.ContainsFunc([]map[string]cargoDependency{m.normalDeps, m.devDeps, m.buildDeps}, func(deps map[string]cargoDependency) bool {
+		_, ok := deps[crate]
+		return ok
+	})
+}
+
 func (m *cargoManifest) validateTargetClaims() error {
 	seenNames := make(map[string]string)
 	seenPaths := make(map[string]string)
@@ -235,8 +255,13 @@ func (m *cargoManifest) validateTargetClaims() error {
 		if target.excluded {
 			continue
 		}
-		if len(target.requiredFeatures) > 0 {
-			return fmt.Errorf("the Cargo target %s(%s) requires features %q; required-features stay opt-in: keep a handwritten testonly target selecting them", target.logical, target.kind, strings.Join(target.requiredFeatures, ", "))
+		for _, feature := range target.requiredFeatures {
+			if !m.declaresFeature(feature) {
+				return fmt.Errorf("the Cargo target %s(%s) requires the feature %q, which the manifest does not declare; fix the name or add it to [features]", target.logical, target.kind, feature)
+			}
+		}
+		if target.skipped() {
+			continue
 		}
 		if target.kind == benchKind && target.harness {
 			return fmt.Errorf("the Cargo bench %s leaves the libtest harness enabled; benchmarks generate only with harness = false, otherwise keep a handwritten target", target.logical)
@@ -285,11 +310,36 @@ var cfgTargets = []cfgTarget{
 	{"aarch64-linux-android", "android", "unix", "aarch64", "", "unknown", "64"},
 	{"x86_64-apple-ios", "ios", "unix", "x86_64", "", "apple", "64"},
 	{"aarch64-apple-ios", "ios", "unix", "aarch64", "", "apple", "64"},
+	{"aarch64-apple-ios-sim", "ios", "unix", "aarch64", "", "apple", "64"},
 	{"x86_64-unknown-freebsd", "freebsd", "unix", "x86_64", "", "unknown", "64"},
 	{"x86_64-unknown-netbsd", "netbsd", "unix", "x86_64", "", "unknown", "64"},
 	{"x86_64-unknown-openbsd", "openbsd", "unix", "x86_64", "", "unknown", "64"},
 	{"wasm32-unknown-unknown", "unknown", "wasm", "wasm32", "", "unknown", "32"},
 	{"wasm32-wasip1", "wasi", "wasm", "wasm32", "p1", "unknown", "32"},
+}
+
+//go:embed platform_names.json
+var platformNamesJSON []byte
+
+var platformNames = sync.OnceValue(func() map[string]string {
+	var names map[string]string
+	if err := json.Unmarshal(platformNamesJSON, &names); err != nil {
+		panic("platform_names.json: " + err.Error())
+	}
+	return names
+})
+
+const platformSetting = "@rules_dx//platforms:is_"
+
+func selectKeys(c *config.Config, constraint string) string {
+	keys := strings.Split(constraint, ",")
+	for i, key := range keys {
+		if name, ok := strings.CutPrefix(key, platformSetting); ok {
+			keys[i] = common.RulesDxLabel(c, "platforms", "is_"+name).String()
+		}
+	}
+	slices.Sort(keys)
+	return strings.Join(keys, ",")
 }
 
 func cargoCfgPlatform(cfg string) (string, error) {
@@ -332,7 +382,7 @@ func cargoCfgPlatform(cfg string) (string, error) {
 	for _, t := range matched {
 		switch {
 		case t.family == "wasm" || matchedOS[t.os] < count[t.os]:
-			keys = append(keys, "@rules_rust//rust/platform:"+t.triple)
+			keys = append(keys, platformSetting+platformNames()[t.triple])
 		case !seenOS[t.os]:
 			seenOS[t.os] = true
 			keys = append(keys, "@platforms//os:"+t.os)
@@ -457,6 +507,7 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	if err != nil {
 		return nil, err
 	}
+	manifest.features = doc.declaredFeatures()
 	hasPackage := doc.Package != nil
 	hasWorkspace := doc.Workspace != nil
 	if pkg := doc.Package; pkg != nil {
@@ -577,6 +628,10 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	return manifest, nil
 }
 
+var crateTypeKinds = map[string]string{"cdylib": sharedKind, "staticlib": staticKind}
+
+func isRlib(crateType string) bool { return crateType == "lib" || crateType == "rlib" }
+
 func (m *cargoManifest) resolveLibFlavors() error {
 	for i := range m.targets {
 		target := &m.targets[i]
@@ -590,15 +645,22 @@ func (m *cargoManifest) resolveLibFlavors() error {
 			target.flavor = "proc-macro"
 		case len(types) == 0:
 			target.flavor = ""
+		case !target.procMacro && slices.ContainsFunc(types, isRlib):
+			for _, crateType := range types {
+				if isRlib(crateType) || slices.Contains(target.otherCrateTypes, crateType) {
+					continue
+				}
+				if crateTypeKinds[crateType] == "" {
+					return fmt.Errorf("library %s declares unsupported crate-type %q; keep a handwritten target", target.logical, crateType)
+				}
+				target.otherCrateTypes = append(target.otherCrateTypes, crateType)
+			}
 		case len(types) > 1:
 			return fmt.Errorf("library %s declares multiple crate types %q; one source owner maps to one Bazel target, so keep a handwritten target", target.logical, types)
 		default:
 			switch types[0] {
 			case "lib", "rlib":
-				if target.procMacro {
-					return conflict
-				}
-				target.flavor = ""
+				return conflict
 			case "proc-macro":
 				target.flavor = "proc-macro"
 			case "cdylib":
@@ -650,7 +712,7 @@ func cargoTargetFrom(manifestPath, kind string, raw cargoTOMLTarget) (cargoTarge
 	if raw.ProcMacro != nil {
 		target.procMacro = *raw.ProcMacro
 	}
-	if raw.RequiredFeatures != nil {
+	if raw.RequiredFeatures != nil && kind != libraryKind {
 		target.requiredFeatures = *raw.RequiredFeatures
 	}
 	return target, nil

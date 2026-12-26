@@ -1,8 +1,13 @@
 config {
+  # project input: called modules need the project's module tree, and dx lints each module directory on its own
   call_module_type = "none"
 }
 
 plugin "terraform" {
+  enabled = true
+}
+
+rule "terraform_comment_syntax" {
   enabled = true
 }
 
@@ -49,6 +54,10 @@ rule "terraform_module_shallow_clone" {
 rule "terraform_module_version" {
   enabled = true
   exact   = true
+}
+
+rule "terraform_naming_convention" {
+  enabled = true
 }
 
 rule "terraform_required_providers" {

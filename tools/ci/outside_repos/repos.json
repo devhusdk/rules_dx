@@ -2,7 +2,8 @@
   {
     "url": "https://github.com/antirez/kilo",
     "commit": "323d93b29bd89a2cb446de90c4ed4fea1764176e",
-    "languages": ["cc", "make"]
+    "languages": ["cc", "make"],
+    "expect_findings": "clang-tidy, typos and checkmake report problems in kilo.c and the Makefile"
   },
   {
     "url": "https://github.com/apple/swift-argument-parser",
@@ -12,7 +13,24 @@
   {
     "url": "https://github.com/axios/axios",
     "commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
-    "languages": ["javascript", "typescript"]
+    "languages": ["javascript", "typescript"],
+    "user_steps": [
+      {
+        "path": "tests/module/cjs/tests/helpers/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript axios",
+        "reason": "the CI of axios installs the packed axios into tests/module/cjs, and its package.json does not declare it"
+      },
+      {
+        "path": "tests/module/esm/tests/helpers/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript axios",
+        "reason": "the CI of axios installs the packed axios into tests/module/esm, and its package.json does not declare it"
+      },
+      {
+        "path": "tests/module/esm/tests/helpers/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import typescript tests/module/esm/tests/helpers/declarations/index",
+        "reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
+      }
+    ]
   },
   {
     "url": "https://github.com/elixir-plug/plug",
@@ -22,7 +40,8 @@
   {
     "url": "https://github.com/felangel/equatable",
     "commit": "832990678125b10103b26500ce8ce7188d775925",
-    "languages": ["dart"]
+    "languages": ["dart"],
+    "expect_findings": "zizmor, yamllint, markdown_check, lychee and dart report problems in the workflow, the issue and pull request templates, the documents and the tests"
   },
   {
     "url": "https://github.com/google/gson",
@@ -42,7 +61,14 @@
   {
     "url": "https://github.com/huggingface/tokenizers",
     "commit": "4237463b697d294d7dccabf58f8c52ef3e0896a5",
-    "languages": ["javascript", "python", "rust", "typescript"]
+    "languages": ["javascript", "python", "rust", "typescript"],
+    "user_steps": [
+      {
+        "path": "bindings/wasm/js/BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import javascript bindings/wasm/js/tokenizers_wasm",
+        "reason": "wasm-pack writes tokenizers_wasm when it builds the bindings, so the file is not in the repository"
+      }
+    ]
   },
   {
     "url": "https://github.com/jaspervdj/patat",
@@ -52,7 +78,8 @@
   {
     "url": "https://github.com/JuliaLang/Example.jl",
     "commit": "82d1224c32990c0105898fa44009864f5648e98d",
-    "languages": ["julia"]
+    "languages": ["julia"],
+    "expect_findings": "zizmor, yamllint, markdown_check and julialint report problems in the workflows, the issue templates and the tests"
   },
   {
     "url": "https://github.com/kikito/middleclass",
@@ -67,7 +94,15 @@
   {
     "url": "https://github.com/mojolicious/mojo",
     "commit": "ab41dfb71c97b9157b86060c85cd7f04d109125e",
-    "languages": ["perl"]
+    "languages": ["perl"],
+    "user_steps": [
+      {
+        "path": "BUILD.bazel",
+        "line": "# gazelle:dx_ignore_import perl EV",
+        "reason": "lib/Mojo/Reactor/EV.pm uses the optional module EV, which Makefile.PL does not declare"
+      }
+    ],
+    "expect_findings": "two templates in t/mojolicious are not valid JSON and YAML, and biome, perlcritic, typos, zizmor, actionlint, yamllint and markdown_check report problems in the vendored scripts, the Perl files, the workflows and the documents"
   },
   {
     "url": "https://github.com/ninenines/cowboy",

@@ -39,3 +39,35 @@ toolchain(
     toolchain = "@dx_fortran_toolchains__macos_arm64//:toolchain",
     toolchain_type = "@rules_dx//fortran:toolchain_type",
 )
+
+toolchain(
+    name = "r97_linux_arm64_to_linux_x86_64",
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    toolchain = "@dx_fortran_toolchains__linux_arm64//:toolchain",
+    toolchain_type = "@rules_dx//fortran:toolchain_type",
+)
+
+toolchain(
+    name = "r97_linux_x86_64_to_linux_arm64",
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = platform_constraints("linux_arm64"),
+    toolchain = "@dx_fortran_toolchains__linux_x86_64//:toolchain",
+    toolchain_type = "@rules_dx//fortran:toolchain_type",
+)
+
+toolchain(
+    name = "r97_macos_arm64_to_linux_arm64",
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = platform_constraints("linux_arm64"),
+    toolchain = "@dx_fortran_toolchains__macos_arm64//:toolchain",
+    toolchain_type = "@rules_dx//fortran:toolchain_type",
+)
+
+toolchain(
+    name = "r97_macos_arm64_to_linux_x86_64",
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    toolchain = "@dx_fortran_toolchains__macos_arm64//:toolchain",
+    toolchain_type = "@rules_dx//fortran:toolchain_type",
+)

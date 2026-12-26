@@ -1,26 +1,36 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core:defs.bzl", "json_library", "starlark_library")
-load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":package_binary.bzl", "package_binary")
 
 package(default_visibility = ["//:__subpackages__"])
 
-javascript_library(
+exports_files(
+    [
+        "eslint.mjs",
+        "graphql_eslint.mjs",
+        "mdx_tsc.mjs",
+        "stylelint.mjs",
+        "tsc_common.mjs",
+    ],
+    visibility = ["//javascript/private/quality/bin/tests:__pkg__"],
+)
+
+js_library(
     name = "eslint_mjs",
     srcs = ["eslint.mjs"],
     data = ["eslint_packages.json"],
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-javascript_library(
+js_library(
     name = "graphql_eslint_mjs",
     srcs = ["graphql_eslint.mjs"],
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-javascript_library(
+js_library(
     name = "mdx_tsc_mjs",
     srcs = [
         "mdx_tsc.mjs",
@@ -29,7 +39,7 @@ javascript_library(
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-javascript_library(
+js_library(
     name = "stylelint_mjs",
     srcs = ["stylelint.mjs"],
     visibility = ["//javascript/tests:__pkg__"],

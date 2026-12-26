@@ -42,6 +42,7 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
+		ShadowsStdLib:  true,
 		External:       "swiftpm",
 		CompileDeps:    []string{"private_deps"},
 		UnresolvedHint: "add a swift_library with that name or module_name, or an exact # gazelle:resolve swift mapping",
@@ -66,12 +67,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	parsed := parseCache{}
 	entries, appKind := appEntries(args, parsed, rep)
 	appMain := appMainFiles(args, parsed, rep)
-	manifests := packageManifests(args, parsed, rep)
+	scripts := packageScripts(args, kinds, parsed, rep)
 	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource: func(file string) bool {
-			return isSupported(file) && !IsTestSource(file) && !appMain[file] && !manifests[file]
+			return isSupported(file) && !IsTestSource(file) && !appMain[file] && !scripts[file]
 		},
 		DirName:     DirTargetName,
 		IsEntryFile: IsEntryFile,
@@ -79,7 +80,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Parse:       parsed.get,
 		MainRule:    BinaryKind,
 		Binaries:    &common.BinarySpec{},
-		IsStdLib:    IsStdLib,
 		Wrap:        common.WrapImportSet,
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
@@ -112,16 +112,29 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	})
 }
 
-func packageManifests(args language.GenerateArgs, parsed parseCache, rep common.Reporter) map[string]bool {
-	manifests := make(map[string]bool)
+func packageScripts(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed parseCache, rep common.Reporter) map[string]bool {
+	owners := common.FileOwners(args, kinds)
+	scripts := make(map[string]bool)
 	for _, file := range args.RegularFiles {
-		if !manifestName.MatchString(path.Base(file)) {
+		if !isSupported(file) {
 			continue
 		}
 		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
-		manifests[file] = ok && slices.Contains(parsed.get(content).Imports, "PackageDescription")
+		if !ok {
+			continue
+		}
+		imports := parsed.get(content).Imports
+		switch {
+		case manifestName.MatchString(path.Base(file)) && slices.Contains(imports, "PackageDescription"):
+			scripts[file] = true
+		case slices.Contains(imports, "PackagePlugin"):
+			scripts[file] = true
+			if len(owners.Of(file)) == 0 {
+				common.NoticeSkippedFile(path.Join(args.Rel, file), "is in no target: it is part of a SwiftPM plugin, and only SwiftPM can build those")
+			}
+		}
 	}
-	return manifests
+	return scripts
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

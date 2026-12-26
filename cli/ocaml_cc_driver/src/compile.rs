@@ -1,4 +1,5 @@
 use crate::dune::{FIXED_LIBRARY_DEFAULT, encode_prefix};
+use crate::msvc;
 use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -44,12 +45,24 @@ pub(crate) fn run(argv0: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
         env::current_dir().map_err(|error| format!("{NAME}: no working directory: {error}"))?;
     let map = prefix_map(env::var("BUILD_PATH_PREFIX_MAP").ok(), &cwd);
     let (vars, args) = split_env(args);
+    let mut command = if cfg!(windows) {
+        let program = cwd.join(&compiler);
+        let dirs = [drivers_dir(argv0), drivers_dir(&compiler)];
+        let mut command = Command::new(&program);
+        let _with_shell = command
+            .env("PATH", msvc::search_path(&cwd, &dirs))
+            .env("COMSPEC", msvc::command_interpreter()?);
+        command
+    } else {
+        let mut command = Command::new(&compiler);
+        let _with_path = command.env("PATH", drivers_dir(argv0));
+        command
+    };
     let exit = run_command_streamed(
-        Command::new(&compiler)
+        command
             .args(FIXED_LIBRARY_DEFAULT)
             .args(args)
             .envs(vars)
-            .env("PATH", drivers_dir(argv0))
             .env("BUILD_PATH_PREFIX_MAP", map),
     )
     .map_err(|error| format!("{NAME}: cannot run {}: {error}", compiler.to_string_lossy()))?;

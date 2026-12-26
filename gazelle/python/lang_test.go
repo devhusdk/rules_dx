@@ -282,6 +282,39 @@ func TestResolveAmbiguous(t *testing.T) {
 	}
 }
 
+func TestResolveAmbiguousPrefersTheOwnFolder(t *testing.T) {
+	type target = struct{ pkg, name string }
+	for _, tc := range []struct {
+		name, want string
+		own        []target
+	}{
+		{name: "one in the folder", own: []target{{"app", "same"}}, want: ":same"},
+		{name: "two in the folder", own: []target{{"app", "same"}, {"app", "twin"}}},
+		{name: "one below the folder", own: []target{{"app/sub", "same"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newLang()
+			cfg := fixture.ResolverConfig(t, nil)
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+			for _, provider := range append([]target{{"one", "same"}, {"two", "same"}}, tc.own...) {
+				r := rule.NewRule(libraryKind, provider.name)
+				r.SetAttr("srcs", []string{"same.py"})
+				r.SetAttr("imports", []string{"."})
+				index.AddRule(cfg, r, rule.EmptyFile("BUILD.bazel", provider.pkg))
+			}
+			index.Finish()
+			app := rule.NewRule(libraryKind, "app")
+			l.Resolve(cfg, index, nil, app, common.WrapImportSet([]string{"same"}), label.New("", "app", "app"))
+			if got := strings.Join(app.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			if failed := len(l.Errors()) > 0; failed != (tc.want == "") {
+				t.Errorf("errors = %v", l.Errors())
+			}
+		})
+	}
+}
+
 func TestResolveAmbiguousIncludingSelfPasses(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
@@ -633,6 +666,40 @@ func TestGenerateRelativeImportOutsidePackageFails(t *testing.T) {
 	if len(lang.Errors()) != 1 || !strings.Contains(lang.Errors()[0], "beyond the top-level package") {
 		t.Errorf("errors = %v", lang.Errors())
 	}
+}
+
+func TestGenerateRelativeImportOfATestHelperKeepsTheImportRoot(t *testing.T) {
+	const build = `load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+
+python_library(
+    name = "a",
+    srcs = ["a.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":b"],
+)
+
+python_library(
+    name = "b",
+    srcs = ["b.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+python_test(
+    name = "check_test",
+    srcs = [
+        "check_test.py",
+        "helper.py",
+    ],
+    imports = ["."],
+    runner = "plain",
+)
+`
+	fixture.Rerun(t, NewLanguage, build, fixture.Step{
+		Write:    map[string]string{"../__init__.py": "", "a.py": "import b\n", "b.py": "B = 1\n", "check_test.py": "import unittest\n\nif __name__ == \"__main__\":\n    unittest.main()\n", "helper.py": "from ..x import y\n"},
+		Resolved: build,
+	})
 }
 
 func TestImportsIndexesDottedModules(t *testing.T) {

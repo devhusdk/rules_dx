@@ -74,11 +74,17 @@ mod unix {
             |foreign: Foreign| Processes::known(vec![Seen::Foreign(foreign)]).inside(&slot);
         let mounting =
             |uid: u32| Foreign::new(uid, Vec::new(), vec![Mounted::new(slot.join("src"), false)]);
-        let plain = |uid: u32, groups: Vec<u32>| Foreign::new(uid, groups, Vec::new());
+        let plain = |uid: u32, groups: Vec<u32>| Foreign {
+            ids: Some((uid, groups)),
+            mounts: Vec::new(),
+        };
         fs::set_permissions(&slot, fs::Permissions::from_mode(0o700)).expect("private");
         assert_eq!(verdict(mounting(0)), Some(true));
         assert_eq!(verdict(mounting(stranger)), Some(true));
-        assert_eq!(verdict(plain(0, Vec::new())), Some(false));
+        assert_eq!(
+            verdict(Foreign::new(0, Vec::new(), Vec::new())),
+            Some(false)
+        );
         assert_eq!(verdict(plain(stranger, vec![meta.gid()])), Some(false));
         assert_eq!(verdict(plain(owner, Vec::new())), None);
         fs::set_permissions(&slot, fs::Permissions::from_mode(0o710)).expect("group");
@@ -122,6 +128,13 @@ mod unix {
             Some(false)
         );
         fs::set_permissions(&slot, fs::Permissions::from_mode(0o755)).expect("restore");
+    }
+
+    #[test]
+    fn only_a_root_process_is_never_asked_whether_it_may_enter() {
+        let ids = |uid: u32| Foreign::new(uid, vec![20], Vec::new()).ids;
+        assert_eq!(ids(0), None);
+        assert_eq!(ids(1000), Some((1000, vec![20])));
     }
 
     #[test]

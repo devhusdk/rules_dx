@@ -342,3 +342,322 @@ fn a_record_that_is_not_json_is_a_query_error() {
         "{error:?}"
     );
 }
+
+fn holding(name: &str, class: &str, srcs: &[&str], tags: &[&str]) -> serde_json::Value {
+    let mut rule = record(name, class, class);
+    rule["rule"]["attribute"] = serde_json::json!([
+        {"name": "srcs", "type": "LABEL_LIST", "stringListValue": srcs},
+        {"name": "tags", "type": "STRING_LIST", "stringListValue": tags},
+    ]);
+    rule
+}
+
+#[test]
+fn a_file_that_no_target_checks_is_unplaced() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "REPO.bazel", "ignore_directories([\"vendor\"])\n");
+    write_file(root, "BUILD.bazel", "# gazelle:exclude skipped\n");
+    write_file(root, "ign/BUILD.bazel", "# gazelle:ignore\n");
+    write_file(root, "lib/BUILD.bazel", "");
+    let rows = [
+        (".devcontainer/devcontainer.json", "{}", false),
+        (".github/workflows/ci.yml", "a: 1\n", true),
+        (".own/BUILD.bazel", "", true),
+        (".own/a.json", "{}", true),
+        ("docs/api/BUILD.bazel", "", false),
+        ("ign/notes.md", "# Notes\n", true),
+        ("lib/bundle.json", "{}", false),
+        ("lib/dart_config.yaml", "a: 1\n", true),
+        ("lib/data.bin", "", false),
+        ("lib/.vscode/settings.json", "{}", false),
+        ("lib/held.yaml", "a: 1\n", false),
+        ("lib/LICENSE", "All rights reserved\n", false),
+        ("lib/listed.json", "{}", true),
+        ("lib/manual.json", "{}", true),
+        ("lib/mine.local.json", "{}", false),
+        ("lib/opted_out.json", "{}", false),
+        ("lib/package-lock.json", "{}", false),
+        ("lib/partly.json", "{}", true),
+        ("lib/run", "#!/usr/bin/env bash\n", true),
+        ("lib/tool_config.toml", "a = 1\n", true),
+        ("new/BUILD.bazel", "", true),
+        ("new/a.toml", "a = 1\n", true),
+        ("no_build/a.toml", "a = 1\n", true),
+        ("skipped/a.yaml", "a: 1\n", true),
+        ("third_party/other/BUILD.bazel", "", true),
+        (
+            "third_party/rules_dx/BUILD.bazel",
+            "# gazelle:ignore\n",
+            false,
+        ),
+        ("third_party/rules_dx/rules_dx.MODULE.bazel", "", false),
+        ("vendor/a.yaml", "a: 1\n", false),
+    ];
+    for (path, text, _) in rows {
+        write_file(root, path, text);
+    }
+    let every = ["no-format", "no-lint", "no-typecheck"];
+    let lines = [
+        holding(
+            "//:starlark_files",
+            "starlark_library",
+            &[
+                "//:BUILD.bazel",
+                "//:MODULE.bazel",
+                "//:REPO.bazel",
+                "//docs/api:BUILD.bazel",
+                "//ign:BUILD.bazel",
+                "//lib:BUILD.bazel",
+            ],
+            &[],
+        ),
+        holding(
+            "//lib:yaml_files",
+            "yaml_library",
+            &["//lib:held.yaml", "//lib:bundle"],
+            &[],
+        ),
+        holding("//lib:bundle", "filegroup", &["//lib:bundle.json"], &[]),
+        holding("//lib:plain", "filegroup", &["//lib:listed.json"], &[]),
+        holding(
+            "//lib:part",
+            "filegroup",
+            &["//lib:partly.json"],
+            &every[..2],
+        ),
+        holding("//lib:out", "filegroup", &["//lib:opted_out.json"], &every),
+        holding(
+            "//lib:by_hand",
+            "json_library",
+            &["//lib:manual.json"],
+            &["manual"],
+        ),
+        holding(
+            "//lib:dart_config",
+            "dart_config",
+            &["//lib:dart_config.yaml"],
+            &[],
+        ),
+        holding(
+            "//lib:tool_config",
+            "dx_tool_config",
+            &["//lib:tool_config.toml"],
+            &[],
+        ),
+    ];
+    let unplaced = |targets: &[&str], excluded: &[&str]| {
+        let resolved = ResolvedScope {
+            excluded: strings(excluded),
+            ..scope(targets)
+        };
+        let placed = ScopedSources::default()
+            .widen(&strings(&["//..."]), root, &answer(&lines), &[])
+            .expect("query")
+            .placed
+            .expect("a complete answer");
+        let found = crate::resolve::unplaced_files(
+            &dx_adopt::SourceTree::settled(root),
+            &resolved,
+            &placed,
+            &answer(&[]),
+            &[],
+        )
+        .expect("files");
+        assert!(!found.is_uncertain, "{found:?}");
+        found.files
+    };
+    let want: Vec<&str> = rows
+        .iter()
+        .filter(|(_, _, is_unplaced)| *is_unplaced)
+        .map(|(path, _, _)| *path)
+        .collect();
+    let mut found = unplaced(&["//..."], &[]);
+    found.sort();
+    let mut sorted = want;
+    sorted.sort_unstable();
+    assert_eq!(found, sorted);
+    assert_eq!(
+        unplaced(&["//new/..."], &[]),
+        ["new/BUILD.bazel", "new/a.toml"]
+    );
+    assert_eq!(unplaced(&["//new:all", "//new:a"], &[]), [""; 0]);
+    assert_eq!(unplaced(&["//new/..."], &["//new/..."]), [""; 0]);
+}
+
+fn unplaced_below(
+    root: &Path,
+    targets: &[&str],
+    in_scope: &[serde_json::Value],
+    elsewhere: &FakeQuery,
+) -> Result<crate::resolve::Unplaced, ResolveError> {
+    let placed = ScopedSources::default()
+        .widen(&strings(&["//..."]), root, &answer(in_scope), &[])?
+        .placed
+        .expect("the scope has a tree");
+    crate::resolve::unplaced_files(
+        &dx_adopt::SourceTree::settled(root),
+        &scope(targets),
+        &placed,
+        elsewhere,
+        &[],
+    )
+}
+
+fn partial(lines: &[serde_json::Value]) -> FakeQuery {
+    FakeQuery::new(vec![
+        partial_result(lines),
+        FakeQuery::ok(""),
+        FakeQuery::ok(""),
+    ])
+}
+
+#[test]
+fn a_folder_scope_looks_for_owners_in_the_packages_that_could_hold_the_file() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    write_file(root, "docs/b.yaml", "b: 1\n");
+    write_file(root, "docs/api/BUILD.bazel", "");
+    write_file(root, "docs/api/c.yaml", "c: 1\n");
+    write_file(
+        root,
+        "other/BUILD.bazel",
+        "yaml_library(name = \"far\", srcs = [\"//docs/api:c.yaml\", '@app//docs/api:BUILD.bazel'])\n",
+    );
+    write_file(root, "unrelated/BUILD.bazel", "");
+    let query = answer(&[
+        holding("//:near", "yaml_library", &["//:docs/a.yaml"], &[]),
+        holding(
+            "//other:far",
+            "yaml_library",
+            &["//docs/api:c.yaml", "//docs/api:BUILD.bazel"],
+            &[],
+        ),
+    ]);
+    let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
+    assert_eq!(found.files, ["docs/b.yaml"]);
+    assert!(!found.is_uncertain, "{found:?}");
+    let asked = query.expressions();
+    assert!(asked[1].contains("//..."), "{asked:?}");
+    assert!(
+        asked[0].contains("//:all") && asked[0].contains("//other:all"),
+        "{asked:?}"
+    );
+    assert!(!asked[0].contains("unrelated"), "{asked:?}");
+}
+
+fn partial_result(lines: &[serde_json::Value]) -> crate::resolve::QueryResult {
+    let lines: Vec<String> = lines.iter().map(ToString::to_string).collect();
+    crate::resolve::QueryResult {
+        code: Some(crate::resolve::types::KEEP_GOING_PARTIAL),
+        ..FakeQuery::ok(&lines.join("\n"))
+    }
+}
+
+#[test]
+fn a_folder_scope_finds_an_owner_that_no_build_file_shows() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    write_file(root, "docs/b.yaml", "b: 1\n");
+    write_file(root, "far/BUILD.bazel", "load(\":files.bzl\", \"files\")\n");
+    let owner = holding("//far:files", "yaml_library", &["//:docs/a.yaml"], &[]);
+    let query = FakeQuery::new(vec![FakeQuery::ok(""), FakeQuery::ok(&owner.to_string())]);
+    let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
+    assert_eq!(found.files, ["docs/b.yaml"]);
+    assert!(!found.is_uncertain, "{found:?}");
+}
+
+#[test]
+fn an_incomplete_folder_answer_is_settled_by_the_whole_workspace() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    let placed = Placed::default();
+    let found = crate::resolve::unplaced_files(
+        &dx_adopt::SourceTree::settled(root),
+        &scope(&["//docs/..."]),
+        &placed,
+        &answer(&[]),
+        &[],
+    )
+    .expect("files");
+    assert_eq!(found.files, ["docs/a.yaml"]);
+    assert!(!found.is_uncertain, "{found:?}");
+}
+
+#[test]
+fn a_file_is_uncertain_when_a_package_of_the_workspace_does_not_load() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "docs/a.yaml", "a: 1\n");
+    let query = FakeQuery::new(vec![
+        FakeQuery::ok(""),
+        partial_result(&[]),
+        FakeQuery::ok(""),
+        FakeQuery::ok(""),
+    ]);
+    let found = unplaced_below(root, &["//docs/..."], &[], &query).expect("files");
+    assert_eq!(found.files, ["docs/a.yaml"]);
+    assert!(found.is_uncertain, "{found:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_script_that_cannot_be_read_is_an_error() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "run", "#!/bin/sh\n");
+    let script = root.join("run");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+    let error = unplaced_below(root, &["//..."], &[], &answer(&[])).expect_err("unreadable");
+    assert_eq!(
+        error.location().map(dx_error::Location::file),
+        Some("run"),
+        "{error}"
+    );
+}
+
+#[test]
+fn dependency_sets_that_cannot_be_read_are_an_error() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "MODULE.bazel", "module(name = \"app\"\n");
+    let error = unplaced_below(root, &["//..."], &[], &answer(&[])).expect_err("no module");
+    assert!(matches!(error, ResolveError::Config(_)), "{error:?}");
+}
+
+#[test]
+fn a_partial_answer_keeps_what_it_knows_and_says_that_it_is_partial() {
+    let scratch = workspace("app");
+    let root = scratch.path();
+    write_file(root, "BUILD.bazel", "");
+    write_file(root, "a.yaml", "a: 1\n");
+    let held = holding(
+        "//:held",
+        "starlark_library",
+        &["//:BUILD.bazel", "//:MODULE.bazel"],
+        &[],
+    );
+    let placed = ScopedSources::default()
+        .widen(&strings(&["//..."]), root, &partial(&[held]), &[])
+        .expect("query")
+        .placed
+        .expect("the scope has a tree");
+    let found = crate::resolve::unplaced_files(
+        &dx_adopt::SourceTree::settled(root),
+        &scope(&["//..."]),
+        &placed,
+        &answer(&[]),
+        &[],
+    )
+    .expect("files");
+    assert_eq!(found.files, ["a.yaml"]);
+    assert!(found.is_uncertain, "{found:?}");
+}

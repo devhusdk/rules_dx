@@ -79,6 +79,13 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - A path that dx cannot check fails the run with exit `2` before the format, lint and typecheck phases, also when other paths in the scope can be checked. A file that no target uses reports `no_owner`. A directory with no `BUILD` file in it or below it reports `invalid_scope`. The message names the path. With `--apply`, the generate phase first writes the `BUILD` files, so a new source file that it adds to a target is checked in the same run.
 - A file selects the targets in its own package that use it, and the tests and other targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports every finding of all these targets, also in their other files, and `--apply` writes those fixes.
 - When none of the selected targets checks the file, such as a file listed only in a `filegroup`, dx warns with `files_unchecked`. Run `dx check //...` to include the targets of other packages.
+- With `//...`, `//pkg/...` or a directory, `dx check` exits `1` when no target checks a file in that tree that is in the table of [Files that are only checked](generate.md#files-that-are-only-checked). It prints one `files_unchecked` line for each file. Run `dx generate --apply` to add the file to a target.
+  - A file listed only in `data`, a `genrule`, a `dx_tool_config`, a `dart_config`, a plain `filegroup` or a target tagged `manual` counts as unchecked. A `filegroup` tagged `no-format`, `no-lint` and `no-typecheck` turns the checks off for its files, and dx does not report them.
+  - dx does not report lock files, symbolic links, files that Git ignores, files with `.local.` in their name, the files dx writes in `third_party/rules_dx`, files in a directory that starts with a dot and is not `.github` or a package, directories under `ignore_directories` in `REPO.bazel`, or packages that you leave out with `# dx:exclude`.
+  - dx does report files under `# gazelle:exclude` and `# gazelle:ignore`.
+  - A target in any package counts, also one outside the scope, so a directory gets the same answer as `//...`. When no target in or near the scope checks a file, dx loads all packages to look for one.
+  - When the `BUILD` file of the root package loads nothing from `@rules_dx`, dx prints the lines but does not fail.
+  - When dx finds no target for a file and Bazel cannot load every package, dx says that it cannot tell and does not fail.
 - dx also checks plain targets of the upstream C/C++, C#, F#, Go, Java, JavaScript, Julia, Kotlin, Perl, Protobuf, Python, Rust, shell, Swift and TypeScript rules. When it does not know how the rule of a target uses a source file, it warns with `files_unchecked` and names the rule and the file. It does not warn about files that such a target lists only through a `filegroup`. Declare them with the dx rule of their language. A `js_library` is type-checked when it has one `tsconfig.json`, in `srcs` or as a `ts_config` in `deps`; with none or several dx says that it skipped the files. A `vue_library`, `svelte_library`, `astro_library` or `mdx_library` with none is type-checked with the default options of dx, and with several dx also skips it and says so. A file without an extension in the `srcs` of a `sh_binary`, `sh_library` or `sh_test` is checked as shell when its first line names a shell, such as `#!/usr/bin/env bash`. Otherwise dx reports `not-a-shell-script` for it as an info finding. dx does not check or name files that a target lists only in `data`.
 - In a Go target with `cgo = True`, dx formats and spell checks the C and C++ sources, but does not run `clang_tidy` or `clang_syntax` on them, because the target has no C or C++ compile command. dx prints a note that names these files. To check them fully, put them in a `cc_library` from `@rules_dx//cc:defs.bzl` and list it in `cdeps`.
 - A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
@@ -92,7 +99,7 @@ Read [Scope defaults](scope-defaults.md) for details.
 
 - Every phase runs, even after an earlier phase reports findings. The run still exits nonzero.
 - A stale or missing dependency lock fails the check with `lock of <set> is stale; run dx generate --apply`. This covers `<ecosystem>.lock.json`, `pubspec.lock` and a `maven_install.json` that dx writes, not one that rules_jvm_external pins.
-- When the scope reaches the workspace root or a Cargo manifest or lock, a stale `MODULE.bazel.lock` or an untidy root `MODULE.bazel` also fails the check. `dx generate --apply` fixes both.
+- A stale `MODULE.bazel.lock` fails the check for every scope. When the scope reaches the workspace root, an untidy root `MODULE.bazel` also fails it. `dx check --apply` fixes both.
 - Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build. Each phase still reports only its own targets, findings and exit code.
 - A check of `//...` in CI, or on a Bazel server with a heap below 8.5 GB, drops Bazel's analysis cache in the phases after `generate` to save memory. With a larger heap, a rerun on the same server reuses the cache.
 - When dx drops the analysis cache, the tests run in the build that `format`, `lint` and `typecheck` share, so Bazel analyzes the workspace once. With `--coverage`, that build is one `bazel coverage` command. All phases of that build then report after the last test ends. With `--test_filter` after `--`, the tests keep their own command.
@@ -169,7 +176,7 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, the change adds build output or a large file, or a report could not be written. |
+| `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, no target checks a file in scope, the change adds build output or a large file, or a report could not be written. |
 | `2` | Usage or scope error. |
 | `3` | Tests failed. |
 | `4` | The scope selected no tests. |

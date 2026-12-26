@@ -1,13 +1,14 @@
 """Quality tool rows for the julia family."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/quality:tool_defs.bzl", "config", "row", "tool")
+load("//core/quality:tool_defs.bzl", "LAYOUT_ONLY", "NO_MARKERS", "config", "row", "tool", "unguarded")
 
 visibility(["//tools/quality"])
 
 TOOLS = [
     tool(
         id = "jet",
+        suppressions = NO_MARKERS,
         adapters = {"typecheck": ["julia"]},
         support = [
             row(
@@ -21,6 +22,7 @@ TOOLS = [
     ),
     tool(
         id = "julia_format",
+        suppressions = unguarded(["format: off"], LAYOUT_ONLY),
         adapters = {"format": ["julia"]},
         support = [
             row(
@@ -36,6 +38,7 @@ TOOLS = [
     ),
     tool(
         id = "julialint",
+        suppressions = NO_MARKERS,
         adapters = {"lint": ["julia"]},
         config = config(suffixes = [".toml"], ships_config = True),
         support = [

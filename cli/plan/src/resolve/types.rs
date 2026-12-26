@@ -451,6 +451,12 @@ pub enum ResolveError {
 impl ResolveError {
     #[inline]
     #[must_use]
+    pub fn adopt(error: &dx_adopt::AdoptError) -> Self {
+        Self::Config(DxError::failure(error.to_string()).with_location(error.location()))
+    }
+
+    #[inline]
+    #[must_use]
     pub fn location(&self) -> Option<&Location> {
         match *self {
             Self::Config(ref problem) => problem.location(),

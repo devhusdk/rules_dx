@@ -111,11 +111,15 @@ func pathKind(c *config.Config, rel string) (exists, dir bool, err error) {
 			}
 		}
 	}
-	info, err := os.Stat(absPath(c, rel))
+	return statKind(absPath(c, rel))
+}
+
+func statKind(abs string) (exists, dir bool, err error) {
+	info, err := os.Stat(abs)
 	if err == nil {
 		return true, info.IsDir(), nil
 	}
-	if _, linkErr := os.Lstat(absPath(c, rel)); errors.Is(linkErr, fs.ErrNotExist) || errors.Is(linkErr, syscall.ENOTDIR) {
+	if _, linkErr := os.Lstat(abs); errors.Is(linkErr, fs.ErrNotExist) || errors.Is(linkErr, syscall.ENOTDIR) {
 		return false, false, nil
 	}
 	return false, false, err

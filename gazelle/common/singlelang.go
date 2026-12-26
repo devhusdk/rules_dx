@@ -76,7 +76,6 @@ type SingleLangSpec struct {
 	Candidates          func(name string) []string
 	SharedNames         bool
 	OneProvider         bool
-	Fallback            []string
 	Peers               []string
 	ImplicitDeps        []string
 	CompileDeps         []string
@@ -101,14 +100,15 @@ type SingleLangSpec struct {
 
 type SingleLang struct {
 	language.BaseLang
-	spec      SingleLangSpec
-	errors    []GenerationError
-	ignores   []*IgnoreEntry
-	generated GeneratedRels
-	exposed   exposedAPI
-	uses      map[string]map[string]map[string]bool
-	adoptions []Adoption
-	provided  map[label.Label][]string
+	spec       SingleLangSpec
+	errors     []GenerationError
+	generating PackageRef
+	ignores    []*IgnoreEntry
+	generated  GeneratedRels
+	exposed    exposedAPI
+	uses       map[string]map[string]map[string]bool
+	adoptions  []Adoption
+	provided   map[label.Label][]string
 }
 
 func NewSingleLang(spec SingleLangSpec) *SingleLang { return &SingleLang{spec: spec} }
@@ -160,7 +160,7 @@ func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 }
 
 func (l *SingleLang) fail(pkg PackageRef, format string, args ...any) {
-	l.errors = append(l.errors, GenerationError{Language: l.spec.LanguageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
+	l.errors = append(l.errors, GenerationError{Language: l.spec.LanguageName, Package: pkg, Generating: l.generating, Message: fmt.Sprintf(format, args...)})
 }
 
 func (l *SingleLang) AfterResolvingDeps(context.Context) {
@@ -169,8 +169,6 @@ func (l *SingleLang) AfterResolvingDeps(context.Context) {
 }
 
 func (l *SingleLang) Name() string { return l.spec.LanguageName }
-
-func (l *SingleLang) Fallback() []string { return l.spec.Fallback }
 
 func (l *SingleLang) Kinds() map[string]rule.KindInfo { return l.spec.Kinds }
 
@@ -295,6 +293,8 @@ func (l *SingleLang) Finish(args language.GenerateArgs, finish GenerateFunc) (la
 
 func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc, rep *SingleLang) language.GenerateResult {
 	defer OriginalKinds(args, l.spec.Kinds)()
+	rep.generating = InPackage(args.Rel)
+	defer func() { rep.generating = UnknownPackage }()
 	if args.File == nil {
 		if owner, ok := AncestorOwner(args.Config, args.Rel); ok {
 			var unreported discardReporter
@@ -369,7 +369,7 @@ func (l *SingleLang) FailRead(pkg, file string, err error) {
 	FailRead(l.fail, l.spec.LanguageName, pkg, file, err)
 }
 
-func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }
+func (l *SingleLang) Failed() bool { return FailedIn(l.errors, l.generating) }
 
 func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
@@ -447,7 +447,6 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		SourceSets:          l.spec.SourceSets,
 		Unwrap:              UnwrapImportSet,
 		UnwrapRefs:          UnwrapRefImportSet,
-		Fallback:            l.spec.Fallback,
 		Peers:               l.spec.Peers,
 		Implicit:            l.spec.ImplicitDeps,
 		IsStdLib:            l.spec.IsStdLib,

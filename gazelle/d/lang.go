@@ -429,7 +429,7 @@ func trackStringImports(args language.GenerateArgs, r *rule.Rule, contents map[s
 			refs[src] = slices.DeleteFunc(slices.Clone(info.StringImports), func(ref string) bool { return strings.ContainsAny(path.Clean(ref), "/\\") })
 		}
 	}
-	return entries.SetFileRefs(r, "string_srcs", nil, refs)
+	return entries.SetFileRefs(r, "string_srcs", nil, refs, nil)
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

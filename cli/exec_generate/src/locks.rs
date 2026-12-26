@@ -1,7 +1,5 @@
 use super::wiring::{Wiring, unread};
 use dx_adopt::ResolverSet;
-use dx_adopt::SourceTree;
-use dx_adopt::dependency_sets::Ecosystem;
 use dx_exec_core::common::Env;
 use dx_exec_reports::lock_tools;
 use dx_plan::args::GenerateRequest;
@@ -9,21 +7,6 @@ use dx_plan::plan::generate_scope_visits;
 use dx_plan::resolve::ResolvedScope;
 use dx_process::root_lock::Tidiness;
 use dx_update::backend;
-
-pub(super) fn crate_inputs_visited(tree: &SourceTree, resolved: &ResolvedScope) -> bool {
-    let Ok(Some(registry)) = tree.dependency_sets() else {
-        return false;
-    };
-    registry
-        .sets
-        .iter()
-        .filter(|set| set.ecosystem == Ecosystem::Cargo)
-        .flat_map(|set| set.manifests.iter().chain(&set.locks))
-        .any(|file| {
-            let dir = file.rsplit_once('/').map_or(".", |(dir, _)| dir);
-            generate_scope_visits(resolved, dir)
-        })
-}
 
 pub(super) fn root_lock(
     request: &GenerateRequest,

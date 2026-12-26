@@ -8,8 +8,7 @@ VERSION_FILE = "DX_OCAML_VERSION"
 
 WINDOWS_ROOT = "Library"
 
-_DIST_BUILD = """load("@rules_dx//ocaml/private/toolchain:ocaml.bzl", "archive_ext", "dx_ocaml_dist")
-load("@rules_dx//ocaml/private/rules:import.bzl", "ocaml_import")
+_DIST_BUILD = """load("@rules_dx//ocaml/private/toolchain:ocaml.bzl", "dx_ocaml_dist")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -21,55 +20,6 @@ dx_ocaml_dist(
     licenses = {licenses},
     version_file = "{version_file}",
     windows = {windows},
-)
-
-ocaml_import(
-    name = "unix",
-    afiles = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libunixnat" + archive_ext({windows}),
-            "lib/ocaml/unix/unix" + archive_ext({windows}),
-        ],
-        "//conditions:default": [],
-    }}),
-    archive = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": "lib/ocaml/unix/unix.cmxa",
-        "//conditions:default": "lib/ocaml/unix/unix.cma",
-    }}),
-    sigs = glob(["lib/ocaml/unix/*.cmi", "lib/ocaml/unix/*.cmx"]),
-)
-
-ocaml_import(
-    name = "str",
-    afiles = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libcamlstrnat" + archive_ext({windows}),
-            "lib/ocaml/str/str" + archive_ext({windows}),
-        ],
-        "//conditions:default": [],
-    }}),
-    archive = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": "lib/ocaml/str/str.cmxa",
-        "//conditions:default": "lib/ocaml/str/str.cma",
-    }}),
-    sigs = glob(["lib/ocaml/str/*.cmi", "lib/ocaml/str/*.cmx"]),
-)
-
-ocaml_import(
-    name = "threads",
-    afiles = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": [
-            "lib/ocaml/libthreadsnat" + archive_ext({windows}),
-            "lib/ocaml/threads/threads" + archive_ext({windows}),
-        ],
-        "//conditions:default": [],
-    }}),
-    archive = select({{
-        "@rules_dx//ocaml/private/toolchain:emitter_sys": "lib/ocaml/threads/threads.cmxa",
-        "//conditions:default": "lib/ocaml/threads/threads.cma",
-    }}),
-    sigs = glob(["lib/ocaml/threads/*.cmi", "lib/ocaml/threads/*.cmx"]),
-    deps = [":unix"],
 )
 """
 

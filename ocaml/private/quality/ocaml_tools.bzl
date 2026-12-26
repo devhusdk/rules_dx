@@ -1,6 +1,5 @@
 """Quality tool rows for the ocaml family."""
 
-load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "markers", "row", "tool")
 
 visibility(["//tools/quality"])
@@ -17,8 +16,6 @@ TOOLS = [
                 context = "target_coupled",
                 family = "ocaml",
                 fix = "check_only",
-                platforms = LANGS["ocaml"]["platforms"],
-                unsupported = LANGS["ocaml"]["unsupported"],
             ),
         ],
     ),

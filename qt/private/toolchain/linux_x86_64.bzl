@@ -1,6 +1,7 @@
 """Pinned Qt archives and AlmaLinux 9.6 runtime closure of the linux_x86_64 cell."""
 
 load(":layout_linux.bzl", "LAYOUT")
+load(":license_pins.bzl", "QT_LICENSE_PINS")
 
 visibility("private")
 
@@ -882,10 +883,7 @@ _LICENSE_TEXTS = {
         sha256 = "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd",
         url = "https://gitlab.freedesktop.org/xorg/lib/libxcb/-/raw/1.13.1/COPYING",
     ),
-    "pcre2/LICENCE": struct(
-        sha256 = "87d884eceb7fc54611470ce9f74280d28612b0c877adfc767e9676892a638987",
-        url = "https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.40/LICENCE",
-    ),
+    "pcre2/LICENCE": QT_LICENSE_PINS["pcre2-10.40/LICENCE"],
     "xcb-util-keysyms/keysyms.c": struct(
         sha256 = "669bf7579f844223d492f35008905ff1fd7b3fbb71a96ad3b1f5556e7fc1632f",
         url = "https://gitlab.freedesktop.org/xorg/lib/libxcb-keysyms/-/raw/0.4.0/keysyms/keysyms.c",

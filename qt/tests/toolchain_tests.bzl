@@ -234,7 +234,11 @@ def _url_checks():
     ]
 
 def _fetched_canonical_id(urls, sha256, canonical_id = ""):
-    recorder = struct(name = "recorder", download = lambda **kwargs: kwargs)
+    recorder = struct(
+        name = "recorder",
+        download = lambda **kwargs: kwargs,
+        path = lambda _label: struct(dirname = struct(get_child = lambda _path: struct(exists = False))),
+    )
     return fetch_pinned(recorder, urls, sha256 = sha256, download_as = "text", canonical_id = canonical_id)["canonical_id"]
 
 def _license_digests_with_many_ids():

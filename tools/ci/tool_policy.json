@@ -58,6 +58,20 @@
       "archives/windows_support",
       "visual_studio_installer_manifest"
     ],
+    "cli/bep/proto/pins.json": [
+      "archives/LICENSE",
+      "archives/src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto",
+      "archives/src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto",
+      "archives/src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto"
+    ],
+    "cli/sbom/schema/pins.json": [
+      "archives/bom-1.6.schema.json",
+      "archives/cyclonedx/LICENSE",
+      "archives/jsf-0.82.schema.json",
+      "archives/spdx-schema.json",
+      "archives/spdx.schema.json",
+      "archives/spdx/LICENSE"
+    ],
     "core/coreutils/pins.json": [
       "cells"
     ],
@@ -369,10 +383,13 @@
     "qt/pins.json": [
       "archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",
       "archives/icu/LICENSE",
+      "archives/pcre2-10.40/LICENCE",
+      "archives/pcre2-10.44/LICENCE",
       "archives/qt/GPL-2.0-only.txt",
       "archives/qt/LGPL-3.0-only.txt",
       "archives/qt/LicenseRef-Qt-Commercial.txt",
-      "archives/qt/Qt-GPL-exception-1.0.txt"
+      "archives/qt/Qt-GPL-exception-1.0.txt",
+      "archives/zlib-ng-2.2.3/LICENSE.md"
     ],
     "ruby/pins.json": [
       "archives/benchmark-ips",

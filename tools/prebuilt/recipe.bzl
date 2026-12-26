@@ -46,6 +46,10 @@ ARCHIVE_BUILDS = {
         key = PREBUILT_RUNTIMES_KEY,
         src = "@llvm//prebuilt/runtimes:{platform}",
     ),
+    "source_files": struct(
+        key = "",
+        src = ":source_files",
+    ),
 }
 
 _EXTRA_EXECUTION_PLATFORMS = "//command_line_option:extra_execution_platforms"

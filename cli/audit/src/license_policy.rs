@@ -166,15 +166,35 @@ pub struct LicenseInventory {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryText {
+    #[serde(default)]
+    pub member: Option<String>,
+    #[serde(default = "redistributable_by_default")]
+    pub redistributable: bool,
     pub sha256: String,
+    #[serde(default)]
+    pub text_sha256: Option<String>,
     pub url: String,
+}
+
+const fn redistributable_by_default() -> bool {
+    true
+}
+
+fn last_segment(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or_default()
 }
 
 impl InventoryText {
     #[must_use]
     #[inline]
     pub fn file_name(&self) -> &str {
-        self.url.rsplit('/').next().unwrap_or_default()
+        last_segment(self.member.as_deref().unwrap_or(&self.url))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn text_sha256(&self) -> &str {
+        self.text_sha256.as_deref().unwrap_or(&self.sha256)
     }
 }
 
@@ -401,18 +421,35 @@ pub fn validate_license_inventory(entry: &LicenseInventory) -> Result<(), Policy
         let named = text
             .url
             .strip_prefix("https://")
-            .is_some_and(|rest| rest.contains('/') && !text.file_name().is_empty());
+            .is_some_and(|rest| rest.contains('/') && !last_segment(rest).is_empty());
         if !named {
             return Err(problem(format!(
                 "url {:?} must be https:// and end in a file name",
                 text.url
             )));
         }
-        if !dx_digest::is_lower_hex(&text.sha256, 32) {
+        if text.member.is_some() != text.text_sha256.is_some() {
             return Err(problem(format!(
-                "sha256 of {} must be 64 lowercase hex characters",
+                "{} needs member and text_sha256 together",
                 text.url
             )));
+        }
+        if text.file_name().is_empty() {
+            return Err(problem(format!(
+                "member of {} must end in a file name",
+                text.url
+            )));
+        }
+        for (key, digest) in [
+            ("sha256", text.sha256.as_str()),
+            ("text_sha256", text.text_sha256()),
+        ] {
+            if !dx_digest::is_lower_hex(digest, 32) {
+                return Err(problem(format!(
+                    "{key} of {} must be 64 lowercase hex characters",
+                    text.url
+                )));
+            }
         }
     }
     Ok(())

@@ -1185,6 +1185,12 @@ dx_licenses_dev.accept(ids = [
 sbom_schemas = use_extension("//cli/sbom/schema:extensions.bzl", "sbom_schemas")
 use_repo(sbom_schemas, "dx_sbom_schemas")
 
+dx_source_files = use_extension("//cli/prebuilt:source_files.bzl", "dx_source_files")
+use_repo(dx_source_files, "dx_source_files", "dx_source_index")
+
+source_file_set = use_extension("//tools/prebuilt:source_files.bzl", "source_file_set", dev_dependency = True)
+use_repo(source_file_set, "dx_source_file_set")
+
 inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", "inventory_texts", dev_dependency = True)
 use_repo(inventory_texts, "dx_inventory_texts")
 
@@ -1221,6 +1227,14 @@ dx_pins.pin(
     ],
     pins = "//lua:pins.json",
     served_by = {"windows_arm64": "windows_x86_64"},
+)
+dx_pins.data(
+    name = "dx_bep",
+    pins = "//cli/bep/proto:pins.json",
+)
+dx_pins.data(
+    name = "dx_sbom",
+    pins = "//cli/sbom/schema:pins.json",
 )
 dx_pins.data(
     name = "dx_jammy",

@@ -1,15 +1,9 @@
 """Module extension that fetches the build event stream protos of the Bazel release in .bazelversion."""
 
-load("//core:fetch.bzl", "fetch_pinned")
-load("//tools/bazelisk:release.bzl", "bazel_release")
+load("//core:fetch_files.bzl", "fetch_files")
+load("//tools/bazelisk:release.bzl", "bazel_source_pins")
 
 visibility("private")
-
-_PATHS = [
-    "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto",
-    "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto",
-    "src/main/java/com/google/devtools/build/lib/skyframe/serialization/analysis/proto/analysis_cache_service_metadata_status.proto",
-]
 
 _BUILD = """load("@protobuf//bazel:proto_library.bzl", "proto_library")
 
@@ -44,8 +38,10 @@ proto_library(
 """
 
 def _build_event_stream_repo_impl(rctx):
-    for path, sha256 in rctx.attr.files.items():
-        fetch_pinned(rctx, ["{}/{}".format(rctx.attr.base_url, path)], sha256 = sha256, download_as = path)
+    fetch_files(rctx, [
+        struct(canonical_id = " ".join(pin["urls"]), path = path, sha256 = pin["sha256"], urls = pin["urls"])
+        for path, pin in json.decode(rctx.attr.files).items()
+    ])
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
     rctx.file("BUILD.bazel", _BUILD)
@@ -54,29 +50,19 @@ def _build_event_stream_repo_impl(rctx):
 _build_event_stream_repo = repository_rule(
     implementation = _build_event_stream_repo_impl,
     attrs = {
-        "base_url": attr.string(mandatory = True),
-        "files": attr.string_dict(mandatory = True),
+        "files": attr.string(mandatory = True),
         "patches": attr.label_list(allow_files = [".patch"]),
     },
 )
 
 def _build_event_stream_impl(mctx):
-    pin = mctx.read(Label("//:.bazelversion")).strip()
-    release = bazel_release(pin)
-    base_url = "https://raw.githubusercontent.com/{}/bazel/{}".format(release.fork, release.version)
-    files = mctx.facts.get(pin)
-    if not files or sorted(files) != sorted(_PATHS):
-        files = {
-            path: mctx.download(url = "{}/{}".format(base_url, path), output = path).sha256
-            for path in _PATHS
-        }
+    pins = json.decode(mctx.read(Label("//cli/bep/proto:pins.json")))
     _build_event_stream_repo(
         name = "bazel_build_event_stream",
-        base_url = base_url,
-        files = files,
+        files = json.encode(bazel_source_pins(mctx.read(Label("//:.bazelversion")), pins["archives"])),
         patches = [Label("//cli/bep/proto:patches/metadata_status_proto3.patch")],
     )
-    return mctx.extension_metadata(reproducible = True, facts = {pin: files})
+    return mctx.extension_metadata(reproducible = True)
 
 build_event_stream = module_extension(
     implementation = _build_event_stream_impl,

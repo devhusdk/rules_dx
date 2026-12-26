@@ -4,7 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "archive_pin", "consumer_build", "downloads_bzl", "dx_subcommand_build", "jvm_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
@@ -384,6 +384,7 @@ def _prebuilt_error(prebuilt):
 def _prebuilt_file_checks():
     good = {"release": "topiary-1a2b", "sha256": {"linux_x86_64": _HASH}}
     archive = {"inputs_sha256": "k", "release": "llvm_runtimes-1a2b", "sha256": {"macos_aarch64": _HASH}}
+    source_files = {"release": "source_files-1a2b", "sha256": {"any": _HASH}}
     urls = "urls is a non-empty list of https URLs with {release} and {asset}"
     shape = "takes tools, an entry by tool, and urls"
     return [
@@ -413,6 +414,10 @@ def _prebuilt_file_checks():
         expect_true("the hub writes prebuilt.bzl from its pins", "topiary-1a2b" in _hub([_mod("rules_dx", True)], prebuilt = {"topiary": good}).files["prebuilt.bzl"]),
         expect_equal("an archive entry names no hub release", _read({"llvm_runtimes": archive}).urls, {}),
         expect_contains("an archive entry names the hash of its inputs", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes an inputs_sha256, a release name"),
+        expect_equal("an archive built from pinned files alone names no hash of its inputs", _prebuilt_error({"source_files": source_files}), ""),
+        expect_contains("an archive built from pinned files alone takes no hash of its inputs", _prebuilt_error({"source_files": source_files | {"inputs_sha256": "k"}}), "source_files: takes a release name"),
+        expect_equal("an archive pin names the asset of its release at every url", archive_pin({"tools": {"source_files": source_files}, "urls": _PREBUILT_URLS}, "source_files", "any"), struct(sha256 = _HASH, urls = ["https://one/source_files-1a2b/dx-source-files.tar.gz", "https://two/dx-source-files.tar.gz?of=source_files-1a2b"])),
+        expect_equal("an archive without an entry has no pin", archive_pin({"tools": {}, "urls": _PREBUILT_URLS}, "source_files", "any"), None),
         expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),
     ]
 

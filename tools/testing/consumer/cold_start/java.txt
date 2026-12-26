@@ -45,6 +45,8 @@ rules_dx++dx_pins+dx_java17_classes_linux_x86_64
 rules_dx++dx_pins+dx_javabuilder_build_request
 rules_dx++dx_pins+dx_javabuilder_jacoco_processor
 rules_dx++dx_prebuilt+dx_prebuilt
+rules_dx++dx_source_files+dx_source_files
+rules_dx++dx_source_files+dx_source_index
 rules_dx++dx_toolchains+dx_toolchains
 rules_dx++python+dx_python_toolchains
 rules_dx++scala+dx_scala_toolchains

@@ -401,6 +401,43 @@ func TestResolveSourceSetsOfAWrittenTarget(t *testing.T) {
 	}
 }
 
+func TestResolveSourceSetsTwice(t *testing.T) {
+	const platform = "package com.acme\n\nobject Platform\n"
+	srcs := map[string]string{
+		"lib/js/src/dom/Dom.scala":      "package com.acme.dom\n\nobject Dom\n",
+		"lib/jvm/src/files/Files.scala": "package com.acme.files\n\nobject Files\n",
+	}
+	for _, dir := range []string{"js", "jvm", "native", "shared"} {
+		srcs["lib/"+dir+"/src/main/Platform.scala"] = platform
+	}
+	for _, tc := range []struct{ name, imports, written, deps, err string }{
+		{"only shared names", "import com.acme._", "", "//lib/jvm/src/main //lib/shared/src/main", ""},
+		{"js", "import com.acme._\nimport com.acme.dom._", "", "//lib/js/src/dom //lib/js/src/main //lib/shared/src/main", ""},
+		{"js after jvm", "import com.acme._\nimport com.acme.dom._", "//lib/jvm/src/main //lib/shared/src/main", "//lib/js/src/dom //lib/js/src/main //lib/shared/src/main", ""},
+		{"js and jvm", "import com.acme._\nimport com.acme.dom._\nimport com.acme.files._", "", "//lib/js/src/dom //lib/jvm/src/files", "ambiguous import"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			written := tc.written
+			for range 2 {
+				build := "load(\"@rules_dx//scala:defs.bzl\", \"scala_library\")\n\nscala_library(\n    name = \"app\",\n    srcs = [\"Demo.scala\"],\n"
+				for i, dep := range strings.Fields(written) {
+					if i == 0 {
+						build += "    deps = [\n"
+					}
+					build += fmt.Sprintf("        %q,\n", dep)
+				}
+				if written != "" {
+					build += "    ],\n"
+				}
+				lang := common.MustAs[*common.SingleLang](NewLanguage())
+				r := fixture.ResolveWritten(t, lang, LibraryKind, "app", build+")\n", map[string]string{"Demo.scala": "package demo\n\n" + tc.imports + "\n"}, srcs)
+				written = strings.Join(r.AttrStrings("deps"), " ")
+				checkResolved(t, written, lang.Errors(), tc.deps, tc.err)
+			}
+		})
+	}
+}
+
 func TestExternalPrefixDoesNotBindLocalParent(t *testing.T) {
 	srcs := map[string]string{"acme/Core.scala": "package com.acme\n\nclass Core\n"}
 	r, lang := resolveImports(t, "", srcs, "com.acme.lib.Client")

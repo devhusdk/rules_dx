@@ -35,7 +35,7 @@ type ClassLangSpec struct {
 	Peers          []string
 	CompileDeps    []string
 	DefaultImport  func(name string) string
-	SourceSets     func(from label.Label, providers, depended []label.Label) []label.Label
+	SourceSets     func(from label.Label, providers, imported, depended []label.Label) []label.Label
 	FileClass      func(stem string) string
 }
 

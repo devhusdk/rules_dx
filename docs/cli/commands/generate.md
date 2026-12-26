@@ -397,7 +397,7 @@ When several libraries declare an import, the run fails as ambiguous, unless one
 
 - The target provides the import itself. Gazelle then adds no library for it, and removes one that you listed only for that import.
 - The target is a test and Gazelle gives it the library of its directory, which is one of them. Gazelle uses that one.
-- The language is `scala` and the libraries are the `js`, `jvm`, `native` and `shared` folders of one project, such as `lib/jvm/src/main`. Gazelle uses the library in `shared` and the one for the platform of the target. A target in another folder, or in a `shared` one, gets the platform of the libraries in its `deps`, or `jvm` when `deps` names none. When `deps` names several platforms, this rule does not apply.
+- The language is `scala` and the libraries are the `js`, `jvm`, `native` and `shared` folders of one project, such as `lib/jvm/src/main`. Gazelle uses the library in `shared` and the one for the platform of the target. A target in another folder, or in a `shared` one, gets the platform of the libraries that only one folder provides for its other imports. When there are none, it gets the platform of the libraries in its `deps`, or else `jvm`. When these libraries are for several platforms, this rule does not apply.
 - The target already depends on exactly one of the libraries, not counting those that its other imports need. Gazelle keeps that one and adds no other.
 - The target already depends on several of them, and the language is `csharp` or `fsharp`, where several libraries can share a namespace. Gazelle keeps those and adds no other. In every other language the run still fails as ambiguous. The error names the libraries.
 

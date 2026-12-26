@@ -79,7 +79,7 @@ type SingleLangSpec struct {
 	ImplicitDeps        []string
 	CompileDeps         []string
 	DefaultImport       func(name string) string
-	SourceSets          func(from label.Label, providers, depended []label.Label) []label.Label
+	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup

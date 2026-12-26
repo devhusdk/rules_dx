@@ -1199,7 +1199,7 @@ type ResolveSpec struct {
 	CompileDeps         []string
 	Origins             map[string][]ImportOrigin
 	DefaultImport       func(name string) string
-	SourceSets          func(from label.Label, providers, depended []label.Label) []label.Label
+	SourceSets          func(from label.Label, providers, imported, depended []label.Label) []label.Label
 	Unwrap              func(raw any) ([]string, bool)
 	UnwrapRefs          func(raw any) ([]ImportRef, bool)
 	Fallback            []string
@@ -1313,17 +1313,9 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	failed := make(map[string]bool)
 	place := func(ref ImportRef, groups ...[]resolve.FindResult) {
 		for _, matches := range groups {
-			chosen := matchedLabels(matches)
-			if len(matches) > 1 {
-				chosen = nil
-				if spec.SourceSets != nil {
-					chosen = spec.SourceSets(from, matchedLabels(matches), dependedLabels(r, spec.Attr, from))
-				}
-			}
-			for _, dep := range chosen {
-				add(dep)
-			}
-			if len(chosen) == 0 {
+			if len(matches) == 1 {
+				add(matches[0].Label)
+			} else {
 				ambiguous = append(ambiguous, ambiguousImport{ref: ref, matches: matches})
 			}
 		}
@@ -1454,6 +1446,16 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		failures = append(failures, failedImport{name: name, hint: hint})
 	}
+	if spec.SourceSets != nil {
+		imported, depended := canonicalLabels(from, slices.Collect(maps.Keys(deps))), dependedLabels(r, spec.Attr, from)
+		ambiguous = slices.DeleteFunc(ambiguous, func(imp ambiguousImport) bool {
+			chosen := spec.SourceSets(from, matchedLabels(imp.matches), imported, depended)
+			for _, dep := range chosen {
+				add(dep)
+			}
+			return len(chosen) > 0
+		})
+	}
 	needed := func(dep label.Label) bool { return deps[dep.Rel(from.Repo, from.Pkg).String()] }
 	settled := maps.Clone(As[map[string]label.Label](r.PrivateAttr(settledKey)))
 	if settled == nil {
@@ -1498,7 +1500,12 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 
 func dependedLabels(r *rule.Rule, attr string, from label.Label) []label.Label {
 	labels := slices.Collect(maps.Keys(As[map[string]map[label.Label]bool](r.PrivateAttr(dependedKey))[attr]))
-	for _, dep := range r.AttrStrings(attr) {
+	return append(labels, canonicalLabels(from, r.AttrStrings(attr))...)
+}
+
+func canonicalLabels(from label.Label, deps []string) []label.Label {
+	labels := make([]label.Label, 0, len(deps))
+	for _, dep := range deps {
 		labels = append(labels, CanonicalLabel(from, dep))
 	}
 	return labels

@@ -63,5 +63,5 @@ def elixir_undeclared_dep_test(name, srcs, dep, **kwargs):
         target = name + "_app_upstream_beam_files",
         dep = dep,
         dep_present = False,
-        **kwargs
+        **kwargs,
     )
